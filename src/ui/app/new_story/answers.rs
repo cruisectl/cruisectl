@@ -44,7 +44,11 @@ impl App {
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
                 self.ask_yes(&text, Yes::CreateAnyway(id));
             }
-            (StoryAnswer::WouldLose { question, yes }, _) => {
+            (
+                StoryAnswer::WouldLose { question, yes }
+                | StoryAnswer::HasChanged { question, yes },
+                _,
+            ) => {
                 self.messages.forget_news();
                 self.ask_yes(&question, Yes::Send(yes));
             }

@@ -1,5 +1,6 @@
 //! Saves works in the database, away from the thread of the engine.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -28,15 +29,24 @@ pub struct StoreBook {
     hears: Option<Hears>,
 }
 
-type Hears = Arc<dyn Fn(SavedReady) + Send + Sync>;
+type Hears = Arc<dyn Fn(SavedReady, u64) + Send + Sync>;
+
+/// Two answers that are saved at the same moment can be told the other way round.
+static SAVES: AtomicU64 = AtomicU64::new(0);
+
+/// A higher number is a later save. Take it while nobody else can save.
+pub fn number_of_save() -> u64 {
+    SAVES.fetch_add(1, Ordering::Relaxed) + 1
+}
 
 impl StoreBook {
     pub fn new(store: Arc<Mutex<Store>>) -> Self {
         Self { store, hears: None }
     }
 
+    /// The number tells which of two answers was saved later.
     #[must_use]
-    pub fn telling(self, hears: impl Fn(SavedReady) + Send + Sync + 'static) -> Self {
+    pub fn telling(self, hears: impl Fn(SavedReady, u64) + Send + Sync + 'static) -> Self {
         Self {
             hears: Some(Arc::new(hears)),
             ..self
@@ -69,19 +79,23 @@ impl StoreBook {
                 if !is_mine && kept.as_ref().is_some_and(is_newer) {
                     return Ok((None, found.record.clone()));
                 }
-                let print = &found.record.story;
-                let record = found.record.clone().or_kept(kept, print);
-                let record = record.unwrap_or_else(|| found.record.clone());
+                let record = if is_mine {
+                    found.record.clone().over(kept)
+                } else {
+                    let record = found.record.clone().or_kept(kept, &found.record.story);
+                    record.unwrap_or_else(|| found.record.clone())
+                };
                 let saved = SavedReady {
                     record: record.clone(),
                     ..found.clone()
                 };
                 store.save_ready(&saved)?;
-                Ok((Some(saved), record))
+                Ok((Some((saved, number_of_save())), record))
             })
             .await?;
         if let Some((hears, told)) = self.hears.as_ref().zip(told) {
-            hears(told);
+            let (saved, number) = told;
+            hears(saved, number);
         }
         Ok(counts)
     }
@@ -165,9 +179,13 @@ impl Book for StoreBook {
 
     async fn save_ready(&self, ready: SavedReady) -> Result<(), StoreError> {
         let told = ready.clone();
-        self.call(move |store| store.save_ready(&ready)).await?;
+        let save = move |store: &mut Store| {
+            store.save_ready(&ready)?;
+            Ok(number_of_save())
+        };
+        let number = self.call(save).await?;
         if let Some(hears) = &self.hears {
-            hears(told);
+            hears(told, number);
         }
         Ok(())
     }

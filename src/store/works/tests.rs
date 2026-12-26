@@ -8,7 +8,7 @@ use crate::domain::weakened::{
 };
 use crate::domain::work::*;
 use crate::domain::{
-    Fingerprint as StoryPrint, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
+    AskedInJira, Fingerprint as StoryPrint, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
 };
 use crate::store::Copies;
 use crate::store::tests::temp_store;
@@ -456,11 +456,24 @@ pub fn saved_ready() -> Vec<SavedReady> {
     let agent = ReadyRecord::by_agent(story_print(), "Codex".into(), ready, Vec::new(), at(5));
     let agent = agent.with_repo("shop/pay");
     let read_at = agent.clone().with_updated(Some(at(4)));
+    let asked = ReadyRecord {
+        asked: Some(AskedInJira::Sent),
+        ..read_at.clone()
+    };
+    let there = ReadyRecord {
+        asked: Some(AskedInJira::There),
+        ..read_at.clone()
+    };
+    let over = ReadyRecord::by_me(story_print(), Readiness::Ready, at(6));
+    let over = over.over(Some(there.clone()));
     let all = [
         ("PAY-1", mine),
         ("PAY-2", rules),
         ("PAY-3", agent),
         ("PAY-4", read_at),
+        ("PAY-5", asked),
+        ("PAY-6", there),
+        ("PAY-7", over),
     ];
     all.map(saved).to_vec()
 }

@@ -1,6 +1,7 @@
 //! `:ready`: an AI or the user says whether a story can be started, and the open questions
 //! become a comment.
 
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::new_story::What;
@@ -57,7 +58,12 @@ impl App {
 
     fn say_ready(&mut self, key: StoryKey, is_ready: bool) -> Vec<Effect> {
         let name = clean(&key.0);
-        let request = StoryRequest::SayReady { key, is_ready };
+        let seen = self.seen_change(&key);
+        let request = StoryRequest::SayReady {
+            key,
+            is_ready,
+            seen,
+        };
         self.ask_about_story(request, &name, What::Other)
     }
 
@@ -66,12 +72,13 @@ impl App {
         let mark = self.story(&key).and_then(|story| story.mark.as_deref());
         let name = clean(&key.0);
         let questions = match mark {
-            Some(mark) if mark.answer.questions.is_empty() => Err(none_open(&name)),
-            None => Err(none_open(&name)),
-            Some(mark) if mark.holds != Holds::Yes => Err(format!(
-                "{name} may have changed since these questions came up. Check it again with \
-                 :ready."
+            None => Err(format!(
+                "Nobody knows of open questions about {name}. :ready checks the story."
             )),
+            Some(mark) if mark.holds != Holds::Yes => Err(format!(
+                "{name} may have changed since the last check. Check it again with :ready."
+            )),
+            Some(mark) if mark.answer.questions.is_empty() => Err(none_open(&name, mark)),
             Some(mark) => Ok(as_comment(&mark.answer.questions)),
         };
         match questions {
@@ -80,6 +87,18 @@ impl App {
                 self.messages.inform(&why);
                 Vec::new()
             }
+        }
+    }
+
+    /// The last change that the user can have seen: that of the open story, or else what the
+    /// board has.
+    fn seen_change(&self, key: &StoryKey) -> Option<Timestamp> {
+        let reading = self.detail.as_ref().and_then(|detail| detail.reading());
+        let open = reading.filter(|reading| reading.key() == key);
+        let whole = open.and_then(|reading| reading.details());
+        match whole {
+            Some(whole) => whole.updated,
+            None => self.story(key).and_then(|story| story.updated),
         }
     }
 
@@ -123,8 +142,16 @@ fn is_users_word(mark: &StoryMark) -> bool {
     mark.by == ReadyBy::Me && mark.answer.readiness == Readiness::Ready
 }
 
-fn none_open(name: &str) -> String {
-    format!("Nobody knows of open questions about {name}. :ready checks the story.")
+/// The check is done, so doing it again helps nobody.
+fn none_open(name: &str, mark: &StoryMark) -> String {
+    let what = match mark.answer.readiness {
+        Readiness::Unclear(_) => "unclear",
+        Readiness::TooBig(_) => "too big",
+        Readiness::Ready | Readiness::Unknown => {
+            return format!("{name} is ready, so it has no open questions.");
+        }
+    };
+    format!("{name} is {what}, but the check left no questions. The Story tab says why.")
 }
 
 /// In Markdown. Without a word of ours, since the questions are in the language of the

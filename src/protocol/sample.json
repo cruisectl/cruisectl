@@ -357,7 +357,8 @@
           "request": {
             "SayReady": {
               "is_ready": true,
-              "key": "PAY-1"
+              "key": "PAY-1",
+              "seen": "1970-01-01T00:00:04Z"
             }
           }
         }
@@ -6470,7 +6471,8 @@
               "by": {
                 "Agent": "Codex"
               },
-              "holds": "Yes"
+              "holds": "Yes",
+              "is_asked": false
             },
             "points": 1.5,
             "rank": 1,
@@ -6520,7 +6522,8 @@
               },
               "at": "1970-01-01T00:00:08Z",
               "by": "Rules",
-              "holds": "Changed"
+              "holds": "Changed",
+              "is_asked": false
             },
             "points": 1.5,
             "rank": 1,
@@ -6570,7 +6573,61 @@
               },
               "at": "1970-01-01T00:00:08Z",
               "by": "Me",
-              "holds": "Unsure"
+              "holds": "Unsure",
+              "is_asked": false
+            },
+            "points": 1.5,
+            "rank": 1,
+            "readiness": "Unknown",
+            "sprint": 1,
+            "status": {
+              "id": "to-do",
+              "name": "To Do"
+            },
+            "title": "Pay by card",
+            "updated": "1970-01-01T00:00:09Z"
+          },
+          {
+            "assignee": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "comments": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "from_ai": false,
+                "place": "src/card.rs:3",
+                "resolved": true,
+                "text": "Please rename this."
+              }
+            ],
+            "criteria": [
+              "Visa works"
+            ],
+            "description": "Cards",
+            "epic": "PAY-9",
+            "id": "10001",
+            "key": "PAY-1",
+            "kind": "Story",
+            "mark": {
+              "answer": {
+                "questions": [
+                  "Who pays?"
+                ],
+                "readiness": {
+                  "Unclear": "No goal."
+                }
+              },
+              "at": "1970-01-01T00:00:08Z",
+              "by": {
+                "Agent": "Codex"
+              },
+              "holds": "Touched",
+              "is_asked": true
             },
             "points": 1.5,
             "rank": 1,
@@ -10472,6 +10529,21 @@
           "answer": {
             "WouldLose": {
               "question": "Throw it away?",
+              "yes": {
+                "Open": {
+                  "id": "00000000-0000-0000-0000-000000000001"
+                }
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "HasChanged": {
+              "question": "Is it ready?",
               "yes": {
                 "Open": {
                   "id": "00000000-0000-0000-0000-000000000001"

@@ -20,6 +20,7 @@ pub fn mark(readiness: Readiness, by: ReadyBy, holds: Holds) -> StoryMark {
         },
         by,
         at: now(),
+        is_asked: false,
         holds,
     }
 }
@@ -31,7 +32,7 @@ pub fn with_mark(mut data: Snapshot, number: u32, mark: StoryMark) -> Snapshot {
     let story = stories.find(|story| story.key == key).expect("a story");
     story.readiness = match mark.holds {
         Holds::Yes => mark.answer.readiness.clone(),
-        Holds::Changed | Holds::Unsure => Readiness::Unknown,
+        Holds::Touched | Holds::Changed | Holds::Unsure => Readiness::Unknown,
     };
     story.mark = Some(Box::new(mark));
     data
@@ -47,7 +48,7 @@ pub fn codex() -> ReadyBy {
 
 #[test]
 fn the_backlog_never_calls_a_changed_story_ready() {
-    for holds in [Holds::Changed, Holds::Unsure] {
+    for holds in [Holds::Touched, Holds::Changed, Holds::Unsure] {
         let mark = mark(Readiness::Ready, codex(), holds);
         let mut ui = open(":backlog", with_mark(snapshot(), 155, mark));
 
@@ -75,7 +76,11 @@ fn the_overview_says_who_found_it_out() {
 fn the_overview_says_that_an_answer_may_be_old() {
     for (holds, text) in [
         (Holds::Changed, "? Changed since the last check."),
-        (Holds::Unsure, "? It isn't clear whether the last check"),
+        (
+            Holds::Touched,
+            "? Something has changed since the last check.",
+        ),
+        (Holds::Unsure, "? Something may have changed since the"),
     ] {
         let data = with_mark(snapshot(), 155, mark(Readiness::Ready, codex(), holds));
         let ui = tab(data, story(155), "1");
@@ -97,6 +102,55 @@ fn the_story_tab_shows_the_open_questions() {
         "1  Who gets the message?",
         "2  Until when?",
     ] {
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
+}
+
+/// Without a line there, the tab would say less than the overview.
+#[test]
+fn the_story_tab_says_that_a_story_is_ready() {
+    let ready = |holds| mark(Readiness::Ready, codex(), holds);
+    let ui = tab(
+        with_mark(snapshot(), 157, ready(Holds::Yes)),
+        story(157),
+        "2",
+    );
+    assert!(ui.shows("✓ Ready  says Codex"), "{}", ui.text());
+
+    let ui = tab(
+        with_mark(snapshot(), 157, ready(Holds::Touched)),
+        story(157),
+        "2",
+    );
+    assert!(!ui.shows("Ready"), "{}", ui.text());
+
+    let ui = tab(snapshot(), story(157), "2");
+    assert!(!ui.shows("Ready"), "{}", ui.text());
+}
+
+#[test]
+fn questions_that_are_in_jira_say_so() {
+    for is_asked in [true, false] {
+        let mark = StoryMark {
+            is_asked,
+            ..mark(unclear(), codex(), Holds::Yes)
+        };
+
+        let ui = tab(with_mark(snapshot(), 157, mark), story(157), "2");
+
+        assert!(ui.shows("Open questions"), "{}", ui.text());
+        assert_eq!(ui.shows("asked in Jira"), is_asked, "{}", ui.text());
+    }
+}
+
+#[test]
+fn what_the_user_said_is_not_called_a_check() {
+    for (holds, text) in [
+        (Holds::Touched, "You called it ready, and something has"),
+        (Holds::Changed, "You called it ready, but its text has"),
+    ] {
+        let mine = mark(Readiness::Ready, ReadyBy::Me, holds);
+        let ui = tab(with_mark(snapshot(), 157, mine), story(157), "2");
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
 }

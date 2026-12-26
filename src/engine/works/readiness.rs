@@ -318,8 +318,9 @@ impl Anyway {
         };
         if asked.answer == self.answer {
             let now = hub.outside.clock.now();
-            let mine = ReadyRecord::by_me(asked.story, Readiness::Ready, now);
-            save(book, &self.saved, mine.with_updated(asked.updated)).await;
+            let mine = ReadyRecord::by_me(asked.story.clone(), Readiness::Ready, now);
+            let mine = mine.with_updated(asked.updated).over(Some(asked));
+            save(book, &self.saved, mine).await;
         }
     }
 }

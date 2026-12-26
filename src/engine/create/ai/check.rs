@@ -3,15 +3,19 @@
 
 use std::fmt::Write as _;
 
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::consent::{Chosen, Purpose};
 use super::suggest::unless_stopped;
 use super::{Account, AiDesk, Engine, STOPPED};
 use crate::ai::{Answer, Choice};
+use crate::clean::clean;
 use crate::domain::{
     AiTarget, Fingerprint, Readiness, ReadyBy, ReadyRecord, StoryAnswer, StoryDetails, StoryKey,
+    StoryRequest, quoted,
 };
+use crate::engine::works::number_of_save;
 use crate::ready::{left_out, read_answer, ready_job, rules};
 use crate::store::SavedReady;
 
@@ -95,8 +99,20 @@ impl Engine {
         account: &Account,
         key: &StoryKey,
         is_ready: bool,
+        seen: Option<Timestamp>,
     ) -> Result<StoryAnswer, String> {
         let story = self.read_to_check(account, key).await?;
+        if is_ready {
+            let Some(updated) = story.details.updated else {
+                return Err(format!(
+                    "Jira didn't say when {key} last changed, so cruisectl can't tell whether \
+                     you have seen it as it is now. Try again."
+                ));
+            };
+            if seen.is_none_or(|seen| updated > seen) {
+                return Ok(ask_about_newer(&story.key, &story.details));
+            }
+        }
         let is_mine = |kept: &&ReadyRecord| {
             kept.by == ReadyBy::Me && kept.answer.readiness == Readiness::Ready
         };
@@ -106,16 +122,26 @@ impl Engine {
             return Ok(StoryAnswer::Done(text));
         }
         let (readiness, text) = if is_ready {
-            let text =
-                format!("{key} counts as ready until its text changes. :ready no undoes it.");
+            let text = format!(
+                "{key} counts as ready until its title, description or criteria change. \
+                 :ready no undoes it."
+            );
             (Readiness::Ready, text)
         } else {
             let text = format!("{key} doesn't count as ready any more. :ready checks it.");
             (Readiness::Unknown, text)
         };
-        let now = jiff::Timestamp::now();
-        let record = ReadyRecord::by_me(story.print.clone(), readiness, now);
-        let (_, is_saved) = self.keep_answer(&story, record).await;
+        let record = ReadyRecord::by_me(story.print.clone(), readiness, Timestamp::now());
+        let (kept, is_saved) = self.keep_answer(&story, record).await;
+        let is_back = !is_ready && kept.readiness(&story.print) != Readiness::Unknown;
+        let text = if is_back {
+            format!(
+                "Your word is gone, and the last check counts again: {}",
+                told(&key, &kept)
+            )
+        } else {
+            text
+        };
         Ok(StoryAnswer::Done(with_warning(text, is_saved)))
     }
 
@@ -128,6 +154,7 @@ impl Engine {
         let asked = key.clone();
         let details = self.ask_jira(account, async move |jira| jira.details(&asked, None).await);
         let details = details.await.map_err(|error| error.to_string())?;
+        self.compare_and_save(account, &details).await;
         let known = self.book().ready_of(&site, &details.key).await;
         Ok(Story {
             site,
@@ -156,7 +183,7 @@ impl Engine {
                 ))
             }
             Some(readiness) => {
-                let now = jiff::Timestamp::now();
+                let now = Timestamp::now();
                 let found = ReadyRecord::by_rules(story.print.clone(), readiness, now);
                 let (record, is_saved) = self.keep_answer(&story, found).await;
                 let text = with_warning(told(&story.key, &record), is_saved);
@@ -171,8 +198,12 @@ impl Engine {
 
     /// Nothing has changed since this answer, so it holds again.
     async fn tell_again(&self, story: &Story, kept: ReadyRecord) -> StoryAnswer {
+        let since = match kept.asked {
+            Some(_) => "you asked in Jira",
+            None => "the last check",
+        };
         let text = format!(
-            "Nothing has changed since the last check: {}",
+            "Nothing has changed since {since}: {}",
             told(&story.key, &kept)
         );
         let (_, is_saved) = self.keep_answer(story, kept).await;
@@ -201,7 +232,7 @@ impl Engine {
             choice.program.name().into(),
             answer,
             left_out(&story.details, None),
-            jiff::Timestamp::now(),
+            Timestamp::now(),
         ))
     }
 
@@ -213,6 +244,7 @@ impl Engine {
         let is_other = |now: &StoryDetails| {
             now.comments_problem.is_none() && !record.is_about(&Fingerprint::of_details(now))
         };
+        // Without its comments, nobody knows whether it's another one.
         if now.is_ok_and(|now| is_other(&now)) {
             text.push_str(" But somebody has changed it meanwhile. Check it again.");
         }
@@ -236,10 +268,26 @@ impl Engine {
             Err(error) => {
                 tracing::warn!("whether a story is ready could not be saved: {error}");
                 let record = saved.record.clone();
-                self.learn_mark(saved);
+                self.learn_mark(saved, number_of_save());
                 (record, false)
             }
         }
+    }
+}
+
+/// The user speaks about what they have seen, which isn't what Jira has now.
+fn ask_about_newer(key: &StoryKey, now: &StoryDetails) -> StoryAnswer {
+    StoryAnswer::HasChanged {
+        question: format!(
+            "{key} may have changed since you last saw it. Its title is now:\n{}\n\
+             Open the story to see the rest.\nCall it ready as it is now?",
+            quoted(&clean(&now.title))
+        ),
+        yes: Box::new(StoryRequest::SayReady {
+            key: key.clone(),
+            is_ready: true,
+            seen: now.updated,
+        }),
     }
 }
 
@@ -277,7 +325,7 @@ fn told(key: &StoryKey, record: &ReadyRecord) -> String {
     } else {
         let _ = write!(text, ": {why}");
     }
-    if !record.answer.questions.is_empty() {
+    if !record.answer.questions.is_empty() && record.asked.is_none() {
         text.push_str(" :ready ask puts its questions into a comment.");
     }
     text

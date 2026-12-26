@@ -8,7 +8,7 @@ use super::check::{Ready, Why, question, ready};
 use super::desk::Asked;
 use super::notice::{end_of, notice};
 use super::{Account, Engine, GONE, STILL_UNCLEAR, check};
-use crate::domain::{PostAnswer, PostForm, PostKind, TypedPost};
+use crate::domain::{PostAnswer, PostForm, PostInput, PostKind, TypedPost};
 use crate::engine::failure::Failure;
 use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE, STOPPING, not_logged, one_line};
 use crate::ports::{NewPost, NotPosted, OpenedComment, PortError, Posted};
@@ -239,6 +239,7 @@ impl Engine {
                     self.keep_post_notice(draft, notice).await;
                 }
                 self.finish_post(id).await;
+                self.note_questions_of(draft, &draft.input).await;
                 return notice.map_or_else(
                     || PostAnswer::Done(done.clone()),
                     |notice| PostAnswer::Careful(Box::new(notice)),
@@ -297,6 +298,13 @@ impl Engine {
                 entry.draft = draft;
             }
         });
+    }
+
+    /// Jira has a comment on this story, or anything else that was typed.
+    pub(super) async fn note_questions_of(&self, draft: &PostDraft, input: &PostInput) {
+        if matches!(draft.kind, PostKind::Comment | PostKind::Reply(_)) {
+            self.note_questions(&draft.key, &input.text).await;
+        }
     }
 
     /// Jira has it.

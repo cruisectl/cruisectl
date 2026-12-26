@@ -52,6 +52,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::NeedsAgreement(_)
             | StoryAnswer::NeedsConfirmation(_)
             | StoryAnswer::WouldLose { .. }
+            | StoryAnswer::HasChanged { .. }
             | StoryAnswer::NeedsAiConsent { .. }
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
@@ -342,6 +343,7 @@ fn story_requests() -> Vec<StoryRequest> {
         StoryRequest::SayReady {
             key: key(),
             is_ready: true,
+            seen: Some(at(4)),
         },
     ];
     let ai = ai_requests().map(StoryRequest::Ai);
@@ -371,7 +373,7 @@ fn ideas() -> AiIdeas {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 14] {
+fn story_answers() -> [StoryAnswer; 15] {
     let id = Uuid::from_u128(1);
     let options = || {
         vec![Choice {
@@ -441,6 +443,10 @@ fn story_answers() -> [StoryAnswer; 14] {
         StoryAnswer::NeedsConfirmation("Create it?".into()),
         StoryAnswer::WouldLose {
             question: "Throw it away?".into(),
+            yes: Box::new(StoryRequest::Open { id }),
+        },
+        StoryAnswer::HasChanged {
+            question: "Is it ready?".into(),
             yes: Box::new(StoryRequest::Open { id }),
         },
         StoryAnswer::NotSent {

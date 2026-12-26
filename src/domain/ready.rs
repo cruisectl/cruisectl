@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::plain::comparable;
-use super::{Linked, Missing, Readiness, Story, StoryDetails};
+use super::{Linked, Missing, Readiness, RichComment, Story, StoryDetails};
+use crate::clean::clean;
 
 mod mark;
 #[cfg(test)]
@@ -245,6 +246,15 @@ fn unread(left_out: &[LeftOut]) -> Option<String> {
     Some(sentences.join(" "))
 }
 
+/// Whether the open questions are in Jira.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AskedInJira {
+    /// Jira has the user's comment with them, but nobody has read the story since.
+    Sent,
+    /// The story that the answer is about has that comment.
+    There,
+}
+
 /// An answer about one state of a story.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadyRecord {
@@ -262,6 +272,12 @@ pub struct ReadyRecord {
     /// read it again to know that it is still the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<AskedInJira>,
+    /// What an AI had said before the user spoke. It counts again if they take their word
+    /// back, because it was paid for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Box<ReadyRecord>>,
 }
 
 impl ReadyRecord {
@@ -274,6 +290,8 @@ impl ReadyRecord {
             left_out: Vec::new(),
             repo: None,
             updated: None,
+            asked: None,
+            before: None,
         }
     }
 
@@ -308,12 +326,68 @@ impl ReadyRecord {
             left_out,
             repo: None,
             updated: None,
+            asked: None,
+            before: None,
         }
     }
 
     #[must_use]
     pub fn with_updated(self, updated: Option<Timestamp>) -> Self {
         Self { updated, ..self }
+    }
+
+    /// The user's word in the place of what was `kept` until now. If they take it back, the
+    /// last answer of an AI is there again.
+    #[must_use]
+    pub fn over(self, kept: Option<Self>) -> Self {
+        let before = kept.and_then(|kept| match kept.by {
+            ReadyBy::Agent(_) => Some(kept),
+            ReadyBy::Me => kept.before.map(|before| *before),
+            ReadyBy::Rules => None,
+        });
+        match before {
+            Some(before) if self.answer.readiness == Readiness::Unknown => {
+                let is_same = before.is_about(&self.story);
+                let updated = if is_same {
+                    self.updated
+                } else {
+                    before.updated
+                };
+                before.with_updated(updated)
+            }
+            before => Self {
+                before: before.map(Box::new),
+                ..self
+            },
+        }
+    }
+
+    /// Whether a comment of the user has one of the open questions. `text` is what they
+    /// wrote, as Markdown.
+    pub fn is_asked_by(&self, text: &str) -> bool {
+        let questions = self.answer.questions.iter().map(|question| clean(question));
+        let mut questions = questions.filter(|question| !question.trim().is_empty());
+        questions.any(|question| text.contains(question.trim()))
+    }
+
+    /// The same answer about the story with the user's comment that has the questions. It
+    /// says nothing new. `None` if anything else has changed, because that can be an answer.
+    #[must_use]
+    pub fn with_questions_in(&self, now: &StoryDetails, me: &str) -> Option<Self> {
+        if self.asked != Some(AskedInJira::Sent) || now.comments_problem.is_some() || me.is_empty()
+        {
+            return None;
+        }
+        let is_mine = |comment: &RichComment| comment.author.id == me;
+        let mut before = now.clone();
+        let last = before.comments.iter().rposition(is_mine)?;
+        before.comments.remove(last);
+        (self.story == Fingerprint::of_details(&before)).then(|| Self {
+            story: Fingerprint::of_details(now),
+            updated: now.updated,
+            asked: Some(AskedInJira::There),
+            ..self.clone()
+        })
     }
 
     /// The AI could look at the code of this repo.

@@ -493,7 +493,11 @@ async fn go_on_anyway_counts_until_the_story_changes() {
     stage.until_held(first).await;
     stage.wish(first, Wish::Go).await;
     assert_eq!(stage.until_held(first).await, planned());
-    assert_eq!(records(&stage)[0].by, ReadyBy::Me);
+    let mine = &records(&stage)[0];
+    assert_eq!(mine.by, ReadyBy::Me);
+    // It was paid for, so it's there again when they take their word back.
+    let paid = mine.before.as_ref().expect("the answer of the agent");
+    assert!(matches!(paid.answer.readiness, Readiness::Unclear(_)));
     // A comment doesn't take the user's word back, also if nobody can read it.
     team(&stage).change_story(|story| {
         story.comments.push(comment("Hurry"));

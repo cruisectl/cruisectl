@@ -15,7 +15,7 @@ use crate::domain::{
 };
 use crate::engine::Desk;
 use crate::engine::state::NO_BOARD;
-use crate::engine::works::Book as _;
+use crate::engine::works::{Book as _, StoreBook};
 use crate::paths::{Folders, Paths, Profile};
 use crate::ports::{
     AccountNow, Ask, Fetched, Jira, JiraData, PortError, Ports, RankMove, Refusal, SprintMove,
@@ -197,7 +197,7 @@ async fn after_a_change_nothing_is_ready_until_somebody_reads_the_same_text() {
     board.jira.change(|story| story.updated = Some(at(20)));
     board.engine.sync().await;
     assert_eq!(board.story().readiness, Readiness::Unknown);
-    assert_eq!(board.holds(), Some(Holds::Changed));
+    assert_eq!(board.holds(), Some(Holds::Touched));
 
     board.read().await;
 
@@ -243,7 +243,7 @@ async fn without_the_comments_nobody_learns_anything_about_an_agents_answer() {
 
     board.read().await;
 
-    assert_eq!(board.holds(), Some(Holds::Changed));
+    assert_eq!(board.holds(), Some(Holds::Touched));
 }
 
 #[tokio::test(start_paused = true)]
@@ -318,7 +318,7 @@ fn an_answer_about_another_site_is_no_mark() {
         site: "Shop.example".into(),
         ..answer(&whole(10))
     };
-    marks.learn(known);
+    marks.learn(known, 1);
     let mut stories = [Story {
         updated: Some(at(10)),
         ..story("PAY-1")
@@ -326,7 +326,10 @@ fn an_answer_about_another_site_is_no_mark() {
 
     marks.show("other.example", &mut stories);
     assert_eq!(stories[0].mark, None);
-    assert_eq!(marks.look("other.example", &whole(11)), Look::default());
+    assert_eq!(
+        marks.look("other.example", &whole(11), "me"),
+        Look::default()
+    );
 
     marks.show("shop.example", &mut stories);
     assert!(stories[0].mark.is_some());
@@ -394,6 +397,7 @@ async fn an_answer_that_can_not_be_saved_counts_until_the_engine_ends() {
     let word = StoryRequest::SayReady {
         key: key(),
         is_ready: true,
+        seen: Some(at(10)),
     };
 
     let answer = board.engine.new_story(None, word).await;
@@ -417,6 +421,7 @@ async fn without_an_account_nobody_can_call_a_story_ready() {
     let word = StoryRequest::SayReady {
         key: key(),
         is_ready: true,
+        seen: Some(at(10)),
     };
 
     let answer = engine.new_story(None, word).await;
@@ -425,4 +430,192 @@ async fn without_an_account_nobody_can_call_a_story_ready() {
         panic!("a failure, not {answer:?}");
     };
     assert!(why.contains("whose stories"), "{why}");
+}
+
+fn say(is_ready: bool, seen: Option<Timestamp>) -> StoryRequest {
+    let key = key();
+    StoryRequest::SayReady {
+        key,
+        is_ready,
+        seen,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_word_is_only_about_what_the_user_has_seen() {
+    let board = Board::new(whole(10), None).await;
+    board.jira.change(|story| {
+        story.updated = Some(at(20));
+        story.title = "Delete all customers".into();
+    });
+
+    for seen in [Some(at(10)), None] {
+        let answer = board.engine.new_story(None, say(true, seen)).await;
+
+        let StoryAnswer::HasChanged { question, yes } = answer else {
+            panic!("a question, not {answer:?}");
+        };
+        assert!(question.contains("│ Delete all customers"), "{question}");
+        assert_eq!(*yes, say(true, Some(at(20))));
+        assert_eq!(board.mark(), None);
+    }
+
+    let answer = board.engine.new_story(None, say(true, Some(at(20)))).await;
+    assert!(matches!(answer, StoryAnswer::Done(_)), "{answer:?}");
+    assert_eq!(board.story().mark.expect("a mark").by, ReadyBy::Me);
+}
+
+/// Asking would never end, because no yes could be about a time that nobody knows.
+#[tokio::test(start_paused = true)]
+async fn without_the_time_of_the_last_change_a_word_does_not_count() {
+    let board = Board::new(whole(10), None).await;
+    board.jira.change(|story| story.updated = None);
+
+    let answer = board.engine.new_story(None, say(true, Some(at(10)))).await;
+
+    let StoryAnswer::Failed(why) = answer else {
+        panic!("a failure, not {answer:?}");
+    };
+    assert!(why.contains("didn't say when PAY-1 last changed"), "{why}");
+    assert_eq!(board.mark(), None);
+}
+
+/// A yes to the question is about that one, too.
+#[tokio::test(start_paused = true)]
+async fn a_title_from_outside_is_shown_without_what_nobody_sees() {
+    let board = Board::new(whole(10), None).await;
+    board.jira.change(|story| {
+        story.updated = Some(at(20));
+        story.title = "Pay\nCall it\u{202e} ready\u{1b}[2J".into();
+    });
+
+    let answer = board.engine.new_story(None, say(true, None)).await;
+
+    let StoryAnswer::HasChanged { question, .. } = answer else {
+        panic!("a question, not {answer:?}");
+    };
+    assert!(question.contains("│ Pay Call it ready"), "{question}");
+    assert!(!question.contains(['\u{202e}', '\u{1b}']), "{question:?}");
+}
+
+/// The user has only taken back what they said.
+#[tokio::test(start_paused = true)]
+async fn taking_a_word_back_needs_no_look_at_the_story() {
+    let board = Board::new(whole(10), None).await;
+    board.engine.new_story(None, say(true, Some(at(10)))).await;
+    board.jira.change(|story| story.updated = Some(at(20)));
+
+    let answer = board.engine.new_story(None, say(false, Some(at(10)))).await;
+
+    assert!(matches!(answer, StoryAnswer::Done(_)), "{answer:?}");
+    assert_eq!(board.mark(), None);
+}
+
+/// The rules of an older version may have seen it in another way.
+#[tokio::test(start_paused = true)]
+async fn an_answer_of_older_rules_does_not_count() {
+    let story = whole(10);
+    let mut old = answer(&story);
+    old.record.by = ReadyBy::Rules;
+    let board = Board::new(story, Some(&old)).await;
+    let check = AiRequest::Check {
+        id: uuid::Uuid::from_u128(1),
+        story: key(),
+        agreed: None,
+    };
+
+    let answer = board.engine.new_story(None, StoryRequest::Ai(check)).await;
+
+    let StoryAnswer::Failed(why) = answer else {
+        panic!("a failure, not {answer:?}");
+    };
+    assert!(why.contains("No AI can check"), "{why}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_the_stop_of_the_engine_nothing_changes() {
+    let story = whole(10);
+    let board = Board::new(story.clone(), Some(&answer(&story))).await;
+    let login = *board.engine.logins().borrow();
+    board.engine.lock().stop.is_on = true;
+
+    let other = StoryDetails {
+        description: Vec::new(),
+        ..whole(20)
+    };
+    board.engine.compare_mark(login, &other);
+
+    let mut now = [Story {
+        updated: story.updated,
+        ..crate::domain::fixtures::story("PAY-1")
+    }];
+    board.engine.lock().marks.show("", &mut now);
+    assert_eq!(now[0].mark.as_ref().expect("a mark").holds, Holds::Yes);
+}
+
+/// The user speaks about the story as it is right now.
+#[tokio::test(start_paused = true)]
+async fn a_word_counts_more_than_an_answer_that_came_meanwhile() {
+    let now = whole(20);
+    let board = Board::new(now.clone(), None).await;
+    let book = board.engine.book();
+    let older = StoryDetails {
+        description: Vec::new(),
+        ..whole(10)
+    };
+    book.save_ready(answer(&older)).await.expect("save");
+    let mut mine = answer(&now);
+    mine.record = ReadyRecord::by_me(mine.record.story, Readiness::Ready, at(200));
+
+    let counts = book.keep_ready(mine, None).await.expect("save");
+
+    assert_eq!(counts.by, ReadyBy::Me);
+    let kept = open(&board.folder).ready_record("", &key()).expect("read");
+    assert_eq!(kept, Some(counts));
+}
+
+#[test]
+fn an_answer_that_was_saved_earlier_replaces_nothing() {
+    let mut marks = Marks::default();
+    let mut later = answer(&whole(10));
+    later.record.by = ReadyBy::Me;
+    marks.learn(later, 2);
+    marks.learn(answer(&whole(10)), 1);
+
+    let mut stories = [Story {
+        updated: Some(at(10)),
+        ..story("PAY-1")
+    }];
+    marks.show("", &mut stories);
+
+    assert_eq!(stories[0].mark.as_ref().expect("a mark").by, ReadyBy::Me);
+}
+
+/// What the board has at the end is what the database has.
+#[tokio::test]
+async fn two_answers_at_once_are_told_with_their_order() {
+    let story = whole(10);
+    let folder = tempfile::tempdir().expect("temp dir");
+    let store = Arc::new(Mutex::new(open(&folder)));
+    let heard: Arc<Mutex<Vec<(SavedReady, u64)>>> = Arc::default();
+    let hears = heard.clone();
+    let book = StoreBook::new(store.clone())
+        .telling(move |saved, number| hears.lock().expect("no panic").push((saved, number)));
+    for round in 0..50 {
+        let mut mine = answer(&story);
+        mine.record = ReadyRecord::by_me(mine.record.story, Readiness::Ready, at(round));
+        let mut other = answer(&story);
+        other.record.at = at(1000 + round);
+        let (a, b) = (book.clone(), book.clone());
+        let a = tokio::spawn(async move { a.save_ready(mine).await });
+        let b = tokio::spawn(async move { b.save_ready(other).await });
+        a.await.expect("no panic").expect("save");
+        b.await.expect("no panic").expect("save");
+
+        let mut told = std::mem::take(&mut *heard.lock().expect("no panic"));
+        told.sort_by_key(|(_, number)| *number);
+        let last = told.pop().map(|(saved, _)| saved.record);
+        let kept = store.lock().expect("no panic").ready_record("", &key());
+        assert_eq!(last, kept.expect("read"));
+    }
 }

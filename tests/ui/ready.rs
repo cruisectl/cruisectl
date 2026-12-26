@@ -5,7 +5,7 @@ use crossterm::event::MouseEventKind::ScrollDown;
 use cruisectl::domain::*;
 use cruisectl::ui::app::Effect;
 
-use super::detail_support::{story, tab};
+use super::detail_support::{show, story, tab};
 use super::lists::go_to;
 use super::marks::{QUESTION, codex, mark, unclear, with_mark};
 use super::new_story_support as new_story;
@@ -95,12 +95,175 @@ fn nothing_goes_to_an_ai_before_a_yes() {
 
 #[test]
 fn the_users_word_is_a_command() {
-    let mut ui = on_backlog(snapshot(), "PAY-155");
+    let mut ui = on_backlog(changed_at(155, 7), "PAY-155");
     for (command, is_ready) in [(":ready yes", true), (":ready no", false)] {
         let (_, request) = asked(&ui.command(command));
         let key = key("PAY-155");
-        assert_eq!(request, StoryRequest::SayReady { key, is_ready });
+        let said = StoryRequest::SayReady {
+            key,
+            is_ready,
+            seen: Some(minutes_ago(7)),
+        };
+        assert_eq!(request, said);
     }
+}
+
+fn minutes_ago(minutes: i64) -> jiff::Timestamp {
+    now() - jiff::SignedDuration::from_mins(minutes)
+}
+
+/// The board, where Jira's last change of a story was this many minutes ago.
+fn changed_at(number: u32, minutes: i64) -> Snapshot {
+    let mut data = snapshot();
+    let mut stories = data.stories.iter_mut();
+    let name = format!("PAY-{number}");
+    let story = stories.find(|story| story.key.0 == name).expect("a story");
+    story.updated = Some(minutes_ago(minutes));
+    data
+}
+
+/// The board already knows of a change that the open story doesn't show yet.
+#[test]
+fn a_word_in_an_open_story_is_about_what_it_shows() {
+    let mut ui = posts::story_with(StoryDetails {
+        updated: Some(minutes_ago(9)),
+        ..posts::talk()
+    });
+    show(&mut ui, changed_at(142, 1));
+
+    let (_, request) = asked(&ui.command(":ready yes"));
+
+    let StoryRequest::SayReady { seen, .. } = request else {
+        panic!("a word, not {request:?}");
+    };
+    assert_eq!(seen, Some(minutes_ago(9)));
+}
+
+#[test]
+fn a_story_that_nobody_has_seen_yet_needs_a_yes() {
+    let mut ui = on_backlog(snapshot(), "PAY-155");
+    let (ask, _) = asked(&ui.command(":ready yes"));
+    let seen_now = StoryRequest::SayReady {
+        key: key("PAY-155"),
+        is_ready: true,
+        seen: Some(now()),
+    };
+    let question = StoryAnswer::HasChanged {
+        question: "PAY-155 has changed. Is it ready as it is now?".into(),
+        yes: Box::new(seen_now.clone()),
+    };
+
+    new_story::answer(&mut ui, ask, question.clone());
+
+    assert!(ui.shows("Is it ready as it is now?"), "{}", ui.text());
+    let (ask, request) = asked(&ui.keys("y"));
+    assert_eq!(request, seen_now);
+    let done = StoryAnswer::Done("PAY-155 counts as ready.".into());
+    new_story::answer(&mut ui, ask, done);
+    assert!(ui.shows("PAY-155 counts as ready."), "{}", ui.text());
+
+    let (ask, _) = asked(&ui.command(":ready yes"));
+    new_story::answer(&mut ui, ask, question);
+    assert_eq!(ui.keys("n"), []);
+}
+
+/// It has another status, or somebody works on it already.
+#[test]
+fn the_menu_of_a_begun_story_offers_no_check() {
+    let begun = |marked: Option<StoryMark>| {
+        let mut data = snapshot();
+        let in_progress = data
+            .stories
+            .iter()
+            .find(|one| one.status.name == "In Progress");
+        let status = in_progress.expect("a begun story").status.clone();
+        let mut stories = data.stories.iter_mut();
+        let story = stories.find(|one| one.key.0 == "PAY-155").expect("a story");
+        story.status = status;
+        if let Some(mark) = marked {
+            data = with_mark(data, 155, mark);
+        }
+        let mut ui = on_backlog(data, "PAY-155");
+        ui.size = (100, 45);
+        ui.right_click("PAY-155");
+        assert!(ui.shows("Type a command ("), "{}", ui.text());
+        ui
+    };
+
+    let ui = begun(None);
+    assert!(!ui.shows("Check if it's ready"), "{}", ui.text());
+    assert!(!ui.shows("Call it ready"), "{}", ui.text());
+
+    let ui = begun(Some(mark(unclear(), codex(), Holds::Touched)));
+    assert!(ui.shows("Check if it's ready"), "{}", ui.text());
+    assert!(!ui.shows("Call it ready"), "{}", ui.text());
+}
+
+/// Another check would find the same.
+#[test]
+fn a_check_without_questions_is_not_asked_for_again() {
+    for (readiness, text) in [
+        (unclear(), "is unclear, but the check left no questions."),
+        (
+            Readiness::TooBig("Two.".into()),
+            "is too big, but the check",
+        ),
+        (Readiness::Ready, "is ready, so it has no open questions."),
+    ] {
+        let mut mark = mark(readiness, codex(), Holds::Yes);
+        mark.answer.questions.clear();
+        let mut ui = on_backlog(with_mark(snapshot(), 155, mark), "PAY-155");
+
+        assert_eq!(ui.command(":ready ask"), []);
+
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+        assert!(!ui.shows(":ready checks"), "{}", ui.text());
+    }
+}
+
+/// The question of the engine about a draft that was there before.
+fn asks_about(page: PostPage, question: &str) -> Ui {
+    let mut ui = posts::form_with(PostPage {
+        is_kept: true,
+        ..page
+    });
+    let (ask, _) = posts::asked(&ui.ctrl('s'));
+    let question = PostAnswer::Ask {
+        id: posts::ID,
+        question: question.into(),
+        agree: posts::AGREE,
+        audience: None,
+    };
+    posts::answer(&mut ui, ask, question);
+    ui
+}
+
+#[test]
+fn a_draft_without_a_text_shows_none() {
+    let mut page = posts::page(PostKind::Time);
+    page.input.spent = "2h".into();
+
+    let ui = asks_about(page, "Log 2h on PAY-142?");
+
+    assert!(ui.shows("Log 2h on PAY-142?"), "{}", ui.text());
+    assert!(!ui.shows("whole text"), "{}", ui.text());
+}
+
+#[test]
+fn a_text_that_the_question_has_is_not_shown_twice() {
+    let mut page = posts::page(PostKind::Edit("32".into()));
+    page.input.text = "My words.".into();
+    let theirs = |theirs: &str, mine: &str| {
+        format!("In Jira now:\n│ {theirs}\nYours:\n│ {mine}\nChange your comment?")
+    };
+
+    let ui = asks_about(page.clone(), &theirs("Theirs.", "My words."));
+    assert!(ui.shows("│ My words."), "{}", ui.text());
+    assert!(!ui.shows("whole text"), "{}", ui.text());
+
+    // A part of a line is not the whole text.
+    let ui = asks_about(page, &theirs("My words. And more.", "My …"));
+    assert!(ui.shows("This is the whole text:"), "{}", ui.text());
 }
 
 #[test]

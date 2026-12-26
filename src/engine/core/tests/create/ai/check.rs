@@ -56,8 +56,18 @@ fn failed(answer: StoryAnswer) -> String {
 
 impl Author {
     async fn say(&self, key: &str, is_ready: bool) -> String {
+        done(self.w.ask(self.word(key, is_ready).await).await)
+    }
+
+    /// From a window that has just read the story.
+    async fn word(&self, key: &str, is_ready: bool) -> StoryRequest {
         let key = StoryKey(key.into());
-        done(self.w.ask(StoryRequest::SayReady { key, is_ready }).await)
+        let story = self.w.t.engine.details(key.clone(), None).await;
+        StoryRequest::SayReady {
+            key,
+            is_ready,
+            seen: story.expect("a story").updated,
+        }
     }
 
     fn mark(&self, key: &str) -> StoryMark {
@@ -188,6 +198,7 @@ async fn a_yes_to_writing_is_no_yes_to_checking() {
     for part in [
         "check whether stories of PAY are ready",
         "its comments",
+        "subtasks",
         "usage",
     ] {
         assert!(question.contains(part), "{question}");
@@ -257,7 +268,10 @@ async fn the_users_word_counts_more_than_any_other() {
 
     let text = a.say(BARE, true).await;
 
-    assert!(text.starts_with("PAY-157 counts as ready"), "{text}");
+    assert!(
+        text.starts_with("PAY-157 counts as ready until its title, description or criteria change"),
+        "{text}"
+    );
     assert_eq!(a.w.t.story(BARE).readiness, Readiness::Ready);
     let text = done(a.ask(check(BARE)).await);
     assert!(text.ends_with("PAY-157 is ready, as you said."), "{text}");
@@ -319,10 +333,59 @@ async fn without_jira_nobody_calls_a_story_ready() {
     let said = StoryRequest::SayReady {
         key: key.clone(),
         is_ready: true,
+        seen: None,
     };
 
     failed(a.w.ask(said).await);
     failed(a.ask(check(&key.0)).await);
 
     assert!(a.ai.runs().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_word_that_is_taken_back_costs_no_second_check() {
+    let a = checker().await;
+    a.ai.say(Ok(answer("unclear", "Who pays?", &["Who may pay?"])));
+    done(a.ask(check(WHOLE)).await);
+    let before = a.mark(WHOLE);
+    a.say(WHOLE, true).await;
+
+    let text = a.say(WHOLE, false).await;
+
+    assert!(text.contains("PAY-155 is unclear, says Claude"), "{text}");
+    assert_eq!(a.mark(WHOLE), before);
+    let text = done(a.ask(check(WHOLE)).await);
+    assert!(text.starts_with("Nothing has changed"), "{text}");
+    assert_eq!(a.ai.runs().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_the_comments_nobody_claims_a_change_after_the_check() {
+    let a = checker().await;
+    a.change(WHOLE).await;
+    a.ai.take(60);
+    a.ai.say(Ok(answer("ready", "", &[])));
+    let checking = a.start(check(WHOLE)).await;
+
+    a.w.t.fake.hide_comments();
+
+    let text = done(checking.await.expect("no panic"));
+    assert_eq!(text, "PAY-155 is ready, says Claude Code.");
+}
+
+/// The board has the time of a move of the user's own soon enough.
+#[tokio::test(start_paused = true)]
+async fn after_a_move_of_the_user_their_word_needs_no_question() {
+    let a = checker().await;
+    a.w.t
+        .act(super::super::super::move_to(BARE, "In Progress"))
+        .await;
+    a.w.t.engine.sync().await;
+    let word = StoryRequest::SayReady {
+        key: StoryKey(BARE.into()),
+        is_ready: true,
+        seen: a.w.t.story(BARE).updated,
+    };
+
+    done(a.w.ask(word).await);
 }

@@ -109,7 +109,8 @@ pub(super) enum Yes {
     ThrowAway,
     /// Send this story again, and the whole team may see it.
     CreateAnyway(Uuid),
-    /// Throw a story away, with all that the question named.
+    /// Send this request, which has all that the question named. It throws a story away, or
+    /// calls a newer one ready.
     Send(Box<StoryRequest>),
     /// What the user's editor left.
     UseText,

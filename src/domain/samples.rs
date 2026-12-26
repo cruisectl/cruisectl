@@ -129,7 +129,7 @@ pub fn stories() -> Vec<Story> {
         updated: None,
         mark: None,
     };
-    let marked = |(by, holds)| {
+    let marked = |(by, holds): (ReadyBy, Holds)| {
         let answer = ReadyAnswer {
             readiness: Readiness::Unclear("No goal.".into()),
             questions: vec!["Who pays?".into()],
@@ -140,6 +140,7 @@ pub fn stories() -> Vec<Story> {
                 answer,
                 by,
                 at: at(8),
+                is_asked: holds == Holds::Touched,
                 holds,
             })),
             ..story(Readiness::Unknown)
@@ -149,6 +150,7 @@ pub fn stories() -> Vec<Story> {
         (ReadyBy::Agent("Codex".into()), Holds::Yes),
         (ReadyBy::Rules, Holds::Changed),
         (ReadyBy::Me, Holds::Unsure),
+        (ReadyBy::Agent("Codex".into()), Holds::Touched),
     ];
     let marks = marks.map(marked);
     readiness.map(story).into_iter().chain(marks).collect()

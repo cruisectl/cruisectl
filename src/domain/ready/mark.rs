@@ -11,7 +11,10 @@ use crate::domain::{Readiness, Story};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Holds {
     Yes,
-    /// Something in the story has changed, perhaps only its status.
+    /// Something has happened to the story since, perhaps only to its status. Whoever reads
+    /// it finds out.
+    Touched,
+    /// Somebody has read the story since, and it was another one.
     Changed,
     /// One of the two times is missing.
     Unsure,
@@ -24,6 +27,9 @@ pub struct StoryMark {
     pub by: ReadyBy,
     pub at: Timestamp,
     pub holds: Holds,
+    /// The user has asked the open questions in Jira.
+    #[serde(default)]
+    pub is_asked: bool,
 }
 
 impl ReadyRecord {
@@ -32,7 +38,7 @@ impl ReadyRecord {
         match (self.updated, updated) {
             // The board can be older than what was read for the answer.
             (Some(then), Some(now)) if now <= then => Holds::Yes,
-            (Some(_), Some(_)) => Holds::Changed,
+            (Some(_), Some(_)) => Holds::Touched,
             _ => Holds::Unsure,
         }
     }
@@ -46,13 +52,14 @@ impl Story {
         }
         self.readiness = match holds {
             Holds::Yes => record.answer.readiness.clone(),
-            Holds::Changed | Holds::Unsure => Readiness::Unknown,
+            Holds::Touched | Holds::Changed | Holds::Unsure => Readiness::Unknown,
         };
         self.mark = Some(Box::new(StoryMark {
             answer: record.answer.clone(),
             by: record.by.clone(),
             at: record.at,
             holds,
+            is_asked: record.asked.is_some(),
         }));
     }
 }
@@ -75,7 +82,7 @@ mod tests {
 
         assert_eq!(record.holds(Some(at(10))), Holds::Yes);
         assert_eq!(record.holds(Some(at(9))), Holds::Yes);
-        assert_eq!(record.holds(Some(at(11))), Holds::Changed);
+        assert_eq!(record.holds(Some(at(11))), Holds::Touched);
     }
 
     #[test]
@@ -89,6 +96,7 @@ mod tests {
     fn only_an_answer_that_holds_counts_on_the_board() {
         for (holds, readiness) in [
             (Holds::Yes, Readiness::Ready),
+            (Holds::Touched, Readiness::Unknown),
             (Holds::Changed, Readiness::Unknown),
             (Holds::Unsure, Readiness::Unknown),
         ] {

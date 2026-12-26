@@ -312,6 +312,8 @@ fn a_record_is_saved_as_json() {
         left_out: vec![LeftOut::Guide],
         repo: None,
         updated: None,
+        asked: None,
+        before: None,
     };
     assert_eq!(record, expected);
     assert_eq!(serde_json::to_string(&record).expect("JSON"), saved);
@@ -513,4 +515,129 @@ fn criteria_of_the_description_count_once() {
     };
 
     assert_eq!(print(&listed), print(&read_better));
+}
+
+fn from(person: &str, text: &str) -> RichComment {
+    let mut comment = comment(text);
+    comment.author.id = person.into();
+    comment
+}
+
+fn with(comments: &[RichComment]) -> StoryDetails {
+    let mut details = details();
+    details.comments.extend_from_slice(comments);
+    details
+}
+
+/// An AI's answer whose questions the user has sent to Jira.
+fn sent() -> ReadyRecord {
+    let answer = ReadyAnswer {
+        readiness: Readiness::Unclear("No goal.".into()),
+        questions: vec!["Who pays?".into(), "  ".into()],
+    };
+    let record = ReadyRecord::by_agent(
+        Fingerprint::of_details(&details()),
+        "Codex".into(),
+        answer,
+        Vec::new(),
+        at(5),
+    );
+    ReadyRecord {
+        asked: Some(AskedInJira::Sent),
+        ..record
+    }
+}
+
+#[test]
+fn the_users_own_questions_leave_the_answer_as_it_was() {
+    let now = StoryDetails {
+        updated: Some(at(9)),
+        ..with(&[from("me", "1. Who pays? Thanks!")])
+    };
+
+    let there = sent().with_questions_in(&now, "me").expect("the same");
+
+    assert_eq!(there.answer, sent().answer);
+    assert_eq!(there.updated, Some(at(9)));
+    assert!(there.is_about(&Fingerprint::of_details(&now)));
+    let edited = with(&[from("me", "1. Who pays? The buyer.")]);
+    assert!(!there.is_about(&Fingerprint::of_details(&edited)));
+    assert_eq!(there.with_questions_in(&edited, "me"), None, "only once");
+}
+
+#[test]
+fn anything_else_that_is_new_can_be_an_answer() {
+    let asked = from("me", "1. Who pays?");
+    let mut other_text = with(std::slice::from_ref(&asked));
+    other_text.description.clear();
+    let unread = StoryDetails {
+        comments_problem: Some("No answer.".into()),
+        ..with(std::slice::from_ref(&asked))
+    };
+    for (now, why) in [
+        (with(&[from("lena", "1. Who pays?")]), "somebody else"),
+        (with(&[asked.clone(), from("lena", "We do.")]), "an answer"),
+        (with(&[asked.clone(), from("me", "We do.")]), "my answer"),
+        (other_text, "another description"),
+        (unread, "comments that can't be read"),
+        (with(&[]), "no comment"),
+    ] {
+        assert_eq!(sent().with_questions_in(&now, "me"), None, "{why}");
+    }
+    let nobody = with(&[from("", "1. Who pays?")]);
+    assert_eq!(sent().with_questions_in(&nobody, ""), None, "nobody's");
+    let unsent = ReadyRecord {
+        asked: None,
+        ..sent()
+    };
+    assert_eq!(unsent.with_questions_in(&with(&[asked]), "me"), None);
+}
+
+#[test]
+fn a_comment_asks_only_with_a_whole_question() {
+    assert!(sent().is_asked_by("Hello\n1. Who pays?\nThanks"));
+    assert!(!sent().is_asked_by("Who?  "));
+}
+
+#[test]
+fn a_word_that_is_taken_back_gives_the_paid_answer_back() {
+    let print = Fingerprint::of_details(&details());
+    let word = |readiness| {
+        let word = ReadyRecord::by_me(print.clone(), readiness, at(6));
+        word.with_updated(Some(at(7)))
+    };
+    let mine = word(Readiness::Ready).over(Some(sent()));
+    assert_eq!(mine.answer.readiness, Readiness::Ready);
+    // Saying it twice loses nothing.
+    let mine = word(Readiness::Ready).over(Some(mine));
+
+    let back = word(Readiness::Unknown).over(Some(mine));
+
+    assert_eq!(back, sent().with_updated(Some(at(7))));
+}
+
+/// Its time says that it's about another state.
+#[test]
+fn an_old_answer_keeps_its_time_when_it_comes_back() {
+    let old = ReadyRecord {
+        story: Fingerprint::of_details(&with(&[from("lena", "We do.")])),
+        ..sent().with_updated(Some(at(3)))
+    };
+    let print = Fingerprint::of_details(&details());
+    let word =
+        |readiness| ReadyRecord::by_me(print.clone(), readiness, at(6)).with_updated(Some(at(7)));
+
+    let back = word(Readiness::Unknown).over(Some(word(Readiness::Ready).over(Some(old.clone()))));
+
+    assert_eq!(back, old);
+}
+
+#[test]
+fn without_an_answer_of_an_ai_nothing_comes_back() {
+    let print = Fingerprint::of_details(&details());
+    let rules = ReadyRecord::by_rules(print.clone(), Readiness::TooBig("Two.".into()), at(5));
+    let gone = ReadyRecord::by_me(print, Readiness::Unknown, at(6));
+    for kept in [None, Some(rules), Some(gone.clone())] {
+        assert_eq!(gone.clone().over(kept), gone);
+    }
 }
