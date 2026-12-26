@@ -97,7 +97,10 @@ impl Engine {
             let Some(found) = find(live, saved).await? else {
                 return Err(GONE.into());
             };
-            live.folders.open_work(&found.place).await.map_err(why)
+            live.folders
+                .open_work(&found.place)
+                .await
+                .map_err(|failure| why(&failure))
         };
         timeout(PATIENCE, look).await.map_err(|_| TOO_LONG)?
     }
@@ -121,13 +124,13 @@ async fn find(live: &Live, saved: SavedSession) -> Result<Option<Found>, String>
         repo,
         branch,
     };
-    let branch = branch.map_err(why)?;
+    let branch = branch.map_err(|failure| why(&failure))?;
     Ok(branch.map(|branch| Found {
         agent,
         place: place(branch),
     }))
 }
 
-fn why(failure: Failure) -> String {
+fn why(failure: &Failure) -> String {
     format!("{}.", failure.why)
 }

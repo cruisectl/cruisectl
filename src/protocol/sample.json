@@ -2592,6 +2592,40 @@
             "rows": 24
           }
         }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Resume": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "OpenWork": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
       }
     ]
   ],
@@ -12778,6 +12812,18 @@
         "Agent": {
           "answer": {
             "Started": "00000000-0000-0000-0000-000000000000"
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "OpenWork": {
+              "commits": 1,
+              "files": 2,
+              "has_more": true
+            }
           },
           "ask": 1
         }

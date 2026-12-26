@@ -1,11 +1,14 @@
 //! All real parts together. Only Jira and the program of the agent are made up.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::Arc;
+
+use uuid::Uuid;
 
 use super::stage::*;
 use crate::agent::tests::with_login;
-use crate::domain::{AgentAnswer, SessionState};
+use crate::domain::{AgentAnswer, AgentRequest, OpenWork, SessionState};
 use crate::engine::hosting::folders::tests::Site;
 use crate::engine::hosting::live::Live;
 use crate::engine::sessions::tests::support::Looker;
@@ -21,15 +24,31 @@ git add answer.txt && git commit --quiet -m 'Answer' || exit 4
 echo half >half.txt
 ";
 
-/// From the look at the story to the commits on the branch of the user.
-#[tokio::test]
-async fn an_agent_works_with_the_user_and_its_commits_get_onto_the_branch() {
+/// Keeps its conversation where Claude Code does, commits a file and leaves another one.
+/// When it goes on, it needs what it left.
+const RESUMED: &str = "#!/bin/sh
+for id in \"$@\"; do
+    test \"$before\" = --session-id && break
+    before=$id
+done
+case \"$*\" in
+    *--resume*) test -e half.txt || exit 5; echo 'Where were we?'; read -r answer; exit 0 ;;
+esac
+mkdir -p \"$CLAUDE_CONFIG_DIR/projects/here\" || exit 6
+echo '{}' >\"$CLAUDE_CONFIG_DIR/projects/here/$id.jsonl\"
+echo one >one.txt
+git add one.txt && git commit --quiet -m 'One' || exit 4
+echo half >half.txt
+";
+
+/// An engine whose agent is this script. `None` without a sandbox.
+async fn with_agent(script: &str) -> Option<(Site, Stage, PathBuf)> {
     let site = Site::with("agents = [\"claude\"]").await;
     if !has_sandbox(&site.world.git) {
-        return;
+        return None;
     }
     std::fs::create_dir_all(site.world.path("bin")).expect("folder");
-    site.world.script("bin/claude", AGENT);
+    site.world.script("bin/claude", script);
     let stage = Stage::without_agents().await;
     let text = site.settings.lock().expect("no panic").clone();
     *stage.settings.lock().expect("no panic") = text;
@@ -46,6 +65,57 @@ async fn an_agent_works_with_the_user_and_its_commits_get_onto_the_branch() {
     let runner = with_login(&data, env.collect());
     let folders = Arc::new(site.next());
     stage.begin_with_live(Live::new(folders, Arc::new(runner), &data));
+    Some((site, stage, data))
+}
+
+/// The terminal of this session.
+async fn look_at(stage: &Stage, session: Uuid) -> Looker {
+    let looker = Looker::of(stage.engine.terminals().clone(), session);
+    let opened = looker.terminals.open(session, looker.client.clone(), SIZE);
+    opened.expect("it runs");
+    looker
+}
+
+#[tokio::test]
+async fn an_agent_goes_on_where_it_was_and_the_user_hears_what_is_open() {
+    let Some((_site, stage, _)) = with_agent(RESUMED).await else {
+        return;
+    };
+    let first = stage.start().await;
+    let over = stage.until_put_away(first).await;
+    assert_eq!(over.state, SessionState::Finished, "{over:?}");
+    assert!(over.can_resume);
+
+    let mut answer = stage.ask(AgentRequest::Resume(first)).await;
+    // The last note comes a moment before the end.
+    while matches!(&answer, AgentAnswer::Failed(why) if why.starts_with("Another agent")) {
+        answer = stage.ask(AgentRequest::Resume(first)).await;
+    }
+    let AgentAnswer::Started(second) = answer else {
+        panic!("{answer:?}");
+    };
+    let mut looker = look_at(&stage, second).await;
+    looker.until("Where were we?").await;
+
+    let open = OpenWork {
+        files: 1,
+        commits: 1,
+        has_more: false,
+    };
+    let answer = stage.ask(AgentRequest::OpenWork(second)).await;
+    assert_eq!(answer, AgentAnswer::OpenWork(open));
+
+    looker.enter("Go on").await;
+    let over = stage.until_put_away(second).await;
+    assert_eq!(over.state, SessionState::Finished, "{over:?}");
+}
+
+/// From the look at the story to the commits on the branch of the user.
+#[tokio::test]
+async fn an_agent_works_with_the_user_and_its_commits_get_onto_the_branch() {
+    let Some((site, stage, data)) = with_agent(AGENT).await else {
+        return;
+    };
 
     let mut yes = stage.seen().await;
     yes.instructions = "Build it with care.".into();
@@ -54,9 +124,7 @@ async fn an_agent_works_with_the_user_and_its_commits_get_onto_the_branch() {
         AgentAnswer::Started(session) => session,
         other => panic!("{other:?}"),
     };
-    let mut looker = Looker::of(stage.engine.terminals().clone(), session);
-    let opened = looker.terminals.open(session, looker.client.clone(), SIZE);
-    opened.expect("it runs");
+    let mut looker = look_at(&stage, session).await;
     looker.until("May I?").await;
     looker.enter("Yes").await;
     let over = stage.until_put_away(session).await;
