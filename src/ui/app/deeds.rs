@@ -57,6 +57,11 @@ impl App {
                         self.read_talk_again(pr);
                     }
                 }
+                let is_wait = forms::says_to_wait(&wanted, &why);
+                if is_wait && self.engine != Engine::Connected {
+                    self.note = Some(Note::NoEngine);
+                    return Some(Vec::new());
+                }
                 // A command names itself, as long as it can't do anything.
                 let why = cmd.notice().unwrap_or(why);
                 let offer = self.offer_in(&why);

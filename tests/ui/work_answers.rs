@@ -495,6 +495,18 @@ fn a_question_about_a_work_that_is_gone_closes() {
     );
 }
 
+/// It ends in the engine, so without one there is nothing to wait for.
+#[test]
+fn without_the_engine_nobody_is_told_to_wait_for_the_last_step() {
+    let mut s = over(None);
+    works_in(&mut s)[0].step = Some(Step::Build);
+    let mut ui = opened(s);
+    ui.app.on_message(ToUi::Bye);
+    ui.keys("x");
+    let text = " The engine isn't running. Press r to restart it.";
+    assert_eq!(ui.bottom(), text);
+}
+
 #[test]
 fn a_work_is_not_forgotten_while_its_last_step_ends() {
     let mut s = over(None);
