@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
 description = "A terminal UI for issues, pull requests and coding agents"
-repository = "https://github.com/simobrusch/cruisectl"
+repository = "https://github.com/cruisectl/cruisectl"
 keywords = ["jira", "github", "tui", "sprint", "agents"]
 categories = ["command-line-utilities", "development-tools"]
 # What is needed to build it and to read about it, but no tests.
