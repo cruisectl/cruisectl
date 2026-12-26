@@ -388,19 +388,14 @@ async fn a_fix_goes_on_once_github_answers_again() {
         let turns = [finds_nothing(), Turn::fixes("+fix"), finds_nothing()];
         let (stage, id) = office_in(red(), turns).await;
         until_fix_waits(&stage, id).await;
-        stage.world.truth().plan.bad_looks = errors;
+        stage.world.truth().plan.bad_looks = errors.clone();
         stage.until_phase(id, Phase::Clean).await;
         let steps = stage.steps(id);
         let fixes = steps.iter().filter_map(|line| match &line.part {
             StepPart::Began(record) if record.step == Step::Fix => Some(record.attempt),
             _ => None,
         });
-        // Between two of them, the look at the checks fails too.
-        let fixes: Vec<u8> = fixes.collect();
-        assert!(
-            fixes.len() > 1 && fixes.iter().all(|attempt| *attempt == 1),
-            "{fixes:?}"
-        );
+        assert_eq!(fixes.collect::<Vec<_>>(), vec![1; errors.len() + 1]);
         assert!(stage.world.truth().plan.bad_looks.is_empty());
     }
 }
