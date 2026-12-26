@@ -105,6 +105,10 @@ pub struct Plan {
     pub has_review_rule: bool,
     /// GitHub doesn't show yet who was asked for a review.
     pub hides_reviewers: bool,
+    /// What became of the reviews by Copilot, if they aren't just done.
+    pub copilot: Option<CopilotReview>,
+    /// How the next requests to Copilot end, the last one first. None of them arrives.
+    pub bad_requests: Vec<PortError>,
     /// Our own code panics before a commit of this work, and when it reads its facts.
     pub mistake: Option<WorkId>,
     /// Our own code panics when it reads what an agent of this work said.
@@ -158,6 +162,8 @@ pub struct Plan {
     /// Only what it says about the repo doesn't arrive.
     pub loses_repo: bool,
     pub hides_places: bool,
+    /// The settings don't know the repo any more.
+    pub lacks_repo: bool,
     /// The first check hasn't ended yet.
     pub still_runs: bool,
     /// So many other checks have failed, each in a run of its own.
@@ -204,6 +210,10 @@ pub struct Truth {
     pub looked: Vec<Subject>,
     /// What was sent to GitHub, in its order.
     pub deeds: Vec<String>,
+    /// Our requests to Copilot: the pull request, the login and the time.
+    pub requests: Vec<(PrId, String, Timestamp)>,
+    /// How thoroughly Copilot was to read, for each request.
+    pub efforts: Vec<Effort>,
     /// What each conversation has cost.
     pub prices: HashMap<Uuid, u64>,
     /// The steps that agents did.

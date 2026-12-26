@@ -126,6 +126,19 @@ fn on_colleagues_story(pr: Pr, column: &str) -> WorkList {
     })
 }
 
+/// GitHub can count the word of an AI like that of a person.
+#[test]
+fn what_only_an_ai_has_approved_says_so_before_the_merge() {
+    let mut pr = judged(Verdict::Approved);
+    pr.reviewers[0].ai = Some(AiReview {
+        effort: None,
+        first_line: "Fine.".into(),
+    });
+    let list = on_colleagues_story(pr, "In Progress");
+    let reason = "ready to merge, approved only by an AI";
+    assert_eq!(summary(&list.needs_you), [(ItemRef::Pr(pr_id(1)), reason)]);
+}
+
 #[test]
 fn my_pr_on_a_colleagues_story_appears_as_itself() {
     let commented = Pr {

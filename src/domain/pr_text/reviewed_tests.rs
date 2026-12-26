@@ -78,6 +78,7 @@ fn said(answer: &ReviewAnswer) -> String {
         tests: TestsRun::Passed,
         review: SecondReview::Done(told.count),
         reviewed: Some(&told.text),
+        lacks_copilot: false,
         is_clean: true,
         said: None,
         is_withheld: false,
