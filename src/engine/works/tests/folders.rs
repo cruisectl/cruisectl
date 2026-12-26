@@ -281,7 +281,14 @@ impl Folders for World {
         Ok(commit)
     }
 
-    async fn inspect(&self, work: &WorkPlace) -> Result<Vec<WeakChange>, Failure> {
+    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
+        let is_newest = |truth: &mut Truth| newest(truth.folder(work)).sha == *commit;
+        if !self.in_folder(work, is_newest).await {
+            return Err(Failure {
+                why: "the branch has other commits".into(),
+                again: false,
+            });
+        }
         let weak = |truth: &mut Truth| truth.plan.weakened.as_deref().map(weak_change);
         let weak = self.in_folder(work, weak).await;
         Ok(weak.into_iter().collect())

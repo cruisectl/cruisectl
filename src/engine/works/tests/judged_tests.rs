@@ -169,3 +169,70 @@ async fn the_main_branch_is_only_read_if_the_checks_have_changed() {
 
     assert_eq!(known.evidence.gaps, []);
 }
+
+fn weakens() -> Plan {
+    Plan {
+        weakened: Some("w1".into()),
+        ..Plan::default()
+    }
+}
+
+/// Somebody commits something in the work folder.
+fn commit_by_hand(stage: &Stage) {
+    let mut truth = stage.world.truth();
+    let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+    let newest = folder.commits.last().expect("a commit");
+    let commit = world::Commit {
+        sha: Sha("by hand".into()),
+        parents: vec![newest.sha.clone()],
+        files: "other".into(),
+    };
+    folder.commits.push(commit);
+}
+
+/// Otherwise the list would be about that commit, and the older one is pushed later.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_known_about_a_commit_under_another_one() {
+    let (stage, ids) = Stage::with(weakens(), settings(), 1).await;
+    stage.until_step(ids[0], Step::Inspect).await;
+    commit_by_hand(&stage);
+
+    let hold = stage.until_held(ids[0]).await;
+
+    let text = hold.to_string();
+    assert!(text.contains("the branch has other commits"), "{text}");
+    assert_eq!(stage.saved(ids[0]).beside.weakened, None);
+    assert!(stage.world.truth().remote.is_empty(), "it is pushed unseen");
+
+    // The work looks again once that commit is gone.
+    let mut truth = stage.world.truth();
+    let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+    folder.commits.pop();
+    drop(truth);
+    stage.wish(ids[0], Wish::Go).await;
+    let hold = stage.until_held(ids[0]).await;
+    assert_eq!(hold, Hold::Weakened(vec![WeakId("w1".into())]));
+}
+
+/// A list that got lost is made again before the text of the pull request.
+#[tokio::test(start_paused = true)]
+async fn a_new_list_is_about_the_pushed_commit() {
+    for is_moved in [false, true] {
+        let (mut stage, ids) = Stage::with(weakens(), settings(), 1).await;
+        stage.until_held(ids[0]).await;
+        accept(&stage, ids[0]).await;
+        stage.until_step(ids[0], Step::Open).await;
+        stage.kill();
+        stage.damage("UPDATE works SET beside = json_remove(beside, '$.weakened')");
+        if is_moved {
+            commit_by_hand(&stage);
+        }
+        stage.start().await;
+
+        let is_open = |state: &WorkState| state.saved.work.pr.is_some();
+        stage.until(ids[0], "open", is_open).await;
+
+        let is_known = stage.saved(ids[0]).beside.weakened.is_some();
+        assert_eq!(is_known, !is_moved);
+    }
+}
