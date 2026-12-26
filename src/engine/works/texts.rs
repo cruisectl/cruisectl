@@ -338,6 +338,7 @@ impl Facts<'_> {
                 review: state,
                 // In public, it has no words of anybody.
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
+                lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),
                 said: saying.and_then(|saying| saying.summary.as_deref()),
                 is_withheld: saying.is_none(),

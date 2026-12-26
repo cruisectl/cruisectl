@@ -88,6 +88,14 @@ impl Pr {
         is_blocked || self.clean.flaws().contains(&Flaw::Conflict)
     }
 
+    /// Whether an AI has approved it and no person has. Then nobody has looked at it who can
+    /// answer for it.
+    pub fn has_only_ai_approvals(&self) -> bool {
+        let given = self.reviewers.iter();
+        let mut given = given.filter(|review| review.verdict == Verdict::Approved);
+        given.next().is_some_and(|first| first.ai.is_some()) && given.all(|it| it.ai.is_some())
+    }
+
     /// How many threads are open that nobody has read, so that it is unknown who
     /// waits there. `None` if there are none, or if that is unknown too.
     pub fn unread_threads(&self) -> Option<u32> {

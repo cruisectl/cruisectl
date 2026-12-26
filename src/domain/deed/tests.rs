@@ -1,7 +1,10 @@
 use super::*;
-use crate::domain::fixtures::{pr, run, snapshot};
+use crate::domain::fixtures::{lena, pr, review, run, snapshot};
 use crate::domain::samples::{deeds, sha};
-use crate::domain::{Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Run, RunState, Snapshot};
+use crate::domain::{
+    AiReview, Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Review, Run, RunState, Snapshot,
+    Verdict,
+};
 
 /// The snapshot knows the pull request and the run of all the sample deeds.
 fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
@@ -233,6 +236,40 @@ fn a_merge_says_what_speaks_against_it() {
         unknown,
         format!("{start}\nNobody knows whether it is clean.")
     );
+}
+
+/// GitHub can count the word of an AI like that of a person.
+#[test]
+fn a_merge_that_only_an_ai_has_approved_says_so() {
+    let head = "a1b2c3d4e5";
+    let approved = |ai: Option<AiReview>| Review {
+        verdict: Verdict::Approved,
+        ai,
+        ..review(lena(), 1)
+    };
+    let by_ai = || {
+        approved(Some(AiReview {
+            effort: None,
+            first_line: "Fine.".into(),
+        }))
+    };
+    let said = "\nOnly an AI has approved it, and no person.";
+    for (reviewers, is_told) in [
+        (vec![by_ai()], true),
+        (vec![by_ai(), by_ai()], true),
+        (vec![by_ai(), approved(None)], false),
+        (vec![approved(None), by_ai()], false),
+        (vec![], false),
+    ] {
+        let s = known(|pr| Pr {
+            clean: Cleanliness::Clean(Sha(head.into())),
+            merge: MergeState::Ready,
+            reviewers,
+            ..pr
+        });
+        let text = text(&merge_at(head), &s);
+        assert_eq!(text.ends_with(said), is_told, "{text}");
+    }
 }
 
 /// The queue decides how, and nothing is merged yet when it's in there.
