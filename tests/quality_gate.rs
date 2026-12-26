@@ -41,3 +41,8 @@ fn a_forgotten_job_is_noticed() {
     assert!(names.contains("secrets"));
     assert!(!needs.contains("secrets"));
 }
+
+#[test]
+fn a_failing_test_blocks_the_merge() {
+    panic!("a proof, undone in a later commit");
+}
