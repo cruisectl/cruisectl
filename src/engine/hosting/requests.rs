@@ -107,6 +107,8 @@ impl Engine {
             },
         };
         let text = format!("{} is handed to {agent}.", new.story);
+        host.check_company(program_of(&agent)?, program_of(&reviewer.id)?)
+            .await?;
         // Until the work is there. From then on, a start in a terminal finds the work itself.
         let _claim = host.claim(&new.repo, &new.branch, &new.story)?;
         host.works.add(new).await?;
@@ -160,6 +162,24 @@ pub(super) fn branch_of(pattern: &str, story: &Story, hides_title: bool) -> Resu
 }
 
 impl Host {
+    /// Both, since the reviewer would stop only after the push.
+    async fn check_company(&self, writer: Program, reviewer: Program) -> Result<(), String> {
+        if let Some(why) = self.runner.why_company_stops(writer).await {
+            return Err(why);
+        }
+        if reviewer == writer {
+            return Ok(());
+        }
+        match self.runner.why_company_stops(reviewer).await {
+            None => Ok(()),
+            Some(why) => Err(format!(
+                "{why} {} would review this story. To let another program do that, name it as \
+                 the \"reviewer\" in your settings.",
+                reviewer.name()
+            )),
+        }
+    }
+
     /// Whether this wish answers something else than what the user saw at `seen`.
     fn is_new(&self, work: WorkId, seen: Timestamp, wish: &UserWish) -> bool {
         let mut states = self.works.states().into_iter();

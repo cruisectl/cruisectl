@@ -264,6 +264,11 @@ impl<'a> Sure<'a> {
         matches!(&self.known, Known::Rust(macros) if macros.may_leave(self.scan, i))
     }
 
+    /// Whether this word is the macro `vec` of Rust itself.
+    pub(super) fn is_vec(&self, i: usize) -> bool {
+        matches!(&self.known, Known::Rust(macros) if macros.name(self.scan, i) == Some("vec"))
+    }
+
     /// Whether a whole statement is a check that fails the test around it.
     pub(super) fn is_check(&self, (from, to): Range, is_given_back: bool, own: Own) -> bool {
         let scan = self.scan;
@@ -278,9 +283,46 @@ impl<'a> Sure<'a> {
         }
     }
 
+    /// Whether a check seems to begin here, wherever that is. This only helps to say where
+    /// somebody should look.
+    pub(super) fn looks_like_check(&self, i: usize) -> bool {
+        let scan = self.scan;
+        let word = scan.code(i);
+        match &self.known {
+            Known::Rust(macros) => MACROS.contains(&word) && macros.name(scan, i).is_some(),
+            Known::Script(globals) => globals.has(word) && matches!(scan.code(i + 1), "(" | "."),
+            Known::Python(modules) => {
+                let is_of_pytest = matches!(word, "raises" | "fail")
+                    && i > 1
+                    && scan.before(i) == "."
+                    && modules.is_pytest(scan.code(i - 2));
+                word == "assert" || is_of_pytest || modules.seems_to_check(scan, i)
+            }
+            // Not `err.Error()`.
+            Known::Go(packages) => {
+                FAILURES.contains(&word) && scan.code(i + 1) == "(" && scan.code(i + 2) != ")"
+                    || word != "testing" && packages.has(word)
+            }
+            Known::Java(classes) => {
+                let owner = (scan.before(i) == "." && i > 1).then(|| scan.code(i - 2));
+                scan.code(i + 1) == "(" && classes.has_check(scan, owner, word)
+            }
+        }
+    }
+
     /// `t.Error(got)`
     pub(super) fn is_failure(&self, code: Range, own: Own) -> bool {
         self.is_own_call(code, &FAILURES, own)
+    }
+
+    /// Whether a test of Go is given to a check of a library here: `assert.Equal(t, 1, 2)`.
+    pub(super) fn is_given_to_check(&self, i: usize) -> bool {
+        let scan = self.scan;
+        let name = i.checked_sub(4).map_or("", |name| scan.code(name));
+        name != "testing"
+            && matches!(&self.known, Known::Go(packages) if packages.has(name))
+            && scan.before(i) == "("
+            && scan.code(i - 3) == "."
     }
 
     /// Whether a run shows what this statement does to the test around it.
@@ -335,6 +377,11 @@ fn script(scan: &Scan, globals: &Globals, (from, to): Range, is_given_back: bool
     }
     let mut words = Vec::new();
     let mut i = from + 1;
+    // `assert((paid === 1, "why"))` only looks at `"why"`.
+    let mut calls = on_level(scan, (from, to)).filter(|&i| scan.code(i) == "(");
+    if calls.any(|open| is_given_pair(scan, open)) {
+        return false;
+    }
     if scan.code(i) == "(" {
         i = scan.skip(i);
         if name == "assert" {
@@ -377,14 +424,12 @@ fn script(scan: &Scan, globals: &Globals, (from, to): Range, is_given_back: bool
     is_known && !is_caught && (is_awaited || !has_to_wait)
 }
 
-/// `assert paid`, `self.assertEqual(paid, 1)`, `with pytest.raises(NoMoney):`
+/// `assert paid`, `self.assertEqual(paid, 1)`, `with pytest.raises(NoMoney):`,
+/// `np.testing.assert_equal(paid, 1)`
 fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
     if scan.code(from) == "assert" {
         // `assert (paid, "why")` is always true.
-        let is_pair = scan.code(from + 1) == "("
-            && scan.skip(from + 1) == to
-            && on_level(scan, scan.inside(from + 1)).any(|i| scan.code(i) == ",");
-        return !is_pair;
+        return !is_pair(scan, (from + 1, to));
     }
     let has_block = scan.code(from) == "with";
     let from = from + usize::from(has_block);
@@ -394,18 +439,47 @@ fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
             "self" => own("self") && modules.has_check(word),
             owner => matches!(word, "raises" | "fail") && modules.is_pytest(owner),
         };
-    if !is_known || scan.code(from + 3) != "(" {
-        return false;
-    }
-    let end = scan.skip(from + 3);
     // What such a check is given as a call can be `None`, and then nothing is called.
     let is_raise = word == "raises" || word.starts_with("assertRaises") || word == "assertWarns";
+    let has_value = matches!(word, "assertTrue" | "assertIsNotNone");
+    let (open, is_raise, has_value) = if is_known {
+        (from + 3, is_raise, has_value)
+    } else if let Some(check) = modules.library(scan, from) {
+        (check.open, check.has_code, check.has_value)
+    } else {
+        return false;
+    };
+    if scan.code(open) != "(" || has_value && is_given_pair(scan, open) {
+        return false;
+    }
+    let end = scan.skip(open);
     if has_block {
         // `with pytest.raises(NoMoney) as why:`
         let end = end + if scan.code(end) == "as" { 2 } else { 0 };
         return is_raise && scan.code(end) == ":";
     }
     end == to && !is_raise
+}
+
+/// Whether these tokens are two things in brackets: `(paid, "why")`.
+fn is_pair(scan: &Scan, code: Range) -> bool {
+    let (mut from, mut to) = code;
+    while scan.code(from) == "(" && scan.skip(from) == to {
+        (from, to) = scan.inside(from);
+        if on_level(scan, (from, to)).any(|i| scan.code(i) == ",") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether one of the things that a call is given is such a pair.
+fn is_given_pair(scan: &Scan, open: usize) -> bool {
+    let (from, to) = scan.inside(open);
+    // `val=(paid, "why")`
+    let value = |from: usize| from + if scan.code(from + 1) == "=" { 2 } else { 0 };
+    let parts = scan.parts(from, to);
+    parts.iter().any(|it| is_pair(scan, (value(it.0), it.1)))
 }
 
 /// `assertEquals(1, paid)`, `Assertions.assertEquals(1, paid)`, `assertThat(paid).isTrue()`

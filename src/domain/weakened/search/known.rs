@@ -12,7 +12,11 @@
 //! - Names that change without standing there by themselves. In JavaScript, these are
 //!   `vi.stubGlobal('expect', fake)`, `globalThis['expect'] = fake`,
 //!   `globalThis.expect &&= fake` and `Object.defineProperty(globalThis, 'expect', ...)`.
-//!   In Python, it is `pytest.fail, x = print, 1`.
+//!   In Python, it is `pytest.fail, x = print, 1`, a text that has code in it, such as
+//!   `exec("assert_equal = noop")` and `f"{(assert_equal := noop)}"`, what `sys.modules`
+//!   puts in place of a module, `np.testing.__dict__.update(assert_equal=noop)`, and
+//!   what is done with a whole package that is given away, if no check is named there:
+//!   `setattr(x.testing, name, noop)` behind `x = np`, or `off(np)` from another file.
 //! - Other ways of Python to replace a test: `globals()["test_visa"] = noop`, a metaclass,
 //!   and `run = noop` or a `_callTestMethod` in a class of `unittest`.
 //! - Conditions of Go that turn around what they ask: `if (paid || !up()) == false {`.
@@ -22,6 +26,7 @@
 
 mod go;
 mod java;
+mod libraries;
 mod python;
 mod rust;
 mod script;
@@ -57,6 +62,20 @@ impl<'a> Known<'a> {
 /// Whether a name gets a value here: `name = 1`, but not `name == 1`.
 fn is_set(scan: &Scan, i: usize) -> bool {
     scan.code(i + 1) == "=" && scan.code(i + 2) != "="
+}
+
+/// Whether a name is given to a parameter of a call here: `Card(owner=name)`. In the
+/// pattern of a `case`, the same would give the name another value.
+fn is_given_by_name(scan: &Scan, i: usize, has_patterns: bool) -> bool {
+    // `x = name, 1` is none.
+    let is_in_call = scan.outer(i).is_some_and(|open| scan.code(open) == "(");
+    !has_patterns && is_in_call && scan.before(i) == "=" && matches!(scan.code(i + 1), "," | ")")
+}
+
+/// Whether a file of Python has a `match` with its patterns.
+fn has_patterns(scan: &Scan) -> bool {
+    let is_case = |i: usize| scan.code(i) == "case" && scan.is_first(i) && !is_set(scan, i);
+    (0..scan.tokens.len()).any(is_case)
 }
 
 /// Whether this name is one of the things that a call is given: `pay(name, 1)`.
