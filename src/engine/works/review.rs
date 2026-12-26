@@ -88,6 +88,8 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
 /// their number.
 #[derive(Clone)]
 pub struct Given {
+    /// The program that reviews.
+    by: &'static str,
     commit: Sha,
     criteria: Vec<String>,
     changes: Vec<FilePair>,
@@ -110,7 +112,7 @@ impl Words {
         let commit = commit.ok_or_else(|| unknown("commit"))?;
         let pr = work.pr.as_ref().ok_or_else(|| unknown("pull request"))?;
         // Without a yes of the settings, nothing else is even read.
-        self.sources.means(saved, Step::Review).await?;
+        let means = self.sources.means(saved, Step::Review).await?;
         let texts = self
             .github
             .pr_texts(pr)
@@ -128,6 +130,7 @@ impl Words {
         let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
 
         let given = Given {
+            by: means.choice.program.command(),
             earlier: known.earlier(work, &commit, comments),
             criteria: story.criteria.clone(),
             changes: changed.files,
@@ -175,6 +178,8 @@ impl Words {
         let (instructions, data) = briefing.end(TASK);
         let means = self.sources.means(saved, Step::Review).await?;
         let limits = limits_of(&means, saved)?;
+        // The settings can have changed since the start.
+        let by = means.choice.program.command();
         Ok(Assignment {
             job: StepJob {
                 choice: means.choice,
@@ -188,7 +193,7 @@ impl Words {
             // The writer still has to hear if the story has changed, but nobody else may hear
             // its new title.
             story: also_called(saved, &story.title),
-            given: Some(outside::Given::Review(given)),
+            given: Some(outside::Given::Review(Given { by, ..given })),
         })
     }
 
@@ -245,7 +250,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
-        Ok(review) => Reading::Reviewed(vec![review_note(&review)]),
+        Ok(review) => Reading::Reviewed(vec![review_note(&review, given.by, &given.criteria)]),
         Err(why) => Reading::Failed(Failure {
             why,
             again: attempt < 2,

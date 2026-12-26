@@ -217,6 +217,7 @@ fn part(found: &mut Collector, scan: &Scan, i: usize) {
         let body = open.map_or((from + 2, to), |open| scan.inside(open));
         let name = without_quotes(scan.text(from));
         found.test(name, scan.line(i), (from, to), Some(body));
+        found.last_starts_at(i);
         found.group(name, Some(body));
     } else {
         found.reading.made.push((from, to));

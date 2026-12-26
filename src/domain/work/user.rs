@@ -131,8 +131,8 @@ impl Turn<'_> {
             (Some(_), _) if !is_wanted && work.asks_for_words() => {
                 let left = work.open.iter().filter(|other| *other != point);
                 let open: Vec<Open> = left.cloned().collect();
-                let is_settled = open.is_empty();
                 let work = Work { open, ..work };
+                let is_settled = work.wrong_words().is_empty();
                 if is_settled {
                     self.look_anew(new_rounds(start_afresh(work)))
                 } else {
@@ -308,6 +308,14 @@ impl Work {
         };
         matches!(&self.hold, Some(Hold::Needs(need)) if is_about_fix(need))
             && self.phase == Phase::Checking
+    }
+
+    /// The findings about the title or the description that it asks the user about. What the
+    /// user has ordered meanwhile isn't one of them.
+    pub fn wrong_words(&self) -> Vec<Open> {
+        let asked = self.open.iter().filter(|_| self.asks_for_words());
+        let asked = asked.filter(|open| open.order().is_none());
+        asked.cloned().collect()
     }
 }
 
