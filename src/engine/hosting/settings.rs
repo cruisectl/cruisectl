@@ -94,6 +94,11 @@ fn settings_of(config: &Config) -> Settings {
     }
 }
 
+/// Whether Copilot reviews what an agent builds by itself in this repo.
+pub(super) fn asks_copilot(config: &Config, repo: &str) -> bool {
+    settings_of(config).rules_of(repo).copilot
+}
+
 /// Without those that nobody can tell yet. The user is asked once a review begins.
 fn reviewers_of(config: &Config) -> Vec<Reviewer> {
     let mut all: Vec<Reviewer> = Vec::new();

@@ -124,6 +124,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         since: now(),
         round: 0,
         pr: None,
+        copilot: None,
         spent: Spent::default(),
         place: None,
         trouble: None,

@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Hold, LeftOver, Need, Open, Phase, Spent, Step, Waiting, WeakId, WorkId};
+use super::{CopilotView, Hold, LeftOver, Need, Open, Phase, Spent, Step, Waiting, WeakId, WorkId};
 use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -32,6 +32,8 @@ pub struct WorkView {
     pub since: Timestamp,
     pub round: u8,
     pub pr: Option<PrId>,
+    /// How far Copilot's review is, if the settings ask for one.
+    pub copilot: Option<CopilotView>,
     pub spent: Spent,
     /// Its place among those that wait to begin. The first one has 0.
     pub place: Option<usize>,
@@ -162,6 +164,8 @@ pub struct HandOver {
     pub model: Option<String>,
     pub branch: String,
     pub reviewer: Reviewer,
+    /// Whether Copilot reviews too, which can cost money.
+    pub asks_copilot: bool,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.
@@ -186,6 +190,10 @@ pub enum UserWish {
         leave: Option<String>,
     },
     Undo,
+    /// Has Copilot asked for a review, once more if it was asked before. That can cost money.
+    AskCopilot,
+    /// The work goes on without Copilot from now on.
+    WithoutCopilot,
     SendBack(String),
     Drop,
     /// Takes a work that is over off the lists. The steps that it took stay saved.
@@ -205,9 +213,12 @@ impl UserWish {
             | Self::Accept { .. }
             | Self::Decide { .. }
             | Self::Undo
+            | Self::AskCopilot
             | Self::SendBack(_)
             | Self::Forget { .. } => true,
-            Self::Pause | Self::TakeOver | Self::HandBack | Self::Drop => false,
+            Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
+                false
+            }
         }
     }
 }

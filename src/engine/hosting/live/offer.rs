@@ -1,5 +1,6 @@
 //! What the user can start for a story, and all that the agent would be told.
 
+use super::super::settings::asks_copilot;
 use super::Live;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError, check_model};
 use crate::ai::Program;
@@ -210,6 +211,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         branch: branch.name,
         agents,
         has_tests: repo.test.is_some(),
+        asks_copilot: asks_copilot(config, name),
     }
 }
 

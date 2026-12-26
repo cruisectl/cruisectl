@@ -1017,25 +1017,6 @@ fn where_no_work_is_the_keys_for_one_say_so() {
     }
 }
 
-/// What the open question says, as one line.
-fn question(ui: &Ui) -> String {
-    let lines = ui.lines();
-    let mut lines = lines
-        .iter()
-        .skip_while(|line| !line.contains("Please confirm"));
-    let title = lines
-        .next()
-        .unwrap_or_else(|| panic!("no question in\n{}", ui.text()));
-    let left = title.chars().take_while(|c| *c != '┌').count();
-    let rows = lines.take_while(|line| !line.contains('└'));
-    let rows = rows.map(|line| {
-        let inside = line.chars().skip(left + 1);
-        inside.take_while(|c| *c != '│').collect::<String>()
-    });
-    let text = rows.collect::<Vec<_>>().join(" ");
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 fn left(change: Change) -> LeftOver {
     LeftOver {
         orders: vec![Open::Wish {

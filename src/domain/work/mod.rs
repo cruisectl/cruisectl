@@ -89,7 +89,7 @@ use uuid::Uuid;
 use super::StoryKey;
 pub use super::weakened::WeakId;
 
-pub use copilot::{Copilot, CopilotPart, Refusal};
+pub use copilot::{Copilot, CopilotPart, CopilotView, Refusal};
 pub use event::{Event, Facts, FirstError, Found, Next, Order, Wish};
 pub use files::{Files, Folder};
 pub use hold::{

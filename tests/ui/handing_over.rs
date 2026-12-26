@@ -113,6 +113,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         model: Some("sonnet".into()),
         branch: offer.repos[1].branch.clone().expect("a branch"),
         reviewer: alone(None).reviewer,
+        asks_copilot: true,
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
@@ -156,6 +157,23 @@ fn the_agent_that_reviews_is_named() {
     offer.repos[0].agents[0].by_itself = Ok(other);
     let ui = by_itself(offer);
     says(&ui, "a second agent reviews it: [31mBad.");
+}
+
+/// Each review can cost money, so nobody gets one without having read that.
+#[test]
+fn the_user_sees_that_copilot_is_asked_before_they_hand_a_story_over() {
+    let text = "Copilot does too, and each of its reviews can cost money.";
+    let mut ui = by_itself(both());
+    assert!(!words(&ui).contains("Copilot"), "{}", ui.text());
+    assert!(!hands_over(&mut ui).1.asks_copilot);
+
+    let mut offer = both();
+    offer.repos[0].asks_copilot = true;
+    let mut ui = with_form(offer.clone());
+    assert!(!words(&ui).contains("Copilot"), "nobody asks it there");
+    ui.click(LIVE);
+    says(&ui, text);
+    assert!(hands_over(&mut ui).1.asks_copilot);
 }
 
 #[test]

@@ -6,7 +6,7 @@
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use super::StepRecord;
+use super::{Hold, Phase, StepRecord, Work};
 use crate::domain::checks::quoted;
 use crate::domain::{CopilotReview, Gap, Sha, is_copilot};
 
@@ -72,6 +72,18 @@ pub enum CopilotPart {
     Off(String),
     /// The same, because the user wants it so.
     OffByUser,
+}
+
+/// The same, with what the user can do about it now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopilotView {
+    pub part: CopilotPart,
+    /// Whether the work asks what to do about it.
+    pub is_question: bool,
+    /// They can have it asked, or asked once more.
+    pub can_ask: bool,
+    /// The work can go on without it.
+    pub can_skip: bool,
 }
 
 /// What to do about a review that is missing.
@@ -243,6 +255,26 @@ impl Copilot {
             off: Some(Off::ByUser),
             ..copilot
         }
+    }
+}
+
+impl Work {
+    /// `None` if Copilot has nothing to do with it. `asks` is what the settings say now.
+    pub fn copilot_view(&self, asks: bool) -> Option<CopilotView> {
+        let is_question = self.asks_about_copilot();
+        if !asks && !is_question {
+            return None;
+        }
+        let is_with_others = self.phase == Phase::WithTeam || self.hold == Some(Hold::TakenOver);
+        let may = !self.phase.is_over() && !is_with_others;
+        let part = self.copilot.part();
+        let is_on = matches!(part, CopilotPart::Asks | CopilotPart::AsksAgain(_));
+        Some(CopilotView {
+            is_question,
+            can_ask: may && asks && (is_question || !is_on),
+            can_skip: may && (is_question || !self.copilot.is_off()),
+            part,
+        })
     }
 }
 

@@ -387,11 +387,24 @@ impl Detail {
             let mut keys = work.into_iter().flat_map(keys_for);
             keys.any(|(its, works)| its == cmd && works)
         };
+        // A narrow window shows only the first ones, so the answers to its question lead.
+        let copilot = work.and_then(|work| work.copilot.as_ref());
+        let asks_copilot = copilot.is_some_and(|copilot| copilot.is_question);
         let in_talk = |cmd| self.name_in_talk(cmd, s).is_some();
         [
             (Cmd::Back, true),
             (Cmd::Approve, on_work(Cmd::Approve)),
+            (Cmd::Rerun, asks_copilot && on_work(Cmd::Rerun)),
+            (
+                Cmd::WithoutCopilot,
+                asks_copilot && on_work(Cmd::WithoutCopilot),
+            ),
             (Cmd::Answer, on_work(Cmd::Answer)),
+            (Cmd::Rerun, !asks_copilot && on_work(Cmd::Rerun)),
+            (
+                Cmd::WithoutCopilot,
+                !asks_copilot && on_work(Cmd::WithoutCopilot),
+            ),
             (Cmd::Stop, on_work(Cmd::Stop)),
             (Cmd::Comment, in_code(Cmd::Comment)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),

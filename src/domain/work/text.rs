@@ -99,6 +99,7 @@ fn question(need: &Need) -> String {
             let kind = limit(*kind);
             format!("The work reached its {kind} limit. Go on for as much again, or drop the work.")
         }
+        Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
         Need::StepUnclear(step) => {
             format!("It's unclear whether {step} worked. Go on to look again.")
         }
@@ -182,6 +183,8 @@ fn question(need: &Need) -> String {
 
 const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
+const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \
+    pull request. You can go on to look again, have it asked once more, or go on without it.";
 const USAGE_LIMIT: &str =
     "The usage limit of the agent is reached. Go on when you can use it again.";
 const NO_CHANGE: &str = "The agent changed nothing. Tell it what is missing, or drop the work.";

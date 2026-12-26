@@ -1,0 +1,33 @@
+---
+source: tests/ui/work_copilot.rs
+expression: ui.text()
+---
+ Sprint 42   4 days left                                         6 need you   0 working   1 waiting
+ My work  Board                                                                      synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ PAY-155  Cache customer lookup                                                               To Do
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+▌claude   ? asks you   9m   shop/billing-api
+
+ It's unclear whether Copilot was asked for a review. Look at the pull request. You can go on to
+ look again, have it asked once more, or go on without it.
+                    ┌ Please confirm ──────────────────────────────────────────┐
+ Story         Refun│ It's unclear whether Copilot was asked for a review.     │
+ Step          askin│ Look at the pull request. You can go on to look again,   │
+ Branch        feat/│ have it asked once more, or go on without it.            │
+ Work folder   /home│                                                          │
+ Copilot       asked│ Ask Copilot for a review again?                          │
+                    │ If GitHub shows a request or a review of the newest      │
+ Last tests  27m ago│ commit, nothing is sent. Otherwise it is asked again,    │
+ Command       just │ and that can cost money.                                 │
+ Result        ✗ fai│                                                          │
+ ! It wanted to reac│ y Yes   n No                                             │
+                    └──────────────────────────────────────────────────────────┘
+ │ test refund ... FAILED
+ │ error: no route to host
+
+ Steps  the newest first
+ ! testing   30m ago   3m 2s   $0.20
+                                                                                         1-21 of 28
