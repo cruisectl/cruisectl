@@ -182,7 +182,12 @@ impl Folders for World {
         commit: &Sha,
         proposals: &[Proposal],
     ) -> Result<HeadTests, Failure> {
-        self.truth().test_looks += 1;
+        let time = {
+            let mut truth = self.truth();
+            truth.test_looks += 1;
+            truth.plan.tests_take
+        };
+        sleep(time.unwrap_or(SHORT)).await;
         let text = self.text_at(work, commit, PAY).await?;
         let mut wanted = WantedFiles::new(commit, proposals, &[PAY.into()]);
         wanted.read(PAY, &text.ok_or_else(missing)?);

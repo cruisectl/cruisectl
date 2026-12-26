@@ -88,3 +88,50 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         left,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::JiraAccount;
+    use crate::domain::fixtures::{key, pr, pr_id, snapshot, story, work};
+    use crate::domain::work::Phase;
+
+    fn known(change: impl FnOnce(&mut Snapshot)) -> Around {
+        let its = WorkView {
+            pr: Some(pr_id(2)),
+            ..work("PAY-1", Phase::Clean, 1)
+        };
+        let id = its.id;
+        let mut known = Snapshot {
+            stories: vec![story("PAY-2"), story("PAY-1")],
+            prs: vec![pr(1), pr(2)],
+            works: Some(vec![its]),
+            ..snapshot()
+        };
+        known.stories[1].criteria = vec!["Visa works".into()];
+        change(&mut known);
+        around(id, &known)
+    }
+
+    #[test]
+    fn proofs_are_about_the_story_and_the_pull_request_of_the_work() {
+        let around = known(|_| {});
+        assert_eq!(around.criteria, Some(vec!["Visa works".into()]));
+        assert_eq!(around.pr.map(|pr| pr.id), Some(pr_id(2)));
+    }
+
+    /// Its criteria would be those of a stranger.
+    #[test]
+    fn a_story_with_the_same_key_on_another_site_is_another_one() {
+        let other = known(|s| {
+            s.account = Some(JiraAccount {
+                site: "other.example".into(),
+                ..crate::domain::samples::account()
+            });
+        });
+        assert_eq!(other.criteria, None);
+        let gone = known(|s| s.stories.retain(|story| story.key != key("PAY-1")));
+        assert_eq!(gone.criteria, None);
+        assert_eq!(known(|s| s.works = None).criteria, None);
+    }
+}

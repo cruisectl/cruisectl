@@ -135,6 +135,8 @@ pub struct Plan {
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
+    /// How long it takes to look for tests in a commit, if not a moment.
+    pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
     pub bad_look: Option<PortError>,
     /// The next look at a pull request gets this answer.

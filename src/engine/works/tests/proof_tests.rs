@@ -204,6 +204,48 @@ async fn a_test_that_failed_in_ci_is_no_proof() {
     assert_eq!(logs_read(&stage), 1, "the green one says nothing new");
 }
 
+/// What a run that isn't over, a cut log or one log too many could say has to stay open.
+#[tokio::test(start_paused = true)]
+async fn what_ci_has_not_said_yet_leaves_it_open() {
+    let plan = Plan {
+        has_no_tests: true,
+        ..with_test()
+    };
+    let named = log(&["test pays ... ok"]);
+    let cut = Log {
+        before: None,
+        ..named.clone()
+    };
+    let silent = || log(&["Hello"]);
+    let green = |number: u64| job(&format!("job {number:02}"), CheckState::Passed, number);
+    let running = || job("slow", CheckState::Running, 50);
+    let few = || vec![green(1)];
+    let many = || (1..=13).map(green).collect::<Vec<_>>();
+    for (first, checks, says) in [
+        (
+            silent(),
+            [few(), vec![running()]].concat(),
+            "CI still runs.",
+        ),
+        (cut, few(), "Not all of the log of job 01"),
+        (silent(), many(), "more logs than cruisectl reads"),
+    ] {
+        let (stage, id) = clean(plan.clone()).await;
+        for number in 1..=13 {
+            stage.world.truth().plan.logs.insert(number, silent());
+        }
+        stage.world.truth().plan.logs.insert(1, first);
+        let mut proof = look(&stage, id, checks.clone()).await;
+        for _ in 0..4 {
+            proof = look(&stage, id, checks.clone()).await;
+        }
+        assert_eq!(proof.state, ProofState::Missing(Why::NotRead), "{says}");
+        let doubt = proof.doubt.expect("a reason");
+        assert!(doubt.contains(says), "{doubt}");
+        assert!(logs_read(&stage) <= 12);
+    }
+}
+
 /// What isn't here yet must not look as if CI had said nothing.
 #[tokio::test(start_paused = true)]
 async fn logs_that_nobody_has_read_leave_it_open() {
@@ -341,6 +383,24 @@ async fn a_commit_is_read_once() {
     for _ in 0..3 {
         look(&stage, id, Vec::new()).await;
     }
+    assert_eq!(stage.world.truth().test_looks, 1);
+}
+
+/// Nobody waits for a large repo without an end, and what is read isn't thrown away.
+#[tokio::test(start_paused = true)]
+async fn a_slow_commit_is_read_to_its_end_all_the_same() {
+    let (stage, id) = clean(with_test()).await;
+    stage.world.truth().plan.tests_take = Some(Duration::from_secs(50));
+
+    let began = Instant::now();
+    let proof = look(&stage, id, Vec::new()).await;
+
+    assert!(began.elapsed() <= Duration::from_secs(31));
+    assert_eq!(proof.state, ProofState::Missing(Why::NotRead));
+    let doubt = proof.doubt.expect("a reason");
+    assert!(doubt.contains("still reading the commit"), "{doubt}");
+
+    assert!(look(&stage, id, Vec::new()).await.holds());
     assert_eq!(stage.world.truth().test_looks, 1);
 }
 

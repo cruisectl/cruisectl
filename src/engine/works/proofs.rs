@@ -752,3 +752,6 @@ fn unread(failure: &Failure) -> String {
 fn short(commit: &Sha) -> String {
     clean(&commit.0).chars().take(7).collect()
 }
+
+#[cfg(test)]
+mod tests;
