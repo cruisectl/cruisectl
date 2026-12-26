@@ -8,6 +8,7 @@ mod deeds;
 mod drafts;
 mod links;
 mod log;
+pub(crate) mod look;
 mod remarks;
 mod sessions;
 mod wipe;

@@ -237,6 +237,18 @@ The settings that a company has put on this computer for all users, in `/etc/cla
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
 
+## Report a problem
+
+If something doesn't work, this prints what helps to find out why:
+
+```
+cruisectl bug-report
+```
+
+It works without the UI and the engine, and also with `--demo` or `--profile`. Nothing is sent. Look through the report, then paste it into [a new issue](https://github.com/cruisectl/cruisectl/issues/new/choose), which everybody can see. To save it as a file, add `> report.md`.
+
+The report has the versions of cruisectl, your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. Names, addresses, paths, tokens and the texts of stories, code and agents are left out: from the settings it only shows numbers and whether something is set, and from the log only the time and the place in the code of each error. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
+
 ## Files
 
 | What | Where |

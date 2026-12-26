@@ -18,6 +18,14 @@ const SUFFIX: &str = ".log";
 const TAIL_BYTES: u64 = 4096;
 const TAIL_LINES: usize = 10;
 
+/// How the entry about a crash begins. Its place in the code follows.
+pub(crate) const CRASH: &str = "something went wrong at ";
+/// Where that entry is written.
+pub(crate) const CRASH_FILE: &str = "src/engine/lifecycle.rs";
+/// How many of the newest files [`recent`] reads, and how much of the end of each.
+const RECENT_FILES: usize = 2;
+const RECENT_BYTES: u64 = 1024 * 1024;
+
 /// What the log blacks out. Clones share the same list, so that a token which
 /// turns up later can be added before anyone uses it.
 #[derive(Clone, Debug, Default)]
@@ -50,6 +58,8 @@ pub fn start(folder: &Path, hidden: Hidden) -> io::Result<()> {
     let subscriber = tracing_subscriber::fmt()
         .with_ansi(false)
         .with_target(false)
+        .with_file(true)
+        .with_line_number(true)
         .with_max_level(Level::INFO)
         .with_writer(Mutex::new(log))
         .finish();
@@ -98,13 +108,23 @@ impl Write for DailyLog {
             self.day = day;
         }
         let clean = self.hidden.redact(&String::from_utf8_lossy(entry));
-        self.file.write_all(clean.as_bytes())?;
+        self.file.write_all(in_one(&clean).as_bytes())?;
         Ok(entry.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
         self.file.flush()
     }
+}
+
+/// Indents all lines of an entry but the first, so that no text from outside can look
+/// like an entry of its own.
+fn in_one(entry: &str) -> String {
+    let (text, end) = match entry.strip_suffix('\n') {
+        Some(text) => (text, "\n"),
+        None => (entry, ""),
+    };
+    text.replace('\n', "\n    ") + end
 }
 
 /// Opens the file of this day and removes the oldest ones.
@@ -148,6 +168,32 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     }
     files.sort();
     Ok(files)
+}
+
+/// The end of the newest files, oldest first.
+pub(crate) fn recent(folder: &Path) -> io::Result<String> {
+    let files = files(folder)?;
+    let newest = &files[files.len().saturating_sub(RECENT_FILES)..];
+    newest
+        .iter()
+        .map(|file| end_of(file, RECENT_BYTES))
+        .collect()
+}
+
+/// At most so many bytes from the end of the file, without half a line at the start.
+fn end_of(file: &Path, most: u64) -> io::Result<String> {
+    let mut file = File::open(file)?;
+    let length = file.metadata()?.len();
+    // One byte more shows whether a line begins there.
+    let start = length.saturating_sub(most + 1);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.take(most + 1).read_to_end(&mut bytes)?;
+    let text = String::from_utf8_lossy(&bytes);
+    if length <= most {
+        return Ok(text.into_owned());
+    }
+    Ok(text.split_once('\n').map_or("", |(_, rest)| rest).into())
 }
 
 /// The end of the log at one moment, to tell later what is new.
@@ -305,6 +351,46 @@ mod tests {
         let text = fs::read_to_string(file).expect("read");
         assert_eq!(text, "login with *** failed\n***, ***\n");
         assert_eq!(hidden.list().len(), 2);
+    }
+
+    #[test]
+    fn a_text_with_line_breaks_stays_one_entry() {
+        let folder = TempDir::new().expect("temp dir");
+        let mut log = open(&folder);
+
+        log.write_all(b"one\n2026-12-01 ERROR two\nthree\n")
+            .expect("write");
+        log.write_all(b"next\n").expect("write");
+
+        let text = recent(folder.path()).expect("read");
+        assert_eq!(text, "one\n    2026-12-01 ERROR two\n    three\nnext\n");
+    }
+
+    #[test]
+    fn only_the_two_newest_files_are_recent() {
+        let folder = TempDir::new().expect("temp dir");
+        let mut log = open(&folder);
+        for day in 1..=3 {
+            DAY.set(day);
+            writeln!(log, "day {day}").expect("write");
+        }
+
+        assert_eq!(recent(folder.path()).expect("read"), "day 2\nday 3\n");
+    }
+
+    #[test]
+    fn the_end_of_a_long_file_begins_with_a_whole_line() {
+        let folder = TempDir::new().expect("temp dir");
+        let file = folder.path().join("a");
+        fs::write(&file, "one\ntwo\nthree\n").expect("write");
+        let end = |most| end_of(&file, most).expect("read");
+
+        assert_eq!(end(6), "three\n");
+        assert_eq!(end(7), "three\n");
+        assert_eq!(end(10), "two\nthree\n");
+        assert_eq!(end(13), "two\nthree\n");
+        assert_eq!(end(14), "one\ntwo\nthree\n");
+        assert_eq!(end(2), "");
     }
 
     #[test]

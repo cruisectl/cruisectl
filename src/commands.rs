@@ -1,6 +1,7 @@
 //! What each command does.
 
 mod background;
+mod bug_report;
 mod connect;
 mod start;
 mod typing;
@@ -69,6 +70,12 @@ pub fn run(cli: &Cli) -> ExitCode {
     if let Some(Command::OpenNetwork { ports }) = &cli.command {
         return open_network(ports);
     }
+    // It has to work without a home folder.
+    if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(cli)) {
+        let sources = bug_report::sources(&profile);
+        let result = bug_report::print(&sources, &mut io::stdout(), &mut io::stderr());
+        return end(result);
+    }
     let result = profile_of(cli)
         .and_then(|profile| Ok((Paths::for_profile(&profile)?, profile)))
         .map_err(|error| error.to_string())
@@ -94,6 +101,10 @@ pub fn run(cli: &Cli) -> ExitCode {
             };
             dispatch(cli, &mut context)
         });
+    end(result)
+}
+
+fn end(result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -123,7 +134,7 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
 
 fn dispatch(cli: &Cli, context: &mut Context) -> Result<(), String> {
     match cli.command {
-        Some(Command::OpenNetwork { .. }) => Ok(()),
+        Some(Command::OpenNetwork { .. } | Command::BugReport) => Ok(()),
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }
