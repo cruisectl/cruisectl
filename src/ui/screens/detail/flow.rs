@@ -278,6 +278,14 @@ mod tests {
 
         let expected = [Span::raw("a"), Span::styled(" b ", bold), Span::raw("c d")];
         assert_eq!(doc.rows[0].line.spans, expected);
+
+        // A wide space doesn't end a word, it only starts one.
+        let mut doc = Doc::new(80, Theme::default());
+        let text = [Piece::new("a", Style::new()), Piece::new("\u{3000}b", bold)];
+        flow(&mut doc, &Lead::default(), &text, 80);
+
+        let expected = [Span::raw("a"), Span::styled(" b", bold)];
+        assert_eq!(doc.rows[0].line.spans, expected);
     }
 
     /// It took a minute when every word had a copy of the whole text.

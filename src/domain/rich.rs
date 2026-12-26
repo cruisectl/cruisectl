@@ -191,6 +191,8 @@ pub struct Span {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     #[test]
@@ -206,6 +208,17 @@ mod tests {
         ] {
             assert_eq!(short_address(&address), expected);
         }
+    }
+
+    #[test]
+    fn a_very_long_address_does_not_take_long() {
+        let address = "a".repeat(1 << 20);
+        let started = Instant::now();
+        for _ in 0..500 {
+            short_address(&address);
+        }
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(15), "{took:?}");
     }
 
     #[test]

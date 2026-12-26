@@ -109,6 +109,7 @@ fn the_start_is_the_one_of_the_whole_text() {
         " \r\n\t",
         "one two",
         "\r\n  a\r\nb\r\r\nc\n\rd  e  ",
+        "a\r\u{200b}\nb",
         "\u{3000}日本\u{200b}語 e\u{301}\u{202e}x",
         "1\u{fe0f}\u{20e3} ❤\u{fe0f} ❤\u{fe0f}\r\n 👩\u{200d}👧 a\u{200d}b",
         &format!("a{}{} b", FLAGS[0], FLAGS[1]),
