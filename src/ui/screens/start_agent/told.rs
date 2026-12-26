@@ -173,8 +173,12 @@ mod tests {
 
         write(&mut told, false, "Three");
         told.go_to(true);
-        // They have emptied it themselves.
-        assert_eq!(text(&told, true), "");
+        // Nothing is there that could get lost.
+        assert_eq!(text(&told, true), "Three");
+        write(&mut told, true, "");
+        told.go_to(false);
+        told.go_to(true);
+        assert_eq!(text(&told, true), "", "they have emptied it");
     }
 
     #[test]
