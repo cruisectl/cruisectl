@@ -7,10 +7,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::plain::comparable;
-use super::{Linked, Missing, Readiness, Story, StoryDetails};
+use super::{Linked, Missing, Readiness, RichComment, Story, StoryDetails};
+use crate::clean::clean;
 
+mod mark;
 #[cfg(test)]
 mod tests;
+
+pub use mark::{Holds, StoryMark};
 
 /// Changes with what is hashed. All saved answers become old then.
 const FORM: &str = "story 1";
@@ -154,6 +158,18 @@ impl Default for ReadyAnswer {
     }
 }
 
+impl ReadyAnswer {
+    /// The open questions in Markdown. Without a word of ours, since they are in the language
+    /// of the story.
+    pub fn questions_as_comment(&self) -> String {
+        let questions = self.questions.iter().map(|question| clean(question));
+        let questions = questions.filter(|question| !question.trim().is_empty());
+        let lines = (1..).zip(questions);
+        let lines = lines.map(|(number, question)| format!("{number}. {question}"));
+        lines.collect::<Vec<_>>().join("\n")
+    }
+}
+
 impl From<Readiness> for ReadyAnswer {
     fn from(readiness: Readiness) -> Self {
         Self {
@@ -242,6 +258,22 @@ fn unread(left_out: &[LeftOut]) -> Option<String> {
     Some(sentences.join(" "))
 }
 
+/// Whether the open questions are in Jira.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AskedInJira {
+    /// Jira has the user's comment with them, but nobody has read the story since.
+    Sent,
+    /// The story that the answer is about has that comment.
+    There,
+}
+
+/// Without spaces and the signs that Jira makes a format of. What Markdown says and what
+/// Jira shows then read the same.
+fn unformatted(text: &str) -> String {
+    let is_format = |c: char| c.is_whitespace() || "*_~`\\[]()<>".contains(c);
+    text.chars().filter(|c| !is_format(*c)).collect()
+}
+
 /// An answer about one state of a story.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadyRecord {
@@ -255,6 +287,16 @@ pub struct ReadyRecord {
     /// The repo whose code the AI could look at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
+    /// When the story had changed for the last time as it was read. Then nobody has to
+    /// read it again to know that it is still the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<AskedInJira>,
+    /// What an AI had said before the user spoke. It counts again if they take their word
+    /// back, because it was paid for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Box<ReadyRecord>>,
 }
 
 impl ReadyRecord {
@@ -266,6 +308,9 @@ impl ReadyRecord {
             at,
             left_out: Vec::new(),
             repo: None,
+            updated: None,
+            asked: None,
+            before: None,
         }
     }
 
@@ -299,7 +344,71 @@ impl ReadyRecord {
             at,
             left_out,
             repo: None,
+            updated: None,
+            asked: None,
+            before: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_updated(self, updated: Option<Timestamp>) -> Self {
+        Self { updated, ..self }
+    }
+
+    /// The user's word in the place of what was `kept` until now. If they take it back, the
+    /// last answer of an AI is there again.
+    #[must_use]
+    pub fn over(self, kept: Option<Self>) -> Self {
+        let before = kept.and_then(|kept| match kept.by {
+            ReadyBy::Agent(_) => Some(kept),
+            ReadyBy::Me => kept.before.map(|before| *before),
+            ReadyBy::Rules => None,
+        });
+        match before {
+            Some(before) if self.answer.readiness == Readiness::Unknown => {
+                // The board can still have the time of the text that an old answer is about.
+                // Without a time it doesn't count before somebody has read that text again.
+                let is_same = before.is_about(&self.story);
+                let updated = self.updated.filter(|_| is_same);
+                before.with_updated(updated)
+            }
+            before => Self {
+                before: before.map(Box::new),
+                ..self
+            },
+        }
+    }
+
+    /// Whether the user has sent the open questions just as they stood in the form. Any
+    /// other word can be the answer to one. `text` is Markdown.
+    pub fn is_asked_by(&self, text: &str) -> bool {
+        let questions = self.answer.questions_as_comment();
+        !questions.is_empty() && text.trim() == questions.trim()
+    }
+
+    /// The same answer about the story with the user's comment that only has the questions.
+    /// `None` if anything else has changed, because that can be an answer.
+    #[must_use]
+    pub fn with_questions_in(&self, now: &StoryDetails, me: &str) -> Option<Self> {
+        if self.asked != Some(AskedInJira::Sent) || now.comments_problem.is_some() || me.is_empty()
+        {
+            return None;
+        }
+        let is_mine = |comment: &RichComment| comment.author.id == me;
+        let mut before = now.clone();
+        let last = before.comments.iter().rposition(is_mine)?;
+        let comment = before.comments.remove(last);
+        // It can have been changed in Jira already, or be another one.
+        let asks = unformatted(&self.answer.questions_as_comment());
+        if unformatted(&comparable(&comment.text)) != asks {
+            return None;
+        }
+        (self.story == Fingerprint::of_details(&before)).then(|| Self {
+            story: Fingerprint::of_details(now),
+            updated: now.updated,
+            asked: Some(AskedInJira::There),
+            ..self.clone()
+        })
     }
 
     /// The AI could look at the code of this repo.
@@ -339,6 +448,12 @@ impl ReadyRecord {
         } else {
             Readiness::Unknown
         }
+    }
+
+    /// Whether this came while somebody found out `other`, and is about another state of the
+    /// story, which may be a newer one. `before` is what was known when they began.
+    pub fn is_newer_than(&self, other: &Self, before: Option<&Self>) -> bool {
+        !self.is_about(&other.story) && Some(self) != before
     }
 
     /// Which of the two to keep: this new one or the one from before. The

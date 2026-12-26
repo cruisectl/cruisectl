@@ -133,6 +133,20 @@ Without a note, `:ai` looks for stories that are missing: in the epic of the sto
 
 If a repo names `agents`, no other program gets its stories. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off.
 
+## Is a story ready?
+
+`:ready` checks the story under the cursor, or the one that is open: is it clear, can its criteria be tested, and is it small enough for one pull request? A right click on the story has the same. What cruisectl can tell by itself, such as missing criteria, costs nothing. Otherwise it asks the first AI program that may write your stories. That program gets the text of the story, its criteria and comments, the names of its files, and the titles of its subtasks and linked stories. It gets no tools, and it doesn't see your code. cruisectl asks you before the first story goes there. `:ready` once more stops the check.
+
+The backlog then shows for each story that nobody has started whether it is ready, unclear or too big, and My work does the same for yours. On the board, only your own stories that are unclear stand out. The Story tab tells who said so, why, and which questions are open. As long as nothing about the story changes, checking it again costs nothing.
+
+If anything happened to the story in Jira after the check, also a comment or a move, the backlog and My work say "check again" instead. Open the story: if everything that was checked is still the same, the mark counts again without a new check.
+
+`:ready yes` says that the story is ready, whatever an AI thinks. That counts until its title, description or criteria change. If Jira has a newer version of the story than the one on your screen, cruisectl shows you its title and asks first. `:ready no` takes your word back, and then the last answer of an AI counts again.
+
+`:ready ask` opens a comment with the open questions. Change them as you like. When you send it, cruisectl first shows the whole text, and nothing goes to Jira before you say yes. If you send the questions just as they are, the story stays unclear until somebody answers or changes it. Any other text of yours could already be an answer, so the mark then says "check again".
+
+cruisectl never checks a story by itself for these marks, and it checks one at a time.
+
 ## Terminals
 
 `:shell` opens a shell in the folder of one of your repos. It keeps running when you leave it or close cruisectl, and `:agents` lists it. `Enter` opens it again.
