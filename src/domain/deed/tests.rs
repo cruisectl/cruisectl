@@ -1,8 +1,9 @@
 use super::*;
-use crate::domain::fixtures::{pr, run, snapshot};
+use crate::domain::fixtures::{lena, pr, review, run, snapshot};
 use crate::domain::samples::{deeds, sha, to_review};
 use crate::domain::{
-    Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Run, RunState, Snapshot, ToReview,
+    AiReview, Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Review, Run, RunState, Snapshot,
+    ToReview, Verdict,
 };
 
 /// The snapshot knows the pull request and the run of all the sample deeds.
@@ -235,6 +236,79 @@ fn a_merge_says_what_speaks_against_it() {
         unknown,
         format!("{start}\nNobody knows whether it is clean.")
     );
+}
+
+/// GitHub can count the word of an AI like that of a person.
+#[test]
+fn a_merge_that_only_an_ai_has_approved_says_so() {
+    let head = "a1b2c3d4e5";
+    let approved = |ai: Option<AiReview>| Review {
+        verdict: Verdict::Approved,
+        ai,
+        ..review(lena(), 1)
+    };
+    let by_ai = || {
+        approved(Some(AiReview {
+            effort: None,
+            first_line: "Fine.".into(),
+        }))
+    };
+    let said = "\nOnly an AI has approved it, and no person.";
+    for (reviewers, is_told) in [
+        (vec![by_ai()], true),
+        (vec![by_ai(), by_ai()], true),
+        (vec![by_ai(), approved(None)], false),
+        (vec![approved(None), by_ai()], false),
+        (vec![], false),
+    ] {
+        let s = known(|pr| Pr {
+            clean: Cleanliness::Clean(Sha(head.into())),
+            merge: MergeState::Ready,
+            reviewers,
+            ..pr
+        });
+        let merge = text(&merge_at(head), &s);
+        assert_eq!(merge.ends_with(said), is_told, "{merge}");
+        // Who only sends it to the team asks for the word of a person.
+        let Deed::Merge { pr, .. } = merge_at(head) else {
+            panic!("a merge");
+        };
+        let send = Deed::SetDraft {
+            pr,
+            head: Sha(head.into()),
+            draft: false,
+        };
+        let sent = text(&send, &s);
+        assert!(!sent.contains("Only an AI"), "{sent}");
+    }
+}
+
+/// A person can be among those whom nobody has read.
+#[test]
+fn a_question_does_not_say_that_nobody_approved_it_if_nobody_can_know() {
+    for gap in [
+        Gap::MoreThanWeRead("all reviews".into()),
+        Gap::SourceFailed("all reviews".into()),
+        Gap::SourceFailed("all of the pull request".into()),
+        Gap::NotReadYet,
+    ] {
+        let by_ai = Review {
+            verdict: Verdict::Approved,
+            ai: Some(AiReview {
+                effort: None,
+                first_line: "Fine.".into(),
+            }),
+            ..review(lena(), 1)
+        };
+        let s = known(|pr| Pr {
+            clean: Cleanliness::Unknown(vec![gap.clone()]),
+            merge: MergeState::Ready,
+            reviewers: vec![by_ai.clone()],
+            ..pr
+        });
+        let merge = text(&merge_at("a1b2c3d4e5"), &s);
+        assert!(!merge.contains("Only an AI"), "{merge}");
+    }
 }
 
 /// The queue decides how, and nothing is merged yet when it's in there.

@@ -23,6 +23,7 @@ use crate::agent::live::{story_data, story_texts};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, start_of};
 use crate::ai::Choice;
 use crate::clean::clean_lines;
+use crate::domain::Effort;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, Step, StepRecord};
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
@@ -119,6 +120,20 @@ const HAS_BEGUN: &str = "This folder can already have files from an earlier try 
     story, also some that are only half done. Look at them first, and go on from there.";
 const HAS_BEGUN_FIX: &str = "This folder can already have changes from an earlier try, also some \
     that are only half done. Look at them first, and go on from there.";
+
+impl Words {
+    async fn request(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
+        let to = saved.work.pr.clone().zip(record.before.head.clone());
+        let (pr, head) = to.ok_or_else(|| Failure {
+            why: "nobody knows its pull request".into(),
+            again: false,
+        })?;
+        // Without one, it only serves to look for a request that was sent before.
+        let effort = self.sources.pr(saved).await?.copilot;
+        let effort = effort.unwrap_or(Effort::Lite);
+        Ok(LoopDeed::AskCopilot { pr, head, effort })
+    }
+}
 
 pub(super) fn not_yet<T>() -> Result<T, Failure> {
     Err(Failure {
@@ -539,6 +554,7 @@ impl Script for Words {
         match record.step {
             Step::Open => self.opened(saved, record).await,
             Step::Describe => self.described(saved, record).await,
+            Step::AskCopilot => self.request(saved, record).await,
             Step::Retitle => self.retitle(saved).await,
             Step::Rerun { run, attempt } => Ok(LoopDeed::Rerun {
                 repo: saved.work.repo.clone(),
@@ -550,6 +566,10 @@ impl Script for Words {
             }),
             _ => not_yet(),
         }
+    }
+
+    async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {
+        Ok(self.sources.pr(saved).await?.copilot.is_some())
     }
 
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {

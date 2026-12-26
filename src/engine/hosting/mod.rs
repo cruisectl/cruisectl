@@ -212,7 +212,11 @@ impl Engine {
         }
         let queue = host.works.queue();
         let works = host.works.states().into_iter();
-        let works = Some(works.map(|state| view(state, &queue)).collect());
+        let works = works.map(|state| {
+            let asks_copilot = host.works.rules_of(&state.saved.work.repo).copilot;
+            view(state, &queue, asks_copilot)
+        });
+        let works = Some(works.collect());
         self.change_if(|state| {
             let is_new = state.works != works;
             state.works = works;

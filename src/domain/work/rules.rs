@@ -113,6 +113,7 @@ impl Why {
             Self::ChecksStarting
             | Self::ChecksDown
             | Self::AiReview
+            | Self::CopilotReview
             | Self::OwnReview
             | Self::Answers
             | Self::Unreachable

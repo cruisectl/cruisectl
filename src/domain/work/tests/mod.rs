@@ -1,5 +1,6 @@
 mod answer_tests;
 mod contents;
+mod copilot_tests;
 mod count_tests;
 mod dispute_tests;
 mod file_answer_tests;
