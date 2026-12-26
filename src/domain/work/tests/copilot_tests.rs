@@ -4,7 +4,7 @@ use jiff::Timestamp;
 
 use super::support::*;
 use crate::domain::work::*;
-use crate::domain::{CopilotReview, Gap, Sha};
+use crate::domain::{CheckState, CopilotReview, Gap, Sha};
 
 const NO_QUOTA: &str = "You have no reviews by Copilot left.";
 const LATER: &str = "Copilot can't review right now.";
@@ -316,21 +316,30 @@ fn a_review_that_comes_late_is_no_missing_one() {
         let work = go_on(next.work, minutes(20));
         let work = shows(&work, CopilotReview::Finished, minutes(21)).work;
         assert_eq!(work.phase, Phase::Clean);
+
+        // Whatever becomes of that review, nobody pays for another one.
+        for review in [CopilotReview::None, CopilotReview::Old] {
+            let next = shows(&work, review, minutes(60));
+            assert_ne!(next.work.phase, Phase::Doing(Step::AskCopilot));
+        }
     }
 }
 
 /// It says nothing about our commit.
 #[test]
 fn a_late_review_of_another_commit_changes_nothing() {
-    let work = shows(&asked(), CopilotReview::None, minutes(10)).work;
-    let work = go_on(work, minutes(10));
-    let mut facts = Facts {
-        copilot: CopilotReview::Finished,
-        ..facts(&work)
-    };
-    facts.evidence.head = Sha("of somebody else".into());
-    let next = tell(&work, &Event::Facts(Box::new(facts)), minutes(11));
-    assert_eq!(next.work.copilot, work.copilot);
+    let left_out = shows(&asked(), CopilotReview::None, minutes(10)).work;
+    let is_off = refused(&asking(), Refusal::Lasting, now()).work;
+    for work in [left_out, is_off] {
+        let work = go_on(work, minutes(10));
+        let mut facts = Facts {
+            copilot: CopilotReview::Finished,
+            ..facts(&work)
+        };
+        facts.evidence.head = Sha("of somebody else".into());
+        let next = tell(&work, &Event::Facts(Box::new(facts)), minutes(11));
+        assert_eq!(next.work.copilot, work.copilot);
+    }
 }
 
 /// A colleague can ask Copilot where the work goes on without it, and Copilot can stay away.
@@ -399,6 +408,9 @@ fn a_question_about_something_else_is_none_about_copilot() {
         let work = Work { hold, ..asking() };
         assert_eq!(work.asks_about_copilot(), is_about, "{need:?}");
     }
+    // Without any step, it is GitHub as a whole that doesn't answer.
+    let hold = Some(Hold::Needs(Need::WaitedTooLong(Why::Unreachable)));
+    assert!(!Work { hold, ..asked() }.asks_about_copilot());
 }
 
 /// Asking could cost money that the user has said no to.
@@ -632,8 +644,32 @@ fn nobody_has_to_wait_for_copilot() {
     let waits = shows_gap(&work, CopilotReview::Waiting, gap(), minutes(1)).work;
     assert_eq!(waits.wait.map(|wait| wait.why), Some(Why::CopilotReview));
     let next = tell(&waits, &Event::User(Wish::WithoutCopilot), minutes(2));
+    // The pull request has to say that this commit has none.
+    let head = next.work.pushed.clone().expect("a commit");
+    assert!(next.work.copilot.is_missing(&head));
     let next = shows_gap(&next.work, CopilotReview::Waiting, gap(), minutes(3));
     assert!(is_clean(&next), "{next:?}");
+}
+
+/// A check that starts again in between doesn't make the review come sooner.
+#[test]
+fn the_wait_for_copilot_goes_on_while_a_check_runs() {
+    let mut work = asked();
+    let mut minute = 0;
+    while work.hold.is_none() {
+        let mut facts = facts(&work);
+        facts.copilot = CopilotReview::Waiting;
+        facts.evidence.gaps.push(pending());
+        if minute == 40 {
+            let running = Gap::StillRunning("build".into());
+            facts.evidence.gaps.insert(0, running);
+            facts.evidence.checks[0].state = CheckState::Running;
+        }
+        work = tell(&work, &Event::Facts(Box::new(facts)), minutes(minute)).work;
+        minute += 5;
+        assert!(minute < 80, "{work:?}");
+    }
+    assert_eq!(need(&work), &Need::WaitedTooLong(Why::CopilotReview));
 }
 
 /// An AI of somebody else is none of ours.

@@ -126,6 +126,53 @@ async fn a_lost_answer_is_found_and_nothing_is_sent_twice() {
     }
 }
 
+/// It is ours and paid for, even if GitHub shows nothing of it any more later.
+#[tokio::test(start_paused = true)]
+async fn a_request_that_was_found_counts_as_ours() {
+    let plan = Plan {
+        copilot: Some(CopilotReview::Waiting),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    lose_answer(&stage, ids[0], false).await;
+    let waits = |state: &WorkState| {
+        let wait = &state.saved.work.wait;
+        wait.is_some_and(|wait| wait.why == Why::CopilotReview)
+    };
+    stage.until(ids[0], "waiting for the review", waits).await;
+    stage.world.truth().plan.hides_reviewers = true;
+
+    stage.until_phase(ids[0], Phase::Clean).await;
+
+    assert_eq!(asked(&stage).len(), 1);
+}
+
+/// Copilot can still be at the commit before, and then nobody has asked for ours.
+#[tokio::test(start_paused = true)]
+async fn a_request_of_somebody_else_does_not_count_as_ours() {
+    let plan = Plan {
+        copilot: Some(CopilotReview::Waiting),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    let id = ids[0];
+    let older = Sha("older".into());
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+    stage.world.truth().prs[0].asked.push(older.clone());
+    let waits = |state: &WorkState| {
+        let wait = &state.saved.work.wait;
+        wait.is_some_and(|wait| wait.why == Why::CopilotReview)
+    };
+    stage.until(id, "waiting for the review", waits).await;
+    assert_eq!(asked(&stage), [older.clone()]);
+    stage.world.truth().plan.copilot = None;
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    let head = stage.work(id).pushed.expect("a commit");
+    assert_eq!(asked(&stage), [older, head]);
+}
+
 /// Until the request has arrived and nobody knows it.
 async fn lose_answer(stage: &Stage, id: WorkId, hides_reviewers: bool) {
     stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;

@@ -184,8 +184,8 @@ impl Copilot {
     pub(super) fn missing(&self, review: &CopilotReview, now: Timestamp) -> Missing {
         let gap = now.duration_since(self.at);
         let is_new = gap >= SignedDuration::ZERO && gap < TIME_BETWEEN;
-        // GitHub can still show what Copilot said before the last request.
-        let is_repeated = self.asked > 1 || self.is_wanted && self.asked > 0;
+        // GitHub can still show what Copilot said before the user wanted another request.
+        let is_repeated = self.is_wanted && self.asked > 0;
         let quote = |says: &str| {
             let says = quoted(says.trim_end_matches('.'));
             format!("Copilot says: {says}.")
