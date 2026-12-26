@@ -648,9 +648,14 @@ fn evidence(
         gaps,
     };
     // Every reason against it can be told at once. That there is none takes a look at
-    // everything.
+    // everything, also if the engine takes away the reasons that can be settled there.
     let is_doubtful = !is_proven || around.is_early;
-    if is_doubtful && matches!(cleanliness(&evidence), Cleanliness::Clean(_)) {
+    let without_these = Evidence {
+        ai_remarks: Vec::new(),
+        changed_checks: Vec::new(),
+        ..evidence.clone()
+    };
+    if is_doubtful && matches!(cleanliness(&without_these), Cleanliness::Clean(_)) {
         evidence.gaps.push(Gap::NotReadYet);
     }
     evidence

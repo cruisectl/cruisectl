@@ -125,7 +125,9 @@ fn rerun(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: &[Gap]) -> Option<Verd
     let of_flaws = flaws.iter().flat_map(|flaw| match flaw {
         Flaw::CheckCancelled(name) => with_name(name, named(name, CheckState::Cancelled)),
         Flaw::FailedInRun { check, run, .. } => with_name(check, vec![Some(*run)]),
-        Flaw::Conflict | Flaw::CheckFailed(_) | Flaw::OpenAiRemark(_) => Vec::new(),
+        Flaw::Weakened(_) | Flaw::Conflict | Flaw::CheckFailed(_) | Flaw::OpenAiRemark(_) => {
+            Vec::new()
+        }
     });
     let of_gaps = gaps.iter().flat_map(|gap| match gap {
         Gap::CancelledThenSkipped { check, run } => with_name(check, vec![Some(*run)]),

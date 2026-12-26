@@ -293,7 +293,7 @@ impl Truth {
             required: Vec::new(),
             ai_remarks: self.plan.talk.iter().flat_map(Talk::ai_remarks).collect(),
             conflict: Some(has_conflict),
-            changed_checks: Vec::new(),
+            changed_checks: self.plan.changed_checks.clone(),
             gaps: Vec::new(),
         }
     }

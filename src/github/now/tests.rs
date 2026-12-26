@@ -264,6 +264,31 @@ async fn one_that_just_changed_is_not_called_clean() {
     assert_eq!(clean, Cleanliness::Unknown(vec![Gap::NotReadYet]));
 }
 
+/// The engine can take these reasons away, and then nothing would say that it is early.
+#[tokio::test(start_paused = true)]
+async fn one_that_just_changed_says_so_beside_what_can_be_settled_here() {
+    let mut pr = fine();
+    pr["updatedAt"] = json!(Timestamp::now().to_string());
+    pr["whole"]["files"] = json!([{"path": ".github/ci.yml", "changeType": "MODIFIED"}]);
+    let changed = Gap::ChecksChanged(".github/ci.yml".into());
+    let clean = read(&world(pr.clone()).await).await.clean;
+    let both = vec![Gap::NotReadYet, changed];
+    assert_eq!(clean, Cleanliness::Unknown(both));
+
+    pr["whole"]["files"] = json!([]);
+    pr["whole"]["comments"] = json!([{
+        "id": "1",
+        "author": {"__typename": "Bot", "databaseId": 900, "login": "review-robot"},
+        "createdAt": "2026-12-23T08:00:00Z",
+        "body": "Why not `backoff()`?",
+        "isCopilotCodeReview": false,
+        "state": "SUBMITTED",
+    }]);
+    let clean = read(&world(pr).await).await.clean;
+    assert_eq!(clean.flaws(), [Flaw::OpenAiRemark(RemarkId("1".into()))]);
+    assert_eq!(clean.gaps(), [Gap::NotReadYet]);
+}
+
 /// After that, an answer of GitHub is too old to tell the time.
 const A_MINUTE: u64 = 61;
 const NO_RULE: &str = r#"{"repository": {"ref": {"refUpdateRule": null}}}"#;

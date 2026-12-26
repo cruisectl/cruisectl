@@ -62,7 +62,8 @@ const _: fn(CheckState, Need, Flaw) = |check, need, flaw| {
         Need::Required | Need::Optional | Need::Unknown => {}
     }
     match flaw {
-        Flaw::Conflict
+        Flaw::Weakened(_)
+        | Flaw::Conflict
         | Flaw::CheckFailed(_)
         | Flaw::CheckCancelled(_)
         | Flaw::FailedInRun { .. }

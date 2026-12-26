@@ -135,6 +135,10 @@ pub struct Plan {
     pub bad_read: Option<PortError>,
     /// The ID of a check that the agent weakened. See [`weak_change`].
     pub weakened: Option<String>,
+    /// The files below `.github` that every pull request changes.
+    pub changed_checks: Vec<String>,
+    /// Somebody has given all pull requests another target.
+    pub has_other_base: bool,
     /// The login that the works act for, if it isn't [`ME`].
     pub me: Option<String>,
     /// The message of all commits, if it isn't the usual one.

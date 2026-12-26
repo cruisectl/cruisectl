@@ -25,6 +25,9 @@ impl GitHub for World {
                 let checks = truth.plan.checks.clone();
                 pr.checks = checks.unwrap_or_else(|| truth.checks(&known.branch));
             }
+            if truth.plan.has_other_base {
+                pr.base = "release".into();
+            }
             if truth.plan.hides_reviewers {
                 pr.reviewers.clear();
             }

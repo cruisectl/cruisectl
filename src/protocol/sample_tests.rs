@@ -155,7 +155,7 @@ fn snapshot() -> Snapshot {
             .into(),
         github_me: Some(alex()),
         repos: repos(),
-        prs: prs(),
+        prs: [prs(), vec![judged_pr()]].concat(),
         runs: runs(),
         sessions: sessions(),
         shells: vec![shell()],

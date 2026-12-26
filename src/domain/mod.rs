@@ -67,8 +67,8 @@ pub use attention::{
 };
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};
 pub use clean::{
-    AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, NextStep, OwnAnswer, RemarkId,
-    RemarkKind, Repeat, ResolvedThread, cleanliness, settles,
+    AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
+    RemarkId, RemarkKind, Repeat, ResolvedThread, cleanliness, settles,
 };
 pub use closing::closes_nothing;
 pub use copilot_review::{CopilotReview, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS};
