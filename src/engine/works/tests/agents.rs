@@ -290,10 +290,7 @@ impl Truth {
 
     fn facts(&self, work: &Work) -> Facts {
         let evidence = self.evidence(&work.branch);
-        let error = FirstError {
-            check: "build".into(),
-            text: "no fix".into(),
-        };
+        let error = FirstError::of(&evidence.checks[0], "no fix".into());
         let is_red = self.is_red(&work.branch);
         let pr = self.prs.iter().rfind(|pr| pr.branch == work.branch);
         let title = pr.map(|pr| pr.title.clone()).unwrap_or_default();

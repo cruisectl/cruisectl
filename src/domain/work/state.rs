@@ -59,6 +59,8 @@ pub struct Work {
     /// The runs that refused the title before we changed it. They say nothing about the
     /// new one.
     pub refused: Vec<Attempt>,
+    /// The checks that have refused a title. Not all of them say it by their name.
+    pub title_checks: Vec<KnownCheck>,
     pub spent: Spent,
     /// Since when the phase or the hold is as it is.
     pub since: Timestamp,
@@ -125,6 +127,14 @@ pub struct Reruns {
 pub struct Attempt {
     pub run: u64,
     pub attempt: u32,
+}
+
+/// A check that is about the title of the pull request. Two workflows can have checks with
+/// the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownCheck {
+    pub workflow: Option<u64>,
+    pub name: String,
 }
 
 fn yes() -> bool {
@@ -209,6 +219,7 @@ impl Work {
             past: Vec::new(),
             reruns: Vec::new(),
             refused: Vec::new(),
+            title_checks: Vec::new(),
             spent: Spent::default(),
             since: now,
             files: Files::default(),

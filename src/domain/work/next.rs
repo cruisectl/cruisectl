@@ -78,6 +78,7 @@ impl Turn<'_> {
 
     /// Does what the verdict says.
     fn follow(self, work: Work, facts: &Facts) -> Next {
+        let work = title::remember(work, facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
             return self.clean(work);
@@ -92,7 +93,7 @@ impl Turn<'_> {
             ..work
         };
         let with = |open: Vec<Open>| {
-            let work = remember_round(work.clone(), fingerprints(facts));
+            let work = remember_round(work.clone(), fingerprints(&work, facts));
             Work { open, ..work }
         };
         match verdict {
@@ -166,7 +167,7 @@ impl Turn<'_> {
         // be settled without a word.
         let rejected = disputes(&work, facts).into_iter();
         let rejected = rejected.chain(facts.unjudged.clone());
-        let points = points(&work, all_points(facts)).into_iter();
+        let points = points(&work, all_points(&work, facts)).into_iter();
         let points = each_once(points.chain(rejected));
         let is_new = |point: &&Open| !work.open.iter().any(|old| is_same(old, point));
         let new: Vec<Open> = points.iter().filter(is_new).cloned().collect();

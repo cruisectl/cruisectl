@@ -195,12 +195,10 @@ pub fn with_checks(work: &Work, checks: Vec<Check>) -> Facts {
 
 /// The check `name` failed with this first error.
 pub fn failing(work: &Work, name: &str, error: &str) -> Facts {
+    let check = check(name, CheckState::Failed);
     Facts {
-        errors: vec![FirstError {
-            check: name.into(),
-            text: error.into(),
-        }],
-        ..with_checks(work, vec![check(name, CheckState::Failed)])
+        errors: vec![FirstError::of(&check, error.into())],
+        ..with_checks(work, vec![check])
     }
 }
 

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{FindingId, Open, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Work, Yield};
-use crate::domain::{Evidence, PrId};
+use crate::domain::{Check, Evidence, PrId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -83,7 +83,25 @@ pub struct Facts {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FirstError {
     pub check: String,
+    /// Two workflows can have checks with the same name.
+    pub run: Option<u64>,
+    pub job: Option<u64>,
     pub text: String,
+}
+
+impl FirstError {
+    pub fn of(check: &Check, text: String) -> Self {
+        Self {
+            check: check.name.clone(),
+            run: check.run,
+            job: check.job,
+            text,
+        }
+    }
+
+    pub fn is_of(&self, check: &Check) -> bool {
+        self.run == check.run && self.job == check.job
+    }
 }
 
 /// What the user wants from a work.

@@ -4,8 +4,8 @@
 //! is changed once, and after that the user is asked.
 
 use super::points::failed_checks;
-use super::{Attempt, Counts, Facts, FirstError, Work};
-use crate::domain::Check;
+use super::{Attempt, Counts, Facts, KnownCheck, Work};
+use crate::domain::{Check, CheckState};
 
 /// With one of these, a title is the one of a pull request.
 const OF_PR: [&str; 8] = [
@@ -35,6 +35,25 @@ const GENERIC: [&str; 14] = [
     "format",
     "the",
 ];
+/// Any other word says that a check does something else too. Then its name isn't enough.
+const HARMLESS: [&str; 16] = [
+    "a",
+    "are",
+    "convention",
+    "conventions",
+    "for",
+    "in",
+    "is",
+    "job",
+    "main",
+    "of",
+    "request",
+    "requests",
+    "rules",
+    "run",
+    "titles",
+    "valid",
+];
 const QUOTES: [(char, char); 7] = [
     ('"', '"'),
     ('\'', '\''),
@@ -45,15 +64,25 @@ const QUOTES: [(char, char); 7] = [
     ('[', ']'),
 ];
 
+/// What a failed check has to do with the title.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Relation {
+    /// It surely refuses the one that the pull request has.
+    Refuses,
+    /// It is about titles, so no agent can help. But another title may not help either.
+    IsAbout,
+    None,
+}
+
 /// Whether another title may help and nobody has tried one yet.
 pub(super) fn may_repair(work: &Work, facts: &Facts) -> bool {
-    facts.can_retitle && !work.counts.is_retitled && !refusing_title(facts).is_empty()
+    facts.can_retitle && !work.counts.is_retitled && !refusing_title(work, facts).is_empty()
 }
 
 /// The work once its only try is used up. It counts before anything is sent, so that there
 /// is no second one after a crash.
 pub(super) fn with_try(work: Work, facts: &Facts) -> Work {
-    let checks = refusing_title(facts);
+    let checks = refusing_title(&work, facts);
     let attempts = checks.iter().filter_map(attempt_of);
     Work {
         refused: attempts.collect(),
@@ -65,10 +94,26 @@ pub(super) fn with_try(work: Work, facts: &Facts) -> Work {
     }
 }
 
+/// Keeps the checks that have refused a title. Once it has changed, an old error doesn't
+/// quote it any more.
+pub(super) fn remember(work: Work, facts: &Facts) -> Work {
+    let mut title_checks = work.title_checks.clone();
+    for check in refusing_title(&work, facts) {
+        let known = as_known(&check);
+        if !title_checks.contains(&known) {
+            title_checks.push(known);
+        }
+    }
+    Work {
+        title_checks,
+        ..work
+    }
+}
+
 /// The runs that have only seen the title before ours. GitHub doesn't start all of them
 /// again by itself when a title changes.
 pub(super) fn stale_runs(work: &Work, facts: &Facts) -> Vec<u64> {
-    let checks = refusing_title(facts);
+    let checks = about_title(work, facts);
     let attempts = checks.iter().filter_map(attempt_of);
     let stale = attempts.filter(|attempt| work.refused.contains(attempt));
     let mut runs: Vec<u64> = stale.map(|attempt| attempt.run).collect();
@@ -83,26 +128,76 @@ fn attempt_of(check: &Check) -> Option<Attempt> {
     })
 }
 
-/// The failed checks that are about the title.
-pub fn refusing_title(facts: &Facts) -> Vec<Check> {
+fn as_known(check: &Check) -> KnownCheck {
+    KnownCheck {
+        workflow: check.workflow_id,
+        name: check.name.clone(),
+    }
+}
+
+/// The failed checks that surely refuse the title.
+pub fn refusing_title(work: &Work, facts: &Facts) -> Vec<Check> {
     let mut checks = failed_checks(&facts.evidence);
-    checks.retain(|check| {
-        let names = [Some(&check.name), check.workflow.as_ref()];
-        let mut errors = facts.errors.iter().filter(|e| e.check == check.name);
-        names.into_iter().flatten().any(|name| names_title(name))
-            || errors.any(|error| quotes_title(error, &facts.title))
-    });
+    checks.retain(|check| relation(work, facts, check) == Relation::Refuses);
     checks
 }
 
-/// Whether a check with this name is about the title of a pull request.
+/// The failed checks that no change of the files can turn green.
+pub(super) fn about_title(work: &Work, facts: &Facts) -> Vec<Check> {
+    let mut checks = failed_checks(&facts.evidence);
+    checks.retain(|check| relation(work, facts, check) != Relation::None);
+    checks
+}
+
+fn relation(work: &Work, facts: &Facts, check: &Check) -> Relation {
+    let mut errors = facts.errors.iter().filter(|error| error.is_of(check));
+    let error = errors.find(|error| !error.text.trim().is_empty());
+    let is_quoted = error.is_some_and(|error| quotes(&error.text, &facts.title));
+    let can_mean_title = error.is_none_or(|error| speaks_of_title(&error.text, &facts.title));
+    // One that ran out of time has refused nothing.
+    let has_failed = check.state == CheckState::Failed;
+    if is_for_titles(check) {
+        if has_failed && (is_quoted || can_mean_title) {
+            Relation::Refuses
+        } else {
+            Relation::IsAbout
+        }
+    } else if !has_failed || !can_mean_title {
+        Relation::None
+    } else if is_quoted {
+        Relation::Refuses
+    } else if work.title_checks.contains(&as_known(check)) {
+        Relation::IsAbout
+    } else {
+        Relation::None
+    }
+}
+
+/// Whether the check does nothing else, as far as its names tell. A job with a name for
+/// anything, such as "main", does what its workflow is called.
+fn is_for_titles(check: &Check) -> bool {
+    let workflow = check.workflow.as_deref().unwrap_or_default();
+    names_title(&check.name) || (is_harmless(&words(&check.name)) && names_title(workflow))
+}
+
+/// Whether something with this name is only about the titles of pull requests.
 fn names_title(name: &str) -> bool {
     let words = words(name);
     let has = |word: &str| words.iter().any(|other| other == word);
     let is_of_pr = OF_PR.into_iter().any(has);
     let is_semantic = has("semantic") && ["pr", "prs", "pull"].into_iter().any(has);
     let is_alone = || words.iter().all(|word| GENERIC.contains(&word.as_str()));
-    is_semantic || (has("titles") && is_of_pr) || (has("title") && (is_of_pr || is_alone()))
+    let is_named =
+        is_semantic || (has("titles") && is_of_pr) || (has("title") && (is_of_pr || is_alone()));
+    is_named && is_harmless(&words)
+}
+
+fn is_harmless(words: &[String]) -> bool {
+    let mut words = words.iter().map(String::as_str);
+    words.all(|word| {
+        let lists: [&[&str]; 3] = [&OF_PR, &GENERIC, &HARMLESS];
+        lists.iter().any(|list| list.contains(&word))
+    })
 }
 
 /// The words in small letters, also those of `PRTitle` and `prTitle`.
@@ -127,18 +222,22 @@ fn words(name: &str) -> Vec<String> {
     words
 }
 
-/// Whether an error speaks of a title and has all of ours, and not as a part of a longer
-/// one. Such words can be in the output of any test.
-fn quotes_title(error: &FirstError, title: &str) -> bool {
+/// Whether an error has all of this title, and not as a part of a longer one.
+fn quotes(error: &str, title: &str) -> bool {
     let title = one_line(title);
-    let lines: Vec<String> = error.text.lines().map(one_line).collect();
-    let is_quoted = lines.iter().any(|line| {
+    error.lines().map(one_line).any(|line| {
         let mut places = line.match_indices(&title);
         places.any(|(at, _)| is_whole(&line[..at], &line[at + title.len()..]))
-    });
+    })
+}
+
+/// Words of ours can be in the output of any test, so a quote alone says nothing.
+fn speaks_of_title(error: &str, title: &str) -> bool {
     // The title itself can have this word.
-    let others = lines.join(" ").replace(&title, " ");
-    is_quoted && words(&others).iter().any(|word| word == "title")
+    let others = one_line(error).replace(&one_line(title), " ");
+    words(&others)
+        .iter()
+        .any(|word| word == "title" || word == "titles")
 }
 
 /// Whether nothing of a longer title is around it: it has quotes, or it ends its line after

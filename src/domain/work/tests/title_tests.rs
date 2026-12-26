@@ -147,11 +147,9 @@ fn a_refused_title_is_no_standstill() {
     let refusing = |work: &Work, other: &str| {
         let mut facts = failing(work, other, other);
         let title = of_run("PR title", 7, 1);
+        let error = FirstError::of(&title, "Use another title".into());
         facts.evidence.checks.push(title);
-        facts.errors.push(FirstError {
-            check: "PR title".into(),
-            text: "Use another title".into(),
-        });
+        facts.errors.push(error);
         facts
     };
     let work = checking(queued());
@@ -201,13 +199,21 @@ fn a_check_is_about_the_title_by_its_name() {
     ] {
         assert!(is_about(name, None), "{name}");
     }
-    assert!(is_about("main", Some("PR title")));
+    for job in ["main", "check", "validate", "Lint PR", "title"] {
+        assert!(is_about(job, Some("PR title")), "{job}");
+    }
+    for job in ["Unit tests", "build", "lint docs"] {
+        assert!(!is_about(job, Some("PR title")), "{job}");
+    }
+    assert!(!is_about("main", Some("PR title and tests")));
     for name in [
         "test",
         "Page titles",
         "test title bar",
         "entitlements of a PR",
         "semantic release",
+        "semantic-release (PR preview)",
+        "PR title and tests",
         "Lint PR",
         "commitlint",
         "",
@@ -231,6 +237,8 @@ fn a_check_is_about_the_title_if_its_first_error_quotes_all_of_it() {
     assert!(is_about("Pay by card", error));
     let broken = "Error: the title\n  \"Pay by  card\"\nis not allowed";
     assert!(is_about("Pay by card", broken));
+    let many = "Titles need a type: \"Pay by card\"";
+    assert!(is_about("Pay by card", many));
     for (title, error) in [
         ("Pay by card or cash", error),
         // Something else can have this name too.
@@ -264,4 +272,165 @@ fn a_title_that_people_read_is_not_changed() {
         },
     );
     assert!(matches!(need(&next.work), Need::NotCleanWithTeam(_)));
+}
+
+/// Its first error quotes this title.
+fn quoting(work: &Work, check: Check, title: &str) -> Facts {
+    let error = format!("No release type found in the title \"{title}\"");
+    Facts {
+        title: "Pay by card".into(),
+        can_retitle: true,
+        errors: vec![FirstError::of(&check, error)],
+        ..with_checks(work, vec![check])
+    }
+}
+
+/// The run that is still there quotes the old title, also once it was started again. GitHub
+/// gives it the same data.
+#[test]
+fn a_check_that_was_known_by_its_error_stays_known_after_the_title_has_changed() {
+    let main = |attempt| of_run("main", 7, attempt);
+    let work = checking(queued());
+    let next = told(&work, quoting(&work, main(1), "Pay by card"));
+    assert_eq!(does(&next), Step::Retitle);
+    let work = send(&next.work, &well(&next.work)).work;
+    let saved = serde_json::to_string(&work).expect("write");
+    let work = Work::read(&work.place(), &saved);
+    let old = |attempt| Facts {
+        title: "feat: pay by card".into(),
+        ..quoting(&work, main(attempt), "Pay by card")
+    };
+    let again = Verdict::Rerun { run: 7, attempt: 1 };
+    assert_eq!(judge(&work, &old(1)), again);
+    let asks = Verdict::Ask(Need::CheckNeedsYou("main".into()));
+    assert_eq!(judge(&work, &old(2)), asks);
+
+    // Nobody can read the error any more.
+    let mut unread = old(2);
+    unread.errors.clear();
+    assert_eq!(judge(&work, &unread), asks);
+
+    // Now it is about something else, and so is the same name in another workflow.
+    let mut other = old(2);
+    other.errors[0].text = "error[E0308]: mismatched types".into();
+    assert!(matches!(judge(&work, &other), Verdict::Fix(_)));
+    let check = Check {
+        workflow_id: Some(2),
+        ..main(2)
+    };
+    let other = Facts {
+        title: "feat: pay by card".into(),
+        ..quoting(&work, check, "Pay by card")
+    };
+    assert!(matches!(judge(&work, &other), Verdict::Fix(_)));
+}
+
+#[test]
+fn a_check_stays_known_after_the_user_has_written_a_title() {
+    let work = checking(queued());
+    let main = || of_run("main", 7, 1);
+    let need_of = Need::CheckNeedsYou("main".into());
+    let mut again = work;
+    for _ in 0..2 {
+        let facts = Facts {
+            can_retitle: false,
+            ..quoting(&again, main(), "Pay by card")
+        };
+        let asks = told(&again, facts).work;
+        assert_eq!((need(&asks), asks.title_checks.len()), (&need_of, 1));
+        again = wish(&asks, Wish::Go).work;
+    }
+    let facts = Facts {
+        title: "fix: my own".into(),
+        can_retitle: false,
+        ..quoting(&again, main(), "Pay by card")
+    };
+    let asks = told(&again, facts).work;
+    assert_eq!((need(&asks), asks.round), (&need_of, 0));
+}
+
+/// It says by its name that it is about titles, so no agent can help. But it may not have
+/// looked at ours.
+#[test]
+fn a_check_for_titles_that_surely_refuses_none_is_a_question() {
+    let work = checking(queued());
+    let failed = |state, text: Option<&str>| {
+        let check = Check {
+            state,
+            ..of_run("PR title", 7, 1)
+        };
+        let errors = text.map(|text| FirstError::of(&check, text.into()));
+        Facts {
+            title: "Pay by card".into(),
+            can_retitle: true,
+            errors: errors.into_iter().collect(),
+            ..with_checks(&work, vec![check])
+        }
+    };
+    for (state, text) in [
+        (CheckState::TimedOut, None),
+        (CheckState::TimedOut, Some("The title is refused")),
+        (
+            CheckState::Failed,
+            Some("Resource not accessible by integration"),
+        ),
+    ] {
+        let next = told(&work, failed(state, text));
+        let asked = Need::CheckNeedsYou("PR title".into());
+        assert_eq!(need(&next.work), &asked, "{state:?}: {text:?}");
+        assert!(!next.work.counts.is_retitled, "the try is still there");
+    }
+    for text in [
+        None,
+        Some(" "),
+        Some("The title needs a type"),
+        Some("input: Pay by card\nsubject may not be empty"),
+    ] {
+        let facts = failed(CheckState::Failed, text);
+        assert_eq!(judge(&work, &facts), Verdict::Retitle, "{text:?}");
+    }
+}
+
+/// A run that takes too long says nothing, whatever its log quotes.
+#[test]
+fn a_check_with_another_name_that_ran_out_of_time_is_for_an_agent() {
+    let work = checking(queued());
+    let check = Check {
+        state: CheckState::TimedOut,
+        ..of_run("main", 7, 1)
+    };
+    let facts = quoting(&work, check, "Pay by card");
+    assert!(matches!(judge(&work, &facts), Verdict::Fix(_)));
+}
+
+/// Two workflows can each have a job "main", and one can have several.
+#[test]
+fn an_error_belongs_only_to_its_own_check() {
+    let work = checking(queued());
+    let lint = Check {
+        job: Some(2),
+        ..of_run("lint", 7, 1)
+    };
+    let mut facts = quoting(&work, of_run("main", 7, 1), "Pay by card");
+    facts.evidence.checks.push(lint);
+    assert_eq!(refusing_title(&work, &facts).len(), 1);
+
+    let other = Check {
+        workflow_id: Some(2),
+        ..of_run("main", 9, 1)
+    };
+    let code = FirstError::of(&other, "error[E0308]: mismatched types".into());
+    let mut facts = quoting(&work, of_run("main", 7, 1), "Pay by card");
+    facts.can_retitle = false;
+    facts.evidence.checks.push(other);
+    facts.errors.push(code);
+
+    let next = told(&work, facts);
+
+    let [Open::Check { run, .. }] = &next.work.open[..] else {
+        panic!("one of them has to be fixed: {:?}", next.work.open);
+    };
+    assert_eq!(*run, Some(9));
+    let marks = &next.work.past.last().expect("a round").failures;
+    assert_eq!(marks.len(), 1, "the title is no failure of this round");
 }

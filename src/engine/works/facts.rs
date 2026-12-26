@@ -112,7 +112,7 @@ impl Words {
     }
 
     async fn add_title(&self, saved: &SavedWork, facts: &mut Facts) {
-        if saved.work.counts.is_retitled || refusing_title(facts).is_empty() {
+        if saved.work.counts.is_retitled || refusing_title(&saved.work, facts).is_empty() {
             return;
         }
         match self.retitled(saved).await {
@@ -130,7 +130,7 @@ impl Words {
 fn needs_errors(work: &Work, evidence: &Evidence) -> bool {
     let is_running =
         |check: &Check| matches!(check.state, CheckState::Waiting | CheckState::Running);
-    work.phase == Phase::Checking
+    matches!(work.phase, Phase::Checking | Phase::Clean)
         && work.hold.is_none()
         && work.pushed.as_ref() == Some(&evidence.head)
         && !evidence.checks.iter().any(is_running)
@@ -144,10 +144,7 @@ fn first_error(why: &WhyFailed, check: &Check) -> Option<FirstError> {
         None => jobs.next(),
     };
     let text = job?.finding.as_ref()?.text.join("\n");
-    Some(FirstError {
-        check: check.name.clone(),
-        text,
-    })
+    Some(FirstError::of(check, text))
 }
 
 fn state_of(pr: &Pr) -> PrState {

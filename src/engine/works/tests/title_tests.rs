@@ -311,6 +311,74 @@ fn failure(text: &str) -> BTreeMap<u64, WhyFailed> {
     BTreeMap::from([(20, failure)])
 }
 
+/// GitHub doesn't start this one by itself, so it still quotes the old title.
+#[tokio::test(start_paused = true)]
+async fn no_agent_hears_of_a_run_that_only_saw_the_old_title() {
+    let check = TitleCheck {
+        name: "main",
+        is_for_edits: false,
+        ..CHECK
+    };
+    let plan = Plan {
+        failures: failure("No release type found\nin the title \"PAY-1 Pay by card\"."),
+        ..plan(check)
+    };
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert_eq!(title(&stage), BETTER);
+    assert_eq!(count(&stage, "Rerun"), 1);
+    assert_eq!(stage.work(id).round, 0, "no agent heard of it");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_that_comes_when_the_work_is_clean_gets_its_try_too() {
+    for name in ["PR title", "main"] {
+        let plan = Plan {
+            failures: failure("No release type found\nin the title \"PAY-1 Pay by card\"."),
+            ..with_message(TITLE)
+        };
+        let (stage, id) = office_in(plan, [finds_nothing()]).await;
+        stage.until_phase(id, Phase::Clean).await;
+        {
+            let mut truth = stage.world.truth();
+            truth.plan.title_check = Some(TitleCheck { name, ..CHECK });
+            truth.rename(TITLE);
+        }
+
+        stage.until_step(id, Step::Retitle).await;
+        stage.until_phase(id, Phase::Clean).await;
+
+        assert_eq!(title(&stage), BETTER, "{name}");
+        assert_eq!(stage.work(id).round, 0, "{name}");
+    }
+}
+
+/// Nobody reads GitHub while a step waits for the user.
+#[tokio::test(start_paused = true)]
+async fn a_title_that_the_team_reads_by_now_stays() {
+    let (stage, id) = office_in(plan(CHECK), [finds_nothing()]).await;
+    stage.until_step(id, Step::Retitle).await;
+    stage.world.truth().plan.is_offline = true;
+    stage.until_held(id).await;
+    {
+        let mut truth = stage.world.truth();
+        truth.plan.is_offline = false;
+        truth.plan.is_sent = true;
+    }
+    stage.wish(id, Wish::Go).await;
+
+    while stage.work(id).phase != Phase::WithTeam {
+        sleep(SHORT).await;
+    }
+    let hold = stage.until_held(id).await;
+
+    assert!(matches!(hold, Hold::Needs(Need::NotCleanWithTeam(_))));
+    assert_eq!(title(&stage), TITLE);
+    assert_eq!(count(&stage, "Retitle"), 0);
+}
+
 /// Its name says nothing, but its first error has our whole title.
 #[tokio::test(start_paused = true)]
 async fn a_check_with_another_name_is_known_by_its_first_error() {

@@ -127,13 +127,18 @@ async fn first_errors_are_only_read_when_somebody_needs_them() {
     });
     stage.world.truth().rename("Mine");
     let clean = stage.saved(id);
-    facts(&stage, &clean).await;
-    assert_eq!(stage.world.truth().looked, [], "the work rests");
+    let mut team = clean.clone();
+    team.work.phase = Phase::WithTeam;
+    facts(&stage, &team).await;
+    assert_eq!(stage.world.truth().looked, [], "nothing gets fixed there");
 
-    let mut checking = clean;
+    let mut checking = clean.clone();
     checking.work.phase = Phase::Checking;
     facts(&stage, &checking).await;
     assert_eq!(stage.world.truth().looked.len(), 1);
+    // A check can turn red after all.
+    facts(&stage, &clean).await;
+    assert_eq!(stage.world.truth().looked.len(), 2);
 
     let mut held = checking.clone();
     held.work.hold = Some(Hold::Paused);
@@ -143,7 +148,7 @@ async fn first_errors_are_only_read_when_somebody_needs_them() {
     facts(&stage, &older).await;
     stage.world.truth().plan.still_runs = true;
     facts(&stage, &checking).await;
-    assert_eq!(stage.world.truth().looked.len(), 1);
+    assert_eq!(stage.world.truth().looked.len(), 2);
 }
 
 /// Each one takes several requests, and this is asked again and again.

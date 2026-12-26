@@ -279,8 +279,10 @@ impl Truth {
     /// As the real one says it if our part isn't the one that we know.
     fn is_of_somebody(&mut self, deed: &LoopDeed) -> Option<&'static str> {
         if let LoopDeed::Retitle { pr, was, title } = deed {
+            let is_sent = self.plan.is_sent;
             let now = &self.pr(pr).title;
-            return (now != was && now != title).then_some("Somebody changed the title.");
+            let is_theirs = now != was || is_sent;
+            return (now != title && is_theirs).then_some("The title isn't ours any more.");
         }
         let LoopDeed::Describe { pr, was, part } = deed else {
             return None;

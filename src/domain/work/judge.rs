@@ -3,7 +3,9 @@
 use super::points::{checks_to_fix, fixable_points, places, startup_failures};
 use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
-use super::{Facts, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title};
+use super::{
+    Facts, FirstError, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title,
+};
 use crate::domain::{CheckState, Cleanliness, Evidence, Flaw, Gap, NextStep, cleanliness};
 
 /// What to do next for a commit that was pushed.
@@ -38,7 +40,9 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         return Verdict::Weakened(facts.weakened.clone());
     }
     let orders = (work.open.iter().filter(|open| open.order().is_some())).cloned();
-    let open: Vec<Open> = orders.chain(points(work, fixable_points(facts))).collect();
+    let open: Vec<Open> = orders
+        .chain(points(work, fixable_points(work, facts)))
+        .collect();
     if e.conflict == Some(true) {
         return if work.counts.merges >= MERGES {
             Verdict::Ask(Need::MergesUsed)
@@ -162,7 +166,7 @@ fn start_again(work: &Work, e: &Evidence, run: u64) -> Verdict {
 
 /// A fix, unless the ones before show that it leads nowhere.
 fn fix(work: &Work, facts: &Facts, open: Vec<Open>) -> Verdict {
-    let now = fingerprints(facts);
+    let now = fingerprints(work, facts);
     let before = work
         .past
         .iter()
@@ -204,10 +208,10 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
 }
 
 /// The first errors of the checks that an agent can fix.
-pub(super) fn fingerprints(facts: &Facts) -> Vec<Fingerprint> {
-    let failed = checks_to_fix(facts);
-    let is_open = |name: &str| failed.iter().any(|check| check.name == name);
-    let errors = facts.errors.iter().filter(|error| is_open(&error.check));
+pub(super) fn fingerprints(work: &Work, facts: &Facts) -> Vec<Fingerprint> {
+    let failed = checks_to_fix(work, facts);
+    let is_open = |error: &&FirstError| failed.iter().any(|check| error.is_of(check));
+    let errors = facts.errors.iter().filter(is_open);
     errors
         .filter_map(|error| Fingerprint::of(&error.check, &error.text))
         .collect()
