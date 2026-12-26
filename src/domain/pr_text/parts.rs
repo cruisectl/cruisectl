@@ -6,12 +6,17 @@
 //! words. It rather takes too many, since what is public stays public.
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use super::private::{Word, words};
 
 /// The longest label without a sign behind it, such as "Acceptance criterion no 1".
 const LABEL: usize = 4;
+/// Longer parts aren't made: a line with pasted data would have thousands of them, and all
+/// together would be as long as its square. Whoever quotes so much has many words in a row of
+/// it, which are found anyway.
+const MOST: usize = 40;
 /// Words that say nothing about a story, in the languages that many teams write in. In
 /// another one, more parts count.
 static USUAL: LazyLock<HashSet<&str>> = LazyLock::new(|| {
@@ -80,22 +85,58 @@ pub fn has_parts(text: &str) -> bool {
     !parts(text, Which::Telling).is_empty()
 }
 
+/// Words of a line that may be a part of it.
+#[derive(Clone, Debug)]
+struct Cut {
+    /// The ones right before it that the part goes without.
+    left_out: Range<usize>,
+    part: Range<usize>,
+    /// Whether only a label with a sign is left out, so that the rest is as good as the whole.
+    is_rest: bool,
+}
+
 /// Without the whole text itself.
 pub(super) fn parts(text: &str, which: Which) -> Vec<&str> {
     let words = words(text);
+    let is_all = which == Which::ForTitles;
+    let mut parts: Vec<Range<usize>> = cuts(text, &words)
+        .into_iter()
+        .filter(|cut| {
+            let (left_out, part) = (&words[cut.left_out.clone()], &words[cut.part.clone()]);
+            cut.is_rest || is_telling(text, left_out, part, is_all)
+        })
+        .map(|cut| cut.part)
+        .collect();
+    parts.dedup();
+    let parts = parts.into_iter().filter_map(|part| {
+        // Signs at the end belong to it, such as a bracket.
+        let after = words.get(part.end);
+        let end = after.map_or(text.len(), |_| words[part.end - 1].at.end);
+        let own = text[words[part.start].at.start..end].trim_end();
+        // A path is one word, and the agent can name the same one.
+        let is_long = part.len() > 1 && own.contains(char::is_whitespace);
+        (part.len() < words.len() && (is_long || is_phrase(own))).then_some(own)
+    });
+    parts.collect()
+}
+
+fn cuts(text: &str, words: &[Word]) -> Vec<Cut> {
     let count = words.len();
     let before = |at: usize| match at {
         0 => Between::Sign,
         _ => between(text, &words[at - 1], &words[at]),
     };
     let signs: Vec<Between> = (0..count).map(before).collect();
-    let mut parts = Vec::new();
+    let mut cuts = Vec::new();
 
-    // After a short label with a sign, the rest is as good as the whole.
     let mut start = 0;
     let label = |start: usize| start + 1..count.min(start + LABEL + 1);
     while let Some(rest) = label(start).find(|at| signs[*at] == Between::Sign) {
-        parts.push(rest..count);
+        cuts.push(Cut {
+            left_out: start..rest,
+            part: rest..count,
+            is_rest: true,
+        });
         start = rest;
     }
 
@@ -106,24 +147,16 @@ pub(super) fn parts(text: &str, which: Which) -> Vec<&str> {
         let (start, end) = (ends[0], ends[1]);
         for from in start..end.min(start + LABEL + 1) {
             for to in [end, count] {
-                let is_all = which == Which::ForTitles;
-                if is_telling(text, &words[start..from], &words[from..to], is_all) {
-                    parts.push(from..to);
-                }
+                cuts.push(Cut {
+                    left_out: start..from,
+                    part: from..to,
+                    is_rest: false,
+                });
             }
         }
     }
-    parts.dedup();
-    let parts = parts.into_iter().filter_map(|part| {
-        // Signs at the end belong to it, such as a bracket.
-        let after = words.get(part.end);
-        let end = after.map_or(text.len(), |_| words[part.end - 1].at.end);
-        let own = text[words[part.start].at.start..end].trim_end();
-        // A path is one word, and the agent can name the same one.
-        let is_long = part.len() > 1 && own.contains(char::is_whitespace);
-        (part.len() < count && (is_long || is_phrase(own))).then_some(own)
-    });
-    parts.collect()
+    cuts.retain(|cut| cut.part.len() <= MOST);
+    cuts
 }
 
 /// Whether these words say more than a single one would, and aren't together by chance.

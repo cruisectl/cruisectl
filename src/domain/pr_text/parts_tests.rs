@@ -2,7 +2,7 @@ use super::super::private::{Private, StoryNames, nothing_private};
 use super::*;
 
 /// Lines of stories as teams write them, and what an agent could quote of each.
-const QUOTES: [(&str, &str); 100] = [
+const QUOTES: &[(&str, &str)] = &[
     // A label with a sign
     (
         "AC1: Refunds arrive in two days",
@@ -186,10 +186,10 @@ fn beside<T>(line: &str, look: impl FnOnce(&Private<'_>) -> T) -> T {
     })
 }
 
-#[test]
-fn a_criterion_is_found_without_its_label() {
+/// The quotes that somebody could still read.
+fn told_by(quotes: &[(&str, &str)]) -> Vec<String> {
     let mut told = Vec::new();
-    for (line, quote) in QUOTES {
+    for &(line, quote) in quotes {
         let text = format!("Now {quote}.");
         let out = beside(line, |private| private.taken_out(&text));
         let is_title = beside(line, |private| private.is_title_of_story(quote));
@@ -199,7 +199,12 @@ fn a_criterion_is_found_without_its_label() {
             told.push(format!("{line:?}: {out:?} {is_title} {is_seen}"));
         }
     }
-    assert!(told.is_empty(), "{}", told.join("\n"));
+    told
+}
+
+#[test]
+fn a_criterion_is_found_without_its_label() {
+    assert_eq!(told_by(QUOTES), Vec::<String>::new());
 }
 
 /// Otherwise, usual words would be missing in what an agent says.
@@ -261,5 +266,60 @@ fn a_title_with_two_words_of_the_story_is_one_of_the_story() {
 fn a_text_without_words_has_no_parts() {
     for text in ["", " ", "?!", "Visa", "- : -", "AC1:", "Use <run> }"] {
         assert_eq!(parts(text, Which::ForTitles), Vec::<&str>::new(), "{text}");
+    }
+}
+
+/// The engine does nothing else meanwhile, and a story can have data that somebody pasted.
+#[test]
+fn the_work_grows_with_a_line_and_not_faster() {
+    let looked_at = |line: &str| {
+        let words = words(line);
+        let all = cuts(line, &words);
+        let all = all.iter().map(|cut| cut.left_out.len() + cut.part.len());
+        (all.sum::<usize>(), words.len())
+    };
+    for (name, piece) in [
+        ("pasted data", "\"field\": \"value 7\", "),
+        ("a list", "visa, "),
+        ("halves", "and the card is old "),
+        ("one sentence", "refunds arrive soon "),
+        ("numbers", "7 "),
+    ] {
+        let line = |size: usize| piece.repeat(size / piece.len());
+        let (short, _) = looked_at(&line(4_000));
+        let (long, words) = looked_at(&line(32_000));
+        assert!(long <= 9 * short, "{name}: {short} and {long}");
+        assert!(long <= 500 * words, "{name}: {long} for {words} words");
+        let letters = |which| {
+            parts(&line(32_000), which)
+                .iter()
+                .map(|part| part.len())
+                .sum()
+        };
+        let letters: [usize; 2] = [Which::Telling, Which::ForTitles].map(letters);
+        assert!(
+            letters.iter().all(|sum| *sum < 500 * 32_000),
+            "{name}: {letters:?}"
+        );
+    }
+}
+
+/// Nothing of a line gets out because it is too long for a part.
+#[test]
+fn a_long_criterion_is_found_without_its_label() {
+    for count in [30, 39, 40, 41, 60] {
+        let words: Vec<String> = (0..count).map(|n| format!("word{n}")).collect();
+        let quote = words.join(" ");
+        for line in [
+            format!("AC1: {quote}"),
+            format!("Then {quote}"),
+            format!("Verify {quote}"),
+        ] {
+            let is_seen = beside(&line, |private| {
+                private.count_in(&private.taken_out(&quote)) > 0
+                    || !private.taken_out(&quote).contains("word7")
+            });
+            assert!(is_seen, "{count}: {line}");
+        }
     }
 }
