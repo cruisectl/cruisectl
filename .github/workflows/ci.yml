@@ -1,147 +1,16 @@
 name: CI
-
-# Weekly as well: new security holes appear without a change here.
-on:
-  pull_request:
-  push:
-    branches: [main]
-  schedule:
-    - cron: "17 5 * * 1"
-  workflow_dispatch:
-
+run-name: 'Proof: a part runs again'
+'on':
+  workflow_dispatch: null
 permissions:
   contents: read
-
-# A new push to a PR cancels its older run; runs on main always finish.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
   CARGO_TERM_COLOR: always
   NEXTEST_PROFILE: ci
-
-# The jobs run the recipes of the justfile, so `just check` finds the same.
-# `rustup toolchain install` takes the version from rust-toolchain.toml.
-#
-# DO NOT RENAME Format, Clippy, Test (Linux), Coverage and Quality gate: the
-# ruleset on main requires checks with these names. A new job also has to go
-# into the `needs` of Quality gate.
-#
-# The tests run twice, plain and for the coverage, each time in parts beside
-# each other. Test (Linux) and Coverage are green only if all their parts are.
 jobs:
-  format:
-    name: Format
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0
-          fallback: none
-      - run: rustup toolchain install
-      - run: just format
-
-  clippy:
-    name: Clippy
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0
-          fallback: none
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: just lint
-
-  minimum-rust:
-    name: Minimum Rust version
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0
-          fallback: none
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # rustup installs the old version by itself.
-      - run: just minimum-rust
-
-  release-build:
-    name: Release build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0
-          fallback: none
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: just release-build
-
-  test:
-    name: Test part ${{ matrix.part }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2]
-    env:
-      PART: ${{ matrix.part }}/${{ strategy.job-total }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0,cargo-nextest@0.9.154
-          fallback: none
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Install bubblewrap
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends bubblewrap
-          just sandbox
-      - run: just test "$PART"
-      # Takes too long for every PR.
-      - if: github.event_name == 'schedule' && matrix.part == 1
-        run: just crashes
-
-  tests:
-    name: Test (Linux)
-    # Without `always()` a failed part would skip this job, and a skipped check
-    # counts as passed.
-    if: always()
-    needs: test
-    runs-on: ubuntu-26.04
-    timeout-minutes: 2
-    permissions: {}
-    steps:
-      - name: Require success from every part
-        env:
-          RESULT: ${{ needs.test.result }}
-        run: |
-          echo "All parts together: $RESULT"
-          [ "$RESULT" = success ]
-
   coverage:
     name: Coverage part ${{ matrix.part }}
     runs-on: ubuntu-26.04
@@ -149,193 +18,63 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part:
+        - 1
+        - 2
+        - 3
     env:
       PART: ${{ matrix.part }}/${{ strategy.job-total }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0,cargo-llvm-cov@0.9.4,cargo-nextest@0.9.154
-          fallback: none
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Install bubblewrap
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends bubblewrap
-          just sandbox
-      - run: just coverage-part "$PART"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: coverage-part-${{ matrix.part }}
-          path: target/coverage-parts
-          if-no-files-found: error
-          retention-days: 1
-          # The large file in it is already compressed.
-          compression-level: 0
-          overwrite: true # when a failed part runs again
+    - run: 'mkdir -p target/coverage-parts
 
+        echo "attempt ${{ github.run_attempt }}" > target/coverage-parts/part-${{ matrix.part }}
+
+        '
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: coverage-part-${{ matrix.part }}
+        path: target/coverage-parts
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+        overwrite: true
+    - run: '[ "${{ matrix.part }}" != 2 ] || [ "${{ github.run_attempt }}" != 1 ]'
   coverage-report:
     name: Coverage
-    # As for Test (Linux): a skipped check would count as passed.
     if: always()
     needs: coverage
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - name: Require success from every part
-        env:
-          RESULT: ${{ needs.coverage.result }}
-        run: |
-          echo "All parts together: $RESULT"
-          [ "$RESULT" = success ]
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0,cargo-llvm-cov@0.9.4
-          fallback: none
-      - run: rustup toolchain install
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: coverage-part-*
-          path: target/coverage-parts
-          merge-multiple: true
-      - name: Check the coverage of all parts together
-        # bash sets pipefail, so a failed gate still fails the step.
-        shell: bash
-        run: just coverage-report | tee coverage.txt
-      - name: Add the table to the job summary
-        if: always() && hashFiles('coverage.txt') != ''
-        run: |
-          {
-            echo '```'
-            cat coverage.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+    - name: Require success from every part
+      env:
+        RESULT: ${{ needs.coverage.result }}
+      run: 'echo "All parts together: $RESULT"
 
-  dependencies:
-    name: Dependencies
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0,cargo-deny@0.22.3,cargo-machete@0.10.1
-          fallback: none
-      - run: rustup toolchain install
-      - run: just dependencies
+        [ "$RESULT" = success ]
 
-  spelling:
-    name: Spelling
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0,typos@1.53.0
-          fallback: none
-      - run: just spelling
-
-  secrets:
-    name: Secrets
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: just@1.59.0
-          fallback: none
-      # install-action has no gitleaks. The hash is from the checksum file of
-      # the release.
-      - name: Install gitleaks
-        env:
-          VERSION: 8.30.1
-          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-        run: |
-          archive="$RUNNER_TEMP/gitleaks.tar.gz"
-          curl -fsSL --retry 3 -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
-          echo "$SHA256  $archive" | sha256sum --check
-          sudo tar -xzf "$archive" -C /usr/local/bin gitleaks
-      - run: just secrets
-
-  workflows:
-    name: Workflows
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: zizmor@1.33.1
-          fallback: none
-      - run: zizmor --offline --strict-collection .
-
-  codeql:
-    name: CodeQL (${{ matrix.language }})
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      security-events: write # to upload the results
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [rust, actions]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          languages: ${{ matrix.language }}
-          build-mode: none
-      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          category: /language:${{ matrix.language }}
-
+        '
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        pattern: coverage-part-*
+        path: target/coverage-parts
+        merge-multiple: true
+    - run: tail target/coverage-parts/*
   quality-gate:
     name: Quality gate
-    # Without `always()` a failed job would skip this one, and a skipped check
-    # counts as passed.
     if: always()
     needs:
-      - format
-      - clippy
-      - minimum-rust
-      - release-build
-      - test
-      - tests
-      - coverage
-      - coverage-report
-      - dependencies
-      - spelling
-      - secrets
-      - workflows
-      - codeql
+    - coverage
+    - coverage-report
     runs-on: ubuntu-26.04
     timeout-minutes: 2
     permissions: {}
     steps:
-      - name: Require success from every job
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS"
+    - name: Require success from every job
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: 'jq -r ''to_entries[] | "\(.key): \(.value.result)"'' <<< "$NEEDS"
+
+        jq -e ''all(.[]; .result == "success")'' <<< "$NEEDS"
+
+        '
