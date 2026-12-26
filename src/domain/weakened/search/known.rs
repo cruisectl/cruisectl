@@ -12,8 +12,8 @@
 //! - Names that change without standing there by themselves. In JavaScript, these are
 //!   `vi.stubGlobal('expect', fake)`, `globalThis['expect'] = fake`,
 //!   `globalThis.expect &&= fake` and `Object.defineProperty(globalThis, 'expect', ...)`.
-//!   In Python, it is `pytest.fail, x = print, 1` and what `sys.modules` puts in place of
-//!   a module.
+//!   In Python, it is `pytest.fail, x = print, 1`, a text that is run as code, such as
+//!   `exec("assert_equal = noop")`, and what `sys.modules` puts in place of a module.
 //! - Other ways of Python to replace a test: `globals()["test_visa"] = noop`, a metaclass,
 //!   and `run = noop` or a `_callTestMethod` in a class of `unittest`.
 //! - Conditions of Go that turn around what they ask: `if (paid || !up()) == false {`.
