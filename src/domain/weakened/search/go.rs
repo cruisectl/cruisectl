@@ -11,7 +11,7 @@ use super::super::statements::statements;
 use super::early::Early;
 use super::functions::{Callee, Function, function};
 use super::go_build::file;
-use super::known::is_argument;
+use super::parts::tester;
 use super::place::{Around, around};
 use super::runs::{MAX_DEPTH, MAX_SKIPS, Range, Runs, TOO_DEEP, TOO_MANY};
 use super::sure::is_plain_end;
@@ -254,7 +254,7 @@ impl<'a> Go<'a> {
             return Runs::Never;
         }
         let is_skip = |i: &usize| SKIPS.contains(&scan.code(*i)) && scan.before(*i) == ".";
-        let tester = self.tester((from, to));
+        let tester = tester(scan, self.early.sure(), (from, to));
         let own = |name: &str| tester == Some(name);
         let mut runs = match until {
             Some(part) => self.early.before((from, to), part, &own),
@@ -279,26 +279,6 @@ impl<'a> Go<'a> {
             runs = runs.and(self.skip(&callee, (from, to)));
         }
         runs
-    }
-
-    /// The name that a function with this code has for its test, if nothing in it can give
-    /// that another value: `func(t *testing.T) {`.
-    fn tester(&self, (from, to): Range) -> Option<&'a str> {
-        let scan = self.scan;
-        let close = from.checked_sub(2).filter(|&i| scan.code(i) == ")")?;
-        let given = scan.partner(close)? + 1;
-        let name = scan.code(given);
-        let kind = [1, 2, 3, 4].map(|next| scan.code(given + next));
-        let is_tester = matches!(kind, ["*", package, ".", "T" | "F"]
-            if self.early.sure().is_testing(package));
-        let is_kept = |i: usize| {
-            let next = scan.code(i + 1);
-            let is_typed = next == "*" && scan.code(i + 2) == "testing";
-            scan.code(i) != name || scan.before(i) == "." || next == "." || is_typed || {
-                is_argument(scan, i)
-            }
-        };
-        (is_tester && (from..to).all(is_kept)).then_some(name)
     }
 
     /// What a call of `Skip` leaves of the test with this code.

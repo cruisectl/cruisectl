@@ -51,7 +51,10 @@ pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 5] {
     [
         (Cmd::Approve, work.can_go_on() || work.asks_to_settle()),
         (Cmd::Answer, work.can_be_told()),
-        (Cmd::Rerun, copilot.is_some_and(|it| it.can_ask)),
+        (
+            Cmd::Rerun,
+            work.can_check_again() || copilot.is_some_and(|it| it.can_ask),
+        ),
         (Cmd::WithoutCopilot, copilot.is_some_and(|it| it.can_skip)),
         (Cmd::Stop, true),
     ]

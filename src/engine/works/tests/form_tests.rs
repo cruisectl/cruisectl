@@ -8,7 +8,9 @@ use crate::domain::Sha;
 use crate::domain::review::{Asked, read_review, shape as review_shape};
 use crate::domain::work::{FindingId, Open, read_answers};
 use crate::engine::works::outside::Reading;
+use crate::engine::works::tests::team::story;
 use crate::engine::works::{build, fix, plan};
+use crate::ready::{read_answer, ready_job};
 
 fn find(answer: &Value, shape: &Value) -> Option<Value> {
     opencode_answer(&format!("Done.\n```json\n{answer:#}\n```"), shape)
@@ -87,6 +89,31 @@ fn what_opencode_says_after_a_fix_is_read() {
         answer(json!("1"), "fixed", Value::Null),
         answer(json!(1), "ignored", Value::Null),
         json!({ "answers": [{ "number": 1, "how": "fixed" }], "pull_request": text, "cannot": null }),
+    ] {
+        assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+#[test]
+fn what_opencode_says_about_a_story_is_read() {
+    let job = ready_job(&story(), None);
+    let shape = job.shape.schema();
+    let ready = json!({"readiness": "ready", "reason": "", "parts": [], "questions": []});
+    let unclear = json!({
+        "readiness": "unclear", "reason": "Who?", "parts": ["a"], "questions": ["Who pays?"],
+    });
+    for answer in [&ready, &unclear] {
+        assert_eq!(find(answer, &shape).as_ref(), Some(answer));
+        assert!(read_answer(answer).is_ok());
+    }
+
+    for bad in [
+        json!({}),
+        json!({"readiness": "ready"}),
+        json!({"readiness": 1, "reason": "", "parts": [], "questions": []}),
+        json!({"readiness": "ready", "reason": null, "parts": [], "questions": []}),
+        json!({"readiness": "ready", "reason": "", "parts": "a", "questions": []}),
+        json!({"readiness": "ready", "reason": "", "parts": [], "questions": [], "more": 1}),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
     }

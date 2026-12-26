@@ -14,6 +14,7 @@ mod progress_tests;
 mod promises;
 mod queue_tests;
 mod random_tests;
+mod readiness_tests;
 mod ready_tests;
 mod restart_tests;
 mod round_tests;

@@ -2,7 +2,7 @@
 
 use super::{account, at, key, pr_id, sha};
 use crate::domain::work::*;
-use crate::domain::{Gap, RemarkId, Reviewer, StoryKey};
+use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey};
 use uuid::Uuid;
 
 /// Fails to compile when a variant is added. Then add it to [`work_requests`].
@@ -13,6 +13,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
     match wish {
         UserWish::Pause
         | UserWish::Go
+        | UserWish::CheckAgain
         | UserWish::GoAs(_)
         | UserWish::Forget { .. }
         | UserWish::TakeOver
@@ -125,6 +126,11 @@ pub fn holds() -> Vec<Hold> {
         Need::WaitedTooLong(Why::AiReview),
         Need::NotReadable(vec!["phase".into()]),
         Need::ReviewerLogin("opencode auth login".into()),
+        Need::NotReady(ReadyAnswer {
+            readiness: Readiness::Unclear("Nobody says who pays.".into()),
+            questions: vec!["Who pays?".into()],
+        }),
+        Need::NotChecked("The answer could not be read".into()),
         Need::WaitedTooLong(Why::CopilotReview),
     ];
     let others = [
@@ -282,6 +288,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::WithoutCopilot,
         UserWish::SendBack("Also for Visa".into()),
         UserWish::Drop,
+        UserWish::CheckAgain,
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {
         work,

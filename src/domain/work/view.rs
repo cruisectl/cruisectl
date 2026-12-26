@@ -98,6 +98,13 @@ impl WorkView {
         is_asking && !self.phase.is_over()
     }
 
+    /// Whether it asks about its story, which can be checked once more.
+    pub fn can_check_again(&self) -> bool {
+        let is_about_story =
+            |hold: &Hold| matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)));
+        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_story)
+    }
+
     /// Whether it asks about something that another login on GitHub can help with.
     pub fn takes_other_login(&self) -> bool {
         !self.phase.is_over() && self.hold.as_ref().is_some_and(Hold::takes_other_login)
@@ -189,6 +196,8 @@ pub enum UserWish {
     Go,
     /// The same, but on GitHub it acts for the login with this ID from now on.
     GoAs(String),
+    /// Look again whether the story is ready.
+    CheckAgain,
     TakeOver,
     /// The engine looks which files the folder has now.
     HandBack,
@@ -223,6 +232,7 @@ impl UserWish {
     pub fn is_answer(&self) -> bool {
         match self {
             Self::Go
+            | Self::CheckAgain
             | Self::GoAs(_)
             | Self::Accept { .. }
             | Self::Decide { .. }

@@ -148,11 +148,30 @@ fn real_files_stay_far_below_the_budget() {
     assert!(steps < 100_000_000 / 40, "{steps}");
 }
 
+/// What a kind of file is, its path, the test to look for, and how to make a long one.
+type Kind = (
+    &'static str,
+    &'static str,
+    &'static str,
+    fn(usize) -> String,
+);
+
 /// Twice the text may take twice the work, but not four times.
+fn grows_with_its_text(kinds: &[Kind]) {
+    for (what, path, name, make) in kinds {
+        let steps = |times| {
+            work::take();
+            why(path, &make(times), name, &mut Budget::default());
+            work::take()
+        };
+        let (few, many) = (steps(300), steps(1200));
+        assert!(many < 6 * few, "{what}: {few} and {many}");
+    }
+}
+
 #[test]
 fn no_kind_of_file_takes_more_work_than_its_text_is_long() {
-    type Make = fn(usize) -> String;
-    let cases: [(&str, &str, &str, Make); 15] = [
+    grows_with_its_text(&[
         ("decorators", "test_p.py", "test_a", |n| {
             let all: String = (0..n).map(|i| format!("@d{i}\n")).collect();
             format!("{all}def test_a():\n  assert 1\n")
@@ -213,16 +232,55 @@ fn no_kind_of_file_takes_more_work_than_its_text_is_long() {
             let checks = "Assert.pays(1);\n".repeat(n);
             format!("{all}class PTest {{ @Test void a() {{ {checks} }} }}")
         }),
-    ];
-    for (what, path, name, make) in cases {
-        let steps = |times| {
-            work::take();
-            why(path, &make(times), name, &mut Budget::default());
-            work::take()
-        };
-        let (few, many) = (steps(300), steps(1200));
-        assert!(many < 6 * few, "{what}: {few} and {many}");
-    }
+    ]);
+}
+
+#[test]
+fn tables_parts_and_imports_take_no_more_work_than_their_text_is_long() {
+    grows_with_its_text(&[
+        ("loops over a table", "p_test.go", "TestA", |n| {
+            let all = "for range cards { b() }\n".repeat(n);
+            format!("func TestA(t *testing.T) {{\ncards := []int{{1}}\n{all}}}")
+        }),
+        (
+            "loops over a table of the file",
+            "p_test.go",
+            "TestA",
+            |n| {
+                let all = "for range cards { b() }\n".repeat(n);
+                let table = "1, ".repeat(n);
+                format!("var cards = []int{{{table}}}\nfunc TestA(t *testing.T) {{\n{all}}}")
+            },
+        ),
+        (
+            "a name of the file in other functions",
+            "p_test.go",
+            "TestA",
+            |n| {
+                let all = "for range cards { b() }\n".repeat(n);
+                let others = "func b() { cards := 1 }\n".repeat(n);
+                format!("var cards = []int{{1}}\n{others}func TestA(t *testing.T) {{\n{all}}}")
+            },
+        ),
+        ("tables of Rust", "p.rs", "a", |n| {
+            let make = |i| format!("let c{i} = [1]; for x in c{i} {{ b(); }} ");
+            let all: String = (0..n).map(make).collect();
+            format!("#[test] fn a() {{ {all} }}")
+        }),
+        ("parts of Go", "p_test.go", "TestA", |n| {
+            let all = "t.Run(b, func(t *testing.T) { b(t) })\n".repeat(n);
+            format!("func TestA(t *testing.T) {{\n{all}}}")
+        }),
+        ("imports of numpy", "test_p.py", "test_a", |n| {
+            let all = "from numpy.testing import assert_equal\n".repeat(n);
+            let checks = "  x = np.testing.assert_equal(1, 2)\n".repeat(n);
+            format!("import numpy as np\n{all}def test_a():\n{checks}")
+        }),
+        ("an import with a long path", "test_p.py", "test_a", |n| {
+            let (path, all) = ("b.".repeat(n), "c, ".repeat(n));
+            format!("from {path}b import {all} c\ndef test_a():\n  assert 1\n")
+        }),
+    ]);
 }
 
 /// What stands in the test of a language, and what belongs around it.
@@ -427,6 +485,19 @@ fn work_that_was_stopped_counts_for_the_commit() {
     let mut read = || why("p.test.js", &broken, "a", &mut budget);
     assert_ne!(read(), [TOO_LARGE]);
     assert_eq!(read(), [TOO_LARGE]);
+}
+
+/// Each name of an import has the whole path of its module.
+#[test]
+fn many_names_from_a_long_path_take_from_the_budget() {
+    let read = |length: usize| {
+        let (path, names) = ("b".repeat(length), "c, ".repeat(2_000));
+        let source = format!("from {path} import {names} c\ndef test_a():\n  assert 1\n");
+        let mut budget = Budget::of(5_000_000, 5_000_000);
+        why("test_p.py", &source, "test_a", &mut budget)
+    };
+    assert_eq!(read(1), [""; 0]);
+    assert_eq!(read(200_000), [TOO_LARGE]);
 }
 
 /// Names come from an agent, too.

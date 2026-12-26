@@ -11,7 +11,7 @@ use super::contents::{Contents, Mark, mark};
 use super::support::{files, good, last_files};
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
-use crate::domain::{CopilotReview, PrId, Sha};
+use crate::domain::{CopilotReview, PrId, Readiness, Sha};
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -300,6 +300,14 @@ impl World {
                 }
                 Yield::CopilotAsked
             }
+            Step::Readiness if rarely && random.bool() => {
+                Yield::NotJudged("the comments can't be read".into())
+            }
+            Step::Readiness if rarely => {
+                let why = "Nobody says who pays.".into();
+                Yield::Judged(Readiness::Unclear(why).into())
+            }
+            Step::Plan if rarely => Yield::Outdated,
             Step::MergeMain if rarely => Yield::MergedMain(Merged::Nothing),
             Step::MergeMain if !self.is_calm && random.bool() => {
                 // The same conflict looks the same each time.

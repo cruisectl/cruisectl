@@ -125,6 +125,8 @@ pub struct Plan {
     pub hides_prs: bool,
     /// So many pushes are refused by a hook of the repo.
     pub refused_pushes: usize,
+    /// So many checks find that the story isn't clear.
+    pub unclear_checks: usize,
     /// So many builds fail before their agent runs.
     pub failed_jobs: usize,
     /// Git can't read the commits.

@@ -34,6 +34,7 @@ mod java;
 mod known;
 mod loops;
 mod made;
+mod parts;
 mod place;
 mod python;
 mod python_marks;
@@ -42,6 +43,7 @@ mod rust;
 mod script;
 mod script_names;
 mod sure;
+mod tables;
 mod unclear;
 
 use std::collections::{HashMap, HashSet};

@@ -30,6 +30,8 @@ const COPILOT_IS_ON: &str =
 const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it asked again.";
 const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
+const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
+    agent reads it, which costs something.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
@@ -97,6 +99,7 @@ impl App {
             Cmd::Approve => Some("Go on"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),
             Cmd::Answer => Some("Send back"),
+            Cmd::Rerun if work.can_check_again() => Some("Check again"),
             Cmd::Stop if work.phase.is_over() => Some("Forget"),
             Cmd::Stop => Some("Drop"),
             Cmd::Rerun => Some("Ask Copilot"),
@@ -121,6 +124,7 @@ impl App {
             Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
             Cmd::Answer => why_not_told(work).or(is_list.then(|| OPEN_FIRST.into())),
+            Cmd::Rerun if work.can_check_again() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Rerun => why_not_copilot(work, |it| it.can_ask, COPILOT_IS_ON),
             Cmd::WithoutCopilot => why_not_copilot(work, |it| it.can_skip, COPILOT_IS_OFF),
             _ => None,
@@ -158,6 +162,12 @@ impl App {
             Cmd::Approve => {
                 let (lines, wish) = ask_to_go_on(work, snapshot.github_me.as_ref());
                 Question::new(lines, Answer::Tell(Box::new(tell(wish))))
+            }
+            Cmd::Rerun if work.can_check_again() => {
+                let mut lines = answer::question(work);
+                lines.extend([String::new(), CHECK_AGAIN.into()]);
+                let wish = tell(UserWish::CheckAgain);
+                Question::new(lines, Answer::Tell(Box::new(wish)))
             }
             Cmd::Rerun => {
                 let request = tell(UserWish::AskCopilot);

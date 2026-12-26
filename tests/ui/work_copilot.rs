@@ -284,3 +284,24 @@ fn only_what_the_user_can_do_about_copilot_is_offered() {
         assert_eq!(line.contains("Skip Copilot"), skips, "{line}");
     }
 }
+
+/// Both have the same key, and only one of them costs money for a review.
+#[test]
+fn while_a_story_is_in_question_the_key_checks_it_and_asks_no_copilot() {
+    let mut s = showing(Some(with(CopilotPart::OffByUser)));
+    let work = &mut works_in(&mut s)[0];
+    work.phase = Phase::Doing(Step::Readiness);
+    work.hold = Some(Hold::Needs(Need::NotChecked("No answer".into())));
+    let mut ui = opened(s);
+    ui.size.0 = 200;
+    let line = hints(&ui);
+    assert_eq!(line.matches("r Check again").count(), 1, "{line}");
+    assert!(!line.contains("Ask Copilot"), "{line}");
+    ui.keys("r");
+    assert!(!ui.shows("Ask Copilot"), "{}", ui.text());
+    let (_, request) = asked_once(&ui.keys("y"));
+    let WorkRequest::Tell { what, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(what, UserWish::CheckAgain);
+}

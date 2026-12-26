@@ -497,7 +497,10 @@ async fn after_an_unclear_text_the_next_one_replaces_it() {
             truth.plan.loses_answer = arrives;
             truth.plan.is_offline = !arrives;
         }
-        sleep(SHORT * 10).await;
+        // The first look can come at any moment after that.
+        while stage.world.truth().plan.loses_answer {
+            sleep(SHORT / 10).await;
+        }
         // The work is told to stop while nobody knows what became of it.
         stage.world.truth().plan.is_offline = true;
         let hold = stage.until_held(ids[0]).await;
