@@ -9,7 +9,8 @@ use super::offer::Offer;
 use crate::ai::Program;
 use crate::config::DEFAULT_BRANCH;
 use crate::domain::{
-    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, StoryKey,
+    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, OpenWork,
+    StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::sessions::NewSession;
@@ -18,6 +19,7 @@ use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
 const ONLY_LIVE: &str = "In the demo, no agent works by itself.";
+const NO_CONVERSATION: &str = "In the demo, no agent goes on with a conversation.";
 /// Long enough to see that it starts.
 const TIME: Duration = Duration::from_millis(800);
 
@@ -34,6 +36,9 @@ impl Engine {
                 Ok(AgentAnswer::Offer(Box::new(offer)))
             }
             AgentRequest::Start(start) => self.play(account, *start, screen).await,
+            AgentRequest::Resume(_) => Err(NO_CONVERSATION.into()),
+            // The scripts change no files.
+            AgentRequest::OpenWork(_) => Ok(AgentAnswer::OpenWork(OpenWork::default())),
         }
     }
 

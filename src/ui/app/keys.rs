@@ -10,7 +10,7 @@ use crate::ui::key::{Key, as_everywhere, display};
 use crate::ui::keymap::Press;
 use crate::ui::screens::prompt::{Kind, Prompt, Typed};
 
-/// Restarts a stopped engine if the action "Run again" has no key.
+/// Restarts a stopped engine if the action "Run again or go on" has no key.
 const RESTART_KEY: char = 'r';
 /// Does the same everywhere, also where letters are text.
 const RESTART_ANYWHERE: &str = "Ctrl+r";

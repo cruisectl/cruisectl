@@ -17,6 +17,19 @@ use crate::terminal::{Colors, Size};
 
 const OTHER_SETTINGS: &str =
     "Your settings changed, so no agent has started. Look at the story again first.";
+const OTHER_MEANWHILE: &str =
+    "Your settings changed meanwhile, so no agent has started. Try again.";
+
+/// An agent that may start, and all that is known about it.
+pub(super) struct Ready {
+    pub work: WorkPlace,
+    /// As the user or the settings have it.
+    pub agent: AgentKind,
+    pub job: LiveJob,
+    pub claim: Claim,
+    /// The ended session whose conversation goes on.
+    pub resumes: Option<Uuid>,
+}
 
 /// An agent that runs, and what the engine needs to look after it.
 pub(super) struct Started {
@@ -50,9 +63,6 @@ impl Engine {
         let Some((agent, program)) = known.filter(|_| shown.is_as_seen(&start)) else {
             return Ok(AgentAnswer::Changed(Box::new(shown)));
         };
-        let claim = live.taken.claim(&start.repo, &start.branch, &start.story);
-        let claim = claim.filter(|_| !host.has_work_for(&start));
-        let claim = claim.ok_or_else(|| is_taken(&start.story, &start.branch))?;
         let conversation = Conversation {
             id: Uuid::new_v4(),
             is_started: false,
@@ -63,6 +73,7 @@ impl Engine {
             repo: start.repo,
             branch: start.branch,
         };
+        let claim = host.claim_for(live, &work)?;
         let job = LiveJob {
             choice: Choice {
                 program,
@@ -78,10 +89,39 @@ impl Engine {
         if let Some(brief) = &job.brief {
             brief.text().map_err(|why| why.to_string())?;
         }
+        let ready = Ready {
+            work,
+            agent,
+            job,
+            claim,
+            resumes: None,
+        };
+        let answer = self.launch(host, live, account, ready, screen).await;
+        drop(token);
+        answer
+    }
+
+    /// Opens the folder and the login, and starts it.
+    pub(super) async fn launch(
+        &self,
+        host: &Host,
+        live: &Live,
+        account: Option<&JiraAccount>,
+        ready: Ready,
+        screen: (Size, Colors),
+    ) -> Result<AgentAnswer, String> {
+        let Ready {
+            work,
+            agent,
+            job,
+            claim,
+            resumes,
+        } = ready;
+        let conversation = job.conversation.id;
         let opening = live.folders.open(&work).await;
         let opening = opening.map_err(|failure| format!("{}.", failure.why))?;
         let runs = Runs::Agent {
-            agent: program.command().into(),
+            agent: agent.id.clone(),
             story: work.story.clone(),
             repo: work.repo.clone(),
         };
@@ -89,11 +129,22 @@ impl Engine {
             let opened = live.agents.open(&opening.place, job).await?;
             let new = NewSession {
                 colors: screen.1,
-                conversation: Some(conversation.id.to_string()),
+                conversation: Some(conversation.to_string()),
+                resumes,
                 ..NewSession::new(runs, opened.launch, screen.0)
             };
             // All this took a while.
-            let started = match self.still_wants(host, account, &work.repo, &agent).await {
+            let changed = match resumes {
+                None => OTHER_SETTINGS,
+                Some(_) => OTHER_MEANWHILE,
+            };
+            let wanted = self.still_wants(host, &work.repo, &agent, changed).await;
+            // A conversation that goes on is about no story of the board.
+            let is_same_board = || match resumes {
+                None => self.check_account(account),
+                Some(_) => Ok(()),
+            };
+            let started = match wanted.and_then(|()| is_same_board()) {
                 Ok(()) => self.start_session(new).await,
                 Err(why) => Err(why),
             };
@@ -125,23 +176,23 @@ impl Engine {
             claim,
         };
         self.look_after(live, started);
-        drop(token);
         Ok(AgentAnswer::Started(session))
     }
 
-    /// Whether the user still wants this agent to see the code of the repo.
+    /// Whether the user still wants this agent to see the code of the repo. If not, it is
+    /// the error `changed`.
     async fn still_wants(
         &self,
         host: &Host,
-        account: Option<&JiraAccount>,
         repo: &str,
         agent: &AgentKind,
+        changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
         if agent_now(&config, repo, &agent.id).as_ref() != Some(agent) {
-            return Err(OTHER_SETTINGS.into());
+            return Err(changed.into());
         }
-        self.check_account(account)
+        Ok(())
     }
 }
 
@@ -163,18 +214,25 @@ fn not_started(why: NotOpened, notes: Vec<String>) -> AgentAnswer {
 }
 
 impl Host {
+    /// Keeps all others away from the branch and the story, or says why that can't be.
+    pub(super) fn claim_for(&self, live: &Live, place: &WorkPlace) -> Result<Claim, String> {
+        let claim = live.taken.claim(&place.repo, &place.branch, &place.story);
+        let claim = claim.filter(|_| !self.has_work_for(place));
+        claim.ok_or_else(|| is_taken(&place.story, &place.branch))
+    }
+
     /// Whether an agent that works by itself has this branch, or the story in the same repo:
     /// in a public one, its branch can have another name.
-    fn has_work_for(&self, start: &AgentStart) -> bool {
+    fn has_work_for(&self, place: &WorkPlace) -> bool {
         let works = self.works.states();
         let mut works = works.iter().map(|state| &state.saved.work);
-        works.any(|work| is_in_the_way(work, start))
+        works.any(|work| is_in_the_way(work, place))
     }
 }
 
-fn is_in_the_way(work: &Work, start: &AgentStart) -> bool {
-    let is_same = work.branch == start.branch || work.story == start.story;
-    is_same && !work.phase.is_over() && work.repo.eq_ignore_ascii_case(&start.repo)
+fn is_in_the_way(work: &Work, place: &WorkPlace) -> bool {
+    let is_same = work.branch == place.branch || work.story == place.story;
+    is_same && !work.phase.is_over() && work.repo.eq_ignore_ascii_case(&place.repo)
 }
 
 #[cfg(test)]
@@ -185,14 +243,11 @@ mod tests {
 
     #[test]
     fn one_agent_has_a_story_and_a_branch_in_a_repo() {
-        let start = AgentStart {
+        let place = WorkPlace {
+            id: WorkId(Uuid::nil()),
             story: key("PAY-1"),
             repo: "shop/pay".into(),
-            agent: "claude".into(),
-            model: None,
             branch: "feat/PAY-1".into(),
-            instructions: String::new(),
-            task: String::new(),
         };
         let work = |story, repo: &str, branch: &str| {
             let id = WorkId(Uuid::nil());
@@ -207,7 +262,7 @@ mod tests {
         ] {
             let work = work(story, repo, branch);
             assert_eq!(
-                is_in_the_way(&work, &start),
+                is_in_the_way(&work, &place),
                 is_in_the_way_of_it,
                 "{work:?}"
             );
@@ -215,7 +270,7 @@ mod tests {
                 phase: Phase::Dropped,
                 ..work
             };
-            assert!(!is_in_the_way(&over, &start));
+            assert!(!is_in_the_way(&over, &place));
         }
     }
 }

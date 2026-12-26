@@ -144,6 +144,8 @@ impl App {
     pub(super) fn pane_hints(&self, pane: &Pane) -> Vec<Hint> {
         let runs = !self.is_pane_dead();
         let id = pane.session();
+        let agent = id.and_then(|id| self.agent(id));
+        let goes_on = agent.is_some_and(|agent| agent.can_resume);
         let is_agent = id.is_some_and(|id| self.has_story(id));
         let all = [
             (Cmd::Type, "Type", runs),
@@ -158,6 +160,7 @@ impl App {
             (Cmd::Browser, "Open the link", true),
             (Cmd::Story, "Story", is_agent),
             (Cmd::Stop, "Stop", runs),
+            (Cmd::Rerun, "Go on", goes_on),
             (Cmd::Reload, "Reset", runs),
         ];
         let works = all.into_iter().filter(|(.., works)| *works);

@@ -132,7 +132,11 @@ fn only_a_run_can_run_again() {
     for screen in everywhere().filter(|screen| ![":work", ":pipelines"].contains(screen)) {
         let mut ui = open_any(screen, snapshot());
         assert_eq!(press(&mut ui, "r"), 0);
-        assert_eq!(ui.bottom(), " Use this on a run.", "{screen}");
+        assert_eq!(
+            ui.bottom(),
+            " Use this on a run or on an agent that has ended.",
+            "{screen}"
+        );
     }
 }
 

@@ -63,7 +63,7 @@ enum Question {
 #[derive(Debug, Default)]
 pub(super) struct Agents {
     /// What the engine hasn't answered.
-    asked: Vec<Asked>,
+    pub asked: Vec<Asked>,
     /// What the user wrote for a story before they closed its form.
     told: HashMap<(Option<JiraAccount>, StoryKey), String>,
     /// What follows a start.
@@ -71,10 +71,12 @@ pub(super) struct Agents {
 }
 
 #[derive(Debug)]
-struct Asked {
+pub(super) struct Asked {
     ask: u64,
     account: Option<JiraAccount>,
-    story: StoryKey,
+    pub story: StoryKey,
+    /// The ended session that goes on.
+    pub resumes: Option<Uuid>,
     /// Whether an agent starts. Otherwise it only looks.
     starts: bool,
     /// Where the story goes then.
@@ -140,29 +142,36 @@ impl App {
         vec![effect]
     }
 
-    fn ask_agent(
+    pub(super) fn ask_agent(
         &mut self,
         story: StoryKey,
         request: AgentRequest,
         way: Option<WayToWork>,
     ) -> Effect {
-        let told = match &request {
-            AgentRequest::Start(start) => Some(start.instructions.clone()),
-            AgentRequest::Look(_) => None,
+        let (told, resumes) = match &request {
+            AgentRequest::Start(start) => (Some(start.instructions.clone()), None),
+            AgentRequest::Resume(session) => (None, Some(*session)),
+            AgentRequest::Look(_) | AgentRequest::OpenWork(_) => (None, None),
         };
-        self.last_ask += 1;
-        let (ask, account) = (self.last_ask, self.account());
+        let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {
-            ask,
-            account: account.clone(),
+            ask: self.last_ask,
+            account: self.account(),
             story,
-            starts: told.is_some(),
+            starts: told.is_some() || resumes.is_some(),
+            resumes,
             way,
             told,
         });
+        effect
+    }
+
+    /// The answer comes with the number of `last_ask`.
+    pub(super) fn send_to_agents(&mut self, request: AgentRequest) -> Effect {
+        self.last_ask += 1;
         Effect::Send(ToEngine::Agent {
-            ask,
-            account,
+            ask: self.last_ask,
+            account: self.account(),
             request: Box::new(request),
             size: self.panes.size(),
         })
@@ -373,6 +382,9 @@ impl App {
     }
 
     pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
+        if self.on_open_work(ask, &answer) {
+            return;
+        }
         let mut asked = self.agents.asked.iter();
         let Some(place) = asked.position(|asked| asked.ask == ask) else {
             return;
@@ -404,7 +416,15 @@ impl App {
                     }
                 }
             }
-            AgentAnswer::Started(session) => self.on_agent_started(session, asked, is_awaited),
+            AgentAnswer::NeedsLogin {
+                why,
+                command,
+                notes,
+            } if asked.resumes.is_some() => self.on_no_login(&why, command, &notes),
+            AgentAnswer::Started(session) => match asked.resumes {
+                Some(old) => self.on_gone_on(old, session, &asked),
+                None => self.on_agent_started(session, asked, is_awaited),
+            },
             // The user has closed the form, so only what became of a start matters.
             AgentAnswer::Changed(_) if asked.starts => self.messages.fail(&format!(
                 "No agent has started for {}: something changed meanwhile. Start it again to see \
@@ -425,7 +445,8 @@ impl App {
             AgentAnswer::Offer(_)
             | AgentAnswer::Changed(_)
             | AgentAnswer::NeedsLogin { .. }
-            | AgentAnswer::Failed(_) => {}
+            | AgentAnswer::Failed(_)
+            | AgentAnswer::OpenWork(_) => {}
         }
     }
 

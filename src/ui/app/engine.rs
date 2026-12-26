@@ -114,6 +114,7 @@ impl App {
         self.lose_post_answers();
         self.lose_sprint_answers();
         self.lose_agent_answers();
+        self.lose_open_work();
         if self.deeds.iter().any(|asked| asked.is_agreed) {
             self.messages.fail(UNKNOWN_DEED);
         }
