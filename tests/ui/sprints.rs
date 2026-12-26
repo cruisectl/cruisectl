@@ -771,7 +771,7 @@ fn without_a_sprint_for_it_the_command_says_what_to_do() {
 
 #[test]
 fn before_jira_answered_nobody_says_that_there_is_no_sprint() {
-    for command in [":sprint start", ":sprint close"] {
+    for command in [":sprint", ":sprint start", ":sprint close"] {
         let mut ui = Ui::showing(Snapshot {
             synced_at: None,
             sprints: Vec::new(),
@@ -780,6 +780,7 @@ fn before_jira_answered_nobody_says_that_there_is_no_sprint() {
         assert_eq!(ui.command(command), []);
         let text = " The sprints aren't loaded yet. Try again in a moment.";
         assert_eq!(ui.bottom(), text, "{command}");
+        assert!(!ui.shows("Create a sprint"), "{command}\n{}", ui.text());
     }
 }
 

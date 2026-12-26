@@ -240,7 +240,10 @@ impl App {
                 let agent = self.agent(session).zip(self.snapshot.as_ref());
                 let text =
                     agent.and_then(|(agent, s)| not_here_yet(&story_of_session(agent, s)?, s));
-                self.messages.inform(text.as_deref().unwrap_or(NO_STORY));
+                match text {
+                    Some(text) => self.ask_to_wait(&text),
+                    None => self.messages.inform(NO_STORY),
+                }
             }
         }
     }

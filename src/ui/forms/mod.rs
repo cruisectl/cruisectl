@@ -36,6 +36,7 @@ const NO_DEPLOYMENT: &str = "No deployment waits here. To review the code, go to
 const CHOOSE_RUN: &str = "Choose the run in Checks.";
 const WAITS_NO_MORE: &str =
     "This deployment doesn't seem to wait any more. Look again in a moment.";
+const NO_REPO: &str = "No repo of GitHub is known yet. Connect GitHub first, or wait a moment.";
 const RUN_UNKNOWN: &str = "A deployment waits, but its run isn't known here. Look at it on GitHub.";
 
 /// What a form wants after a key or a click.
@@ -308,6 +309,11 @@ fn story(place: &Place) -> Option<StoryKey> {
         Some(ItemRef::Story(key)) => Some(key.clone()),
         _ => None,
     }
+}
+
+/// Whether the reason why it doesn't open ends with news from the engine.
+pub fn says_to_wait(wanted: &Wanted, why: &str) -> bool {
+    matches!(wanted, Wanted::Link(_)) || [WAITS_NO_MORE, NO_REPO].contains(&why)
 }
 
 /// Opens it. The error is what to tell the user.

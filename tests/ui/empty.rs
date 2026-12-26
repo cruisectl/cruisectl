@@ -159,6 +159,7 @@ fn only_agents() -> Snapshot {
 
 /// The screens that name the story of an agent, and the keys that open it.
 const TO_STORIES: [(&str, &str); 2] = [(":work", "\r"), (":agents", "gs")];
+const STOPPED: &str = " The engine isn't running. Press r to restart it.";
 
 fn open_story(ui: &mut Ui, keys: &str) {
     match keys {
@@ -210,6 +211,49 @@ fn a_story_that_can_not_come_says_what_is_wrong_with_jira() {
 
             assert_eq!(ui.bottom(), text, "{command}");
         }
+    }
+}
+
+/// Nothing more comes without it, however long the user waits.
+#[test]
+fn without_the_engine_nobody_is_told_to_wait_for_a_story() {
+    for (command, keys) in TO_STORIES {
+        let mut ui = open(command, only_agents());
+        ui.keys("/PAY-151");
+        ui.key(ENTER);
+        ui.app.on_message(ToUi::Bye);
+
+        open_story(&mut ui, keys);
+
+        assert_eq!(ui.bottom(), STOPPED, "{command}");
+    }
+}
+
+/// The engine would say that it can't find the story.
+#[test]
+fn no_agent_is_asked_for_a_story_that_has_not_come_yet() {
+    let mut ui = open(":work", only_agents());
+    ui.keys("/PAY-151");
+    ui.key(ENTER);
+
+    assert_eq!(ui.keys("s"), []);
+    let text = " PAY-151 isn't loaded yet. Try again in a moment.";
+    assert_eq!(ui.bottom(), text);
+
+    // The engine knows what to say of one that is there, and of one that is gone.
+    let here = Snapshot {
+        synced_at: None,
+        ..snapshot()
+    };
+    let gone = Snapshot {
+        synced_at: snapshot().synced_at,
+        ..only_agents()
+    };
+    for data in [here, gone] {
+        let mut ui = open(":work", data);
+        ui.keys("/PAY-151");
+        ui.key(ENTER);
+        assert_eq!(ui.keys("s").len(), 1);
     }
 }
 

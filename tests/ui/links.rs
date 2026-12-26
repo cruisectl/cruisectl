@@ -100,6 +100,23 @@ fn the_form_waits_until_the_stories_are_there() {
 }
 
 #[test]
+fn without_the_engine_the_form_waits_for_nothing() {
+    let mut ui = tab(
+        with(|s| {
+            s.synced_at = None;
+            s.stories.clear();
+        }),
+        pr(88),
+        "1",
+    );
+    ui.app.on_message(ToUi::Bye);
+    ui.command(":link");
+
+    let text = " The engine isn't running. Press r to restart it.";
+    assert_eq!(ui.bottom(), text);
+}
+
+#[test]
 fn enter_alone_links_nothing() {
     let mut ui = form(snapshot());
     assert_eq!(ui.key(ENTER), []);

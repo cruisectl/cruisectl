@@ -5,7 +5,7 @@ use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
 
-use super::detail_support::{REPO, pr, story};
+use super::detail_support::{REPO, body, pr, story};
 use super::split_support::*;
 use super::support::*;
 
@@ -274,18 +274,58 @@ fn a_repo_or_the_login_tells_that_github_has_answered() {
     }
 }
 
-/// Nothing will ever come then.
+/// It can take long until the item comes, if it ever does.
 #[test]
-fn a_pane_does_not_wait_for_github_without_a_connection() {
-    let mut ui = with_pane_of(&pr(9999));
-    let mut data = with_shells(6);
-    data.repos.clear();
-    data.github_me = None;
-    data.problems = vec!["No connection to GitHub yet. Try: cruisectl --demo".into()];
-    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
-    ui.command(":agents");
+fn a_waiting_pane_says_what_is_wrong() {
+    const NO_JIRA: &str = "No connection to Jira yet. Run: cruisectl setup";
+    const NO_GITHUB: &str = "No connection to GitHub yet. Run: cruisectl setup";
+    const REFUSED: &str = "GitHub doesn't accept your login.";
+    let silent = || Snapshot {
+        synced_at: None,
+        stories: Vec::new(),
+        repos: Vec::new(),
+        github_me: None,
+        ..with_shells(6)
+    };
+    let unread = || {
+        let mut data = with_shells(6);
+        for repo in &mut data.repos {
+            repo.synced_at = None;
+            repo.knows_prs = false;
+        }
+        data
+    };
+    let cases = [
+        (story(9999), silent(), NO_JIRA, NO_JIRA),
+        (
+            story(9999),
+            silent(),
+            "Jira didn't answer in time.",
+            "No data from Jira yet.",
+        ),
+        (pr(9999), silent(), NO_GITHUB, NO_GITHUB),
+        (pr(9999), silent(), REFUSED, "No data from GitHub yet."),
+        (
+            ItemRef::Run(9999),
+            unread(),
+            REFUSED,
+            "GitHub hasn't told about this yet.",
+        ),
+    ];
+    for (item, data, problem, text) in cases {
+        let mut ui = with_pane_of(&item);
+        let problems = vec![problem.into()];
+        let data = Snapshot { problems, ..data };
+        ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+        ui.command(":agents");
 
-    assert!(!ui.shows("Loading..."), "{}", ui.text());
+        let area = body(&ui).join("\n");
+        assert!(area.contains(text), "{item:?}\n{}", ui.text());
+        assert!(!area.contains("Loading..."), "{item:?}\n{}", ui.text());
+        // The pane is still the user's to close.
+        ui.key(ESC);
+        assert!(ui.shows("Running"), "{item:?}\n{}", ui.text());
+    }
 }
 
 /// The engine tells only the ages if nothing else is new.

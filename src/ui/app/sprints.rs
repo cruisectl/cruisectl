@@ -50,6 +50,10 @@ impl App {
         let Some(sprints) = self.sprints_to_change() else {
             return Vec::new();
         };
+        if let Some(why) = self.no_sprints_yet() {
+            self.messages.inform(&why);
+            return Vec::new();
+        }
         let create = ("Create a sprint".into(), Target::Sprint(SprintStep::Create));
         let steps = steps(&sprints, true).chain(steps(&sprints, false));
         let entries = steps.chain([create]).collect();
@@ -71,8 +75,7 @@ impl App {
         let entries: Vec<_> = steps(&sprints, is_active).collect();
         match &entries[..] {
             [] => {
-                let s = self.snapshot.as_ref();
-                let text = s.and_then(|s| not_loaded("The sprints aren't", s));
+                let text = self.no_sprints_yet();
                 self.messages.inform(text.as_deref().unwrap_or(none));
             }
             [(_, Target::Sprint(step))] => return self.on_sprint_step(*step),
@@ -147,6 +150,11 @@ impl App {
         };
         self.messages.inform(&why);
         None
+    }
+
+    /// What to say as long as Jira hasn't told whether there are any.
+    fn no_sprints_yet(&self) -> Option<String> {
+        not_loaded("The sprints aren't", self.snapshot.as_ref()?)
     }
 
     /// All of the board, as far as they are known.

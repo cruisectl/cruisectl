@@ -226,10 +226,10 @@ impl App {
                 if let Some(item) = item {
                     match Detail::open(&item, snapshot) {
                         Ok(detail) => self.detail = Some(detail),
-                        Err(gone) => {
-                            let text = not_here_yet(&item, snapshot).unwrap_or(gone);
-                            self.messages.inform(&text);
-                        }
+                        Err(gone) => match not_here_yet(&item, snapshot) {
+                            Some(text) => self.ask_to_wait(&text),
+                            None => self.messages.inform(&gone),
+                        },
                     }
                     return Vec::new();
                 }

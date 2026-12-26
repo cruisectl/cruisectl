@@ -16,6 +16,7 @@ use crate::ui::theme::Theme;
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
 pub const LOADING: &str = "Loading...";
+pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 
