@@ -297,7 +297,7 @@ async fn title_and_commit_follow_the_habit_of_the_repo() {
         ..with_message("fix: pay by card")
     };
     let pr = opened(plan, says(&usual()), |team| {
-        team.pr.lock().expect("means").kind = "Bug".into();
+        *team.kind.lock().expect("a kind") = Some("Bug".into());
     })
     .await;
     assert_eq!(pr.title, "fix: pay by card");

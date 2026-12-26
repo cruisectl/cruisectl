@@ -69,6 +69,8 @@ pub struct Team {
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
     pub pr: Mutex<PrMeans>,
+    /// `None` as long as the board isn't loaded.
+    pub kind: Mutex<Option<String>>,
     pub hidden: Hidden,
     /// How long Jira takes for its answer.
     pub story_takes: Mutex<Duration>,
@@ -102,6 +104,7 @@ impl Team {
             story: Mutex::new(Ok(samples::details())),
             means: Mutex::new(Ok(means)),
             pr: Mutex::default(),
+            kind: Mutex::new(Some(String::new())),
             hidden: Hidden::default(),
             story_takes: Mutex::default(),
             is_silent: AtomicBool::new(false),
@@ -159,6 +162,15 @@ impl Sources for Team {
 
     async fn means(&self, _: &SavedWork, _: Step) -> Result<Means, Failure> {
         self.means.lock().expect("means").clone()
+    }
+
+    async fn kind(&self, _: &SavedWork) -> Result<String, Failure> {
+        loop {
+            if let Some(kind) = self.kind.lock().expect("a kind").clone() {
+                return Ok(kind);
+            }
+            sleep(SHORT).await;
+        }
     }
 
     async fn pr(&self, _: &SavedWork) -> Result<PrMeans, Failure> {

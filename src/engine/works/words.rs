@@ -50,6 +50,10 @@ pub trait Sources: Send + Sync {
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
 
+    /// The work type of the story, such as "Bug", or nothing if its board doesn't have it
+    /// any more.
+    async fn kind(&self, saved: &SavedWork) -> Result<String, Failure>;
+
     /// What matters for the pull request.
     async fn pr(&self, saved: &SavedWork) -> Result<PrMeans, Failure>;
 }

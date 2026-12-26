@@ -177,7 +177,11 @@ impl Task {
             }
             Step::Commit => {
                 let files = before.tree.as_ref().ok_or_else(|| unknown("files"))?;
-                let message = self.hub.outside.script.message(&self.saved).await?;
+                let message = tokio::select! {
+                    biased;
+                    () = self.stop.cancelled() => return Ok(Cut::Stopped),
+                    message = self.hub.outside.script.message(&self.saved) => message?,
+                };
                 let since = self.since()?;
                 Yield::Commit(folders.commit(place, since, files, &message).await?)
             }

@@ -26,6 +26,10 @@ use crate::store::SavedWork;
 const FIRST_PAUSE: Duration = Duration::from_secs(5);
 const PAUSES: u32 = 6;
 
+/// How often to look for the board after a start, also for about five minutes.
+const KIND_PAUSE: Duration = Duration::from_secs(1);
+const KIND_LOOKS: u32 = 5 * 60;
+
 pub(in crate::engine) struct Now {
     engine: WeakEngine,
     settings: Reader,
@@ -39,26 +43,26 @@ impl Now {
         }
     }
 
-    /// As the board shows it. A story that isn't there any more has none.
-    fn kind_of(&self, saved: &SavedWork) -> String {
-        let Some(engine) = self.engine.upgrade() else {
-            return String::new();
-        };
+    /// As the board shows it, and nothing if it doesn't have the story. `None` as long as
+    /// Jira hasn't told what is on it.
+    fn kind_now(&self, saved: &SavedWork) -> Result<Option<String>, Failure> {
+        let engine = self.engine.upgrade().ok_or_else(stopping)?;
         let snapshot = engine.updates().borrow();
-        if snapshot.account != saved.beside.account {
-            return String::new();
+        let ours = saved.beside.account.as_ref();
+        if let Some(now) = &snapshot.account
+            && !ours.is_some_and(|account| account.has_same_site(now))
+        {
+            return Ok(Some(String::new()));
         }
         let mut stories = snapshot.stories.iter();
         let story = stories.find(|story| story.key == saved.work.story);
-        story.map(|story| story.kind.clone()).unwrap_or_default()
+        let kind = story.map(|story| story.kind.clone());
+        Ok(kind.or_else(|| snapshot.synced_at.map(|_| String::new())))
     }
 
     async fn ask(&self, saved: &SavedWork) -> Result<Result<Box<StoryDetails>, NoStory>, Failure> {
         // Only for this call, so that a wait keeps no engine alive.
-        let engine = self.engine.upgrade().ok_or_else(|| Failure {
-            why: "cruisectl is stopping".into(),
-            again: true,
-        })?;
+        let engine = self.engine.upgrade().ok_or_else(stopping)?;
         let account = saved.beside.account.as_ref();
         Ok(engine.story_of(saved.work.story.clone(), account).await)
     }
@@ -100,6 +104,24 @@ impl Sources for Now {
             };
             sleep(pause).await;
         }
+    }
+
+    async fn kind(&self, saved: &SavedWork) -> Result<String, Failure> {
+        for _ in 0..KIND_LOOKS {
+            if let Some(kind) = self.kind_now(saved)? {
+                return Ok(kind);
+            }
+            // An answer without news wakes nobody who waits for a change of the board.
+            sleep(KIND_PAUSE).await;
+        }
+        let key = &saved.work.story;
+        Err(Failure {
+            again: true,
+            ..question(&format!(
+                "The type of {key} isn't known, because Jira hasn't answered since the start. \
+                 Check your connection and your login to Jira"
+            ))
+        })
     }
 
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure> {
@@ -152,7 +174,6 @@ impl Sources for Now {
             template: repo.pr_template.clone(),
             public_story: tells_everybody(&config, name),
             model,
-            kind: self.kind_of(saved),
         })
     }
 }
@@ -168,6 +189,13 @@ pub(super) fn tells_everybody(config: &Config, repo: &str) -> bool {
         .peekable();
     let is_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
     of_repo.peek().is_some() && !is_missing && of_repo.all(|of| of.public_story)
+}
+
+fn stopping() -> Failure {
+    Failure {
+        why: "cruisectl is stopping".into(),
+        again: true,
+    }
 }
 
 /// Nothing goes on before the user has done something.

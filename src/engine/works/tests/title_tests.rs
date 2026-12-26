@@ -2,6 +2,7 @@
 
 use super::draft_tests::{is_noted, told_by, with_message};
 use super::review_tests::{finds_nothing, jobs, office_in};
+use super::text_tests::set_kind;
 use super::*;
 
 const TITLE: &str = "PAY-1 Pay by card";
@@ -405,4 +406,26 @@ async fn a_check_with_another_name_is_known_by_its_first_error() {
         };
         assert_eq!(stage.world.truth().looked[0], read);
     }
+}
+
+/// Another type in the title could be wrong too, and there is only one try.
+#[tokio::test(start_paused = true)]
+async fn a_refused_title_waits_until_the_kind_of_the_story_is_known() {
+    let check = TitleCheck {
+        wants: "fix: ",
+        ..CHECK
+    };
+    let (stage, id) = office_in(plan(check), [finds_nothing()]).await;
+    set_kind(&stage, Some("Bug"));
+    let is_open = |state: &WorkState| state.saved.work.pr.is_some();
+    stage.until(id, "open", is_open).await;
+    set_kind(&stage, None);
+    stage.until_phase(id, Phase::Checking).await;
+    sleep(LONG * 5).await;
+    assert_eq!(title(&stage), TITLE);
+    assert_eq!(stage.work(id).hold, None);
+
+    set_kind(&stage, Some("Bug"));
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(title(&stage), "fix: pay by card (PAY-1)");
 }

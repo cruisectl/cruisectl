@@ -49,8 +49,6 @@ pub struct PrMeans {
     pub public_story: bool,
     /// The model that writes the change, if the settings name one.
     pub model: Option<String>,
-    /// The work type of the story, such as "Bug", or nothing if nobody knows it.
-    pub kind: String,
 }
 
 /// All that the texts of one step need.
@@ -139,6 +137,19 @@ impl Words {
         }
     }
 
+    /// A step on GitHub can't be stopped while it is prepared, and it is tried again later.
+    async fn kind_soon(&self, saved: &SavedWork) -> Result<String, Failure> {
+        let kind = timeout(LOOK, self.sources.kind(saved)).await;
+        kind.unwrap_or_else(|_| {
+            Err(Failure {
+                why: "Jira hasn't told the type of the story yet. Check your connection and \
+                    your login to Jira"
+                    .into(),
+                again: true,
+            })
+        })
+    }
+
     /// The template of the repo, or else the one of its owner for all repos.
     async fn template(
         &self,
@@ -157,7 +168,8 @@ impl Words {
 
     pub(super) async fn commit_message(&self, saved: &SavedWork) -> Result<String, Failure> {
         let about = self.about_soon(saved).await;
-        Ok(self.facts_for(saved, about).await?.name())
+        let facts = self.facts_for(saved, about).await?;
+        Ok(facts.name(&self.sources.kind(saved).await?))
     }
 
     /// The pull request to open, always as a draft.
@@ -167,6 +179,7 @@ impl Words {
         record: &StepRecord,
     ) -> Result<LoopDeed, Failure> {
         let about = self.about(saved).await?;
+        let kind = self.kind_soon(saved).await?;
         let base = about.base.clone();
         let facts = self.facts_for(saved, Some(about)).await?;
         let template = self
@@ -189,7 +202,7 @@ impl Words {
             repo: saved.work.repo.clone(),
             branch: saved.work.branch.clone(),
             base,
-            title: facts.name(),
+            title: facts.name(&kind),
             body,
         })
     }
@@ -225,7 +238,7 @@ impl Words {
             return Ok(None);
         };
         let key = facts.tells_story().then_some(saved.work.story.0.as_str());
-        let title = stricter(&was, key, &facts.means.kind);
+        let title = stricter(&was, key, &self.kind_soon(saved).await?);
         // The repo can have been a private one when the first title was written.
         let title =
             title.filter(|title| facts.with_private(|private| !private.is_title_of_story(title)));
@@ -318,14 +331,14 @@ impl Facts<'_> {
         Ok(if is_harmless { with_words } else { without })
     }
 
-    /// The same for the pull request and the commits.
-    fn name(&self) -> String {
+    /// The same for the pull request and the commits. `kind` is the work type of the story.
+    fn name(&self, kind: &str) -> String {
         let said = Saying::of(&self.proof).title;
         let habit = self.about.as_ref().map(|about| about.titles.as_slice());
         let story = TitleStory {
             key: &self.saved.work.story.0,
             title: self.story_title(),
-            kind: &self.means.kind,
+            kind,
         };
         let name = self.with_private(|private| {
             name(&Naming {
