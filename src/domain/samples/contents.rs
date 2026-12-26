@@ -437,6 +437,20 @@ fn failure() -> Failure {
             seconds: Some(31),
             steps: Vec::new(),
         }],
+        tests: FailedTests {
+            shown: vec![FailedTest {
+                name: "cart::adds".into(),
+                elsewhere: vec![FailedIn {
+                    run: 4,
+                    attempt: 1,
+                    branch: "main".into(),
+                    at: at(4),
+                }],
+                more: 1,
+            }],
+            more: 2,
+            compared: 3,
+        },
         is_workflow_broken: true,
         is_running: true,
         missing: Some(NoJobs::Failed),

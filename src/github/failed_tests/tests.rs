@@ -24,10 +24,15 @@ fn every_tool_names_its_failed_tests() {
             "cargo nextest",
             "        PASS [   0.011s] ( 3/21) shop cart::removes\n\
              \x20       FAIL [   0.200s] ( 4/21) shop cart::adds\n\
-             \x20    TIMEOUT [  60.200s] shop::ui cart::waits\n────────────\n\
+             \x20    TIMEOUT [  60.200s] shop::ui cart::waits\n\
+             \x20    SIGSEGV [   0.200s] shop cart::breaks\n────────────\n\
              \x20    Summary [   1.6s] 21 tests run: 19 passed, 2 failed, 3 skipped\n\
              \x20       FAIL [   0.200s] ( 4/21) shop cart::adds",
-            &["shop cart::adds", "shop::ui cart::waits"],
+            &[
+                "shop cart::adds",
+                "shop::ui cart::waits",
+                "shop cart::breaks",
+            ],
         ),
         (
             "cargo nextest with retries",

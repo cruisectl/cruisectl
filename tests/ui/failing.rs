@@ -101,6 +101,92 @@ fn enter_on_a_failed_run_shows_why_and_where() {
     assert!(!ui.shows("Probably"), "{}", ui.text());
 }
 
+fn failed_test(name: &str, elsewhere: &[(u64, &str, i64)]) -> FailedTest {
+    let elsewhere = elsewhere.iter().map(|(run, branch, hours)| FailedIn {
+        run: *run,
+        attempt: 1,
+        branch: (*branch).into(),
+        at: ago(hours * 60),
+    });
+    FailedTest {
+        name: name.into(),
+        elsewhere: elsewhere.collect(),
+        more: 0,
+    }
+}
+
+#[test]
+fn a_test_that_failed_elsewhere_too_says_where_before_the_log() {
+    let ui = why_with(FAILED, |failure| {
+        let two = failed_test("cart::adds", &[(8, "main", 50), (9, "PAY-1", 3)]);
+        // The first attempt of this run.
+        let again = failed_test("cart::waits", &[(1, "PAY-148", 1)]);
+        let new = failed_test("cart::removes", &[]);
+        failure.tests = FailedTests {
+            shown: vec![two, again, new],
+            more: 0,
+            compared: 4,
+        };
+    });
+    assert_order(
+        &ui,
+        &[
+            "Why it failed",
+            "parse_date_utc FAILED",
+            "The same tests in other runs",
+            "Compared with 4 other runs whose failures cruisectl has read",
+            "cart::adds also failed on main, 2d ago, and on PAY-1, 3h ago",
+            "cart::waits also failed in attempt 1 of this run, 1h ago",
+            "cart::removes failed in none of them",
+            "The log around it",
+        ],
+    );
+}
+
+/// "New" would be a guess then.
+#[test]
+fn without_another_run_nothing_is_said_about_the_tests() {
+    let ui = why_with(FAILED, |failure| {
+        failure.tests = FailedTests {
+            shown: vec![failed_test("cart::adds", &[])],
+            more: 0,
+            compared: 0,
+        };
+    });
+    assert_shows(
+        &ui,
+        &["cruisectl has read no other run with failed tests yet"],
+    );
+    assert!(!ui.shows("none of them"), "{}", ui.text());
+
+    let ui = why_with(FAILED, |failure| failure.tests = FailedTests::default());
+    assert!(!ui.shows("other runs"), "{}", ui.text());
+}
+
+#[test]
+fn many_failed_tests_leave_room_for_the_log() {
+    let ui = why_with(FAILED, |failure| {
+        let mut first = failed_test("test 0", &[(8, "main", 50)]);
+        first.more = 2;
+        let others = (1..50).map(|number| failed_test(&format!("test {number}"), &[]));
+        failure.tests = FailedTests {
+            shown: [first].into_iter().chain(others).collect(),
+            more: 30,
+            compared: 1,
+        };
+    });
+    assert_order(
+        &ui,
+        &[
+            "Compared with 1 other run whose",
+            "test 0 also failed on main, 2d ago, and on 2 more branches",
+            "test 4 failed in none",
+            "75 more tests",
+            "The log around it",
+        ],
+    );
+}
+
 /// A run of the demo that ended well.
 const PASSED: ItemRef = ItemRef::Run(5);
 

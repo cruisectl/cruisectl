@@ -174,9 +174,9 @@ fn libtest(text: &str) -> Option<String> {
 
 /// `FAIL [ 0.200s] ( 4/21) shop cart::adds`
 fn nextest(text: &str) -> Option<String> {
-    let rest = text.strip_prefix("FAIL [");
-    let rest = rest.or_else(|| text.strip_prefix("TIMEOUT ["))?;
-    let (_, rest) = rest.split_once(']')?;
+    let (word, rest) = text.split_once(" [")?;
+    let has_failed = ["FAIL", "ABORT", "TIMEOUT"].contains(&word) || word.starts_with("SIG");
+    let (_, rest) = rest.split_once(']').filter(|_| has_failed)?;
     let rest = rest.trim();
     let count = rest.strip_prefix('(').and_then(|rest| rest.split_once(')'));
     let name = count.map_or(rest, |(_, name)| name.trim());

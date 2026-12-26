@@ -2,16 +2,17 @@
 
 use std::borrow::Cow;
 
+use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::domain::{
-    FailedJob, FailedStep, Failure, Finding, Job, LineKind, Log, LogLine, NoJobs, NoLog, Run,
-    RunState, Source,
+    FailedJob, FailedStep, FailedTest, FailedTests, Failure, Finding, Job, LineKind, Log, LogLine,
+    NoJobs, NoLog, Run, RunState, Source,
 };
 use crate::ui::screens::detail::doc::{Doc, GAP, Join, code, pieces};
 use crate::ui::screens::looks::{BROKEN, NO_FAILED_JOB, NO_NOTES, missing_jobs, place};
-use crate::ui::screens::words::{count, duration, run_mark};
+use crate::ui::screens::words::{age, count, duration, run_mark};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -19,6 +20,10 @@ use crate::ui::theme::Theme;
 pub const MESSAGE: &str = "message";
 const EMPTY: &str = "The log is empty.";
 const INDENT: &str = "    ";
+/// So many tests are compared with other runs, and so many of these are named. The log
+/// has to stay near.
+const MOST_TESTS: usize = 5;
+const MOST_RUNS: usize = 3;
 /// Before the line with the message.
 const POINTER: &str = "  > ";
 
@@ -187,7 +192,12 @@ fn whole_log(job: &Job) -> LogOf {
 }
 
 /// Why the run failed. The reason comes first. One that didn't fail names its jobs.
-pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> Text {
+pub fn why(
+    failure: Option<&Failure>,
+    run: &Run,
+    (width, theme): (usize, Theme),
+    now: Timestamp,
+) -> Text {
     let mut text = Text::new(width, theme);
     let Some(failure) = failure else {
         return text;
@@ -203,7 +213,9 @@ pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> 
         text.page_of(run);
     } else if let Some(first) = jobs.next() {
         text.job(log_of(first));
-        reason(&mut text, first);
+        reason(&mut text, first, |text| {
+            tests(text, &failure.tests, run, now);
+        });
     } else if failure.is_running {
         text.doc.note("No job has failed so far.");
     } else if has_ended_well {
@@ -286,7 +298,8 @@ fn message(job: &FailedJob) -> Option<usize> {
     job.finding.as_ref()?.index_in(&job.log.lines)
 }
 
-fn reason(text: &mut Text, job: &FailedJob) {
+/// `more` adds what comes before the log.
+fn reason(text: &mut Text, job: &FailedJob, more: impl FnOnce(&mut Text)) {
     let lines = &job.log.lines[..];
     let lines = if job.log.is_blank() { &[] } else { lines };
     let theme = text.doc.theme;
@@ -303,6 +316,9 @@ fn reason(text: &mut Text, job: &FailedJob) {
         });
         let said = finding.text[start.unwrap_or(0)..].join("\n");
         text.doc.recorded(INDENT.len(), &said, theme.danger());
+    }
+    more(text);
+    if job.finding.is_some() {
         if !lines.is_empty() {
             let title = match message(job) {
                 Some(_) => "  The log around it",
@@ -324,6 +340,65 @@ fn reason(text: &mut Text, job: &FailedJob) {
         text.lines(lines, message(job));
     }
     notes(text, job);
+}
+
+/// In which other runs the same tests failed. Then the change is often not the reason.
+fn tests(text: &mut Text, failed: &FailedTests, run: &Run, now: Timestamp) {
+    if failed.shown.is_empty() {
+        return;
+    }
+    let theme = text.doc.theme;
+    let lead = || Span::raw(INDENT);
+    text.doc.gap();
+    let title = Span::styled("  The same tests in other runs", theme.title());
+    text.doc.line(vec![title]);
+    if failed.compared == 0 {
+        let unknown = "cruisectl has read no other run with failed tests yet, so it can't tell.";
+        text.doc.wrapped(lead(), unknown, theme.dim());
+        text.doc.gap();
+        return;
+    }
+    let others = count(failed.compared, "other run", "other runs");
+    let compared =
+        format!("Compared with {others} whose failures cruisectl has read since it started.");
+    text.doc.wrapped(lead(), &compared, theme.dim());
+    for test in failed.shown.iter().take(MOST_TESTS) {
+        text.doc
+            .wrapped(lead(), &elsewhere(test, run, now), Style::new());
+    }
+    let more = failed.shown.len().saturating_sub(MOST_TESTS) + failed.more;
+    if more > 0 {
+        let more = count(more, "more test", "more tests");
+        text.doc.note(&format!("{INDENT}{more} failed here"));
+    }
+    text.doc.gap();
+}
+
+/// `cart::adds also failed on main, 2d ago`
+fn elsewhere(test: &FailedTest, run: &Run, now: Timestamp) -> String {
+    let runs = test.elsewhere.iter().take(MOST_RUNS).map(|at| {
+        let place = if at.run == run.id {
+            format!("in attempt {} of this run", at.attempt)
+        } else {
+            format!("on {}", at.branch)
+        };
+        match &age(now, at.at)[..] {
+            "now" => format!("{place} just now"),
+            age => format!("{place}, {age} ago"),
+        }
+    });
+    let mut runs: Vec<String> = runs.collect();
+    let more = test.elsewhere.len().saturating_sub(MOST_RUNS) + test.more;
+    if more > 0 {
+        runs.push(format!(
+            "on {}",
+            count(more, "more branch", "more branches")
+        ));
+    }
+    if runs.is_empty() {
+        return format!("{} failed in none of them", test.name);
+    }
+    format!("{} also failed {}", test.name, runs.join(", and "))
 }
 
 /// Why something about a job is missing.

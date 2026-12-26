@@ -5,11 +5,14 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use super::*;
-use crate::domain::{FailedStep, Failure, FilePlace, LineKind, Log, NoLog, RunState, Source};
+use crate::domain::{
+    FailedIn, FailedStep, Failure, FilePlace, LineKind, Log, NoLog, RunState, Source,
+};
 use crate::github::failure::{log as read_log, read as read_failure};
 use crate::github::fake::STORAGE;
 use crate::github::fake::failures::*;
 use crate::github::reader::Reader;
+use crate::github::test_history::{FailedRun, TestHistory};
 
 pub(super) const TIME: &str = "2026-12-24T10:01:00.0000000Z";
 
@@ -39,7 +42,27 @@ fn reader(client: &Client) -> Reader {
 }
 
 pub(super) async fn failure(client: &Client) -> Result<Failure, Failed> {
-    read_failure(&reader(client), "shop/pay", RUN, 2).await
+    failure_with(client, &TestHistory::default()).await
+}
+
+async fn failure_with(client: &Client, history: &TestHistory) -> Result<Failure, Failed> {
+    read_failure(&reader(client), history, "shop/pay", RUN, 2).await
+}
+
+/// What was read from another run, in which this test failed too.
+fn after_main(test: &str) -> TestHistory {
+    let history = TestHistory::default();
+    history.compare(FailedRun {
+        repo: "shop/pay".into(),
+        at: FailedIn {
+            run: 4,
+            attempt: 1,
+            branch: "main".into(),
+            at: "2026-12-22T10:00:00Z".parse().expect("a time"),
+        },
+        names: vec![test.into()],
+    });
+    history
 }
 
 pub(super) async fn log_of(client: &Client, job: u64, step: Option<u32>) -> Result<Log, Failed> {
@@ -211,6 +234,56 @@ async fn a_job_that_took_too_long_names_the_step_it_was_stopped_in() {
     let step = job.step.as_ref().expect("a step");
     assert_eq!((step.number, step.name.as_str()), (2, "Check out"));
     assert_eq!(texts(&job.log), ["the last sign of life"]);
+}
+
+/// Also a test that failed long before the end of the log.
+#[tokio::test(start_paused = true)]
+async fn a_test_that_failed_in_another_run_is_told() {
+    let log = format!("{TIME} test cart::adds ... FAILED\n{}", log_of_tests());
+    let (_fake, client) = with_log(one_failed(), ok(log)).await;
+    let history = after_main("cart::adds");
+
+    // The second look has the job from the first one.
+    for _ in 0..2 {
+        let tests = failure_with(&client, &history).await.expect("read").tests;
+
+        assert_eq!((tests.shown.len(), tests.compared), (1, 1));
+        let test = &tests.shown[0];
+        assert_eq!(test.name, "cart::adds");
+        let branches = test.elsewhere.iter().map(|at| at.branch.as_str());
+        assert_eq!(branches.collect::<Vec<_>>(), ["main"]);
+    }
+
+    // The next run is compared with this one.
+    let tests = history.compare(FailedRun {
+        repo: "shop/pay".into(),
+        at: FailedIn {
+            run: 9,
+            attempt: 1,
+            branch: "PAY-2".into(),
+            at: "2026-12-25T10:00:00Z".parse().expect("a time"),
+        },
+        names: vec!["cart::adds".into()],
+    });
+    let this = FailedIn {
+        run: RUN,
+        attempt: 2,
+        branch: "PAY-1".into(),
+        // When this attempt started, not the first one.
+        at: "2026-12-24T10:00:00Z".parse().expect("a time"),
+    };
+    assert_eq!(tests.shown[0].elsewhere[0], this);
+}
+
+/// More runs can come to compare with.
+#[tokio::test(start_paused = true)]
+async fn a_failed_test_is_compared_again_later() {
+    let log = format!("{TIME} test cart::adds ... FAILED\n");
+    let (_fake, client) = with_log(one_failed(), ok(log)).await;
+
+    let read = failure(&client).await.expect("a failure");
+
+    assert!(!read.is_final());
 }
 
 #[tokio::test(start_paused = true)]

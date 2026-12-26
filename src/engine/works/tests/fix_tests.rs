@@ -7,8 +7,8 @@ use super::review_tests::*;
 use super::*;
 use crate::domain::review::{Decision, FindingState};
 use crate::domain::{
-    FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId, RemarkKind,
-    Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId,
+    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::hosting::seen;
 use crate::secrets::Secret;
@@ -63,6 +63,7 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
         is_workflow_broken: false,
         is_running: false,
         rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: None,
     }
 }
@@ -1034,6 +1035,7 @@ async fn a_whole_run_without_a_failed_job_is_not_told() {
     };
     let unread = WhyFailed {
         rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: Some(crate::domain::NoJobs::Failed),
         ..failure(vec![])
     };

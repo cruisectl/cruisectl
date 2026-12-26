@@ -317,6 +317,7 @@ fn failure(text: &str) -> BTreeMap<u64, WhyFailed> {
         is_workflow_broken: false,
         is_running: false,
         rest: Vec::new(),
+        tests: crate::domain::FailedTests::default(),
         missing: None,
     };
     BTreeMap::from([(20, failure)])

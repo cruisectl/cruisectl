@@ -1,8 +1,8 @@
 //! Why the runs failed, and the logs of their jobs.
 
 use crate::domain::{
-    FailedJob, FailedStep, Failure, FilePlace, Finding, Job, LineKind, Log, LogLine, NoLog, Run,
-    RunState, Source,
+    FailedJob, FailedStep, FailedTests, Failure, FilePlace, Finding, Job, LineKind, Log, LogLine,
+    NoLog, Run, RunState, Source,
 };
 
 /// The log of a step that failed.
@@ -87,6 +87,7 @@ pub(super) fn of(run: &Run) -> Failure {
     Failure {
         jobs: failed.into_iter().map(failed_job).collect(),
         rest: rest.map(in_short).collect(),
+        tests: FailedTests::default(),
         is_workflow_broken: false,
         is_running: run.state == RunState::Running,
         missing: None,

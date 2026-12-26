@@ -16,8 +16,8 @@ use crate::domain::review::{
 };
 use crate::domain::work::FindingId;
 use crate::domain::{
-    FailedJob, FailedStep, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark, RemarkId,
-    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark,
+    RemarkId, RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 
 const ERROR: &str = "error: expected 3 cards, found 2";
@@ -166,6 +166,7 @@ fn failure(jobs: Vec<FailedJob>) -> Failure {
     Failure {
         jobs,
         rest: Vec::new(),
+        tests: FailedTests::default(),
         is_workflow_broken: false,
         is_running: false,
         missing: None,

@@ -16,7 +16,9 @@ mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
 pub use deployments::{Deployment, Deployments};
-pub use failure::{FailedJob, FailedStep, Failure, Log, NoJobs, NoLog};
+pub use failure::{
+    FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, Log, NoJobs, NoLog,
+};
 pub use plan::{MergeMethod, MergePlan, MergeWay, NewPr};
 pub use talk::{Remark, SeenRemark, Talk, Thread, ThreadId, ThreadKind, ThreadRights};
 
