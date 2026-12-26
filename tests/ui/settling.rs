@@ -910,6 +910,20 @@ fn a_key_with_ctrl_is_another_key() {
     assert_eq!(asked_for(&ui.ctrl('y')), []);
 }
 
+/// All that there is to read comes from it, so the page would load for ever.
+#[test]
+fn without_the_engine_the_page_does_not_open() {
+    let hold = weakened(&["w1"]);
+    let mut ui = open_work(asking(hold), changes(9, vec![check("w1", "it_pays")]));
+    ui.app.on_message(ToUi::Bye);
+
+    ui.keys("a");
+
+    let text = " The engine isn't running. Press r to restart it.";
+    assert_eq!(ui.bottom(), text);
+    assert!(!ui.shows("Weakened check in"), "{}", ui.text());
+}
+
 /// The list of stories never has them, and it can name a story of another site.
 #[test]
 fn a_criterion_that_nobody_knows_is_not_called_gone() {

@@ -118,6 +118,11 @@ impl App {
         if cmd == Cmd::Approve
             && let Some(form) = settle::open(work, &clean(&snapshot.story_of_work(work)))
         {
+            // All that it shows comes from the engine.
+            if self.engine != Engine::Connected {
+                self.note = Some(Note::NoEngine);
+                return Some(Vec::new());
+            }
             return Some(self.show_form(form, None));
         }
         let tell = |what| WorkRequest::Tell {
