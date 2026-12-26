@@ -616,9 +616,9 @@ fn a_word_that_is_taken_back_gives_the_paid_answer_back() {
     assert_eq!(back, sent().with_updated(Some(at(7))));
 }
 
-/// Its time says that it's about another state.
+/// The board can still have the time that it was about, and would call it true.
 #[test]
-fn an_old_answer_keeps_its_time_when_it_comes_back() {
+fn an_old_answer_comes_back_without_its_time() {
     let old = ReadyRecord {
         story: Fingerprint::of_details(&with(&[from("lena", "We do.")])),
         ..sent().with_updated(Some(at(3)))
@@ -629,7 +629,7 @@ fn an_old_answer_keeps_its_time_when_it_comes_back() {
 
     let back = word(Readiness::Unknown).over(Some(word(Readiness::Ready).over(Some(old.clone()))));
 
-    assert_eq!(back, old);
+    assert_eq!(back, old.with_updated(None));
 }
 
 #[test]

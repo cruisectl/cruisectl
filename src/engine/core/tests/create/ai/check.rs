@@ -389,3 +389,27 @@ async fn after_a_move_of_the_user_their_word_needs_no_question() {
 
     done(a.w.ask(word).await);
 }
+
+/// The board doesn't know of the comment yet, but the engine has just read it.
+#[tokio::test(start_paused = true)]
+async fn an_old_answer_that_comes_back_does_not_count() {
+    for has_synced in [true, false] {
+        let a = checker().await;
+        a.ai.say(Ok(answer("ready", "", &[])));
+        done(a.ask(check(WHOLE)).await);
+        a.change(WHOLE).await;
+        if has_synced {
+            a.w.t.engine.sync().await;
+        }
+        a.say(WHOLE, true).await;
+
+        let text = a.say(WHOLE, false).await;
+
+        assert!(text.contains("doesn't count as ready any more"), "{text}");
+        assert_eq!(a.w.t.story(WHOLE).readiness, Readiness::Unknown);
+        assert_eq!(a.mark(WHOLE).holds, Holds::Changed);
+        // Not after a new start either.
+        let a = a.restarted().await;
+        assert_eq!(a.w.t.story(WHOLE).readiness, Readiness::Unknown);
+    }
+}

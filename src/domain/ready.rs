@@ -347,12 +347,10 @@ impl ReadyRecord {
         });
         match before {
             Some(before) if self.answer.readiness == Readiness::Unknown => {
+                // The board can still have the time of the text that an old answer is about.
+                // Without a time it doesn't count before somebody has read that text again.
                 let is_same = before.is_about(&self.story);
-                let updated = if is_same {
-                    self.updated
-                } else {
-                    before.updated
-                };
+                let updated = self.updated.filter(|_| is_same);
                 before.with_updated(updated)
             }
             before => Self {

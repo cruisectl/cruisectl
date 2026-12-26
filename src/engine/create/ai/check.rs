@@ -133,6 +133,8 @@ impl Engine {
         };
         let record = ReadyRecord::by_me(story.print.clone(), readiness, Timestamp::now());
         let (kept, is_saved) = self.keep_answer(&story, record).await;
+        // What came back can be about an older text.
+        self.compare_and_save(account, &story.details).await;
         let is_back = !is_ready && kept.readiness(&story.print) != Readiness::Unknown;
         let text = if is_back {
             format!(
