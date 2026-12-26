@@ -247,3 +247,17 @@ fn how_a_question_about_copilot_looks() {
     ui.keys("r");
     insta::assert_snapshot!("copilot_again_100x30", ui.text());
 }
+
+#[test]
+fn only_what_the_user_can_do_about_copilot_is_offered() {
+    let off = CopilotPart::Off("No reviews left.".into());
+    for (part, asks, skips) in [
+        (Some(CopilotPart::Asks), false, true),
+        (Some(off), true, false),
+        (None, false, false),
+    ] {
+        let line = hints(&opened(showing(part.map(with))));
+        assert_eq!(line.contains("Ask Copilot"), asks, "{line}");
+        assert_eq!(line.contains("Skip Copilot"), skips, "{line}");
+    }
+}
