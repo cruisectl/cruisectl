@@ -165,6 +165,10 @@ impl Script for World {
         Ok("Pay by card".into())
     }
 
+    async fn wants_copilot(&self, _: &SavedWork) -> Result<bool, Failure> {
+        Ok(true)
+    }
+
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
         let work = &saved.work;
         let pr = || work.pr.clone().expect("a pull request");

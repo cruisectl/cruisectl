@@ -21,7 +21,7 @@ const TIME_BETWEEN: SignedDuration = SignedDuration::from_mins(10);
 
 const NO_ANSWER: &str = "Copilot was asked, but GitHub shows no review.";
 const NO_PROOF: &str = "Nothing in Copilot's review shows that it has read the change.";
-const NOT_IN_SETTINGS: &str = "Your settings don't ask Copilot any more.";
+pub const COPILOT_NOT_IN_SETTINGS: &str = "Your settings don't ask Copilot any more.";
 
 /// How long GitHub refuses a review by Copilot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,7 +244,7 @@ impl Copilot {
     }
 
     pub(super) fn not_in_settings(self, head: Option<&Sha>) -> Self {
-        self.left_out(head, NOT_IN_SETTINGS.into())
+        self.left_out(head, COPILOT_NOT_IN_SETTINGS.into())
     }
 
     /// The user wants none any more. `is_waiting` if this commit hasn't got its review yet.

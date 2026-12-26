@@ -15,6 +15,9 @@ const THEIRS: &str = "cruisectl can't tell whether its last text has reached the
     the pull request, since somebody seems to have changed it meanwhile. It leaves the \
     description as it is now. Look at it on GitHub.";
 
+const OTHER_HEAD: &str = "GitHub shows another commit than the one we pushed";
+const NOT_READ: &str = "GitHub doesn't tell whether Copilot has reviewed this commit already";
+
 pub(super) async fn look_up(hub: &Hub, saved: &SavedWork, record: &StepRecord) -> Found {
     let look = Look { hub, saved, record };
     match record.step {
@@ -225,10 +228,10 @@ impl Look<'_> {
         if pr.head != *head {
             // GitHub needs a moment to show a push. If it is of somebody else, nothing that is
             // there says anything about our commit.
-            return Found::Unclear;
+            return not_yet(OTHER_HEAD);
         }
         match work.copilot.has_enough(head, &pr.copilot_review()) {
-            None => return Found::Unclear,
+            None => return not_yet(NOT_READ),
             Some(true) => return Found::Done(Yield::Nothing),
             Some(false) => {}
         }
@@ -254,6 +257,13 @@ fn failed(failure: &Failure) -> Found {
     Found::Failed {
         why: clean(&failure.why),
         again: failure.again,
+    }
+}
+
+fn not_yet(why: &str) -> Found {
+    Found::Failed {
+        why: why.into(),
+        again: true,
     }
 }
 

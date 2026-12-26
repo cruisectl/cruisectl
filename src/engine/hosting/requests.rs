@@ -9,7 +9,7 @@ use tokio::time::timeout;
 
 use super::Host;
 use super::reviewer::review_after;
-use super::settings::asks_copilot;
+use super::settings::copilot_effort;
 use super::sources::tells_everybody;
 use crate::ai::Program;
 use crate::clean::clean;
@@ -86,7 +86,7 @@ impl Engine {
         let is_as_seen = branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
-            && asks_copilot(&config, &name) == order.asks_copilot;
+            && copilot_effort(&config, &name).is_some() == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }

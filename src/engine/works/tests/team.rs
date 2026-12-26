@@ -114,7 +114,10 @@ impl Team {
             seen: Mutex::default(),
             story: Mutex::new(Ok(samples::details())),
             means: Mutex::new(Ok(means)),
-            pr: Mutex::default(),
+            pr: Mutex::new(PrMeans {
+                copilot: Some(Effort::Lite),
+                ..PrMeans::default()
+            }),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
@@ -222,8 +225,8 @@ impl StepRunner for Crew {
     }
 }
 
-/// The real words, with the parts of the world that they can't reach yet: asking for a
-/// review, and what GitHub says.
+/// The real words, with the parts of the world that they can't reach yet: what
+/// GitHub says.
 struct WithPr {
     words: Words,
     world: Arc<World>,
@@ -262,12 +265,11 @@ impl Script for WithPr {
     }
 
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
-        match record.step {
-            Step::Open | Step::Describe | Step::Rerun { .. } => {
-                self.words.deed(saved, record).await
-            }
-            _ => self.world.deed(saved, record).await,
-        }
+        self.words.deed(saved, record).await
+    }
+
+    async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {
+        self.words.wants_copilot(saved).await
     }
 
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {

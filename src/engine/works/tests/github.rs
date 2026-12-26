@@ -187,9 +187,10 @@ impl LoopHands for World {
         {
             return Err(error);
         }
-        if let LoopDeed::AskCopilot { pr, .. } = deed {
+        if let LoopDeed::AskCopilot { pr, effort, .. } = deed {
             let request = (pr.clone(), me.to_string(), self.time());
             self.truth().requests.push(request);
+            self.truth().efforts.push(*effort);
         }
         let made = self.truth().make(me, deed);
         self.point().await;
@@ -222,7 +223,8 @@ impl Truth {
             return CopilotReview::None;
         }
         let asked = pr.map_or(&[][..], |pr| &pr.asked);
-        let planned = self.plan.copilot.clone().filter(|_| !asked.is_empty());
+        let is_told = |it: &CopilotReview| !asked.is_empty() || *it == CopilotReview::NotRead;
+        let planned = self.plan.copilot.clone().filter(is_told);
         planned.unwrap_or(match asked {
             [] => CopilotReview::None,
             asked if asked.contains(head) => CopilotReview::Finished,

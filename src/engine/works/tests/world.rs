@@ -180,6 +180,8 @@ pub struct Truth {
     pub deeds: Vec<String>,
     /// Our requests to Copilot: the pull request, the login and the time.
     pub requests: Vec<(PrId, String, Timestamp)>,
+    /// How thoroughly Copilot was to read, for each request.
+    pub efforts: Vec<Effort>,
     /// What each conversation has cost.
     pub prices: HashMap<Uuid, u64>,
     /// The steps that agents did.

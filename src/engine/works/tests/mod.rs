@@ -2,6 +2,7 @@
 
 mod agents;
 mod closing_tests;
+mod copilot_tests;
 mod crash_tests;
 mod decision_tests;
 mod draft_tests;

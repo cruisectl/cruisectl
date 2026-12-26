@@ -252,8 +252,8 @@ pub fn is_copilot(login: &str) -> bool {
     ["copilot", "copilot-pull-request-reviewer"].contains(&name)
 }
 
-/// How thoroughly Copilot reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// How thoroughly Copilot reads, the cheapest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Effort {
     Lite,
     Balanced,
