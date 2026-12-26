@@ -23,7 +23,7 @@ use crate::domain::proof::{
     ProofPage, ProofState, Proposal, RunBy, SeenDispute, SeenProof, Target, TestEnd, TestResult,
     TestRun, WantedFiles, Why, added_lines, proofs, test_results,
 };
-use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer, Said};
+use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::domain::weakened::Text;
 use crate::domain::work::{Tree, Work, WorkId, WorkPlace};
 use crate::domain::{Changes, Check, CheckState, Content, Pr, Row, Sha, Subject, newest};
@@ -581,6 +581,7 @@ fn seen(
                 words,
                 is_settled: false,
                 how: STILL_OPEN.into(),
+                reason: None,
             });
         }
     }
@@ -644,12 +645,13 @@ fn opens(target: Option<&Target>, facts: &ProofFacts, repo: &str) -> Option<Open
     };
     let checks = newest(facts.checks.as_ref()?.all.clone());
     let named = checks.iter().filter(|check| check.name == *name);
-    let mut jobs = named.filter_map(|check| check.run.zip(check.job));
-    let (run, job) = jobs.next()?;
+    let mut jobs = named.filter_map(|check| Some((check.run?, check.job?, &check.url)));
+    let (run, job, url) = jobs.next()?;
     Some(Opens::Log {
         repo: repo.into(),
         run,
         job,
+        url: url.as_ref().map(|url| clean(url)),
     })
 }
 
@@ -658,21 +660,14 @@ const STILL_OPEN: &str = "It is still open.";
 /// How far the user, the writer and the reviewer are with a finding. The word of the user
 /// counts most.
 fn settlement(finding: &AiFinding) -> SeenDispute {
-    let because = |text: &str, reason: &Said| format!("{text}: {}", clean(reason.as_str()));
-    let (is_settled, how) = match (&finding.decision, &finding.state) {
-        (Some(Decision::Rejects(reason)), _) => (true, because("You rejected it", reason)),
-        (
-            _,
-            FindingState::Gone {
-                fixed: Some(commit),
-            },
-        ) => {
-            let commit = short(commit);
-            let how = format!("Fixed in {commit}. The reviewing agent doesn't see it any more.");
-            (true, how)
-        }
-        (_, FindingState::Gone { fixed: None }) => {
-            (true, "The reviewing agent doesn't see it any more.".into())
+    let (is_settled, how, reason) = match (&finding.decision, &finding.state) {
+        (Some(Decision::Rejects(reason)), _) => (true, "You rejected it.".into(), Some(reason)),
+        (_, FindingState::Gone { fixed }) => {
+            let fixed = fixed.as_ref();
+            let fixed = fixed.map(|commit| format!("Fixed in {}. ", short(commit)));
+            let fixed = fixed.unwrap_or_default();
+            let how = format!("{fixed}The reviewing agent doesn't see it any more.");
+            (true, how, None)
         }
         (_, FindingState::Fixed(commit)) => {
             let commit = short(commit);
@@ -680,24 +675,25 @@ fn settlement(finding: &AiFinding) -> SeenDispute {
                 "The agent that wrote the change says that {commit} fixes it. Nobody has checked \
                  that yet."
             );
-            (false, how)
+            (false, how, None)
         }
-        (Some(Decision::Wants), _) => (false, "You want it fixed.".into()),
-        (None, FindingState::Open) => (false, STILL_OPEN.into()),
+        (Some(Decision::Wants), _) => (false, "You want it fixed.".into(), None),
+        (None, FindingState::Open) => (false, STILL_OPEN.into(), None),
         (None, FindingState::Rejected { reason, reply }) => {
             let (is_settled, reviewer) = match reply {
                 Reply::Agrees => (true, "and the reviewing one agrees"),
                 Reply::No => (false, "but the reviewing one still sees it"),
                 Reply::NotYet => (false, "and the reviewing one hasn't answered yet"),
             };
-            let how = format!("The agent that wrote the change rejected it, {reviewer}");
-            (is_settled, because(&how, reason))
+            let how = format!("The agent that wrote the change rejected it, {reviewer}.");
+            (is_settled, how, Some(reason))
         }
     };
     SeenDispute {
         words: clean(finding.words.as_str()),
         is_settled,
         how,
+        reason: reason.map(|reason| clean(reason.as_str())),
     }
 }
 

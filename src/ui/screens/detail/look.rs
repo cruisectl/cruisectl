@@ -1,6 +1,6 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab};
+use super::{Detail, Prepared, Subject, Tab, proofs};
 use crate::domain::{self, Content, Run, Snapshot};
 use crate::ui::screens::looks::{Looks, failure_of};
 
@@ -24,6 +24,10 @@ impl Detail {
         };
         let pr = self.shown_pr(&subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
+            (Tab::Overview, _) => {
+                let works = proofs::works(&subject).into_iter();
+                works.map(|work| domain::Subject::Proofs(work.id)).collect()
+            }
             (Tab::Changes, Some(pr)) => vec![domain::Subject::Changes(pr.id.clone())],
             (Tab::Review, Some(pr)) => vec![domain::Subject::Talk(pr.id.clone())],
             (Tab::Agent, _) => {

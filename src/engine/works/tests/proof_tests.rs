@@ -309,7 +309,7 @@ async fn a_dispute_is_shown_with_the_proof() {
     let findings = json!([against_visa("It forgets yen")]);
     let turns = [
         review("met", &findings, &json!([])),
-        Turn::builds("+yen"),
+        Turn::fixes("+yen"),
         says("gone"),
     ];
     let (stage, id) = office_in(with_test(), turns).await;
@@ -423,6 +423,7 @@ async fn a_change_and_a_check_can_show_a_criterion() {
         repo: "shop/pay".into(),
         run: 71,
         job: 1,
+        url: Some(url.into()),
     });
     let file = Some(Opens::File);
     for (proof, state, opens) in [

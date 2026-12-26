@@ -59,6 +59,8 @@ In a story, `Enter` also opens the link in the selected row, and `Esc` then goes
 
 On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done.
 
+On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-by-themselves): the file as the reviewed commit has it, or the log of the check.
+
 | Command | What it does |
 |---|---|
 | `:work` | What needs you, and what is next |
@@ -171,6 +173,14 @@ If everybody can see the repo, or GitHub doesn't say, the story stays private: i
 Agents in a terminal get branches with the same names. If the last one worked on a branch with another name, which can have the title in it, the next one goes on there in a terminal, but no agent does by itself: it would push that name.
 
 `:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. There you see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. A story that has ended says what it has left behind, such as changes that nobody has committed.
+
+The Overview tab of such a story ends with the proof for each acceptance criterion: a test, a line of the change or a check. Those without one come first, with the reason, and then those that the second agent still disputes. The second agent only names the proofs. cruisectl compares them with the reviewed commit, with its own run of the tests on exactly these files and with what CI says:
+
+- A test counts if the commit has it and a run names it as passed. A skipped test is no proof, and neither is a green run that names no tests. If it failed in one job of CI, it doesn't count, even if it passed elsewhere.
+- After a new commit, or if somebody changes the text of a criterion, there is no proof until the next review.
+- If something couldn't be read, it says so. `Nothing to open` means that no file or log is known.
+
+A proof only says that this test passed. Whether it tests the right thing, you have to judge.
 
 | Key | What it does there |
 |---|---|

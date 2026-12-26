@@ -77,11 +77,14 @@ impl Detail {
         self.name_of_logs(s).or_else(|| self.name_of_file(s))
     }
 
-    /// The screen with the logs of the run under the cursor, if it has one.
+    /// The screen with the logs of the run under the cursor, or with the proof there, if it
+    /// has one.
     pub(super) fn name_of_logs(&self, s: &Snapshot) -> Option<&'static str> {
         let wanted = forms::wanted(Cmd::Open, &self.form_place(s), s);
-        let Some(Wanted::Failure(id)) = wanted else {
-            return None;
+        let id = match wanted? {
+            Wanted::Failure(id) => id,
+            Wanted::Proof(_) => return Some("Proof"),
+            _ => return None,
         };
         let run = s.runs.iter().find(|run| run.id == id)?;
         let has_failed = run.state.has_failed();

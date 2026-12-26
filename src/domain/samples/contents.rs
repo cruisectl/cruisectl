@@ -216,6 +216,7 @@ fn proof_page() -> ProofPage {
         repo: REPO.into(),
         run: 7,
         job: 9,
+        url: ci().url,
     };
     let by = |by| holds(Seen::Test { line: 2, by });
     let mut proofs = vec![
@@ -250,6 +251,7 @@ fn proof(target: Option<Target>, state: ProofState, opens: Option<Opens>) -> See
         words: "It forgets yen".into(),
         is_settled,
         how: "It is still open.".into(),
+        reason: is_settled.then(|| "Nobody has yen".into()),
     };
     SeenProof {
         criterion: CriterionId::of("Visa works"),

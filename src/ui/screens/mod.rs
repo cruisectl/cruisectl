@@ -17,6 +17,7 @@ pub(super) mod new_story;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
+pub mod proof;
 pub(in crate::ui) mod queue;
 pub(super) mod start_agent;
 mod table;

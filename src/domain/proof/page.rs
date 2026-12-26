@@ -43,8 +43,10 @@ pub struct SeenDispute {
     pub words: String,
     /// Whether nobody has to do anything about it any more.
     pub is_settled: bool,
-    /// Who settled it and why, or how far they are, in whole sentences.
+    /// Who settled it, or how far they are, in whole sentences.
     pub how: String,
+    /// The reason of whoever rejected it, in their words.
+    pub reason: Option<String>,
 }
 
 /// What to look at.
@@ -53,7 +55,13 @@ pub enum Opens {
     /// The file with the test or the change, as the reviewed commit has it.
     File,
     /// The log of the job.
-    Log { repo: String, run: u64, job: u64 },
+    Log {
+        repo: String,
+        run: u64,
+        job: u64,
+        /// Its page on GitHub.
+        url: Option<String>,
+    },
 }
 
 /// A file of a reviewed commit. Its texts are safe to show, with spaces for tabs.
@@ -79,11 +87,11 @@ impl SeenProof {
         self.disputes.iter().any(|dispute| !dispute.is_settled)
     }
 
-    /// What needs a look comes first: what isn't met, then what has no proof, then what
+    /// What needs a look comes first: what isn't met or failed, then what has no proof, then what
     /// somebody still disputes.
     pub fn rank(&self) -> u8 {
         match &self.state {
-            ProofState::Missing(Why::NotMet) => 0,
+            ProofState::Missing(Why::NotMet | Why::Failed) => 0,
             ProofState::Missing(_) | ProofState::Old => 1,
             ProofState::Holds { .. } if self.is_disputed() => 2,
             ProofState::Holds { .. } => 3,
