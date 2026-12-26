@@ -17,11 +17,13 @@ use crate::ports::{Found, Sent};
 const EMPTY: &str = "There is no new title. Start this again.";
 const CHANGED: &str = "Somebody changed the title of the pull request, so cruisectl leaves it as \
     it is.";
+const READ: &str = "The pull request is ready for review by now, so cruisectl leaves its title as \
+    it is.";
 
 const TITLE: &str = "query Title($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id state title viewerCanUpdate
+      id state isDraft title viewerCanUpdate
       renames: timelineItems(last: 100, itemTypes: [RENAMED_TITLE_EVENT]) {
         nodes { ...on RenamedTitleEvent { createdAt previousTitle currentTitle } }
       }
@@ -44,6 +46,7 @@ const RETITLE: &str = "mutation Retitle($pr: ID!, $title: String!) {
 struct Now {
     id: String,
     state: String,
+    is_draft: bool,
     title: String,
     viewer_can_update: bool,
     /// GitHub may leave out the list.
@@ -84,6 +87,9 @@ pub(super) async fn make(hands: &Hands<'_>, deed: &Deed) -> Result<Made, Failed>
     check_open(pr, &now.state)?;
     if now.title != was {
         return Err(Failed::Theirs(CHANGED.into()));
+    }
+    if !now.is_draft {
+        return Err(Failed::Theirs(READ.into()));
     }
     if !now.viewer_can_update {
         let needs = format!("changing the title of {pr}");

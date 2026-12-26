@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{Value, json};
 
-use super::{CHANGED, EMPTY, find};
+use super::{CHANGED, EMPTY, READ, find};
 use crate::domain::{Deed, Made};
 use crate::github::client::Client;
 use crate::github::deeds::fixture::{about, changes, found, found_without_time, github, pr, send};
@@ -36,6 +36,7 @@ impl There {
         let pr = json!({
             "id": "PR_7",
             "state": "OPEN",
+            "isDraft": true,
             "title": title,
             "viewerCanUpdate": true,
             "renames": {"nodes": []},
@@ -156,6 +157,14 @@ async fn nothing_is_sent_without_a_title_a_right_or_an_open_pull_request() {
     let closed = There::new(OLD).with("state", "CLOSED");
     let why = "shop/pay#7 is already closed.".into();
     assert_eq!(closed.refuses(&retitle(NEW)).await, Failed::NotSent(why));
+}
+
+/// Somebody can mark it as ready after cruisectl has looked at it last.
+#[tokio::test(start_paused = true)]
+async fn a_title_that_the_team_reads_stays() {
+    let there = There::new(OLD).with("isDraft", false);
+    let refused = there.refuses(&retitle(NEW)).await;
+    assert_eq!(refused, Failed::Theirs(READ.into()));
 }
 
 /// GitHub can't refuse it, so at least the user has to know.
