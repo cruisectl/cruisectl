@@ -133,16 +133,27 @@ mod tests {
             .expect("change");
 
         assert_eq!(look(&file).expect("look"), Look::Version(77));
+    }
 
-        // What was not finished doesn't count.
+    /// As after a crash while it was written.
+    #[test]
+    fn a_change_without_its_end_does_not_count() {
+        let folder = TempDir::new().expect("temp dir");
+        let file = folder.path().join("a.db");
+        let conn = rusqlite::Connection::open(&file).expect("open");
         conn.execute_batch(
-            "PRAGMA cache_size = 1; BEGIN; PRAGMA user_version = 78;
-            CREATE TABLE big (text TEXT);
-            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
-            INSERT INTO big SELECT hex(randomblob(2000)) FROM n;",
+            "PRAGMA journal_mode = WAL; PRAGMA user_version = 5;
+            BEGIN; PRAGMA user_version = 6; CREATE TABLE more (text TEXT); COMMIT;",
         )
         .expect("change");
-        assert_eq!(look(&file).expect("look"), Look::Version(77));
+        assert_eq!(look(&file).expect("look"), Look::Version(6));
+
+        let copy = folder.path().join("b.db");
+        fs::copy(&file, &copy).expect("copy");
+        let beside = fs::read(suffixed(&file, "-wal")).expect("read");
+        fs::write(suffixed(&copy, "-wal"), &beside[..beside.len() - 1]).expect("write");
+
+        assert_eq!(look(&copy).expect("look"), Look::Version(5));
     }
 
     /// `SQLite` writes over the start of what is beside the database, and the rest stays.
