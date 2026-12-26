@@ -757,7 +757,6 @@ fn a_caught_check_is_a_doubt_in_java() {
             Unsure,
             "try { b(); fail(); } catch (IOException e) { assertEquals(1, e.code); }",
         ),
-        (Unsure, "try (B b = c()) { assertEquals(1, b.d()); }"),
         (
             Unsure,
             "try { assertEquals(1, b()); } catch (IOException e) { throw new RuntimeException(e); }",

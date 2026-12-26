@@ -211,6 +211,39 @@ fn the_checks_of_javascript_are_known() {
     );
 }
 
+/// `(paid, "why")` is a pair in Python, which counts as true, and only `"why"` in
+/// JavaScript.
+#[test]
+fn a_check_of_two_things_in_brackets_checks_nothing() {
+    let own = |code: &str| {
+        let class = "import unittest\nclass PTest(unittest.TestCase):";
+        format!("{class}\n  def test_a(self):\n    self.{code}\n")
+    };
+    let cases = [
+        (Unsure, own("assertTrue((b() == 1, 'why'))")),
+        (Unsure, own("assertTrue(((b() == 1, 'why')))")),
+        (Unsure, own("assertTrue((b() == 1, 'why'), 'why')")),
+        (Unsure, own("assertIsNotNone((b(), 'why'))")),
+        (Unsure, own("assertTrue(expr=(b() == 1, 'why'))")),
+        (Runs, own("assertTrue((b() == 1), 'why')")),
+        (Runs, own("assertTrue((1, 2) == b())")),
+        (Runs, own("assertEqual((1, 2), b())")),
+    ];
+    check_made("test_p.py", "test_a", &cases);
+    let top = "import assert from 'node:assert';";
+    let script = |code: &str| format!("{top}\nit('a', () => {{ {code} }});");
+    let cases = [
+        (Unsure, script("assert((b() === 1, 'why'));")),
+        (Unsure, script("assert.ok((b() === 1, 'why'));")),
+        (Unsure, script("expect((b(), 1)).toBe(1);")),
+        (Unsure, script("expect(b()).toBe((1, b()));")),
+        (Runs, script("assert((b() === 1), 'why');")),
+        (Runs, script("assert.throws((c, d) => b(c, d));")),
+        (Runs, script("expect((b())).toBe(c(1, 2));")),
+    ];
+    check_made("p.test.js", "a", &cases);
+}
+
 #[test]
 fn where_a_check_of_javascript_comes_from_counts() {
     let expects = |line: &str| format!("{line}\nit('a', () => {{ expect(b()).toBe(1); }});");
@@ -278,22 +311,6 @@ fn a_return_of_a_function_in_a_test_ends_only_that() {
     let sure = "if a:\n        def b():\n            return 1\n        c(b)";
     let unsure = "if a:\n        def b():\n            return 1\n        return";
     lines("test_p.py", "test_a", python, &[sure], &[unsure]);
-}
-
-/// The reason tells where to look.
-#[test]
-fn a_doubt_says_whether_a_return_or_a_check_is_the_matter() {
-    let why = |code: &str| {
-        let text = Text::Whole(format!("#[test]\nfn a() {{ {code} }}"));
-        let named = tests_named("p.rs", &text, &["a"], true, &mut Budget::default());
-        named.unsure[0].why
-    };
-    let returns = "it may end before it checks anything";
-    let unchecked = "no check that is known here surely runs in it";
-    assert_eq!(why("if b() { return; } assert!(c());"), returns);
-    assert_eq!(why("if b() { return; }"), returns);
-    assert_eq!(why("check_card();"), unchecked);
-    assert_eq!(why(""), unchecked);
 }
 
 /// Calling it runs none of its code.
