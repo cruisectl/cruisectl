@@ -171,7 +171,7 @@ async fn whoever_builds_hears_the_question_too() {
     let mut record = saved.work.step.clone().expect("a step");
     assert!(doubts(&saved, &record).is_some());
     record.before.told.clear();
-    assert_eq!(doubts(&saved, &record), None, "the order is done");
+    assert!(doubts(&saved, &record).is_none(), "the order is done");
 }
 
 /// It would ask the same again, for money.

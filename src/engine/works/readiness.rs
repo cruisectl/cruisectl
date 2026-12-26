@@ -16,6 +16,7 @@ use super::drive::Outcome;
 use super::outside::{Book, Failure, Guide};
 use super::shelf::Hub;
 use super::words::{LOOK, Means, Words, in_dollars, limits_of, unread};
+use crate::agent::live::telling_sentences;
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits};
 use crate::clean::clean;
 use crate::domain::work::{
@@ -393,10 +394,18 @@ fn without_comments(story: &StoryDetails) -> String {
     format!("its comments can't be read: {problem}")
 }
 
-/// Why the story didn't seem ready, for those who have not seen the check. They need it as
-/// long as they are told what the user answered. If there was no answer, only the plan has
-/// to know that nobody will give one.
-pub(super) fn doubts(saved: &SavedWork, record: &StepRecord) -> Option<Value> {
+/// Why a story didn't seem ready.
+pub(super) struct Doubts<'a> {
+    found: &'static str,
+    reason: &'a str,
+    questions: &'a [String],
+    answer: Option<String>,
+}
+
+/// What to tell those who have not seen the check. They need it as long as they are told what
+/// the user answered. If there was no answer, only the plan has to know that nobody will give
+/// one.
+pub(super) fn doubts<'a>(saved: &'a SavedWork, record: &StepRecord) -> Option<Doubts<'a>> {
     let word = saved.beside.check.as_ref()?.word.as_ref()?;
     let Need::NotReady(asked) = &word.question else {
         return None;
@@ -418,12 +427,33 @@ pub(super) fn doubts(saved: &SavedWork, record: &StepRecord) -> Option<Value> {
         Readiness::TooBig(why) => ("too big", why),
         Readiness::Ready | Readiness::Unknown => return None,
     };
-    Some(json!({
-        "found": found,
-        "reason": reason,
-        "questions": asked.questions,
-        "answer": answer,
-    }))
+    Some(Doubts {
+        found,
+        reason,
+        questions: &asked.questions,
+        answer,
+    })
+}
+
+impl Doubts<'_> {
+    pub fn data(&self) -> Value {
+        json!({
+            "found": self.found,
+            "reason": self.reason,
+            "questions": self.questions,
+            "answer": self.answer,
+        })
+    }
+
+    /// The sentences that the check may have from the comments, which no other agent reads.
+    /// They are as private as the story itself.
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        let questions = self.questions.iter().map(String::as_str);
+        [self.reason]
+            .into_iter()
+            .chain(questions)
+            .flat_map(telling_sentences)
+    }
 }
 
 /// Another try can help.

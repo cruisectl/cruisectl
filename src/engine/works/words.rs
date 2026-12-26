@@ -268,7 +268,7 @@ impl Words {
             briefing.explain("orders", wanted.orders.clone().into(), ORDERS);
         }
         if let Some(doubts) = doubts(saved, record) {
-            briefing.explain("check", doubts, CHECK);
+            briefing.explain("check", doubts.data(), CHECK);
         }
         let undo = &wanted.undo;
         if undo.is_wanted {
@@ -302,9 +302,7 @@ impl Words {
         });
         other_titles.retain(|title| *title != story.title);
         let mut texts = before.map_or_else(Vec::new, |before| before.texts.clone());
-        let new = story_texts(story).into_iter();
-        let new: Vec<String> = new.filter(|text| !texts.contains(text)).collect();
-        texts.extend(new);
+        add_new(&mut texts, story_texts(story).iter().map(String::as_str));
         let told = ToldStory {
             title: story.title.clone(),
             print,
@@ -313,6 +311,14 @@ impl Words {
             texts,
         };
         (told, has_changed)
+    }
+}
+
+fn add_new<'a>(texts: &mut Vec<String>, new: impl Iterator<Item = &'a str>) {
+    for text in new {
+        if !texts.iter().any(|known| known == text) {
+            texts.push(text.into());
+        }
     }
 }
 
@@ -405,7 +411,10 @@ impl Script for Words {
         // The user can have changed the settings meanwhile too.
         let means = self.sources.means(saved, step).await?;
         let limits = limits_of(&means, saved)?;
-        let (told, has_changed) = self.told(saved, &story);
+        let (mut told, has_changed) = self.told(saved, &story);
+        if let Some(doubts) = doubts(saved, record) {
+            add_new(&mut told.texts, doubts.texts());
+        }
         let check = saved.beside.check.as_ref();
         if step == Step::Plan && check.is_some_and(|check| check.is_outdated(&told.print)) {
             return Err(NoJob::Outdated);
