@@ -55,6 +55,14 @@ impl App {
             return question;
         }
         let text = sheet.input().text;
-        format!("{question}\nThis is the whole text:\n{}", quoted(&text))
+        if text.trim().is_empty() {
+            return question;
+        }
+        // If the comment has changed in Jira, the question has both texts already.
+        let whole = quoted(&text);
+        if format!("\n{question}\n").contains(&format!("\n{whole}\n")) {
+            return question;
+        }
+        format!("{question}\nThis is the whole text:\n{whole}")
     }
 }
