@@ -278,9 +278,21 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     };
+    let picked = Open::Picked {
+        id: OrderId(3),
+        comment: picked(),
+    };
+    let has_picked = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            open: vec![picked],
+            ..queued(112)
+        },
+        beside: Beside::default(),
+    };
     let works = std::iter::once(first).chain(rest);
     let works = works.chain([with_checks, read]).chain(new);
-    works.chain([retitled, knows_checks]).collect()
+    works.chain([retitled, knows_checks, has_picked]).collect()
 }
 
 /// The beginning and the end of each kind of step.

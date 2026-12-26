@@ -168,6 +168,9 @@ impl App {
             return self.write_post(cmd);
         }
         if cmd == Cmd::StartAgent {
+            if let Some(effects) = self.give_comment() {
+                return effects;
+            }
             return self.begin_agent();
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);

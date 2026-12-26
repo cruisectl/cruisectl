@@ -15,6 +15,7 @@ mod login_tests;
 mod look_tests;
 mod old_tests;
 mod page_tests;
+mod pick_tests;
 mod private_tests;
 mod review_tests;
 mod reviewed_tests;

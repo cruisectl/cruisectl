@@ -14,6 +14,7 @@ mod dialogs;
 mod dragging;
 mod engine;
 mod frame;
+mod giving;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;

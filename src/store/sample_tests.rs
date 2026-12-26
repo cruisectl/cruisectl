@@ -175,26 +175,27 @@ pub(super) fn saved_deeds() -> Vec<SavedDeed> {
     old.chain(new).chain(later).collect()
 }
 
-fn answers() -> [RemarkAnswer; 5] {
+fn answers() -> [RemarkAnswer; 6] {
     let fixed = Answered::Fixed {
         commit: sha(),
         in_branch: Some(true),
     };
     let rejected = Answered::Rejected("It is on purpose.".into());
     let answers = [
-        (Answered::Resolved, None),
-        (fixed, None),
-        (rejected, None),
-        (Answered::Seen, None),
-        (Answered::Seen, Some(at(4))),
+        (Answered::Resolved, None, false),
+        (fixed, None, false),
+        (rejected.clone(), None, false),
+        (Answered::Seen, None, false),
+        (Answered::Seen, Some(at(4)), false),
+        (rejected, None, true),
     ];
-    answers.map(|(answer, edited)| RemarkAnswer {
+    answers.map(|(answer, edited, by_agent)| RemarkAnswer {
         pr: pr_id(),
         remark: RemarkId("IC_1".into()),
         answer,
         at: at(5),
         edited,
-        by_agent: false,
+        by_agent,
     })
 }
 

@@ -160,6 +160,7 @@ impl Wanted {
                 | Open::Remark(_)
                 | Open::Finding(_)
                 | Open::Conflict(_)
+                | Open::Picked { .. }
                 | Open::Weakened(_) => return not_yet(),
             }
         }

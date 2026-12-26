@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Hold, LeftOver, Need, Open, Phase, Spent, Step, Waiting, WeakId, WorkId};
+use super::{Hold, LeftOver, Need, Open, Phase, Picked, Spent, Step, Waiting, WeakId, WorkId};
 use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -108,6 +108,12 @@ impl WorkView {
         may && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
+    /// Whether its agent can get a comment on its pull request, now or after the step that
+    /// runs.
+    pub fn takes_comments(&self) -> bool {
+        self.pr.is_some() && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+    }
+
     /// Whether it begins by itself as soon as there is a place for it.
     pub fn waits_to_begin(&self) -> bool {
         self.phase == Phase::Queued && self.hold.is_none()
@@ -201,6 +207,8 @@ pub enum UserWish {
     },
     Undo,
     SendBack(String),
+    /// The agent should look into this comment of a person on the pull request.
+    Pick(Picked),
     Drop,
     /// Takes a work that is over off the lists. The steps that it took stay saved.
     Forget {
@@ -211,9 +219,12 @@ pub enum UserWish {
 }
 
 impl UserWish {
-    /// Whether it says what to do about something that the user has read.
-    pub fn is_answer(&self) -> bool {
+    /// Whether it says what to do about something that the user has read, if the work has
+    /// this hold now.
+    pub fn is_answer(&self, hold: Option<&Hold>) -> bool {
         match self {
+            // It is about the comment, but it answers a question too.
+            Self::Pick(_) => hold.is_some(),
             Self::Go
             | Self::GoAs(_)
             | Self::Accept { .. }

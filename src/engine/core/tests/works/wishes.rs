@@ -3,8 +3,8 @@
 use jiff::SignedDuration;
 
 use super::*;
-use crate::domain::work::{Change, FindingId, Need, Open, Step};
-use crate::domain::{Content, Subject};
+use crate::domain::work::{Change, FindingId, Need, Open, Picked, Step};
+use crate::domain::{Content, RemarkId, Subject};
 use crate::store::NoteKind;
 
 const NOTHING_CHANGED: &str = "That isn't possible at this point, so nothing was changed. Look at \
@@ -456,4 +456,37 @@ async fn a_work_that_can_not_be_deleted_stays_in_the_list() {
 
     assert!(matches!(outcome, Failed(_)), "{outcome:?}");
     assert_eq!(office.works().len(), 1);
+}
+
+fn picks(text: &str) -> UserWish {
+    UserWish::Pick(Picked {
+        remark: RemarkId(text.into()),
+        text: text.into(),
+        place: None,
+        is_cut: false,
+    })
+}
+
+/// A long comment takes time to read, and the agent goes on meanwhile. Only a question that
+/// came up since must not be answered unread.
+#[tokio::test(start_paused = true)]
+async fn a_picked_comment_counts_unless_the_work_asks_something_new() {
+    let office = Office::open(Plan::default()).await;
+    let id = office.begin().await;
+    let seen = office.works()[0].since;
+    office.until_phase(Phase::Clean).await;
+    assert_ne!(office.works()[0].since, seen);
+
+    let given = office.tell_about(id, seen, picks("One")).await;
+    assert_eq!(given, done("The agent looks into this comment."));
+
+    assert_eq!(office.tell(id, UserWish::Pause).await, done(""));
+    let late = office.tell_about(id, seen, picks("Two")).await;
+    assert!(
+        matches!(&late, Failed(why) if why.contains("has moved on")),
+        "{late:?}"
+    );
+    let now = office.works()[0].since;
+    let given = office.tell_about(id, now, picks("Two")).await;
+    assert_eq!(given, done("The agent looks into this comment."));
 }

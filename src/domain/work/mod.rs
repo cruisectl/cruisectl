@@ -65,6 +65,7 @@ mod learn;
 mod next;
 mod order_text;
 mod page;
+mod pick;
 mod points;
 mod progress;
 mod queue;
@@ -103,6 +104,7 @@ pub use order_text::{
     answers_shape, fix_order, needs_code, read_answers, settle_findings,
 };
 pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
+pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub use points::failed_checks;
 pub use progress::Fingerprint;
 pub use queue::may_start;

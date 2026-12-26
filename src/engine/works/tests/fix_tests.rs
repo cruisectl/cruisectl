@@ -135,7 +135,7 @@ pub fn comment() -> Open {
 }
 
 /// The first fix, or the only step of an agent after the first review.
-fn fix(stage: &Stage) -> StepJob {
+pub fn fix(stage: &Stage) -> StepJob {
     jobs(stage)[3].clone()
 }
 
@@ -146,7 +146,7 @@ fn why(hold: &Hold) -> &str {
     }
 }
 
-fn is_missing(value: &Value, part: &str) -> bool {
+pub fn is_missing(value: &Value, part: &str) -> bool {
     value.get(part).is_none()
 }
 

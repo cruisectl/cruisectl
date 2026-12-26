@@ -1,6 +1,7 @@
 //! What the user wants at random.
 
 use super::life::Life;
+use crate::domain::RemarkId;
 use crate::domain::work::*;
 
 impl Life {
@@ -49,6 +50,12 @@ impl Life {
             Wish::Undo,
             Wish::Decide { point, is_wanted },
             Wish::SendBack(format!("Wish {}", self.orders)),
+            Wish::Pick(Picked {
+                remark: RemarkId(format!("r{}", self.orders)),
+                text: "Rename it.".into(),
+                place: None,
+                is_cut: false,
+            }),
             Wish::Sent,
         ];
         wishes[self.random.usize(..wishes.len())].clone()

@@ -247,6 +247,7 @@ fn name(point: &Open) -> String {
         Open::Remark(_) => "a comment of an AI".into(),
         Open::Finding(_) => "a finding of our review".into(),
         Open::Conflict(_) => "a conflict".into(),
+        Open::Picked { .. } => "a comment that you picked".into(),
     }
 }
 
