@@ -222,6 +222,7 @@ impl Engine {
             self.change(|state| state.log_action(&label, end));
             let noted = self.note_lost_readers((&left, one), &text, posted);
             notice = noted.await.or(notice);
+            self.note_questions_of(&left, &one.input).await;
         }
         if is_all {
             self.finish_post(left.id).await;

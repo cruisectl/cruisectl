@@ -54,6 +54,7 @@ mod ui {
     mod long_messages;
     mod looking;
     mod looks;
+    mod marks;
     mod merging;
     mod new_story;
     mod new_story_care;
@@ -74,6 +75,7 @@ mod ui {
     mod questions;
     mod reading;
     mod reading_looks;
+    mod ready;
     mod refreshing;
     mod reviewing;
     mod reviewing_team;

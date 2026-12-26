@@ -311,6 +311,9 @@ fn a_record_is_saved_as_json() {
         at: at(2),
         left_out: vec![LeftOut::Guide],
         repo: None,
+        updated: None,
+        asked: None,
+        before: None,
     };
     assert_eq!(record, expected);
     assert_eq!(serde_json::to_string(&record).expect("JSON"), saved);
@@ -512,4 +515,167 @@ fn criteria_of_the_description_count_once() {
     };
 
     assert_eq!(print(&listed), print(&read_better));
+}
+
+fn from(person: &str, text: &str) -> RichComment {
+    let mut comment = comment(text);
+    comment.author.id = person.into();
+    comment
+}
+
+fn with(comments: &[RichComment]) -> StoryDetails {
+    let mut details = details();
+    details.comments.extend_from_slice(comments);
+    details
+}
+
+/// An AI's answer whose questions the user has sent to Jira.
+fn sent() -> ReadyRecord {
+    let answer = ReadyAnswer {
+        readiness: Readiness::Unclear("No goal.".into()),
+        questions: vec!["Who pays?".into(), "  ".into(), "Until `when`, say?".into()],
+    };
+    let record = ReadyRecord::by_agent(
+        Fingerprint::of_details(&details()),
+        "Codex".into(),
+        answer,
+        Vec::new(),
+        at(5),
+    );
+    ReadyRecord {
+        asked: Some(AskedInJira::Sent),
+        ..record
+    }
+}
+
+const ASKED: &str = "1. Who pays?\n2. Until `when`, say?";
+
+/// As Jira shows [`ASKED`].
+fn in_jira(person: &str) -> RichComment {
+    let mut comment = from(person, "");
+    let item = |marker: &str, text: &str| Block::Item {
+        depth: 0,
+        marker: marker.into(),
+        spans: vec![Span {
+            text: text.into(),
+            ..Span::default()
+        }],
+    };
+    comment.text = vec![item("1.", "Who pays?"), item("2.", "Until when, say?")];
+    comment
+}
+
+#[test]
+fn the_users_own_questions_leave_the_answer_as_it_was() {
+    let now = StoryDetails {
+        updated: Some(at(9)),
+        ..with(&[in_jira("me")])
+    };
+
+    let there = sent().with_questions_in(&now, "me").expect("the same");
+
+    assert_eq!(there.answer, sent().answer);
+    assert_eq!(there.updated, Some(at(9)));
+    assert!(there.is_about(&Fingerprint::of_details(&now)));
+    let edited = with(&[from("me", "1. Who pays? The buyer.")]);
+    assert!(!there.is_about(&Fingerprint::of_details(&edited)));
+    assert_eq!(there.with_questions_in(&edited, "me"), None, "only once");
+}
+
+#[test]
+fn anything_else_that_is_new_can_be_an_answer() {
+    let asked = in_jira("me");
+    let mut other_text = with(std::slice::from_ref(&asked));
+    other_text.description.clear();
+    let unread = StoryDetails {
+        comments_problem: Some("No answer.".into()),
+        ..with(std::slice::from_ref(&asked))
+    };
+    let mut below = asked.clone();
+    below.text.push(paragraph("The buyer."));
+    let mut beside = asked.clone();
+    beside.text.push(paragraph("\u{2713}"));
+    let mut half = asked.clone();
+    half.text.pop();
+    for (now, why) in [
+        (with(&[in_jira("lena")]), "somebody else"),
+        (with(&[asked.clone(), from("lena", "We do.")]), "an answer"),
+        (with(&[asked.clone(), from("me", "We do.")]), "my answer"),
+        (with(&[below]), "an answer in the same comment"),
+        (with(&[beside]), "an answer without a letter"),
+        (with(&[half]), "one of two questions"),
+        (with(&[from("me", "We do.")]), "a comment in its place"),
+        (other_text, "another description"),
+        (unread, "comments that can't be read"),
+        (with(&[]), "no comment"),
+    ] {
+        assert_eq!(sent().with_questions_in(&now, "me"), None, "{why}");
+    }
+    assert_eq!(sent().with_questions_in(&with(&[in_jira("")]), ""), None);
+    let unsent = ReadyRecord {
+        asked: None,
+        ..sent()
+    };
+    assert_eq!(unsent.with_questions_in(&with(&[asked]), "me"), None);
+}
+
+#[test]
+fn a_comment_only_asks_if_nobody_changed_it() {
+    assert_eq!(sent().answer.questions_as_comment(), ASKED);
+    assert!(sent().is_asked_by(&format!("{ASKED}\n")));
+    for text in [
+        format!("Hello\n{ASKED}"),
+        format!("{ASKED} The buyer."),
+        format!("{ASKED}\n\nI asked Lena: the buyer."),
+        "1. Who pays?".into(),
+        String::new(),
+    ] {
+        assert!(!sent().is_asked_by(&text), "{text}");
+    }
+    let mut nothing = sent();
+    nothing.answer.questions = vec![" ".into()];
+    assert!(!nothing.is_asked_by(""), "it asks nothing");
+}
+
+#[test]
+fn a_word_that_is_taken_back_gives_the_paid_answer_back() {
+    let print = Fingerprint::of_details(&details());
+    let word = |readiness| {
+        let word = ReadyRecord::by_me(print.clone(), readiness, at(6));
+        word.with_updated(Some(at(7)))
+    };
+    let mine = word(Readiness::Ready).over(Some(sent()));
+    assert_eq!(mine.answer.readiness, Readiness::Ready);
+    // Saying it twice loses nothing.
+    let mine = word(Readiness::Ready).over(Some(mine));
+
+    let back = word(Readiness::Unknown).over(Some(mine));
+
+    assert_eq!(back, sent().with_updated(Some(at(7))));
+}
+
+/// The board can still have the time that it was about, and would call it true.
+#[test]
+fn an_old_answer_comes_back_without_its_time() {
+    let old = ReadyRecord {
+        story: Fingerprint::of_details(&with(&[from("lena", "We do.")])),
+        ..sent().with_updated(Some(at(3)))
+    };
+    let print = Fingerprint::of_details(&details());
+    let word =
+        |readiness| ReadyRecord::by_me(print.clone(), readiness, at(6)).with_updated(Some(at(7)));
+
+    let back = word(Readiness::Unknown).over(Some(word(Readiness::Ready).over(Some(old.clone()))));
+
+    assert_eq!(back, old.with_updated(None));
+}
+
+#[test]
+fn without_an_answer_of_an_ai_nothing_comes_back() {
+    let print = Fingerprint::of_details(&details());
+    let rules = ReadyRecord::by_rules(print.clone(), Readiness::TooBig("Two.".into()), at(5));
+    let gone = ReadyRecord::by_me(print, Readiness::Unknown, at(6));
+    for kept in [None, Some(rules), Some(gone.clone())] {
+        assert_eq!(gone.clone().over(kept), gone);
+    }
 }

@@ -255,6 +255,14 @@ pub enum StoryRequest {
     Shown { notice: Uuid },
     /// Something with an AI program.
     Ai(AiRequest),
+    /// The user's own word that an agent can start on this story, or that they take that
+    /// back.
+    SayReady {
+        key: StoryKey,
+        is_ready: bool,
+        /// The last change of the story that the user can have seen.
+        seen: Option<Timestamp>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -275,6 +283,12 @@ pub enum StoryAnswer {
     /// Nothing was thrown away: this would be lost. A yes sends the request, which
     /// names all that the question has named.
     WouldLose {
+        question: String,
+        yes: Box<StoryRequest>,
+    },
+    /// Nothing was saved: the story isn't the one any more that the user has seen. A yes
+    /// sends the request, which is about the newer one.
+    HasChanged {
         question: String,
         yes: Box<StoryRequest>,
     },

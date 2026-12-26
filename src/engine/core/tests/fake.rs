@@ -192,6 +192,7 @@ pub struct Fake {
     lacking: Mutex<Option<FormKind>>,
     /// Whether stories have neither a title nor a text.
     no_details: AtomicBool,
+    no_comments: AtomicBool,
     /// Whether Jira says nothing about what a story needs.
     no_forms: AtomicBool,
     /// The text of the last new story.
@@ -254,6 +255,7 @@ impl Fake {
             lacking: Mutex::default(),
             no_forms: AtomicBool::default(),
             no_details: AtomicBool::default(),
+            no_comments: AtomicBool::default(),
             text: Mutex::default(),
             no_estimate: AtomicBool::default(),
             hides_new: AtomicBool::default(),
@@ -393,6 +395,11 @@ impl Fake {
 
     pub fn lack(&self, kind: FormKind) {
         *self.lacking.lock().expect("lock") = Some(kind);
+    }
+
+    /// From now on, nobody can read the comments.
+    pub fn hide_comments(&self) {
+        self.no_comments.store(true, SeqCst);
     }
 
     pub fn blank_details(&self, blank: bool) {
@@ -695,6 +702,10 @@ impl Jira for Fake {
         if self.no_details.load(SeqCst) {
             details.title.clear();
             details.description.clear();
+        }
+        if self.no_comments.load(SeqCst) {
+            details.comments.clear();
+            details.comments_problem = Some("No answer.".into());
         }
         answer(&self.stories, details).await
     }

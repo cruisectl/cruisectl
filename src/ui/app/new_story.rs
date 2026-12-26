@@ -84,7 +84,7 @@ pub(super) struct Asked {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum What {
+pub(super) enum What {
     Page,
     Keep,
     Send,
@@ -92,7 +92,7 @@ enum What {
     Anyway(Uuid),
     /// Rejects a suggestion, or takes that back.
     Idea,
-    /// Lets an AI write.
+    /// Lets an AI write, or check a story.
     Ai,
     /// Deletes the story that an AI wrote from this draft.
     Back(Uuid),
@@ -109,7 +109,8 @@ pub(super) enum Yes {
     ThrowAway,
     /// Send this story again, and the whole team may see it.
     CreateAnyway(Uuid),
-    /// Throw a story away, with all that the question named.
+    /// Send this request, which has all that the question named. It throws a story away, or
+    /// calls a newer one ready.
     Send(Box<StoryRequest>),
     /// What the user's editor left.
     UseText,

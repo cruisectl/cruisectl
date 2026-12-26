@@ -154,6 +154,10 @@ fn todo_lists_started_stories_first_and_then_by_rank() {
             ranked("PAY-3", 3, Readiness::Unknown),
             ranked("PAY-2", 2, Readiness::TooBig("split it".into())),
             ranked("PAY-1", 1, Readiness::Ready),
+            Story {
+                mark: samples::stories().into_iter().find_map(|one| one.mark),
+                ..ranked("PAY-4", 4, Readiness::Unknown)
+            },
             begun,
         ],
         ..snapshot()
@@ -166,6 +170,7 @@ fn todo_lists_started_stories_first_and_then_by_rank() {
             (story_ref("PAY-1"), "ready"),
             (story_ref("PAY-2"), "too big"),
             (story_ref("PAY-3"), ""),
+            (story_ref("PAY-4"), "check again"),
         ]
     );
 }
