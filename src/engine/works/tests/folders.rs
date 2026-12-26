@@ -211,6 +211,12 @@ impl Folders for World {
     }
 
     async fn places(&self, work: &WorkPlace) -> Result<Places, Failure> {
+        if self.truth().plan.hides_places {
+            return Err(Failure {
+                why: "the folder can't be read".into(),
+                again: true,
+            });
+        }
         Ok(Places {
             work: vec![format!("/home/alex/works/{}", work.branch)],
             copies: vec!["/home/alex/temp".into()],

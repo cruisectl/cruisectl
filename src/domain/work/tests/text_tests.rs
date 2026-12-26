@@ -144,6 +144,14 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
             "GitHub doesn't answer, for too long now. Look into it, then go on.",
         ),
         (
+            Need::WaitedTooLong(Why::Jira),
+            "Jira hasn't told the type of the story, for too long now. Check your connection and your login to Jira, then go on.",
+        ),
+        (
+            Need::WaitedTooLong(Why::OwnData),
+            "The settings, the work folder or the database can't be read, for too long now. Look into it, then go on.",
+        ),
+        (
             Need::NotReadable(vec!["phase".into()]),
             "This version can't read a part of the saved work: \"phase\". Update cruisectl, or go on from a safe step.",
         ),
@@ -333,6 +341,8 @@ fn every_wait_and_step_has_words() {
         OwnReview,
         Answers,
         Unreachable,
+        Jira,
+        OwnData,
         OtherHead,
         StepUnclear,
     ] {

@@ -7,12 +7,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use serde_json::{Map, Value, json};
 use tokio::time::timeout;
 
 use super::build::{self, Undo};
-use super::findings::{Findings, Standing};
 use super::outside::{
     Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script, Settings,
 };
@@ -24,8 +23,8 @@ use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, start_of};
 use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, PrState, Step, StepRecord};
-use crate::domain::{Evidence, Fingerprint, Gap, RerunWhat, Sha, StoryDetails};
+use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, Step, StepRecord};
+use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
@@ -49,6 +48,10 @@ pub trait Sources: Send + Sync {
 
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
+
+    /// The work type of the story, such as "Bug", or nothing if its board doesn't have it
+    /// any more.
+    async fn kind(&self, saved: &SavedWork) -> Result<String, Failure>;
 
     /// What matters for the pull request.
     async fn pr(&self, saved: &SavedWork) -> Result<PrMeans, Failure>;
@@ -512,6 +515,7 @@ impl Script for Words {
         match record.step {
             Step::Open => self.opened(saved, record).await,
             Step::Describe => self.described(saved, record).await,
+            Step::Retitle => self.retitle(saved).await,
             Step::Rerun { run, attempt } => Ok(LoopDeed::Rerun {
                 repo: saved.work.repo.clone(),
                 run,
@@ -524,36 +528,7 @@ impl Script for Words {
         }
     }
 
-    async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {
-        let work = &saved.work;
-        let standing = match (
-            self.book.notes(NoteKind::Finding, work.id).await,
-            &work.pushed,
-        ) {
-            (Ok(notes), Some(head)) => Findings::of(&notes, work).standing(head),
-            // As long as nobody can look, nobody has reviewed it.
-            _ => Standing::default(),
-        };
-        let evidence = Evidence {
-            head: Sha(String::new()),
-            checks: Vec::new(),
-            runs: None,
-            required: Vec::new(),
-            ai_remarks: Vec::new(),
-            conflict: None,
-            changed_checks: Vec::new(),
-            gaps: vec![Gap::NotReadYet],
-        };
-        Facts {
-            evidence,
-            findings: standing.findings,
-            disputes: standing.disputes,
-            unjudged: standing.unjudged,
-            wants_review: standing.wants_review,
-            weakened: Vec::new(),
-            errors: Vec::new(),
-            since_push: SignedDuration::ZERO,
-            pr: PrState::Draft,
-        }
+    async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {
+        self.read_facts(github, saved).await
     }
 }

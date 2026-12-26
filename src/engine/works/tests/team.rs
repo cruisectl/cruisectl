@@ -84,6 +84,8 @@ pub struct Team {
     /// The settings change to these once a review has read them.
     pub next_means: Mutex<Option<Means>>,
     pub pr: Mutex<PrMeans>,
+    /// `None` as long as the board isn't loaded.
+    pub kind: Mutex<Option<String>>,
     /// How long Jira takes for its answer.
     pub story_takes: Mutex<Duration>,
     pub hidden: Hidden,
@@ -118,6 +120,7 @@ impl Team {
             means: Mutex::new(Ok(means)),
             next_means: Mutex::default(),
             pr: Mutex::default(),
+            kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
@@ -182,6 +185,15 @@ impl Sources for Team {
             *means = Ok(next);
         }
         now
+    }
+
+    async fn kind(&self, _: &SavedWork) -> Result<String, Failure> {
+        loop {
+            if let Some(kind) = self.kind.lock().expect("a kind").clone() {
+                return Ok(kind);
+            }
+            sleep(SHORT).await;
+        }
     }
 
     async fn pr(&self, _: &SavedWork) -> Result<PrMeans, Failure> {
@@ -273,21 +285,12 @@ impl Script for WithPr {
 
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
         match record.step {
-            Step::Open | Step::Describe | Step::Rerun { .. } => {
-                self.words.deed(saved, record).await
-            }
-            _ => self.world.deed(saved, record).await,
+            Step::AskCopilot => self.world.deed(saved, record).await,
+            _ => self.words.deed(saved, record).await,
         }
     }
 
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {
-        let ours = self.words.facts(github, saved).await;
-        Facts {
-            findings: ours.findings,
-            disputes: ours.disputes,
-            unjudged: ours.unjudged,
-            wants_review: ours.wants_review,
-            ..self.world.facts(github, saved).await
-        }
+        self.words.facts(github, saved).await
     }
 }

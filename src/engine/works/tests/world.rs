@@ -59,6 +59,16 @@ pub fn weak_change(id: &str) -> WeakChange {
     })
 }
 
+/// A check of titles, as its workflow is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TitleCheck {
+    pub name: &'static str,
+    /// What the title has to begin with.
+    pub wants: &'static str,
+    /// It also runs when somebody changes the title, not only after a push.
+    pub is_for_edits: bool,
+}
+
 /// What goes wrong, or is there from the beginning.
 #[expect(
     clippy::struct_excessive_bools,
@@ -140,6 +150,13 @@ pub struct Plan {
     pub is_public: bool,
     /// GitHub doesn't say anything about the repo.
     pub hides_repo: bool,
+    /// Only what it says about the repo doesn't arrive.
+    pub loses_repo: bool,
+    pub hides_places: bool,
+    /// The first check hasn't ended yet.
+    pub still_runs: bool,
+    /// So many other checks have failed, each in a run of its own.
+    pub others_fail: usize,
     /// GitHub doesn't say what time it is.
     pub has_no_time: bool,
     /// GitHub gives no answer about the repo.
@@ -150,6 +167,9 @@ pub struct Plan {
     pub has_editors: bool,
     /// The titles of the pull requests that were merged last.
     pub titles: Vec<String>,
+    pub title_check: Option<TitleCheck>,
+    /// The user has sent the pull request to the team.
+    pub is_sent: bool,
     /// What was said about the pull request.
     pub talk: Option<Talk>,
     /// Why runs failed, by their ID. Nobody may read the others.
@@ -173,6 +193,10 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// The title that each run of the check for titles has seen.
+    pub seen_titles: BTreeMap<u64, String>,
+    /// What was read of GitHub because it is too long for the facts.
+    pub looked: Vec<Subject>,
     /// What was sent to GitHub, in its order.
     pub deeds: Vec<String>,
     /// What each conversation has cost.
@@ -187,8 +211,6 @@ pub struct Truth {
     pub most_agents: usize,
     pub looks: usize,
     pub most_looks: usize,
-    /// What was read of GitHub because it is too long for the facts.
-    pub looked: Vec<Subject>,
 }
 
 pub struct World {
