@@ -1,13 +1,15 @@
 //! What stays on this computer: answers to remarks, links, and the notes of a
 //! review that isn't sent yet.
 
+use std::collections::HashMap;
+
 use jiff::Timestamp;
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::unchanged;
 use crate::domain::{
-    Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, ReviewDraft, Sha,
+    Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, RemarkId, ReviewDraft, Sha,
 };
 use crate::engine::Engine;
 use crate::engine::action_log::NOTE_LIMIT;
@@ -71,6 +73,30 @@ impl Engine {
         } else {
             ActionOutcome::Failed(not_saved.into())
         }
+    }
+
+    /// What was said here about the remarks of this pull request. `None` if a part of that
+    /// isn't on the disk, also not after one more try: it would be lost at the next start.
+    pub(in crate::engine) async fn saved_answers(
+        &self,
+        pr: &PrId,
+    ) -> Option<HashMap<RemarkId, OwnAnswer>> {
+        let read = || {
+            let state = self.lock();
+            let is_there = !state.store.lacks(Source::SavedAnswers);
+            is_there.then(|| state.github.own_answers(pr))
+        };
+        if let Some(answers) = read() {
+            return Some(answers);
+        }
+        let disk = {
+            let mut state = self.lock();
+            state.save_answers();
+            self.publish(&mut state);
+            state.store.clone()
+        };
+        is_saved(&disk, Source::SavedAnswers).await;
+        read()
     }
 
     /// Changes what was said here about these remarks, if nobody has changed it meanwhile.

@@ -26,14 +26,17 @@ impl Here {
 #[async_trait]
 impl Answers for Here {
     async fn of(&self, pr: &PrId) -> Result<HashMap<RemarkId, OwnAnswer>, Failure> {
-        Ok(self.engine()?.lock().github.own_answers(pr))
+        self.engine()?.saved_answers(pr).await.ok_or_else(not_saved)
     }
 
     async fn change(&self, pr: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure> {
         let is_saved = self.engine()?.change_answers(pr, changes).await;
-        let not_saved = || failure("The answer to a comment can't be saved");
         is_saved.then_some(()).ok_or_else(not_saved)
     }
+}
+
+fn not_saved() -> Failure {
+    failure("The answer to a comment can't be saved")
 }
 
 fn failure(why: &str) -> Failure {

@@ -369,11 +369,6 @@ impl Findings {
         self
     }
 
-    pub fn has_reviewed(&self, commit: &Sha) -> bool {
-        let review = self.review.as_ref();
-        review.is_some_and(|review| review.commit == *commit)
-    }
-
     pub fn settled(&self) -> &[Settlement] {
         &self.settled
     }
@@ -1024,6 +1019,16 @@ mod tests {
 
         let notes = vec![review(Vec::new()), decision_note(&id, &leaves)];
         assert_eq!(standing(notes, &work), settled());
+    }
+
+    /// Nobody can judge the rejection, but the user has settled the comment in the pull request.
+    #[test]
+    fn a_comment_that_got_lost_is_no_question_once_it_is_settled() {
+        let work = work(&[(comment("r1"), " "), (comment("r2"), " ")]);
+        let known = Findings::of(&loaded(vec![review(Vec::new())]), &work);
+        assert_eq!(known.standing(&sha()).disputes.len(), 2);
+        let known = known.without(&HashSet::from([&RemarkId("r1".into())]));
+        assert_eq!(known.standing(&sha()), disputed(comment("r2")));
     }
 
     #[test]

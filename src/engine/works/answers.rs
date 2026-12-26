@@ -240,12 +240,9 @@ impl Words {
             self.answers.of(&pr.id).await?
         };
         let answers = Answers::new(own, &pr.repeats);
-        // Our reviewer has looked for these fixes in the newest commit, and if it had seen
-        // them, the answer would name that one.
-        let is_reviewed = findings.has_reviewed(pushed);
-        let is_there = |own: &&OwnAnswer| {
-            !is_reviewed || agents_fix(own).is_none_or(|commit| commit == pushed)
-        };
+        // The review of the last commit has looked for the older fixes. If it had seen one, the
+        // answer would name that commit.
+        let is_there = |own: &&OwnAnswer| agents_fix(own).is_none_or(|commit| commit == pushed);
         let evidence =
             evidence.with_answers(remarks, ours, |remark| answers.to(remark).filter(is_there));
         let (settled, open): (Vec<_>, Vec<_>) = evidence.ai_remarks.iter().partition(|remark| {

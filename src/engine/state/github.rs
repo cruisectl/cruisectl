@@ -115,6 +115,11 @@ impl State {
             by_agent: own.by_agent,
         });
         self.unsaved_answers.push(((pr, remark), saved));
+        self.save_answers();
+    }
+
+    /// Saves all answers that aren't on the disk yet.
+    pub fn save_answers(&mut self) {
         // A new save replaces one that still waits, so it needs all of them.
         let all = self.unsaved_answers.clone();
         let save = move |store: &mut Store| {
