@@ -5,7 +5,6 @@
 
 use crate::clean::clean_code;
 use crate::domain::BAR;
-use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
 };
@@ -187,15 +186,9 @@ pub fn last_words(writer: &str, words: &str) -> Vec<Text> {
         .collect()
 }
 
-/// `criteria` are those of the story as it is now, if it is loaded.
-pub fn of_point(
-    asked: &AskedPoint,
-    dispute: &Dispute,
-    agents: &Agents,
-    criteria: Option<&[String]>,
-) -> Vec<Text> {
+pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = match &asked.finding {
-        Some(finding) => of_finding(asked, finding, agents, criteria),
+        Some(finding) => of_finding(asked, finding, agents),
         None => vec![ours(match asked.point {
             Open::Remark(_) => "What the comment of the other AI says can't be read any more.",
             _ => {
@@ -218,12 +211,7 @@ pub fn of_point(
 }
 
 /// The same for a finding about the title or the description.
-pub fn of_wrong_words(
-    asked: &AskedPoint,
-    dispute: &Dispute,
-    agents: &Agents,
-    criteria: Option<&[String]>,
-) -> Vec<Text> {
+pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = vec![
         ours(
             "No agent can change the title or the description. Correct them on GitHub and go on, \
@@ -233,7 +221,7 @@ pub fn of_wrong_words(
     ];
     match &asked.finding {
         Some(finding) => {
-            texts.extend(of_finding(asked, finding, agents, criteria));
+            texts.extend(of_finding(asked, finding, agents));
             texts.extend(of_reply(finding, agents));
         }
         None => texts.push(ours("What the reviewer has found can't be read any more.")),
@@ -243,12 +231,7 @@ pub fn of_wrong_words(
     texts
 }
 
-fn of_finding(
-    asked: &AskedPoint,
-    finding: &AiFinding,
-    agents: &Agents,
-    criteria: Option<&[String]>,
-) -> Vec<Text> {
+fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<Text> {
     let reviewer = agents.reviewer();
     let start = match (&asked.point, finding.weight) {
         // Our reviewer has only judged what the writer says about it.
@@ -272,24 +255,16 @@ fn of_finding(
         texts.push(Text::Gap);
         texts.extend(of_place(place));
     }
-    if let Some(criterion) = &finding.criterion {
-        let is_it = |text: &&String| CriterionId::of(text) == *criterion;
+    if finding.criterion.is_some() {
         texts.push(Text::Gap);
-        match criteria.map(|criteria| criteria.iter().find(is_it)) {
-            Some(Some(text)) => {
-                texts.push(ours(
-                    "Because of it, this criterion of the story isn't met:",
-                ));
-                texts.extend(quoted(text));
-            }
-            Some(None) => texts.push(ours(
-                "Because of it, a criterion of the story isn't met. cruisectl can't find that \
-                 one in the story any more.",
-            )),
-            None => texts.push(ours(
-                "Because of it, a criterion of the story isn't met. The story isn't loaded here, \
-                 so cruisectl can't show which one.",
-            )),
+        let start = "Because of it, a criterion of the story isn't met";
+        if let Some(words) = &asked.criterion {
+            texts.push(ours(format!("{start}:")));
+            texts.extend(quoted(words));
+        } else {
+            texts.push(ours(format!(
+                "{start}, but cruisectl doesn't know which one."
+            )));
         }
     }
     texts

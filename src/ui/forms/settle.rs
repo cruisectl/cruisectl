@@ -98,8 +98,6 @@ struct SettleForm {
     work: WorkId,
     /// Its name, which is safe to show.
     story: String,
-    /// Those of the story, if it is loaded.
-    criteria: Option<Vec<String>>,
     /// The program that wrote the code, and what it said last.
     writer: Option<String>,
     said: String,
@@ -134,9 +132,8 @@ struct SettleForm {
     is_answered: bool,
 }
 
-/// `story` is its name, and it is safe to show. `criteria` are those of the story, if it is
-/// loaded. `None` if the work asks nothing like this.
-pub fn open(work: &WorkView, story: &str, criteria: Option<&[String]>) -> Option<Box<dyn Form>> {
+/// `story` is its name, and it is safe to show. `None` if the work asks nothing like this.
+pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
     let points = points(work);
     if points.is_empty() {
         return None;
@@ -144,7 +141,6 @@ pub fn open(work: &WorkView, story: &str, criteria: Option<&[String]>) -> Option
     let mut form = SettleForm {
         work: work.id,
         story: story.into(),
-        criteria: criteria.map(Into::into),
         writer: None,
         said: String::new(),
         seen: work.since,
@@ -244,7 +240,7 @@ impl SettleForm {
                     Point::Words(_) => of_wrong_words,
                     _ => of_point,
                 };
-                of(point, dispute, &agents, self.criteria.as_deref())
+                of(point, dispute, &agents)
             }
         }
     }

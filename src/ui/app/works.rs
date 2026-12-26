@@ -9,7 +9,7 @@ use crate::domain::work::{HandOver, Hold, Phase, Step, UserWish, WorkPage, WorkR
 use crate::domain::{Person, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::command::{Cmd, ScreenId};
-use crate::ui::forms::{Form, answer, settle};
+use crate::ui::forms::{answer, settle};
 use crate::ui::screens::queue::UNKNOWN;
 use crate::ui::screens::start_agent::WayToWork;
 use crate::ui::screens::words::POINT;
@@ -116,7 +116,7 @@ impl App {
             return Some(Vec::new());
         }
         if cmd == Cmd::Approve
-            && let Some(form) = page_to_settle(work, snapshot)
+            && let Some(form) = settle::open(work, &clean(&snapshot.story_of_work(work)))
         {
             return Some(self.show_form(form, None));
         }
@@ -366,16 +366,6 @@ impl App {
             }
         }
     }
-}
-
-/// `None` if a yes to go on is enough for it.
-fn page_to_settle(work: &WorkView, snapshot: &Snapshot) -> Option<Box<dyn Form>> {
-    // Another site can have a story with the same key.
-    let is_here = snapshot.is_same_site(work.account.as_ref());
-    let mut stories = snapshot.stories.iter().filter(|_| is_here);
-    let story = stories.find(|story| story.key == work.story);
-    let criteria = story.map(|story| &story.criteria[..]);
-    settle::open(work, &clean(&snapshot.story_of_work(work)), criteria)
 }
 
 /// What the user reads before the work goes on, and what their yes means. A work acts for

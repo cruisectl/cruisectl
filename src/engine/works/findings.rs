@@ -10,9 +10,12 @@
 //! reviewer too. Its answer is kept, but as long as nobody has rejected the comment, GitHub
 //! says whether it is open.
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
 };
@@ -31,6 +34,8 @@ const VERSION: u32 = 1;
 const COMMENT: &str = "comment/";
 /// Which program reviewed, beside the review itself. An older note has none.
 const BY: &str = "by";
+/// In the same place, by the ID of each. The answer has only the IDs.
+const WORDS: &str = "words_of_criteria";
 
 const NOT_KNOWN: &str =
     "Nobody has asked about this, so nothing was changed. Look at the work again.";
@@ -76,6 +81,8 @@ pub(super) struct Findings {
     review: Option<ReviewAnswer>,
     /// The program that reviewed, if it is known.
     by: Option<String>,
+    /// The words of the criteria that its findings name, as far as they are known.
+    words: HashMap<CriterionId, String>,
     /// What the writer has rejected and no reviewer can judge: the review doesn't have it,
     /// or the reason says nothing. The user hasn't left it either.
     lost: Vec<FindingId>,
@@ -115,6 +122,7 @@ impl Findings {
         let mut found = Self {
             review: None,
             by: None,
+            words: HashMap::new(),
             lost: Vec::new(),
             unread: Vec::new(),
             answered: Vec::new(),
@@ -130,6 +138,7 @@ impl Findings {
             let json = json.unwrap_or_default();
             if note.id == REVIEW {
                 found.by = json[BY].as_str().map(Into::into);
+                found.words = serde_json::from_value(json[WORDS].clone()).unwrap_or_default();
                 found.review = serde_json::from_value(json).ok();
                 found.is_complete &= found.review.is_some();
             } else if note.id == FIXED {
@@ -375,9 +384,12 @@ impl Findings {
             let id = id_of(point);
             let mut known = known.clone();
             let rejection = work.rejected.iter().find(|old| old.point == *point);
+            let finding = known.find(|one| Some(&one.id) == id.as_ref());
+            let criterion = finding.and_then(|one| one.criterion.as_ref());
             AskedPoint {
                 point: point.clone(),
-                finding: known.find(|one| Some(&one.id) == id.as_ref()).cloned(),
+                finding: finding.cloned(),
+                criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
                 reason: rejection.map(|old| old.reason.clone()),
                 is_answer_lost: id.is_some_and(|id| self.unread.contains(&id)),
             }
@@ -473,10 +485,18 @@ fn id_of(point: &Open) -> Option<FindingId> {
     }
 }
 
-/// `by` is the program that reviewed.
-pub(super) fn review_note(review: &ReviewAnswer, by: &str) -> Note {
+/// `by` is the program that reviewed, and `criteria` are those that it was given.
+pub(super) fn review_note(review: &ReviewAnswer, by: &str, criteria: &[String]) -> Note {
+    let named = review
+        .findings
+        .iter()
+        .filter_map(|it| it.criterion.as_ref());
+    let named: HashSet<_> = named.collect();
+    let words = criteria.iter().map(|text| (CriterionId::of(text), text));
+    let words: HashMap<_, _> = words.filter(|(id, _)| named.contains(id)).collect();
     let mut json = json!(review);
     json[BY] = by.into();
+    json[WORDS] = json!(words);
     note(REVIEW, json)
 }
 
@@ -537,7 +557,7 @@ mod tests {
             checked: vec![said("The form")],
             left_out: LeftOut::default(),
         };
-        review_note(&review, "claude")
+        review_note(&review, "claude", &[])
     }
 
     fn loaded(items: Vec<Note>) -> Loaded<Note> {
@@ -929,7 +949,7 @@ mod tests {
             .review
             .expect("one");
         review.commit = Sha("b2".into());
-        let seen = vec![review_note(&review, "claude"), claim.clone()];
+        let seen = vec![review_note(&review, "claude", &[]), claim.clone()];
         assert_eq!(asked(seen, &nobody, "c3"), nothing);
 
         let id = id_of(&comment("r1")).expect("an ID");

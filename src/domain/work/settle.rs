@@ -54,6 +54,9 @@ pub struct AskedPoint {
     pub point: Open,
     /// `None` if it can't be read any more.
     pub finding: Option<AiFinding>,
+    /// What the story asks for and doesn't get because of it, in the words that the reviewer
+    /// was given. `None` if nobody knows them.
+    pub criterion: Option<String>,
     /// Why the writer has rejected it, as far as it's known.
     pub reason: Option<String>,
     /// The user has decided about it, but nobody can read any more what.

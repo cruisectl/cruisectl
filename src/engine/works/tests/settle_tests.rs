@@ -134,6 +134,37 @@ async fn a_page_shows_what_both_agents_say_about_a_dispute() {
     assert_eq!(reply, Some(Reply::No));
 }
 
+/// The list of stories has no criteria, and those in Jira can be others by now.
+#[tokio::test(start_paused = true)]
+async fn a_page_has_the_words_of_the_criterion_that_the_reviewer_was_given() {
+    let mut about_it = finding("It forgets yen", "high");
+    about_it["criterion"] = 1.into();
+    let answers = json!([{ "number": 1, "now": "still_there", "line": null, "words": "Look" }]);
+    let turns = [
+        review("not_met", &json!([about_it]), &json!([])),
+        rejects(WHY),
+        review("not_met", &json!([]), &answers),
+    ];
+    let (stage, id) = office(turns).await;
+    until_disputed(&stage, id).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = vec!["Yen work".into()]);
+
+    let words = |asked| dispute(asked).points[0].criterion.clone();
+    assert_eq!(
+        words(asked(&stage, id).await).as_deref(),
+        Some("Visa works")
+    );
+
+    stage.damage("UPDATE findings SET json = replace(json, 'Visa works', 'Visa\\u001b[2J')");
+    assert_eq!(words(asked(&stage, id).await).as_deref(), Some("Visa[2J"));
+
+    stage.damage("UPDATE findings SET json = replace(json, 'words_of_criteria', 'x')");
+    let asked = asked(&stage, id).await;
+    assert_eq!(words(asked.clone()), None);
+    assert!(dispute(asked).points[0].finding.is_some());
+}
+
 /// The rest of it is in the pull request or in no question.
 #[tokio::test(start_paused = true)]
 async fn a_page_has_only_the_points_that_are_still_asked_about() {

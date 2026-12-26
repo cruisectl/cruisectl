@@ -250,7 +250,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
-        Ok(review) => Reading::Reviewed(vec![review_note(&review, given.by)]),
+        Ok(review) => Reading::Reviewed(vec![review_note(&review, given.by, &given.criteria)]),
         Err(why) => Reading::Failed(Failure {
             why,
             again: attempt < 2,

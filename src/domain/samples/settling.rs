@@ -127,6 +127,7 @@ fn asked_points() -> Vec<AskedPoint> {
                 seen: sha(),
                 more: Some(said("Yen are in the story")),
             }),
+            criterion: Some("Yen are fine".into()),
             reason: Some("Nobody pays in yen".into()),
             is_answer_lost: false,
         }
@@ -134,6 +135,7 @@ fn asked_points() -> Vec<AskedPoint> {
     let lost = AskedPoint {
         point: Open::Remark(RemarkId("IC_1".into())),
         finding: None,
+        criterion: None,
         reason: None,
         is_answer_lost: true,
     };

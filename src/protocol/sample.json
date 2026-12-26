@@ -9902,6 +9902,7 @@
                       },
                       "points": [
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -9925,6 +9926,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -9952,6 +9954,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -9980,6 +9983,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10008,6 +10012,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10038,6 +10043,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10065,6 +10071,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -10118,6 +10125,7 @@
                       },
                       "points": [
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10141,6 +10149,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10168,6 +10177,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10196,6 +10206,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10224,6 +10235,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10254,6 +10266,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10281,6 +10294,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -10334,6 +10348,7 @@
                       },
                       "points": [
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10357,6 +10372,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10384,6 +10400,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10412,6 +10429,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10440,6 +10458,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10470,6 +10489,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10497,6 +10517,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -10550,6 +10571,7 @@
                       },
                       "points": [
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10573,6 +10595,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10600,6 +10623,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10628,6 +10652,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10656,6 +10681,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10686,6 +10712,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10713,6 +10740,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -10766,6 +10794,7 @@
                       },
                       "points": [
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10789,6 +10818,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10816,6 +10846,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10844,6 +10875,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10872,6 +10904,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10902,6 +10935,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -10929,6 +10963,7 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {

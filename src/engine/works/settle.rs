@@ -1,7 +1,7 @@
 //! What the user has to read before they settle what a work can't go on without.
 
 use super::findings::Findings;
-use crate::clean::{clean, clean_code};
+use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
@@ -83,6 +83,7 @@ fn safe_file(file: &ControlFile) -> ControlFile {
 fn safe_dispute(dispute: Dispute) -> Dispute {
     let points = dispute.points.into_iter().map(|asked| AskedPoint {
         finding: asked.finding.and_then(safe_finding),
+        criterion: asked.criterion.as_deref().map(clean_lines),
         reason: asked.reason.as_deref().map(clean),
         ..asked
     });

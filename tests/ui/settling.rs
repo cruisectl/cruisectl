@@ -14,7 +14,7 @@ use cruisectl::domain::work::{
     AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, Phase, Step, ToSettle,
     Unsettled, UserWish, WorkPage, WorkRequest,
 };
-use cruisectl::domain::{Content, JiraAccount, RemarkId, Sha, Snapshot};
+use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::app::Effect;
 
@@ -155,6 +155,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
             seen: Sha("a1".into()),
             more: None,
         }),
+        criterion: None,
         reason: Some(WHY.into()),
         is_answer_lost: false,
     }
@@ -515,12 +516,10 @@ fn names_of_others_are_safe_to_show() {
 fn a_disagreement_shows_what_both_agents_say() {
     let mut asked = point("f1", "It forgets yen");
     let finding = asked.finding.as_mut().expect("a finding");
-    let mut s = asking(disputed(&[asked.point.clone()]));
-    let mut stories = s.stories.iter_mut();
-    let story = stories.find(|story| story.key.0 == "PAY-155").expect("it");
-    story.criteria = vec!["Yen are fine".into()];
     finding.criterion = Some(CriterionId::of("Yen are fine"));
     finding.more = Some(said("Yen are in the story"));
+    asked.criterion = Some("Yen are fine".into());
+    let s = asking(disputed(&[asked.point.clone()]));
     let mut dispute = dispute(vec![asked]);
     dispute.description = Some(Described::Unsure);
     dispute.left_out = LeftOut {
@@ -535,7 +534,7 @@ fn a_disagreement_shows_what_both_agents_say() {
         "│ It forgets yen",
         "It names line 12 of this file:",
         "│ src/pay.rs",
-        "this criterion of the story isn't met:",
+        "a criterion of the story isn't met:",
         "│ Yen are fine",
         "The writer (claude) says why this is wrong:",
         "│ Nobody pays in yen",
@@ -596,11 +595,8 @@ fn what_is_special_about_a_point_is_said() {
         not_told.contains("that the pull request doesn't tell"),
         "{not_told}"
     );
-    let changed = shown(&|_, finding| finding.criterion = Some(CriterionId::of("Old")));
-    assert!(
-        changed.contains("can't find that one in the story"),
-        "{changed}"
-    );
+    let unknown = shown(&|_, finding| finding.criterion = Some(CriterionId::of("Old")));
+    assert!(unknown.contains("doesn't know which one"), "{unknown}");
     let wanted = shown(&|_, finding| finding.decision = Some(Decision::Wants));
     assert!(
         wanted.contains("You have wanted this to be fixed"),
@@ -914,30 +910,23 @@ fn a_key_with_ctrl_is_another_key() {
     assert_eq!(asked_for(&ui.ctrl('y')), []);
 }
 
-/// The criteria of a story with the same key would be those of other people.
+/// The list of stories never has them, and it can name a story of another site.
 #[test]
-fn a_story_of_another_site_lends_no_criteria() {
+fn a_criterion_that_nobody_knows_is_not_called_gone() {
     let mut asked = point("f1", "It forgets yen");
     asked.finding.as_mut().expect("a finding").criterion = Some(CriterionId::of("Yen are fine"));
-    let mut s = asking(disputed(&[finding("f1")]));
-    let mut stories = s.stories.iter_mut();
-    let story = stories.find(|story| story.key.0 == "PAY-155").expect("it");
-    story.criteria = vec!["Yen are fine".into()];
-    works_in(&mut s)[0].account = Some(JiraAccount {
-        site: "other.example.com".into(),
-        email: "me@example.com".into(),
-        board: 1,
-    });
-    let mut ui = Ui::showing(s);
-    ui.command(":queue");
-    ui.key(ENTER);
-    let page = page(9, Unsettled::Disputed(dispute(vec![asked])));
-    tell_page(&mut ui, Ok(page.clone()));
-    ui.keys("a");
-    tell_page(&mut ui, Ok(page));
-    let text = all_of(ui);
-    assert!(text.contains("It forgets yen"), "{text}");
-    assert!(text.contains("The story isn't loaded here"), "{text}");
+    for criteria in [Vec::new(), vec!["Yen are fine".into()]] {
+        let mut s = asking(disputed(&[finding("f1")]));
+        let mut stories = s.stories.iter_mut();
+        let story = stories.find(|story| story.key.0 == "PAY-155").expect("it");
+        story.criteria = criteria;
+        let page = page(9, Unsettled::Disputed(dispute(vec![asked.clone()])));
+        let text = all_of(settling(s, page));
+        let unknown = "a criterion of the story isn't met, but cruisectl doesn't know which one";
+        assert!(text.contains(unknown), "{text}");
+        assert!(!text.contains("Yen are fine"), "{text}");
+        assert!(!text.contains("any more"), "{text}");
+    }
 }
 
 /// While the points are answered one after the other, the question stays the same one.
