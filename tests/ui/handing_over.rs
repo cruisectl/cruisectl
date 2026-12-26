@@ -600,3 +600,29 @@ fn a_name_from_github_reaches_the_terminal_only_cleaned() {
     assert!(text.contains("bad"), "{text}");
     assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text:?}");
 }
+
+/// It only came along to the other way to work.
+#[test]
+fn an_older_version_of_sent_words_does_not_come_back() {
+    let mut ui = by_itself(both());
+    writes(&mut ui, "Only Visa.");
+    ui.click(BY_ITSELF);
+    ui.click(LIVE);
+    writes(&mut ui, "Only Visa and Mastercard.");
+    let (id, _) = hands_over(&mut ui);
+    ui.app
+        .on_message(outcome(id, ActionOutcome::Done("Done.".into())));
+    opens_again(&mut ui);
+    assert!(!ui.shows("Only Visa."), "{}", ui.text());
+}
+
+/// The form opens for an agent in a terminal, whatever it was closed with.
+#[test]
+fn kept_words_are_seen_when_the_form_opens_again() {
+    let mut ui = by_itself(both());
+    writes(&mut ui, "Only Visa.");
+    ui.key(ESC);
+    assert!(ui.shows("What you wrote is here again the next time."));
+    opens_again(&mut ui);
+    assert!(ui.shows("Only Visa."), "{}", ui.text());
+}

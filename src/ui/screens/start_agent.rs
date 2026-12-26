@@ -106,7 +106,9 @@ impl WayToWork {
 impl AgentSheet {
     /// `told` is what the user wrote before, if they did.
     pub fn new(offer: AgentOffer, way: Option<WayToWork>, told: Option<Told>) -> Self {
-        let told = told.unwrap_or_else(|| Told::new(offer.instructions.clone()));
+        let mut told = told.unwrap_or_else(|| Told::new(offer.instructions.clone()));
+        // They can have written it for an agent that works by itself, and would miss it here.
+        told.go_to(false);
         let mut sheet = Self {
             repo: 0,
             agent: 0,

@@ -106,11 +106,13 @@ impl Told {
     pub fn forget(&mut self, is_alone: bool, sent: &str) {
         let own = self.own(is_alone, sent);
         let other = self.own(!is_alone, self.field(!is_alone).text());
+        let only_came_along = self.field(!is_alone).text() == self.field(!is_alone).found;
+        let is_in_it = !other.is_empty() && own.contains(&other);
         let new = Self::new(self.instructions.clone());
         if self.field(is_alone).text().trim() == sent.trim() {
             *self.field_mut(is_alone) = new.field(is_alone).clone();
         }
-        if other == own && !own.is_empty() {
+        if only_came_along || is_in_it {
             *self.field_mut(!is_alone) = new.field(!is_alone).clone();
         }
     }
@@ -205,6 +207,27 @@ mod tests {
         assert_eq!(text(&shorter, false), "Work on it.");
         // They went on writing after the form was sent.
         told.forget(false, "Only read");
+        assert_eq!(text(&told, false), "Only read it.");
+    }
+
+    /// An older version of them would only be in the way.
+    #[test]
+    fn what_is_in_the_used_words_is_forgotten_too() {
+        for is_alone in [true, false] {
+            let mut told = told();
+            write(&mut told, !is_alone, "One");
+            told.go_to(is_alone);
+            let sent = format!("{} and two", text(&told, is_alone));
+            write(&mut told, is_alone, &sent);
+            told.forget(is_alone, &sent);
+            assert!(!told.has_own(), "{is_alone}: {told:?}");
+        }
+        // They have taken their words out for this agent alone.
+        let mut told = told();
+        write(&mut told, false, "Only read it.");
+        told.go_to(true);
+        write(&mut told, true, "");
+        told.forget(true, "");
         assert_eq!(text(&told, false), "Only read it.");
     }
 }
