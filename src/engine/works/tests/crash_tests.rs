@@ -42,7 +42,20 @@ async fn run(plan: Plan, deaths: &[usize]) -> (Rest, usize) {
                 stage.works.add(new_work(1)).await.expect("add");
             }
             let id = stage.works.states()[0].saved.work.id;
-            stage.until_phase(id, Phase::Clean).await;
+            stage
+                .until(id, "clean", |state| {
+                    let work = &state.saved.work;
+                    work.phase == Phase::Clean || work.asks_about_copilot()
+                })
+                .await;
+            if stage.work(id).asks_about_copilot() {
+                // A request that GitHub doesn't show can still be on its way, so only the
+                // user can say that it isn't. If GitHub had it, nobody would be asked.
+                let head = stage.work(id).pushed.expect("a commit");
+                assert!(!stage.world.truth().prs[0].asked.contains(&head));
+                stage.wish(id, Wish::AskCopilot).await;
+                stage.until_phase(id, Phase::Clean).await;
+            }
             id
         };
         let end = tokio::select! {

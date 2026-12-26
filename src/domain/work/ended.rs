@@ -35,7 +35,9 @@ impl Turn<'_> {
         let work = match end {
             StepEnd::Unreachable | StepEnd::Stopped => work,
             // GitHub has answered, so the next outage is another one.
-            _ if matches!(step, Step::Review | Step::Fix) => over(work, WaitKind::Outage),
+            _ if matches!(step, Step::Review | Step::Fix | Step::AskCopilot) => {
+                over(work, WaitKind::Outage)
+            }
             _ => work,
         };
         let closed = |work: Work| Work { step: None, ..work };
@@ -239,7 +241,7 @@ impl Turn<'_> {
             (Step::Plan, _) => self.go_to(work, Step::Build),
             (Step::Inspect, _) => self.go_to(work, Step::Push),
             (Step::Push | Step::Open, _) => self.go_to(work, Step::AskCopilot),
-            (Step::AskCopilot, _) => self.go_to(work, Step::Review),
+            (Step::AskCopilot, _) => self.after_copilot(work),
             (Step::Review, _) => self.reviewed(work),
             _ => self.check(work),
         }

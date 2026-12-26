@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, Open, WeakId};
+use super::{Answer, Open, Refusal, WeakId};
 use crate::domain::{PrId, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
@@ -109,6 +109,11 @@ pub enum Yield {
     /// The description is as it should be, or as a person wants it. The user should know this
     /// about it, but doesn't have to do anything.
     Noted(String),
+    /// GitHub took no request for a review by Copilot. The work goes on without it.
+    CopilotRefused {
+        why: String,
+        refusal: Refusal,
+    },
     Folder {
         base: Sha,
         /// The files of that commit.

@@ -25,9 +25,8 @@ impl GitHub for World {
                 let checks = truth.plan.checks.clone();
                 pr.checks = checks.unwrap_or_else(|| truth.checks(&known.branch));
             }
-            if truth.plan.hides_reviewers {
-                pr.reviewers.clear();
-            }
+            let copilot = truth.copilot_review(Some(&known), &pr.head);
+            show_copilot(&mut pr, &copilot);
             pr
         }))
     }
@@ -103,22 +102,50 @@ impl GitHub for World {
 }
 
 fn as_pr(pr: &FakePr) -> Pr {
-    let copilot = Person {
-        id: "77".into(),
-        name: "Copilot".into(),
-    };
-    let review = |head: &Sha| Review {
-        verdict: Said::Commented,
-        commit: Some(head.clone()),
-        ..fixtures::review(copilot.clone(), 1)
-    };
     Pr {
         id: pr.id.clone(),
         branch: pr.branch.clone(),
         state: pr.state,
-        reviewers: pr.asked.iter().map(review).collect(),
+        clean: Cleanliness::Unknown(Vec::new()),
+        remarks: Some(Vec::new()),
         ..fixtures::pr(pr.id.number)
     }
+}
+
+/// So that [`Pr::copilot_review`] says the same.
+fn show_copilot(pr: &mut Pr, copilot: &CopilotReview) {
+    let who = "Copilot";
+    let person = Person {
+        id: "77".into(),
+        name: who.into(),
+    };
+    let review = |commit: &Sha, says: &str, effort| Review {
+        verdict: Said::Commented,
+        commit: Some(commit.clone()),
+        ai: Some(AiReview {
+            effort,
+            first_line: says.into(),
+        }),
+        ..fixtures::review(person.clone(), 1)
+    };
+    let lite = || Some("lite".to_string());
+    let gap = match copilot {
+        CopilotReview::NotRead => Some(Gap::NotReadYet),
+        CopilotReview::Waiting => Some(Gap::AiReviewPending(who.into())),
+        _ => None,
+    };
+    pr.clean = Cleanliness::Unknown(gap.into_iter().collect());
+    pr.reviewers.extend(match copilot {
+        CopilotReview::NotRead | CopilotReview::None | CopilotReview::Waiting => None,
+        CopilotReview::Finished => Some(review(&pr.head, "Fine.", lite())),
+        CopilotReview::Old => {
+            let older = Sha("older".into());
+            Some(review(&older, "Fine.", lite()))
+        }
+        CopilotReview::Refused(says) | CopilotReview::Unclear(says) => {
+            Some(review(&pr.head, says, None))
+        }
+    });
 }
 
 impl World {
@@ -155,6 +182,15 @@ impl LoopHands for World {
         if let Some(why) = self.truth().is_of_somebody(deed) {
             return Err(PortError::Theirs(why.into()));
         }
+        if matches!(deed, LoopDeed::AskCopilot { .. })
+            && let Some(error) = self.truth().plan.bad_requests.pop()
+        {
+            return Err(error);
+        }
+        if let LoopDeed::AskCopilot { pr, .. } = deed {
+            let request = (pr.clone(), me.to_string(), self.time());
+            self.truth().requests.push(request);
+        }
         let made = self.truth().make(me, deed);
         self.point().await;
         if self.loses_answer() {
@@ -181,6 +217,19 @@ impl LoopHands for World {
 }
 
 impl Truth {
+    pub fn copilot_review(&self, pr: Option<&FakePr>, head: &Sha) -> CopilotReview {
+        if self.plan.hides_reviewers {
+            return CopilotReview::None;
+        }
+        let asked = pr.map_or(&[][..], |pr| &pr.asked);
+        let planned = self.plan.copilot.clone().filter(|_| !asked.is_empty());
+        planned.unwrap_or(match asked {
+            [] => CopilotReview::None,
+            asked if asked.contains(head) => CopilotReview::Finished,
+            _ => CopilotReview::Old,
+        })
+    }
+
     pub fn pr(&mut self, id: &PrId) -> &mut FakePr {
         let mut prs = self.prs.iter_mut();
         prs.find(|pr| pr.id == *id).expect("a pull request")
@@ -233,8 +282,10 @@ impl Truth {
                 pr.part = Some(part.clone());
             }
             LoopDeed::AskCopilot { pr, head, .. } => {
+                let may_repeat = matches!(self.plan.copilot, Some(CopilotReview::Unclear(_)));
                 let pr = self.pr(pr);
-                assert!(!pr.asked.contains(head), "Copilot is asked twice");
+                let is_new = !pr.asked.contains(head);
+                assert!(is_new || may_repeat, "Copilot is asked twice");
                 pr.asked.push(head.clone());
             }
             LoopDeed::Rerun { run, attempt, .. } => {
@@ -292,7 +343,18 @@ impl Truth {
                 });
             }
             LoopDeed::Describe { pr, part, .. } => self.pr(pr).part.as_ref() == Some(part),
-            LoopDeed::AskCopilot { pr, head, .. } => self.pr(pr).asked.contains(head),
+            // As the real one, it can't say that nothing is on its way.
+            LoopDeed::AskCopilot { pr, .. } => {
+                let is_ours = |by: &String| by == me || sent.earlier.contains(by);
+                let is_new = |at: Timestamp| sent.since.is_some_and(|since| at >= since);
+                let mut requests = self.requests.iter();
+                let is_there = requests.any(|(id, by, at)| id == pr && is_ours(by) && is_new(*at));
+                return if is_there {
+                    Sought::Made(Made::Done)
+                } else {
+                    Sought::Unclear
+                };
+            }
             LoopDeed::Rerun { run, attempt, .. } => self.attempts[run] > *attempt,
             LoopDeed::Answer { .. } => panic!("GitHub is asked for an answer"),
         };

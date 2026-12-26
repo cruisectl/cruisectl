@@ -1,12 +1,13 @@
 //! What the user wants from a work.
 
+use super::copilot::is_about_copilot;
 use super::files::see_theirs;
 use super::finishing::needs_a_word;
 use super::next::after_that;
 use super::turn::Turn;
 use super::{
-    Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step, StepRecord,
-    Tree, WeakId, Why, Wish, Work,
+    Copilot, Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step,
+    StepRecord, Tree, WeakId, Why, Wish, Work,
 };
 use crate::clean::clean;
 
@@ -24,6 +25,8 @@ impl Turn<'_> {
             Wish::Accept(ids) => self.accept(work, ids),
             Wish::Undo => self.undo(work),
             Wish::Decide { point, is_wanted } => self.decide(work, point, *is_wanted),
+            Wish::AskCopilot => self.ask_copilot(work),
+            Wish::WithoutCopilot => self.without_copilot(work),
             Wish::SendBack(text) => self.send_back(work, text),
             Wish::Sent if work.pr.is_none() || work.hold == Some(Hold::TakenOver) => {
                 Next::rest(work)
@@ -212,6 +215,55 @@ impl Turn<'_> {
         self.go_to(Work { counts, ..work }, Step::MergeMain)
     }
 
+    /// Begins anew with the requests to Copilot. It still looks first, so a review that GitHub
+    /// shows by now is taken.
+    fn ask_copilot(self, work: Work) -> Next {
+        let is_with_others = work.phase == Phase::WithTeam || work.hold == Some(Hold::TakenOver);
+        if !self.rules.copilot || is_with_others {
+            return Next::rest(work);
+        }
+        let is_asked = work.asks_about_copilot();
+        let has_none = work.pushed.as_ref();
+        let has_none = has_none.is_some_and(|head| work.copilot.is_missing(head));
+        let rests = matches!(work.phase, Phase::Checking | Phase::Clean) && work.hold.is_none();
+        let copilot = Copilot::default();
+        if is_asked || rests && has_none {
+            let step = None;
+            let work = start_afresh(Work { copilot, ..work });
+            self.go_to(Work { step, ..work }, Step::AskCopilot)
+        } else if has_none || work.copilot.is_off() {
+            Next::rest(Work { copilot, ..work })
+        } else {
+            Next::rest(work)
+        }
+    }
+
+    /// Our own review counts then. What was sent already can still bring a review, and its
+    /// comments count.
+    fn without_copilot(self, work: Work) -> Next {
+        if work.phase == Phase::WithTeam || work.copilot.is_off_by_user() {
+            return Next::rest(work);
+        }
+        let is_asked = work.asks_about_copilot();
+        let is_in_step = work.phase == Phase::Doing(Step::AskCopilot);
+        let is_waiting = work.wait.is_some_and(|wait| wait.why == Why::AiReview);
+        let head = work.pushed.clone();
+        let is_missing = is_asked || is_in_step || is_waiting;
+        let copilot = work.copilot.clone();
+        let copilot = copilot.off_by_user(head.as_ref(), is_missing);
+        let work = Work { copilot, ..work };
+        let work = if is_asked { start_afresh(work) } else { work };
+        if is_in_step {
+            // Whatever it still does, nothing depends on it.
+            let (step, wait) = (None, None);
+            self.after_copilot(Work { step, wait, ..work })
+        } else if is_missing {
+            self.check(work)
+        } else {
+            Next::rest(work)
+        }
+    }
+
     fn go_on(self, work: Work) -> Next {
         let Some(hold) = work.hold.clone() else {
             return Next::rest(work);
@@ -294,6 +346,20 @@ impl Turn<'_> {
 }
 
 impl Work {
+    /// Whether it asks something that goes away without a review by Copilot, or with another
+    /// request for one.
+    pub fn asks_about_copilot(&self) -> bool {
+        let Some(Hold::Needs(need)) = &self.hold else {
+            return false;
+        };
+        match need {
+            _ if self.phase == Phase::Doing(Step::AskCopilot) => true,
+            Need::WaitedTooLong(Why::AiReview) => self.copilot.is_expected(self.pushed.as_ref()),
+            Need::Unproven(gaps) => gaps.iter().any(is_about_copilot),
+            _ => false,
+        }
+    }
+
     /// Whether it asks the user to correct the title or the description. Any other question
     /// about a fix comes while the work is still in that step.
     fn asks_for_words(&self) -> bool {

@@ -172,6 +172,7 @@ impl From<Failed> for PortError {
             Failed::Sso { .. } => login(LoginProblem::Sso),
             Failed::Limit { until } => Self::Busy { until },
             Failed::Theirs(_) => Self::Theirs(text),
+            Failed::NoCopilot { is_lasting, .. } => Self::NoCopilot { text, is_lasting },
             Failed::MissingRight { .. }
             | Failed::NotFound
             | Failed::Conflict(_)

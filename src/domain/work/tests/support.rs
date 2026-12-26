@@ -6,7 +6,9 @@ use uuid::Uuid;
 use crate::domain::checks::tests::check;
 use crate::domain::fixtures::{at, key, pr_id};
 use crate::domain::work::*;
-use crate::domain::{AiRemark, Check, CheckState, Evidence, RemarkId, RemarkKind, Sha};
+use crate::domain::{
+    AiRemark, Check, CheckState, CopilotReview, Evidence, RemarkId, RemarkKind, Sha,
+};
 
 pub const NOW: i64 = 1_000_000;
 
@@ -181,6 +183,7 @@ pub fn facts(work: &Work) -> Facts {
         disputes: Vec::new(),
         unjudged: Vec::new(),
         wants_review: false,
+        copilot: CopilotReview::None,
         weakened: Vec::new(),
         errors: Vec::new(),
         since_push: SignedDuration::from_mins(5),

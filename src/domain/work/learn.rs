@@ -116,14 +116,21 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             reruns: count_rerun(&work.reruns, run, attempt),
             ..work
         },
+        (Step::AskCopilot, Yield::Nothing) => Work {
+            copilot: work.copilot.was_asked(record),
+            ..work
+        },
+        (Step::AskCopilot, Yield::CopilotRefused { why, refusal }) => Work {
+            copilot: work.copilot.was_refused(record, why, *refusal),
+            ..work
+        },
         (Step::Plan, Yield::Plan(_))
         | (Step::Fix, Yield::OnlyWords { .. })
         | (Step::Test, Yield::Tested { .. })
         | (Step::ReadFolder, Yield::Read(_))
         | (Step::Inspect, Yield::Inspected(_))
         | (Step::MergeMain, Yield::MergedMain(_))
-        | (Step::AskCopilot | Step::Describe, Yield::Nothing)
-        | (Step::Describe, Yield::Noted(_)) => work,
+        | (Step::Describe, Yield::Nothing | Yield::Noted(_)) => work,
         _ => return None,
     };
     Some(work)

@@ -2,6 +2,7 @@
 
 use jiff::{SignedDuration, Timestamp};
 
+use super::copilot::Missing;
 use super::files::Seen;
 use super::judge::{disputes, fingerprints, is_running, points};
 use super::points::{all_points, each_once};
@@ -104,6 +105,9 @@ impl Turn<'_> {
             return self.clean(work);
         }
         let work = self.enter(work, Phase::Checking);
+        if verdict == Verdict::AskCopilot {
+            return self.ask_copilot_again(work, facts);
+        }
         if let Verdict::Wait(why) = verdict {
             return self.wait_on(without_past_waits(work, why, facts), why);
         }
@@ -118,6 +122,7 @@ impl Turn<'_> {
         };
         match verdict {
             Verdict::Weakened(ids) => self.hold(work, Hold::Weakened(ids)),
+            Verdict::Review if work.reviewed == work.pushed => self.go_to(work, Step::Review),
             Verdict::Review => self.go_to(work, Step::AskCopilot),
             Verdict::Rerun { run, attempt } => self.go_to(work, Step::Rerun { run, attempt }),
             Verdict::MergeMain(open) => {
@@ -135,8 +140,28 @@ impl Turn<'_> {
                 }
                 _ => self.ask(work, need),
             },
-            Verdict::Wait(_) | Verdict::Clean => Next::rest(work),
+            Verdict::Wait(_) | Verdict::AskCopilot | Verdict::Clean => Next::rest(work),
         }
+    }
+
+    /// Asks for the review by Copilot that is missing, or goes on without it.
+    fn ask_copilot_again(self, work: Work, facts: &Facts) -> Next {
+        let head = work.pushed.clone();
+        let copilot = work.copilot.clone();
+        let copilot = if self.rules.copilot {
+            match copilot.missing(&facts.copilot, self.now) {
+                Missing::Wait => return self.wait_on(work, Why::AiReview),
+                Missing::Ask => {
+                    let waited = Vec::new();
+                    return self.go_to(Work { waited, ..work }, Step::AskCopilot);
+                }
+                Missing::LeaveOut(why) => copilot.left_out(head.as_ref(), why),
+            }
+        } else {
+            copilot.not_in_settings(head.as_ref())
+        };
+        // Nothing is expected of Copilot now, so this doesn't lead back here.
+        self.follow(Work { copilot, ..work }, facts)
     }
 
     /// The text of the pull request says it first, then the work is clean.

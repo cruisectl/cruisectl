@@ -51,9 +51,9 @@ use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash};
 use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, WeakKind, Weakened};
 use crate::domain::work::*;
 use crate::domain::{
-    Check, CheckState, Content, Deed, Effort, Evidence, Failure as WhyFailed, Log, Made,
-    Need as CheckNeed, PartHash, Person, Pr, PrId, PrState as State, RerunWhat, Review, Sha,
-    Subject, Talk, Verdict as Said,
+    AiReview, Check, CheckState, Cleanliness, Content, CopilotReview, Deed, Effort, Evidence,
+    Failure as WhyFailed, Gap, Log, Made, Need as CheckNeed, PartHash, Person, Pr, PrId,
+    PrState as State, RerunWhat, Review, Sha, Subject, Talk, Verdict as Said,
 };
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,

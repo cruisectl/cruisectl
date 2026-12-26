@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    Conversation, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId, RED_TESTS,
-    RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting, Why, WorkId,
+    Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId,
+    RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting,
+    Why, WorkId,
 };
 use crate::domain::{PrId, Sha, StoryKey};
 
@@ -67,6 +68,7 @@ pub struct Work {
     /// How long it has waited for this commit, once per kind of wait.
     pub waited: Vec<Waited>,
     pub counts: Counts,
+    pub copilot: Copilot,
     /// A part that tells what is only here could not be read once. This stays, since
     /// nobody can tell any more what it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -200,6 +202,7 @@ impl Work {
             wait: None,
             waited: Vec::new(),
             counts: Counts::default(),
+            copilot: Copilot::default(),
             has_lost: false,
         }
     }

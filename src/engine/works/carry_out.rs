@@ -269,6 +269,10 @@ impl Task {
             Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
             Answered::Failed(failure) => Ending::Is(failed(failure)),
+            // Without a trace on GitHub, a look couldn't tell this from a lost answer.
+            Answered::NotSent if record.step == Step::AskCopilot => {
+                Ending::Is(StepEnd::Unreachable)
+            }
             Answered::NotSent | Answered::Unclear => Ending::Unclear,
         }
     }

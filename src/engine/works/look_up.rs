@@ -7,9 +7,9 @@ use super::sent::sought;
 use super::shelf::Hub;
 use crate::clean::clean;
 use crate::domain::work::{Found, Merged, Step, StepRecord, WorkPlace, Yield};
-use crate::domain::{Person, Pr, PrId, PrState, Sha, Verdict};
+use crate::domain::{Pr, PrId, PrState, Sha};
 use crate::ports::{self, Sent};
-use crate::store::SavedWork;
+use crate::store::{SavedWork, SentDeed};
 
 const THEIRS: &str = "cruisectl can't tell whether its last text has reached the description of \
     the pull request, since somebody seems to have changed it meanwhile. It leaves the \
@@ -219,18 +219,31 @@ impl Look<'_> {
             Ok(pr) => pr,
             Err(found) => return found,
         };
-        let is_for_head = |commit: &Option<Sha>| commit.as_ref() == Some(head);
-        let mut theirs = pr
-            .reviewers
-            .iter()
-            .filter(|review| is_copilot(&review.person));
-        if theirs.any(|review| review.verdict == Verdict::Waiting || is_for_head(&review.commit)) {
-            return Found::Done(Yield::Nothing);
+        if pr.state != PrState::Open {
+            return Found::ClosedPr(id.clone());
+        }
+        if pr.head != *head {
+            // GitHub needs a moment to show a push. If it is of somebody else, nothing that is
+            // there says anything about our commit.
+            return Found::Unclear;
+        }
+        match work.copilot.has_enough(head, &pr.copilot_review()) {
+            None => return Found::Unclear,
+            Some(true) => return Found::Done(Yield::Nothing),
+            Some(false) => {}
         }
         let sent = self.saved.beside.sent.as_ref();
-        let sent = sent.filter(|sent| sent.step == Step::AskCopilot && is_for_head(&sent.head));
+        let is_for_head = |sent: &&SentDeed| sent.head.as_ref() == Some(head);
+        let sent = sent.filter(|sent| sent.step == Step::AskCopilot);
+        let sent = sent.filter(is_for_head);
         match sent {
             Some(sent) => self.at_the_deed(sent.since).await,
+            // Nothing is on its way. Whether the login is still the right one shows at once,
+            // so that nobody waits for three tries.
+            None if self.record.attempt > 0 => match self.at_the_deed(None).await {
+                Found::Failed { why, again } => Found::Failed { why, again },
+                _ => Found::NotDone,
+            },
             None => Found::NotDone,
         }
     }
@@ -251,9 +264,4 @@ fn later(failure: &Failure) -> Found {
         why: clean(&failure.why),
         again: true,
     }
-}
-
-fn is_copilot(person: &Person) -> bool {
-    let has_name = |text: &str| text.to_ascii_lowercase().contains("copilot");
-    has_name(&person.id) || has_name(&person.name)
 }

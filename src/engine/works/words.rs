@@ -25,7 +25,7 @@ use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, PrState, Step, StepRecord};
-use crate::domain::{Evidence, Fingerprint, Gap, RerunWhat, Sha, StoryDetails};
+use crate::domain::{CopilotReview, Evidence, Fingerprint, Gap, RerunWhat, Sha, StoryDetails};
 use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
@@ -550,6 +550,7 @@ impl Script for Words {
             disputes: standing.disputes,
             unjudged: standing.unjudged,
             wants_review: standing.wants_review,
+            copilot: CopilotReview::NotRead,
             weakened: Vec::new(),
             errors: Vec::new(),
             since_push: SignedDuration::ZERO,

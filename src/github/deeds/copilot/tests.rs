@@ -63,7 +63,7 @@ async fn a_review_that_is_on_its_way_is_as_good_as_asked_for() {
     }
     // This reason says that nothing is on its way.
     let made = asked(denied(409, "REVIEWER_UNAVAILABLE")).await;
-    assert!(matches!(made, Err(Failed::Refused(_))), "{made:?}");
+    assert!(matches!(made, Err(Failed::NoCopilot { .. })), "{made:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -106,7 +106,9 @@ async fn a_refusal_says_why_and_what_to_do() {
              GitHub, or review it without Copilot.",
         ),
     ] {
-        let refused = Err(Failed::Refused(expected.into()));
+        // None of these passes by itself.
+        let (why, is_lasting) = (expected.into(), true);
+        let refused = Err(Failed::NoCopilot { why, is_lasting });
         assert_eq!(asked(denied(status, reason)).await, refused, "{reason}");
     }
 }
@@ -132,7 +134,8 @@ async fn only_with_a_known_reason_is_it_sure_that_a_busy_copilot_was_not_asked()
         "REVIEWER_UNAVAILABLE",
         "REQUEST_UNAVAILABLE",
     ] {
-        let refused = Err(Failed::Refused(busy.into()));
+        let (why, is_lasting) = (busy.into(), false);
+        let refused = Err(Failed::NoCopilot { why, is_lasting });
         assert_eq!(asked(denied(503, reason)).await, refused, "{reason}");
     }
     for reply in [Reply::says(503, "No."), denied(503, "SOMETHING_NEW")] {
@@ -164,7 +167,8 @@ async fn a_limit_or_trouble_of_copilot_is_none_of_github() {
 
         let made = send(&client, &copilot(Effort::Lite)).await;
 
-        assert_eq!(made, Err(Failed::Refused(why.into())));
+        let (why, is_lasting) = (why.into(), false);
+        assert_eq!(made, Err(Failed::NoCopilot { why, is_lasting }));
         tokio::time::sleep(Duration::from_secs(2)).await;
         let at = ["repos", "shop", "pay", "actions", "runs", "8", "cancel"];
         let other = client.send("101", Method::POST, &at, &json!({})).await;

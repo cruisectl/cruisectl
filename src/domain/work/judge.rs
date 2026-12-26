@@ -4,7 +4,9 @@ use super::points::{failed_checks, fixable_points, places, startup_failures};
 use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
 use super::{Facts, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work};
-use crate::domain::{CheckState, Cleanliness, Evidence, Flaw, Gap, NextStep, cleanliness};
+use crate::domain::{
+    CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, cleanliness,
+};
 
 /// What to do next for a commit that was pushed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +16,8 @@ pub enum Verdict {
     Weakened(Vec<WeakId>),
     /// Our reviewer hasn't read this commit, or has to read it once more.
     Review,
+    /// The review by Copilot that the work was to get isn't there.
+    AskCopilot,
     /// Starts a run again that has got as far as this attempt.
     Rerun {
         run: u64,
@@ -26,7 +30,8 @@ pub enum Verdict {
     Ask(Need),
 }
 
-/// Never answers `Clean` unless [`cleanliness`] does.
+/// Never answers `Clean` unless [`cleanliness`] does, or unless all that it misses is a review
+/// by Copilot that this work does without.
 pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     let e = &facts.evidence;
     if work.pushed.as_ref() != Some(&e.head) {
@@ -49,6 +54,8 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         Cleanliness::NotClean { flaws, gaps } => (flaws, gaps),
         Cleanliness::Unknown(gaps) => (Vec::new(), gaps),
     };
+    let is_missed = |gap: &Gap| !work.copilot.ignores(gap, work.pushed.as_ref());
+    let gaps: Vec<Gap> = gaps.into_iter().filter(is_missed).collect();
     if let Some(why) = gaps.iter().find_map(|gap| passes(gap, facts)) {
         return Verdict::Wait(why);
     }
@@ -65,9 +72,29 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         Some(verdict) => verdict,
         None if facts.wants_review => Verdict::Review,
         None => match disputes(work, facts) {
-            disputes if disputes.is_empty() => without_points(work, e, &flaws, gaps),
+            disputes if disputes.is_empty() => {
+                let copilot = copilot(work, facts);
+                copilot.unwrap_or_else(|| without_points(work, e, &flaws, gaps))
+            }
             disputes => Verdict::Ask(Need::Disputed(disputes)),
         },
+    }
+}
+
+/// What the review by Copilot still needs, if this commit was to get one. It is only looked at
+/// when nothing else is open, since a fix makes a new commit.
+fn copilot(work: &Work, facts: &Facts) -> Option<Verdict> {
+    if !work.copilot.is_expected(work.pushed.as_ref()) {
+        return None;
+    }
+    match facts.copilot {
+        CopilotReview::Finished => None,
+        CopilotReview::Waiting => Some(Verdict::Wait(Why::AiReview)),
+        CopilotReview::NotRead => Some(Verdict::Wait(Why::Unreachable)),
+        CopilotReview::None
+        | CopilotReview::Old
+        | CopilotReview::Refused(_)
+        | CopilotReview::Unclear(_) => Some(Verdict::AskCopilot),
     }
 }
 

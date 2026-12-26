@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use super::rules::{LONGEST_GAP, LONGEST_USAGE_LIMIT, TIME_BETWEEN_LOOKS, WaitKind};
 use super::turn::Turn;
-use super::{Need, Next, Order, Phase, Waited, Waiting, Why, Work};
+use super::{Need, Next, Order, Phase, Step, Waited, Waiting, Why, Work};
 
 impl Turn<'_> {
     /// Asks for a new look where one is due. Time alone never asks the user.
@@ -32,10 +32,12 @@ impl Turn<'_> {
             (_, Some(record)) => Self::look(work, record),
             // The step looks itself, once it has a place again.
             (Why::Unreachable, None) if matches!(work.phase, Phase::Doing(_)) => {
-                if self.is_look_due(&work, wait) {
-                    self.wait_for_slot(work)
-                } else {
+                if !self.is_look_due(&work, wait) {
                     Next::rest(work)
+                } else if work.phase == Phase::Doing(Step::AskCopilot) {
+                    self.go_to(work, Step::AskCopilot)
+                } else {
+                    self.wait_for_slot(work)
                 }
             }
             (_, None) if self.is_look_due(&work, wait) => Next {

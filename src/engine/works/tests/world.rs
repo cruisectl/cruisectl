@@ -91,6 +91,10 @@ pub struct Plan {
     pub has_review_rule: bool,
     /// GitHub doesn't show yet who was asked for a review.
     pub hides_reviewers: bool,
+    /// What became of the reviews by Copilot, if they aren't just done.
+    pub copilot: Option<CopilotReview>,
+    /// How the next requests to Copilot end, the last one first. None of them arrives.
+    pub bad_requests: Vec<PortError>,
     /// Our own code panics before a commit of this work, and when it reads its facts.
     pub mistake: Option<WorkId>,
     /// Our own code panics when it reads what an agent of this work said.
@@ -174,6 +178,8 @@ pub struct Truth {
     pub attempts: BTreeMap<u64, u32>,
     /// What was sent to GitHub, in its order.
     pub deeds: Vec<String>,
+    /// Our requests to Copilot: the pull request, the login and the time.
+    pub requests: Vec<(PrId, String, Timestamp)>,
     /// What each conversation has cost.
     pub prices: HashMap<Uuid, u64>,
     /// The steps that agents did.

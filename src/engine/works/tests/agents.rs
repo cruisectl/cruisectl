@@ -282,6 +282,7 @@ impl Truth {
             disputes: Vec::new(),
             unjudged: Vec::new(),
             wants_review: false,
+            copilot: self.copilot_review(pr, &remote.sha),
             weakened: Vec::new(),
             errors: is_red.then_some(error).into_iter().collect(),
             since_push: SignedDuration::from_mins(15),
