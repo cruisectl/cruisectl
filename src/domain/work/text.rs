@@ -283,6 +283,11 @@ fn not_readable(parts: &[String]) -> String {
     )
 }
 
+/// For a question after which no agent has to look at the folder again. The changes there can be
+/// from the user, and what is pushed can't be taken back.
+const IS_PUSHED: &str =
+    "What has changed in the folder goes into the pull request, unless you undo it first.";
+
 fn standstill(sign: Standstill, open: &[Open]) -> String {
     // The files show that this was done.
     let is_undone = |open: &Open| sign == Standstill::Undone && matches!(open, Open::Undo { .. });
@@ -304,10 +309,14 @@ fn standstill(sign: Standstill, open: &[Open]) -> String {
         format!(", and {}", points(&open))
     };
     let then = match sign {
-        Standstill::NothingChanged => "Go on to check again, or tell the agent what to try.".into(),
-        Standstill::Undone => "Go on to check them again, or tell the agent what to try.".into(),
+        Standstill::NothingChanged => {
+            format!("Go on to check again, or tell the agent what to try. {IS_PUSHED}")
+        }
+        Standstill::Undone => {
+            format!("Go on to check them again, or tell the agent what to try. {IS_PUSHED}")
+        }
         Standstill::OldTree | Standstill::MaybeOldTree => {
-            "Go on to use them anyway, or drop the work.".into()
+            format!("Go on to use them anyway, or drop the work. {IS_PUSHED}")
         }
         Standstill::SameFailure => {
             format!("Go on for {ROUNDS} more rounds, or tell the agent what to try.")
@@ -339,7 +348,7 @@ fn without_orders(sign: Standstill, open: &[Open], orders: &[Open]) -> String {
     };
     format!(
         "{what}:{others} {named} {counts} as open. \
-         Go on without {it} if {they_are} done or not needed, or tell the agent what to try."
+         Go on without {it} if {they_are} done or not needed, or tell the agent what to try. {IS_PUSHED}"
     )
 }
 
