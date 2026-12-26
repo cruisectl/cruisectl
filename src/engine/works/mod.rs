@@ -22,6 +22,7 @@ mod plan;
 mod review;
 mod saying;
 mod sent;
+mod settle;
 mod shelf;
 mod test_run;
 #[cfg(test)]
