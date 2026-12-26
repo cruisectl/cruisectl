@@ -27,7 +27,7 @@ const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothin
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
 const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
-const GIVEN: &str = "The agent looks into this comment.";
+const GIVEN: &str = "The agent gets this comment.";
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);

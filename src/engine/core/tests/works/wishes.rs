@@ -478,7 +478,7 @@ async fn a_picked_comment_counts_unless_the_work_asks_something_new() {
     assert_ne!(office.works()[0].since, seen);
 
     let given = office.tell_about(id, seen, picks("One")).await;
-    assert_eq!(given, done("The agent looks into this comment."));
+    assert_eq!(given, done("The agent gets this comment."));
 
     assert_eq!(office.tell(id, UserWish::Pause).await, done(""));
     let late = office.tell_about(id, seen, picks("Two")).await;
@@ -488,5 +488,5 @@ async fn a_picked_comment_counts_unless_the_work_asks_something_new() {
     );
     let now = office.works()[0].since;
     let given = office.tell_about(id, now, picks("Two")).await;
-    assert_eq!(given, done("The agent looks into this comment."));
+    assert_eq!(given, done("The agent gets this comment."));
 }
