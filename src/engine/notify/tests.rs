@@ -51,7 +51,10 @@ fn each_need_is_told_once() {
     let once = ["PAY-1: claude has stalled"];
     assert_eq!(told(&[works.clone(), stalled(2)]), once);
     let long = vec![stalled(2); 9];
-    assert_eq!(told(&[std::slice::from_ref(&works), &long[..]].concat()), once);
+    assert_eq!(
+        told(&[std::slice::from_ref(&works), &long[..]].concat()),
+        once
+    );
     assert_eq!(
         told(&[&[works], &long[..], &vec![stalled(3); 9]].concat()),
         [once, once].concat()
