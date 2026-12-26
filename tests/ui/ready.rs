@@ -3,6 +3,7 @@
 
 use crossterm::event::MouseEventKind::ScrollDown;
 use cruisectl::domain::*;
+use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::{show, story, tab};
@@ -506,4 +507,114 @@ fn a_question_brings_no_control_characters_into_the_comment() {
     let text = posts::typed(&ui.ctrl('s')).input.text;
 
     assert!(!text.contains('\u{1b}'), "{text:?}");
+}
+
+/// The window with the stories of one site. Both sites have the same keys.
+fn site(name: &str) -> Snapshot {
+    let account = JiraAccount {
+        site: name.into(),
+        email: "alex@shop.example".into(),
+        board: 7,
+    };
+    Snapshot {
+        account: Some(account),
+        ..real_snapshot()
+    }
+}
+
+const OTHER_ACCOUNT: &str = "The Jira account changed, so nothing was changed.";
+
+#[test]
+fn a_late_question_goes_with_its_account() {
+    let title = "The title at the first site. Is it ready?";
+    let yes = StoryRequest::SayReady {
+        key: key("PAY-155"),
+        is_ready: true,
+        seen: Some(now()),
+    };
+    let target = AiTarget {
+        program: "claude".into(),
+        provider: None,
+        services: Vec::new(),
+    };
+    let changed = StoryAnswer::HasChanged {
+        question: title.into(),
+        yes: Box::new(yes),
+    };
+    let consent = StoryAnswer::NeedsAiConsent {
+        question: title.into(),
+        target: Box::new(target),
+        unsaved: Vec::new(),
+    };
+    for (command, late) in [(":ready yes", changed), (":ready", consent)] {
+        for is_other in [false, true] {
+            let mut ui = on_backlog(site("shop.example"), "PAY-155");
+            let (ask, _) = asked(&ui.command(command));
+            if is_other {
+                show(&mut ui, site("other.example"));
+            }
+
+            new_story::answer(&mut ui, ask, late.clone());
+
+            assert_eq!(ui.shows(title), !is_other, "{command}\n{}", ui.text());
+            assert_eq!(ui.shows(OTHER_ACCOUNT), is_other, "{}", ui.text());
+            assert_eq!(ui.keys("y").is_empty(), is_other, "{command}");
+        }
+    }
+}
+
+/// It would stop that one, and say nothing about this story.
+#[test]
+fn a_check_at_another_site_is_not_the_one_of_this_story() {
+    let mut ui = on_backlog(site("shop.example"), "PAY-155");
+    ui.command(":ready");
+    show(&mut ui, site("other.example"));
+    go_to(&mut ui, "PAY-155");
+
+    let (_, request) = asked(&ui.command(":ready"));
+
+    let is_check = matches!(request, StoryRequest::Ai(AiRequest::Check { .. }));
+    assert!(is_check, "{request:?}");
+}
+
+/// The form knows whose comment it is, and the engine refuses another account.
+#[test]
+fn late_questions_for_jira_stay_with_their_account() {
+    let marked = mark(unclear(), codex(), Holds::Yes);
+    let first = with_mark(site("shop.example"), 142, marked);
+    let account = first.account.clone();
+    let mut ui = on_backlog(first, "PAY-142");
+    let (ask, _) = posts::asked(&ui.command(":ready ask"));
+    show(&mut ui, site("other.example"));
+    let page = posts::page(PostKind::Comment);
+    posts::answer(&mut ui, ask, PostAnswer::Page(Box::new(page)));
+
+    let effects = ui.ctrl('s');
+
+    let [Effect::Send(ToEngine::Post { account: whose, .. })] = &effects[..] else {
+        panic!("one comment, not {effects:?}");
+    };
+    assert_eq!(*whose, account);
+}
+
+/// Its request goes back to the first account, so the note doesn't get lost.
+#[test]
+fn a_late_question_about_a_note_is_still_asked() {
+    let mut ui = on_backlog(site("shop.example"), "PAY-155");
+    let (ask, _) = asked(&ui.command(":ai Pay by card"));
+    show(&mut ui, site("other.example"));
+    let target = AiTarget {
+        program: "claude".into(),
+        provider: None,
+        services: Vec::new(),
+    };
+
+    let consent = StoryAnswer::NeedsAiConsent {
+        question: "May Claude Code write stories?".into(),
+        target: Box::new(target),
+        unsaved: Vec::new(),
+    };
+    new_story::answer(&mut ui, ask, consent);
+
+    assert!(ui.shows("May Claude Code write stories?"), "{}", ui.text());
 }

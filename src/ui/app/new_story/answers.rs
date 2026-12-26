@@ -2,11 +2,13 @@
 
 use uuid::Uuid;
 
+use super::ai::Request;
 use super::{
     App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit,
     where_it_is,
 };
 use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage};
+use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::{clean, fit};
 
@@ -23,6 +25,10 @@ impl App {
             .writing()
             .is_some_and(|writing| writing.waits_for.take_if(|x| *x == ask).is_some());
         let ai = self.take_request(ask);
+        if self.is_foreign(&asked) && asks_about_story(&answer, ai.as_ref()) {
+            self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+            return;
+        }
         match (answer, asked.what) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
             (StoryAnswer::Partly { page, replaced }, _) => {
@@ -100,20 +106,22 @@ impl App {
                 }
                 self.messages.inform(&text);
             }
-            (StoryAnswer::Failed(why), What::Page) if is_awaited => {
-                let form = self.writing().and_then(|writing| writing.form.as_mut());
-                match form {
-                    Some(form) => form.problem = Some(why),
-                    None => {
-                        self.close_writing();
-                        self.messages.fail(&why);
-                    }
-                }
-            }
+            (StoryAnswer::Failed(why), What::Page) if is_awaited => self.on_no_page(why),
             (StoryAnswer::Failed(why), what) => {
                 self.on_ai_failed(ai.as_ref());
                 self.end_send(what, is_awaited);
                 self.messages.forget_news();
+                self.messages.fail(&why);
+            }
+        }
+    }
+
+    fn on_no_page(&mut self, why: String) {
+        let form = self.writing().and_then(|writing| writing.form.as_mut());
+        match form {
+            Some(form) => form.problem = Some(why),
+            None => {
+                self.close_writing();
                 self.messages.fail(&why);
             }
         }
@@ -318,5 +326,15 @@ impl App {
                 form.problem = None;
             }
         }
+    }
+}
+
+/// Whether it asks about a story of the account that it was for. With another one, the user
+/// sees other stories, perhaps with the same keys.
+fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
+    match answer {
+        StoryAnswer::WouldLose { .. } | StoryAnswer::HasChanged { .. } => true,
+        StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_check),
+        _ => false,
     }
 }

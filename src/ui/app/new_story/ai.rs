@@ -54,6 +54,13 @@ pub(super) struct Request {
     wanted: AiRequest,
 }
 
+impl Request {
+    /// Nothing of the user's is in it, so nothing gets lost without an answer.
+    pub fn is_check(&self) -> bool {
+        matches!(self.wanted, AiRequest::Check { .. })
+    }
+}
+
 impl App {
     /// For `:ai` with a note.
     pub(in crate::ui::app) fn ask_ai(&mut self, command: AiCommand) -> Vec<Effect> {
@@ -123,7 +130,9 @@ impl App {
 
     /// The check of this story that has no answer yet.
     pub(in crate::ui::app) fn check_under_way(&self, key: &StoryKey) -> Option<Uuid> {
-        self.ai.asked.iter().find_map(|one| match &one.wanted {
+        let account = self.account();
+        let mut mine = self.ai.asked.iter().filter(|one| one.account == account);
+        mine.find_map(|one| match &one.wanted {
             AiRequest::Check { id, story, .. } if story == key => Some(*id),
             _ => None,
         })
