@@ -74,7 +74,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             stuck(Standstill::Undone),
-            "The weakening is undone, so the files are as they were before, and 2 points are open. Go on to check them again, or tell the agent what to try.",
+            "The weakening is undone, so the files are as they were before, and 2 points are open. Go on to check them again, or tell the agent what to try. What has changed in the folder goes into the pull request, unless you undo it first.",
         ),
         (
             Need::TestsRed,
@@ -94,11 +94,11 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             stuck(Standstill::NothingChanged),
-            "The last fix changed no file, and 2 points are open. Go on to check again, or tell the agent what to try.",
+            "The last fix changed no file, and 2 points are open. Go on to check again, or tell the agent what to try. What has changed in the folder goes into the pull request, unless you undo it first.",
         ),
         (
             stuck(Standstill::OldTree),
-            "The folder has older files again, and 2 points are open. Go on to use them anyway, or drop the work.",
+            "The folder has older files again, and 2 points are open. Go on to use them anyway, or drop the work. What has changed in the folder goes into the pull request, unless you undo it first.",
         ),
         (
             stuck(Standstill::SameFailure),
@@ -332,13 +332,13 @@ fn a_standstill_names_every_order_that_going_on_would_drop() {
     assert_eq!(
         question(Standstill::NothingChanged, &one),
         "The last fix changed no file: 1 point is open, and \"rename x\" still counts as open. \
-         Go on without it if that is done or not needed, or tell the agent what to try."
+         Go on without it if that is done or not needed, or tell the agent what to try. What has changed in the folder goes into the pull request, unless you undo it first."
     );
     let many: Vec<Open> = (1..=5).map(|nth| order(nth, &format!("x{nth}"))).collect();
     assert_eq!(
         question(Standstill::OldTree, &many),
         "The folder has older files again: \"x1\", \"x2\", \"x3\", \"x4\" and \"x5\" still \
-         count as open. Go on without them if they are done or not needed, or tell the agent what to try."
+         count as open. Go on without them if they are done or not needed, or tell the agent what to try. What has changed in the folder goes into the pull request, unless you undo it first."
     );
     let undo = Open::Undo {
         id: OrderId(1),
@@ -347,12 +347,12 @@ fn a_standstill_names_every_order_that_going_on_would_drop() {
     assert_eq!(
         question(Standstill::Undone, &[undo]),
         "The weakening is undone, so the files are as they were before. \
-         Go on to check them again, or tell the agent what to try."
+         Go on to check them again, or tell the agent what to try. What has changed in the folder goes into the pull request, unless you undo it first."
     );
     assert_eq!(
         question(Standstill::MaybeOldTree, &[]),
         "These may be older files, as nobody has seen all that were there. \
-         Go on to use them anyway, or drop the work."
+         Go on to use them anyway, or drop the work. What has changed in the folder goes into the pull request, unless you undo it first."
     );
 }
 

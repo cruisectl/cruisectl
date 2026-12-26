@@ -274,6 +274,7 @@ impl Stage {
             book: self.book.clone(),
             github: self.world.clone(),
             clock: self.world.clone(),
+            hidden: crate::engine::log::Hidden::default(),
         }
     }
 
