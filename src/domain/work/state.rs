@@ -56,6 +56,11 @@ pub struct Work {
     /// The rounds before, to notice a standstill.
     pub past: Vec<RoundMark>,
     pub reruns: Vec<Reruns>,
+    /// The runs that refused the title before we changed it. They say nothing about the
+    /// new one.
+    pub refused: Vec<Attempt>,
+    /// The checks that have refused a title. Not all of them say it by their name.
+    pub title_checks: Vec<KnownCheck>,
     pub spent: Spent,
     /// Since when the phase or the hold is as it is.
     pub since: Timestamp,
@@ -117,6 +122,21 @@ pub struct Reruns {
     pub attempt: u32,
 }
 
+/// One attempt of a workflow run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attempt {
+    pub run: u64,
+    pub attempt: u32,
+}
+
+/// A check that is about the title of the pull request. Two workflows can have checks with
+/// the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownCheck {
+    pub workflow: Option<u64>,
+    pub name: String,
+}
+
 fn yes() -> bool {
     true
 }
@@ -145,6 +165,10 @@ pub struct Counts {
     pub reviews: u8,
     /// Whether the main branch was merged and the tests weren't green since.
     pub is_merged: bool,
+    /// Whether we have tried to repair the title of the pull request. There is one try for
+    /// each work. Versions that didn't save this have never tried.
+    #[serde(default)]
+    pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
 }
@@ -161,6 +185,7 @@ impl Counts {
             merges: MERGES,
             reviews: REVIEWS,
             is_merged: true,
+            is_retitled: true,
             more: 0,
         }
     }
@@ -193,6 +218,8 @@ impl Work {
             rejected: Vec::new(),
             past: Vec::new(),
             reruns: Vec::new(),
+            refused: Vec::new(),
+            title_checks: Vec::new(),
             spent: Spent::default(),
             since: now,
             files: Files::default(),
@@ -204,13 +231,19 @@ impl Work {
         }
     }
 
+    /// Whether a step has begun for it, or may have. Every step is counted, and counts that
+    /// got lost aren't these either.
+    pub fn has_begun(&self) -> bool {
+        self.counts != Counts::default()
+    }
+
     /// The commit that is only here, if there is one.
     pub fn unpushed(&self) -> Option<&Sha> {
         self.head.as_ref().filter(|_| self.head != self.pushed)
     }
 
-    /// Whether the user is asked about a step that needs a login at GitHub, so that another
-    /// one can help, and whether it is still the question that they saw at `seen`.
+    /// Whether the user is asked about a step that only goes on with the right login at GitHub,
+    /// so that another one can help, and whether it is still the question that they saw at `seen`.
     pub fn may_change_login(&self, seen: Timestamp) -> bool {
         let asks = self.hold.as_ref().is_some_and(Hold::takes_other_login);
         asks && self.since == seen

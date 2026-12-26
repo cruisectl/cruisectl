@@ -1,0 +1,27 @@
+---
+source: tests/ui/settling.rs
+expression: ui.text()
+---
+ Sprint 42   4 days left                     6 need you   0 working   1 waiting
+ My work  Board                                                  synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ Wrong title or description in PAY-155
+
+ No agent can change the title or the description. Correct them on GitHub and
+▌go on, or leave this finding for a reason.
+
+ The reviewer (opencode) has found this and calls it important:
+ │ It tells of no refunds
+ The change is said to do something that the pull request doesn't tell.
+
+ The reviewer (opencode) looked at this:
+ │ The form
+
+
+
+
+
+
+
+ a Leave it   x Go on   Esc Close

@@ -18,6 +18,9 @@ pub(super) enum Engine {
     Stopped,
     /// A new one is on its way. The old one may have to finish first.
     Starting,
+    /// A new one was not ready in time. By now it may be, but only another try
+    /// finds it.
+    Late,
     /// Connected, but it speaks another protocol and can only be stopped.
     OtherVersion,
 }
@@ -76,6 +79,13 @@ impl App {
     pub fn on_failed_restart(&mut self, why: &str) {
         self.lose_engine(Engine::Stopped);
         self.messages.fail(why);
+    }
+
+    /// A new engine isn't ready yet, but goes on starting.
+    pub fn on_late_engine(&mut self) {
+        self.lose_engine(Engine::Late);
+        // The next try finds it running, as if it had been there before.
+        self.on_started_engine();
     }
 
     pub(super) fn on_welcome(&mut self, protocol: u32, version: &str, busy: usize) {
@@ -180,9 +190,28 @@ impl App {
         self.dialogs.push_back(question.into());
     }
 
+    /// Tells the user to wait for something that only the engine can bring. Without one,
+    /// they hear that instead.
+    pub(super) fn ask_to_wait(&mut self, text: &str) {
+        if self.engine == Engine::Connected {
+            self.messages.inform(text);
+        } else {
+            self.note = Some(Note::NoEngine);
+        }
+    }
+
     /// Whether the key for a restart of the engine works.
     pub(super) fn can_restart(&self) -> bool {
-        matches!(self.engine, Engine::Stopped | Engine::OtherVersion)
+        matches!(
+            self.engine,
+            Engine::Stopped | Engine::Late | Engine::OtherVersion
+        )
+    }
+
+    /// `first` is what to press before the key.
+    pub(super) fn late(&self, first: &str) -> String {
+        let key = self.restart_key();
+        format!("The engine wasn't ready in time. Press {first}{key} to try again.")
     }
 
     pub(super) fn other_version(&self) -> String {

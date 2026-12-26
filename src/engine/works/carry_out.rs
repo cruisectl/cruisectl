@@ -6,11 +6,11 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::deeds::{Answered, ask, made};
+use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
-use super::outside::{Assignment, Cut, Failure, NoJob, Reading};
+use super::outside::{Assignment, Cut, Failure, Given, NoJob, Reading};
 use super::readiness;
-use super::review::Given;
+use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
 use crate::agent::{AgentEnd, PriceBefore, Rights};
@@ -123,7 +123,7 @@ impl Task {
 
     async fn on_this_computer_or_github(&self, extra: &mut Extra) -> Ending {
         if self.record.step.needs_login() {
-            return self.on_github().await;
+            return self.on_github(extra).await;
         }
         let place = self.place();
         let _folder = tokio::select! {
@@ -177,7 +177,11 @@ impl Task {
             }
             Step::Commit => {
                 let files = before.tree.as_ref().ok_or_else(|| unknown("files"))?;
-                let message = self.hub.outside.script.message(&self.saved).await?;
+                let message = tokio::select! {
+                    biased;
+                    () = self.stop.cancelled() => return Ok(Cut::Stopped),
+                    message = self.hub.outside.script.message(&self.saved) => message?,
+                };
                 let since = self.since()?;
                 Yield::Commit(folders.commit(place, since, files, &message).await?)
             }
@@ -188,6 +192,8 @@ impl Task {
                     () = self.stop.cancelled() => return Ok(Cut::Stopped),
                     story = self.hub.outside.script.look_again(&self.saved) => story,
                 };
+                // Not before the look, which can take a while.
+                same_login(&self.hub, &self.saved).await?;
                 folders.push(place, &commit).await?;
                 Yield::Pushed(commit)
             }
@@ -245,16 +251,30 @@ impl Task {
         }
     }
 
-    async fn on_github(&self) -> Ending {
-        let asked = match ask(&self.hub, &self.saved, &self.record).await {
+    async fn on_github(&self, extra: &mut Extra) -> Ending {
+        let (hub, saved, record) = (&self.hub, &self.saved, &self.record);
+        let asked = match record.step {
+            Step::Open | Step::Describe | Step::Retitle => {
+                let prepared = prepare(hub, saved, record).await;
+                prepared.map(|(asked, kept)| (asked, Some(kept)))
+            }
+            _ => ask(hub, saved, record).await.map(|asked| (asked, None)),
+        };
+        let (asked, kept) = match asked {
             Ok(asked) => asked,
             Err(failure) => return Ending::Is(failed(failure)),
         };
-        let sent = self.hub.outside.hands.make(&asked.me, &asked.deed).await;
-        match made(&self.record, &self.saved.work.repo, sent) {
+        let sent = hub.outside.hands.make(&asked.me, &asked.deed).await;
+        let answer = made(record, &saved.work.repo, sent);
+        let known = kept.and_then(|kept| kept.after(&answer));
+        extra
+            .notes
+            .extend(known.map(|note| (NoteKind::Proof, note)));
+        match answer {
+            Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
             Answered::Failed(failure) => Ending::Is(failed(failure)),
-            Answered::Unclear => Ending::Unclear,
+            Answered::NotSent | Answered::Unclear => Ending::Unclear,
         }
     }
 }
@@ -289,17 +309,14 @@ async fn let_agent(task: &Task) -> Outcome {
         return Event::Ended { step, end, spent }.into();
     };
     // The agent didn't run, so its price is known as before.
-    let unspent = |end| Outcome {
+    let nothing = Spent::NO_AGENT;
+    let without_agent = |event: Event| Outcome {
         price: Some((conversation.id, task.price)),
-        ..Event::Ended {
-            step,
-            end,
-            spent: Spent {
-                micro_dollars: Some(0),
-                ..Spent::default()
-            },
-        }
-        .into()
+        ..event.into()
+    };
+    let unspent = |end| {
+        let spent = nothing;
+        without_agent(Event::Ended { step, end, spent })
     };
     let _folder = tokio::select! {
         biased;
@@ -315,6 +332,23 @@ async fn let_agent(task: &Task) -> Outcome {
         Err(NoJob::Outdated) => return unspent(StepEnd::Done(Yield::Outdated)),
         Err(NoJob::Unreachable) => return unspent(StepEnd::Unreachable),
         Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
+        Err(NoJob::Closed(pr)) => {
+            return without_agent(Event::Found {
+                step,
+                found: Found::ClosedPr(pr),
+                spent: Some(nothing),
+            });
+        }
+        Err(NoJob::NothingToDo { tree, not_told }) => {
+            return unspent(StepEnd::Done(Yield::Files {
+                tree,
+                answers: Vec::new(),
+                not_told,
+            }));
+        }
+        Err(NoJob::OnlyWords { tree, points }) => {
+            return unspent(StepEnd::Done(Yield::OnlyWords { tree, points }));
+        }
     };
     let Told { story, given } = told;
     let (told, notes) = task.result(&place, given.as_ref(), &end).await;
@@ -426,18 +460,31 @@ impl Task {
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
             Reading::Plan(text) => done(Yield::Plan(text)),
-            Reading::Built(answers) => match outside.folders.tree(place).await {
-                Ok(tree) => done(Yield::Files { tree, answers }),
+            Reading::Built(built) => match outside.folders.tree(place).await {
+                Ok(tree) => {
+                    let result = Yield::Files {
+                        tree,
+                        answers: built.answers,
+                        not_told: built.not_told,
+                    };
+                    let mut notes = about_findings(built.notes);
+                    notes.extend(script.notes(&self.record, end));
+                    (StepEnd::Done(result), notes)
+                }
                 Err(failure) => (failed(failure), nothing),
             },
             Reading::Reviewed(findings) => {
-                let findings = findings.into_iter().map(|note| (NoteKind::Finding, note));
-                (StepEnd::Done(Yield::Reviewed), findings.collect())
+                (StepEnd::Done(Yield::Reviewed), about_findings(findings))
             }
             Reading::GaveUp(words) => (StepEnd::GaveUp(words), nothing),
             Reading::Failed(failure) => (failed(failure), nothing),
         }
     }
+}
+
+fn about_findings(notes: Vec<Note>) -> Notes {
+    let notes = notes.into_iter();
+    notes.map(|note| (NoteKind::Finding, note)).collect()
 }
 
 pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {

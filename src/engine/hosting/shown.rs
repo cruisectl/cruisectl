@@ -12,14 +12,15 @@ impl Engine {
     }
 }
 
-pub(super) fn view(state: WorkState, queue: &[WorkId]) -> WorkView {
+pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId]) -> WorkView {
     let WorkState {
         saved,
         trouble,
         is_busy,
     } = state;
     let (work, beside) = (saved.work, saved.beside);
-    let left = work.left_over();
+    let (left, has_begun) = (work.left_over(), work.has_begun());
+    let wrong_words = work.wrong_words();
     let step = work.step.as_ref().filter(|_| is_busy);
     WorkView {
         id: work.id,
@@ -40,6 +41,8 @@ pub(super) fn view(state: WorkState, queue: &[WorkId]) -> WorkView {
         place: queue.iter().position(|id| *id == work.id),
         trouble,
         last_run: beside.last_run,
+        has_begun,
+        wrong_words,
         left,
     }
 }

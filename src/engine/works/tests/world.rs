@@ -2,6 +2,8 @@
 //! when an engine dies, and it panics at once about what must never happen.
 
 use super::*;
+use crate::ai::Program;
+use crate::ports::NamedTemplate;
 
 /// How long each call takes.
 pub const SHORT: Duration = Duration::from_secs(1);
@@ -40,6 +42,8 @@ pub struct FakePr {
     pub part: Option<String>,
     /// The commits for which Copilot was asked.
     pub asked: Vec<Sha>,
+    /// Whether a person has changed the description since it was opened.
+    pub is_edited: bool,
 }
 
 /// A test that is gone, with this ID.
@@ -49,10 +53,21 @@ pub fn weak_change(id: &str) -> WeakChange {
         kind: WeakKind::TestGone,
         path: "tests/pay.rs".into(),
         line: Some(3),
+        is_old_line: false,
         was: "fn it_pays()".into(),
         now: String::new(),
         words: "The test it_pays is gone.".into(),
     })
+}
+
+/// A check of titles, as its workflow is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TitleCheck {
+    pub name: &'static str,
+    /// What the title has to begin with.
+    pub wants: &'static str,
+    /// It also runs when somebody changes the title, not only after a push.
+    pub is_for_edits: bool,
 }
 
 /// What goes wrong, or is there from the beginning.
@@ -62,6 +77,8 @@ pub fn weak_change(id: &str) -> WeakChange {
 )]
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
+    /// The program that the settings of a company stop.
+    pub company_stops: Option<Program>,
     /// The first files that are pushed have a failed check.
     pub needs_fix: bool,
     /// A run is cancelled at its first attempt.
@@ -82,6 +99,8 @@ pub struct Plan {
     pub has_usage_limit: bool,
     /// GitHub doesn't answer, and surely gets nothing.
     pub is_offline: bool,
+    /// The templates that GitHub offers for a repo without one of its own.
+    pub owner_templates: Vec<NamedTemplate>,
     /// Copilot reviews by itself what is opened.
     pub has_review_rule: bool,
     /// GitHub doesn't show yet who was asked for a review.
@@ -102,6 +121,8 @@ pub struct Plan {
     pub hides_prs: bool,
     /// So many pushes are refused by a hook of the repo.
     pub refused_pushes: usize,
+    /// So many checks find that the story isn't clear.
+    pub unclear_checks: usize,
     /// So many builds fail before their agent runs.
     pub failed_jobs: usize,
     /// Git can't read the commits.
@@ -128,6 +149,46 @@ pub struct Plan {
     pub has_no_tests: bool,
     /// The guide on the main branch.
     pub guide: Guide,
+    /// The template of the main branch for pull requests.
+    pub template: Option<String>,
+    /// Everybody can read the repo.
+    pub is_public: bool,
+    /// GitHub doesn't say anything about the repo.
+    pub hides_repo: bool,
+    /// Only what it says about the repo doesn't arrive.
+    pub loses_repo: bool,
+    pub hides_places: bool,
+    /// The first check hasn't ended yet.
+    pub still_runs: bool,
+    /// So many other checks have failed, each in a run of its own.
+    pub others_fail: usize,
+    /// GitHub doesn't say what time it is.
+    pub has_no_time: bool,
+    /// GitHub gives no answer about the repo.
+    pub is_silent_about_repo: bool,
+    /// Somebody else changes a description at the same moment as we do.
+    pub has_busy_colleague: bool,
+    /// People can change our part of a description.
+    pub has_editors: bool,
+    /// The titles of the pull requests that were merged last.
+    pub titles: Vec<String>,
+    pub title_check: Option<TitleCheck>,
+    /// The user has sent the pull request to the team.
+    pub is_sent: bool,
+    /// What was said about the pull request.
+    pub talk: Option<Talk>,
+    /// Why runs failed, by their ID. Nobody may read the others.
+    pub failures: BTreeMap<u64, WhyFailed>,
+    /// The whole logs of steps, by the ID of the job. Nobody may read the others.
+    pub logs: BTreeMap<u64, Log>,
+    /// How the next looks at a log end, the last one first.
+    pub bad_logs: Vec<PortError>,
+    /// How the next looks at one of these end, the last one first.
+    pub bad_looks: Vec<PortError>,
+    /// The failed check is a whole run, not one of its jobs.
+    pub is_check_whole_run: bool,
+    /// The checks that a pull request shows, if they aren't those of the facts.
+    pub checks: Option<Vec<Check>>,
 }
 
 #[derive(Default)]
@@ -137,6 +198,10 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// The title that each run of the check for titles has seen.
+    pub seen_titles: BTreeMap<u64, String>,
+    /// What was read of GitHub because it is too long for the facts.
+    pub looked: Vec<Subject>,
     /// What was sent to GitHub, in its order.
     pub deeds: Vec<String>,
     /// What each conversation has cost.

@@ -6,12 +6,15 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
+use crate::engine::log::Hidden;
 use crate::engine::works::outside::NoJob;
 
 /// What an agent does in one step.
 pub struct Turn {
     /// What it adds to the files.
     pub adds: &'static str,
+    /// What it takes out of them before that.
+    pub removes: &'static str,
     /// Its answer, or none.
     pub answer: Option<Value>,
     pub end: StepEnd,
@@ -25,6 +28,7 @@ impl Turn {
     pub fn answers(answer: Value) -> Self {
         Self {
             adds: "",
+            removes: "",
             answer: Some(answer),
             end: StepEnd::Done(Yield::Nothing),
             is_lost: false,
@@ -58,9 +62,19 @@ impl Turn {
         }
     }
 
+    /// It says of the first comment that it has fixed it.
+    pub fn fixes(adds: &'static str) -> Self {
+        let fixed = json!({ "number": 1, "how": "fixed", "reason": null });
+        Self {
+            adds,
+            ..Self::answers(json!({ "cannot": null, "answers": [fixed] }))
+        }
+    }
+
     pub fn ends(end: StepEnd) -> Self {
         Self {
             adds: "",
+            removes: "",
             answer: None,
             end,
             is_lost: false,
@@ -83,7 +97,7 @@ pub fn story() -> StoryDetails {
         ..sample.comments[0].clone()
     };
     StoryDetails {
-        description: text("Buyers can pay by card."),
+        description: text("Buyers want to use their cards."),
         comments: vec![comment],
         older_comments: 0,
         comment_total: 1,
@@ -104,8 +118,14 @@ pub struct Team {
     pub seen: Mutex<Vec<(String, String)>>,
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
+    /// The settings change to these once a review has read them.
+    pub next_means: Mutex<Option<Means>>,
+    pub pr: Mutex<PrMeans>,
+    /// `None` as long as the board isn't loaded.
+    pub kind: Mutex<Option<String>>,
     /// How long Jira takes for its answer.
     pub story_takes: Mutex<Duration>,
+    pub hidden: Hidden,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
     /// GitHub shows a pull request, so the work goes on after its commit.
@@ -137,7 +157,11 @@ impl Team {
             check_jobs: Mutex::default(),
             story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
+            next_means: Mutex::default(),
+            pr: Mutex::default(),
+            kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
+            hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
             has_pr,
         }
@@ -173,6 +197,7 @@ impl Team {
             book: outside.book.clone(),
             github: outside.github.clone(),
             clock: outside.clock.clone(),
+            hidden: self.hidden.clone(),
         };
         let script: Arc<dyn Script> = if self.has_pr {
             let world = world.clone();
@@ -204,8 +229,28 @@ impl Sources for Team {
         self.story.lock().expect("a story").clone().map(Box::new)
     }
 
-    async fn means(&self, _: &SavedWork, _: Step) -> Result<Means, Failure> {
-        self.means.lock().expect("means").clone()
+    async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {
+        let mut means = self.means.lock().expect("means");
+        let now = means.clone();
+        if step == Step::Review
+            && let Some(next) = self.next_means.lock().expect("means").take()
+        {
+            *means = Ok(next);
+        }
+        now
+    }
+
+    async fn kind(&self, _: &SavedWork) -> Result<String, Failure> {
+        loop {
+            if let Some(kind) = self.kind.lock().expect("a kind").clone() {
+                return Ok(kind);
+            }
+            sleep(SHORT).await;
+        }
+    }
+
+    async fn pr(&self, _: &SavedWork) -> Result<PrMeans, Failure> {
+        Ok(self.pr.lock().expect("means").clone())
     }
 }
 
@@ -232,7 +277,8 @@ impl StepRunner for Crew {
             let turn = team.turns.lock().expect("turns").pop_front();
             turn.expect("nobody should ask an agent any more")
         };
-        assert!(turn.adds.is_empty() || job.rights == Rights::Write);
+        let is_reading = turn.adds.is_empty() && turn.removes.is_empty();
+        assert!(is_reading || job.rights == Rights::Write);
         let jobs = if is_check {
             &team.check_jobs
         } else {
@@ -248,7 +294,7 @@ impl StepRunner for Crew {
         if !is_check {
             team.seen.lock().expect("seen").push(seen);
         }
-        folder.files.push_str(turn.adds);
+        folder.files = folder.files.replace(turn.removes, "") + turn.adds;
         let spent = Spent {
             seconds: LONG.as_secs(),
             turns: Some(3),
@@ -265,19 +311,11 @@ impl StepRunner for Crew {
     }
 }
 
-/// The real words, with the parts of the world that they can't reach yet: the deeds, what
-/// GitHub says, and what the writer is told about findings.
+/// The real words, with the parts of the world that they can't reach yet: asking for a
+/// review, and what GitHub says.
 struct WithPr {
     words: Words,
     world: Arc<World>,
-}
-
-/// Without the findings, which the real words don't take yet.
-fn without_findings(record: &StepRecord) -> StepRecord {
-    let mut record = record.clone();
-    let told = &mut record.before.told;
-    told.retain(|point| !matches!(point, Open::Finding(_)));
-    record
 }
 
 #[async_trait]
@@ -304,27 +342,21 @@ impl Script for WithPr {
     }
 
     async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
-        self.words.job(saved, &without_findings(record)).await
+        self.words.job(saved, record).await
     }
 
-    /// A writer that says why it is `against` something rejects all findings.
     async fn read(
         &self,
         saved: &SavedWork,
         record: &StepRecord,
-        given: Option<&review::Given>,
+        given: Option<&Given>,
         end: &AgentEnd,
     ) -> Reading {
-        let against = end.answer.as_ref().and_then(|it| it["against"].as_str());
-        if let (Step::Fix, Some(why)) = (record.step, against) {
-            let told = record.before.told.iter().cloned();
-            let answers = told.map(|point| Answer {
-                point,
-                how: Settled::Rejected(why.into()),
-            });
-            return Reading::Built(answers.collect());
-        }
         self.words.read(saved, record, given, end).await
+    }
+
+    fn notes(&self, record: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
+        self.words.notes(record, end)
     }
 
     async fn look_again(&self, saved: &SavedWork) -> Option<crate::store::ToldStory> {
@@ -336,17 +368,13 @@ impl Script for WithPr {
     }
 
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
-        self.world.deed(saved, record).await
+        match record.step {
+            Step::AskCopilot => self.world.deed(saved, record).await,
+            _ => self.words.deed(saved, record).await,
+        }
     }
 
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {
-        let ours = self.words.facts(github, saved).await;
-        Facts {
-            findings: ours.findings,
-            disputes: ours.disputes,
-            unjudged: ours.unjudged,
-            wants_review: ours.wants_review,
-            ..self.world.facts(github, saved).await
-        }
+        self.words.facts(github, saved).await
     }
 }

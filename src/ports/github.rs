@@ -6,8 +6,8 @@ use std::fmt;
 use async_trait::async_trait;
 use jiff::Timestamp;
 
-use super::{LoginProblem, NotConnected, PortError};
-use crate::domain::{Content, Deed, ItemRef, Made, Person, Pr, PrId, Repo, Run, Subject};
+use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use crate::domain::{Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Subject};
 
 /// A run by its name, so that it can be asked for without a list.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -133,8 +133,18 @@ pub trait GitHub: Send + Sync {
     /// whether it can be merged, and until then that is unknown.
     async fn pr(&self, id: &PrId) -> Result<Option<Pr>, PortError>;
 
+    /// The same with all that says whether it is clean, for whoever has to act on it.
+    async fn pr_with_evidence(&self, _: &PrId) -> Result<Option<(Pr, Evidence)>, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// Reads something that is too long for a fetch, because somebody looks at it.
     async fn look(&self, at: &Subject) -> Result<Content, PortError>;
+
+    /// What a new pull request in this repo has to know about it.
+    async fn about_repo(&self, _repo: &str) -> Result<AboutRepo, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
 
     /// Reads the title and the whole description of a pull request as they are now.
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError>;

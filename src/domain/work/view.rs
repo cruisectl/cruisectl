@@ -38,6 +38,11 @@ pub struct WorkView {
     /// Why it does nothing although it could.
     pub trouble: Option<String>,
     pub last_run: Option<RunNotes>,
+    /// Whether anything was done for it, so that it can have a branch and a work folder.
+    pub has_begun: bool,
+    /// If it asks the user to correct the title or the description on GitHub, the findings
+    /// about them. Each can also be left for a reason.
+    pub wrong_words: Vec<Open>,
     /// What GitHub doesn't have of it. It is left behind if the work ends now.
     pub left: Option<LeftOver>,
 }
@@ -78,6 +83,17 @@ impl WorkView {
         };
         let is_question = |hold: &Hold| !needs_more(hold);
         !self.phase.is_over() && self.hold.as_ref().is_some_and(is_question)
+    }
+
+    /// Whether the user can judge something so that it goes on: weakened checks, what the
+    /// agents can't settle, or what is wrong in the title or the description.
+    pub fn asks_to_settle(&self) -> bool {
+        let is_asking = match &self.hold {
+            Some(Hold::Weakened(_) | Hold::Needs(Need::Disputed(_))) => true,
+            Some(_) => !self.wrong_words.is_empty(),
+            None => false,
+        };
+        is_asking && !self.phase.is_over()
     }
 
     /// Whether it asks about its story, which can be checked once more.
@@ -174,10 +190,10 @@ pub struct HandOver {
 pub enum UserWish {
     Pause,
     Go,
-    /// Look again whether the story is ready.
-    CheckAgain,
     /// The same, but on GitHub it acts for the login with this ID from now on.
     GoAs(String),
+    /// Look again whether the story is ready.
+    CheckAgain,
     TakeOver,
     /// The engine looks which files the folder has now.
     HandBack,
@@ -195,6 +211,12 @@ pub enum UserWish {
     Undo,
     SendBack(String),
     Drop,
+    /// Takes a work that is over off the lists. The steps that it took stay saved.
+    Forget {
+        /// [`WorkView::left`] as the user saw it. Nobody tells them of anything else that
+        /// is left behind.
+        left: Option<LeftOver>,
+    },
 }
 
 impl UserWish {
@@ -207,7 +229,8 @@ impl UserWish {
             | Self::Accept { .. }
             | Self::Decide { .. }
             | Self::Undo
-            | Self::SendBack(_) => true,
+            | Self::SendBack(_)
+            | Self::Forget { .. } => true,
             Self::Pause | Self::TakeOver | Self::HandBack | Self::Drop => false,
         }
     }

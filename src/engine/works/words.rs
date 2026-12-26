@@ -7,27 +7,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use serde_json::{Map, Value, json};
 use tokio::time::timeout;
 
 use super::build::{self, Undo};
-use super::findings::{Findings, Standing};
 use super::outside::{
-    Assignment, Book, Clock, Failure, Folders, Guide, NoJob, Reading, Script, Settings,
+    Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script, Settings,
 };
 use super::readiness::doubts;
-use super::review::{self, Given};
-use super::{commit, plan, test_run};
-use crate::agent::live::story_data;
+use super::saying::Saying;
+use super::texts::PrMeans;
+use super::{fix, plan, review, test_run};
+use crate::agent::live::{story_data, story_texts};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, start_of};
 use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::{Before, Facts, LoopRules, Open, PrState, Step, StepRecord};
-use crate::domain::{Evidence, Fingerprint, Gap, Sha, StoryDetails};
+use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, Step, StepRecord};
+use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
+use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
-use crate::store::{NoteKind, SavedWork, StoreError, ToldStory};
+use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
 /// How long nothing may move before an agent counts as stalled.
@@ -48,6 +49,13 @@ pub trait Sources: Send + Sync {
 
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
+
+    /// The work type of the story, such as "Bug", or nothing if its board doesn't have it
+    /// any more.
+    async fn kind(&self, saved: &SavedWork) -> Result<String, Failure>;
+
+    /// What matters for the pull request.
+    async fn pr(&self, saved: &SavedWork) -> Result<PrMeans, Failure>;
 }
 
 /// What a work may use.
@@ -67,6 +75,8 @@ pub struct Words {
     pub book: Arc<dyn Book>,
     pub github: Arc<dyn GitHub>,
     pub clock: Arc<dyn Clock>,
+    /// The logins that cruisectl knows.
+    pub hidden: Hidden,
 }
 
 /// The part of each answer that lets an agent say no.
@@ -100,11 +110,15 @@ const FAILED_TESTS: &str = "- `failed_tests`: how the last run of the tests fail
     allow or install it.\n";
 const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what happened to each, and \
     the texts before and after, if there are any. The end of a long text is cut off.\n";
+const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \
+    requests.\n";
 const LEFT_OUT: &str = "- `left_out`: what is missing in `data`.\n";
 const HAS_CHANGED: &str = "The story has changed since you have read it last. Read it again, and \
     follow what it says now.";
 const HAS_BEGUN: &str = "This folder can already have files from an earlier try to build the \
     story, also some that are only half done. Look at them first, and go on from there.";
+const HAS_BEGUN_FIX: &str = "This folder can already have changes from an earlier try, also some \
+    that are only half done. Look at them first, and go on from there.";
 
 pub(super) fn not_yet<T>() -> Result<T, Failure> {
     Err(Failure {
@@ -135,7 +149,7 @@ struct Wanted {
 }
 
 impl Wanted {
-    fn of(told: &[Open], seen: Option<&[SeenChange]>) -> Result<Self, Failure> {
+    fn of(told: &[Open], seen: Option<&[SeenChange]>, step: Step) -> Result<Self, Failure> {
         let undo = Undo::of(told, seen);
         let orders = Vec::new();
         let mut wanted = Self { orders, undo };
@@ -143,6 +157,8 @@ impl Wanted {
             match open {
                 Open::Wish { text, .. } => wanted.orders.push(text.clone()),
                 Open::Undo { .. } => {}
+                // The order of a fix tells them.
+                _ if step == Step::Fix => {}
                 Open::Check { .. }
                 | Open::Remark(_)
                 | Open::Finding(_)
@@ -177,6 +193,11 @@ impl Briefing {
     pub(super) fn explain(&mut self, name: &str, value: Value, words: &str) {
         self.add(name, value);
         self.words.push_str(words);
+    }
+
+    pub(super) fn add_order(&mut self, order: &FixOrder) {
+        self.data.extend(order.data.clone());
+        self.words.push_str(&order.explains);
     }
 
     pub(super) fn add_guide(&mut self, guide: Guide) {
@@ -247,7 +268,7 @@ impl Words {
             briefing.explain("orders", wanted.orders.clone().into(), ORDERS);
         }
         if let Some(doubts) = doubts(saved, record) {
-            briefing.explain("check", doubts, CHECK);
+            briefing.explain("check", doubts.data(), CHECK);
         }
         let undo = &wanted.undo;
         if undo.is_wanted {
@@ -274,14 +295,41 @@ impl Words {
         } else {
             before.and_then(|before| before.changed)
         };
-        let title = story.title.clone();
+        let mut other_titles = before.map_or_else(Vec::new, |before| {
+            let mut titles = before.other_titles.clone();
+            titles.push(before.title.clone());
+            titles
+        });
+        other_titles.retain(|title| *title != story.title);
+        let mut texts = before.map_or_else(Vec::new, |before| before.texts.clone());
+        add_new(&mut texts, story_texts(story).iter().map(String::as_str));
         let told = ToldStory {
-            title,
+            title: story.title.clone(),
             print,
             changed,
+            other_titles,
+            texts,
         };
         (told, has_changed)
     }
+}
+
+fn add_new<'a>(texts: &mut Vec<String>, new: impl Iterator<Item = &'a str>) {
+    for text in new {
+        if !texts.iter().any(|known| known == text) {
+            texts.push(text.into());
+        }
+    }
+}
+
+/// What the writer was told, with a title that somebody else has read since. `None` if it was
+/// told nothing.
+pub(super) fn also_called(saved: &SavedWork, title: &str) -> Option<ToldStory> {
+    let mut told = saved.beside.told.clone()?;
+    if told.title != title && !told.other_titles.iter().any(|other| other == title) {
+        told.other_titles.push(title.into());
+    }
+    Some(told)
 }
 
 pub(super) fn unread(error: &StoreError) -> Failure {
@@ -347,13 +395,26 @@ impl Script for Words {
         if !matches!(step, Step::Plan | Step::Build | Step::Fix) {
             return Ok(not_yet()?);
         }
-        let wanted = Wanted::of(open, saved.beside.weakened.as_deref())?;
+        let wanted = Wanted::of(open, saved.beside.weakened.as_deref(), step)?;
         // Without a yes of the settings, nothing else is even read.
         let means = self.sources.means(saved, step).await?;
-        let limits = limits_of(&means, saved)?;
+        limits_of(&means, saved)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
         let story = self.sources.story(saved).await?;
-        let (told, has_changed) = self.told(saved, &story);
+        // The story can take minutes, and until then a check can have passed.
+        let fix = if step == Step::Fix {
+            let known = self.on_github(&saved.work, open).await?;
+            Some(self.order(&saved.work, record, &story, &known).await?)
+        } else {
+            None
+        };
+        // The user can have changed the settings meanwhile too.
+        let means = self.sources.means(saved, step).await?;
+        let limits = limits_of(&means, saved)?;
+        let (mut told, has_changed) = self.told(saved, &story);
+        if let Some(doubts) = doubts(saved, record) {
+            add_new(&mut told.texts, doubts.texts());
+        }
         let check = saved.beside.check.as_ref();
         if step == Step::Plan && check.is_some_and(|check| check.is_outdated(&told.print)) {
             return Err(NoJob::Outdated);
@@ -368,15 +429,32 @@ impl Script for Words {
             NO_TESTS
         };
         briefing.explain("test_command", means.test.clone().into(), words);
+        if step != Step::Plan {
+            let headings = self.headings(saved).await;
+            if !headings.is_empty() {
+                briefing.explain("template_headings", headings.into(), HEADINGS);
+            }
+        }
         let has_begun = self
             .add_course(&mut briefing, saved, record, &wanted, told.changed)
             .await?;
-        let (mut task, shape) = match step {
-            Step::Plan => (plan::task(), plan::shape()),
-            _ => (build::task(&wanted.undo), build::shape()),
+        let (mut task, shape) = match &fix {
+            _ if step == Step::Plan => (plan::task(), plan::shape()),
+            None => (build::task(&wanted.undo), build::shape()),
+            Some(fix) => {
+                briefing.add_order(&fix.text);
+                (fix::task(fix, &wanted.undo), fix::shape())
+            }
         };
-        if has_begun {
-            task = format!("{HAS_BEGUN}\n\n{task}");
+        // That task says it already.
+        let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
+        if has_begun && !is_said {
+            let words = if fix.is_some() {
+                HAS_BEGUN_FIX
+            } else {
+                HAS_BEGUN
+            };
+            task = format!("{words}\n\n{task}");
         }
         if has_changed {
             task = format!("{HAS_CHANGED}\n\n{task}");
@@ -397,18 +475,22 @@ impl Script for Words {
                 limits,
             },
             story: Some(told),
-            given: None,
+            given: fix.map(|fix| Given::Fix(fix.given)),
         })
     }
 
     async fn read(
         &self,
-        _: &SavedWork,
+        saved: &SavedWork,
         record: &StepRecord,
         given: Option<&Given>,
         end: &AgentEnd,
     ) -> Reading {
         if record.step == Step::Review {
+            let given = match given {
+                Some(Given::Review(given)) => Some(given),
+                _ => None,
+            };
             return review::read(given, record.attempt, end.answer.as_ref());
         }
         let Some(answer) = &end.answer else {
@@ -416,7 +498,14 @@ impl Script for Words {
         };
         match record.step {
             Step::Plan => plan::read(answer),
-            Step::Build | Step::Fix => build::read(answer),
+            Step::Build => build::read(answer),
+            Step::Fix => {
+                let given = match given {
+                    Some(Given::Fix(given)) => Some(given),
+                    _ => None,
+                };
+                self.read_fix(&saved.work, given, answer).await
+            }
             _ => Reading::Failed(Failure {
                 why: NOT_YET.into(),
                 again: false,
@@ -424,11 +513,17 @@ impl Script for Words {
         }
     }
 
+    fn notes(&self, _: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
+        let said = end.answer.as_ref().and_then(Saying::read);
+        let note = said.map(|said| (NoteKind::Proof, said.note()));
+        note.into_iter().collect()
+    }
+
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory> {
         // A push hardly waits for it. Whoever reviews the change reads the story anyway.
         let story = timeout(LOOK, self.sources.story(saved)).await.ok()?.ok()?;
         let (now, has_changed) = self.told(saved, &story);
-        let before = saved.beside.told.clone()?;
+        let before = also_called(saved, &now.title)?;
         // The next agent still has to hear of it.
         has_changed.then_some(ToldStory {
             changed: now.changed,
@@ -437,43 +532,27 @@ impl Script for Words {
     }
 
     async fn message(&self, saved: &SavedWork) -> Result<String, Failure> {
-        Ok(commit::message(saved))
+        self.commit_message(saved).await
     }
 
-    async fn deed(&self, _: &SavedWork, _: &StepRecord) -> Result<LoopDeed, Failure> {
-        not_yet()
-    }
-
-    async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {
-        let work = &saved.work;
-        let standing = match (
-            self.book.notes(NoteKind::Finding, work.id).await,
-            &work.pushed,
-        ) {
-            (Ok(notes), Some(head)) => Findings::of(&notes, work).standing(head),
-            // As long as nobody can look, nobody has reviewed it.
-            _ => Standing::default(),
-        };
-        let evidence = Evidence {
-            head: Sha(String::new()),
-            checks: Vec::new(),
-            runs: None,
-            required: Vec::new(),
-            ai_remarks: Vec::new(),
-            conflict: None,
-            changed_checks: Vec::new(),
-            gaps: vec![Gap::NotReadYet],
-        };
-        Facts {
-            evidence,
-            findings: standing.findings,
-            disputes: standing.disputes,
-            unjudged: standing.unjudged,
-            wants_review: standing.wants_review,
-            weakened: Vec::new(),
-            errors: Vec::new(),
-            since_push: SignedDuration::ZERO,
-            pr: PrState::Draft,
+    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
+        match record.step {
+            Step::Open => self.opened(saved, record).await,
+            Step::Describe => self.described(saved, record).await,
+            Step::Retitle => self.retitle(saved).await,
+            Step::Rerun { run, attempt } => Ok(LoopDeed::Rerun {
+                repo: saved.work.repo.clone(),
+                run,
+                attempt,
+                // GitHub's docs name only failed jobs for the other way, and the run can be here
+                // because it was cancelled.
+                what: RerunWhat::All,
+            }),
+            _ => not_yet(),
         }
+    }
+
+    async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {
+        self.read_facts(github, saved).await
     }
 }

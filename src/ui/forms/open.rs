@@ -7,7 +7,7 @@ use ratatui::layout::Rect;
 use super::fields::{EDIT, Fields, SEND, short};
 use super::start::list::{Entry, List};
 use super::start::page::{Page, draw_long_trouble, hint};
-use super::{Form, FormStep, Opened};
+use super::{Form, FormStep, NO_REPO, Opened};
 use crate::domain::{Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject, in_quotes};
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
@@ -22,7 +22,6 @@ const TEXT: &str = "Text";
 /// The first one is safer, because nobody gets a message then.
 const STATES: [&str; 2] = ["Draft", "Ready for review"];
 
-const NO_REPO: &str = "No repo of GitHub is known yet. Connect GitHub first, or wait a moment.";
 const NO_RIGHT: &str = "You may not open pull requests in any of your repos. Ask for write access.";
 const NO_BRANCH: &str = "Type the name of a branch first.";
 const NO_TITLE: &str = "Write a title first.";

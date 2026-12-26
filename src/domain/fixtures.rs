@@ -132,6 +132,7 @@ pub fn pr(number: u32) -> Pr {
         remarks: None,
         open_threads: None,
         resolved: Vec::new(),
+        repeats: Vec::new(),
         updated: at(1),
     }
 }
@@ -227,6 +228,8 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         place: None,
         trouble: None,
         last_run: None,
+        has_begun: phase != Phase::Queued,
+        wrong_words: Vec::new(),
         left: None,
     }
 }

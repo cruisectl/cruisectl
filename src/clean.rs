@@ -1,6 +1,8 @@
 //! Makes text from outside safe for the terminal. Names of folders, stories and
 //! branches may hold anything, also codes that a terminal obeys.
 
+use std::ops::ControlFlow;
+
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// The flags of England, Scotland and Wales: a black flag, the region in tag
@@ -42,6 +44,35 @@ pub fn clean(text: &str) -> String {
     out
 }
 
+/// The start of what [`clean`] gives, for a text that may be long while nobody
+/// needs all of it. If there is more, it has at least `chars` characters without
+/// the spaces around it.
+pub fn clean_start(text: &str, chars: usize) -> String {
+    let mut out = String::new();
+    let mut count = 0;
+    let mut is_return = false;
+    each_until(text, |part, fate| {
+        // Both together are one line break.
+        let is_second = is_return && part == "\n";
+        is_return = part == "\r";
+        let part = match fate {
+            Fate::Stay => part,
+            Fate::Space if !is_second => " ",
+            Fate::Space | Fate::Go => return ControlFlow::Continue(()),
+        };
+        out.push_str(part);
+        let is_space = part.chars().all(char::is_whitespace);
+        if count > 0 || !is_space {
+            count += part.chars().count();
+        }
+        if count >= chars && !is_space {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    });
+    out
+}
+
 /// The same for text of several lines, which stay separate.
 pub fn clean_lines(text: &str) -> String {
     text.split('\n').map(clean).collect::<Vec<_>>().join("\n")
@@ -68,6 +99,13 @@ pub fn show_hidden(text: &str) -> String {
     out
 }
 
+/// The text of a file as it is, for a user who judges it. All that [`clean`] would hide has
+/// a name, as in [`show_hidden`]. Lines stay separate, and a tab becomes four spaces.
+pub fn clean_code(text: &str) -> String {
+    let text = show_hidden(&text.replace("\r\n", "\n"));
+    clean_lines(&text.replace('\r', "<U+000D>").replace('\t', "    "))
+}
+
 /// Whether a character can stay in some text. The rest depends on the
 /// characters around it, so [`clean`] has to see them together.
 pub fn can_stay(c: char) -> bool {
@@ -77,6 +115,14 @@ pub fn can_stay(c: char) -> bool {
 }
 
 fn each(text: &str, mut take: impl FnMut(&str, Fate)) {
+    each_until(text, |part, fate| {
+        take(part, fate);
+        ControlFlow::Continue(())
+    });
+}
+
+/// Ends early if `take` breaks.
+fn each_until(text: &str, mut take: impl FnMut(&str, Fate) -> ControlFlow<()>) {
     let mut rest = text;
     let mut before = None;
     while let Some(c) = rest.chars().next() {
@@ -86,7 +132,9 @@ fn each(text: &str, mut take: impl FnMut(&str, Fate)) {
             Some(_) => Fate::Stay,
             None => fate(c, before, after.chars().next()),
         };
-        take(part, fate);
+        if take(part, fate).is_break() {
+            return;
+        }
         if fate != Fate::Go {
             before = Some(c);
         }

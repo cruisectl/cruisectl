@@ -2,6 +2,7 @@
 
 use super::panes::LIST;
 use super::questions::Question;
+use super::way::not_here_yet;
 use super::{App, Effect, Engine};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::{self, Cmd, ScreenId};
@@ -230,7 +231,10 @@ impl App {
                 if let Some(item) = item {
                     match Detail::open(&item, snapshot) {
                         Ok(detail) => self.detail = Some(detail),
-                        Err(text) => self.messages.inform(&text),
+                        Err(gone) => match not_here_yet(&item, snapshot) {
+                            Some(text) => self.ask_to_wait(&text),
+                            None => self.messages.inform(&gone),
+                        },
                     }
                     return Vec::new();
                 }

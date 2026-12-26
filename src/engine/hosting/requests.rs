@@ -1,19 +1,24 @@
 //! What the user wants from the works.
 
+use std::collections::HashSet;
+use std::time::Duration;
+
 use jiff::Timestamp;
+use tokio::task::JoinSet;
+use tokio::time::timeout;
 
 use super::Host;
-use super::live::is_taken;
 use super::reviewer::review_after;
+use super::sources::tells_everybody;
 use crate::ai::Program;
 use crate::clean::clean;
-use crate::config::{AgentEntry, Config, RepoConfig};
+use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, RepoConfig};
 use crate::domain::Story;
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{HandOver, UserWish, Wish, WorkId, WorkRequest};
 use crate::engine::Engine;
 use crate::engine::text::missing;
-use crate::engine::works::NewWork;
+use crate::engine::works::{MOVED_ON, NewWork};
 use crate::git::branch_name;
 use crate::protocol::ActionOutcome;
 use crate::store::Beside;
@@ -22,9 +27,9 @@ const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothin
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
 const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
-const OTHER_QUESTION: &str =
-    "This work has moved on since you looked, so nothing was changed. Look at it again.";
 const NO_REASON: &str = "Write why this is fine.";
+/// How long the user waits for GitHub when they hand a story over.
+const ABOUT_LIMIT: Duration = Duration::from_secs(10);
 /// The programs that can do a step of a work without anybody beside them.
 const ABLE: [Program; 2] = [Program::Claude, Program::OpenCode];
 
@@ -47,7 +52,7 @@ impl Engine {
                     _ => Ok(()),
                 };
                 match may_act {
-                    _ if is_new => Err(OTHER_QUESTION.into()),
+                    _ if is_new => Err(MOVED_ON.into()),
                     Err(why) => Err(why.into()),
                     Ok(()) => host.pass_on(work, seen, what).await.map(nothing_to_say),
                 }
@@ -67,31 +72,21 @@ impl Engine {
         let model = model_of(&config, repo, &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
         let reviewer = review_after(&config, repo, &agent)?;
+        let name = repo.github.clone().unwrap_or(order.repo.clone());
+        let hides = self.hides_story(&config, &name).await;
         let story = self.story_for(&order)?;
-        let name = repo.github.clone().unwrap_or(order.repo);
         let live = host.live.as_ref();
-        let kept = match live {
-            Some(live) => {
-                let account = order.account.as_ref();
-                self.kept_branch(live, account, &story.key, &name).await
-            }
-            None => None,
-        };
-        let usual = || {
-            let branch = branch_name(&repo.branch, &story.key, &story.title, &story.kind);
-            branch.map_err(|error| error.to_string())
-        };
-        let branch = kept.unwrap_or_else(usual)?;
+        let account = order.account.as_ref();
+        let found = self.branch_for(live, account, &story, repo, hides).await;
+        let branch = found.name?;
+        if let Some(why) = found.not_alone {
+            return Err(why);
+        }
         let is_as_seen =
             branch == order.branch && model == order.model && reviewer == order.reviewer;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
-        // Whoever asks for the branch afterwards finds the work.
-        let _claim = match live.map(|live| live.claim(&name, &branch)) {
-            Some(None) => return Err(is_taken(&branch)),
-            claim => claim.flatten(),
-        };
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -104,8 +99,32 @@ impl Engine {
             },
         };
         let text = format!("{} is handed to {agent}.", new.story);
+        host.check_company(program_of(&agent)?, program_of(&reviewer.id)?)
+            .await?;
+        // Until the work is there. From then on, a start in a terminal finds the work itself.
+        let _claim = host.claim(&new.repo, &new.branch, &new.story)?;
         host.works.add(new).await?;
         Ok(text)
+    }
+
+    /// Whether strangers could read the names of branches, and the user hasn't allowed them to
+    /// read about stories. If GitHub doesn't tell, they could.
+    async fn hides_story(&self, config: &Config, repo: &str) -> bool {
+        self.hide_stories(config, &[repo]).await.contains(repo)
+    }
+
+    /// Those of these repos where that is so. It asks about all of them at the same time.
+    pub(super) async fn hide_stories(&self, config: &Config, repos: &[&str]) -> HashSet<String> {
+        let mut looks = JoinSet::new();
+        for repo in repos.iter().filter(|repo| !tells_everybody(config, repo)) {
+            let (github, repo) = (self.ports().github.clone(), String::from(*repo));
+            looks.spawn(async move {
+                let about = timeout(ABOUT_LIMIT, github.about_repo(&repo)).await;
+                let is_public = about.ok().and_then(Result::ok).and_then(|it| it.is_public);
+                (is_public != Some(false)).then_some(repo)
+            });
+        }
+        looks.join_all().await.into_iter().flatten().collect()
     }
 
     /// The story, if the user still has the accounts that they saw.
@@ -122,7 +141,37 @@ impl Engine {
     }
 }
 
+/// The key is no secret, and without it nobody would find the story again.
+pub(super) fn branch_of(pattern: &str, story: &Story, hides_title: bool) -> Result<String, String> {
+    let name = |pattern, title| branch_name(pattern, &story.key, title, &story.kind);
+    let branch = if hides_title {
+        // The pattern can have nothing but the title.
+        name(pattern, "").or_else(|_| name(DEFAULT_BRANCH, ""))
+    } else {
+        name(pattern, &story.title)
+    };
+    branch.map_err(|error| error.to_string())
+}
+
 impl Host {
+    /// Both, since the reviewer would stop only after the push.
+    async fn check_company(&self, writer: Program, reviewer: Program) -> Result<(), String> {
+        if let Some(why) = self.runner.why_company_stops(writer).await {
+            return Err(why);
+        }
+        if reviewer == writer {
+            return Ok(());
+        }
+        match self.runner.why_company_stops(reviewer).await {
+            None => Ok(()),
+            Some(why) => Err(format!(
+                "{why} {} would review this story. To let another program do that, name it as \
+                 the \"reviewer\" in your settings.",
+                reviewer.name()
+            )),
+        }
+    }
+
     fn since(&self, work: WorkId) -> Option<Timestamp> {
         let mut states = self.works.states().into_iter();
         let state = states.find(|state| state.saved.work.id == work);
@@ -155,6 +204,9 @@ impl Host {
             UserWish::Undo => Wish::Undo,
             UserWish::SendBack(text) => Wish::SendBack(text),
             UserWish::Drop => Wish::Drop,
+            UserWish::Forget { left } => {
+                return self.works.forget(work, seen, left.as_ref()).await;
+            }
         };
         self.works.wish(work, wish).await
     }

@@ -29,9 +29,10 @@ pub enum Hold {
 }
 
 impl Hold {
-    /// Whether it asks about a step on GitHub, so that another login there can help.
+    /// Whether it asks about a push or a step on GitHub, so that another login there can help.
     pub fn takes_other_login(&self) -> bool {
-        matches!(self, Self::Needs(Need::StepFailed { step, .. }) if step.needs_login())
+        matches!(self, Self::Needs(Need::StepFailed { step, .. })
+            if step.needs_login() || *step == Step::Push)
     }
 }
 
@@ -256,6 +257,10 @@ pub enum Why {
     Answers,
     /// GitHub doesn't answer, or not completely.
     Unreachable,
+    /// Jira hasn't told the type of the story, which a new title needs.
+    Jira,
+    /// Something of our own can't be read, such as the settings.
+    OwnData,
     /// GitHub shows another commit than the one that we pushed.
     OtherHead,
     /// Nobody can tell yet how a step ended.

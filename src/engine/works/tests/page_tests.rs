@@ -80,14 +80,40 @@ async fn a_work_shows_its_steps_its_plan_and_its_story() {
         ]
         .map(done)
     );
+    assert_eq!(seen[8], done(Step::Open));
     // It can't be done yet, and the question to the user says so.
-    assert_eq!(seen[8..], [(Step::Open, "open".to_owned())]);
+    assert_eq!(seen[9].0, Step::AskCopilot);
+    assert_eq!(seen.len(), 10);
     let plan = page.plan.expect("a plan");
     assert!(plan.text.starts_with("Steps\n1. Add a form\n2. Send it"));
     assert!(!plan.is_old);
     let tests = page.tests.expect("tests");
     assert_eq!(tests.command.as_deref(), Some("just test"));
     assert_eq!(tests.how, TestsEnd::Passed);
+}
+
+/// Nobody is asked about it, so it is shown nowhere else.
+#[tokio::test(start_paused = true)]
+async fn a_word_about_the_description_is_on_the_page() {
+    let plan = Plan {
+        has_busy_colleague: true,
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    stage.until_phase(ids[0], Phase::Clean).await;
+
+    let page = page(&stage, ids[0]).await;
+
+    let mut steps = page.steps.iter();
+    let describe = steps.find(|step| step.step == Step::Describe);
+    let how = &describe
+        .and_then(|step| step.end.as_ref())
+        .expect("an end")
+        .how;
+    let HowEnded::Found(words) = how else {
+        panic!("it looks as if nothing had been");
+    };
+    assert!(words.contains("that change would be gone"), "{words}");
 }
 
 /// The question itself has no room for it, and without it nobody knows what to allow.

@@ -13,10 +13,10 @@ use super::reader::{Hands, Reader};
 use super::repos::{Lists, Watched};
 use super::writing::WHOLE;
 use super::{changes, deeds, deployments, failure, merge_plan, now, repos, talk, texts, workflows};
-use crate::domain::{Content, Deed, Made, Pr, PrId, Subject};
+use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Subject};
 use crate::ports::{
-    DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT, LoginProblem,
-    PortError, PrTexts, Sent, other_login,
+    AboutRepo, DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT,
+    LoginProblem, PortError, PrTexts, Sent, other_login,
 };
 
 /// The engine waits longer than all that a deed or a look can take here.
@@ -108,8 +108,18 @@ impl GitHub for GitHubCloud {
         Ok(now.map(|now| now.pr))
     }
 
+    async fn pr_with_evidence(&self, id: &PrId) -> Result<Option<(Pr, Evidence)>, PortError> {
+        let on = self.reader().until(Whose::Nobody.end());
+        let now = now::read(&on, &self.lists.watched(), id).await?;
+        Ok(now.map(|now| (now.pr, now.evidence)))
+    }
+
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         Ok(self.look_at(&self.reader().for_user(), at).await?)
+    }
+
+    async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
+        Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
@@ -167,6 +177,7 @@ impl From<Failed> for PortError {
             Failed::Login(_) => login(LoginProblem::Rejected),
             Failed::Sso { .. } => login(LoginProblem::Sso),
             Failed::Limit { until } => Self::Busy { until },
+            Failed::Theirs(_) => Self::Theirs(text),
             Failed::MissingRight { .. }
             | Failed::NotFound
             | Failed::Conflict(_)

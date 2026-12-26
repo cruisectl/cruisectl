@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Issues are public. Please leave out tokens, company names and real story texts.
-        Is it about security? Then use the [private form](https://github.com/simobrusch/cruisectl/security/advisories/new).
+        Is it about security? Then use the [private form](https://github.com/cruisectl/cruisectl/security/advisories/new).
   - type: textarea
     id: what
     attributes:

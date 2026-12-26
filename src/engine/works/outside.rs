@@ -9,13 +9,15 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 use super::readiness::Judge;
-use super::review::Given;
+use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
+use crate::domain::pr_text::Places;
 use crate::domain::weakened::{Agreed, FilePair, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, Merged, Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
+    Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
+    WorkPlace,
 };
-use crate::domain::{ReadyRecord, Sha, StoryKey};
+use crate::domain::{PrId, ReadyRecord, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -133,6 +135,17 @@ pub struct Guide {
     pub left_out: Vec<String>,
 }
 
+/// The text that the main branch has for the description of a new pull request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RepoTemplate {
+    None,
+    Text(String),
+    /// Only a person can choose.
+    Several,
+    /// It is there but can't be read, or the settings name one that isn't there.
+    Unread,
+}
+
 /// What a commit has changed since the branch and the main branch have parted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Changed {
@@ -187,6 +200,18 @@ pub trait Folders: Send + Sync {
     /// `CLAUDE.md` and `AGENTS.md` as the main branch had them at the last fetch.
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
 
+    /// The template of the main branch as it was at the last fetch. `wanted` is its path in
+    /// the settings.
+    async fn template(
+        &self,
+        work: &WorkPlace,
+        wanted: Option<&str>,
+    ) -> Result<RepoTemplate, Failure>;
+
+    /// The names of folders of this computer that an agent can have learned here, and that
+    /// nobody else should read.
+    async fn places(&self, work: &WorkPlace) -> Result<Places, Failure>;
+
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
@@ -224,14 +249,23 @@ pub trait Folders: Send + Sync {
 pub enum Reading {
     /// The text of the plan.
     Plan(String),
-    /// What it says about the points that it was told about.
-    Built(Vec<Answer>),
+    Built(Built),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
     /// It can't go on, in its words.
     GaveUp(String),
     Failed(Failure),
+}
+
+/// What an agent that changes files says about them.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Built {
+    pub answers: Vec<Answer>,
+    /// The open points that it wasn't told about.
+    pub not_told: Vec<Open>,
+    /// What to remember of it about the findings.
+    pub notes: Vec<Note>,
 }
 
 /// Why there is no job for an agent.
@@ -243,6 +277,21 @@ pub enum NoJob {
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
     /// anything.
     Unreachable,
+    /// Somebody has closed or merged the pull request.
+    Closed(PrId),
+    /// These points were open, but no agent has to do anything about them any more. What
+    /// GitHub and the reviewer say now counts. The folder has these files, which are those of
+    /// the newest commit: nothing in it is left half done.
+    NothingToDo {
+        tree: Tree,
+        not_told: Vec<Open>,
+    },
+    /// The same, but these points are about the title or the description of the pull request,
+    /// which no agent can change.
+    OnlyWords {
+        tree: Tree,
+        points: Vec<Open>,
+    },
 }
 
 impl From<Failure> for NoJob {
@@ -257,8 +306,14 @@ pub struct Assignment {
     pub job: StepJob,
     /// The story in it, to notice later that somebody has changed it.
     pub story: Option<ToldStory>,
-    /// What a reviewer was given.
     pub given: Option<Given>,
+}
+
+/// What an agent was given, if its answer can only be read with it.
+#[derive(Clone)]
+pub enum Given {
+    Review(review::Given),
+    Fix(fix::Given),
 }
 
 /// The words of the loop: what agents and GitHub get to read, and what the
@@ -281,10 +336,16 @@ pub trait Script: Judge {
         end: &AgentEnd,
     ) -> Reading;
 
+    /// What to keep of the words of an agent that has changed files.
+    fn notes(&self, _: &StepRecord, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
+        Vec::new()
+    }
+
     /// What to remember if the story has changed since an agent has read it last. Nobody
     /// is held up by a service that doesn't answer.
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory>;
 
+    /// The message of a commit. It can take minutes until Jira has told the type of the story.
     async fn message(&self, saved: &SavedWork) -> Result<String, Failure>;
 
     /// The deed of a step on GitHub: the pull request to open, our part of its
@@ -320,6 +381,9 @@ pub trait Book: Send + Sync {
     async fn save_ready(&self, ready: SavedReady) -> Result<(), StoreError>;
 
     async fn save(&self, page: Page) -> Result<(), StoreError>;
+
+    /// Saves a note while a step runs, before something happens that it is about.
+    async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
 
     /// Deletes a work that nobody needs any more.
     async fn forget(&self, work: WorkId) -> Result<(), StoreError>;

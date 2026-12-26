@@ -18,7 +18,6 @@ mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
 pub(in crate::ui) mod queue;
-pub(super) mod sprint_name;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -26,8 +25,8 @@ mod work;
 
 pub(super) use agents::story_of_session;
 pub(super) use words::{
-    AGENTS, GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, notice,
-    session_mark,
+    AGENTS, GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
+    not_loaded, notice, session_mark,
 };
 
 use std::collections::BTreeMap;

@@ -16,6 +16,7 @@ use crate::ui::theme::Theme;
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
 pub const LOADING: &str = "Loading...";
+pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 
@@ -145,6 +146,16 @@ pub fn run_mark(state: RunState, theme: Theme) -> Mark {
     }
 }
 
+/// What started a run, such as `push`. Empty if GitHub didn't tell.
+pub fn run_event(event: &str) -> String {
+    match event {
+        "workflow_dispatch" => "by hand".into(),
+        "schedule" => "by schedule".into(),
+        "merge_group" => "merge queue".into(),
+        other => clean(other).replace('_', " "),
+    }
+}
+
 pub fn run_word(state: RunState) -> &'static str {
     match state {
         RunState::Queued => "queued",
@@ -269,6 +280,19 @@ pub fn before_jira(s: &Snapshot) -> Option<&'static str> {
         "No data from Jira yet."
     } else {
         LOADING
+    })
+}
+
+/// The same for the message line. `what` is such as `The stories aren't`.
+pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
+    before_jira(s)?;
+    not_connected(s, "Jira").or_else(|| {
+        let next = if s.has_trouble() {
+            "There is no data from Jira so far."
+        } else {
+            "Try again in a moment."
+        };
+        Some(format!("{what} loaded yet. {next}"))
     })
 }
 

@@ -14,7 +14,7 @@ use crate::ui::app::hints::{Hint, place};
 use crate::ui::hits::{Pane, Target};
 use crate::ui::screens::View;
 use crate::ui::screens::prompt::input::Input;
-use crate::ui::screens::words::link_text;
+use crate::ui::screens::words::{link_text, not_loaded};
 use crate::ui::text::{clean, fit, pad, width};
 use crate::ui::unsaved::is_unsaved;
 
@@ -29,6 +29,10 @@ const GAP: &str = "  ";
 pub fn open(id: &PrId, s: &Snapshot) -> Result<Opened, String> {
     let pr = s.prs.iter().find(|pr| pr.id == *id);
     let pr = pr.ok_or("This pull request isn't in the list any more.")?;
+    // The form keeps the stories that it opens with.
+    if let Some(why) = not_loaded("The stories aren't", s) {
+        return Err(why);
+    }
     Ok(Opened::Form(Box::new(LinkForm::new(pr, s))))
 }
 

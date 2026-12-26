@@ -32,7 +32,8 @@ fn jobs(stage: &Stage) -> Vec<StepJob> {
 /// What our tests said last, as it is saved.
 fn tests(stage: &Stage, id: WorkId) -> Value {
     let store = stage.store.lock().expect("the store");
-    let notes = store.notes(NoteKind::Proof, id).expect("load").items;
+    let mut notes = store.notes(NoteKind::Proof, id).expect("load").items;
+    notes.retain(|note| note.id == "tests");
     assert_eq!(notes.len(), 1);
     assert_eq!((notes[0].id.as_str(), notes[0].version), ("tests", 1));
     notes[0].json.clone()
@@ -53,18 +54,18 @@ fn gave_up(words: &str) -> Hold {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_story_goes_from_its_plan_to_a_commit_on_github() {
+async fn a_story_goes_from_its_plan_to_a_draft_on_github() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
 
     let hold = stage.until_held(id).await;
 
-    // Opening the pull request comes with a later version.
+    // The review comes with a later version.
     let Hold::Needs(Need::StepFailed { step, why }) = hold else {
         panic!("{hold:?}");
     };
-    assert_eq!(step, Step::Open);
+    assert_eq!(step, Step::AskCopilot);
     assert_eq!(why, "This version of cruisectl can't do that yet");
-    assert_eq!(stage.world.truth().deeds, ["push start+form"]);
+    assert_eq!(stage.world.truth().deeds, ["push start+form", "Open"]);
     let jobs = jobs(&stage);
     assert_eq!(jobs.len(), 2);
     let (plan, build) = (&jobs[0], &jobs[1]);
@@ -773,17 +774,15 @@ fn a_test_run_that_an_older_version_has_saved_can_be_read() {
     assert_eq!(failure, Ok(Some(expected)));
 }
 
-/// Only an agent that knows more than the point itself can help there.
 #[tokio::test(start_paused = true)]
-async fn points_of_github_need_a_later_version() {
+async fn before_there_is_a_pull_request_no_agent_can_do_anything_about_its_points() {
     let words = office(plan(), []).await.0.words();
     let (saved, mut record) = failed_check();
-    for step in [Step::Fix, Step::Build] {
-        record.step = step;
-        let told = words.job(&saved, &record).await.map(drop);
-        let why = "This version of cruisectl can't do that yet".into();
-        assert_eq!(told, Err(Failure { why, again: false }.into()));
-    }
+    record.step = Step::Build;
+    let told = words.job(&saved, &record).await.map(drop);
+    let why = "This version of cruisectl can't do that yet".into();
+    assert_eq!(told, Err(Failure { why, again: false }.into()));
+
     record.step = Step::Fix;
     record.before.told = vec![Open::Undo {
         id: OrderId(1),
@@ -794,12 +793,41 @@ async fn points_of_github_need_a_later_version() {
     assert_eq!(told.data["base"], "abc");
 }
 
+/// Jira can take minutes, and until then the user can change their mind.
+#[tokio::test(start_paused = true)]
+async fn a_program_that_is_forbidden_while_the_story_is_read_never_starts() {
+    let slow = Duration::from_secs(120);
+    for (step, before) in [(Step::Plan, 0), (Step::Build, 1)] {
+        let turns = [Turn::plans(), Turn::builds("+form")];
+        let (stage, id) = office(plan(), turns).await;
+        let team = team(&stage);
+        if step == Step::Build {
+            stage.until_step(id, Step::Plan).await;
+            sleep(LONG / 2).await;
+        }
+        *team.story_takes.lock().expect("a time") = slow;
+        stage.until_step(id, step).await;
+        sleep(slow / 2).await;
+        let why = "Your settings don't allow it any more";
+        *team.means.lock().expect("means") = Err(Failure {
+            why: why.into(),
+            again: false,
+        });
+
+        let text = stage.until_held(id).await.to_string();
+
+        assert!(text.contains(why), "{text}");
+        assert_eq!(jobs(&stage).len(), before, "{step:?} has begun");
+    }
+}
+
 fn weak(id: &str, words: &str) -> WeakChange {
     WeakChange::Check(Weakened {
         id: WeakId(id.into()),
         kind: WeakKind::TestGone,
         path: "tests/pay.rs".into(),
         line: Some(3),
+        is_old_line: false,
         was: "fn it_pays()".into(),
         now: String::new(),
         words: words.into(),
@@ -894,7 +922,7 @@ async fn where_not_all_checks_are_known_the_agent_compares_all() {
     }
 }
 
-fn failed_check() -> (SavedWork, StepRecord) {
+pub(super) fn failed_check() -> (SavedWork, StepRecord) {
     let check = Open::Check {
         name: "build".into(),
         run: Some(1),
@@ -904,6 +932,7 @@ fn failed_check() -> (SavedWork, StepRecord) {
     let id = WorkId(Uuid::from_u128(1));
     let mut work = Work::new(id, new.story, new.repo, new.branch, fixtures::at(1));
     work.base = Some(Sha("abc".into()));
+    work.pushed = Some(Sha("def".into()));
     let record = StepRecord {
         id: Uuid::from_u128(2),
         step: Step::Fix,
