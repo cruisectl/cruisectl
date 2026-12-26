@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::super::super::scan::{BYTES, Scan, without_quotes};
+use super::super::super::scan::{Scan, without_quotes};
 use super::python::Around;
 
 /// The checks that end a test at once if they fail, by the module that has them.
@@ -121,7 +121,7 @@ impl<'a> Libraries<'a> {
     pub(super) fn check(&self, scan: &Scan, from: usize) -> Option<LibraryCheck> {
         let name = scan.code(from);
         let mut path = self.paths.get(name)?.clone();
-        if self.others.contains(name) || scan.before(from) == "." {
+        if self.others.contains(name) {
             return None;
         }
         let mut i = from + 1;
@@ -188,9 +188,7 @@ fn dotted(scan: &Scan, end: usize) -> String {
         scan.code(i) == "." || scan.is_word(i) && !is_keyword
     };
     let start = (0..end).rev().take_while(is_part).last().unwrap_or(end);
-    let path: String = (start..end).map(|i| scan.code(i)).collect();
-    scan.count(path.len() / BYTES);
-    path
+    (start..end).map(|i| scan.code(i)).collect()
 }
 
 /// Whether a name is only used here for what it stands for, so that it keeps it:

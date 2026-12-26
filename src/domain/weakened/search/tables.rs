@@ -97,7 +97,7 @@ fn binds_list(scan: &Scan, sure: &Sure, bound: usize) -> bool {
     // `if cards := pay(); ok {` and `#[cfg(windows)] let cards = ...` are none.
     let is_start = from == 0
         || matches!(scan.before(from), ";" | "{" | "}")
-        || scan.tongue() == Tongue::Go && scan.is_first(from) && scan.before(from) != ",";
+        || scan.tongue() == Tongue::Go && scan.is_first(from);
     let to = statement_end(scan, from, scan.tokens.len());
     let to = to - usize::from(scan.code(to - 1) == ";");
     let next = bound + 1;

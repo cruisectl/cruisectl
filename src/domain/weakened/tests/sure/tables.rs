@@ -51,7 +51,7 @@ fn a_table_of_go_that_nothing_changes_is_sure() {
         "cards := []int{1, 2}\n\tfor _, x := range cards[2:] {\n\t\tt.Error(x)\n\t}".into(),
         "cards := []int{1, 2}\n\tfor _, x := range b.cards {\n\t\tt.Error(x)\n\t}".into(),
         "cards := []int{1, 2}\n\tfor _, x := range cards {\n\t\tif x == 1 { continue }\n\t\tt.Error(x)\n\t}".into(),
-        format!("t.Error2(1){LOOP}\n\tcards := []int{{1, 2}}"),
+        format!("b(){LOOP}\n\tcards := []int{{1, 2}}\n\tb()"),
         LOOP.into(),
     ];
     codes(
@@ -100,7 +100,7 @@ fn a_table_at_the_top_of_a_file_of_go_is_sure_if_the_file_only_goes_through_it()
                 Unsure,
                 with(&format!("{table}\n\nfunc b() {{ cards = cards[2:] }}")),
             ),
-            (Unsure, with(&format!("func b() {{\n\t{table}\n}}"))),
+            (Unsure, with(&format!("func b() {{\n\t{table}\n\tc()\n}}"))),
             (
                 Unsure,
                 format!(
@@ -133,6 +133,7 @@ fn a_table_of_rust_that_nothing_changes_is_sure() {
         &[
             "let cards = [];\n for x in cards { assert!(x); }",
             "let cards = [1; 0];\n for x in cards { assert!(x); }",
+            "cards.all = [1, 2];\n for x in cards { assert!(x); }",
             "let mut cards = vec![1, 2];\n for x in cards { assert!(x); }",
             "let cards = [1, 2];\n let cards = b();\n for x in cards { assert!(x); }",
             "let cards = [1, 2];\n let (x, cards) = b();\n for x in cards { assert!(x); }",

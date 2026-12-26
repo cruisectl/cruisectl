@@ -67,6 +67,15 @@ fn a_part_that_may_check_nothing_is_a_doubt() {
             Unsure,
             "b(func() { t.Run(\"visa\", func(t *testing.T) { t.Error(1) }) })",
         ),
+        // Go refuses these two, so only a mistake here could make them certain.
+        (
+            Unsure,
+            "t.Run(\"visa\", func(t *testing.T) { t.Error(1) }) && b()",
+        ),
+        (
+            Unsure,
+            "t.Run(\"visa\", func(t *testing.T) { t.Error(1) }.b)",
+        ),
         (
             Unsure,
             "defer t.Run(\"visa\", func(t *testing.T) { t.Error(1) })",
@@ -114,6 +123,14 @@ fn a_part_that_may_be_skipped_is_a_doubt() {
         (
             Unsure,
             "t.Run(\"visa\", func(t *testing.T) {\n\t\tfunc() { t.Skip() }()\n\t\tt.Error(1)\n\t})",
+        ),
+        (
+            Unsure,
+            "t.Run(\"visa\", func(t *testing.T) {\n\t\tbank.needsDocker(t)\n\t\tt.Error(1)\n\t})",
+        ),
+        (
+            Unsure,
+            "t.Run(\"visa\", func(t *testing.T) {\n\t\tneedsDocker(testing.TB(t))\n\t\tt.Error(1)\n\t})",
         ),
         (
             Unsure,

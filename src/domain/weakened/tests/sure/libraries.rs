@@ -133,6 +133,10 @@ fn a_check_that_may_not_be_the_one_of_the_library_is_a_doubt() {
             ("from numpy.testing import assert_allclose", call),
             ("from pandas.testing import assert_equal", call),
             (
+                "try:\n    from cards import assert_equal\nexcept ImportError:\n    from numpy.testing import assert_equal",
+                call,
+            ),
+            (
                 "try:\n    from numpy.testing import assert_equal\nexcept ImportError:\n    from cards import assert_equal",
                 call,
             ),
@@ -184,41 +188,25 @@ fn a_check_that_may_not_be_the_one_of_the_library_is_a_doubt() {
                 "from numpy.testing import assert_equal\nmock.patch('test_p.assert_equal').start()",
                 call,
             ),
-            (
-                "from numpy.testing import assert_equal",
-                "assert_equal(1, b()) if c else None",
-            ),
-            ("from numpy.testing import assert_equal", "assert_equal"),
-            (
-                "from numpy.testing import assert_equal",
-                "x = assert_equal(1, b())",
-            ),
-            (
-                "from numpy.testing import assert_equal",
-                "c(assert_equal(1, b()))",
-            ),
-            (
-                "from numpy.testing import assert_equal",
-                "c.assert_equal(1, b())",
-            ),
-            (
-                "from numpy.testing import assert_equal",
-                "lambda: assert_equal(1, b())",
-            ),
-            (
-                "from numpy.testing import assert_equal",
-                "if c:\n        assert_equal(1, b())",
-            ),
-            (
-                "from numpy.testing import assert_equal",
-                "with c:\n        assert_equal(1, b())",
-            ),
-            (
-                "from numpy.testing import assert_equal",
-                "if c:\n        return\n    assert_equal(1, b())",
-            ),
         ],
     );
+}
+
+#[test]
+fn a_check_of_a_library_that_may_not_run_is_a_doubt() {
+    let top = "from numpy.testing import assert_equal";
+    let codes = [
+        "assert_equal(1, b()) if c else None",
+        "assert_equal",
+        "x = assert_equal(1, b())",
+        "c(assert_equal(1, b()))",
+        "c.assert_equal(1, b())",
+        "lambda: assert_equal(1, b())",
+        "if c:\n        assert_equal(1, b())",
+        "with c:\n        assert_equal(1, b())",
+        "if c:\n        return\n    assert_equal(1, b())",
+    ];
+    files(Unsure, &codes.map(|code| (top, code)));
 }
 
 #[test]
@@ -246,6 +234,10 @@ fn a_module_that_may_be_another_one_is_a_doubt() {
             ("import numpy as np\ndef c(np): pass", call),
             ("import numpy as np\nfor np in c: pass", call),
             ("import numpy as np\nmock.patch('test_p.np').start()", call),
+            (
+                "import numpy as np\nmock.patch('numpy.testing.assert_equal').start()",
+                call,
+            ),
             (
                 "import numpy as np\nmock.patch('numpy.testing').start()",
                 call,
