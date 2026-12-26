@@ -13,6 +13,8 @@ use crate::engine::works::outside::NoJob;
 pub struct Turn {
     /// What it adds to the files.
     pub adds: &'static str,
+    /// What it takes out of them before that.
+    pub removes: &'static str,
     /// Its answer, or none.
     pub answer: Option<Value>,
     pub end: StepEnd,
@@ -26,6 +28,7 @@ impl Turn {
     pub fn answers(answer: Value) -> Self {
         Self {
             adds: "",
+            removes: "",
             answer: Some(answer),
             end: StepEnd::Done(Yield::Nothing),
             is_lost: false,
@@ -49,9 +52,19 @@ impl Turn {
         }
     }
 
+    /// It says of the first comment that it has fixed it.
+    pub fn fixes(adds: &'static str) -> Self {
+        let fixed = json!({ "number": 1, "how": "fixed", "reason": null });
+        Self {
+            adds,
+            ..Self::answers(json!({ "cannot": null, "answers": [fixed] }))
+        }
+    }
+
     pub fn ends(end: StepEnd) -> Self {
         Self {
             adds: "",
+            removes: "",
             answer: None,
             end,
             is_lost: false,
@@ -69,9 +82,9 @@ pub struct Team {
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
     pub pr: Mutex<PrMeans>,
-    pub hidden: Hidden,
     /// How long Jira takes for its answer.
     pub story_takes: Mutex<Duration>,
+    pub hidden: Hidden,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
     /// GitHub shows a pull request, so the work goes on after its commit.
@@ -102,8 +115,8 @@ impl Team {
             story: Mutex::new(Ok(samples::details())),
             means: Mutex::new(Ok(means)),
             pr: Mutex::default(),
-            hidden: Hidden::default(),
             story_takes: Mutex::default(),
+            hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
             has_pr,
         }
@@ -182,7 +195,8 @@ impl StepRunner for Crew {
     ) -> AgentEnd {
         let turn = self.team.turns.lock().expect("turns").pop_front();
         let turn = turn.expect("nobody should ask an agent any more");
-        assert!(turn.adds.is_empty() || job.rights == Rights::Write);
+        let is_reading = turn.adds.is_empty() && turn.removes.is_empty();
+        assert!(is_reading || job.rights == Rights::Write);
         self.team.jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
@@ -191,7 +205,7 @@ impl StepRunner for Crew {
         let folder = truth.folders.get_mut(branch).expect("a folder");
         let seen = (branch.to_string(), folder.files.clone());
         self.team.seen.lock().expect("seen").push(seen);
-        folder.files.push_str(turn.adds);
+        folder.files = folder.files.replace(turn.removes, "") + turn.adds;
         let spent = Spent {
             seconds: LONG.as_secs(),
             turns: Some(3),
@@ -208,19 +222,11 @@ impl StepRunner for Crew {
     }
 }
 
-/// The real words, with the parts of the world that they can't reach yet: some deeds, what
-/// GitHub says, and what the writer is told about findings.
+/// The real words, with the parts of the world that they can't reach yet: asking for a
+/// review, and what GitHub says.
 struct WithPr {
     words: Words,
     world: Arc<World>,
-}
-
-/// Without the findings, which the real words don't take yet.
-fn without_findings(record: &StepRecord) -> StepRecord {
-    let mut record = record.clone();
-    let told = &mut record.before.told;
-    told.retain(|point| !matches!(point, Open::Finding(_)));
-    record
 }
 
 #[async_trait]
@@ -230,26 +236,16 @@ impl Script for WithPr {
     }
 
     async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
-        self.words.job(saved, &without_findings(record)).await
+        self.words.job(saved, record).await
     }
 
-    /// A writer that says why it is `against` something rejects all findings.
     async fn read(
         &self,
         saved: &SavedWork,
         record: &StepRecord,
-        given: Option<&review::Given>,
+        given: Option<&Given>,
         end: &AgentEnd,
     ) -> Reading {
-        let against = end.answer.as_ref().and_then(|it| it["against"].as_str());
-        if let (Step::Fix, Some(why)) = (record.step, against) {
-            let told = record.before.told.iter().cloned();
-            let answers = told.map(|point| Answer {
-                point,
-                how: Settled::Rejected(why.into()),
-            });
-            return Reading::Built(answers.collect());
-        }
         self.words.read(saved, record, given, end).await
     }
 
@@ -267,7 +263,9 @@ impl Script for WithPr {
 
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
         match record.step {
-            Step::Open | Step::Describe => self.words.deed(saved, record).await,
+            Step::Open | Step::Describe | Step::Rerun { .. } => {
+                self.words.deed(saved, record).await
+            }
             _ => self.world.deed(saved, record).await,
         }
     }

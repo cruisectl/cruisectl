@@ -19,6 +19,7 @@ use tokio_util::task::TaskTracker;
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
+use crate::clean::clean;
 use crate::domain::{AgentAnswer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
 use crate::terminal::{Colors, Size};
@@ -151,7 +152,8 @@ impl Engine {
 fn is_taken(story: &StoryKey, branch: &str) -> String {
     format!(
         "Another agent still works on {story} or on the branch {branch}, or its work is being put \
-         away. Look at :agents, or try again in a moment."
+         away. Look at :agents, or try again in a moment.",
+        branch = clean(branch)
     )
 }
 

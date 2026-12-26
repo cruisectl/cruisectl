@@ -64,6 +64,7 @@ mod judge;
 mod learn;
 mod next;
 mod order_text;
+mod page;
 mod points;
 mod progress;
 mod queue;
@@ -79,6 +80,7 @@ mod turn;
 mod user;
 mod view;
 mod waiting;
+mod whole;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -95,9 +97,10 @@ pub use hold::{
 pub use judge::{Verdict, judge};
 pub use next::next;
 pub use order_text::{
-    FixAnswers, FixOrder, NoAnswers, NotTold, PointFacts, answers_shape, fix_order, needs_code,
-    read_answers, settle_findings,
+    FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
+    answers_shape, fix_order, needs_code, read_answers, settle_findings,
 };
+pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
 pub use progress::Fingerprint;
 pub use queue::may_start;
 pub use recover::{after_restart, inspect_anew};

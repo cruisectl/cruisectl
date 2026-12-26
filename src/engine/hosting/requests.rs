@@ -1,12 +1,14 @@
 //! What the user wants from the works.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use jiff::Timestamp;
+use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use super::Host;
-use super::reviewer::reviewer_of;
+use super::reviewer::review_after;
 use super::sources::tells_everybody;
 use crate::ai::Program;
 use crate::clean::clean;
@@ -16,16 +18,15 @@ use crate::domain::review::{Decision, Said};
 use crate::domain::work::{HandOver, UserWish, Wish, WorkId, WorkRequest};
 use crate::engine::Engine;
 use crate::engine::text::missing;
-use crate::engine::works::NewWork;
+use crate::engine::works::{MOVED_ON, NewWork};
 use crate::git::branch_name;
 use crate::protocol::ActionOutcome;
 use crate::store::Beside;
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
-    "The account changed, so no agent has begun. Look at the story again first.";
-const OTHER_QUESTION: &str =
-    "This work has moved on since you looked, so nothing was changed. Look at it again.";
+    "The account changed, so no agent has begun. Close the form and press s to see it again.";
+const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
@@ -46,10 +47,14 @@ impl Engine {
             }
             WorkRequest::Tell { work, seen, what } => {
                 let is_new = what.is_answer() && host.since(work).is_some_and(|now| now != seen);
-                if is_new {
-                    Err(OTHER_QUESTION.into())
-                } else {
-                    host.pass_on(work, what).await.map(nothing_to_say)
+                let may_act = match &what {
+                    UserWish::GoAs(me) => self.lock().may_act(Some(me)),
+                    _ => Ok(()),
+                };
+                match may_act {
+                    _ if is_new => Err(MOVED_ON.into()),
+                    Err(why) => Err(why.into()),
+                    Ok(()) => host.pass_on(work, seen, what).await.map(nothing_to_say),
                 }
             }
         };
@@ -64,16 +69,27 @@ impl Engine {
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
-        model_of(&config, repo, &agent)?;
+        let model = model_of(&config, repo, &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
-        let reviewer = reviewer_of(&config, repo, &agent)?;
-        model_of(&config, repo, &reviewer)?;
-        let hides = self.hides_stories(&config, repo).await;
+        let reviewer = review_after(&config, repo, &agent)?;
+        let name = repo.github.clone().unwrap_or(order.repo.clone());
+        let hides = self.hides_story(&config, &name).await;
         let story = self.story_for(&order)?;
-        let branch = branch_of(&repo.branch, &story, hides)?;
+        let live = host.live.as_ref();
+        let account = order.account.as_ref();
+        let found = self.branch_for(live, account, &story, repo, hides).await;
+        let branch = found.name?;
+        if let Some(why) = found.not_alone {
+            return Err(why);
+        }
+        let is_as_seen =
+            branch == order.branch && model == order.model && reviewer == order.reviewer;
+        if !is_as_seen {
+            return Err(OTHER_OFFER.into());
+        }
         let new = NewWork {
             story: story.key,
-            repo: repo.github.clone().unwrap_or(order.repo),
+            repo: name,
             branch,
             beside: Beside {
                 account: order.account,
@@ -91,15 +107,22 @@ impl Engine {
 
     /// Whether strangers could read the names of branches, and the user hasn't allowed them to
     /// read about stories. If GitHub doesn't tell, they could.
-    async fn hides_stories(&self, config: &Config, repo: &RepoConfig) -> bool {
-        let name = repo.github.as_deref().unwrap_or_default();
-        if tells_everybody(config, name) {
-            return false;
+    async fn hides_story(&self, config: &Config, repo: &str) -> bool {
+        self.hide_stories(config, &[repo]).await.contains(repo)
+    }
+
+    /// Those of these repos where that is so. It asks about all of them at the same time.
+    pub(super) async fn hide_stories(&self, config: &Config, repos: &[&str]) -> HashSet<String> {
+        let mut looks = JoinSet::new();
+        for repo in repos.iter().filter(|repo| !tells_everybody(config, repo)) {
+            let (github, repo) = (self.ports().github.clone(), String::from(*repo));
+            looks.spawn(async move {
+                let about = timeout(ABOUT_LIMIT, github.about_repo(&repo)).await;
+                let is_public = about.ok().and_then(Result::ok).and_then(|it| it.is_public);
+                (is_public != Some(false)).then_some(repo)
+            });
         }
-        let github = self.ports().github.clone();
-        let about = timeout(ABOUT_LIMIT, github.about_repo(name)).await;
-        let is_public = about.ok().and_then(Result::ok).and_then(|it| it.is_public);
-        is_public != Some(false)
+        looks.join_all().await.into_iter().flatten().collect()
     }
 
     /// The story, if the user still has the accounts that they saw.
@@ -117,7 +140,7 @@ impl Engine {
 }
 
 /// The key is no secret, and without it nobody would find the story again.
-fn branch_of(pattern: &str, story: &Story, hides_title: bool) -> Result<String, String> {
+pub(super) fn branch_of(pattern: &str, story: &Story, hides_title: bool) -> Result<String, String> {
     let name = |pattern, title| branch_name(pattern, &story.key, title, &story.kind);
     let branch = if hides_title {
         // The pattern can have nothing but the title.
@@ -135,10 +158,11 @@ impl Host {
         state.map(|state| state.saved.work.since)
     }
 
-    async fn pass_on(&self, work: WorkId, wish: UserWish) -> Result<(), String> {
+    async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
             UserWish::Go => Wish::Go,
+            UserWish::GoAs(me) => Wish::GoAs { me, seen },
             UserWish::TakeOver => Wish::TakeOver,
             UserWish::HandBack => return self.works.hand_back(work).await,
             UserWish::Accept { checks, reason } => {
@@ -159,6 +183,9 @@ impl Host {
             UserWish::Undo => Wish::Undo,
             UserWish::SendBack(text) => Wish::SendBack(text),
             UserWish::Drop => Wish::Drop,
+            UserWish::Forget { left } => {
+                return self.works.forget(work, seen, left.as_ref()).await;
+            }
         };
         self.works.wish(work, wish).await
     }
