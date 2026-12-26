@@ -64,6 +64,7 @@ fn a_loop_over_a_written_list_of_go_is_sure() {
             "for _, x := range []int{1, 2} {\n\t\tif x != 1 { t.Error(1) }\n\t}",
             "for _, x := range []struct{ a int }{{1}, {2}} {\n\t\tif x.a != 1 { t.Error(1) }\n\t}",
             "for _, x := range [...]string{\n\t\t\"a\",\n\t} {\n\t\tt.Error(x)\n\t}",
+            "for _, x := range []int{1, 2} {\n\t\tt.Run(x, func(t *testing.T) { t.Error(1) })\n\t}",
         ],
         &[
             "for _, x := range cards {\n\t\tt.Error(x)\n\t}",
@@ -77,7 +78,6 @@ fn a_loop_over_a_written_list_of_go_is_sure() {
             "for {\n\t\tt.Error(1)\n\t}",
             "for _, x := range []int{1, 2} {\n\t\tif x == 1 { continue }\n\t\tt.Error(x)\n\t}",
             "for _, x := range []int{1, 2} {\n\t\tif x == 1 { return }\n\t\tt.Error(x)\n\t}",
-            "for _, x := range []int{1, 2} {\n\t\tt.Run(x, func(t *testing.T) { t.Error(1) })\n\t}",
             // Another `t` than the one of the test.
             "for _, t := range []C{a, b} {\n\t\tt.Error(1)\n\t}",
         ],

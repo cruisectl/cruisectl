@@ -283,6 +283,16 @@ impl<'a> Sure<'a> {
         self.is_own_call(code, &FAILURES, own)
     }
 
+    /// Whether a test of Go is given to a check of a library here: `assert.Equal(t, 1, 2)`.
+    pub(super) fn is_given_to_check(&self, i: usize) -> bool {
+        let scan = self.scan;
+        let name = i.checked_sub(4).map_or("", |name| scan.code(name));
+        name != "testing"
+            && matches!(&self.known, Known::Go(packages) if packages.has(name))
+            && scan.before(i) == "("
+            && scan.code(i - 3) == "."
+    }
+
     /// Whether a run shows what this statement does to the test around it.
     pub(super) fn is_shown(&self, code: Range, own: Own) -> bool {
         self.is_failure(code, own) || self.is_own_call(code, &["Skip", "SkipNow", "Skipf"], own)
@@ -377,7 +387,8 @@ fn script(scan: &Scan, globals: &Globals, (from, to): Range, is_given_back: bool
     is_known && !is_caught && (is_awaited || !has_to_wait)
 }
 
-/// `assert paid`, `self.assertEqual(paid, 1)`, `with pytest.raises(NoMoney):`
+/// `assert paid`, `self.assertEqual(paid, 1)`, `with pytest.raises(NoMoney):`,
+/// `np.testing.assert_equal(paid, 1)`
 fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
     if scan.code(from) == "assert" {
         // `assert (paid, "why")` is always true.
@@ -394,12 +405,19 @@ fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
             "self" => own("self") && modules.has_check(word),
             owner => matches!(word, "raises" | "fail") && modules.is_pytest(owner),
         };
-    if !is_known || scan.code(from + 3) != "(" {
-        return false;
-    }
-    let end = scan.skip(from + 3);
     // What such a check is given as a call can be `None`, and then nothing is called.
     let is_raise = word == "raises" || word.starts_with("assertRaises") || word == "assertWarns";
+    let (open, is_raise) = if is_known {
+        (from + 3, is_raise)
+    } else if let Some(check) = modules.library(scan, from) {
+        (check.open, check.has_code)
+    } else {
+        return false;
+    };
+    if scan.code(open) != "(" {
+        return false;
+    }
+    let end = scan.skip(open);
     if has_block {
         // `with pytest.raises(NoMoney) as why:`
         let end = end + if scan.code(end) == "as" { 2 } else { 0 };

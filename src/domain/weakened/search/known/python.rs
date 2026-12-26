@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::super::super::scan::{Scan, without_quotes};
+use super::libraries::{Libraries, LibraryCheck};
 use super::{is_argument, is_set};
 
 /// The checks of `unittest`, behind `self.`.
@@ -59,7 +60,7 @@ enum Thing {
 
 /// The statement around a token.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Around {
+pub(super) enum Around {
     /// `import cards as c`
     Import,
     /// `from cards import visa as v`, with the first token behind `from` and whether the
@@ -72,15 +73,17 @@ pub(in super::super) struct Modules<'a> {
     things: HashMap<&'a str, Thing>,
     /// Checks that can be another one in this file, and `self` if it can be.
     others: HashSet<&'a str>,
+    libraries: Libraries<'a>,
 }
 
 impl<'a> Modules<'a> {
     pub(super) fn of(scan: &Scan<'a>) -> Self {
+        let around = statements(scan);
         let mut modules = Self {
             things: HashMap::new(),
             others: HashSet::new(),
+            libraries: Libraries::of(scan, &around),
         };
-        let around = statements(scan);
         for (i, around) in around.iter().enumerate() {
             if let Some((name, thing)) = import(scan, i, *around) {
                 let things = modules.things.entry(name).or_insert(thing);
@@ -118,6 +121,11 @@ impl<'a> Modules<'a> {
     /// Whether this name surely stands for Pytest.
     pub(in super::super) fn is_pytest(&self, name: &str) -> bool {
         self.is(name, Thing::Pytest)
+    }
+
+    /// The check of a library that is called at a token.
+    pub(in super::super) fn library(&self, scan: &Scan, from: usize) -> Option<LibraryCheck> {
+        self.libraries.check(scan, from)
     }
 
     /// Whether `self` surely has this check in a class of `unittest`.

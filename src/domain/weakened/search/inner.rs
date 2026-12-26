@@ -65,8 +65,10 @@ fn rust(scan: &Scan, open: usize) -> bool {
     if scan.before(open) == "|" {
         // `a || {` and `| A => b | {` look the same, so only what surely starts a value
         // counts.
-        let is_sign =
-            |&i: &usize| scan.code(i) == "|" || scan.code(i) == "=" && scan.code(i + 1) == ">";
+        // An arm can begin with a `|`, too, but only an arm has an `if` behind it.
+        let is_sign = |&i: &usize| {
+            matches!(scan.code(i), "|" | "if") || scan.code(i) == "=" && scan.code(i + 1) == ">"
+        };
         let start = before(scan, open).skip(1).find(is_sign);
         return start.is_some_and(|i| {
             scan.code(i) == "|"

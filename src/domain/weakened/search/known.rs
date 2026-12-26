@@ -22,6 +22,7 @@
 
 mod go;
 mod java;
+mod libraries;
 mod python;
 mod rust;
 mod script;

@@ -9,14 +9,17 @@ mod forms;
 mod go;
 mod java;
 mod known;
+mod libraries;
 mod loops;
 mod more;
 mod near;
 mod never;
 mod odd;
+mod parts;
 mod python;
 mod rust;
 mod script;
+mod tables;
 mod unclear;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
