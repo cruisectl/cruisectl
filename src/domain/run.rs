@@ -31,6 +31,10 @@ pub struct Run {
     pub state: RunState,
     /// `None` if nobody has read them. Empty if none has started yet.
     pub jobs: Option<Vec<Job>>,
+    /// The environments whose deployment waits, by name. `None` if nobody has read
+    /// them, such as in what an older version has saved.
+    #[serde(default)]
+    pub waits_for: Option<Vec<String>>,
     pub at: Timestamp,
 }
 

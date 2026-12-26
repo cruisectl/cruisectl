@@ -155,6 +155,7 @@ impl RawRun {
             pr: None,
             state: state(self.status.as_deref(), self.conclusion.as_deref()),
             jobs: None,
+            waits_for: None,
             at: self.run_started_at.unwrap_or(self.created_at),
         }
     }

@@ -373,6 +373,7 @@ pub fn run() -> Run {
         pr: Some(pr_id()),
         state: RunState::Failed,
         jobs: Some(states.map(job).into()),
+        waits_for: Some(vec!["production".into()]),
         at: at(4),
     }
 }

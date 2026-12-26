@@ -127,6 +127,7 @@ fn run(id: u64, workflow: &str, state: RunState, at: Timestamp, jobs: Vec<Job>) 
         pr: None,
         state,
         jobs: Some((1..).zip(jobs).map(numbered).collect()),
+        waits_for: None,
         at,
     }
 }
@@ -255,6 +256,7 @@ fn production(now: Timestamp) -> Run {
     Run {
         branch: "v2.14.0".into(),
         head: head("v2.14.0"),
+        waits_for: Some(vec!["production".into()]),
         ..run(3, "Deploy production", waiting, ago(now, 25), jobs)
     }
 }

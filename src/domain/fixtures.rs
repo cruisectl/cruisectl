@@ -188,6 +188,7 @@ pub fn run(id: u64, state: RunState) -> Run {
         pr: None,
         state,
         jobs: None,
+        waits_for: None,
         at: at(1),
     }
 }

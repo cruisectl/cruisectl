@@ -13,6 +13,8 @@ use crate::domain::{Deployment, Deployments, Sha};
 /// GitHub counts them as reviewers, so the user has to know that there is somebody.
 const NAMELESS: &str = "somebody without a name";
 
+const PENDING: &str = "pending_deployments";
+
 #[derive(Clone, Deserialize)]
 struct RawWaiting {
     environment: RawEnvironment,
@@ -124,6 +126,18 @@ pub(super) async fn read(on: &Reader, repo: &str, run: u64) -> Result<Deployment
     })
 }
 
+/// The names of the environments that the run waits for. Those that the user can
+/// decide about come first.
+pub(super) async fn environments(on: &Reader, repo: &str, run: u64) -> Result<Vec<String>, Failed> {
+    let (owner, name) = owner_and_name(repo)?;
+    let run = run.to_string();
+    let pending = ["repos", owner, name, "actions", "runs", &run, PENDING];
+    let waiting: Vec<RawWaiting> = whole(on, &pending, &[]).await?;
+    let mut waiting: Vec<Deployment> = waiting.into_iter().map(Deployment::from).collect();
+    waiting.sort_by_key(|deployment| deployment.refusal(false).is_some());
+    Ok(waiting.into_iter().map(|waiting| waiting.name).collect())
+}
+
 /// The run is read last. If another attempt starts in between, the list is the older
 /// one, and never that of an attempt that nobody has seen.
 pub(super) async fn what_waits(
@@ -134,7 +148,7 @@ pub(super) async fn what_waits(
     let (owner, name) = owner_and_name(repo)?;
     let id = run.to_string();
     let run = ["repos", owner, name, "actions", "runs", &id];
-    let pending = [&run[..], &["pending_deployments"]].concat();
+    let pending = [&run[..], &[PENDING]].concat();
     let waiting: Vec<RawWaiting> = whole(on, &pending, &[]).await?;
     let now = whole(on, &run, &[("exclude_pull_requests", "true")]).await?;
     let waiting = waiting.into_iter().map(Deployment::from).collect();

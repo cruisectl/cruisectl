@@ -132,7 +132,7 @@ async fn demo_fills_every_group() {
             ("PAY-142", "your check"),
             ("PAY-157", "unclear"),
             ("run 2", "Nightly e2e failed on main"),
-            ("run 3", "deployment waits"),
+            ("run 3", "deploy to production waits"),
         ])
     );
     assert_eq!(
