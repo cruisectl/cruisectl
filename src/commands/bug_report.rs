@@ -9,9 +9,9 @@ use crate::paths::{Paths, Profile};
 use crate::problem::{Sources, report};
 
 const NOTES: &str = "
-Nothing was sent. Look through the report, then paste it into a new issue, which everybody can see:
+Nothing was sent. Look through the report, then paste it into a new issue:
 https://github.com/cruisectl/cruisectl/issues/new/choose
-If it's about security, use the private form instead:
+Everybody can read issues. If it's about security, use the private form instead:
 https://github.com/cruisectl/cruisectl/security/advisories/new
 ";
 

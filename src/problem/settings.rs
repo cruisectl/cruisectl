@@ -307,6 +307,8 @@ mod tests {
         assert_eq!(lines(text), ["1 mistake, on line 5"]);
         let text = "[jira]\nsite = \"secret/\"\nemail = \"secret\"\nsecret = 1\n";
         assert_eq!(lines(text), ["3 mistakes, on lines 2, 3, 4"]);
+        let text = "jira = { site = \"secret/\", email = \"secret\" }\n";
+        assert_eq!(lines(text), ["2 mistakes, on line 1"]);
     }
 
     #[test]

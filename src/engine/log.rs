@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
-use tracing::Level;
+use tracing::{Level, Subscriber};
 
 use crate::secrets::{Secret, redact};
 
@@ -55,17 +55,21 @@ impl Hidden {
 /// must exist.
 pub fn start(folder: &Path, hidden: Hidden) -> io::Result<()> {
     let log = DailyLog::open(folder, hidden, today)?;
-    let subscriber = tracing_subscriber::fmt()
+    // This only fails if the process has a log already, which then stays.
+    let _ = tracing::subscriber::set_global_default(writing_to(log));
+    Ok(())
+}
+
+/// Each entry names its place in the code, which is all that a report shows of it.
+fn writing_to(log: DailyLog) -> impl Subscriber + Send + Sync {
+    tracing_subscriber::fmt()
         .with_ansi(false)
         .with_target(false)
         .with_file(true)
         .with_line_number(true)
         .with_max_level(Level::INFO)
         .with_writer(Mutex::new(log))
-        .finish();
-    // This only fails if the process has a log already, which then stays.
-    let _ = tracing::subscriber::set_global_default(subscriber);
-    Ok(())
+        .finish()
 }
 
 /// The days of the files and the times in the lines are both in UTC.
@@ -351,6 +355,21 @@ mod tests {
         let text = fs::read_to_string(file).expect("read");
         assert_eq!(text, "login with *** failed\n***, ***\n");
         assert_eq!(hidden.list().len(), 2);
+    }
+
+    #[test]
+    fn an_entry_says_where_it_comes_from() {
+        let folder = TempDir::new().expect("temp dir");
+        tracing::subscriber::with_default(writing_to(open(&folder)), || {
+            tracing::warn!("a text");
+        });
+
+        let text = recent(folder.path()).expect("read");
+        let (_, entry) = text.split_once(" WARN ").expect("its level");
+        let line = entry.strip_prefix("src/engine/log.rs:").expect("its place");
+        let (line, message) = line.split_once(": ").expect("a message");
+        line.parse::<u32>().expect("a number");
+        assert_eq!(message, "a text\n");
     }
 
     #[test]

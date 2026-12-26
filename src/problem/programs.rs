@@ -142,6 +142,7 @@ mod tests {
     use std::fs;
     use std::time::Instant;
 
+    use rustix::process::test_kill_process;
     use tempfile::TempDir;
 
     use super::super::tests::{program, sources_with};
@@ -188,6 +189,17 @@ mod tests {
         );
     }
 
+    /// It would depend on the folder that the user is in.
+    #[test]
+    fn a_folder_that_is_not_a_whole_path_is_left_out() {
+        let folder = "src/ai/tests";
+        let whole = std::env::current_dir().expect("a folder").join(folder);
+        let path = format!("{folder}:{}", whole.display());
+
+        assert_eq!(find(&path, "fake.sh"), Some(whole.join("fake.sh")));
+        assert_eq!(find(folder, "fake.sh"), None);
+    }
+
     /// The numbers count, not that a child of it goes on.
     #[test]
     fn a_program_that_hangs_holds_up_nothing() {
@@ -196,7 +208,7 @@ mod tests {
         program(&folder, "claude", "echo 1.2.3; sleep 1000 & exit");
         program(&folder, "opencode", "exec yes secret");
         let pid = folder.path().join("pid");
-        let script = format!("echo $$ >'{}'; sleep 1000", pid.display());
+        let script = format!("sleep 1000 & echo $! >'{}'; wait", pid.display());
         program(&folder, "copilot", &script);
         let start = Instant::now();
 
@@ -208,9 +220,9 @@ mod tests {
         assert_eq!(lines[4], "copilot: there, but it didn't answer in time");
         assert_eq!(lines[5], "opencode: there, but it didn't tell its version");
         let pid = fs::read_to_string(pid).expect("it should have started");
-        let group = Pid::from_raw(pid.trim().parse().expect("a number")).expect("a pid");
+        let child = Pid::from_raw(pid.trim().parse().expect("a number")).expect("a pid");
         let end = Instant::now() + LONG;
-        while rustix::process::test_kill_process_group(group).is_ok() {
+        while test_kill_process(child).is_ok() {
             assert!(Instant::now() < end, "it should be gone with its children");
             std::thread::sleep(Duration::from_millis(5));
         }

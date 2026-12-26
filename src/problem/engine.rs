@@ -187,5 +187,13 @@ mod tests {
         has("Too much to show all: yes");
         has(&stories);
         assert!(!part.to_string().contains("secret"), "{part}");
+
+        // As after a change of the clock.
+        let mut part = Part::new(TITLE);
+        tell(&mut part, &snapshot, fixtures::at(-150));
+        assert!(
+            part.to_string().contains(" Jira: 0 minutes ago\n"),
+            "{part}"
+        );
     }
 }

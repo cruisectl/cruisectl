@@ -204,9 +204,9 @@ fn the_report_is_apart_from_what_to_do_with_it() {
     assert!(!report.contains("https://"), "{report}");
     assert_eq!(
         notes,
-        "\nNothing was sent. Look through the report, then paste it into a new issue, which everybody can see:\n\
+        "\nNothing was sent. Look through the report, then paste it into a new issue:\n\
          https://github.com/cruisectl/cruisectl/issues/new/choose\n\
-         If it's about security, use the private form instead:\n\
+         Everybody can read issues. If it's about security, use the private form instead:\n\
          https://github.com/cruisectl/cruisectl/security/advisories/new\n"
     );
 }
@@ -249,6 +249,8 @@ fn it_works_beside_a_running_engine() {
     );
     assert!(report.contains("- Database: version "), "{report}");
     assert!(!report.contains("PAY"), "{report}");
+    // It understands what the engine has really written.
+    assert_line(&report, "- none in the last two files of the log");
     assert_eq!(home.engine(), engine, "it goes on");
     ui.quit();
 }

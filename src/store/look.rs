@@ -145,6 +145,21 @@ mod tests {
         assert_eq!(look(&file).expect("look"), Look::Version(77));
     }
 
+    /// `SQLite` writes over the start of what is beside the database, and the rest stays.
+    #[test]
+    fn what_is_left_over_from_before_does_not_count() {
+        let folder = TempDir::new().expect("temp dir");
+        let file = folder.path().join("a.db");
+        let conn = rusqlite::Connection::open(&file).expect("open");
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA user_version = 5; PRAGMA user_version = 6;
+            PRAGMA wal_checkpoint(RESTART); PRAGMA user_version = 7;",
+        )
+        .expect("change");
+
+        assert_eq!(look(&file).expect("look"), Look::Version(7));
+    }
+
     #[test]
     fn other_files_are_no_database() {
         let folder = TempDir::new().expect("temp dir");

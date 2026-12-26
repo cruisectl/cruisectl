@@ -43,7 +43,8 @@ impl fmt::Display for Place {
 /// The part of a path that is the same for everybody.
 fn short(file: &str) -> Option<&str> {
     let after = |folder: &str| {
-        let (_, rest) = file.split_once(folder)?;
+        // The last one, since the folder of the user could have the same name.
+        let (_, rest) = file.rsplit_once(folder)?;
         // What comes next is a mark of the registry or of the compiler.
         rest.split_once('/').map(|(_, rest)| rest)
     };
@@ -76,6 +77,10 @@ mod tests {
             (
                 "/home/Alex Doe/.cargo/registry/src/index/c-1.0.0+4/src/lib.rs:5",
                 "c-1.0.0+4/src/lib.rs:5",
+            ),
+            (
+                "/home/a/registry/src/secret/.cargo/registry/src/index/c-1.0.0/src/lib.rs:5",
+                "c-1.0.0/src/lib.rs:5",
             ),
             (
                 "/rustc/0a1b2c/library/core/src/option.rs:7:1",

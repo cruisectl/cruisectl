@@ -67,7 +67,7 @@ fn read(text: &str) -> Part {
     if older > 0 {
         part.say("Older ones that are left out", Words::of(&[&older]));
     }
-    if all.is_empty() {
+    if all.is_empty() && unknown == 0 {
         part.lines
             .push("none in the last two files of the log".into());
     }
@@ -188,10 +188,7 @@ mod tests {
         );
         assert_eq!(
             crash("src/engine/lifecycle.rs", "secret"),
-            [
-                "none in the last two files of the log",
-                "Lines that couldn't be read: 1"
-            ]
+            ["Lines that couldn't be read: 1"]
         );
         assert_eq!(
             crash("src/jira/board.rs", "src/secret.rs:7:5"),
@@ -209,11 +206,8 @@ mod tests {
 secret
  2026-12-01T10:20:00Z  WARN src/secret.rs:5: the rest of a message
 ";
-        let expected = [
-            "none in the last two files of the log",
-            "Lines that couldn't be read: 4",
-        ];
-        assert_eq!(lines(text), expected);
+        assert_eq!(lines(text), ["Lines that couldn't be read: 4"]);
+        assert_eq!(lines(""), ["none in the last two files of the log"]);
     }
 
     #[test]
