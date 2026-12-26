@@ -320,7 +320,7 @@ impl Tally {
         };
         let (parts, is_fine) = match end {
             None => {
-                let again = " :ready again checks what has changed.";
+                let again = " The same command again checks what has changed.";
                 let again = if self.changed > 0 { again } else { "" };
                 let failures = self.failures("isn't", "aren't");
                 let parts = [format!("{result}.{again}")].into_iter().chain(failures);
@@ -329,7 +329,8 @@ impl Tally {
             Some(End::Stopped) => (vec![format!("You stopped the checks. {result}.")], true),
             Some(End::Trouble(why)) if self.told == 0 => (vec![format!("{result}: {why}")], false),
             Some(End::Trouble(why)) => {
-                let rest = format!("The rest isn't: {why} :ready again goes on with the rest.");
+                let rest =
+                    format!("The rest isn't: {why} The same command again goes on with the rest.");
                 (vec![format!("Only {result}. {rest}")], false)
             }
         };

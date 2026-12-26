@@ -66,6 +66,7 @@ fn the_selected_stories_are_checked_only_after_a_yes_to_the_price() {
     // Only what the question is about may cost something.
     let (_, request) = asked(&ui.keys("y"));
     assert_eq!(many(request), (vec![key("PAY-161")], Some(target())));
+    assert!(ui.shows("Checking stories"), "{}", ui.text());
 
     let mut ui = selected();
     let (ask, _) = asked(&ui.command(":ready"));
@@ -220,7 +221,11 @@ fn a_lost_engine_loses_no_paid_check() {
 
     ui.app.on_disconnect();
 
-    assert!(ui.shows(":ready goes on with the rest"), "{}", ui.text());
+    assert!(
+        ui.shows("Type the same again for the rest"),
+        "{}",
+        ui.text()
+    );
 }
 
 /// The same keys can be other stories there.

@@ -63,27 +63,12 @@ impl App {
                 self.ask_yes(&text, Yes::TakeBack(id));
             }
             (
-                StoryAnswer::NeedsAiConsent {
-                    question,
-                    target,
-                    unsaved,
-                },
+                answer @ (StoryAnswer::NeedsAiConsent { .. }
+                | StoryAnswer::NeedsChecks { .. }
+                | StoryAnswer::Ideas(_)
+                | StoryAnswer::AiEnded(_)),
                 _,
-            ) => {
-                self.on_ai_consent(ai, &question, *target, &unsaved);
-            }
-            (
-                StoryAnswer::NeedsChecks {
-                    question,
-                    target,
-                    stories,
-                },
-                _,
-            ) => {
-                self.on_checks_question(ai, &question, *target, stories);
-            }
-            (StoryAnswer::Ideas(ideas), _) => self.on_ideas(ai.and_then(|one| one.account), ideas),
-            (StoryAnswer::AiEnded(result), _) => self.on_ai_ended(ai.as_ref(), result),
+            ) => self.on_ai_answer(ai, answer),
             (StoryAnswer::Stays(why), what) => {
                 if let What::Back(id) = what {
                     self.settle_made(id);

@@ -210,7 +210,7 @@ async fn an_ai_that_does_not_work_ends_the_rest() {
         "{why}"
     );
     assert!(
-        why.ends_with(":ready again goes on with the rest."),
+        why.ends_with("The same command again goes on with the rest."),
         "{why}"
     );
     assert_eq!(a.ai.runs().len(), 2);
@@ -345,7 +345,7 @@ async fn a_story_that_changes_during_its_check_counts_as_changed() {
     let text = done(checking.await.expect("no panic"));
     assert_eq!(
         text,
-        "1 story is checked: 1 changed during the check. :ready again checks what has changed."
+        "1 story is checked: 1 changed during the check. The same command again checks what has changed."
     );
 }
 

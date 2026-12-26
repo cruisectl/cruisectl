@@ -6,8 +6,8 @@ use uuid::Uuid;
 use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
-    AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, StoryKey,
-    StoryRequest, Unsaved, UnsavedStage,
+    AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, StoryAnswer,
+    StoryKey, StoryRequest, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -27,7 +27,7 @@ const CHECKS_MANY: &str =
     "The stories are being checked, one after the other. :ready stop ends that.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
-const LOST_CHECKS: &str = "The engine stopped during the checks. :ready goes on with the rest.";
+const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
 const LOST: &str = "The engine stopped while an AI was writing. Your note is a draft in :backlog, \
                     unless Jira has the story already.";
 const LOST_NOTE: &str = "The engine stopped before your note was saved. Press : and then Up to get it \
@@ -189,7 +189,7 @@ impl App {
         is_here || self.snapshot.iter().any(|s| s.checks.is_some())
     }
 
-    pub(super) fn on_checks_question(
+    fn on_checks_question(
         &mut self,
         asked: Option<Request>,
         question: &str,
@@ -237,15 +237,39 @@ impl App {
         if asked.any(|one| matches!(one.wanted, AiRequest::Check { .. })) {
             return Some("Checking a story".into());
         }
-        if self.checks_many() {
-            return Some("Reading stories".into());
+        let mut lists = self.ai.asked.iter().filter_map(|one| match &one.wanted {
+            AiRequest::CheckMany { agreed, .. } => Some(agreed.is_some()),
+            _ => None,
+        });
+        if let Some(is_agreed) = lists.next() {
+            let does = if is_agreed { "Checking" } else { "Reading" };
+            return Some(format!("{does} stories"));
         }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
         is_writing.then(|| "AI is writing".into())
     }
 
-    pub(super) fn on_ideas(&mut self, account: Option<JiraAccount>, ideas: AiIdeas) {
+    /// What only an AI has to do with.
+    pub(super) fn on_ai_answer(&mut self, asked: Option<Request>, answer: StoryAnswer) {
+        match answer {
+            StoryAnswer::NeedsAiConsent {
+                question,
+                target,
+                unsaved,
+            } => self.on_ai_consent(asked, &question, *target, &unsaved),
+            StoryAnswer::NeedsChecks {
+                question,
+                target,
+                stories,
+            } => self.on_checks_question(asked, &question, *target, stories),
+            StoryAnswer::Ideas(ideas) => self.on_ideas(asked.and_then(|one| one.account), ideas),
+            StoryAnswer::AiEnded(result) => self.on_ai_ended(asked.as_ref(), result),
+            _ => {}
+        }
+    }
+
+    fn on_ideas(&mut self, account: Option<JiraAccount>, ideas: AiIdeas) {
         self.messages.forget_news();
         let ideas = Ideas::new(account, ideas);
         self.dialogs
@@ -349,7 +373,7 @@ impl App {
         Some(self.ai.asked.remove(at))
     }
 
-    pub(super) fn on_ai_consent(
+    fn on_ai_consent(
         &mut self,
         asked: Option<Request>,
         question: &str,
@@ -398,7 +422,7 @@ impl App {
         self.send_to_ai(waiting.account, waiting.wanted)
     }
 
-    pub(super) fn on_ai_ended(&mut self, asked: Option<&Request>, result: AiResult) {
+    fn on_ai_ended(&mut self, asked: Option<&Request>, result: AiResult) {
         self.messages.forget_news();
         if let Some(asked) = asked {
             self.settle_request(asked, &result.unsaved);

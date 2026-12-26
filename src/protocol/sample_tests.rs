@@ -20,6 +20,21 @@ const WHAT_TO_DO: &str = "The format of the messages changed, so other versions 
     understand them. Raise PROTOCOL by one in src/protocol.rs, then replace \
     src/protocol/sample.json with this:";
 
+/// The same as [`check_that_the_sample_has_all_variants`], for an AI.
+fn check_that_the_sample_has_it(request: &AiRequest) {
+    match request {
+        AiRequest::Write { .. }
+        | AiRequest::Check { .. }
+        | AiRequest::CheckMany { .. }
+        | AiRequest::StopChecks
+        | AiRequest::Suggest { .. }
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. } => {}
+    }
+}
+
 /// Fails to compile when a variant is added. Then add it to the sample too.
 fn check_that_the_sample_has_all_variants() {
     let _ = |request: StoryRequest, answer: StoryAnswer, stage: UnsavedStage, kind: FormKind| {
@@ -34,18 +49,8 @@ fn check_that_the_sample_has_all_variants() {
             | StoryRequest::CreateAnyway { .. }
             | StoryRequest::Drop { .. }
             | StoryRequest::Shown { .. }
-            | StoryRequest::SayReady { .. }
-            | StoryRequest::Ai(
-                AiRequest::Write { .. }
-                | AiRequest::Check { .. }
-                | AiRequest::CheckMany { .. }
-                | AiRequest::StopChecks
-                | AiRequest::Suggest { .. }
-                | AiRequest::Reject { .. }
-                | AiRequest::Restore { .. }
-                | AiRequest::Stop { .. }
-                | AiRequest::TakeBack { .. },
-            ) => {}
+            | StoryRequest::SayReady { .. } => {}
+            StoryRequest::Ai(request) => check_that_the_sample_has_it(&request),
         }
         match answer {
             StoryAnswer::Partly { .. }
@@ -383,6 +388,14 @@ fn ideas() -> AiIdeas {
     }
 }
 
+fn needs_checks() -> StoryAnswer {
+    StoryAnswer::NeedsChecks {
+        question: "Check 1 story?".into(),
+        target: Box::new(target()),
+        stories: vec![key()],
+    }
+}
+
 fn story_answers() -> [StoryAnswer; 16] {
     let id = Uuid::from_u128(1);
     let options = || {
@@ -471,11 +484,7 @@ fn story_answers() -> [StoryAnswer; 16] {
             target: Box::new(target()),
             unsaved: vec![id],
         },
-        StoryAnswer::NeedsChecks {
-            question: "Check 1 story?".into(),
-            target: Box::new(target()),
-            stories: vec![key()],
-        },
+        needs_checks(),
         StoryAnswer::AiEnded(AiResult {
             made: vec![AiStory { id, key: key() }],
             text: "Created PAY-1.".into(),
