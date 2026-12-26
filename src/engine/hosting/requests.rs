@@ -13,9 +13,9 @@ use super::sources::tells_everybody;
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, RepoConfig};
-use crate::domain::Story;
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{HandOver, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::{Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
@@ -67,7 +67,7 @@ impl Engine {
             return Err(why.into());
         }
         let config = self.loop_settings(host).await?;
-        let repo = repo_of(&config, &order.repo)?;
+        let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
         let model = model_of(&config, repo, &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
@@ -211,8 +211,8 @@ impl Host {
     }
 }
 
-fn repo_of<'a>(config: &'a Config, name: &str) -> Result<&'a RepoConfig, String> {
-    repos_of(config, name).next().ok_or_else(|| {
+fn repo_of<'a>(config: &'a Config, name: &str, story: &StoryKey) -> Result<&'a RepoConfig, String> {
+    repo_for(config, name, story).ok_or_else(|| {
         let name = clean(name);
         format!("Your settings have no repo {name}. Add it with the agents that may see its code.")
     })
@@ -231,6 +231,24 @@ pub(super) fn repos_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item
         github.is_some_and(|github| github.eq_ignore_ascii_case(name))
     };
     config.repos.iter().filter(is_it)
+}
+
+/// The folder of a repo whose settings count for a story: the first one for its project, or
+/// else the first one.
+pub(super) fn repo_for<'a>(
+    config: &'a Config,
+    name: &str,
+    story: &StoryKey,
+) -> Option<&'a RepoConfig> {
+    let for_it = repos_of(config, name).find(|repo| is_for(repo, story));
+    for_it.or_else(|| repos_of(config, name).next())
+}
+
+/// Whether the user has set the project of the story for this folder.
+pub(super) fn is_for(repo: &RepoConfig, story: &StoryKey) -> bool {
+    let mut projects = repo.jira_projects.iter();
+    let of_story = story.project();
+    of_story.is_some_and(|of_story| projects.any(|one| one.eq_ignore_ascii_case(of_story)))
 }
 
 /// All folders of a repo, also those that are missing right now.

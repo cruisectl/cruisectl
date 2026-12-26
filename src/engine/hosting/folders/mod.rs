@@ -171,7 +171,7 @@ impl Folders for GitFolders {
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
         let (folders, folder) = self.open(work).await?;
-        let (_, repo) = self.linked.settings_of(&work.repo).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
         let tools = tools_of(&repo).await?;
         let git = folders.prepare_unattended(&folder).await.map_err(failed)?;
         let temp = self.temps.create().await?;
@@ -207,7 +207,7 @@ impl Folders for GitFolders {
         work: &WorkPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
-        let (config, repo) = self.linked.settings_of(&work.repo).await?;
+        let (config, repo) = self.linked.settings_of(work).await?;
         let Some(command) = &repo.test else {
             let tree = self.tree(work).await?;
             return Ok(Cut::Done(Tested { tree, run: None }));
@@ -307,7 +307,7 @@ impl Folders for GitFolders {
         // The last fetch can be hours ago, and what the checks use can have changed since.
         let folders = self.linked.newest(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
-        let (_, repo) = self.linked.settings_of(&work.repo).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
         let main = main_of(&folders).await?;
         let command = repo.test.unwrap_or_default();
         inspect::weakened(&folders, &folder, &main, &command).await

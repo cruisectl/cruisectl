@@ -127,7 +127,7 @@ impl Sources for Now {
             ..question(&why)
         })?;
         let name = &saved.work.repo;
-        let repo = repo_in(&config, name)?;
+        let repo = repo_in(&config, name, &saved.work.story)?;
         let Some(agent) = &saved.beside.agent else {
             return Err(question(
                 "Nobody knows which agent has this work. Drop it, and hand the story over again",
@@ -161,7 +161,7 @@ impl Sources for Now {
             ..question(&why)
         })?;
         let name = &saved.work.repo;
-        let repo = repo_in(&config, name)?;
+        let repo = repo_in(&config, name, &saved.work.story)?;
         let agent = saved.beside.agent.as_deref();
         // It only names the model, and the step that asked for one has seen it work.
         let model = agent.and_then(|agent| model_of(&config, repo, agent).ok().flatten());

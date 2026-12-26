@@ -10,7 +10,9 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::requests::{agent_of, branch_of, folders_of, model_of};
+use crate::engine::hosting::requests::{
+    agent_of, branch_of, folders_of, is_for, model_of, repo_for,
+};
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
 
@@ -176,23 +178,19 @@ fn offer_of(
 
 /// Each repo once with its name, those for the project of the story first.
 fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, &'a RepoConfig)> {
-    let is_for_it = |repo: &RepoConfig| {
-        let mut projects = repo.jira_projects.iter();
-        let of_story = story.key.project();
-        projects.any(|one| of_story.is_some_and(|of_story| one.eq_ignore_ascii_case(of_story)))
-    };
-    let (first, rest): (Vec<_>, Vec<_>) = config.repos.iter().partition(|repo| is_for_it(repo));
+    let all = config.repos.iter();
+    let (first, rest): (Vec<_>, Vec<_>) = all.partition(|repo| is_for(repo, &story.key));
     let mut found: Vec<(&str, &RepoConfig)> = Vec::new();
-    for repo in first.into_iter().chain(rest) {
-        let Some(name) = &repo.github else {
+    for name in first
+        .into_iter()
+        .chain(rest)
+        .filter_map(|repo| repo.github.as_deref())
+    {
+        let mut known = found.iter();
+        if known.any(|(known, _)| known.eq_ignore_ascii_case(name)) {
             continue;
-        };
-        if !found
-            .iter()
-            .any(|(known, _)| known.eq_ignore_ascii_case(name))
-        {
-            found.push((name, repo));
         }
+        found.extend(repo_for(config, name, &story.key).map(|repo| (name, repo)));
     }
     found
 }

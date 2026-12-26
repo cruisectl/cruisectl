@@ -253,6 +253,28 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
     }
 }
 
+/// The form shows the user those of the folder for the project of the story.
+#[tokio::test(start_paused = true)]
+async fn of_two_folders_of_a_repo_the_one_for_the_story_says_what_counts() {
+    let first = of_repo("test = \"first\"\npr_title = \"first {title}\"");
+    let second = of_repo("test = \"second\"\npr_title = \"second {title}\"");
+    let second = second.replace("~/billing", "~/billing-2");
+    let work = saved(None);
+    for (projects, expected) in [
+        (["OPS", "PAY"], "second"),
+        (["PAY", "PAY"], "first"),
+        (["OPS", "OPS"], "first"),
+    ] {
+        let [one, two] = projects.map(|project| format!("jira_projects = [\"{project}\"]\n"));
+        let both = format!("{first}{one}{second}{two}");
+        let found = means(&both, true, &work).await.expect("means");
+        assert_eq!(found.test.as_deref(), Some(expected), "{projects:?}");
+        let pr = in_settings(&both, true, async |now| now.pr(&work).await).await;
+        let pattern = pr.expect("means").pattern;
+        assert_eq!(pattern, Some(format!("{expected} {{title}}")));
+    }
+}
+
 /// The type of the pull request follows it.
 #[tokio::test(start_paused = true)]
 async fn the_kind_of_a_story_is_known_from_the_board() {

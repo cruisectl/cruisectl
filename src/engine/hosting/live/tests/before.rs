@@ -447,3 +447,48 @@ async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
     let outcome = stage.hand_over(&branch).await;
     assert_eq!(outcome, ActionOutcome::Failed("Not yet.".into()));
 }
+
+/// Two copies of one repo, of which the second is the one for the project of the story.
+fn two_folders() -> String {
+    "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"claude\"]
+jira_projects = [\"OPS\"]
+branch = \"first/{key}\"
+test = \"just first\"
+
+[[repos]]
+path = \"~/second\"
+github = \"Shop/Billing-API\"
+agents = [\"claude\"]
+jira_projects = [\"pay\"]
+branch = \"second/{key}\"
+"
+    .into()
+}
+
+#[tokio::test]
+async fn what_the_form_offers_for_a_repo_with_two_folders_can_be_handed_over() {
+    let mut stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") = two_folders();
+    stage.run().await;
+
+    let offer = stage.look().await;
+    let [repo] = &offer.repos[..] else {
+        panic!("one repo: {offer:?}");
+    };
+    assert_eq!(repo.branch.as_deref(), Ok("second/PAY-155"));
+    assert!(!repo.has_tests, "that is the other folder");
+
+    let refused = stage.hand_over("first/PAY-155").await;
+    assert!(matches!(refused, ActionOutcome::Failed(_)), "{refused:?}");
+    let taken = stage.hand_over("second/PAY-155").await;
+    assert_eq!(
+        taken,
+        ActionOutcome::Done("PAY-155 is handed to claude.".into())
+    );
+    stage.stop().await;
+}
