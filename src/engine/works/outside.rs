@@ -340,6 +340,7 @@ pub trait Script: Send + Sync {
     /// is held up by a service that doesn't answer.
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory>;
 
+    /// The message of a commit. It can take minutes until Jira has told the type of the story.
     async fn message(&self, saved: &SavedWork) -> Result<String, Failure>;
 
     /// The deed of a step on GitHub: the pull request to open, our part of its

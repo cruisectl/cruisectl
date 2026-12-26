@@ -386,11 +386,9 @@ async fn a_fix_goes_on_once_github_answers_again() {
         vec![PortError::NotSent("The line is full.".into()); 4],
     ] {
         let turns = [finds_nothing(), Turn::fixes("+fix"), finds_nothing()];
-        let plan = Plan {
-            bad_looks: errors.clone(),
-            ..red()
-        };
-        let (stage, id) = office_in(plan, turns).await;
+        let (stage, id) = office_in(red(), turns).await;
+        until_fix_waits(&stage, id).await;
+        stage.world.truth().plan.bad_looks = errors.clone();
         stage.until_phase(id, Phase::Clean).await;
         let steps = stage.steps(id);
         let fixes = steps.iter().filter_map(|line| match &line.part {
@@ -398,6 +396,7 @@ async fn a_fix_goes_on_once_github_answers_again() {
             _ => None,
         });
         assert_eq!(fixes.collect::<Vec<_>>(), vec![1; errors.len() + 1]);
+        assert!(stage.world.truth().plan.bad_looks.is_empty());
     }
 }
 

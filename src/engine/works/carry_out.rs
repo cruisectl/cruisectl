@@ -176,7 +176,11 @@ impl Task {
             }
             Step::Commit => {
                 let files = before.tree.as_ref().ok_or_else(|| unknown("files"))?;
-                let message = self.hub.outside.script.message(&self.saved).await?;
+                let message = tokio::select! {
+                    biased;
+                    () = self.stop.cancelled() => return Ok(Cut::Stopped),
+                    message = self.hub.outside.script.message(&self.saved) => message?,
+                };
                 let since = self.since()?;
                 Yield::Commit(folders.commit(place, since, files, &message).await?)
             }
@@ -249,7 +253,7 @@ impl Task {
     async fn on_github(&self, extra: &mut Extra) -> Ending {
         let (hub, saved, record) = (&self.hub, &self.saved, &self.record);
         let asked = match record.step {
-            Step::Open | Step::Describe => {
+            Step::Open | Step::Describe | Step::Retitle => {
                 let prepared = prepare(hub, saved, record).await;
                 prepared.map(|(asked, kept)| (asked, Some(kept)))
             }

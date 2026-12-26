@@ -10,23 +10,48 @@ use super::deeds::github_failed;
 use super::findings::Findings;
 use super::outside::{Failure, RepoTemplate};
 use super::saying::Saying;
+use super::sent::Kept;
 use super::test_run;
 use super::words::{LOOK, Words, unread};
 use crate::domain::pr_text::{
     Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, reviewed, summary,
+    headings, name, our_part, reviewed, stricter, summary,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::StepRecord;
+use crate::domain::work::{StepRecord, Why};
 use crate::domain::{PartHash, Sha};
 use crate::ports::{AboutRepo, LoopDeed};
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
 /// Stands for a reason of the user in which something private could still be read.
 const NO_REASON: &str = "(left out, since it tells something that isn't public)";
+
+/// A question shows no more than 100 characters of a reason.
+pub(in crate::engine) const NO_KIND: &str =
+    "Jira hasn't told the type of the story yet. Check your connection and your login to Jira";
+
+const NO_PR: &str = "nobody knows which pull request it is about";
+const NO_TITLE: &str = "there is no other title to try";
+
+/// Another title of the pull request, and the one before it.
+pub(super) struct Retitled {
+    pub title: String,
+    pub was: String,
+}
+
+/// Why nobody can tell whether there is another title.
+pub(super) struct NoTitle {
+    pub failure: Failure,
+    /// What the work waits for if another try may help.
+    pub waits_for: Why,
+}
+
+fn without(waits_for: Why) -> impl Fn(Failure) -> NoTitle {
+    move |failure| NoTitle { failure, waits_for }
+}
 
 /// What the settings and Jira say for the pull request of a work.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -39,8 +64,6 @@ pub struct PrMeans {
     pub public_story: bool,
     /// The model that writes the change, if the settings name one.
     pub model: Option<String>,
-    /// The work type of the story, such as "Bug", or nothing if nobody knows it.
-    pub kind: String,
 }
 
 /// All that the texts of one step need.
@@ -129,6 +152,17 @@ impl Words {
         }
     }
 
+    /// A step on GitHub can't be stopped while it is prepared, and it is tried again later.
+    async fn kind_soon(&self, saved: &SavedWork) -> Result<String, Failure> {
+        let kind = timeout(LOOK, self.sources.kind(saved)).await;
+        kind.unwrap_or_else(|_| {
+            Err(Failure {
+                why: NO_KIND.into(),
+                again: true,
+            })
+        })
+    }
+
     /// The template of the repo, or else the one of its owner for all repos.
     async fn template(
         &self,
@@ -147,7 +181,8 @@ impl Words {
 
     pub(super) async fn commit_message(&self, saved: &SavedWork) -> Result<String, Failure> {
         let about = self.about_soon(saved).await;
-        Ok(self.facts_for(saved, about).await?.name())
+        let facts = self.facts_for(saved, about).await?;
+        Ok(facts.name(&self.sources.kind(saved).await?))
     }
 
     /// The pull request to open, always as a draft.
@@ -157,6 +192,7 @@ impl Words {
         record: &StepRecord,
     ) -> Result<LoopDeed, Failure> {
         let about = self.about(saved).await?;
+        let kind = self.kind_soon(saved).await?;
         let base = about.base.clone();
         let facts = self.facts_for(saved, Some(about)).await?;
         let template = self
@@ -179,7 +215,7 @@ impl Words {
             repo: saved.work.repo.clone(),
             branch: saved.work.branch.clone(),
             base,
-            title: facts.name(),
+            title: facts.name(&kind),
             body,
         })
     }
@@ -191,7 +227,7 @@ impl Words {
         record: &StepRecord,
     ) -> Result<LoopDeed, Failure> {
         let pr = saved.work.pr.clone();
-        let pr = pr.ok_or_else(|| last("nobody knows which pull request it is about"))?;
+        let pr = pr.ok_or_else(|| last(NO_PR))?;
         let about = self.about(saved).await?;
         let mut facts = self.facts_for(saved, Some(about)).await?;
         if let Some(head) = &record.before.head {
@@ -202,6 +238,34 @@ impl Words {
             part: facts.harmless(|saying| facts.part(record, None, saying))?,
             was: PartHash(None),
         })
+    }
+
+    /// Another title for the pull request, after a check has refused ours. `None` if we don't
+    /// know ours, or if there is no other one to try.
+    pub(super) async fn retitled(&self, saved: &SavedWork) -> Result<Option<Retitled>, NoTitle> {
+        let about = self.about(saved).await;
+        let about = about.map_err(without(Why::Unreachable))?;
+        let facts = self.facts_for(saved, Some(about)).await;
+        let facts = facts.map_err(without(Why::OwnData))?;
+        // Whoever sets a pattern wants exactly that.
+        let was = Kept::of(&facts.proof).title();
+        let Some(was) = was.filter(|_| facts.means.pattern.is_none()) else {
+            return Ok(None);
+        };
+        let key = facts.tells_story().then_some(saved.work.story.0.as_str());
+        let kind = self.kind_soon(saved).await;
+        let title = stricter(&was, key, &kind.map_err(without(Why::Jira))?);
+        // The repo can have been a private one when the first title was written.
+        let title =
+            title.filter(|title| facts.with_private(|private| !private.is_title_of_story(title)));
+        Ok(title.map(|title| Retitled { title, was }))
+    }
+
+    pub(super) async fn retitle(&self, saved: &SavedWork) -> Result<LoopDeed, Failure> {
+        let pr = saved.work.pr.clone().ok_or_else(|| last(NO_PR))?;
+        let new = self.retitled(saved).await.map_err(|none| none.failure)?;
+        let Retitled { title, was } = new.ok_or_else(|| last(NO_TITLE))?;
+        Ok(LoopDeed::Retitle { pr, title, was })
     }
 
     async fn about(&self, saved: &SavedWork) -> Result<AboutRepo, Failure> {
@@ -283,14 +347,14 @@ impl Facts<'_> {
         Ok(if is_harmless { with_words } else { without })
     }
 
-    /// The same for the pull request and the commits.
-    fn name(&self) -> String {
+    /// The same for the pull request and the commits. `kind` is the work type of the story.
+    fn name(&self, kind: &str) -> String {
         let said = Saying::of(&self.proof).title;
         let habit = self.about.as_ref().map(|about| about.titles.as_slice());
         let story = TitleStory {
             key: &self.saved.work.story.0,
             title: self.story_title(),
-            kind: &self.means.kind,
+            kind,
         };
         let name = self.with_private(|private| {
             name(&Naming {
