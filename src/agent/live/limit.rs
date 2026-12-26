@@ -30,15 +30,13 @@ const STAYS: &str = "limit-stays";
 const RESET: &str = "limit-reset";
 const OVER: &str = "limit-over";
 
-const PRESS_ENTER: &str = "The usage limit is over. Press Enter in its terminal to go on.";
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LimitNews {
     Reached(Limit),
     /// It doesn't go on by itself after all.
     Stays,
     /// The limit is over, and only the user can go on.
-    Reset(Limit),
+    Reset,
     /// The agent got an answer or asks again.
     Over,
 }
@@ -92,10 +90,7 @@ pub fn heard(news: &str) -> Option<LimitNews> {
     match word {
         STOPPED | WAITS => reached(input, word == WAITS).map(LimitNews::Reached),
         STAYS => Some(LimitNews::Stays),
-        RESET => Some(LimitNews::Reset(Limit {
-            text: PRESS_ENTER.into(),
-            goes_on: false,
-        })),
+        RESET => Some(LimitNews::Reset),
         OVER => Some(LimitNews::Over),
         _ => None,
     }
@@ -282,8 +277,7 @@ mod tests {
         for kind in ["quota_auto_resume_disabled", "idle_prompt"] {
             assert_eq!(notified(kind), [LimitNews::Stays], "{kind}");
         }
-        let reset = notified("quota_auto_resume_stale");
-        assert!(matches!(&reset[..], [LimitNews::Reset(limit)] if !limit.goes_on));
+        assert_eq!(notified("quota_auto_resume_stale"), [LimitNews::Reset]);
         assert_eq!(notified("permission_prompt"), []);
     }
 

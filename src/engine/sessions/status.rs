@@ -11,6 +11,8 @@ use crate::terminal::{Blocked, Report, Status as Reported};
 
 /// More parts of a program than this are not kept apart.
 const MAX_PARTS: usize = 64;
+/// The computer slept, so the agent doesn't go on without the user.
+const LIMIT_IS_OVER: &str = "Its usage limit is over. Press Enter in its terminal to go on.";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Patience {
@@ -97,7 +99,16 @@ impl Status {
 
     pub fn limit(&mut self, news: LimitNews, now: Timestamp) {
         match news {
-            LimitNews::Reached(limit) | LimitNews::Reset(limit) => self.limit = Some(limit),
+            LimitNews::Reached(limit) => self.limit = Some(limit),
+            LimitNews::Reset => {
+                self.limit = None;
+                let turn = Report {
+                    id: String::new(),
+                    status: Reported::Idle,
+                    message: LIMIT_IS_OVER.into(),
+                };
+                self.reported(turn, now);
+            }
             LimitNews::Stays => self.waits_for_user(),
             LimitNews::Over => self.limit = None,
         }

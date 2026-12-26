@@ -57,10 +57,6 @@ pub fn story_key(key: &StoryKey, s: &Snapshot) -> String {
     clean(key_text(key, s)) + mark
 }
 
-/// The program itself can only be told so when it starts.
-const GO_ON: &str = "Once the limit is over, open the agent in :agents and tell it to go on. \
-    With continue_after_limit = true in your settings, the next one does that by itself.";
-
 /// For what may be wrong.
 const UNSURE: &str = " ?";
 
@@ -193,7 +189,7 @@ pub fn about_limit(limit: &Limit) -> String {
     let next = if limit.goes_on {
         "The agent goes on by itself after that."
     } else {
-        GO_ON
+        "Once the limit is over, tell the agent in its terminal to go on."
     };
     match clean(&limit.text).trim() {
         "" => next.into(),

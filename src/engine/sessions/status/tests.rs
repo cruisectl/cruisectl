@@ -275,8 +275,11 @@ fn whoever_no_longer_goes_on_by_itself_waits_for_the_user() {
     assert_eq!(status.state(at(1)), limited(RESETS, false));
 
     let mut status = waits();
-    status.limit(LimitNews::Reset(limit("Go on.", false)), at(1));
-    assert_eq!(status.state(at(1)), limited("Go on.", false));
+    status.limit(LimitNews::Reset, at(1));
+    assert_eq!(status.state(at(1)), waiting(Wants::Turn, LIMIT_IS_OVER));
+    status.typed(at(2));
+    let runs = SessionState::Running { quiet_since: None };
+    assert_eq!(status.state(at(2)), runs);
 }
 
 #[test]

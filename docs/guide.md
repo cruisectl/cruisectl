@@ -203,6 +203,24 @@ While it works:
 
 After its end, its commits get onto the branch in that folder. Files that it didn't commit stay there too, and the next agent for the story goes on with them. If you both made commits, nothing is merged; the entry in `:agents` tells you the commands for it. They first commit all that lies in the folder, because the files of the agent are there already and Git would refuse to merge over them. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password: the next push takes everything along, and what was committed once stays in the history even if a later commit deletes it. If Git then finds nothing to commit, go on with the merge. An entry with **note** has something to say: select it, or open it. cruisectl pushes nothing.
 
+### When an agent needs you
+
+A story is in **Needs you** when its agent asks something, is done with its turn, has finished, failed or stalled, or has stopped at a usage limit. cruisectl also sends a notification to your desktop, even while no window of it is open, but not about an agent that you are typing to. It only names the story and says why, such as "PAY-1: claude asks you".
+
+This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, nothing is sent. To turn notifications off, put this at the top of your [settings file](reference.md#files):
+
+```toml
+notifications = false
+```
+
+Claude Code tells cruisectl when it has reached a usage limit. You then see its own words in `:agents` and in the story, often with the time when the limit ends. Once it is over, tell the agent in its terminal to go on. Claude Code can also do that by itself, for limits of your claude.ai plan that end within a day. If you want that, put this at the top of your settings file. It counts for agents that start after that:
+
+```toml
+continue_after_limit = true
+```
+
+While such an agent waits, its story isn't in **Needs you**. Typing in its terminal can end the wait, so the story comes back there until the agent works again. OpenCode doesn't tell about usage limits, so it looks quiet or stalled then. So does Claude Code if your company has turned off hooks.
+
 ## Panes and tabs
 
 `:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Neovim and work in **NAVIGATION**; while you type, `Ctrl+w` goes to the program. Press `Ctrl+w` and look at the hints at the top: they say what can follow.

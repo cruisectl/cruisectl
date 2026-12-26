@@ -68,6 +68,13 @@ pub fn waiting(wants: Wants) -> SessionState {
     })
 }
 
+pub fn limited(goes_on: bool) -> SessionState {
+    SessionState::Limited(Limit {
+        text: "You've hit your session limit · resets 3pm".into(),
+        goes_on,
+    })
+}
+
 /// A second, older pull request for PAY-142.
 pub fn two_prs() -> Snapshot {
     with(|s| {
