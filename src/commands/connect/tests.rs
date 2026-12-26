@@ -1,6 +1,7 @@
 mod github;
 mod login;
 mod logout;
+mod steps;
 mod token;
 
 use std::os::unix::fs::PermissionsExt;
@@ -229,13 +230,13 @@ fn a_complete_setup_changes_nothing() {
     let settings = format!("{JIRA}board = 7\n");
     let world = with_settings(&settings);
 
-    let outcome = world.run(&["setup"], ANSWERS);
+    let outcome = world.run(&["setup"], "\n");
 
-    assert_eq!(outcome.output, "");
-    let error = failure(outcome);
-    assert!(error.contains("so nothing was changed"), "{error}");
-    assert!(error.ends_with("run: cruisectl login jira"), "{error}");
+    assert_eq!(outcome.result, Ok(()));
+    let advice = "For a new token, run: cruisectl login jira\n";
+    assert!(outcome.output.contains(advice), "{}", outcome.output);
     assert_eq!(world.settings(), settings);
+    assert!(world.jira.paths().is_empty());
 }
 
 #[test]
@@ -243,11 +244,13 @@ fn setup_asks_only_for_what_is_missing() {
     let world = with_settings(&format!("# mine\n{JIRA}\n[keys]\nundo = [\"U\"]\n"));
     world.save("old-token");
 
-    let outcome = world.run(&["setup"], "pay\n");
+    let outcome = world.run(&["setup"], "pay\n\n");
 
     assert_eq!(outcome.result, Ok(()));
     assert_eq!(outcome.hidden_reads, 0);
-    assert!(!outcome.output.contains("Your Jira"), "{}", outcome.output);
+    for text in ["Your Jira", "Saved your settings"] {
+        assert!(!outcome.output.contains(text), "{}", outcome.output);
+    }
     assert_eq!(
         world.settings(),
         format!("# mine\n{JIRA}board = 7\n\n[keys]\nundo = [\"U\"]\n")
@@ -263,7 +266,7 @@ fn an_old_token_that_expired_is_asked_for_again() {
     world.write(JIRA);
     world.save("old-token");
 
-    let outcome = world.run(&["setup"], "pay\n");
+    let outcome = world.run(&["setup"], "pay\n\n");
 
     assert_eq!(outcome.result, Ok(()));
     assert_eq!(outcome.hidden_reads, 1);
@@ -274,12 +277,11 @@ fn an_old_token_that_expired_is_asked_for_again() {
 fn an_account_is_added_to_settings_without_one() {
     let world = with_settings("[keys]\nundo = [\"U\"]\n");
 
-    let outcome = world.run(&["setup"], "example.atlassian.net\nalex@example.com\npay\n");
+    let outcome = world.run(&["setup"], ANSWERS);
 
     assert_eq!(outcome.result, Ok(()));
     let expected = format!("[keys]\nundo = [\"U\"]\n\n{JIRA}board = 7\n");
     assert_eq!(world.settings(), expected);
-    assert!(!outcome.output.contains("Folder"), "{}", outcome.output);
 }
 
 #[test]
@@ -340,7 +342,7 @@ fn a_start_offers_to_connect_what_is_missing() {
 
     let world = with_settings(JIRA);
     world.save("old-token");
-    let outcome = offered(&world, "\npay\n");
+    let outcome = offered(&world, "\npay\n\n");
     assert_eq!(outcome.result, Ok(()));
     assert!(world.settings().ends_with("board = 7\n"));
 }
