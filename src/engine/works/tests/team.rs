@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 use super::*;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
-use crate::engine::works::outside::NoJob;
 
 /// What an agent does in one step.
 pub struct Turn {
@@ -128,28 +127,17 @@ pub struct Team {
     pub hidden: Hidden,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
-    /// GitHub shows a pull request, so the work goes on after its commit.
-    has_pr: bool,
 }
 
 impl Team {
     pub fn new(turns: impl IntoIterator<Item = Turn>) -> Arc<Self> {
-        Arc::new(Self::of(turns, false))
-    }
-
-    /// Whose work gets a pull request that is checked and reviewed.
-    pub fn with_pr(turns: impl IntoIterator<Item = Turn>) -> Arc<Self> {
-        Arc::new(Self::of(turns, true))
-    }
-
-    fn of(turns: impl IntoIterator<Item = Turn>, has_pr: bool) -> Self {
         let means = Means {
             choice: crate::agent::samples::job().choice,
             rules: LoopRules::default(),
             turns: 50,
             test: Some("just test".into()),
         };
-        Self {
+        Arc::new(Self {
             turns: Mutex::new(turns.into_iter().collect()),
             jobs: Mutex::default(),
             seen: Mutex::default(),
@@ -158,13 +146,15 @@ impl Team {
             story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
             next_means: Mutex::default(),
-            pr: Mutex::default(),
+            pr: Mutex::new(PrMeans {
+                copilot: Some(Effort::Lite),
+                ..PrMeans::default()
+            }),
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
-            has_pr,
-        }
+        })
     }
 
     pub fn change_rules(&self, change: impl FnOnce(&mut LoopRules)) {
@@ -199,15 +189,9 @@ impl Team {
             clock: outside.clock.clone(),
             hidden: self.hidden.clone(),
         };
-        let script: Arc<dyn Script> = if self.has_pr {
-            let world = world.clone();
-            Arc::new(WithPr { words, world })
-        } else {
-            Arc::new(words)
-        };
         Outside {
             runner: Arc::new(crew),
-            script,
+            script: Arc::new(words),
             ..outside
         }
     }
@@ -308,73 +292,5 @@ impl StepRunner for Crew {
             is_conversation_lost: is_lost,
             ..Act::ending(turn.end).end
         }
-    }
-}
-
-/// The real words, with the parts of the world that they can't reach yet: asking for a
-/// review, and what GitHub says.
-struct WithPr {
-    words: Words,
-    world: Arc<World>,
-}
-
-#[async_trait]
-impl Judge for WithPr {
-    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, Failure> {
-        self.words.check(saved, record).await
-    }
-
-    async fn judged(
-        &self,
-        saved: &SavedWork,
-        asked: &Asked,
-        end: &AgentEnd,
-        stop: &CancellationToken,
-    ) -> Result<ReadyAnswer, Failure> {
-        self.words.judged(saved, asked, end, stop).await
-    }
-}
-
-#[async_trait]
-impl Script for WithPr {
-    fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String {
-        self.words.program(saved, step, settings)
-    }
-
-    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
-        self.words.job(saved, record).await
-    }
-
-    async fn read(
-        &self,
-        saved: &SavedWork,
-        record: &StepRecord,
-        given: Option<&Given>,
-        end: &AgentEnd,
-    ) -> Reading {
-        self.words.read(saved, record, given, end).await
-    }
-
-    fn notes(&self, record: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
-        self.words.notes(record, end)
-    }
-
-    async fn look_again(&self, saved: &SavedWork) -> Option<crate::store::ToldStory> {
-        self.words.look_again(saved).await
-    }
-
-    async fn message(&self, saved: &SavedWork) -> Result<String, Failure> {
-        self.words.message(saved).await
-    }
-
-    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
-        match record.step {
-            Step::AskCopilot => self.world.deed(saved, record).await,
-            _ => self.words.deed(saved, record).await,
-        }
-    }
-
-    async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {
-        self.words.facts(github, saved).await
     }
 }

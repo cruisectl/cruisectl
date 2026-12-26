@@ -1,5 +1,5 @@
 {
-  "protocol": 41,
+  "new_meanings": [],
   "to_engine": [
     [
       {
@@ -1657,6 +1657,7 @@
                 "site": "example.atlassian.net"
               },
               "agent": "claude",
+              "asks_copilot": true,
               "branch": "feat/PAY-2",
               "me": "a1",
               "model": "opus",
@@ -1678,6 +1679,7 @@
             "Start": {
               "account": null,
               "agent": null,
+              "asks_copilot": false,
               "branch": "feat/PAY-2",
               "me": null,
               "model": null,
@@ -1891,6 +1893,30 @@
             "Tell": {
               "seen": "1970-01-01T00:00:01Z",
               "what": "Undo",
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": "AskCopilot",
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": "WithoutCopilot",
               "work": "00000000-0000-0000-0000-000000000001"
             }
           }
@@ -6866,6 +6892,12 @@
             },
             "agent": "claude",
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": true,
+              "part": "Asks"
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000001",
@@ -6973,6 +7005,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000002",
@@ -7002,6 +7042,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000003",
@@ -7031,6 +7079,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000004",
@@ -7060,6 +7116,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000005",
@@ -7089,6 +7151,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000006",
@@ -7118,6 +7181,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000007",
@@ -7147,6 +7218,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": "Paused",
             "id": "00000000-0000-0000-0000-000000000008",
@@ -7176,6 +7255,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": "TakenOver",
             "id": "00000000-0000-0000-0000-000000000009",
@@ -7205,6 +7292,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": "AskPush",
             "id": "00000000-0000-0000-0000-00000000000a",
@@ -7234,6 +7327,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Weakened": [
@@ -7267,6 +7361,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7303,6 +7405,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7336,6 +7446,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7372,6 +7490,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "UsageLimit"
@@ -7403,6 +7527,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7436,6 +7561,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7469,6 +7602,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7502,6 +7643,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": "TestsRed"
@@ -7533,6 +7682,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "NoChange"
@@ -7564,6 +7719,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7597,6 +7753,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7664,6 +7828,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7734,6 +7906,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7769,6 +7949,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "MergesUsed"
@@ -7800,6 +7986,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": "ReviewsUsed"
@@ -7831,6 +8018,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7898,6 +8093,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8014,6 +8217,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": "ForeignCommit"
@@ -8045,6 +8256,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8081,6 +8298,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": "ConflictUnclear"
@@ -8112,6 +8330,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8145,6 +8371,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8182,6 +8416,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8249,6 +8491,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8282,6 +8530,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8317,6 +8566,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8350,6 +8607,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8390,6 +8655,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8397,6 +8670,45 @@
               }
             },
             "id": "00000000-0000-0000-0000-000000000027",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "CopilotReview"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000028",
             "last_run": null,
             "left": null,
             "me": null,
@@ -12363,6 +12675,7 @@
                       "why_not": null
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
@@ -12381,6 +12694,7 @@
                       "why_not": "Not yet."
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Err": "That can't be a branch."
                   },
@@ -12425,6 +12739,7 @@
                       "why_not": null
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
@@ -12443,6 +12758,7 @@
                       "why_not": "Not yet."
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Err": "That can't be a branch."
                   },

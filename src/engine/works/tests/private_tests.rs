@@ -178,7 +178,7 @@ async fn a_title_from_before_a_rename_stays_private_too() {
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_step(id, Step::Test).await;
     team.change_story(|now| now.title = "Something else".into());
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let pr = stage.world.truth().prs[0].clone();
     assert_eq!(pr.title, NAMELESS);
@@ -309,7 +309,7 @@ async fn texts_from_before_a_change_stay_private_too() {
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_step(id, Step::Test).await;
     team.change_story(|now| now.criteria = vec!["Yen work".into()]);
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let body = stage.world.truth().prs[0].body.clone();
     assert!(body.contains("Now the story."), "{body}");
@@ -364,7 +364,7 @@ async fn what_the_check_found_in_a_comment_stays_private() {
         let hold = stage.until_held(id).await;
         assert!(matches!(hold, Hold::Needs(Need::NotReady(_))), "{hold:?}");
         stage.wish(id, wish.clone()).await;
-        stage.until_held(id).await;
+        stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
         let planned = team.jobs()[0].data.to_string();
         assert!(planned.contains(REASON) && planned.contains(QUESTION));

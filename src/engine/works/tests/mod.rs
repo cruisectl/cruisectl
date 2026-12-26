@@ -2,6 +2,7 @@
 
 mod agents;
 mod closing_tests;
+mod copilot_tests;
 mod crash_tests;
 mod decision_tests;
 mod draft_tests;
@@ -57,9 +58,10 @@ use crate::domain::proof::{HeadTests, Proposal, WantedFiles};
 use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, WeakKind, Weakened};
 use crate::domain::work::*;
 use crate::domain::{
-    Check, CheckState, Content, Deed, Effort, Evidence, FailedJob, Failure as WhyFailed, Finding,
-    Log, Made, Need as CheckNeed, PartHash, Person, Pr, PrId, PrState as State, Readiness,
-    ReadyAnswer, ReadyRecord, RerunWhat, Review, Sha, Source, Subject, Talk, Verdict as Said,
+    AiReview, Check, CheckState, Cleanliness, Content, CopilotReview, Deed, Effort, Evidence,
+    FailedJob, Failure as WhyFailed, Finding, Gap, Log, Made, Need as CheckNeed, PartHash, Person,
+    Pr, PrId, PrState as State, Readiness, ReadyAnswer, ReadyRecord, RerunWhat, Review, Sha,
+    Source, Subject, Talk, Verdict as Said,
 };
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,

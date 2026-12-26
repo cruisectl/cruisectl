@@ -13,6 +13,7 @@ const SHORT: usize = 7;
 /// Stands for a space that nobody would see.
 const SPACE: &str = "<space>";
 const NOBODY_KNOWS: &str = "Nobody knows whether it is clean.";
+const ONLY_AN_AI: &str = "Only an AI has approved it, and no person.";
 
 /// What the user has to do first.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,6 +113,9 @@ fn doubts(id: &PrId, head: &Sha, is_merge: bool, s: &Snapshot) -> Vec<String> {
             all.push("Nobody knows whether it is clean:".to_string());
             all.extend(gaps.iter().map(|gap| point(&gap)));
         }
+    }
+    if is_merge && pr.has_only_ai_approvals() {
+        all.push(ONLY_AN_AI.into());
     }
     // A draft can't be merged yet, and that is why it is sent.
     let (by, gaps) = match &pr.merge {

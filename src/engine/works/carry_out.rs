@@ -19,7 +19,8 @@ use crate::domain::Sha;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::RunNotes;
 use crate::domain::work::{
-    Conversation, Event, Found, Spent, Step, StepEnd, StepRecord, WorkPlace, Yield,
+    COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, Refusal, Spent, Step, StepEnd, StepRecord,
+    WorkPlace, Yield,
 };
 use crate::store::{Note, NoteKind, SavedWork, ToldStory};
 
@@ -260,6 +261,20 @@ impl Task {
             }
             _ => ask(hub, saved, record).await.map(|asked| (asked, None)),
         };
+        if record.step == Step::AskCopilot {
+            // Each request can cost money, and the user can have switched it off since this
+            // step was chosen.
+            match hub.outside.script.wants_copilot(saved).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    return Ending::Is(StepEnd::Done(Yield::CopilotRefused {
+                        why: COPILOT_NOT_IN_SETTINGS.into(),
+                        refusal: Refusal::ForNow,
+                    }));
+                }
+                Err(failure) => return Ending::Is(failed(failure)),
+            }
+        }
         let (asked, kept) = match asked {
             Ok(asked) => asked,
             Err(failure) => return Ending::Is(failed(failure)),
@@ -274,6 +289,10 @@ impl Task {
             Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
             Answered::Failed(failure) => Ending::Is(failed(failure)),
+            // Without a trace on GitHub, a look couldn't tell this from a lost answer.
+            Answered::NotSent if record.step == Step::AskCopilot => {
+                Ending::Is(StepEnd::Unreachable)
+            }
             Answered::NotSent | Answered::Unclear => Ending::Unclear,
         }
     }

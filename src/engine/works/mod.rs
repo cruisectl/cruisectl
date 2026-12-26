@@ -59,7 +59,7 @@ pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::review::Decision;
-use crate::domain::work::{Event, Hold, LeftOver, Open, WeakId, Wish, Work, WorkId};
+use crate::domain::work::{Event, Hold, LeftOver, LoopRules, Open, WeakId, Wish, Work, WorkId};
 use crate::domain::{JiraAccount, StoryKey};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
@@ -376,6 +376,11 @@ impl Works {
     /// Gives a sign whenever something about a work is new.
     pub fn changed(&self) -> watch::Receiver<u64> {
         self.hub.changed.subscribe()
+    }
+
+    /// What the settings say about this repo now.
+    pub fn rules_of(&self, repo: &str) -> LoopRules {
+        self.hub.rules_of(repo)
     }
 
     pub fn set_settings(&self, settings: Settings) {

@@ -257,6 +257,12 @@ impl Folders for World {
                 again: true,
             });
         }
+        if self.truth().plan.lacks_repo {
+            return Err(Failure {
+                why: "the repo is missing in your settings".into(),
+                again: false,
+            });
+        }
         Ok(Places {
             work: vec![format!("/home/alex/works/{}", work.branch)],
             copies: vec!["/home/alex/temp".into()],

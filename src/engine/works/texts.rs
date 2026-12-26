@@ -22,7 +22,7 @@ use crate::domain::proof::CriterionId;
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
-use crate::domain::{PartHash, Sha};
+use crate::domain::{Effort, PartHash, Sha};
 use crate::ports::{AboutRepo, LoopDeed};
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
@@ -62,6 +62,8 @@ pub struct PrMeans {
     pub template: Option<String>,
     /// Whether everybody may read about the story in a public repo.
     pub public_story: bool,
+    /// How thoroughly Copilot reviews it, if it should.
+    pub copilot: Option<Effort>,
     /// The model that writes the change, if the settings name one.
     pub model: Option<String>,
 }
@@ -402,6 +404,7 @@ impl Facts<'_> {
                 review: state,
                 // In public, it has no words of anybody.
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
+                lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),
                 said: saying.and_then(|saying| saying.summary.as_deref()),
                 is_withheld: saying.is_none(),

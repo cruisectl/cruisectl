@@ -224,6 +224,7 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         since: at(since),
         round: 0,
         pr: None,
+        copilot: None,
         spent: Spent::default(),
         place: None,
         trouble: None,

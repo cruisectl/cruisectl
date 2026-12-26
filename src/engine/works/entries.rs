@@ -6,14 +6,16 @@ use uuid::Uuid;
 
 use super::drive::{Mail, Outcome, Said};
 use crate::domain::weakened::Agreed;
-use crate::domain::work::{CheckWord, Event, Found, Hold, Phase, Spent, Step, WeakId, Wish, Work};
+use crate::domain::work::{
+    CheckWord, Event, Found, Hold, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
+};
 use crate::store::{Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck};
 
 /// The version of the notes about accepted checks.
 pub(super) const ACCEPTED: u32 = 1;
 
 /// With what the step has told besides its end.
-pub(super) fn learned(beside: &Beside, outcome: Option<&Outcome>) -> Beside {
+pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>) -> Beside {
     let mut beside = beside.clone();
     let Some(outcome) = outcome else {
         return beside;
@@ -30,6 +32,9 @@ pub(super) fn learned(beside: &Beside, outcome: Option<&Outcome>) -> Beside {
     if outcome.weakened.is_some() {
         beside.weakened.clone_from(&outcome.weakened);
     }
+    if is_answered(before, &outcome.event) {
+        beside.sent = None;
+    }
     if outcome.checked.is_some() {
         let check = beside.check.take().unwrap_or_default();
         beside.check = Some(StoryCheck {
@@ -39,6 +44,38 @@ pub(super) fn learned(beside: &Beside, outcome: Option<&Outcome>) -> Beside {
         });
     }
     beside
+}
+
+/// Whether GitHub has said what became of a request to Copilot, or it surely never got one.
+/// Only a request whose answer got lost has to be looked for.
+fn is_answered(before: &Work, event: &Event) -> bool {
+    let (Event::Ended { step: id, .. }
+    | Event::Found {
+        step: id,
+        found: Found::Done(_),
+        ..
+    }) = event
+    else {
+        return false;
+    };
+    let is_it = |open: &StepRecord| open.step == Step::AskCopilot && open.id == *id;
+    before.step.as_ref().is_some_and(is_it)
+}
+
+/// Without the note about a request to Copilot, if the user says that it never arrived or
+/// doesn't want a review any more.
+pub(super) fn without_request(
+    beside: Beside,
+    before: &Work,
+    event: Option<&Event>,
+    after: &Work,
+) -> Beside {
+    let is_wish = matches!(
+        event,
+        Some(Event::User(Wish::AskCopilot | Wish::WithoutCopilot))
+    );
+    let sent = beside.sent.filter(|_| !is_wish || before == after);
+    Beside { sent, ..beside }
 }
 
 /// With the login that the user goes on as, if they were asked about that.

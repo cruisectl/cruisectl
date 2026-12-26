@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::carry_out::{Task, carry_out};
-use super::entries::{accepted, agreed, learned, lines, with_login, with_word};
+use super::entries::{accepted, agreed, learned, lines, with_login, with_word, without_request};
 use super::look_up::look_up;
 use super::outside::Page;
 use super::shelf::Hub;
@@ -262,7 +262,8 @@ impl Driver {
             // It ends even if this can't be saved: that does no harm.
             self.stop_step();
         }
-        let beside = learned(&before.beside, outcome);
+        let beside = learned(&before.beside, &before.work, outcome);
+        let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
         let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
@@ -273,7 +274,10 @@ impl Driver {
                 // failed try.
                 work.step = work.step.map(stopped);
             }
-            price = prepare(&self.hub, &mut beside, record, work.spent).await;
+            // Nothing begins any more, so there is nothing to look for later either.
+            if !self.is_closing {
+                price = prepare(&self.hub, &mut beside, record, work.spent).await;
+            }
         }
         let notes = match news {
             News::Outcome(outcome) => outcome.notes.clone(),
