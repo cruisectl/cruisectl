@@ -25,8 +25,37 @@ use crate::domain::{
 };
 use crate::terminal::{Changes, Colors, Page, Size};
 
-/// Grows whenever another message changes shape, which a stored sample checks.
-pub const PROTOCOL: u32 = 44;
+/// Differs whenever another message changes shape. It comes from the stored sample
+/// of all messages and is no number to raise by hand: two changes made side by
+/// side would take the same one, and Git would put them together without a word.
+///
+/// A message that keeps its shape but means something else doesn't change the
+/// sample. Then add a line to `new_meanings` in the test and in the sample.
+pub const PROTOCOL: u32 = number_of(include_bytes!("protocol/sample.json"));
+
+/// A short checksum, without any protection against bad intentions.
+const fn number_of(sample: &[u8]) -> u32 {
+    const fn mix(sum: u128, next: u128) -> u128 {
+        (sum.rotate_left(25) ^ next).wrapping_mul(0x2360_ed05_1fc6_5da4_4385_df64_9fcc_f645)
+    }
+    // The compiler refuses to build a number that takes too many steps ("constant
+    // evaluation is taking a long time"). Large blocks leave room for the sample
+    // to become several times as long.
+    let (blocks, rest) = sample.as_chunks();
+    let mut sum = 0;
+    let mut at = 0;
+    while at < blocks.len() {
+        sum = mix(sum, u128::from_le_bytes(blocks[at]));
+        at += 1;
+    }
+    at = 0;
+    while at < rest.len() {
+        sum = mix(sum, rest[at] as u128);
+        at += 1;
+    }
+    // Every bit reaches the upper part when it is multiplied.
+    (sum >> 96) as u32
+}
 
 /// What became of an action, in words for the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
