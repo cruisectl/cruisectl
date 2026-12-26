@@ -737,6 +737,28 @@ fn a_story_can_be_checked_again_after_a_yes() {
 }
 
 #[test]
+fn a_click_on_another_check_is_for_the_work_that_the_user_saw() {
+    let mut s = asking(not_ready());
+    let mut other = works_in(&mut s)[0].clone();
+    other.id = id(2);
+    other.repo = "shop/web".into();
+    works_in(&mut s).push(other);
+    let mut ui = opened(s);
+    tell_page(&mut ui, Ok(red_page()));
+    ui.size = (200, 90);
+    let place = ui.place_of("r Check again");
+    ui.buffer();
+    // The cursor is on the other one now, but nobody has seen that yet.
+    ui.blind_key(KeyCode::Char('G'));
+    ui.blind_mouse(LEFT, place, 5_000);
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    // Once it was drawn, the same click counts.
+    ui.click("r Check again");
+    let (_, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(2, 9, UserWish::CheckAgain));
+}
+
+#[test]
 fn only_a_question_about_the_story_offers_another_check() {
     for s in [asking(asks_about_tests()), one(|_| {})] {
         let mut ui = opened(s);

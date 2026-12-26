@@ -5,7 +5,7 @@ use jiff::SignedDuration;
 use super::*;
 use crate::domain::work::{Change, FindingId, Need, Open, Step};
 use crate::domain::{Content, Subject};
-use crate::store::NoteKind;
+use crate::store::{NoteKind, StepPart};
 
 const NOTHING_CHANGED: &str = "That isn't possible at this point, so nothing was changed. Look at \
     the work again.";
@@ -93,6 +93,36 @@ async fn a_decision_about_a_finding_counts_only_for_what_the_user_saw() {
         assert_eq!(old, failed(text));
         assert_ne!(new, failed(text));
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_story_is_checked_again_when_the_user_wants_it() {
+    let plan = Plan {
+        unclear_checks: 1,
+        ..Plan::default()
+    };
+    let office = Office::open(plan).await;
+    let id = office.begin().await;
+    let held = office.until_held().await.hold;
+    assert!(
+        matches!(held, Some(Hold::Needs(Need::NotReady(_)))),
+        "{held:?}"
+    );
+
+    assert_eq!(office.tell(id, UserWish::CheckAgain).await, done(""));
+    office.until_phase(Phase::Clean).await;
+
+    let steps = open_store(&office.t.dir)
+        .work_steps(id)
+        .expect("load")
+        .items;
+    let checks = steps.iter().filter(|line| {
+        let StepPart::Began(record) = &line.part else {
+            return false;
+        };
+        record.step == Step::Readiness
+    });
+    assert_eq!(checks.count(), 2);
 }
 
 /// Only the engine can see which files there are.

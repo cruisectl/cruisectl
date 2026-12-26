@@ -115,6 +115,11 @@ impl Judge for World {
         _: &AgentEnd,
         _: &CancellationToken,
     ) -> Result<ReadyAnswer, Failure> {
+        let left = self.truth().plan.unclear_checks;
+        if left > 0 {
+            self.truth().plan.unclear_checks = left - 1;
+            return Ok(Readiness::Unclear("Nobody says who pays.".into()).into());
+        }
         Ok(Readiness::Ready.into())
     }
 }
