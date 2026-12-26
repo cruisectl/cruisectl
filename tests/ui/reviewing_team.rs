@@ -424,3 +424,12 @@ fn another_draft_of_the_story_is_named() {
     let text = format!("still a draft: {}.", pr_id(READY));
     assert!(ui.shows(&text), "{}", ui.text());
 }
+
+#[test]
+fn without_an_engine_the_form_stays() {
+    let mut ui = form_of(snapshot(), READY, goes);
+    ui.app.on_disconnect();
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(ui.shows("The engine isn't running."), "{}", ui.text());
+    assert!(ui.shows("Move to review"), "{}", ui.text());
+}

@@ -145,6 +145,8 @@ pub struct Fake {
     pub quick: Mutex<Vec<String>>,
     /// What the settings say about every repo.
     pub review_column: Mutex<Result<Option<String>, PortError>>,
+    /// Happens while the settings are read for `review_column`.
+    pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Changes what Jira says about where a story can go, or says why it doesn't.
     pub ways: Mutex<fn(StoryWays) -> Result<StoryWays, PortError>>,
     /// Whether everybody can see the repos, if GitHub tells.
@@ -230,6 +232,7 @@ impl Fake {
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
+            meanwhile: Mutex::default(),
             ways: Mutex::new(Ok),
             is_public: Mutex::default(),
             about_takes: Mutex::default(),
@@ -1046,6 +1049,9 @@ impl GitHub for Fake {
     }
 
     fn review_column(&self, _: &str) -> Result<Option<String>, PortError> {
+        if let Some(happens) = self.meanwhile.lock().expect("lock").take() {
+            happens();
+        }
         self.review_column.lock().expect("lock").clone()
     }
 }

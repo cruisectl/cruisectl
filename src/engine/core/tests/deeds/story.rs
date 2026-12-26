@@ -482,3 +482,32 @@ async fn what_was_not_read_never_moves_a_story() {
     let why = w.why_it_stays().await;
     assert!(why.starts_with("The board doesn't show the story"), "{why}");
 }
+
+/// The columns can be those of another board by then.
+#[tokio::test(start_paused = true)]
+async fn another_login_during_the_look_ends_it() {
+    let w = World::new().await;
+    let engine = w.t.engine.clone();
+    let other = move || engine.logins().send_modify(|login| *login += 1);
+    *w.t.fake.meanwhile.lock().expect("lock") = Some(Box::new(other));
+
+    let changed = "The login changed meanwhile.";
+    assert_eq!(w.look().await, Err(changed.into()));
+}
+
+/// Nobody knows yet whether the team gets it.
+#[tokio::test(start_paused = true)]
+async fn what_github_only_took_does_not_move_the_story_yet() {
+    let w = World::new().await;
+    w.hands.answer(Ok(Made::Pending(None)));
+
+    let outcome = w.agree_to(1, &ready(&w.draft())).await;
+
+    let ActionOutcome::Taken { text, .. } = outcome else {
+        panic!("{outcome:?}");
+    };
+    let end = "PAY-142 stays where it is. To move it, send the pull request to the team once \
+        more, or move it on the board.";
+    assert!(text.ends_with(end), "{text}");
+    assert!(w.t.fake.changes().is_empty());
+}
