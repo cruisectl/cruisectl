@@ -554,7 +554,10 @@ fn how_a_work_looks() {
                 x.since = ago(27);
                 x.spent = spent(Some(1_234_567), true);
             }),
-            red_page(),
+            WorkPage {
+                words: Some("Only Visa for now.\nNo new form.".into()),
+                ..red_page()
+            },
         );
         ui.size = (width, height);
         insta::assert_snapshot!(format!("work_{width}x{height}"), ui.text());
