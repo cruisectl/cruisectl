@@ -11,6 +11,7 @@ categories = ["command-line-utilities", "development-tools"]
 # What is needed to build it and to read about it, but no tests.
 include = [
     "/src/**/*.rs",
+    "/src/protocol/sample.json",
     "/src/story_draft/included/*.md",
     "/CHANGELOG.md",
     "/LICENSE",
