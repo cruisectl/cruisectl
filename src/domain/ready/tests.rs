@@ -533,7 +533,7 @@ fn with(comments: &[RichComment]) -> StoryDetails {
 fn sent() -> ReadyRecord {
     let answer = ReadyAnswer {
         readiness: Readiness::Unclear("No goal.".into()),
-        questions: vec!["Who pays?".into(), "  ".into()],
+        questions: vec!["Who pays?".into(), "  ".into(), "Until `when`, say?".into()],
     };
     let record = ReadyRecord::by_agent(
         Fingerprint::of_details(&details()),
@@ -548,11 +548,28 @@ fn sent() -> ReadyRecord {
     }
 }
 
+const ASKED: &str = "1. Who pays?\n2. Until `when`, say?";
+
+/// As Jira shows [`ASKED`].
+fn in_jira(person: &str) -> RichComment {
+    let mut comment = from(person, "");
+    let item = |marker: &str, text: &str| Block::Item {
+        depth: 0,
+        marker: marker.into(),
+        spans: vec![Span {
+            text: text.into(),
+            ..Span::default()
+        }],
+    };
+    comment.text = vec![item("1.", "Who pays?"), item("2.", "Until when, say?")];
+    comment
+}
+
 #[test]
 fn the_users_own_questions_leave_the_answer_as_it_was() {
     let now = StoryDetails {
         updated: Some(at(9)),
-        ..with(&[from("me", "1. Who pays? Thanks!")])
+        ..with(&[in_jira("me")])
     };
 
     let there = sent().with_questions_in(&now, "me").expect("the same");
@@ -567,25 +584,34 @@ fn the_users_own_questions_leave_the_answer_as_it_was() {
 
 #[test]
 fn anything_else_that_is_new_can_be_an_answer() {
-    let asked = from("me", "1. Who pays?");
+    let asked = in_jira("me");
     let mut other_text = with(std::slice::from_ref(&asked));
     other_text.description.clear();
     let unread = StoryDetails {
         comments_problem: Some("No answer.".into()),
         ..with(std::slice::from_ref(&asked))
     };
+    let mut below = asked.clone();
+    below.text.push(paragraph("The buyer."));
+    let mut beside = asked.clone();
+    beside.text.push(paragraph("\u{2713}"));
+    let mut half = asked.clone();
+    half.text.pop();
     for (now, why) in [
-        (with(&[from("lena", "1. Who pays?")]), "somebody else"),
+        (with(&[in_jira("lena")]), "somebody else"),
         (with(&[asked.clone(), from("lena", "We do.")]), "an answer"),
         (with(&[asked.clone(), from("me", "We do.")]), "my answer"),
+        (with(&[below]), "an answer in the same comment"),
+        (with(&[beside]), "an answer without a letter"),
+        (with(&[half]), "one of two questions"),
+        (with(&[from("me", "We do.")]), "a comment in its place"),
         (other_text, "another description"),
         (unread, "comments that can't be read"),
         (with(&[]), "no comment"),
     ] {
         assert_eq!(sent().with_questions_in(&now, "me"), None, "{why}");
     }
-    let nobody = with(&[from("", "1. Who pays?")]);
-    assert_eq!(sent().with_questions_in(&nobody, ""), None, "nobody's");
+    assert_eq!(sent().with_questions_in(&with(&[in_jira("")]), ""), None);
     let unsent = ReadyRecord {
         asked: None,
         ..sent()
@@ -594,9 +620,21 @@ fn anything_else_that_is_new_can_be_an_answer() {
 }
 
 #[test]
-fn a_comment_asks_only_with_a_whole_question() {
-    assert!(sent().is_asked_by("Hello\n1. Who pays?\nThanks"));
-    assert!(!sent().is_asked_by("Who?  "));
+fn a_comment_only_asks_if_nobody_changed_it() {
+    assert_eq!(sent().answer.questions_as_comment(), ASKED);
+    assert!(sent().is_asked_by(&format!("{ASKED}\n")));
+    for text in [
+        format!("Hello\n{ASKED}"),
+        format!("{ASKED} The buyer."),
+        format!("{ASKED}\n\nI asked Lena: the buyer."),
+        "1. Who pays?".into(),
+        String::new(),
+    ] {
+        assert!(!sent().is_asked_by(&text), "{text}");
+    }
+    let mut nothing = sent();
+    nothing.answer.questions = vec![" ".into()];
+    assert!(!nothing.is_asked_by(""), "it asks nothing");
 }
 
 #[test]

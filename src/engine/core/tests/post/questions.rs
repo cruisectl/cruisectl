@@ -13,16 +13,20 @@ use crate::engine::works::Book as _;
 use crate::ports::PortError;
 use crate::store::SavedReady;
 
-const ASKED: &str = "Hello!\n\n1. Who may pay?";
+const ASKED: &str = "1. Who may pay?";
 
 /// An AI has checked the story and has a question.
 async fn unclear() -> Writer {
+    unclear_about(&["Who may pay?"]).await
+}
+
+async fn unclear_about(questions: &[&str]) -> Writer {
     let w = writer().await;
     let story = w.t.engine.details(StoryKey(STORY.into()), None).await;
     let story = story.expect("a story");
     let answer = ReadyAnswer {
         readiness: Readiness::Unclear("Nobody says who may pay.".into()),
-        questions: vec!["Who may pay?".into()],
+        questions: questions.iter().map(|&question| question.into()).collect(),
     };
     let print = Fingerprint::of_details(&story);
     let at = jiff::Timestamp::UNIX_EPOCH;
@@ -157,4 +161,64 @@ async fn logged_time_asks_nothing() {
     let key = StoryKey(STORY.into());
     let record = w.t.engine.book().ready_of("", &key).await.expect("read");
     assert_eq!(record.expect("a record").asked, None);
+}
+
+/// The user knows the answer to one of them, or says more than cruisectl wrote.
+#[tokio::test(start_paused = true)]
+async fn questions_with_other_words_can_have_their_answer() {
+    for text in [
+        "1. Who may pay?\n\nI asked Lena: only the buyer.",
+        "1. Who may pay? Only the buyer.",
+        "Hello!\n\n1. Who may pay?",
+    ] {
+        let w = unclear().await;
+
+        send(&w, text).await;
+        let key = StoryKey(STORY.into());
+        w.t.engine.details(key, None).await.expect("a story");
+
+        let mark = mark(&w);
+        assert_eq!(
+            (mark.holds, mark.is_asked),
+            (Holds::Changed, false),
+            "{text}"
+        );
+        let StoryAnswer::Failed(_) = checked(&w).await else {
+            panic!("only another check can tell: {text}");
+        };
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_can_ask_too() {
+    let w = unclear().await;
+    let key = StoryKey(STORY.into());
+    let story = w.t.engine.details(key, None).await.expect("a story");
+    let id = story.comments.first().expect("a comment").id.clone();
+    let mut window = w.start(STORY, PostKind::Reply(id)).await.typed(ASKED);
+
+    w.send_it(&mut window).await;
+    wait_ms(61_000).await;
+    w.t.engine.sync().await;
+
+    is_still_unclear(&w);
+}
+
+/// Jira makes formats of some signs. That changes no word.
+#[tokio::test(start_paused = true)]
+async fn questions_with_formats_are_still_the_same() {
+    let questions = [
+        "Is it `PAY_ID` or *any* ID, and **when**?",
+        "Is https://example.com/a_b?x=1 right, or [this page](https://example.com/c)?",
+        "Is 3 < 4 & \"so on\" - or 10%?",
+        "Does snake_case_name stay, and a\\b, # and ~this~?",
+    ];
+    for question in questions {
+        let w = unclear_about(&[question, "Until when?"]).await;
+
+        send(&w, &format!("1. {question}\n2. Until when?")).await;
+
+        assert_eq!(mark(&w).holds, Holds::Yes, "{question}");
+        is_still_unclear(&w);
+    }
 }

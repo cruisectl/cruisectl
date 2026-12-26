@@ -158,6 +158,18 @@ impl Default for ReadyAnswer {
     }
 }
 
+impl ReadyAnswer {
+    /// The open questions in Markdown. Without a word of ours, since they are in the language
+    /// of the story.
+    pub fn questions_as_comment(&self) -> String {
+        let questions = self.questions.iter().map(|question| clean(question));
+        let questions = questions.filter(|question| !question.trim().is_empty());
+        let lines = (1..).zip(questions);
+        let lines = lines.map(|(number, question)| format!("{number}. {question}"));
+        lines.collect::<Vec<_>>().join("\n")
+    }
+}
+
 impl From<Readiness> for ReadyAnswer {
     fn from(readiness: Readiness) -> Self {
         Self {
@@ -253,6 +265,13 @@ pub enum AskedInJira {
     Sent,
     /// The story that the answer is about has that comment.
     There,
+}
+
+/// Without spaces and the signs that Jira makes a format of. What Markdown says and what
+/// Jira shows then read the same.
+fn unformatted(text: &str) -> String {
+    let is_format = |c: char| c.is_whitespace() || "*_~`\\[]()<>".contains(c);
+    text.chars().filter(|c| !is_format(*c)).collect()
 }
 
 /// An answer about one state of a story.
@@ -360,16 +379,15 @@ impl ReadyRecord {
         }
     }
 
-    /// Whether a comment of the user has one of the open questions. `text` is what they
-    /// wrote, as Markdown.
+    /// Whether the user has sent the open questions just as they stood in the form. Any
+    /// other word can be the answer to one. `text` is Markdown.
     pub fn is_asked_by(&self, text: &str) -> bool {
-        let questions = self.answer.questions.iter().map(|question| clean(question));
-        let mut questions = questions.filter(|question| !question.trim().is_empty());
-        questions.any(|question| text.contains(question.trim()))
+        let questions = self.answer.questions_as_comment();
+        !questions.is_empty() && text.trim() == questions.trim()
     }
 
-    /// The same answer about the story with the user's comment that has the questions. It
-    /// says nothing new. `None` if anything else has changed, because that can be an answer.
+    /// The same answer about the story with the user's comment that only has the questions.
+    /// `None` if anything else has changed, because that can be an answer.
     #[must_use]
     pub fn with_questions_in(&self, now: &StoryDetails, me: &str) -> Option<Self> {
         if self.asked != Some(AskedInJira::Sent) || now.comments_problem.is_some() || me.is_empty()
@@ -379,7 +397,12 @@ impl ReadyRecord {
         let is_mine = |comment: &RichComment| comment.author.id == me;
         let mut before = now.clone();
         let last = before.comments.iter().rposition(is_mine)?;
-        before.comments.remove(last);
+        let comment = before.comments.remove(last);
+        // It can have been changed in Jira already, or be another one.
+        let asks = unformatted(&self.answer.questions_as_comment());
+        if unformatted(&comparable(&comment.text)) != asks {
+            return None;
+        }
         (self.story == Fingerprint::of_details(&before)).then(|| Self {
             story: Fingerprint::of_details(now),
             updated: now.updated,

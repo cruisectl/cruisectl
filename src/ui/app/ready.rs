@@ -79,7 +79,7 @@ impl App {
                 "{name} may have changed since the last check. Check it again with :ready."
             )),
             Some(mark) if mark.answer.questions.is_empty() => Err(none_open(&name, mark)),
-            Some(mark) => Ok(as_comment(&mark.answer.questions)),
+            Some(mark) => Ok(mark.answer.questions_as_comment()),
         };
         match questions {
             Ok(text) => self.write_questions(key, text),
@@ -152,12 +152,4 @@ fn none_open(name: &str, mark: &StoryMark) -> String {
         }
     };
     format!("{name} is {what}, but the check left no questions. The Story tab says why.")
-}
-
-/// In Markdown. Without a word of ours, since the questions are in the language of the
-/// story.
-fn as_comment(questions: &[String]) -> String {
-    let lines = (1..).zip(questions);
-    let lines = lines.map(|(number, question)| format!("{number}. {}", clean(question)));
-    lines.collect::<Vec<_>>().join("\n")
 }
