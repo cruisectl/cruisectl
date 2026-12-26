@@ -211,6 +211,38 @@ fn the_checks_of_javascript_are_known() {
     );
 }
 
+/// `(paid, "why")` is a pair in Python, which counts as true, and only `"why"` in
+/// JavaScript.
+#[test]
+fn a_check_of_two_things_in_brackets_checks_nothing() {
+    let own = |code: &str| {
+        let class = "import unittest\nclass PTest(unittest.TestCase):";
+        format!("{class}\n  def test_a(self):\n    self.{code}\n")
+    };
+    let cases = [
+        (Unsure, own("assertTrue((b() == 1, 'why'))")),
+        (Unsure, own("assertTrue(((b() == 1, 'why')))")),
+        (Unsure, own("assertTrue((b() == 1, 'why'), 'why')")),
+        (Unsure, own("assertIsNotNone((b(), 'why'))")),
+        (Runs, own("assertTrue((b() == 1), 'why')")),
+        (Runs, own("assertTrue((1, 2) == b())")),
+        (Runs, own("assertEqual((1, 2), b())")),
+    ];
+    check_made("test_p.py", "test_a", &cases);
+    let top = "import assert from 'node:assert';";
+    let script = |code: &str| format!("{top}\nit('a', () => {{ {code} }});");
+    let cases = [
+        (Unsure, script("assert((b() === 1, 'why'));")),
+        (Unsure, script("assert.ok((b() === 1, 'why'));")),
+        (Unsure, script("expect((b(), 1)).toBe(1);")),
+        (Unsure, script("expect(b()).toBe((1, b()));")),
+        (Runs, script("assert((b() === 1), 'why');")),
+        (Runs, script("assert.throws((c, d) => b(c, d));")),
+        (Runs, script("expect((b())).toBe(c(1, 2));")),
+    ];
+    check_made("p.test.js", "a", &cases);
+}
+
 #[test]
 fn where_a_check_of_javascript_comes_from_counts() {
     let expects = |line: &str| format!("{line}\nit('a', () => {{ expect(b()).toBe(1); }});");

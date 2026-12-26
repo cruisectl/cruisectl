@@ -373,6 +373,11 @@ fn script(scan: &Scan, globals: &Globals, (from, to): Range, is_given_back: bool
     }
     let mut words = Vec::new();
     let mut i = from + 1;
+    // `assert((paid === 1, "why"))` only looks at `"why"`.
+    let mut calls = on_level(scan, (from, to)).filter(|&i| scan.code(i) == "(");
+    if calls.any(|open| is_given_pair(scan, open)) {
+        return false;
+    }
     if scan.code(i) == "(" {
         i = scan.skip(i);
         if name == "assert" {
@@ -420,10 +425,7 @@ fn script(scan: &Scan, globals: &Globals, (from, to): Range, is_given_back: bool
 fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
     if scan.code(from) == "assert" {
         // `assert (paid, "why")` is always true.
-        let is_pair = scan.code(from + 1) == "("
-            && scan.skip(from + 1) == to
-            && on_level(scan, scan.inside(from + 1)).any(|i| scan.code(i) == ",");
-        return !is_pair;
+        return !is_pair(scan, (from + 1, to));
     }
     let has_block = scan.code(from) == "with";
     let from = from + usize::from(has_block);
@@ -442,7 +444,12 @@ fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
     } else {
         return false;
     };
-    if scan.code(open) != "(" {
+    // Only these three look at a single value.
+    let is_single = matches!(
+        scan.code(open - 1),
+        "assertTrue" | "assertIsNotNone" | "assert_"
+    );
+    if scan.code(open) != "(" || is_single && is_given_pair(scan, open) {
         return false;
     }
     let end = scan.skip(open);
@@ -452,6 +459,24 @@ fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
         return is_raise && scan.code(end) == ":";
     }
     end == to && !is_raise
+}
+
+/// Whether these tokens are two things in brackets: `(paid, "why")`.
+fn is_pair(scan: &Scan, code: Range) -> bool {
+    let (mut from, mut to) = code;
+    while scan.code(from) == "(" && scan.skip(from) == to {
+        (from, to) = scan.inside(from);
+        if on_level(scan, (from, to)).any(|i| scan.code(i) == ",") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether one of the things that a call is given is such a pair.
+fn is_given_pair(scan: &Scan, open: usize) -> bool {
+    let (from, to) = scan.inside(open);
+    scan.parts(from, to).iter().any(|it| is_pair(scan, *it))
 }
 
 /// `assertEquals(1, paid)`, `Assertions.assertEquals(1, paid)`, `assertThat(paid).isTrue()`

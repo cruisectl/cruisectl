@@ -274,6 +274,32 @@ fn a_module_that_a_pattern_binds_is_a_doubt() {
     );
 }
 
+/// `assert_((paid, "why"))` is always true, as `assert (paid, "why")` is.
+#[test]
+fn a_check_that_is_given_a_pair_checks_nothing() {
+    let top = "from numpy.testing import assert_, assert_equal";
+    files(
+        Unsure,
+        &[
+            (top, "assert_((b() == 1, 'why'))"),
+            (top, "assert_(((b() == 1, 'why')))"),
+            (top, "assert_((b() == 1, 'why'), 'why')"),
+            (top, "assert (b() == 1, 'why')"),
+            (top, "assert ((b() == 1, 'why'))"),
+        ],
+    );
+    files(
+        Runs,
+        &[
+            (top, "assert_((b() == 1), 'why')"),
+            (top, "assert_(b(1, 2))"),
+            (top, "assert_((1, 2) == b())"),
+            (top, "assert ((b(1, 2)))"),
+            (top, "assert_equal((1, 2), b())"),
+        ],
+    );
+}
+
 #[test]
 fn a_check_of_a_library_that_may_not_run_is_a_doubt() {
     let top = "from numpy.testing import assert_equal";
