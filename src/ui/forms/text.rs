@@ -41,6 +41,7 @@ const NO_REASON: &str = "Say why first.";
 const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.";
 const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes below the pull \
     request.";
+const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -132,6 +133,7 @@ fn agree(said: &Said) -> Result<Step, &'static str> {
     }
     match &remark.answer {
         Some(Answered::Seen) => return Ok(Step::Forget),
+        _ if is_settled_by_agent(remark) => return Ok(Step::Forget),
         Some(Answered::Rejected(_)) => return Err(REJECTED),
         _ => {}
     }
@@ -145,6 +147,15 @@ fn agree(said: &Said) -> Result<Step, &'static str> {
         RemarkKind::Thread if said.kind == ThreadKind::Lines => Err(NO_RESOLVE),
         RemarkKind::Thread | RemarkKind::ChangesRequested => Err(NOT_SEEN),
     }
+}
+
+/// The user has the last word about it, so they can take it back.
+fn is_settled_by_agent(remark: &Remark) -> bool {
+    let is_here = matches!(
+        remark.answer,
+        Some(Answered::Rejected(_) | Answered::Fixed { .. })
+    );
+    remark.by_agent && is_here
 }
 
 fn reject(said: &Said) -> Result<Step, &'static str> {
@@ -215,6 +226,8 @@ struct TextForm {
     text: Area,
     /// The reason that counts so far.
     was: Option<String>,
+    /// Whether an answer counts so far, with a reason or without.
+    has_answer: bool,
     problem: Option<&'static str>,
 }
 
@@ -238,6 +251,7 @@ impl TextForm {
             about: quote.into_iter().chain(note.map(Into::into)).collect(),
             text: Area::new(String::new()),
             was: None,
+            has_answer: false,
             problem: None,
         }
     }
@@ -263,10 +277,16 @@ impl TextForm {
             Some(Answered::Rejected(why)) => Some(why.clone()),
             _ => None,
         };
+        let is_of_agent = is_settled_by_agent(&said.remark);
+        let mut form = Self::new(pr, to, title, Some(said), Some(STAYS_HERE));
+        if is_of_agent {
+            form.about.push(BY_AGENT.into());
+        }
         Self {
+            has_answer: was.is_some() || is_of_agent,
             text: Area::new(was.clone().unwrap_or_default()),
             was,
-            ..Self::new(pr, to, title, Some(said), Some(STAYS_HERE))
+            ..form
         }
     }
 
@@ -302,7 +322,7 @@ impl TextForm {
 
     fn take_back(&self) -> FormStep {
         match &self.to {
-            To::Remark { id, .. } if self.was.is_some() => {
+            To::Remark { id, .. } if self.has_answer => {
                 let deed = Deed::ForgetAnswer {
                     pr: self.pr.clone(),
                     remark: id.clone(),
@@ -322,11 +342,10 @@ impl TextForm {
             To::Remark { .. } => "Reject",
             To::PullRequest | To::Thread(_) => "Send",
         };
-        let back = self.was.is_some();
         [
             Some(ctrl("Ctrl+s", send, 's')),
             Some(ctrl("Ctrl+e", "Editor", 'e')),
-            back.then(|| ctrl("Ctrl+x", "Take it back", 'x')),
+            (self.has_answer).then(|| ctrl("Ctrl+x", "Take it back", 'x')),
             Some(hint("Esc", "Cancel", KeyCode::Esc)),
         ]
         .into_iter()
