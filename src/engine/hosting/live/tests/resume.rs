@@ -157,20 +157,18 @@ async fn an_agent_goes_on_whatever_the_board_shows() {
     let id = stage.ended().await;
     let account = Some(JiraAccount {
         email: "other@example.com".into(),
-        ..stage.account().expect("an account")
+        site: "other.example.com".into(),
+        board: 1,
     });
-    let screen = (SIZE, crate::terminal::Colors::default());
-
-    let request = AgentRequest::Resume(id);
-    let mut answer = stage
-        .engine
-        .agent(account.clone(), request.clone(), screen)
-        .await;
-    while matches!(answer, AgentAnswer::Failed(_)) {
-        answer = stage
-            .engine
-            .agent(account.clone(), request.clone(), screen)
-            .await;
+    let ask = || {
+        let screen = (SIZE, crate::terminal::Colors::default());
+        let request = AgentRequest::Resume(id);
+        stage.engine.agent(account.clone(), request, screen)
+    };
+    let mut answer = ask().await;
+    // Its work is still being put away.
+    while matches!(&answer, AgentAnswer::Failed(why) if why.starts_with("Another agent")) {
+        answer = ask().await;
     }
 
     let new = started(answer);
@@ -283,6 +281,7 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_go_on() {
 async fn an_agent_that_can_not_go_on_leaves_nothing_and_can_be_tried_again() {
     let stage = Stage::new().await;
     let id = stage.ended().await;
+    let sessions = stage.snapshot().sessions.len();
 
     stage.fake.now().opens = Err(failure("The disk is full"));
     assert_eq!(failed(stage.resume(id).await), "The disk is full.");
@@ -309,7 +308,7 @@ async fn an_agent_that_can_not_go_on_leaves_nothing_and_can_be_tried_again() {
     stage.fake.now().program = program;
 
     assert!(stage.session(id).can_resume);
-    assert_eq!(stage.snapshot().sessions.len(), 1);
+    assert_eq!(stage.snapshot().sessions.len(), sessions);
     started(stage.resume(id).await);
 }
 

@@ -4,13 +4,12 @@ use uuid::Uuid;
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question};
-use super::{App, Effect, Engine};
+use super::{App, Effect, Engine, Note};
 use crate::domain::{AgentAnswer, AgentRequest, OpenWork};
 use crate::protocol::ToEngine;
 use crate::ui::text::clean;
 
 const HAS_ENDED: &str = "This has ended already.";
-const NO_ENGINE: &str = "There is no connection to the engine.";
 
 /// What a stop would leave neither committed nor pushed, as far as anybody knows.
 #[derive(Debug, Clone)]
@@ -45,7 +44,7 @@ fn about_open(open: OpenWork) -> Vec<String> {
         1 => Some(format!("1 {what}")),
         many => Some(format!("{many} {what}s")),
     };
-    let files = count(open.files, "changed file");
+    let files = count(open.files, "change");
     let commits = count(open.commits, "commit");
     let more = "It also has commits on other branches or in a stash.";
     let mut lines: Vec<String> = [
@@ -93,14 +92,16 @@ impl App {
                 return Vec::new();
             }
         };
+        if self.engine != Engine::Connected {
+            self.note = Some(Note::NoEngine);
+            return Vec::new();
+        }
         let is_agent = self.agent(id).is_some();
-        let (unsaved, effects) = if !is_agent {
-            (Unsaved::NotAsked, Vec::new())
-        } else if self.engine != Engine::Connected {
-            (Unsaved::Unknown(NO_ENGINE.into()), Vec::new())
-        } else {
+        let (unsaved, effects) = if is_agent {
             let effect = self.send_to_agents(AgentRequest::OpenWork(id));
             (Unsaved::Looking(self.last_ask), vec![effect])
+        } else {
+            (Unsaved::NotAsked, Vec::new())
         };
         let question = Question::new(about_stop(&name, &unsaved), Answer::Stop(id, unsaved));
         // What isn't saved has to be seen.
@@ -114,41 +115,34 @@ impl App {
         vec![Effect::Send(ToEngine::StopSession { session })]
     }
 
-    /// The engine has looked at the work folder. `false` if nobody asked for that.
+    /// The engine has looked at the work folder. `false` if no question waits for that.
     pub(super) fn on_open_work(&mut self, ask: u64, answer: &AgentAnswer) -> bool {
         let unsaved = match answer {
             AgentAnswer::OpenWork(open) => Unsaved::Is(*open),
             AgentAnswer::Failed(why) => Unsaved::Unknown(why.clone()),
             _ => return false,
         };
-        self.know_unsaved(|its| its == ask, &unsaved)
-    }
-
-    /// Nobody will answer any more.
-    pub(super) fn lose_open_work(&mut self) {
-        self.know_unsaved(|_| true, &Unsaved::Unknown(NO_ENGINE.into()));
-    }
-
-    /// For the questions that wait for one of these answers. Returns whether there is one.
-    fn know_unsaved(&mut self, is_it: impl Fn(u64) -> bool, unsaved: &Unsaved) -> bool {
-        let mut dialogs = std::mem::take(&mut self.dialogs);
-        let mut has_any = false;
-        for dialog in &mut dialogs {
+        let is_it = |dialog: &Dialog| {
             let Dialog::Question(question) = dialog else {
-                continue;
+                return None;
             };
-            let id = match &question.yes {
-                Answer::Stop(id, Unsaved::Looking(ask)) if is_it(*ask) => *id,
-                _ => continue,
-            };
-            has_any = true;
-            question.yes = Answer::Stop(id, unsaved.clone());
-            question.say(about_stop(&self.name_of(id), unsaved));
+            match question.yes {
+                Answer::Stop(id, Unsaved::Looking(its)) if its == ask => Some(id),
+                _ => None,
+            }
+        };
+        let Some(id) = self.dialogs.iter().find_map(is_it) else {
+            return false;
+        };
+        let paragraphs = about_stop(&self.name_of(id), &unsaved);
+        let mut dialogs = self.dialogs.iter_mut();
+        if let Some(Dialog::Question(question)) = dialogs.find(|x| is_it(x).is_some()) {
+            question.yes = Answer::Stop(id, unsaved);
+            question.say(paragraphs);
             // A key on its way was meant for what stood there before.
             question.show_again();
         }
-        self.dialogs = dialogs;
-        has_any
+        true
     }
 
     /// After a snapshot: nobody has to decide about what has ended by itself.

@@ -108,13 +108,14 @@ fn the_hint_can_be_clicked() {
 #[test]
 fn an_agent_that_goes_on_takes_nobody_away_from_what_they_do() {
     type Leave = fn(&mut Ui);
-    let leaves: [Leave; 4] = [
-        |ui| drop(ui.command(":board")),
-        |ui| drop(ui.keys("?")),
-        |ui| drop(ui.keys("/pay")),
-        |ui| drop(ui.keys("j")),
+    let leaves: [(Leave, bool); 4] = [
+        (|ui| drop(ui.command(":board")), true),
+        (|ui| drop(ui.keys("j")), true),
+        // They cover the message.
+        (|ui| drop(ui.keys("?")), false),
+        (|ui| drop(ui.keys("/pay")), false),
     ];
-    for leave in leaves {
+    for (leave, is_told) in leaves {
         let others = vec![agent(OLD, ended()), agent(Uuid::from_u128(9), ended())];
         let mut ui = agents(only(others));
         let ask = goes_on(&mut ui);
@@ -122,12 +123,7 @@ fn an_agent_that_goes_on_takes_nobody_away_from_what_they_do() {
         answer(&mut ui, ask, AgentAnswer::Started(NEW));
         assert!(!terminal_is_open(&mut ui, NEW), "{}", ui.text());
         let text = "The agent goes on with PAY-151. It's in :agents.";
-        ui.key(KeyCode::Esc);
-        assert!(
-            ui.shows(text) || ui.shows("Keep the filter"),
-            "{}",
-            ui.text()
-        );
+        assert!(ui.shows(text) || !is_told, "{}", ui.text());
     }
 }
 
@@ -228,19 +224,19 @@ fn before_a_stop_the_user_sees_what_is_not_saved() {
     let all = "All its work is committed and pushed.";
     let nobody = "Nobody knows whether its work is committed and pushed.";
     let cases: [(_, &[&str], &[&str]); 6] = [
-        (open(0, 0, false), &[all], &[stays, "Not", more]),
+        (
+            open(0, 0, false),
+            &[all],
+            &[stays, "Not committed", "Not pushed", more],
+        ),
         (
             open(1, 1, false),
-            &[
-                "Not committed: 1 changed file.",
-                "Not pushed: 1 commit.",
-                stays,
-            ],
+            &["Not committed: 1 change.", "Not pushed: 1 commit.", stays],
             &[all, more],
         ),
         (
             open(3, 0, false),
-            &["Not committed: 3 changed files.", stays],
+            &["Not committed: 3 changes.", stays],
             &["Not pushed", all, more],
         ),
         (
@@ -248,7 +244,11 @@ fn before_a_stop_the_user_sees_what_is_not_saved() {
             &["Not pushed: 2 commits.", stays],
             &["Not committed", all, more],
         ),
-        (open(0, 0, true), &[more, stays], &[all, "Not "]),
+        (
+            open(0, 0, true),
+            &[more, stays],
+            &[all, "Not committed", "Not pushed"],
+        ),
         (
             AgentAnswer::Failed("The look took too long.".into()),
             &[nobody, "The look took too long."],
@@ -308,7 +308,7 @@ fn a_key_on_its_way_does_not_answer_what_nobody_has_read() {
     assert_eq!(ui.blind_key(KeyCode::Char('y')), []);
     ui.buffer();
     assert_eq!(ui.key_after(100, KeyCode::Char('y')), []);
-    assert!(ui.shows("Not committed: 1 changed file."), "{}", ui.text());
+    assert!(ui.shows("Not committed: 1 change."), "{}", ui.text());
     assert_eq!(ui.keys("y"), [stop()]);
 }
 
@@ -325,12 +325,19 @@ fn only_the_look_that_was_asked_for_counts() {
 }
 
 #[test]
-fn a_look_without_an_answer_says_that_nobody_knows() {
+fn without_the_engine_nothing_is_asked() {
     let mut ui = agents(only(vec![agent(OLD, running())]));
-    asks_to_stop(&mut ui);
     ui.app.on_disconnect();
-    let text = "Nobody knows whether its work is committed and pushed.";
-    assert!(ui.shows(text), "{}", ui.text());
+    assert_eq!(ui.keys("x"), []);
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+
+    // With the question open, nobody could stop anything either.
+    let mut ui = agents(only(vec![agent(OLD, running())]));
+    let ask = asks_to_stop(&mut ui);
+    ui.app.on_disconnect();
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    answer(&mut ui, ask, AgentAnswer::Failed("Too late.".into()));
+    assert!(!ui.shows("Too late."), "{}", ui.text());
 }
 
 #[test]
