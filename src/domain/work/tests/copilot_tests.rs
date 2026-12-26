@@ -261,6 +261,10 @@ fn what_the_user_wanted_is_tried_again_after_a_refusal_for_now() {
     assert!(waits_for_copilot(&shows(&work, unclear(), minutes(9))));
     let next = shows(&work, unclear(), minutes(10));
     assert_eq!(looks(&next), Step::AskCopilot);
+
+    // The yes was for this commit only.
+    let other = Sha("next".into());
+    assert_eq!(work.copilot.has_enough(&other, &unclear()), Some(true));
 }
 
 /// Copilot can still read the commit before when this one is pushed, for example after a merge.
@@ -295,17 +299,27 @@ fn a_review_that_comes_late_is_no_missing_one() {
     let left_out = shows(&asked(), CopilotReview::None, minutes(10)).work;
     let is_off = refused(&asking(), Refusal::Lasting, now()).work;
     let is_off = shows(&go_on(is_off, now()), CopilotReview::None, minutes(10)).work;
-    for work in [left_out, is_off] {
+    // GitHub took no request of ours, but one of somebody else.
+    let mut never_asked = refused(&asking(), Refusal::Unknown, now()).work;
+    never_asked = go_on(never_asked, now());
+    let look = shows(&never_asked, CopilotReview::None, minutes(10)).work;
+    let look = tell(&look, &finds(&look, Found::NotDone), minutes(10)).work;
+    let never_asked = go_on(
+        refused(&look, Refusal::Unknown, minutes(10)).work,
+        minutes(10),
+    );
+    let never_asked = shows(&never_asked, CopilotReview::None, minutes(20)).work;
+    for work in [left_out, is_off, never_asked] {
         // The pull request says that there is no review.
-        let work = go_on(work, minutes(10));
-        let work = shows(&work, CopilotReview::None, minutes(10)).work;
+        let work = go_on(work, minutes(20));
+        let work = shows(&work, CopilotReview::None, minutes(20)).work;
         assert_eq!(work.phase, Phase::Clean);
         let part = work.copilot.part();
         let head = work.pushed.clone().expect("a commit");
         assert!(work.copilot.is_missing(&head));
 
-        let work = shows_gap(&work, CopilotReview::Waiting, pending(), minutes(11)).work;
-        let next = shows(&work, CopilotReview::Finished, minutes(20));
+        let work = shows_gap(&work, CopilotReview::Waiting, pending(), minutes(21)).work;
+        let next = shows(&work, CopilotReview::Finished, minutes(30));
         assert!(!next.work.copilot.is_missing(&head));
         assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
         if matches!(part, CopilotPart::Off(_)) {
@@ -313,8 +327,8 @@ fn a_review_that_comes_late_is_no_missing_one() {
         }
 
         // It is only said once.
-        let work = go_on(next.work, minutes(20));
-        let work = shows(&work, CopilotReview::Finished, minutes(21)).work;
+        let work = go_on(next.work, minutes(30));
+        let work = shows(&work, CopilotReview::Finished, minutes(31)).work;
         assert_eq!(work.phase, Phase::Clean);
 
         // Whatever becomes of that review, nobody pays for another one.

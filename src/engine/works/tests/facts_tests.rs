@@ -231,6 +231,10 @@ async fn a_new_title_that_nobody_can_write_yet_waits() {
     }
     assert_eq!(without(|_| {}, &saved).await, (None, true));
 
+    // This doesn't end by itself, so the user is asked at once.
+    let lacks_repo: Change = |stage| stage.world.truth().plan.lacks_repo = true;
+    assert_eq!(without(lacks_repo, &saved).await, (None, false));
+
     // Nobody needs one after the only try.
     saved.work.counts.is_retitled = true;
     for (change, _) in causes {
