@@ -80,6 +80,8 @@ pub(in super::super) struct LibraryCheck {
     /// Its round bracket.
     pub open: usize,
     pub has_code: bool,
+    /// Whether it only looks whether one value is true.
+    pub has_value: bool,
 }
 
 impl<'a> Libraries<'a> {
@@ -131,7 +133,8 @@ impl<'a> Libraries<'a> {
         let name = scan.code(from);
         let own = self.paths.get(name)?;
         let (path, open) = self.call(scan, from)?;
-        let word = scan.code(open - 1);
+        // `from numpy.testing import assert_raises as fails` keeps what it needs.
+        let word = path.rsplit('.').next().unwrap_or(&path);
         // A whole package that is given away, as in `getattr(np, name)`, only counts for
         // what is called through it.
         let is_changed =
@@ -142,6 +145,7 @@ impl<'a> Libraries<'a> {
         (!is_other).then(|| LibraryCheck {
             open,
             has_code: WITH_CODE.contains(&word),
+            has_value: word == "assert_",
         })
     }
 

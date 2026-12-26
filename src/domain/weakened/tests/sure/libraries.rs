@@ -192,6 +192,33 @@ fn a_check_that_may_not_be_the_one_of_the_library_is_a_doubt() {
     );
 }
 
+/// A new name changes nothing about what a check needs.
+#[test]
+fn a_renamed_check_of_a_library_is_the_same_check() {
+    let raises = "from numpy.testing import assert_raises as ar";
+    let regex = "from numpy.testing import assert_raises_regex as ar";
+    let ok = "from numpy.testing import assert_ as ok";
+    let equal = "from numpy.testing import assert_equal as assert_";
+    files(
+        Runs,
+        &[
+            (raises, "with ar(ValueError):\n        b()"),
+            (regex, "with ar(ValueError, 'no'):\n        b()"),
+            (ok, "ok(b() == 1, 'why')"),
+            (equal, "assert_((1, 2), b())"),
+        ],
+    );
+    files(
+        Unsure,
+        &[
+            (raises, "ar(ValueError)"),
+            (regex, "ar(ValueError, 'no')"),
+            (ok, "ok((b() == 1, 'why'))"),
+            (ok, "with ok(b()):\n        b()"),
+        ],
+    );
+}
+
 /// Whatever a file calls the module, it is the same one.
 #[test]
 fn a_check_that_changes_under_another_name_of_its_module_is_a_doubt() {

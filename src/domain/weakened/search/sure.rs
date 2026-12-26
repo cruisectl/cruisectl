@@ -441,19 +441,15 @@ fn python(scan: &Scan, modules: &Modules, (from, to): Range, own: Own) -> bool {
         };
     // What such a check is given as a call can be `None`, and then nothing is called.
     let is_raise = word == "raises" || word.starts_with("assertRaises") || word == "assertWarns";
-    let (open, is_raise) = if is_known {
-        (from + 3, is_raise)
+    let has_value = matches!(word, "assertTrue" | "assertIsNotNone");
+    let (open, is_raise, has_value) = if is_known {
+        (from + 3, is_raise, has_value)
     } else if let Some(check) = modules.library(scan, from) {
-        (check.open, check.has_code)
+        (check.open, check.has_code, check.has_value)
     } else {
         return false;
     };
-    // Only these three look at a single value.
-    let is_single = matches!(
-        scan.code(open - 1),
-        "assertTrue" | "assertIsNotNone" | "assert_"
-    );
-    if scan.code(open) != "(" || is_single && is_given_pair(scan, open) {
+    if scan.code(open) != "(" || has_value && is_given_pair(scan, open) {
         return false;
     }
     let end = scan.skip(open);
