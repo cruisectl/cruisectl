@@ -9,6 +9,8 @@ pub enum ScreenId {
     Backlog,
     Pipelines,
     Agents,
+    /// The works of agents that build stories by themselves.
+    Queue,
     Log,
 }
 
@@ -135,7 +137,7 @@ pub enum Cmd {
 impl Cmd {
     /// Whether its key does nothing yet on any screen.
     pub fn is_later(self) -> bool {
-        matches!(self, Cmd::StartAgent | Cmd::Status | Cmd::TakeOver)
+        matches!(self, Cmd::Status | Cmd::TakeOver)
     }
 
     /// Whether it changes nothing but what the user sees. Everything else must
@@ -220,6 +222,7 @@ const COMMANDS: &[(&str, Cmd)] = &[
     ("pipelines", Cmd::Show(ScreenId::Pipelines)),
     ("pr", Cmd::OpenPr),
     ("q", Cmd::Quit),
+    ("queue", Cmd::Show(ScreenId::Queue)),
     ("quit", Cmd::Quit),
     ("report", Cmd::NotReady("report")),
     ("run", Cmd::StartRun),
@@ -309,6 +312,7 @@ mod tests {
             (":backlog", Cmd::Show(ScreenId::Backlog)),
             (":pipelines", Cmd::Show(ScreenId::Pipelines)),
             (":agents", Cmd::Show(ScreenId::Agents)),
+            (":queue", Cmd::Show(ScreenId::Queue)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
@@ -411,6 +415,7 @@ mod tests {
                 "pipelines",
                 "pr",
                 "q",
+                "queue",
                 "quit",
                 "run",
                 "shell",

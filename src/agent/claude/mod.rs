@@ -1,11 +1,11 @@
 //! Claude Code.
 //!
-//! It doesn't work where a company gives everybody the same MCP servers through
-//! a `managed-mcp.json`: Claude Code refuses `--strict-mcp-config` there and
-//! ends at once. It says so only on its standard error, so here, all that is
-//! known is that there was no result. The runner adds those lines.
+//! Where a company gives everybody the same MCP servers through a
+//! `managed-mcp.json`, Claude Code refuses `--strict-mcp-config` and ends at once.
+//! So the runner looks at the settings of a company first.
 
 mod command;
+mod company;
 mod events;
 mod fault;
 mod refused;
@@ -18,8 +18,9 @@ use jiff::Timestamp;
 
 use super::program::{Call, Program};
 use super::words::Words;
-use super::{AgentEnd, Rights, Sign, StepJob};
+use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{Conversation, Spent, StepEnd};
+pub(super) use company::COMPANY;
 use fault::{Fault, Limit};
 use refused::Refused;
 use result::Outcome;
@@ -180,6 +181,7 @@ impl Program for Claude {
                 .map_or_else(|| words.unwrap_or(&self.words).text(), events::advice),
             refused: self.refused.list(),
             spent: self.spent(took),
+            price_of: PriceOf::Conversation,
             is_conversation_lost: false,
             left_out: Vec::new(),
             blocked: Vec::new(),

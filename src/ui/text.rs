@@ -4,12 +4,11 @@
 //! drawn. Widths are terminal columns, and characters are never cut in half.
 
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 pub use crate::clean::clean;
+use crate::columns::start;
+pub use crate::columns::{fit, width};
 use crate::domain::BAR;
-
-const CUT: &str = "…";
 
 /// [`clean()`] for a text beside marks of ours in one line: without anything that
 /// looks like the rules between them.
@@ -19,22 +18,6 @@ pub fn plain(text: &str) -> String {
             | '\u{2500}'..='\u{257f}' | '\u{25ac}' | '\u{2e3a}' | '\u{2e3b}')
     };
     clean(text).replace(is_rule, "-")
-}
-
-/// How many columns the text takes.
-pub fn width(text: &str) -> usize {
-    text.graphemes(true).map(UnicodeWidthStr::width).sum()
-}
-
-/// The text in at most `limit` columns, ending with `…` if it was cut.
-pub fn fit(text: &str, limit: usize) -> String {
-    if width(text) <= limit {
-        return text.to_string();
-    }
-    match limit.checked_sub(width(CUT)) {
-        Some(room) => format!("{}{CUT}", start(text, room)),
-        None => String::new(),
-    }
 }
 
 /// The text in exactly `columns` columns, cut or filled up with spaces.
@@ -62,7 +45,26 @@ pub fn wrap(text: &str, limit: usize) -> Vec<String> {
     lines
 }
 
-/// The same for a line that may be of a text behind a bar. Each row has it then.
+/// A line of a file in rows of at most `limit` columns. All of its spaces stay.
+pub fn chop(line: &str, limit: usize) -> Vec<String> {
+    if limit == 0 {
+        return Vec::new();
+    }
+    pieces(line, limit)
+}
+
+/// At most so many rows, with a mark if there are more.
+pub fn cut_rows(mut rows: Vec<String>, most: usize, columns: usize) -> Vec<String> {
+    if rows.len() > most {
+        rows.truncate(most);
+        if let Some(last) = rows.last_mut() {
+            *last = fit(last, columns.saturating_sub(2)) + " …";
+        }
+    }
+    rows
+}
+
+/// The same as [`wrap`] for a line that may be of a text behind a bar. Each row has it then.
 pub fn wrap_quoted(line: &str, limit: usize) -> Vec<String> {
     let Some(text) = line.strip_prefix(BAR) else {
         return wrap(line, limit);
@@ -72,16 +74,6 @@ pub fn wrap_quoted(line: &str, limit: usize) -> Vec<String> {
         return vec![BAR.into()];
     }
     rows.into_iter().map(|row| format!("{BAR}{row}")).collect()
-}
-
-/// The longest start of the text that fits.
-fn start(text: &str, limit: usize) -> &str {
-    let mut used = 0;
-    let end = text.grapheme_indices(true).find_map(|(index, grapheme)| {
-        used += grapheme.width();
-        (used > limit).then_some(index)
-    });
-    &text[..end.unwrap_or(text.len())]
 }
 
 /// A word in pieces that fit.

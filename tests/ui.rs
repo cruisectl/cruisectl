@@ -43,6 +43,7 @@ mod ui {
     mod failing_care;
     mod first_tab;
     mod frame;
+    mod handing_over;
     mod held_keys;
     mod help;
     mod kanban;
@@ -50,6 +51,7 @@ mod ui {
     mod links;
     mod lists;
     mod log;
+    mod long_messages;
     mod looking;
     mod looks;
     mod merging;
@@ -77,6 +79,8 @@ mod ui {
     mod reviewing_team;
     mod runs;
     mod services;
+    mod session_notes;
+    mod settling;
     mod shell;
     mod size;
     mod skipping;
@@ -92,6 +96,8 @@ mod ui {
     mod split_tabs;
     mod split_together;
     mod sprints;
+    mod starting;
+    mod starting_care;
     mod sub_tasks;
     mod support;
     mod terminal_keys;
@@ -109,4 +115,8 @@ mod ui {
     mod way_back;
     mod wheel;
     mod work;
+    mod work_answers;
+    mod work_queue;
+    mod works;
+    mod works_support;
 }

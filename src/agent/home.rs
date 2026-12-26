@@ -1,4 +1,5 @@
-//! The folder in which Claude Code finds its login and nothing of the user's.
+//! The folder in which Claude Code finds its login and nothing of the user's. Those of
+//! other programs are beside it.
 //!
 //! The user logs in once for all agents, in a folder that no agent ever sees:
 //! the command for that runs outside of the sandbox, so nothing that an agent
@@ -15,6 +16,7 @@ use uuid::Uuid;
 use super::about;
 use super::account;
 use super::copy::StepCopy;
+use super::opencode;
 use super::plain::{self, is_file_with_text};
 use crate::ai::Program;
 use crate::domain::work::WorkId;
@@ -77,11 +79,6 @@ const FIXED: [(&str, &str); 6] = [
     ("policy-limits.json", "{}"),
 ];
 
-/// Where a company says what Claude Code may do on this computer. That counts
-/// for an agent as well. It can read all of it, like each user of the computer, so
-/// a key in there is no secret.
-const COMPANY: &str = "/etc/claude-code";
-
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum HomeError {
     /// The user has to log in first.
@@ -89,6 +86,10 @@ pub(super) enum HomeError {
     /// Nobody knows whose login it is, or it is another one than the user logged in
     /// with. So the user has to log in again.
     OtherAccount,
+    /// The user is logged in, but has no key for this service, and only that works.
+    NoKey(&'static str),
+    /// There is nothing left of the conversation to go on with.
+    Lost,
     /// Why there is no home, as a sentence.
     Unusable(String),
 }
@@ -106,6 +107,9 @@ impl From<io::Error> for HomeError {
 pub fn login_command(data_dir: &Path, program: Program) -> String {
     let folder = Folders::new(data_dir, program).sign_in;
     let folder = folder.display().to_string().replace('\'', r"'\''");
+    if program == Program::OpenCode {
+        return opencode::login_command(&folder);
+    }
     let command = program.login_command();
     format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
 }
@@ -137,7 +141,7 @@ impl Folders {
         }
     }
 
-    fn own(&self, work: &WorkId, conversation: Uuid) -> PathBuf {
+    pub fn own(&self, work: &WorkId, conversation: Uuid) -> PathBuf {
         let works = self.all.join("works");
         works
             .join(work.0.to_string())
@@ -157,7 +161,7 @@ impl Folders {
 
 /// Makes the folders for the logins, if they are missing.
 pub(super) fn prepare(data_dir: &Path, program: Program) -> Result<Folders, HomeError> {
-    if program != Program::Claude {
+    if program == Program::Copilot {
         let name = program.name();
         return Err(HomeError::Unusable(format!("{name} has no home yet.")));
     }
@@ -211,11 +215,26 @@ pub(super) fn open(
             .collect(),
         empty: EMPTY.into(),
         fixed: fixed.map(|(name, file, _)| (name, file)).into(),
-        reads: vec![COMPANY.into()],
         lock: Some(copy.lock()),
         ..AgentHome::new(home)
     };
     Ok((home, copy))
+}
+
+/// Deletes what [`open`] has made for a conversation, unless there is something in it.
+pub(super) fn delete_unused(folders: &Folders, work: &WorkId, conversation: Uuid) {
+    let own = folders.own(work, conversation);
+    let history = own.join(HISTORY);
+    let is_empty = |file: fs::Metadata| file.is_file() && file.len() == 0;
+    if history.symlink_metadata().is_ok_and(is_empty) {
+        let _ = fs::remove_file(history);
+    }
+    // These fail for a folder with something in it.
+    for name in OWN {
+        let _ = fs::remove_dir(own.join(name));
+    }
+    let _ = fs::remove_dir(&own);
+    let _ = own.parent().map(fs::remove_dir);
 }
 
 /// Whether the program surely has nothing of this conversation any more. An agent
@@ -269,12 +288,12 @@ pub(super) fn new_login(folders: &Folders) -> Option<(PathBuf, Vec<u8>)> {
 }
 
 /// Something else in this place is found out before the start.
-fn make_folder(path: &Path) -> io::Result<()> {
+pub(super) fn make_folder(path: &Path) -> io::Result<()> {
     unless_there(fs::create_dir(path))
 }
 
 /// Follows no link.
-fn make_file(path: &Path) -> io::Result<()> {
+pub(super) fn make_file(path: &Path) -> io::Result<()> {
     unless_there(files::create(path, ""))
 }
 

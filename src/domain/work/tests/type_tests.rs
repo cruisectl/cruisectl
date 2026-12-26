@@ -41,6 +41,11 @@ fn ends_of_steps_are_kept() {
                 point: Open::Finding(FindingId("f".into())),
                 how: Settled::Rejected("It is meant so".into()),
             }],
+            not_told: vec![Open::Conflict(Vec::new())],
+        },
+        Yield::OnlyWords {
+            tree: tree(),
+            points: vec![Open::Finding(FindingId("f".into()))],
         },
         Yield::Tested {
             tree: tree(),
@@ -51,6 +56,7 @@ fn ends_of_steps_are_kept() {
         Yield::Pushed(sha()),
         Yield::Opened(pr_id(1)),
         Yield::Reviewed,
+        Yield::Noted("Look at it.".into()),
         Yield::MergedMain(Merged::Nothing),
         Yield::MergedMain(Merged::Conflict {
             files: vec!["a.rs".into()],
@@ -115,6 +121,7 @@ fn questions_are_kept() {
             open,
         }),
         Hold::Needs(Need::MergesUsed),
+        Hold::Needs(Need::Disputed(vec![Open::Finding(FindingId("f".into()))])),
         Hold::Needs(Need::NotFinished {
             left: LeftOver {
                 orders: vec![wish("Use the old form")],
@@ -124,6 +131,7 @@ fn questions_are_kept() {
                 }],
                 commit: Some(Sha("a1".into())),
                 change: Change::Theirs,
+                is_incomplete: false,
             },
             points: vec![Open::Remark(RemarkId("r".into()))],
         }),

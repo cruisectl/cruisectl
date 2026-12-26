@@ -3,38 +3,121 @@
 use super::world::*;
 use super::*;
 
-const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now.";
-
 #[async_trait]
 impl GitHub for World {
-    async fn fetch(&self, ask: &GitHubAsk) -> Result<GitHubFetched, PortError> {
+    async fn fetch(&self, _: &GitHubAsk) -> Result<GitHubFetched, PortError> {
+        panic!("a work reads the lists of all repos");
+    }
+
+    async fn pr(&self, id: &PrId) -> Result<Option<Pr>, PortError> {
         self.connected().await?;
-        let truth = self.truth();
-        let prs = truth.prs.iter().filter(|pr| ask.changed.contains(&pr.id));
-        let mut prs: Vec<Pr> = prs.map(as_pr).collect();
-        if truth.plan.hides_prs {
-            prs.clear();
+        let mut truth = self.truth();
+        if let Some(error) = truth.plan.bad_read.take() {
+            return Err(error);
         }
-        if truth.plan.hides_reviewers {
-            for pr in &mut prs {
+        let known = truth.prs.iter().find(|pr| pr.id == *id).cloned();
+        let known = known.filter(|_| !truth.plan.hides_prs);
+        Ok(known.map(|known| {
+            let mut pr = as_pr(&known);
+            // Of a branch that is gone, GitHub still shows the last commit.
+            if let Some(remote) = truth.remote.get(&known.branch) {
+                pr.head = remote.sha.clone();
+                let checks = truth.plan.checks.clone();
+                pr.checks = checks.unwrap_or_else(|| truth.checks(&known.branch));
+            }
+            if truth.plan.hides_reviewers {
                 pr.reviewers.clear();
             }
+            pr
+        }))
+    }
+
+    async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {
+        self.connected().await?;
+        if self.truth().plan.is_silent_about_repo {
+            std::future::pending::<()>().await;
         }
-        let data = GitHubData {
-            prs,
-            ..GitHubData::default()
-        };
-        Ok(GitHubFetched {
-            data: Some(data),
-            missing: Vec::new(),
-            cut: Vec::new(),
-            gone: Vec::new(),
-            problems: Vec::new(),
+        let truth = self.truth();
+        let plan = &truth.plan;
+        if plan.hides_repo {
+            return Err(PortError::Refused("Not found.".into()));
+        }
+        if plan.loses_repo {
+            return Err(PortError::Offline);
+        }
+        let me = plan.me.as_deref().unwrap_or(ME);
+        Ok(AboutRepo {
+            me: Person {
+                id: if plan.has_other_login { "other" } else { me }.into(),
+                name: "alex".into(),
+            },
+            is_public: Some(plan.is_public),
+            base: "main".into(),
+            titles: plan.titles.clone(),
+            templates: plan.owner_templates.clone(),
         })
     }
 
-    async fn look(&self, _: &Subject) -> Result<Content, PortError> {
-        Err(PortError::Offline)
+    async fn pr_with_evidence(&self, id: &PrId) -> Result<Option<(Pr, Evidence)>, PortError> {
+        let pr = self.pr(id).await?;
+        let mut truth = self.truth();
+        Ok(pr.map(|pr| {
+            let evidence = truth.evidence(&pr.branch);
+            let pr = Pr {
+                title: truth.pr(id).title.clone(),
+                draft: !truth.plan.is_sent,
+                head: evidence.head.clone(),
+                checks: evidence.checks.clone(),
+                ..pr
+            };
+            (pr, evidence)
+        }))
+    }
+
+    async fn look(&self, at: &Subject) -> Result<Content, PortError> {
+        self.connected().await?;
+        let mut truth = self.truth();
+        truth.looked.push(at.clone());
+        if let Some(error) = truth.plan.bad_looks.pop() {
+            return Err(error);
+        }
+        if matches!(at, Subject::Log { .. })
+            && let Some(error) = truth.plan.bad_logs.pop()
+        {
+            return Err(error);
+        }
+        let plan = &truth.plan;
+        let known = match at {
+            Subject::Talk(_) => {
+                let nothing = Talk {
+                    threads: Vec::new(),
+                    has_pending_review: false,
+                    is_cut: false,
+                    is_refused: false,
+                };
+                Some(Content::Talk(plan.talk.clone().unwrap_or(nothing)))
+            }
+            Subject::Failure { run, .. } => plan.failures.get(run).cloned().map(Content::Failure),
+            Subject::Log { job, .. } => plan.logs.get(job).cloned().map(Content::Log),
+            other => panic!("{other:?} is nothing for a work"),
+        };
+        known.ok_or_else(|| PortError::Refused("GitHub doesn't show it.".into()))
+    }
+
+    async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
+        self.connected().await?;
+        let mut truth = self.truth();
+        if let Some(error) = truth.plan.bad_texts.pop() {
+            return Err(error);
+        }
+        if truth.plan.hides_texts {
+            return Err(PortError::Refused("GitHub doesn't show it.".into()));
+        }
+        let pr = truth.pr(pr);
+        Ok(PrTexts {
+            title: pr.title.clone(),
+            body: pr.body.clone(),
+        })
     }
 }
 
@@ -86,9 +169,12 @@ impl LoopHands for World {
     async fn make(&self, me: &str, deed: &LoopDeed) -> Result<Made, PortError> {
         self.connected().await?;
         if !self.is_logged_in(me) {
-            return Err(PortError::NotSent(OTHER_LOGIN.into()));
+            return Err(PortError::NotSent(other_login().to_string()));
         }
-        let made = self.truth().make(deed);
+        if let Some(why) = self.truth().is_of_somebody(deed) {
+            return Err(PortError::Theirs(why.into()));
+        }
+        let made = self.truth().make(me, deed);
         self.point().await;
         if self.loses_answer() {
             return Err(PortError::NoAnswer("The connection broke off.".into()));
@@ -99,20 +185,17 @@ impl LoopHands for World {
     async fn find_out(&self, me: &str, deed: &LoopDeed, sent: &Sent) -> Result<Sought, PortError> {
         self.connected().await?;
         if !self.is_logged_in(me) {
-            return Err(PortError::Login {
-                problem: LoginProblem::MissingScope,
-                text: OTHER_LOGIN.into(),
-            });
+            return Err(other_login());
         }
         if let Some(error) = self.truth().plan.bad_look.take() {
             return Err(error);
         }
-        Ok(self.truth().find(deed, sent))
+        Ok(self.truth().find(me, deed, sent))
     }
 
     async fn now(&self) -> Option<Timestamp> {
         self.point().await;
-        Some(self.time())
+        (!self.truth().plan.has_no_time).then(|| self.time())
     }
 }
 
@@ -122,10 +205,36 @@ impl Truth {
         prs.find(|pr| pr.id == *id).expect("a pull request")
     }
 
-    fn make(&mut self, deed: &LoopDeed) -> Made {
+    /// GitHub starts the check for titles.
+    fn check_title(&mut self, title: &str) {
+        if self.plan.title_check.is_some() {
+            let last = self.seen_titles.keys().next_back();
+            let run = last.map_or(20, |last| last + 1);
+            self.attempts.insert(run, 1);
+            self.seen_titles.insert(run, title.into());
+        }
+    }
+
+    /// Somebody gives the only pull request this title.
+    pub fn rename(&mut self, title: &str) {
+        self.prs[0].title = title.into();
+        if self
+            .plan
+            .title_check
+            .is_some_and(|check| check.is_for_edits)
+        {
+            self.check_title(title);
+        }
+    }
+
+    fn make(&mut self, me: &str, deed: &LoopDeed) -> Made {
         let is_new = match deed {
             LoopDeed::Describe { pr, part, .. } => self.pr(pr).part.as_ref() != Some(part),
             _ => true,
+        };
+        let done = match deed {
+            LoopDeed::Describe { .. } if self.plan.has_busy_colleague => Made::DoneOver,
+            _ => Made::Done,
         };
         // The same text once more changes nothing.
         self.deeds.extend(is_new.then(|| format!("{deed:?}")));
@@ -134,9 +243,10 @@ impl Truth {
                 repo,
                 branch,
                 title,
+                body,
                 ..
             } => {
-                let is_same = |pr: &FakePr| pr.branch == *branch;
+                let is_same = |pr: &FakePr| pr.branch == *branch && pr.state == State::Open;
                 assert!(!self.prs.iter().any(is_same), "a second pull request");
                 let id = PrId {
                     repo: repo.clone(),
@@ -146,17 +256,22 @@ impl Truth {
                 let is_asked = self.plan.has_review_rule;
                 self.prs.push(FakePr {
                     id: id.clone(),
+                    by: me.into(),
                     branch: branch.clone(),
                     title: title.clone(),
                     state: State::Open,
-                    part: None,
+                    body: body.clone(),
+                    part: own_part(body).ok().map(String::from),
                     asked: is_asked.then_some(head).into_iter().collect(),
+                    is_edited: false,
                 });
+                self.check_title(title);
                 return Made::Opened(id);
             }
             LoopDeed::Describe { pr, part, was } => {
                 let pr = self.pr(pr);
-                assert_eq!(pr.part, was.0, "somebody else changed it");
+                let now = pr.part.as_deref().map_or(PartHash(None), part_hash);
+                assert_eq!(now, *was, "somebody else changed it");
                 pr.part = Some(part.clone());
             }
             LoopDeed::AskCopilot { pr, head, .. } => {
@@ -168,19 +283,72 @@ impl Truth {
                 let now = self.attempts.get_mut(run).expect("a run");
                 assert_eq!(now, attempt, "it is started twice");
                 *now += 1;
+                let title = self.prs[0].title.clone();
+                self.seen_titles
+                    .entry(*run)
+                    .and_modify(|seen| *seen = title);
+            }
+            LoopDeed::Retitle { pr, title, was } => {
+                assert_eq!(self.pr(pr).title, *was, "somebody else changed it");
+                self.rename(title);
             }
             LoopDeed::Answer { .. } => panic!("GitHub gets an answer"),
         }
-        Made::Done
+        done
     }
 
-    fn find(&mut self, deed: &LoopDeed, sent: &Sent) -> Sought {
+    /// As the real one says it if our part isn't the one that we know.
+    fn is_of_somebody(&mut self, deed: &LoopDeed) -> Option<&'static str> {
+        if let LoopDeed::Retitle { pr, was, title } = deed {
+            let is_sent = self.plan.is_sent;
+            let now = &self.pr(pr).title;
+            let is_theirs = now != was || is_sent;
+            return (now != title && is_theirs).then_some("The title isn't ours any more.");
+        }
+        let LoopDeed::Describe { pr, was, part } = deed else {
+            return None;
+        };
+        if !self.plan.has_editors {
+            return None;
+        }
+        let now = self.pr(pr).part.clone();
+        let is_ours = now.as_deref().map_or(PartHash(None), part_hash) == *was;
+        (!is_ours && now.as_ref() != Some(part)).then_some("Somebody changed it.")
+    }
+
+    fn find(&mut self, me: &str, deed: &LoopDeed, sent: &Sent) -> Sought {
         if Deed::from(deed.clone()).is_sought_by_time() && sent.since.is_none() {
             return Sought::Unclear;
         }
+        // As the real one, it doesn't say that something wasn't made if a person can have
+        // changed it since.
+        if let LoopDeed::Describe { pr, part, was } = deed {
+            let is_edited = self.pr(pr).is_edited && sent.since.is_some();
+            let now = self.pr(pr).part.clone();
+            let hash = now.as_deref().map_or(PartHash(None), part_hash);
+            if now.as_ref() != Some(part) && (hash != *was || is_edited) {
+                return Sought::Unclear;
+            }
+        }
+        if let LoopDeed::Retitle { pr, title, was } = deed {
+            let now = &self.pr(pr).title;
+            if now != title && now != was {
+                return Sought::Unclear;
+            }
+        }
         let is_done = match deed {
             LoopDeed::Open { branch, .. } => {
-                let pr = self.prs.iter().find(|pr| pr.branch == *branch);
+                // GitHub shows those of other people too, and they are none of ours.
+                let is_ours = |by: &String| by == me || sent.earlier.contains(by);
+                // Without a time, a closed one can belong to something else.
+                let counts = |pr: &&FakePr| match pr.state {
+                    State::Open => true,
+                    State::Merged(at) | State::Closed(at) => {
+                        sent.since.is_some_and(|since| at >= since)
+                    }
+                };
+                let mut prs = self.prs.iter().filter(|pr| pr.branch == *branch);
+                let pr = prs.find(|pr| is_ours(&pr.by) && counts(pr));
                 return pr.map_or(Sought::NotMade(None), |pr| {
                     Sought::Made(Made::Opened(pr.id.clone()))
                 });
@@ -188,10 +356,12 @@ impl Truth {
             LoopDeed::Describe { pr, part, .. } => self.pr(pr).part.as_ref() == Some(part),
             LoopDeed::AskCopilot { pr, head, .. } => self.pr(pr).asked.contains(head),
             LoopDeed::Rerun { run, attempt, .. } => self.attempts[run] > *attempt,
+            LoopDeed::Retitle { pr, title, .. } => self.pr(pr).title == *title,
             LoopDeed::Answer { .. } => panic!("GitHub is asked for an answer"),
         };
         if is_done {
-            Sought::Made(Made::Done)
+            let is_over = matches!(deed, LoopDeed::Describe { .. }) && self.plan.has_busy_colleague;
+            Sought::Made(if is_over { Made::DoneOver } else { Made::Done })
         } else {
             Sought::NotMade(None)
         }

@@ -2,9 +2,11 @@
 //! shows them and passes on what the user wants.
 
 mod folders;
+mod live;
 mod logins;
 mod real;
 mod requests;
+mod reviewer;
 mod settings;
 mod shown;
 mod sources;
@@ -17,16 +19,18 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+use self::live::Live;
 pub use self::logins::AgentLogins;
 pub use self::settings::ReadSettings;
 use self::settings::Reader;
 use self::shown::view;
 #[cfg(test)]
-pub(super) use self::sources::Now;
+pub(super) use self::{shown::view as seen, sources::Now};
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;
 use super::works::{Book, Folders, Outside, Settings, StoreBook, Works};
+use crate::agent::StepRunner;
 use crate::config::Config;
 use crate::store::SavedWork;
 
@@ -39,12 +43,15 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(5 * 60);
 pub struct Host {
     works: Works,
     folders: Arc<dyn Folders>,
+    runner: Arc<dyn StepRunner>,
     logins: Arc<dyn AgentLogins>,
     settings: Reader,
     /// Whether works wait for the settings, or may do so.
     has_waiting: AtomicBool,
     /// Why no story can be handed over at all.
     closed: Option<&'static str>,
+    /// For agents in terminals. Without it, there are none.
+    live: Option<Live>,
     ending: CancellationToken,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
@@ -54,12 +61,14 @@ impl Host {
     pub fn new(outside: Outside, logins: Arc<dyn AgentLogins>, settings: ReadSettings) -> Self {
         Self {
             folders: outside.folders.clone(),
+            runner: outside.runner.clone(),
             works: Works::new(outside, Settings::default()),
             logins,
             settings: Reader::new(settings),
             // Nobody has looked yet.
             has_waiting: AtomicBool::new(true),
             closed: None,
+            live: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
         }
@@ -70,6 +79,14 @@ impl Host {
     pub fn closed(self, why: &'static str) -> Self {
         Self {
             closed: Some(why),
+            ..self
+        }
+    }
+
+    #[must_use]
+    fn with_live(self, live: Live) -> Self {
+        Self {
+            live: Some(live),
             ..self
         }
     }
@@ -102,6 +119,7 @@ impl Engine {
                 self.look_after_logins(&host),
                 self.drive(&host),
                 host.folders.clean_up(),
+                self.take_over_left(&host),
             )
         };
         host.ending.run_until_cancelled(running).await;
@@ -112,7 +130,7 @@ impl Engine {
     pub(super) async fn close_works(&self) {
         if let Some(host) = self.host() {
             host.ending.cancel();
-            host.works.close().await;
+            tokio::join!(host.works.close(), host.close_live());
             self.show_works(&host);
         }
     }

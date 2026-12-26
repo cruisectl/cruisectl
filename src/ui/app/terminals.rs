@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::dialogs::Dialog;
 use super::pane_input::NO_STORY;
 use super::panes::{LIST, Outer};
+use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note, names};
 use crate::domain::{ItemRef, Session, SessionState};
 use crate::protocol::ToEngine;
@@ -235,7 +236,15 @@ impl App {
                 self.leave_stories();
                 self.detail = Some(detail);
             }
-            None => self.messages.inform(NO_STORY),
+            None => {
+                let agent = self.agent(session).zip(self.snapshot.as_ref());
+                let text =
+                    agent.and_then(|(agent, s)| not_here_yet(&story_of_session(agent, s)?, s));
+                match text {
+                    Some(text) => self.ask_to_wait(&text),
+                    None => self.messages.inform(NO_STORY),
+                }
+            }
         }
     }
 
@@ -253,12 +262,19 @@ impl App {
 
     /// For a title, where a number at the end of a long name would be cut off.
     pub(super) fn short_name(&self, id: Uuid) -> String {
+        let own = self.own_name(id);
+        match self.names.number(id) {
+            Some(number) => format!("{} {number}", fit(&own, OWN_NAME)),
+            None => own,
+        }
+    }
+
+    /// The name without its number.
+    pub(super) fn own_name(&self, id: Uuid) -> String {
         let name = self.name_of(id);
-        let Some(number) = self.names.number(id).map(|number| format!(" {number}")) else {
-            return name;
-        };
-        let own = name.strip_suffix(&number).unwrap_or(&name);
-        format!("{}{number}", fit(own, OWN_NAME))
+        let number = self.names.number(id).map(|number| format!(" {number}"));
+        let own = number.and_then(|number| name.strip_suffix(&number).map(String::from));
+        own.unwrap_or(name)
     }
 
     /// The same, also for a new shell that the snapshot doesn't have yet.
@@ -271,17 +287,5 @@ impl App {
     pub(super) fn name_of(&self, id: Uuid) -> String {
         let named = self.current_name(id);
         named.unwrap_or_else(|| "a session".into())
-    }
-
-    /// What the engine has to say about a session.
-    pub(super) fn session_notes(&self, id: Uuid) -> &[String] {
-        let Some(snapshot) = &self.snapshot else {
-            return &[];
-        };
-        if let Some(agent) = self.agent(id) {
-            return &agent.notes;
-        }
-        let shell = snapshot.shells.iter().find(|shell| shell.id == id);
-        shell.map_or(&[], |shell| &shell.notes)
     }
 }

@@ -28,7 +28,7 @@ impl Site {
     }
 
     /// The engine after this one.
-    fn next(&self) -> GitFolders {
+    pub fn next(&self) -> GitFolders {
         folders(&self.world, &self.settings)
     }
 }
@@ -39,6 +39,7 @@ fn agent_place(folder: PathBuf, temp: PathBuf) -> AgentPlace {
         folder,
         covered: Vec::new(),
         reads: Vec::new(),
+        tools: Vec::new(),
         temp,
         network: Network::default(),
     }

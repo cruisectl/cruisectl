@@ -4,6 +4,11 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 
+coverage_rules := "--fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
+coverage_target := "target/llvm-cov-target"
+coverage_parts := "target/coverage-parts"
+coverage_programs := coverage_parts / "programs.tar.zst"
+
 # List the recipes
 default:
     @just --list
@@ -27,11 +32,17 @@ minimum-rust: (need "rustup" "https://rustup.rs")
 release-build:
     cargo build --release --locked
 
-# Nextest leaves out the examples in doc comments, so Cargo runs those.
+# Nextest leaves out the examples in doc comments, so Cargo runs those, with the
+# first part. `slice` deals out the tests one by one, so that each of them is in
+# exactly one part.
 
-# Run the tests
-test: (need "cargo-nextest" "cargo install --locked cargo-nextest")
-    cargo nextest run --locked --no-tests=fail
+# Run the tests, or one part of them, such as `just test 2/3`
+test part="1/1": (need "cargo-nextest" "cargo install --locked cargo-nextest")
+    cargo nextest run --locked --no-tests=fail --partition slice:{{ part }}
+    {{ if part =~ '^1/' { "just doc-tests" } else { "" } }}
+
+# Run the examples in doc comments
+doc-tests:
     cargo test --doc --locked
 
 # Tests stop the program at some of its steps. This stops it at every one, which
@@ -57,7 +68,37 @@ sandbox: (need "bwrap" "the package bubblewrap")
 
 # Run the tests and measure how many lines they reach
 coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
-    cargo llvm-cov nextest --locked --no-tests=fail --failure-mode all --fail-under-lines 90 --ignore-filename-regex 'src/main\.rs$'
+    cargo llvm-cov nextest --locked --no-tests=fail --failure-mode all {{ coverage_rules }}
+
+# CI measures the coverage in parts and joins them. Each test leaves about 5 MB,
+# so a part hands over only their sum. The report reads the measured programs
+# too. They are the same in every part, so the first one hands them over, in an
+# archive, because GitHub's artifacts forget that a file is a program. Each part
+# starts afresh and deletes the others, so on one computer use `just coverage`.
+
+# Measure one part of the coverage, such as `just coverage-part 2/3`
+coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest") (need "zstd" "the package zstd")
+    rm -rf {{ coverage_parts }}
+    mkdir -p {{ coverage_parts }}
+    cargo llvm-cov clean --workspace
+    cargo llvm-cov nextest --locked --no-tests=fail --no-report --partition slice:{{ part }}
+    find {{ coverage_target }} -name '*.profraw' > {{ coverage_target }}/profiles.txt
+    "$(rustc --print target-libdir)/../bin/llvm-profdata" merge --sparse --failure-mode=all \
+        --input-files={{ coverage_target }}/profiles.txt --output={{ coverage_parts }}/part-{{ replace(part, "/", "-of-") }}.profraw
+    {{ if part =~ '^1/' { "find " + coverage_target + "/debug -name incremental -prune -o -type f -executable ! -name '*.so' -print0 | tar --create --zstd --file " + coverage_programs + " --null --files-from -" } else { "" } }}
+
+# Join the parts in target/coverage-parts and check the coverage of all tests
+coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "zstd" "the package zstd")
+    #!/usr/bin/env bash
+    set -euo pipefail
+    parts=({{ coverage_parts }}/part-*-of-*.profraw)
+    total="${parts[0]##*-of-}"
+    total="${total%.profraw}"
+    [ "${#parts[@]}" = "$total" ] || { echo "Parts of the coverage are missing. Found: ${parts[*]}"; exit 1; }
+    cargo llvm-cov clean --workspace
+    tar --extract --zstd --file {{ coverage_programs }}
+    cp "${parts[@]}" {{ coverage_target }}/
+    cargo llvm-cov report {{ coverage_rules }}
 
 # If cargo-machete cannot read a manifest, it only prints that and is content.
 

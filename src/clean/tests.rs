@@ -128,3 +128,12 @@ fn the_start_is_the_one_of_the_whole_text() {
     assert_eq!(clean_start(&"a".repeat(1000), 10), "a".repeat(10));
     assert_eq!(clean_start(&format!("  {}", "1 2".repeat(99)), 4), "  1 21");
 }
+
+/// A user says yes to it, and others see these characters too.
+#[test]
+fn code_shows_what_is_hidden_and_keeps_its_lines() {
+    let code = "a\u{200b}b\u{202e}\r\n\tc\rd\u{1b}[2J\n";
+    let shown = "a<U+200B>b<U+202E>\n    c<U+000D>d<U+001B>[2J\n";
+    assert_eq!(clean_code(code), shown);
+    assert_eq!(clean_code(shown), shown);
+}

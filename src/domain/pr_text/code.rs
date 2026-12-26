@@ -22,7 +22,10 @@ pub(super) fn line(text: &str) -> String {
 
 /// The text within a sentence. If it is long, it ends with `…`.
 pub(super) fn span(text: &str) -> String {
-    let line = line(text.trim());
+    let text = text.trim();
+    // More of a long word isn't even looked at.
+    let end = text.char_indices().nth(MAX_SHOWN + 1);
+    let line = line(end.map_or(text, |(end, _)| &text[..end]));
     let text = match line.char_indices().nth(MAX_SHOWN) {
         Some((end, _)) => format!("{}…", &line[..end]),
         None => line,
@@ -34,11 +37,21 @@ pub(super) fn span(text: &str) -> String {
     format!("{ticks}{space}{text}{space}{ticks}")
 }
 
+/// Whether all of a reason can be read in the pull request.
+pub fn fits_as_reason(text: &str) -> bool {
+    line(text.trim()).chars().count() <= MAX_SHOWN
+}
+
 /// These lines as the block of a difference.
 pub(super) fn block(lines: &[String]) -> String {
+    fenced("diff", lines)
+}
+
+/// These lines as a block of code in this language.
+pub(super) fn fenced(language: &str, lines: &[String]) -> String {
     let text = lines.join("\n");
     let fence = "`".repeat(3.max(longest_run(&text) + 1));
-    format!("{fence}diff\n{text}\n{fence}\n")
+    format!("{fence}{language}\n{text}\n{fence}\n")
 }
 
 fn longest_run(text: &str) -> usize {

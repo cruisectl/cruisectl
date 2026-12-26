@@ -18,6 +18,8 @@
 //!   a gap in the evidence, and doesn't stay silent.
 //! - `NotDone` means that nothing of the step runs any more. If a program may
 //!   still run in the folder, the answer is `Unclear`.
+//! - If an agent can't begin because GitHub gives no answer, it ends with
+//!   `Unreachable`, and nothing of it has run.
 //! - After a step that was stopped, it gives `Ended` with `Stopped`, not with
 //!   `Failed`.
 //! - Only a step or a user who has taken over changes the folder. The user gets
@@ -61,21 +63,26 @@ mod hold;
 mod judge;
 mod learn;
 mod next;
+mod order_text;
+mod page;
 mod points;
 mod progress;
 mod queue;
 mod recover;
 mod rules;
 mod saved;
+mod settle;
 mod state;
 mod step;
 #[cfg(test)]
 mod tests;
 mod text;
+mod title;
 mod turn;
 mod user;
 mod view;
 mod waiting;
+mod whole;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -91,17 +98,25 @@ pub use hold::{
 };
 pub use judge::{Verdict, judge};
 pub use next::next;
+pub use order_text::{
+    FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
+    answers_shape, fix_order, needs_code, read_answers, settle_findings,
+};
+pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
+pub use points::failed_checks;
 pub use progress::Fingerprint;
 pub use queue::may_start;
 pub use recover::{after_restart, inspect_anew};
 pub use rules::{
     FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS, TRIES,
 };
-pub use state::{Counts, Phase, Reruns, RoundMark, Work};
+pub use settle::{AskedChange, AskedPoint, Dispute, ToSettle, Unsettled};
+pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
     Before, Conversation, LimitKind, Merged, Spent, Step, StepEnd, StepRecord, Tree, Yield,
 };
 
+pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
 
 /// One story in one repo.

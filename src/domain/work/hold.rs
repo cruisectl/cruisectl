@@ -28,6 +28,14 @@ pub enum Hold {
     Needs(Need),
 }
 
+impl Hold {
+    /// Whether it asks about a push or a step on GitHub, so that another login there can help.
+    pub fn takes_other_login(&self) -> bool {
+        matches!(self, Self::Needs(Need::StepFailed { step, .. })
+            if step.needs_login() || *step == Step::Push)
+    }
+}
+
 /// A question to the user. The words for it are in `text.rs`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Need {
@@ -46,6 +54,8 @@ pub enum Need {
     UsageLimit,
     /// The command to log in with.
     Login(String),
+    /// The same for the agent that reviews, which can be another program.
+    ReviewerLogin(String),
     /// What the agent says.
     GaveUp(String),
     /// The step gave something that doesn't belong to it.
@@ -72,6 +82,9 @@ pub enum Need {
     MergesUsed,
     /// Our reviewer read as many commits as it may without the user.
     ReviewsUsed,
+    /// The agent has rejected these, and our reviewer still holds them up. The user decides
+    /// about each.
+    Disputed(Vec<Open>),
     /// People can read the pull request now, but there is still something to do
     /// for it. The user can have it finished or leave it out.
     NotFinished {
@@ -108,6 +121,9 @@ pub struct LeftOver {
     /// A commit that is only here.
     pub commit: Option<Sha>,
     pub change: Change,
+    /// There may be more, since a part of the saved work couldn't be read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_incomplete: bool,
 }
 
 /// Whether the folder has something that isn't committed.
@@ -237,6 +253,10 @@ pub enum Why {
     Answers,
     /// GitHub doesn't answer, or not completely.
     Unreachable,
+    /// Jira hasn't told the type of the story, which a new title needs.
+    Jira,
+    /// Something of our own can't be read, such as the settings.
+    OwnData,
     /// GitHub shows another commit than the one that we pushed.
     OtherHead,
     /// Nobody can tell yet how a step ended.

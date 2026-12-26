@@ -95,6 +95,7 @@ fn full() -> Work {
             merges: 1,
             reviews: 1,
             is_merged: true,
+            is_retitled: false,
             more: 1,
         },
         ..queued(1)
@@ -106,6 +107,7 @@ fn beside() -> Beside {
         account: Some(account()),
         agent: Some("claude".into()),
         me: Some("a1".into()),
+        earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
             (Uuid::from_u128(78), PriceBefore::Unknown),
@@ -126,6 +128,8 @@ fn told() -> ToldStory {
         title: "Pay by card".into(),
         print: StoryPrint::of(&stories()[0], &details()),
         changed: Some(at(6)),
+        other_titles: Vec::new(),
+        texts: Vec::new(),
     }
 }
 
@@ -136,6 +140,7 @@ fn weakened() -> Vec<SeenChange> {
         kind: WeakKind::TestGone,
         path: "tests/pay.rs".into(),
         line: Some(3),
+        is_old_line: false,
         was: "fn it_pays()".into(),
         now: String::new(),
         words: "The test it_pays is gone.".into(),
@@ -201,9 +206,15 @@ pub fn saved_works() -> Vec<SavedWork> {
         Phase::Merged,
         Phase::Dropped,
     ];
-    let held = holds()
-        .into_iter()
-        .map(|hold| (Phase::Checking, Some(hold)));
+    // They came later, and the rows of a sample never change.
+    let is_new = |hold: &Hold| {
+        matches!(
+            hold,
+            Hold::Needs(Need::Disputed(_) | Need::ReviewerLogin(_))
+        )
+    };
+    let (new, old): (Vec<Hold>, Vec<Hold>) = holds().into_iter().partition(is_new);
+    let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
     let rest = phases.into_iter().map(|phase| (phase, None)).chain(held);
     let rest = rest.zip(3..).map(|((phase, hold), number)| Work {
         phase,
@@ -234,8 +245,42 @@ pub fn saved_works() -> Vec<SavedWork> {
             ..beside()
         },
     };
+    let new = new.into_iter().zip(101..).map(|(hold, number)| SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: Some(hold),
+            ..queued(number)
+        },
+        beside: Beside::default(),
+    });
+    let retitled = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            refused: vec![Attempt { run: 5, attempt: 2 }],
+            counts: Counts {
+                is_retitled: true,
+                ..Counts::default()
+            },
+            ..queued(110)
+        },
+        beside: Beside::default(),
+    };
+    // One is in a workflow of GitHub, and the other one comes from somewhere else.
+    let title_checks = [Some(20), None].map(|workflow| KnownCheck {
+        workflow,
+        name: "main".into(),
+    });
+    let knows_checks = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            title_checks: title_checks.into(),
+            ..queued(111)
+        },
+        beside: Beside::default(),
+    };
     let works = std::iter::once(first).chain(rest);
-    works.chain([with_checks, read]).collect()
+    let works = works.chain([with_checks, read]).chain(new);
+    works.chain([retitled, knows_checks]).collect()
 }
 
 /// The beginning and the end of each kind of step.
@@ -267,6 +312,7 @@ pub fn step_lines() -> Vec<StepLine> {
             Yield::Files {
                 tree: tree(),
                 answers,
+                not_told: Vec::new(),
             },
         ),
         done(
@@ -315,6 +361,8 @@ pub fn step_lines() -> Vec<StepLine> {
         (Step::Push, StepResult::ForeignCommit),
         (Step::Open, StepResult::ClosedPr(pr_id())),
         (Step::Test, StepResult::Unknown),
+        (Step::Review, StepResult::Said(StepEnd::Unreachable)),
+        done(Step::Retitle, Yield::Nothing),
     ];
     let lines = steps
         .into_iter()
@@ -363,7 +411,12 @@ pub fn saved_ready() -> Vec<SavedReady> {
 #[test]
 fn a_work_comes_back_as_it_was_saved() {
     let (_dir, mut store) = temp_store();
-    let works = saved_works();
+    let mut works = saved_works();
+    let told = works
+        .iter_mut()
+        .find_map(|saved| saved.beside.told.as_mut());
+    let told = told.expect("a story");
+    told.other_titles.push("Pay with a card".into());
     for saved in &works {
         store.save_work(saved, &[]).expect("save");
     }
@@ -428,22 +481,34 @@ fn damage_beside_a_work_is_told_and_the_work_stays() {
 }
 
 const NO_LOGIN: &str = "Could not read for which GitHub login 1 work may act. Nothing \
-    is sent to GitHub there any more, so finish by hand, or drop and start again.";
+    is sent to GitHub there until you go on as the login that you have now. A work asks you \
+    for that when it needs it.";
 const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its agent has \
     cost. What is lost counts as unknown from now on.";
 
 /// Without its login, for example, a work can't end at all.
 #[test]
 fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
-    let mut saved = saved_works().pop().expect("a work");
+    let mut works = saved_works().into_iter();
+    let has_all = |saved: &SavedWork| saved.beside.told.is_some() && saved.beside.me.is_some();
+    let mut saved = works.rfind(has_all).expect("a work");
     saved.beside.weakened = Some(weakened());
+    saved.beside.earlier = vec!["b2".into()];
     let default = Beside::default();
-    let cases: [(&str, &str, Beside); 8] = [
+    let cases: [(&str, &str, Beside); 9] = [
         (
             "me",
             NO_LOGIN,
             Beside {
                 me: default.me,
+                ..saved.beside.clone()
+            },
+        ),
+        (
+            "earlier",
+            NO_NOTES,
+            Beside {
+                earlier: default.earlier,
                 ..saved.beside.clone()
             },
         ),
@@ -536,8 +601,12 @@ fn a_work_without_a_readable_id_is_counted() {
     let expected = "Could not read 1 work, so it was skipped.";
     assert_eq!(loaded.problems, [expected]);
     let lost = store.lost_works().expect("load");
-    let (repo, branch) = ("shop/pay".into(), "feat/pay-1".into());
-    assert_eq!(lost, [LostWork { repo, branch }]);
+    let expected = LostWork {
+        story: StoryKey("PAY-1".into()),
+        repo: "shop/pay".into(),
+        branch: "feat/pay-1".into(),
+    };
+    assert_eq!(lost, [expected]);
 }
 
 #[test]
@@ -680,6 +749,45 @@ fn a_full_disk_saves_neither_the_work_nor_its_step() {
 }
 
 #[test]
+fn the_logins_before_stay_known() {
+    let mut beside = Beside::default();
+    beside.act_for("a1");
+    assert_eq!(beside.earlier, Vec::<String>::new());
+    for me in ["b2", "b2", "c3", "a1"] {
+        beside.act_for(me);
+    }
+
+    assert_eq!(beside.me.as_deref(), Some("a1"));
+    assert_eq!(beside.earlier, ["b2", "c3"]);
+}
+
+#[test]
+fn a_forgotten_work_leaves_only_its_steps() {
+    let (_dir, mut store) = temp_store();
+    let kinds = [NoteKind::Finding, NoteKind::Proof, NoteKind::Accepted];
+    let works = &saved_works()[..2];
+    for saved in works {
+        store.save_work(saved, &[]).expect("save");
+        for kind in kinds {
+            let saved = store.save_notes(kind, saved.work.id, &notes());
+            saved.expect("save");
+        }
+    }
+    let [old, other] = [0, 1].map(|nth: usize| works[nth].work.id);
+    let lines = &step_lines()[..2];
+    store.save_work(&works[0], lines).expect("save");
+
+    store.forget_work(old).expect("forget");
+
+    assert_eq!(store.works().expect("load").items, works[1..]);
+    for kind in kinds {
+        assert_eq!(store.notes(kind, old).expect("load").items, []);
+        assert_eq!(store.notes(kind, other).expect("load").items, notes());
+    }
+    assert_eq!(store.work_steps(old).expect("load").items, lines);
+}
+
+#[test]
 fn notes_belong_to_one_work_and_one_kind() {
     let (_dir, mut store) = temp_store();
     let kinds = [NoteKind::Finding, NoteKind::Proof, NoteKind::Accepted];
@@ -707,6 +815,33 @@ fn notes_belong_to_one_work_and_one_kind() {
     assert_eq!(of(NoteKind::Proof, 1), notes[1..]);
     assert_eq!(of(NoteKind::Accepted, 1), notes[..1]);
     assert_eq!(of(NoteKind::Finding, 2), []);
+}
+
+#[test]
+fn a_note_that_can_not_be_read_is_still_named() {
+    let (_dir, mut store) = temp_store();
+    let kind = NoteKind::Finding;
+    store.save_notes(kind, work_id(1), &notes()).expect("save");
+    let id = notes()[0].id.clone();
+    let damage = "UPDATE findings SET json = 'x' WHERE id = ?1";
+    store.conn.execute(damage, [&id]).expect("damage");
+
+    let loaded = store.notes(kind, work_id(1)).expect("load");
+
+    let unread = Note {
+        id,
+        version: 0,
+        json: json!(null),
+    };
+    assert_eq!(loaded.items, [unread, notes()[1].clone()]);
+    let problem = "Could not read 1 note about a work, so it was skipped.";
+    assert_eq!(loaded.problems, [problem]);
+
+    store
+        .save_notes(kind, work_id(1), &notes()[..1])
+        .expect("save again");
+    let loaded = store.notes(kind, work_id(1)).expect("load");
+    assert_eq!((loaded.items, loaded.problems), (notes(), vec![]));
 }
 
 #[test]

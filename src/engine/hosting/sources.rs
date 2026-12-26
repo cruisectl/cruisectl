@@ -7,21 +7,28 @@ use tokio::time::sleep;
 
 use super::ReadSettings;
 use super::folders::repo_in;
-use super::requests::{agent_of, model_of};
+use super::requests::{agent_of, model_of, program_of};
+use super::reviewer::reviewer_of;
 use super::settings::Reader;
-use crate::ai::{Choice, Program};
+use crate::ai::Choice;
 use crate::clean::clean;
+use crate::config::Config;
 use crate::domain::StoryDetails;
+use crate::domain::work::Step;
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
-use crate::engine::works::{Failure, Means, Sources};
+use crate::engine::works::{Failure, Means, NO_KIND, PrMeans, Sources};
 use crate::store::SavedWork;
 
 /// Between two tries to read a story, each twice as long as the one before. That gives
 /// Jira about five minutes, so that a short outage costs no try of the step.
 const FIRST_PAUSE: Duration = Duration::from_secs(5);
 const PAUSES: u32 = 6;
+
+/// How often to look for the board after a start, also for about five minutes.
+const KIND_PAUSE: Duration = Duration::from_secs(1);
+const KIND_LOOKS: u32 = 5 * 60;
 
 pub(in crate::engine) struct Now {
     engine: WeakEngine,
@@ -36,12 +43,26 @@ impl Now {
         }
     }
 
+    /// As the board shows it, and nothing if it doesn't have the story. `None` as long as
+    /// Jira hasn't told what is on it.
+    fn kind_now(&self, saved: &SavedWork) -> Result<Option<String>, Failure> {
+        let engine = self.engine.upgrade().ok_or_else(stopping)?;
+        let snapshot = engine.updates().borrow();
+        let ours = saved.beside.account.as_ref();
+        if let Some(now) = &snapshot.account
+            && !ours.is_some_and(|account| account.has_same_site(now))
+        {
+            return Ok(Some(String::new()));
+        }
+        let mut stories = snapshot.stories.iter();
+        let story = stories.find(|story| story.key == saved.work.story);
+        let kind = story.map(|story| story.kind.clone());
+        Ok(kind.or_else(|| snapshot.synced_at.map(|_| String::new())))
+    }
+
     async fn ask(&self, saved: &SavedWork) -> Result<Result<Box<StoryDetails>, NoStory>, Failure> {
         // Only for this call, so that a wait keeps no engine alive.
-        let engine = self.engine.upgrade().ok_or_else(|| Failure {
-            why: "cruisectl is stopping".into(),
-            again: true,
-        })?;
+        let engine = self.engine.upgrade().ok_or_else(stopping)?;
         let account = saved.beside.account.as_ref();
         Ok(engine.story_of(saved.work.story.clone(), account).await)
     }
@@ -85,7 +106,21 @@ impl Sources for Now {
         }
     }
 
-    async fn means(&self, saved: &SavedWork) -> Result<Means, Failure> {
+    async fn kind(&self, saved: &SavedWork) -> Result<String, Failure> {
+        for _ in 0..KIND_LOOKS {
+            if let Some(kind) = self.kind_now(saved)? {
+                return Ok(kind);
+            }
+            // An answer without news wakes nobody who waits for a change of the board.
+            sleep(KIND_PAUSE).await;
+        }
+        Err(Failure {
+            again: true,
+            ..question(NO_KIND)
+        })
+    }
+
+    async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure> {
         let read = self.settings.read(true).await;
         let (config, settings) = read.map_err(|why| Failure {
             again: true,
@@ -98,14 +133,18 @@ impl Sources for Now {
                 "Nobody knows which agent has this work. Drop it, and hand the story over again",
             ));
         };
-        let agent = agent_of(&config, repo, Some(agent)).map_err(|why| question(&why))?;
+        let agent = match step {
+            Step::Review => reviewer_of(&config, repo, agent),
+            _ => agent_of(&config, repo, Some(agent)),
+        };
+        let agent = agent.map_err(|why| question(&why))?;
+        let program = program_of(&agent).map_err(|why| question(&why))?;
         let model = model_of(&config, repo, &agent).map_err(|why| question(&why))?;
         Ok(Means {
             choice: Choice {
-                // `agent_of` lets no other one through.
-                program: Program::Claude,
+                program,
                 model,
-                allowed: vec![Program::Claude],
+                allowed: vec![program],
                 services: Vec::new(),
                 variables: Vec::new(),
             },
@@ -113,6 +152,45 @@ impl Sources for Now {
             turns: config.of_loop.turns,
             test: repo.test.clone(),
         })
+    }
+
+    async fn pr(&self, saved: &SavedWork) -> Result<PrMeans, Failure> {
+        let read = self.settings.read(true).await;
+        let (config, _) = read.map_err(|why| Failure {
+            again: true,
+            ..question(&why)
+        })?;
+        let name = &saved.work.repo;
+        let repo = repo_in(&config, name)?;
+        let agent = saved.beside.agent.as_deref();
+        // It only names the model, and the step that asked for one has seen it work.
+        let model = agent.and_then(|agent| model_of(&config, repo, agent).ok().flatten());
+        Ok(PrMeans {
+            pattern: repo.pr_title.clone(),
+            template: repo.pr_template.clone(),
+            public_story: tells_everybody(&config, name),
+            model,
+        })
+    }
+}
+
+/// Whether the user lets everybody read about the stories of a repo. All its folders have
+/// to say so, and one that is missing could be the stricter one.
+pub(super) fn tells_everybody(config: &Config, repo: &str) -> bool {
+    let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
+    let mut of_repo = config
+        .repos
+        .iter()
+        .filter(|of| of.github.as_deref().is_some_and(is_it))
+        .peekable();
+    let is_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
+    of_repo.peek().is_some() && !is_missing && of_repo.all(|of| of.public_story)
+}
+
+fn stopping() -> Failure {
+    Failure {
+        why: "cruisectl is stopping".into(),
+        again: true,
     }
 }
 

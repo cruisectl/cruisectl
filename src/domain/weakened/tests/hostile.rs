@@ -229,11 +229,22 @@ fn grows_with(files: impl Fn(usize) -> Vec<FilePair>, size: usize) -> Result<(),
         .ok_or_else(|| format!("{one} steps, then {two}"))
 }
 
+/// The same with short texts, which take less than half of the time. The factor
+/// is as strict for what grows with the square. But a limit can still be filling
+/// up in a short text, so long ones have the last word.
+fn grows_with_short(files: impl Fn(usize) -> Vec<FilePair>) -> Result<(), String> {
+    let (one, four) = (work(&files(2_000)), work(&files(8_000)));
+    if four <= 49 * one / 10 + 2_000 {
+        return Ok(());
+    }
+    grows_with(files, 8_000)
+}
+
 #[test]
 fn work_grows_with_the_size_and_not_faster() {
     let mut wrong = Vec::new();
-    for piece in PIECES {
-        for path in PATHS {
+    for (turn, piece) in PIECES.iter().enumerate() {
+        for (place, path) in PATHS.into_iter().enumerate() {
             let files = |size: usize| {
                 let now = piece.repeat(size / piece.len());
                 let line = piece.repeat(size / 2 / piece.len()).replace('\n', " ");
@@ -244,9 +255,63 @@ fn work_grows_with_the_size_and_not_faster() {
                 }
                 files
             };
-            if let Err(steps) = grows_with(files, 8_000) {
+            // Something could grow only in long texts, so each piece has one.
+            let grown = if place == turn % PATHS.len() {
+                grows_with(files, 8_000)
+            } else {
+                grows_with_short(files)
+            };
+            if let Err(steps) = grown {
                 wrong.push(format!("{path} {piece:?}: {steps}"));
             }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Nothing between them tells that a search can end. Some aren't valid, but they are read.
+#[test]
+fn many_tests_on_one_line_are_read_quickly() {
+    let cases = [
+        ("a.test.ts", "it('a',()=>{b();}) "),
+        ("a.test.ts", "it('a',()=>{}) "),
+        ("a.test.ts", "it.skip('a',()=>{b();}) "),
+        ("a.test.ts", "it.each([1])('a',()=>{b();}) "),
+        ("a.test.ts", "describe('a',()=>{it('a',()=>{b();})}) "),
+        ("a.test.ts", "@a it('a',()=>{b();}) "),
+        ("a_test.go", "t.Run(\"a\",func(t *testing.T){b()}) "),
+        (
+            "a_test.go",
+            "func TestA(t *testing.T){t.Run(\"a\",func(t *testing.T){b()})} ",
+        ),
+        ("a_test.go", "func TestA(t *testing.T) "),
+        ("src/a.rs", "#[test] fn a() {b();} "),
+        ("src/a.rs", "#[test] fn a() "),
+        ("src/a.rs", "#[test] #[a(b)] pub fn a() "),
+        ("src/a.rs", "#[test] fn a "),
+        ("src/test/ATest.java", "@Test void a() {b();} "),
+        ("src/test/ATest.java", "@Test void a() "),
+        ("src/test/ATest.java", "@Test @A(b) public void a() "),
+        ("src/test/ATest.java", "@Test "),
+        ("src/test/ATest.java", "void testA() "),
+        ("test_a.py", "def test_a(): b() "),
+        ("test_a.py", "def test_a() "),
+        ("test_a.py", "@a def test_a(): b() "),
+        ("test_a.py", "def test_a: b "),
+        ("test_a.py", "class TestA: def test_a(self): b() "),
+    ];
+    let mut wrong = Vec::new();
+    for (path, piece) in cases {
+        let files = |size: usize| {
+            let text = piece.repeat(size);
+            vec![
+                pair(path, &text, ""),
+                pair(path, "", &text),
+                pair(path, &text, "a"),
+            ]
+        };
+        if let Err(steps) = grows_with(files, 200) {
+            wrong.push(format!("{path} {piece:?}: {steps}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -391,5 +456,31 @@ fn random_pieces_never_upset_the_scan() {
 #[test]
 fn control_characters_stay_as_data() {
     let was = "it('a\u{1b}[2J', () => { a(); });\n";
-    assert_eq!(found("a.test.js", was, "")[0].was, "a\u{1b}[2J");
+    assert_eq!(found("a.test.js", was, "")[0].was, was.trim());
+}
+
+/// Each of them is shown with its text, and all are in the same large file.
+#[test]
+fn many_gone_tests_are_shown_quickly() {
+    let shapes: [fn(usize) -> String; 4] = [
+        |size| "// a\n".repeat(size) + &"it('a', () => { b(); });".repeat(size),
+        |size| {
+            let tests = (0..size).map(|at| format!("it('a{at}', () => {{\n  b();\n}});\n"));
+            tests.collect()
+        },
+        |size| {
+            let checks = "  expect(b(1)).toBe(2);\n".repeat(size);
+            format!("it('a', () => {{\n{checks}}});\n")
+        },
+        |size| {
+            let (start, end) = ("expect(".repeat(size), ").toBe(2)".repeat(size));
+            format!("it('a', () => {{\n  {start}b(){end};\n}});\n")
+        },
+    ];
+    for (at, shape) in shapes.into_iter().enumerate() {
+        let now = "it('a', () => {\n  c();\n});\n";
+        let files = |size: usize| vec![pair("a.test.js", &shape(size), now)];
+        assert!(!weakened(&files(10)).weakened.is_empty(), "{at}");
+        assert_eq!(grows_with(files, 2_000), Ok(()), "{at}");
+    }
 }

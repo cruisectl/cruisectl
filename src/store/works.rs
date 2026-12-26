@@ -56,9 +56,12 @@ pub struct Beside {
     pub account: Option<JiraAccount>,
     /// The program that the user chose, as it is called in a terminal.
     pub agent: Option<String>,
-    /// The ID of the GitHub login that the user saw when they started it. It
-    /// acts for nobody else.
+    /// The ID of the GitHub login that the user saw when they started it, or that they
+    /// let it go on with later. It acts for nobody else.
     pub me: Option<String>,
+    /// The logins that it acted for before. What they have sent is its own too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<String>,
     /// What conversations had cost before their next run. See
     /// [`Beside::price_before`].
     pub prices: Vec<(Uuid, PriceBefore)>,
@@ -76,6 +79,7 @@ pub struct Beside {
 /// The place of a work of which nobody knows how far it came, or if it is over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LostWork {
+    pub story: StoryKey,
     pub repo: String,
     pub branch: String,
 }
@@ -89,9 +93,16 @@ pub struct ToldStory {
     /// was told so then, and the user has to hear it too.
     #[serde(default)]
     pub changed: Option<Timestamp>,
+    /// All others that it has had since the agent began. The agent can still use them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_titles: Vec<String>,
+    /// All other texts of it that an agent has read, in any of its versions. They never get
+    /// into a public repo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<String>,
 }
 
-/// Without the title, which is confidential.
+/// Without the titles and the texts, which are confidential.
 impl fmt::Debug for ToldStory {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ToldStory")
@@ -110,6 +121,14 @@ impl Beside {
         let mut known = self.prices.iter();
         let known = known.find(|(id, _)| *id == conversation.id);
         known.map_or(PriceBefore::Unknown, |(_, price)| *price)
+    }
+
+    /// From now on it acts for this login.
+    pub fn act_for(&mut self, me: &str) {
+        self.earlier.extend(self.me.replace(me.into()));
+        self.earlier.sort_unstable();
+        self.earlier.dedup();
+        self.earlier.retain(|earlier| earlier != me);
     }
 
     /// Notes the yes of the user to these weakened checks.
@@ -269,11 +288,24 @@ impl Store {
         let mut lost = Vec::new();
         while let Some(row) = rows.next()? {
             if place(row)?.is_none() {
-                let (repo, branch) = (text(row, 2)?, text(row, 3)?);
-                lost.push(LostWork { repo, branch });
+                lost.push(LostWork {
+                    story: StoryKey(text(row, 1)?),
+                    repo: text(row, 2)?,
+                    branch: text(row, 3)?,
+                });
             }
         }
         Ok(lost)
+    }
+
+    /// Deletes a work with its notes. Its steps stay, with the plan and the words of the
+    /// agent, since nothing deletes those.
+    pub fn forget_work(&mut self, work: WorkId) -> Result<(), StoreError> {
+        let id = work.0.to_string();
+        let tx = self.conn.transaction()?;
+        notes::delete_all(&tx, &id)?;
+        tx.execute("DELETE FROM works WHERE id = ?1", [id])?;
+        Ok(tx.commit()?)
     }
 
     /// The steps of a work, the oldest first.
