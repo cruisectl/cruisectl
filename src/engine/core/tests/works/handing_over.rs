@@ -177,6 +177,55 @@ async fn with_several_agents_the_settings_have_to_name_one() {
     office.begin().await;
 }
 
+/// Otherwise the first step would stop with it, maybe much later.
+#[tokio::test(start_paused = true)]
+async fn a_story_is_not_handed_over_where_a_company_stops_its_agent() {
+    let office = Office::open(Plan {
+        company_stops: Some(Program::Claude),
+        ..Plan::default()
+    })
+    .await;
+
+    let request = WorkRequest::Start(office.handing_over());
+
+    let why = "Your company stops Claude Code.";
+    assert_eq!(office.t.engine.work(request).await, failed(why));
+    assert_eq!(office.works(), []);
+}
+
+/// It comes only after the push. One that doesn't work on the story stops nothing.
+#[tokio::test(start_paused = true)]
+async fn a_story_is_not_handed_over_where_a_company_stops_its_reviewer() {
+    let office = Office::open(Plan {
+        company_stops: Some(Program::OpenCode),
+        ..Plan::default()
+    })
+    .await;
+    let both = |rest: &str| {
+        let agents = "[\"claude\", \"opencode: openai/gpt-5\"]";
+        Ok(of_repo(&format!("agent = \"claude\"\n{rest}")).replace("[\"claude\"]", agents))
+    };
+    *office.settings.lock().expect("no panic") = both("");
+    let reviewer = Reviewer {
+        id: "opencode".into(),
+        name: "OpenCode".into(),
+        model: Some("openai/gpt-5".into()),
+    };
+
+    let request = WorkRequest::Start(HandOver {
+        reviewer,
+        ..office.handing_over()
+    });
+
+    let why = "Your company stops OpenCode. OpenCode would review this story. To let another program \
+        do that, name it as the \"reviewer\" in your settings.";
+    assert_eq!(office.t.engine.work(request).await, failed(why));
+    assert_eq!(office.works(), []);
+
+    *office.settings.lock().expect("no panic") = both("reviewer = \"claude\"");
+    office.begin().await;
+}
+
 /// The review comes after the push, which would be late to hear of it.
 #[tokio::test(start_paused = true)]
 async fn a_reviewer_that_can_not_work_is_told_before_the_work_begins() {

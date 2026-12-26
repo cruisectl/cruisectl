@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 
 use super::{AgentEnd, StepJob};
+use crate::ai::Program;
 use crate::domain::work::WorkId;
 use crate::git::AgentGit;
 use crate::pty::{AgentHome, Limits, Network};
@@ -94,6 +95,12 @@ impl AgentPlace {
 /// Runs an agent for one step.
 #[async_trait]
 pub trait StepRunner: Send + Sync {
+    /// Why no agent may start with what a company has set for this program on this
+    /// computer. Made-up ones know no company.
+    async fn why_company_stops(&self, _program: Program) -> Option<String> {
+        None
+    }
+
     /// Ends only when nothing of the agent runs any more, also after `stop`.
     async fn run(
         &self,

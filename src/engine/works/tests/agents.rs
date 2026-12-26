@@ -2,10 +2,16 @@
 
 use super::world::*;
 use super::*;
+use crate::ai::Program;
 use crate::engine::works::outside::{Built, NoJob};
 
 #[async_trait]
 impl StepRunner for World {
+    async fn why_company_stops(&self, program: Program) -> Option<String> {
+        let stopped = self.truth().plan.company_stops;
+        (stopped == Some(program)).then(|| format!("Your company stops {}.", program.name()))
+    }
+
     async fn run(
         &self,
         work: &WorkId,

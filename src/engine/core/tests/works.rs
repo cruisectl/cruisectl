@@ -13,6 +13,7 @@ use async_trait::async_trait;
 
 use super::*;
 use crate::agent::Logins;
+use crate::ai::Program;
 use crate::config::Config;
 use jiff::Timestamp;
 

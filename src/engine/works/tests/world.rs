@@ -2,6 +2,7 @@
 //! when an engine dies, and it panics at once about what must never happen.
 
 use super::*;
+use crate::ai::Program;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -76,6 +77,8 @@ pub struct TitleCheck {
 )]
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
+    /// The program that the settings of a company stop.
+    pub company_stops: Option<Program>,
     /// The first files that are pushed have a failed check.
     pub needs_fix: bool,
     /// A run is cancelled at its first attempt.
