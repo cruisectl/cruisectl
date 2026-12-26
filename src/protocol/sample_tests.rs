@@ -38,6 +38,8 @@ fn check_that_the_sample_has_all_variants() {
             | StoryRequest::Ai(
                 AiRequest::Write { .. }
                 | AiRequest::Check { .. }
+                | AiRequest::CheckMany { .. }
+                | AiRequest::StopChecks
                 | AiRequest::Suggest { .. }
                 | AiRequest::Reject { .. }
                 | AiRequest::Restore { .. }
@@ -54,6 +56,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::WouldLose { .. }
             | StoryAnswer::HasChanged { .. }
             | StoryAnswer::NeedsAiConsent { .. }
+            | StoryAnswer::NeedsChecks { .. }
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
@@ -163,6 +166,7 @@ fn snapshot() -> Snapshot {
         sessions: sessions(),
         shells: vec![shell()],
         works: Some(work_views()),
+        checks: Some(ChecksUnderWay { done: 1, all: 3 }),
         pending: vec![key()],
         putting_back: vec![key()],
         under_way: vec![ItemRef::Pr(pr_id()), ItemRef::Run(7), ItemRef::Story(key())],
@@ -261,7 +265,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 7] {
+fn ai_requests() -> [AiRequest; 9] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -283,6 +287,12 @@ fn ai_requests() -> [AiRequest; 7] {
             story: key(),
             agreed: Some(target()),
         },
+        AiRequest::CheckMany {
+            id,
+            stories: vec![key()],
+            agreed: Some(target()),
+        },
+        AiRequest::StopChecks,
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -373,7 +383,7 @@ fn ideas() -> AiIdeas {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 15] {
+fn story_answers() -> [StoryAnswer; 16] {
     let id = Uuid::from_u128(1);
     let options = || {
         vec![Choice {
@@ -460,6 +470,11 @@ fn story_answers() -> [StoryAnswer; 15] {
             question: "May it?".into(),
             target: Box::new(target()),
             unsaved: vec![id],
+        },
+        StoryAnswer::NeedsChecks {
+            question: "Check 1 story?".into(),
+            target: Box::new(target()),
+            stories: vec![key()],
         },
         StoryAnswer::AiEnded(AiResult {
             made: vec![AiStory { id, key: key() }],

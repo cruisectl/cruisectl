@@ -1,5 +1,5 @@
 {
-  "protocol": 41,
+  "protocol": 46,
   "to_engine": [
     [
       {
@@ -441,6 +441,46 @@
                 "story": "PAY-1"
               }
             }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "CheckMany": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "stories": [
+                  "PAY-1"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": "StopChecks"
           }
         }
       },
@@ -2586,6 +2626,10 @@
             "run": 7
           }
         ],
+        "checks": {
+          "all": 3,
+          "done": 1
+        },
         "columns": [
           {
             "limits": {
@@ -11985,6 +12029,26 @@
               "unsaved": [
                 "00000000-0000-0000-0000-000000000001"
               ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "NeedsChecks": {
+              "question": "Check 1 story?",
+              "stories": [
+                "PAY-1"
+              ],
+              "target": {
+                "program": "opencode",
+                "provider": "ollama",
+                "services": [
+                  "https://ai.example.com (from baseURL)"
+                ]
+              }
             }
           },
           "ask": 1

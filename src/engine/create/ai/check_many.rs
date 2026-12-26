@@ -1,0 +1,371 @@
+//! `:ready` for a selection or a sprint. Reading the stories costs nothing, so the user hears
+//! first how many of them need an AI. Never more are paid for than they said yes to.
+
+use std::fmt::Write as _;
+
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+use super::check::{Checked, First, Told, Trouble};
+use super::consent::{Chosen, target};
+use super::suggest::{LookKind, unless_stopped};
+use super::{Account, Engine};
+use crate::ai::LONGEST_ANSWER;
+use crate::domain::{AiTarget, ChecksUnderWay, MOST_CHECKS, Readiness, StoryAnswer, StoryKey};
+use crate::engine::create::desk::Entries;
+
+const AT_WORK: &str = "Several stories are being checked already. :ready stop ends that.";
+const NONE: &str = "No story is being checked.";
+const NOT_BEGUN: &str = "You stopped it, so nothing was checked.";
+const SEVERAL_AIS: &str = "Your settings name different AI programs for the projects of these \
+                           stories. Check the stories of one project at a time.";
+const OTHER_SETTINGS: &str = "Your settings have changed since you said yes.";
+
+/// What has become of some stories.
+#[derive(Default)]
+struct Tally {
+    told: usize,
+    ready: usize,
+    unclear: usize,
+    too_big: usize,
+    /// Somebody has changed them during their check.
+    changed: usize,
+    unsaved: usize,
+    /// Those that can't be checked, and why.
+    failed: Vec<(StoryKey, String)>,
+}
+
+/// Why the rest isn't checked.
+enum End {
+    Stopped,
+    Trouble(String),
+}
+
+impl Engine {
+    /// Without a yes, no story goes to an AI.
+    pub(super) async fn check_stories(
+        &self,
+        account: &Account,
+        id: Uuid,
+        stories: Vec<StoryKey>,
+        agreed: Option<&AiTarget>,
+    ) -> Result<StoryAnswer, String> {
+        let stories = each_once(stories);
+        if stories.len() > MOST_CHECKS {
+            return Err(format!(
+                "These are {} stories, and at most {MOST_CHECKS} can be checked at once. Select \
+                 fewer with v.",
+                stories.len()
+            ));
+        }
+        let how_far = agreed.map(|_| ChecksUnderWay {
+            done: 0,
+            all: stories.len(),
+        });
+        let cancel = self.begin_look(id, LookKind::Checks(how_far))?;
+        let answer = match agreed {
+            Some(agreed) => {
+                self.check_each(account, (id, &stories), agreed, &cancel)
+                    .await
+            }
+            None => match self.count_checks(account, &stories, &cancel).await {
+                Err(_) if cancel.is_cancelled() => Ok(StoryAnswer::Done(NOT_BEGUN.into())),
+                counted => counted,
+            },
+        };
+        self.lock().new_stories.looks.retain(|look| look.id != id);
+        self.change(|_| {});
+        answer
+    }
+
+    /// Also those of another window.
+    pub(super) fn stop_checks(&self) -> StoryAnswer {
+        let state = self.lock();
+        let looks = state.new_stories.looks.iter();
+        let mut is_any = false;
+        for look in looks.filter(|look| look.kind != LookKind::Ideas) {
+            look.cancel.cancel();
+            is_any = true;
+        }
+        StoryAnswer::Done(if is_any { String::new() } else { NONE.into() })
+    }
+
+    async fn count_checks(
+        &self,
+        account: &Account,
+        stories: &[StoryKey],
+        cancel: &CancellationToken,
+    ) -> Result<StoryAnswer, String> {
+        let (mut known, mut open) = (Tally::default(), Vec::new());
+        for key in stories {
+            match unless_stopped(cancel, self.look_first(account, key)).await {
+                Ok(First::Known(told)) => known.add(&told),
+                Ok(First::Ask(_)) => open.push(key.clone()),
+                Err(trouble) if trouble.is_about_story => {
+                    known.failed.push((key.clone(), trouble.why));
+                }
+                Err(trouble) => return Err(trouble.why),
+            }
+        }
+        if open.is_empty() {
+            return known.without_checks();
+        }
+        let choose = self.choose_for_all(account, &open);
+        let (question, target) = unless_stopped(cancel, choose).await?;
+        Ok(StoryAnswer::NeedsChecks {
+            question: known.question(&question, open.len()),
+            target: Box::new(target),
+            stories: open,
+        })
+    }
+
+    /// The start of the question, and the AI that it is about.
+    async fn choose_for_all(
+        &self,
+        account: &Account,
+        stories: &[StoryKey],
+    ) -> Result<(String, AiTarget), String> {
+        let projects = stories.iter().map(|key| key.project().unwrap_or_default());
+        let mut projects: Vec<&str> = projects.collect();
+        projects.sort_unstable();
+        projects.dedup();
+        let named = projects.join(", ");
+        let mut found: Option<(String, AiTarget)> = None;
+        for project in projects {
+            let chosen = self
+                .choose_checker(account, (project, &named), None)
+                .await?;
+            let (question, target) = match chosen {
+                Chosen::Ask(question, target) => (question, target),
+                Chosen::Go(choice) => {
+                    let what = number(stories.len());
+                    let name = choice.program.name();
+                    (format!("Check {what} with {name}?"), target(&choice))
+                }
+            };
+            if found.as_ref().is_some_and(|(_, other)| *other != target) {
+                return Err(SEVERAL_AIS.into());
+            }
+            found = Some((question, target));
+        }
+        found.ok_or_else(|| NONE.into())
+    }
+
+    /// The user has said yes to a check of each story.
+    async fn check_each(
+        &self,
+        account: &Account,
+        (id, stories): (Uuid, &[StoryKey]),
+        agreed: &AiTarget,
+        cancel: &CancellationToken,
+    ) -> Result<StoryAnswer, String> {
+        let mut tally = Tally::default();
+        let mut has_just_failed = false;
+        let mut end = None;
+        for (at, key) in stories.iter().enumerate() {
+            self.note_progress(id, at);
+            if cancel.is_cancelled() {
+                end = Some(End::Stopped);
+                break;
+            }
+            let checked = self.check_in_turn(account, key, Some(agreed), cancel);
+            let trouble = match checked.await {
+                Ok(Checked::Told(told)) => {
+                    tally.add(&told);
+                    has_just_failed = false;
+                    continue;
+                }
+                Ok(Checked::NeedsYes(..)) => Trouble::from(OTHER_SETTINGS),
+                Err(_) if cancel.is_cancelled() => {
+                    end = Some(End::Stopped);
+                    break;
+                }
+                Err(trouble) => trouble,
+            };
+            // Each try can cost something, so an AI that keeps failing gets no more.
+            if !trouble.is_about_story || has_just_failed {
+                end = Some(End::Trouble(trouble.why));
+                break;
+            }
+            tally.failed.push((key.clone(), trouble.why));
+            has_just_failed = true;
+        }
+        tally.after_checks(stories.len(), end)
+    }
+
+    fn note_progress(&self, id: Uuid, done: usize) {
+        self.change(|state| {
+            let mut looks = state.new_stories.looks.iter_mut();
+            if let Some(look) = looks.find(|look| look.id == id)
+                && let LookKind::Checks(Some(how_far)) = &mut look.kind
+            {
+                how_far.done = done;
+            }
+        });
+    }
+}
+
+impl Entries {
+    pub(in crate::engine) fn checks(&self) -> Option<ChecksUnderWay> {
+        self.looks.iter().find_map(|look| match look.kind {
+            LookKind::Checks(how_far) => how_far,
+            LookKind::Ideas | LookKind::Check => None,
+        })
+    }
+
+    /// Two lists at once would count the same story twice.
+    pub(super) fn no_other_checks(&self, kind: LookKind) -> Result<(), String> {
+        let is_list = |kind| matches!(kind, LookKind::Checks(_));
+        let is_busy = is_list(kind) && self.looks.iter().any(|look| is_list(look.kind));
+        if is_busy { Err(AT_WORK.into()) } else { Ok(()) }
+    }
+}
+
+impl Tally {
+    fn add(&mut self, told: &Told) {
+        self.told += 1;
+        self.unsaved += usize::from(!told.is_saved);
+        let count = match told.readiness {
+            Readiness::Ready => &mut self.ready,
+            Readiness::Unclear(_) => &mut self.unclear,
+            Readiness::TooBig(_) => &mut self.too_big,
+            Readiness::Unknown => &mut self.changed,
+        };
+        *count += 1;
+    }
+
+    /// Such as `2 ready, 1 unclear`.
+    fn words(&self) -> String {
+        let all = [
+            (self.ready, "ready"),
+            (self.unclear, "unclear"),
+            (self.too_big, "too big"),
+            (self.changed, "changed during the check"),
+        ];
+        let some = all.into_iter().filter(|(count, _)| *count > 0);
+        let words: Vec<String> = some
+            .map(|(count, what)| format!("{count} {what}"))
+            .collect();
+        words.join(", ")
+    }
+
+    fn failures(&self, one: &str, many: &str) -> Option<String> {
+        let (key, why) = self.failed.first()?;
+        Some(match self.failed.len() {
+            1 => format!("{key} {one}: {why}"),
+            count => format!("{count} {many}, such as {key}: {why}"),
+        })
+    }
+
+    fn unsaved_warning(&self) -> Option<&'static str> {
+        (self.unsaved > 0)
+            .then_some("Some of this couldn't be saved, so it's lost when the engine ends.")
+    }
+
+    /// `start` asks for the yes.
+    fn question(&self, start: &str, checks: usize) -> String {
+        let minutes = LONGEST_ANSWER.as_secs() / 60;
+        let mut text = format!("{start}\n");
+        let _ = if checks == 1 {
+            write!(
+                text,
+                "That starts 1 check. It takes {minutes} minutes at most and counts"
+            )
+        } else {
+            write!(
+                text,
+                "That starts {checks} checks, one after the other. Each one takes {minutes} \
+                 minutes at most and counts"
+            )
+        };
+        text.push_str(
+            " towards your usage. cruisectl can't see how much of that is left.\n\
+             :ready stop ends ",
+        );
+        text.push_str(if checks == 1 { "it." } else { "them all." });
+        if self.told > 0 {
+            let need = if self.told == 1 { "needs" } else { "need" };
+            let _ = write!(
+                text,
+                "\n{} more {need} no check: {}.",
+                self.told,
+                self.words()
+            );
+        }
+        let failures = self.failures("can't be checked", "can't be checked");
+        let warning = self.unsaved_warning().map(String::from);
+        for line in failures.into_iter().chain(warning) {
+            let _ = write!(text, "\n{line}");
+        }
+        text
+    }
+
+    /// Nothing was asked, because all is known or nothing could be read.
+    fn without_checks(&self) -> Result<StoryAnswer, String> {
+        let known = (self.told > 0).then(|| {
+            let what = if self.told == 1 {
+                "This story needs no check"
+            } else {
+                "None of these stories needs a check"
+            };
+            format!("{what}: {}.", self.words())
+        });
+        let failures = self.failures("can't be checked", "can't be checked");
+        self.answer(known.into_iter().chain(failures).collect(), true)
+    }
+
+    fn after_checks(&self, all: usize, end: Option<End>) -> Result<StoryAnswer, String> {
+        let stories = if all == 1 { "story" } else { "stories" };
+        let is = if self.told == 1 { "is" } else { "are" };
+        let result = match self.told {
+            0 => format!("None of {all} {stories} is checked"),
+            told if told == all => format!("{told} {stories} {is} checked: {}", self.words()),
+            told => format!("{told} of {all} {stories} {is} checked: {}", self.words()),
+        };
+        let (parts, is_fine) = match end {
+            None => {
+                let again = " :ready again checks what has changed.";
+                let again = if self.changed > 0 { again } else { "" };
+                let failures = self.failures("isn't", "aren't");
+                let parts = [format!("{result}.{again}")].into_iter().chain(failures);
+                (parts.collect(), true)
+            }
+            Some(End::Stopped) => (vec![format!("You stopped the checks. {result}.")], true),
+            Some(End::Trouble(why)) if self.told == 0 => (vec![format!("{result}: {why}")], false),
+            Some(End::Trouble(why)) => {
+                let rest = format!("The rest isn't: {why} :ready again goes on with the rest.");
+                (vec![format!("Only {result}. {rest}")], false)
+            }
+        };
+        self.answer(parts, is_fine)
+    }
+
+    /// Whatever went wrong is told as a failure.
+    fn answer(&self, mut parts: Vec<String>, is_fine: bool) -> Result<StoryAnswer, String> {
+        parts.extend(self.unsaved_warning().map(String::from));
+        let text = parts.join(" ");
+        if is_fine && self.failed.is_empty() && self.unsaved == 0 {
+            Ok(StoryAnswer::Done(text))
+        } else {
+            Err(text)
+        }
+    }
+}
+
+/// In the same order.
+fn each_once(stories: Vec<StoryKey>) -> Vec<StoryKey> {
+    let mut each: Vec<StoryKey> = Vec::with_capacity(stories.len());
+    for key in stories {
+        if !each.contains(&key) {
+            each.push(key);
+        }
+    }
+    each
+}
+
+fn number(stories: usize) -> String {
+    match stories {
+        1 => "1 story".into(),
+        many => format!("{many} stories"),
+    }
+}

@@ -6,6 +6,7 @@
 //! stopped, by whatever, never starts again by itself.
 
 mod check;
+mod check_many;
 mod compare;
 mod consent;
 mod notes;
@@ -87,6 +88,15 @@ impl Engine {
             AiRequest::Check { id, story, agreed } => {
                 self.check_story(account, id, &story, agreed.as_ref()).await
             }
+            AiRequest::CheckMany {
+                id,
+                stories,
+                agreed,
+            } => {
+                self.check_stories(account, id, stories, agreed.as_ref())
+                    .await
+            }
+            AiRequest::StopChecks => Ok(self.stop_checks()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,
             AiRequest::Restore { title } => self.reject(account, &title, false).await,
             AiRequest::Stop { id } => self.stop_ai(account, id),

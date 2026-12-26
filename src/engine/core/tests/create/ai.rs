@@ -2,6 +2,7 @@
 //! yes to the program.
 
 mod check;
+mod check_many;
 mod consent;
 mod known;
 mod log;

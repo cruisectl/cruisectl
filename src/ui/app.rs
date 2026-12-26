@@ -39,6 +39,7 @@ mod posts;
 mod questions;
 mod reading;
 mod ready;
+mod ready_many;
 mod right_click;
 mod shown;
 mod split;

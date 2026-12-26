@@ -72,6 +72,16 @@ impl App {
             ) => {
                 self.on_ai_consent(ai, &question, *target, &unsaved);
             }
+            (
+                StoryAnswer::NeedsChecks {
+                    question,
+                    target,
+                    stories,
+                },
+                _,
+            ) => {
+                self.on_checks_question(ai, &question, *target, stories);
+            }
             (StoryAnswer::Ideas(ideas), _) => self.on_ideas(ai.and_then(|one| one.account), ideas),
             (StoryAnswer::AiEnded(result), _) => self.on_ai_ended(ai.as_ref(), result),
             (StoryAnswer::Stays(why), what) => {
@@ -333,7 +343,9 @@ impl App {
 /// sees other stories, perhaps with the same keys.
 fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
     match answer {
-        StoryAnswer::WouldLose { .. } | StoryAnswer::HasChanged { .. } => true,
+        StoryAnswer::WouldLose { .. }
+        | StoryAnswer::HasChanged { .. }
+        | StoryAnswer::NeedsChecks { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_check),
         _ => false,
     }

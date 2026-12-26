@@ -7,6 +7,9 @@ use super::StoryKey;
 
 /// The most stories that one request may make.
 pub const MOST_AI_STORIES: usize = 5;
+/// The most stories that can be checked at once. More would be a whole backlog, which
+/// nobody wants to pay for by accident.
+pub const MOST_CHECKS: usize = 50;
 /// In characters.
 pub const LONGEST_NOTE: usize = 4_000;
 
@@ -61,6 +64,17 @@ pub enum AiRequest {
         story: StoryKey,
         agreed: Option<AiTarget>,
     },
+    /// The same for several stories, one after the other. The first request only reads them
+    /// and tells how many checks it would take.
+    CheckMany {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        stories: Vec<StoryKey>,
+        /// With it, each of the stories may cost a check.
+        agreed: Option<AiTarget>,
+    },
+    /// Ends every check that the user has asked for, also in another window.
+    StopChecks,
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].
@@ -70,6 +84,13 @@ pub enum AiRequest {
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },
+}
+
+/// How far the checks of several stories are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChecksUnderWay {
+    pub done: usize,
+    pub all: usize,
 }
 
 /// What an AI suggests, the most useful first.

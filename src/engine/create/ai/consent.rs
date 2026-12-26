@@ -177,7 +177,7 @@ fn problem(status: &Status) -> Option<String> {
         .then(|| format!("{program} isn't logged in. Run this in a terminal: {command}"))
 }
 
-fn target(choice: &Choice) -> AiTarget {
+pub(super) fn target(choice: &Choice) -> AiTarget {
     let mut services: Vec<String> = choice.services.iter().map(shown).collect();
     services.sort();
     AiTarget {

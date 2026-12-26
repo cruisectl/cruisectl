@@ -55,6 +55,10 @@ pub enum ReadyCmd {
     Yes,
     /// Takes that back.
     No,
+    /// Checks every story of a sprint that nobody has started.
+    Sprint,
+    /// Ends all checks.
+    Stop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +244,8 @@ const COMMANDS: &[(&str, Cmd)] = &[
     ("ready", Cmd::Ready(ReadyCmd::Check)),
     ("ready ask", Cmd::Ready(ReadyCmd::Ask)),
     ("ready no", Cmd::Ready(ReadyCmd::No)),
+    ("ready sprint", Cmd::Ready(ReadyCmd::Sprint)),
+    ("ready stop", Cmd::Ready(ReadyCmd::Stop)),
     ("ready yes", Cmd::Ready(ReadyCmd::Yes)),
     ("report", Cmd::NotReady("report")),
     ("run", Cmd::StartRun),
@@ -346,6 +352,8 @@ mod tests {
             (":ready", Cmd::Ready(ReadyCmd::Check)),
             (":ready ask", Cmd::Ready(ReadyCmd::Ask)),
             (":ready no", Cmd::Ready(ReadyCmd::No)),
+            (":ready sprint", Cmd::Ready(ReadyCmd::Sprint)),
+            (":ready stop", Cmd::Ready(ReadyCmd::Stop)),
             (":ready yes", Cmd::Ready(ReadyCmd::Yes)),
             (":q", Cmd::Quit),
             (":quit", Cmd::Quit),

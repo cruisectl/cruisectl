@@ -121,6 +121,11 @@ impl Subject {
         of(self) == of(now) && self.detail == now.detail
     }
 
+    /// What the actions for several stories are for.
+    pub fn into_selected(self) -> Vec<StoryKey> {
+        self.selected
+    }
+
     /// Whether more than one story is selected.
     pub fn is_several(&self) -> bool {
         self.selected.len() > 1
