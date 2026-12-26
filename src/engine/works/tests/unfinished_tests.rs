@@ -107,6 +107,18 @@ async fn the_files_of_an_agent_that_died_with_the_engine_are_not_finished() {
     assert_is_about_the_files(&jobs(&stage)[4]);
 }
 
+/// The step that finds no connection has no agent, but the one before it had.
+#[tokio::test(start_paused = true)]
+async fn half_done_files_are_still_of_an_agent_after_an_outage() {
+    let (stage, id) = after(stalls(), [Turn::builds("+end"), finds_nothing()]).await;
+    let outage = PortError::NoAnswer("It is down.".into());
+    stage.world.truth().plan.bad_read = Some(outage);
+    stage.until_phase(id, Phase::Clean).await;
+    assert!(stage.world.truth().plan.bad_read.is_none());
+    assert_eq!(pushed(&stage), "start+form+half+end");
+    assert_is_about_the_files(&jobs(&stage)[4]);
+}
+
 /// It would cost money for nothing.
 #[tokio::test(start_paused = true)]
 async fn no_agent_starts_if_a_try_has_left_nothing() {
