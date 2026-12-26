@@ -141,6 +141,7 @@ pub struct MissingRepo {
     /// The folder, as the user wrote it.
     pub folder: String,
     pub github: String,
+    pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
     pub quick_environments: Vec<String>,
 }

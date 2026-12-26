@@ -476,3 +476,31 @@ async fn an_agent_that_the_settings_do_not_allow_any_more_gets_nothing() {
         failure(text, false)
     );
 }
+
+/// The one for the project of the story is on a disk that isn't connected.
+#[tokio::test(start_paused = true)]
+async fn settings_of_another_folder_never_count_for_a_missing_one() {
+    let first = of_repo("pr_title = \"first {title}\"\njira_projects = [\"OPS\"]");
+    let away =
+        of_repo("test = \"second\"\njira_projects = [\"PAY\"]").replace("~/billing", "~/away");
+    let both = format!("{first}{away}");
+    let missing = means(&both, true, &saved(None)).await;
+    let missing = missing.expect_err("it goes on with the other folder");
+    assert!(
+        missing
+            .why
+            .contains("The folder ~/away of shop/billing-api is missing"),
+        "{missing:?}"
+    );
+    assert!(missing.again, "the disk can be there the next time");
+
+    // Without the project of the story, a missing one changes nothing.
+    for (first, away) in [("PAY", "PAY"), ("OPS", "QA")] {
+        let first = of_repo(&format!("test = \"first\"\njira_projects = [\"{first}\"]"));
+        let away = of_repo(&format!("jira_projects = [\"{away}\"]")).replace("~/billing", "~/away");
+        for both in [format!("{first}{away}"), format!("{away}{first}")] {
+            let found = means(&both, true, &saved(None)).await.expect("means");
+            assert_eq!(found.test.as_deref(), Some("first"), "{both}");
+        }
+    }
+}

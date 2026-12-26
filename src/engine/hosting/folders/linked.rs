@@ -10,12 +10,12 @@ use tokio::time::timeout;
 use super::failure::{OR_DROP, failed, question};
 use super::without_stop;
 use crate::clean::clean;
-use crate::config::{Config, RepoConfig};
+use crate::config::{Config, MissingRepo, RepoConfig};
 use crate::domain::StoryKey;
 use crate::domain::work::WorkPlace;
 use crate::engine::create::{DISK_LIMIT, on_disk};
 use crate::engine::hosting::ReadSettings;
-use crate::engine::hosting::requests::{repo_for, repos_of};
+use crate::engine::hosting::requests::{is_missing, missing_for, repo_for, repos_of};
 use crate::engine::hosting::settings::Reader;
 use crate::engine::text::SLOW_DISK;
 use crate::engine::works::Failure;
@@ -226,7 +226,10 @@ pub(in crate::engine::hosting) fn repo_in<'a>(
     repo: &str,
     story: &StoryKey,
 ) -> Result<&'a RepoConfig, Failure> {
-    repo_for(config, repo, story).ok_or_else(|| not_there(config, repo))
+    repo_for(config, repo, story).ok_or_else(|| match missing_for(config, repo, story) {
+        Some(missing) => away(missing),
+        None => not_there(config, repo),
+    })
 }
 
 /// A repo without its folder counts as missing in the settings, for example while its disk
@@ -235,18 +238,18 @@ fn not_there(config: &Config, repo: &str) -> Failure {
     let name = clean(repo);
     let mut missing = config.missing_repos.iter();
     match missing.find(|missing| missing.github.eq_ignore_ascii_case(repo)) {
-        Some(missing) => Failure {
-            why: format!(
-                "The folder {} of {name} is missing. Connect its disk, or correct the path in \
-                 your settings",
-                clean(&missing.folder)
-            ),
-            again: true,
-        },
+        Some(missing) => away(missing),
         None => question(format!(
             "Your settings have no repo {name} any more, or its folder is missing. Bring it \
              back{OR_DROP}"
         )),
+    }
+}
+
+fn away(missing: &MissingRepo) -> Failure {
+    Failure {
+        why: is_missing(missing),
+        again: true,
     }
 }
 

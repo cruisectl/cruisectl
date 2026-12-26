@@ -37,7 +37,7 @@ pub struct AgentRepo {
     pub branch: Result<String, String>,
     /// Those that the settings name for it. It can be none.
     pub agents: Vec<AgentKind>,
-    /// Whether the settings name a command for its tests.
+    /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
 }
 

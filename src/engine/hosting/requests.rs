@@ -12,7 +12,7 @@ use super::reviewer::review_after;
 use super::sources::tells_everybody;
 use crate::ai::Program;
 use crate::clean::clean;
-use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, RepoConfig};
+use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{HandOver, OwnWords, UserWish, Wish, WorkId, WorkRequest};
 use crate::domain::{Story, StoryKey};
@@ -72,7 +72,7 @@ impl Engine {
         let model = model_of(&config, repo, &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
         let reviewer = review_after(&config, repo, &agent)?;
-        let name = repo.github.clone().unwrap_or(order.repo.clone());
+        let name = name_of(&config, &order.repo).to_owned();
         let hides = self.hides_story(&config, &name).await;
         let words = order.words.as_ref().map_or("", OwnWords::as_str);
         let words = OwnWords::of(words)?;
@@ -216,9 +216,12 @@ impl Host {
 }
 
 fn repo_of<'a>(config: &'a Config, name: &str, story: &StoryKey) -> Result<&'a RepoConfig, String> {
-    repo_for(config, name, story).ok_or_else(|| {
-        let name = clean(name);
-        format!("Your settings have no repo {name}. Add it with the agents that may see its code.")
+    repo_for(config, name, story).ok_or_else(|| match missing_for(config, name, story) {
+        Some(missing) => format!("{}.", is_missing(missing)),
+        None => format!(
+            "Your settings have no repo {}. Add it with the agents that may see its code.",
+            clean(name)
+        ),
     })
 }
 
@@ -238,19 +241,57 @@ pub(super) fn repos_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item
 }
 
 /// The folder of a repo whose settings count for a story: the first one for its project, or
-/// else the first one.
+/// else the first one. `None` if it is missing, since the others may be meant for something
+/// else.
 pub(super) fn repo_for<'a>(
     config: &'a Config,
     name: &str,
     story: &StoryKey,
 ) -> Option<&'a RepoConfig> {
-    let for_it = repos_of(config, name).find(|repo| is_for(repo, story));
-    for_it.or_else(|| repos_of(config, name).next())
+    let for_it = repos_of(config, name).find(|repo| is_for(&repo.jira_projects, story));
+    for_it.or_else(|| {
+        let mut others = repos_of(config, name);
+        others
+            .next()
+            .filter(|_| missing_for(config, name, story).is_none())
+    })
 }
 
-/// Whether the user has set the project of the story for this folder.
-pub(super) fn is_for(repo: &RepoConfig, story: &StoryKey) -> bool {
-    let mut projects = repo.jira_projects.iter();
+/// The folder whose settings would count for a story if it were there.
+pub(super) fn missing_for<'a>(
+    config: &'a Config,
+    name: &str,
+    story: &StoryKey,
+) -> Option<&'a MissingRepo> {
+    if repos_of(config, name).any(|repo| is_for(&repo.jira_projects, story)) {
+        return None;
+    }
+    let mut missing = config.missing_repos.iter();
+    missing
+        .find(|repo| repo.github.eq_ignore_ascii_case(name) && is_for(&repo.jira_projects, story))
+}
+
+/// For the user, without a full stop.
+pub(super) fn is_missing(repo: &MissingRepo) -> String {
+    format!(
+        "The folder {} of {} is missing. Connect its disk, or correct the path in your settings",
+        clean(&repo.folder),
+        clean(&repo.github)
+    )
+}
+
+/// The name of a repo as its first folder has it. Another folder can write it in another way,
+/// and all that belongs to the repo has to be found under one name.
+pub(super) fn name_of<'a>(config: &'a Config, name: &'a str) -> &'a str {
+    let first = repos_of(config, name).next();
+    first
+        .and_then(|repo| repo.github.as_deref())
+        .unwrap_or(name)
+}
+
+/// Whether the user has set the project of the story for a folder with these ones.
+pub(super) fn is_for(projects: &[String], story: &StoryKey) -> bool {
+    let mut projects = projects.iter();
     let of_story = story.project();
     of_story.is_some_and(|of_story| projects.any(|one| one.eq_ignore_ascii_case(of_story)))
 }

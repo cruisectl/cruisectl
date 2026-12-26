@@ -492,3 +492,43 @@ async fn what_the_form_offers_for_a_repo_with_two_folders_can_be_handed_over() {
     );
     stage.stop().await;
 }
+
+/// Under another name, it would be linked a second time.
+#[tokio::test]
+async fn all_works_of_a_repo_have_one_name_for_it() {
+    let mut stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") = two_folders();
+    stage.run().await;
+    stage.look().await;
+    stage.hand_over("second/PAY-155").await;
+    let works = stage.snapshot().works.clone().expect("works");
+    let names: Vec<_> = works.iter().map(|work| work.repo.clone()).collect();
+    stage.stop().await;
+    assert_eq!(names, ["shop/billing-api"]);
+}
+
+/// Its settings are unknown then, and those of the other folder aren't meant for the story.
+#[tokio::test]
+async fn nothing_starts_while_the_folder_for_the_story_is_missing() {
+    let mut stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = two_folders();
+    stage.run().await;
+
+    let offer = stage.look().await;
+    let [repo] = &offer.repos[..] else {
+        panic!("one repo: {offer:?}");
+    };
+    let why = "The folder ~/second of Shop/Billing-API is missing. Connect its disk, or correct \
+         the path in your settings.";
+    assert_eq!(repo.branch, Err(why.into()));
+    assert!(repo.has_tests, "nobody can say that there are none");
+    let [agent] = &repo.agents[..] else {
+        panic!("one agent: {repo:?}");
+    };
+    assert_eq!(agent.why_not.as_deref(), Some(why));
+    assert_eq!(agent.by_itself, Err(why.into()));
+    let refused = stage.hand_over("first/PAY-155").await;
+    assert_eq!(refused, ActionOutcome::Failed(why.into()));
+    stage.stop().await;
+}

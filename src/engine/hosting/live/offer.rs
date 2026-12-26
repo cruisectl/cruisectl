@@ -11,7 +11,7 @@ use crate::domain::{
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{
-    agent_of, branch_of, folders_of, is_for, model_of, repo_for,
+    agent_of, branch_of, folders_of, is_for, is_missing, missing_for, model_of, repo_for, repos_of,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -55,6 +55,10 @@ impl Engine {
         let hide = self.hide_stories(&config, &names).await;
         let mut repos = Vec::new();
         for (name, repo) in found {
+            let Some(repo) = repo else {
+                repos.extend(offer_of_missing(&config, name, key));
+                continue;
+            };
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
             repos.push(offer_of_repo(&config, repo, name, branch.await));
@@ -176,23 +180,44 @@ fn offer_of(
     })
 }
 
-/// Each repo once with its name, those for the project of the story first.
-fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, &'a RepoConfig)> {
-    let all = config.repos.iter();
-    let (first, rest): (Vec<_>, Vec<_>) = all.partition(|repo| is_for(repo, &story.key));
-    let mut found: Vec<(&str, &RepoConfig)> = Vec::new();
-    for name in first
-        .into_iter()
-        .chain(rest)
-        .filter_map(|repo| repo.github.as_deref())
-    {
-        let mut known = found.iter();
-        if known.any(|(known, _)| known.eq_ignore_ascii_case(name)) {
-            continue;
+/// Each repo once with its name, those for the project of the story first. The folder for the
+/// story can be missing.
+fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a RepoConfig>)> {
+    let names = config
+        .repos
+        .iter()
+        .filter_map(|repo| repo.github.as_deref());
+    let mut found: Vec<&str> = Vec::new();
+    for name in names {
+        if !found.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+            found.push(name);
         }
-        found.extend(repo_for(config, name, &story.key).map(|repo| (name, repo)));
     }
+    found.sort_by_key(|name| {
+        let is_first = repos_of(config, name).any(|repo| is_for(&repo.jira_projects, &story.key));
+        !is_first && missing_for(config, name, &story.key).is_none()
+    });
+    let found = found.into_iter();
     found
+        .map(|name| (name, repo_for(config, name, &story.key)))
+        .collect()
+}
+
+/// Nobody can say what is set there, so nothing can start.
+fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<AgentRepo> {
+    let why = format!("{}.", is_missing(missing_for(config, name, story)?));
+    let other = repos_of(config, name).next()?;
+    let mut agents = agents(config, other, name);
+    for agent in &mut agents {
+        agent.why_not = Some(why.clone());
+        agent.by_itself = Err(why.clone());
+    }
+    Some(AgentRepo {
+        name: name.into(),
+        branch: Err(why),
+        agents,
+        has_tests: true,
+    })
 }
 
 fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch) -> AgentRepo {
