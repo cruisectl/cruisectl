@@ -125,6 +125,87 @@ fn the_command_for_the_login_can_be_copied_and_read_to_its_end() {
     assert!(!ui.shows("Copy command"), "{}", ui.text());
 }
 
+const LEFT: &str = "The agent before still has commits that were taken out of the branch \
+     feat/PAY-155-cache-customer-lookup. The branch lacks 1 commit: 1a2b3c4d \"Round the totals\".";
+
+fn needs_fresh(why: &str) -> AgentAnswer {
+    AgentAnswer::NeedsFresh {
+        why: why.into(),
+        instead: "If you want them back, run \"git merge refs/agent/head\" there.".into(),
+    }
+}
+
+#[test]
+fn the_user_agrees_to_a_fresh_git_folder_with_a_key_of_its_own() {
+    for is_click in [false, true] {
+        let (mut ui, ask) = sent();
+        ui.size = (80, 24);
+        answer(&mut ui, ask, needs_fresh(LEFT));
+        if !is_click {
+            assert_snapshot!(ui.text());
+        }
+
+        // A usual start agrees to nothing.
+        let (ask, start) = starts(&ui.ctrl('s'));
+        assert_eq!(start.fresh, None);
+        answer(&mut ui, ask, needs_fresh(LEFT));
+        let started = if is_click {
+            ui.click("Start fresh")
+        } else {
+            ui.ctrl('f')
+        };
+
+        let (_, start) = starts(&started);
+        assert_eq!(start.fresh.as_deref(), Some(LEFT));
+        assert!(start.instructions.contains(OWN));
+    }
+    let mut ui = form();
+    assert_eq!(ui.ctrl('f'), []);
+    assert!(!ui.shows("Start fresh"), "{}", ui.text());
+}
+
+/// The key was meant for the question before.
+#[test]
+fn a_question_that_has_just_changed_can_not_be_answered_at_once() {
+    let (mut ui, ask) = sent();
+    answer(&mut ui, ask, needs_fresh(LEFT));
+    let later = now() + std::time::Duration::from_secs(10);
+    ui.buffer_at(later);
+    let event = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
+    let soon = later + std::time::Duration::from_millis(100);
+    assert_eq!(ui.app.on_key(event, soon), []);
+    let then = later + std::time::Duration::from_secs(1);
+    let (_, start) = starts(&ui.app.on_key(event, then));
+    assert!(start.fresh.is_some());
+}
+
+/// The other repo has another folder.
+#[test]
+fn a_yes_to_a_fresh_git_folder_is_only_for_what_was_asked() {
+    let (mut ui, ask) = sent();
+    ui.size = (160, 45);
+    answer(&mut ui, ask, needs_fresh(LEFT));
+    ui.click("shop/billing-api");
+    assert!(ui.shows("shop/web-shop (2 of 2)"), "{}", ui.text());
+    assert!(!ui.shows("Start fresh"), "{}", ui.text());
+    assert_eq!(ui.ctrl('f'), []);
+}
+
+/// What the user could do by hand is cut first, and then the window has to be larger.
+#[test]
+fn nobody_agrees_to_a_fresh_git_folder_without_seeing_why() {
+    let long = format!("{LEFT} {}", "More of it. ".repeat(40));
+    let (mut ui, ask) = sent();
+    answer(&mut ui, ask, needs_fresh(&long));
+    ui.size = (80, 24);
+    assert!(ui.shows("Make the window larger"), "{}", ui.text());
+    assert_eq!(ui.ctrl('f'), []);
+    ui.size = (160, 45);
+    assert!(ui.shows("git merge refs/agent/head"), "{}", ui.text());
+    let (_, start) = starts(&ui.ctrl('f'));
+    assert_eq!(start.fresh, Some(long));
+}
+
 /// They can fill the form, and somebody may have to type the command.
 #[test]
 fn notes_about_the_folder_do_not_push_the_command_for_the_login_out() {
@@ -183,6 +264,10 @@ fn a_form_that_was_closed_too_early_says_how_the_start_ended() {
         (
             needs_login(),
             "No agent has started for PAY-155. Start it again to get the command for the login. There is no",
+        ),
+        (
+            needs_fresh("It has a commit."),
+            "No agent has started for PAY-155. It has a commit. Start it again to go on without that.",
         ),
         (
             AgentAnswer::Changed(Box::new(offer(STORY))),

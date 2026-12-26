@@ -7,7 +7,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::{AgentSheet, Row};
+use super::{AgentSheet, Problem, Row};
 use crate::domain::{AgentKind, ByItself};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
@@ -98,13 +98,15 @@ impl AgentSheet {
             LEAST
         };
         let used = least + values_height + self.branch(columns).len();
-        let free = usize::from(inside.height).checked_sub(used + usize::from(!reasons.is_empty()));
+        let asked = self.asked(columns).len();
+        let must = asked.max(usize::from(!reasons.is_empty()));
+        let free = usize::from(inside.height).checked_sub(used + must);
         self.is_cut.set(free.is_none());
         let Some(free) = free else {
             return draw_alone(frame, inside, hits, (TOO_SMALL, theme.warning()), theme);
         };
         let gap = free.min(1);
-        let reasons = cut_rows(reasons, 1 + free - gap, columns);
+        let reasons = cut_rows(reasons, must + free - gap, columns);
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
         // The one that has the keys gets more room.
         let share = |row| Constraint::Fill(if self.focus == row { 2 } else { 1 });
@@ -410,16 +412,25 @@ impl AgentSheet {
         );
     }
 
+    /// The question about a fresh Git folder. All of it, since the user agrees to it.
+    fn asked(&self, columns: usize) -> Vec<String> {
+        let problem = self.problem.as_ref();
+        let problem = problem.filter(|problem| problem.fresh.is_some());
+        problem.map_or_else(Vec::new, |problem| wrap(&clean(&problem.why), columns))
+    }
+
     fn reasons(&self, columns: usize) -> Vec<String> {
         let problem = self.problem.as_ref();
         let why = problem.map(|problem| &*problem.why).or(self.why_not());
         let rows = why.map_or_else(Vec::new, |why| wrap(&clean(why), columns));
-        let Some((problem, command)) = problem.and_then(|x| Some((x, x.command.as_ref()?))) else {
+        let must_read = |x: &&Problem| x.command.is_some() || x.fresh.is_some();
+        let Some(problem) = problem.filter(must_read) else {
             return cut_rows(rows, MOST_REASONS, columns);
         };
         // All of it, for those who can't copy it. So it comes before the rest, which is cut
         // first.
-        let command = wrap(&clean(command), columns);
+        let command = problem.command.as_ref();
+        let command = command.map_or_else(Vec::new, |command| wrap(&clean(command), columns));
         let more = Some(clean(&problem.more)).filter(|more| !more.is_empty());
         let more = more.map_or_else(Vec::new, |more| wrap(&more, columns));
         rows.into_iter().chain(command).chain(more).collect()
@@ -438,10 +449,13 @@ impl AgentSheet {
         let start = self.why_not().is_none().then(|| with_ctrl('s', "Start"));
         let problem = self.problem.as_ref();
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
+        let is_asked = problem.is_some_and(|problem| problem.fresh.is_some());
         let others = [
+            is_asked.then(|| with_ctrl('f', "Start fresh")),
             has_command.then(|| with_ctrl('y', "Copy command")),
             Some(key("Tab", "Next", KeyCode::Tab)),
-            is_choice.then(|| key("\u{2192}", "Change", KeyCode::Right)),
+            // Together they would be too wide for a small window.
+            (is_choice && !is_asked).then(|| key("\u{2192}", "Change", KeyCode::Right)),
             (!self.is_alone).then(|| with_ctrl('e', "Editor")),
             Some(key("Esc", "Cancel", KeyCode::Esc)),
         ];

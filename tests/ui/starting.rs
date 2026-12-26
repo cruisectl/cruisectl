@@ -155,6 +155,7 @@ fn an_agent_starts_as_the_user_has_chosen_and_written() {
         branch: seen.repos[0].branch.clone().expect("a branch"),
         instructions: "Work on the story.\nDon't push. Plan first.".into(),
         task: seen.task,
+        fresh: None,
     };
     assert_eq!(start, wanted);
     assert!(ui.shows("Starting."), "{}", ui.text());

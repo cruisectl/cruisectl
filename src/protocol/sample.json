@@ -2554,6 +2554,7 @@
             "Start": {
               "agent": "claude",
               "branch": "feat/PAY-1-pay-by-card",
+              "fresh": "The agent before has a commit.",
               "instructions": "Build it.",
               "model": "opus",
               "repo": "shop/pay",
@@ -12475,6 +12476,17 @@
                 "The branch was there already."
               ],
               "why": "There is no login."
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "NeedsFresh": {
+              "instead": "Merge it.",
+              "why": "The agent before has a commit."
             }
           },
           "ask": 1

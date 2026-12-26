@@ -242,11 +242,13 @@ impl App {
                 self.messages.inform(COPIED);
                 vec![Effect::Copy(command)]
             }
-            AgentWish::Start => self.start_agent(now),
+            AgentWish::Start => self.start_agent(None, now),
+            AgentWish::StartFresh(why) => self.start_agent(Some(why), now),
         }
     }
 
-    fn start_agent(&mut self, now: Timestamp) -> Vec<Effect> {
+    /// `fresh` is why the user has agreed to a fresh Git folder, if they have.
+    fn start_agent(&mut self, fresh: Option<String>, now: Timestamp) -> Vec<Effect> {
         let takes_it = self
             .starting()
             .is_some_and(|starting| starting.takes_answers(now));
@@ -256,7 +258,7 @@ impl App {
         if sheet.is_by_itself() {
             return self.hand_story_over(now);
         }
-        let start = match sheet.start() {
+        let start = match sheet.start(fresh) {
             Ok(start) => start,
             Err(why) => {
                 sheet.say_problem(&why);
@@ -404,6 +406,16 @@ impl App {
                     }
                 }
             }
+            AgentAnswer::NeedsFresh { why, instead } if is_awaited => {
+                if let Some(starting) = self.starting() {
+                    starting.waits_for = None;
+                    // The same key may have been meant for the question before.
+                    starting.shown = Shown::default();
+                    if let Some(sheet) = &mut starting.sheet {
+                        sheet.say_fresh(why, instead);
+                    }
+                }
+            }
             AgentAnswer::Started(session) => self.on_agent_started(session, asked, is_awaited),
             // The user has closed the form, so only what became of a start matters.
             AgentAnswer::Changed(_) if asked.starts => self.messages.fail(&format!(
@@ -419,12 +431,17 @@ impl App {
                 );
                 self.messages.fail(text.trim_end());
             }
+            AgentAnswer::NeedsFresh { why, .. } if asked.starts => self.messages.fail(&format!(
+                "No agent has started for {}. {why} Start it again to go on without that.",
+                asked.story
+            )),
             AgentAnswer::Failed(why) if asked.starts => self
                 .messages
                 .fail(&format!("No agent has started for {}. {why}", asked.story)),
             AgentAnswer::Offer(_)
             | AgentAnswer::Changed(_)
             | AgentAnswer::NeedsLogin { .. }
+            | AgentAnswer::NeedsFresh { .. }
             | AgentAnswer::Failed(_) => {}
         }
     }

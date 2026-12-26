@@ -24,7 +24,7 @@ use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, Session, Sha, Snapshot,
 };
 use crate::engine::Engine;
-use crate::engine::hosting::folders::{LiveFolders, Look, Opening};
+use crate::engine::hosting::folders::{LiveFolders, Look, NotOpen, Opening};
 use crate::engine::hosting::live::Live;
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::Failure;
@@ -63,7 +63,7 @@ pub struct Now {
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
-    pub opens: Result<(), Failure>,
+    pub opens: Result<(), NotOpen>,
     pub login_opens: Result<(), NotOpened>,
     pub looks: Result<Look, Failure>,
     pub takes_over: Result<Option<String>, Failure>,
@@ -155,8 +155,9 @@ impl LiveFolders for Fake {
         self.now().before.clone()
     }
 
-    async fn open(&self, work: &WorkPlace) -> Result<Opening, Failure> {
-        self.note(format!("open {}", on(work)));
+    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {
+        let how = fresh.map_or_else(String::new, |why| format!(" afresh: {why}"));
+        self.note(format!("open {}{how}", on(work)));
         let is_slow = self.now().opens_slowly;
         if is_slow {
             self.go_on.notified().await;
@@ -468,6 +469,7 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         branch: repo.branch.clone().expect("a branch"),
         instructions: offer.instructions.clone(),
         task: offer.task.clone(),
+        fresh: None,
     }
 }
 

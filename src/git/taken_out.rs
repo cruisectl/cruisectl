@@ -34,7 +34,6 @@ pub(super) async fn were_taken_out(
 }
 
 /// What a list for Git leads to.
-
 async fn commits(own: &StandIn<'_>, list: &str) -> Result<HashSet<String>, GitError> {
     let call = own.call(["rev-list", "--ignore-missing", "--stdin"]).long();
     let answer = own.ask(&call.input(own.list(list.as_bytes())?)).await?;

@@ -27,7 +27,7 @@ pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
-pub(super) use self::live::{LiveFolders, Look, Opening};
+pub(super) use self::live::{LiveFolders, Look, NotOpen, Opening};
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, Runner, TestEnd, TestStop};

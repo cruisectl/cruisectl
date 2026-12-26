@@ -10,7 +10,7 @@ use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::Opening;
+use crate::engine::hosting::folders::{NotOpen, Opening};
 use crate::engine::sessions::NewSession;
 use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
@@ -78,8 +78,13 @@ impl Engine {
         if let Some(brief) = &job.brief {
             brief.text().map_err(|why| why.to_string())?;
         }
-        let opening = live.folders.open(&work).await;
-        let opening = opening.map_err(|failure| format!("{}.", failure.why))?;
+        let opening = match live.folders.open(&work, start.fresh.as_deref()).await {
+            Ok(opening) => opening,
+            Err(NotOpen::NeedsFresh { why, instead }) => {
+                return Ok(AgentAnswer::NeedsFresh { why, instead });
+            }
+            Err(NotOpen::Failed(failure)) => return Err(format!("{}.", failure.why)),
+        };
         let runs = Runs::Agent {
             agent: program.command().into(),
             story: work.story.clone(),
@@ -193,6 +198,7 @@ mod tests {
             branch: "feat/PAY-1".into(),
             instructions: String::new(),
             task: String::new(),
+            fresh: None,
         };
         let work = |story, repo: &str, branch: &str| {
             let id = WorkId(Uuid::nil());

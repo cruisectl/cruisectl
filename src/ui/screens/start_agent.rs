@@ -18,12 +18,16 @@ const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and 
     for you. This goes on after the next sync.";
 const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Look at it again \
     first.";
+const START_FRESH: &str = "Start with a fresh Git folder (Ctrl+f)? The old one is kept, with all \
+    that is in it. The branch and the files stay as they are.";
 
 /// What a key asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::ui) enum AgentWish {
     Nothing,
     Start,
+    /// The same, after a yes to a fresh Git folder for this reason.
+    StartFresh(String),
     /// Writes the instructions in the user's editor.
     Edit,
     /// Puts the command for the login into the clipboard.
@@ -81,6 +85,9 @@ struct Problem {
     why: String,
     /// What the user has to run in a terminal first.
     command: Option<String>,
+    /// Why the agent needs a fresh Git folder, exactly as the engine has said it. So the yes
+    /// is only for this.
+    fresh: Option<String>,
     /// What there is to know besides.
     more: String,
 }
@@ -197,6 +204,7 @@ impl AgentSheet {
         self.problem = Some(Problem {
             why: why.into(),
             command: None,
+            fresh: None,
             more: String::new(),
         });
     }
@@ -206,7 +214,19 @@ impl AgentSheet {
         self.problem = Some(Problem {
             why: format!("{why} Run this in a terminal, then start the agent again:"),
             command: Some(command),
+            fresh: None,
             more: notes.join(" "),
+        });
+    }
+
+    /// The agent only starts if the user agrees to a fresh Git folder. `instead` is what else
+    /// they can do.
+    pub fn say_fresh(&mut self, why: String, instead: String) {
+        self.problem = Some(Problem {
+            why: format!("{why} {START_FRESH}"),
+            command: None,
+            fresh: Some(why),
+            more: instead,
         });
     }
 
@@ -251,8 +271,9 @@ impl AgentSheet {
         self.way.as_ref().filter(|_| self.is_moved)
     }
 
-    /// What the user agrees to, or why that isn't possible.
-    pub fn start(&self) -> Result<AgentStart, String> {
+    /// What the user agrees to, or why that isn't possible. `fresh` is why the agent gets a
+    /// fresh Git folder, if they agree to that too.
+    pub fn start(&self, fresh: Option<String>) -> Result<AgentStart, String> {
         if let Some(why) = self.why_not() {
             return Err(why.into());
         }
@@ -266,6 +287,7 @@ impl AgentSheet {
             branch: repo.branch.clone()?,
             instructions: self.told.text().into(),
             task: self.offer.task.clone(),
+            fresh,
         })
     }
 
@@ -351,6 +373,11 @@ impl AgentSheet {
             match event.code {
                 KeyCode::Char('s') if self.is_cut.get() => return AgentWish::Nothing,
                 KeyCode::Char('s') => return AgentWish::Start,
+                KeyCode::Char('f') => {
+                    let problem = self.problem.as_ref().filter(|_| !self.is_cut.get());
+                    let why = problem.and_then(|problem| problem.fresh.clone());
+                    return why.map_or(AgentWish::Nothing, AgentWish::StartFresh);
+                }
                 KeyCode::Char('y') => {
                     let problem = self.problem.as_ref();
                     let command = problem.and_then(|problem| problem.command.clone());

@@ -195,6 +195,8 @@ The agent works in a sandbox, in a folder and on a branch of its own. A new bran
 
 The first time, the agent needs a login of its own. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
 
+An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has commits that aren't on the branch, for example because you took them out with `git reset`, no agent starts. The form names these commits and says how you get them back. `Ctrl+f` starts the agent with a fresh Git folder instead. The old one is never deleted while it has commits that are nowhere else, and the agent's entry in `:agents` says where it is. `git fetch <that folder> <branch>` gets its commits.
+
 While it works:
 
 - Read its files as much as you like, but don't commit or switch branches in its folder. If you do, cruisectl stops the agent, because its files would get mixed up.

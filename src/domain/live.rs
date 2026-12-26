@@ -85,6 +85,9 @@ pub struct AgentStart {
     pub instructions: String,
     /// As in the [`AgentOffer`] that they saw.
     pub task: String,
+    /// The agent gets a fresh Git folder if this is still why it needs one, as in
+    /// [`AgentAnswer::NeedsFresh`].
+    pub fresh: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +110,14 @@ pub enum AgentAnswer {
         command: String,
         /// What else the user should know, such as what is new about the folder.
         notes: Vec<String>,
+    },
+    /// Nothing has started, because the Git folder of the agent before has something that
+    /// isn't on the branch. The user can put it aside.
+    NeedsFresh {
+        /// All that the user agrees to.
+        why: String,
+        /// What they can do in place of that.
+        instead: String,
     },
     /// Nothing has started. For the user.
     Failed(String),

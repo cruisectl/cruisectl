@@ -104,8 +104,8 @@ impl WorkFolders {
         }
     }
 
-    /// The Git folder of the last agent there, if there is one. The user may move it away to
-    /// begin without it, as [`WorkFolders::put_agent_aside`] does it.
+    /// The Git folder of the last agent there, if there is one. The next agent can begin without
+    /// it, see [`WorkFolders::prepare_fresh`].
     pub fn agent_folder(&self, folder: &WorkFolder) -> PathBuf {
         self.agent_of(&folder.branch)
     }

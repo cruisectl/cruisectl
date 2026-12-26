@@ -3,12 +3,18 @@
 use super::*;
 use crate::agent::AgentPlace;
 use crate::engine::hosting::folders::Beside;
-use crate::engine::hosting::folders::live::{LiveFolders, MERGE, Opening};
-use crate::git::AgentGit;
+use crate::engine::hosting::folders::live::{Found, LiveFolders, MERGE, NotOpen, Opening};
+use crate::git::{AgentGit, LostCommit};
 
 impl Site {
     async fn open(&self) -> Opening {
-        let opening = LiveFolders::open(&self.folders, &place()).await;
+        let opening = LiveFolders::open(&self.folders, &place(), None).await;
+        opening.expect("opens")
+    }
+
+    /// After the user has agreed to this.
+    async fn open_afresh(&self, why: &str) -> Opening {
+        let opening = LiveFolders::open(&self.folders, &place(), Some(why)).await;
         opening.expect("opens")
     }
 
@@ -73,8 +79,7 @@ async fn an_agent_in_a_terminal_gets_the_programs_that_the_settings_name() {
     let more = format!("tools = [\"{}\"]", tools.display());
     site.write_settings(settings(&site.world, &more));
 
-    let refused = LiveFolders::open(&site.folders, &place()).await;
-    let why = refused.expect_err("the folder is missing").why;
+    let why = failure(&site).await.why;
     assert!(why.contains("tools is missing"), "{why}");
 
     fs::create_dir_all(&tools).expect("folder");
@@ -111,12 +116,29 @@ async fn the_user_hears_what_a_new_folder_lacks() {
     assert_eq!(second.notes, first.notes);
 }
 
-/// The failure of a start that the user can do something about.
+/// The failure of a start.
+async fn failure(site: &Site) -> Failure {
+    let refused = LiveFolders::open(&site.folders, &place(), None).await;
+    match refused.expect_err("a refusal") {
+        NotOpen::Failed(failure) => failure,
+        asks @ NotOpen::NeedsFresh { .. } => panic!("{asks:?}"),
+    }
+}
+
+/// The same for one that the user can do something about.
 async fn refused(site: &Site) -> String {
-    let refused = LiveFolders::open(&site.folders, &place()).await;
-    let failure = refused.expect_err("a refusal");
+    let failure = failure(site).await;
     assert!(!failure.again, "{failure:?}");
     failure.why
+}
+
+/// What the user is asked before an agent gets a fresh Git folder, and what else they can do.
+async fn asked(site: &Site, agreed: Option<&str>) -> (String, String) {
+    let refused = LiveFolders::open(&site.folders, &place(), agreed).await;
+    match refused.expect_err("a question") {
+        NotOpen::NeedsFresh { why, instead } => (why, instead),
+        failed @ NotOpen::Failed(_) => panic!("{failed:?}"),
+    }
 }
 
 /// What stands between these words.
@@ -158,8 +180,12 @@ async fn without_its_repo_a_session_only_says_to_bring_it_back() {
     let folders = Beside::new(site.folders);
     let text = "Your settings have no repo shop/pay any more, or its folder is missing. Bring it \
          back";
+    let opened = LiveFolders::open(&folders, &place(), None).await;
+    let Err(NotOpen::Failed(failure)) = opened else {
+        panic!("{opened:?}");
+    };
     let whys = [
-        LiveFolders::open(&folders, &place()).await.err(),
+        Some(failure),
         folders.look(&place()).await.err(),
         folders.take_over(&place()).await.err(),
         folders.branch_at("shop/pay", Path::new("/pay")).await.err(),
@@ -226,7 +252,7 @@ fn has_all_of_both(site: &Site, place: &AgentPlace) {
 }
 
 #[tokio::test]
-async fn after_commits_of_both_the_user_hears_how_an_agent_can_start_again() {
+async fn after_commits_of_both_the_user_can_merge_them_or_begin_afresh() {
     for wants_them in [true, false] {
         let site = Site::new().await;
         if !has_sandbox(&site.world.git) {
@@ -235,26 +261,71 @@ async fn after_commits_of_both_the_user_hears_how_an_agent_can_start_again() {
         let opening = site.open().await;
         both_work(&site, &opening.place);
 
-        let why = refused(&site).await;
+        let (why, instead) = asked(&site, None).await;
 
-        let folder = opening.place.folder.display().to_string();
-        assert_eq!(between(&why, "The folder for that is ", ". If"), folder);
-        if wants_them {
-            do_as_told(&site, &opening.place, &why);
-            has_all_of_both(&site, &opening.place);
-        } else {
-            let own = between(&why, "on purpose, move ", " away");
-            fs::rename(own, site.world.path("aside")).expect("move");
+        assert!(why.contains("The branch lacks 2 commits: "), "{why}");
+        for title in ["\"agent.rs\"", "\"total.rs\""] {
+            assert!(why.contains(title), "{why}");
         }
-        site.open().await;
+        let next = if wants_them {
+            let folder = opening.place.folder.display().to_string();
+            assert_eq!(between(&instead, "go to ", ". Its files"), folder);
+            do_as_told(&site, &opening.place, &instead);
+            has_all_of_both(&site, &opening.place);
+            site.open().await
+        } else {
+            site.open_afresh(&why).await
+        };
         let log = site.user_git(&opening.place, &["log", "--format=%s"]);
         assert_eq!(log.contains("agent.rs"), wants_them);
+        assert_eq!(next.notes.is_empty(), wants_them, "{:?}", next.notes);
+    }
+}
+
+/// A plain reset is enough, since the agent has a Git folder of its own.
+#[tokio::test]
+async fn commits_that_the_user_took_out_only_come_back_if_they_want_them() {
+    for wants_them in [true, false] {
+        let site = Site::new().await;
+        if !has_sandbox(&site.world.git) {
+            return;
+        }
+        let opening = site.open().await;
+        site.world.agent_work(&git_of(&opening.place), "agent.rs");
+        site.folders.take_over(&place()).await.expect("takes over");
+        let git = |words: &[&str]| site.user_git(&opening.place, words);
+        git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+
+        let (why, instead) = asked(&site, None).await;
+
+        assert!(why.contains("were taken out of the branch"), "{why}");
+        assert!(why.contains("1 commit: "), "{why}");
+        let next = if wants_them {
+            let command = between(&instead, "run \"git ", "\" in");
+            git(&command.split(' ').collect::<Vec<_>>());
+            site.open().await
+        } else {
+            site.open_afresh(&why).await
+        };
+        assert_eq!(site.head(&opening.place), next.commit);
+        let log = git(&["log", "--format=%s"]);
+        assert_eq!(log.contains("agent.rs"), wants_them);
+        if !wants_them {
+            let [note] = &next.notes[..] else {
+                panic!("{:?}", next.notes);
+            };
+            let old = note.strip_prefix("All that the agent before had is in ");
+            let old = old.and_then(|old| old.strip_suffix('.')).expect("a place");
+            git(&["fetch", "--quiet", old, BRANCH]);
+            let title = git(&["log", "-1", "--format=%s", "FETCH_HEAD"]);
+            assert_eq!(title, "agent.rs");
+        }
     }
 }
 
 /// Such as a branch of its own.
 #[tokio::test]
-async fn after_other_work_of_an_agent_the_user_hears_how_the_next_one_can_start() {
+async fn other_work_of_an_agent_goes_out_of_the_way_after_a_yes() {
     let site = Site::new().await;
     if !has_sandbox(&site.world.git) {
         return;
@@ -266,11 +337,76 @@ async fn after_other_work_of_an_agent_the_user_hears_how_the_next_one_can_start(
     site.world.agent_work(&agent, "spare.rs");
     ask(&["checkout", "--quiet", BRANCH]);
 
-    let why = refused(&site).await;
+    let (why, _) = asked(&site, None).await;
 
-    let own = between(&why, "after you have moved ", " away");
-    fs::rename(own, site.world.path("aside")).expect("move");
-    site.open().await;
+    assert!(why.contains("\"spare.rs\""), "{why}");
+    // More than the user has seen.
+    ask(&["checkout", "--quiet", "spare"]);
+    site.world.agent_work(&agent, "later.rs");
+    ask(&["checkout", "--quiet", BRANCH]);
+    let (now, _) = asked(&site, Some(&why)).await;
+    assert!(now.contains("\"later.rs\""), "{now}");
+    site.open_afresh(&now).await;
+}
+
+/// Nothing else could ever start there.
+#[tokio::test]
+async fn what_git_can_not_read_goes_out_of_the_way_too() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let opening = site.open().await;
+    let agent = git_of(&opening.place);
+    let pipe = "rm .git/packed-refs; mkfifo .git/packed-refs";
+    assert!(site.world.agent_runs(&agent, pipe));
+
+    let (why, _) = asked(&site, None).await;
+
+    assert!(why.contains("Git can't read "), "{why}");
+    site.open_afresh(&why).await;
+}
+
+#[test]
+fn the_question_names_what_the_branch_lacks() {
+    let commit = |number: usize, title: &str| LostCommit {
+        id: Commit::parse(&format!("{number}").repeat(40)).expect("an ID"),
+        title: title.into(),
+        date: None,
+        is_amended: false,
+    };
+    let ask = |found: Found, commits| found.in_words("/work", "feat/a", commits);
+    let long = "x".repeat(100);
+    let four = [
+        commit(1, "One\u{1b}[31m \u{202e}"),
+        commit(2, &long),
+        commit(3, "Three"),
+        commit(4, "Four"),
+    ];
+
+    let (why, instead) = ask(Found::TakenOut, Some(&four));
+    let all = format!(
+        "The agent before still has commits that were taken out of the branch feat/a. The branch \
+         lacks 4 commits: 11111111 \"One[31m \", 22222222 \"{}…\", 33333333 \"Three\", 1 more.",
+        "x".repeat(60)
+    );
+    assert_eq!(why, all);
+    assert_eq!(commands_in(&instead), ["merge refs/agent/head"]);
+
+    let (why, instead) = ask(Found::Both, Some(&four[2..3]));
+    assert!(
+        why.ends_with("lacks 1 commit: 33333333 \"Three\"."),
+        "{why}"
+    );
+    assert!(instead.contains(MERGE), "{instead}");
+
+    let (why, instead) = ask(Found::Other, None);
+    assert!(why.ends_with("Nobody can tell which commits the branch lacks."));
+    assert_eq!(instead, "");
+    let (why, _) = ask(Found::Unusable("It is too big.".into()), Some(&[]));
+    assert!(why.ends_with("It is too big."), "{why}");
+    let (_, instead) = ask(Found::Submodules("libs/tax".into()), Some(&[]));
+    assert!(instead.contains(MERGE), "{instead}");
 }
 
 /// Also files that nobody has committed: the user sees them there and goes on with them.
@@ -326,8 +462,7 @@ async fn no_agent_starts_beside_a_program_that_still_runs_there() {
     let opening = site.open().await;
     let program = in_sandbox(&opening.place.folder);
 
-    let refused = LiveFolders::open(&site.folders, &place()).await;
-    let failure = refused.expect_err("not yet");
+    let failure = failure(&site).await;
     assert!(failure.again, "{failure:?}");
     assert!(failure.why.contains("still runs"), "{failure:?}");
     let failure = site.folders.take_over(&place()).await;
