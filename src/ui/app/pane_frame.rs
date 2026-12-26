@@ -32,7 +32,7 @@ impl App {
     pub(super) fn draw_pane(&self, frame: &mut Frame, body: Rect, pane: &Pane, is_focused: bool) {
         // The question lies in front.
         let is_active = is_focused && self.dialog().is_none() && self.prompt.is_none();
-        pane.draw(frame, body, self.theme, is_active);
+        pane.draw(frame, body, self.theme, is_active, self.covered.get());
         if let Some(session) = pane.session() {
             self.hits.add(body, Target::Pane(Area::Session(session)));
         }
@@ -122,9 +122,6 @@ impl App {
             };
             parts.push(Span::styled(text, self.theme.warning()));
         }
-        let notes = session.map_or(&[][..], |id| self.session_notes(id));
-        let notes = notes.iter().map(|note| plain(note));
-        parts.extend(notes.map(|note| Span::styled(note, self.theme.warning())));
         // The program chooses it, so it must not look like one of our marks.
         let title = plain(&pane.view().title).replace('"', "'");
         let title = title.trim();

@@ -7,6 +7,7 @@
 mod about;
 mod account;
 mod claude;
+mod company;
 mod copy;
 mod disks;
 mod ending;
@@ -33,7 +34,7 @@ mod start;
 mod task;
 mod test_run;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod verdict;
 mod watch;
 mod words;

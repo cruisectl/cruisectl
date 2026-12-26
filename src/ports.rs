@@ -16,6 +16,7 @@ use crate::domain::{
 };
 use crate::pty::Launch;
 
+mod about_repo;
 mod error;
 mod github;
 mod hands;
@@ -23,10 +24,11 @@ mod not_connected;
 mod post;
 mod sprints;
 
+pub use about_repo::{AboutRepo, NamedTemplate};
 pub use error::{LoginProblem, PortError, no_connection};
 pub use github::{
     Found, GitHub, GitHubAsk, GitHubData, GitHubFetched, GitHubHands, GitHubItem, GitHubPart,
-    RunId, Sent,
+    PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
 use not_connected::NotConnected;
@@ -398,6 +400,11 @@ pub trait Agents: Send + Sync {
     /// ever starts one without being asked to.
     fn of_demo(&self, _folder: &Path) -> Vec<DemoAgent> {
         Vec::new()
+    }
+
+    /// What plays an agent that was told this in a demo.
+    fn play(&self, _instructions: &str) -> Option<Launch> {
+        None
     }
 }
 

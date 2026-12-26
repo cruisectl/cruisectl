@@ -158,6 +158,10 @@ impl App {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }
+            (Engine::Late, _, _) => {
+                let key = self.restart_key();
+                vec![Hint::new(key, "Try again", Target::Restart)]
+            }
             (Engine::Connected, ..) if self.panes.open().is_some() => {
                 let pane = self.panes.open().into_iter();
                 pane.flat_map(|pane| self.pane_hints(pane)).collect()
@@ -179,6 +183,9 @@ impl App {
                     // A narrow window leaves out the last ones first.
                     let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
                     available.insert(at.unwrap_or(available.len()), Cmd::Reload);
+                }
+                if self.story_to_comment().is_some() {
+                    available.push(Cmd::StartAgent);
                 }
                 self.key_hints(&available)
             }
@@ -212,8 +219,10 @@ impl App {
         let hint = |cmd: &Cmd| {
             let mut bindings = self.keymap.bindings().iter();
             let binding = bindings.find(|binding| binding.action.cmd == *cmd)?;
+            let on_work = self.name_on_work(*cmd);
             let on_pr = self.name_in_talk(*cmd).or_else(|| self.name_in_code(*cmd));
             let what = match cmd {
+                _ if on_work.is_some() => on_work.unwrap_or_default(),
                 _ if on_pr.is_some() => on_pr.unwrap_or_default(),
                 Cmd::Filter if self.detail.is_some() => "Search",
                 Cmd::Filter => "Filter",

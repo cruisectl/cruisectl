@@ -23,6 +23,7 @@ const COMMANDS: &[(&str, &str)] = &[
     (":backlog", "Open the backlog"),
     (":pipelines", "Open the pipelines"),
     (":agents", "Open the agents and shells"),
+    (":queue", "Open the works of agents"),
     (":shell", "Open a shell"),
     (":link", "Link a PR to a story"),
     (":pr", "Open a pull request"),
@@ -320,7 +321,7 @@ mod tests {
             .map(|entry| entry.keys.as_str())
             .collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["m", "s", "t"]);
+        assert_eq!(keys, ["m", "t"]);
     }
 
     #[test]

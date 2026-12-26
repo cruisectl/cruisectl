@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::sprint_name::called;
 use super::work::WorkView;
 use super::{
     Cancelled, Doubt, Ended, ItemRef, JiraAccount, KeptText, Person, Pr, Repo, Review, ReviewDraft,
@@ -59,7 +60,8 @@ impl BoardKind {
 }
 
 /// How to call a sprint, or for `None` where the stories without one are: a
-/// board without any sprints has only one list.
+/// board without any sprints has only one list. Two sprints with one name have their
+/// IDs behind it.
 pub fn list_name(sprint: Option<u64>, sprints: &[Sprint], board: BoardKind) -> String {
     let is_apart = board == BoardKind::ColumnsAndBacklog;
     let id = match sprint {
@@ -68,7 +70,10 @@ pub fn list_name(sprint: Option<u64>, sprints: &[Sprint], board: BoardKind) -> S
         Some(id) => id,
     };
     let sprint = sprints.iter().find(|sprint| sprint.id == id);
-    sprint.map_or_else(|| format!("sprint {id}"), |sprint| sprint.name.clone())
+    sprint.map_or_else(
+        || format!("sprint {id}"),
+        |sprint| called(sprints, id, &sprint.name),
+    )
 }
 
 /// A column of the board. It shows the stories of all its statuses, and can
@@ -316,12 +321,31 @@ impl Snapshot {
         self.board.has_sprints() && self.denies_sprints().is_none()
     }
 
+    /// Where the stories are that somebody works on: the column with the usual name, or
+    /// else the one after the first, unless that is the last one.
+    pub fn column_of_work(&self) -> Option<usize> {
+        let mut columns = self.columns.iter();
+        let is_usual = |column: &Column| {
+            let name = column.name.trim().to_lowercase();
+            has_status(column) && WORK.contains(&&*name)
+        };
+        if let Some(found) = columns.position(is_usual) {
+            return Some(found);
+        }
+        let (first, last) = (self.first_column()?, self.done_column()?);
+        let after = self.columns.iter().skip(first + 1).position(has_status)?;
+        Some(first + 1 + after).filter(|at| *at < last)
+    }
+
     /// The last column that has a status.
     pub fn done_column(&self) -> Option<usize> {
         let last = self.columns.iter().rposition(has_status);
         last.filter(|at| Some(*at) != self.backlog_column())
     }
 }
+
+/// Names of the column with the work, in lowercase.
+const WORK: [&str; 4] = ["in progress", "doing", "in development", "in arbeit"];
 
 fn has_status(column: &Column) -> bool {
     !column.statuses.is_empty()

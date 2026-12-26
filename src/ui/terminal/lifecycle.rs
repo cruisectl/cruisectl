@@ -38,7 +38,7 @@ pub(super) const EXACT_KEYS: KeyboardEnhancementFlags =
         .union(KeyboardEnhancementFlags::REPORT_EVENT_TYPES)
         .union(KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS);
 
-const ISSUES: &str = "https://github.com/simobrusch/cruisectl/issues";
+const ISSUES: &str = "https://github.com/cruisectl/cruisectl/issues";
 
 /// How long a stuck terminal may keep the program from ending.
 const PATIENCE: Duration = Duration::from_millis(500);

@@ -2,6 +2,8 @@
 
 use super::*;
 
+const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
+
 #[tokio::test(start_paused = true)]
 async fn a_story_that_is_handed_over_is_shown_and_built() {
     let office = Office::open(Plan::default()).await;
@@ -14,7 +16,8 @@ async fn a_story_that_is_handed_over_is_shown_and_built() {
     assert_eq!((&work.story, &*work.repo), (&key(STORY), REPO));
     assert_eq!(work.account, office.t.now().account);
     assert_eq!(work.agent.as_deref(), Some("claude"));
-    assert!(work.branch.starts_with("feat/PAY-155-"), "{}", work.branch);
+    // Nobody has told whether the repo is public.
+    assert_eq!(work.branch, "feat/PAY-155");
 
     let work = office.until_phase(Phase::Clean).await;
     assert!(work.pr.is_some());
@@ -25,6 +28,47 @@ async fn a_story_that_is_handed_over_is_shown_and_built() {
             .into_iter()
             .any(|reason| reason == "ready for the team")
     );
+}
+
+/// Everybody can read the name of a branch in a public repo.
+#[tokio::test(start_paused = true)]
+async fn a_public_branch_does_not_tell_the_title_of_the_story() {
+    let pattern = "branch = \"{type}/{key}-{title}\"";
+    for (settings, is_public, tells) in [
+        (pattern, Some(true), false),
+        (pattern, None, false),
+        (pattern, Some(false), true),
+        ("public_story = true", Some(true), true),
+        ("branch = \"{title}\"", Some(true), false),
+    ] {
+        let office = Office::open(Plan::default()).await;
+        *office.t.fake.is_public.lock().expect("lock") = is_public;
+        office.set(Ok(settings));
+
+        office.begin().await;
+
+        let branch = office.works()[0].branch.clone();
+        if tells {
+            assert!(branch.starts_with("feat/PAY-155-"), "{branch}");
+        } else {
+            assert_eq!(branch, "feat/PAY-155", "{settings}");
+        }
+    }
+}
+
+/// Without an answer of GitHub, the repo counts as public.
+#[tokio::test(start_paused = true)]
+async fn a_story_does_not_wait_long_for_github() {
+    let office = Office::open(Plan::default()).await;
+    *office.t.fake.is_public.lock().expect("lock") = Some(false);
+    *office.t.fake.about_takes.lock().expect("lock") = Duration::from_secs(60 * 60);
+    office.set(Ok("branch = \"{type}/{key}-{title}\""));
+    let began = tokio::time::Instant::now();
+
+    office.begin().await;
+
+    assert!(began.elapsed() < Duration::from_secs(15));
+    assert_eq!(office.works()[0].branch, "feat/PAY-155");
 }
 
 /// An agent may only do what the user has seen and allowed.
@@ -38,7 +82,7 @@ async fn nothing_begins_if_something_is_in_the_way() {
                 account: Some(crate::domain::samples::account()),
                 ..right.clone()
             },
-            "The account changed, so no agent has begun. Look at the story again first.",
+            "The account changed, so no agent has begun. Close the form and press s to see it again.",
         ),
         (
             HandOver {
@@ -67,6 +111,30 @@ async fn nothing_begins_if_something_is_in_the_way() {
                 ..right.clone()
             },
             "Your settings don't allow copilot in shop/billing-api. Add it to \"agents\" there.",
+        ),
+        (
+            HandOver {
+                model: Some("opus".into()),
+                ..right.clone()
+            },
+            OTHER_OFFER,
+        ),
+        (
+            HandOver {
+                branch: "feat/PAY-155-title".into(),
+                ..right.clone()
+            },
+            OTHER_OFFER,
+        ),
+        (
+            HandOver {
+                reviewer: Reviewer {
+                    model: Some("opus".into()),
+                    ..right.reviewer.clone()
+                },
+                ..right.clone()
+            },
+            OTHER_OFFER,
         ),
     ];
     for (wrong, text) in cases {
@@ -100,6 +168,82 @@ async fn with_several_agents_the_settings_have_to_name_one() {
 
     *office.settings.lock().expect("no panic") = Ok(several("agent = \"claude\""));
     office.begin().await;
+}
+
+/// Otherwise the first step would stop with it, maybe much later.
+#[tokio::test(start_paused = true)]
+async fn a_story_is_not_handed_over_where_a_company_stops_its_agent() {
+    let office = Office::open(Plan {
+        company_stops: Some(Program::Claude),
+        ..Plan::default()
+    })
+    .await;
+
+    let request = WorkRequest::Start(office.handing_over());
+
+    let why = "Your company stops Claude Code.";
+    assert_eq!(office.t.engine.work(request).await, failed(why));
+    assert_eq!(office.works(), []);
+}
+
+/// It comes only after the push. One that doesn't work on the story stops nothing.
+#[tokio::test(start_paused = true)]
+async fn a_story_is_not_handed_over_where_a_company_stops_its_reviewer() {
+    let office = Office::open(Plan {
+        company_stops: Some(Program::OpenCode),
+        ..Plan::default()
+    })
+    .await;
+    let both = |rest: &str| {
+        let agents = "[\"claude\", \"opencode: openai/gpt-5\"]";
+        Ok(of_repo(&format!("agent = \"claude\"\n{rest}")).replace("[\"claude\"]", agents))
+    };
+    *office.settings.lock().expect("no panic") = both("");
+    let reviewer = Reviewer {
+        id: "opencode".into(),
+        name: "OpenCode".into(),
+        model: Some("openai/gpt-5".into()),
+    };
+
+    let request = WorkRequest::Start(HandOver {
+        reviewer,
+        ..office.handing_over()
+    });
+
+    let why = "Your company stops OpenCode. OpenCode would review this story. To let another program \
+        do that, name it as the \"reviewer\" in your settings.";
+    assert_eq!(office.t.engine.work(request).await, failed(why));
+    assert_eq!(office.works(), []);
+
+    *office.settings.lock().expect("no panic") = both("reviewer = \"claude\"");
+    office.begin().await;
+}
+
+/// The review comes after the push, which would be late to hear of it.
+#[tokio::test(start_paused = true)]
+async fn a_reviewer_that_can_not_work_is_told_before_the_work_begins() {
+    let office = Office::open(Plan::default()).await;
+    for (reviewer, text) in [
+        (
+            "gemini",
+            "gemini can't work on a story by itself yet, only claude or opencode can. Your \
+             settings name it as the \"reviewer\".",
+        ),
+        (
+            "opencode",
+            "Your settings name no single model of opencode for shop/billing-api. Name the same \
+             one in all folders of it, like agents = [\"opencode: anthropic/claude-sonnet-5\"].",
+        ),
+    ] {
+        let rest = format!("agent = \"claude\"\nreviewer = \"{reviewer}\"");
+        let agents = format!("[\"claude\", \"{reviewer}\"]");
+        let settings = of_repo(&rest).replace("[\"claude\"]", &agents);
+        *office.settings.lock().expect("no panic") = Ok(settings);
+        let request = WorkRequest::Start(office.handing_over());
+        assert_eq!(office.t.engine.work(request).await, failed(text));
+    }
+    assert_eq!(office.world.truth().runs, []);
+    assert!(office.works().is_empty());
 }
 
 /// Its title can change, and with it the name of the branch.

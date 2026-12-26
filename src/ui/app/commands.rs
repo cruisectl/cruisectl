@@ -2,6 +2,7 @@
 
 use super::panes::LIST;
 use super::questions::Question;
+use super::way::not_here_yet;
 use super::{App, Effect, Engine};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::{self, Cmd, ScreenId};
@@ -153,6 +154,9 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
+        if let Some(effects) = self.run_on_works(cmd) {
+            return effects;
+        }
         // Below what was said about a pull request, a comment is for that one, and on its
         // lines for those.
         let is_for_pr = cmd == Cmd::Comment && (self.is_in_talk() || self.is_in_code());
@@ -162,6 +166,9 @@ impl App {
         );
         if is_post && !is_for_pr {
             return self.write_post(cmd);
+        }
+        if cmd == Cmd::StartAgent {
+            return self.begin_agent();
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);
         if let Some(id) = unsent {
@@ -219,7 +226,10 @@ impl App {
                 if let Some(item) = item {
                     match Detail::open(&item, snapshot) {
                         Ok(detail) => self.detail = Some(detail),
-                        Err(text) => self.messages.inform(&text),
+                        Err(gone) => match not_here_yet(&item, snapshot) {
+                            Some(text) => self.ask_to_wait(&text),
+                            None => self.messages.inform(&gone),
+                        },
                     }
                     return Vec::new();
                 }

@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::about::About;
 use super::claude::Claude;
+use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
@@ -62,6 +63,8 @@ pub struct Runner {
     pub(super) pause: Duration,
     /// Tells how much is free on a disk.
     pub(super) room: Room,
+    /// Where a company has the folders with its settings.
+    pub(super) company: PathBuf,
 }
 
 impl Runner {
@@ -77,6 +80,7 @@ impl Runner {
             pause: Duration::from_secs(2),
             about_left: Arc::default(),
             room,
+            company: company::PLACE.into(),
         }
     }
 
@@ -122,7 +126,7 @@ impl Runner {
             program: program.into(),
             args,
             folder: place.folder.clone(),
-            env: self.env.clone(),
+            env: place.env(&self.env),
             size: Size {
                 rows: 1,
                 columns: 1,
@@ -188,6 +192,10 @@ impl Runner {
 
 #[async_trait]
 impl StepRunner for Runner {
+    async fn why_company_stops(&self, program: ai::Program) -> Option<String> {
+        Self::why_company_stops(self, program).await
+    }
+
     async fn run(
         &self,
         work: &WorkId,
@@ -294,19 +302,8 @@ impl Runner {
         spawn_blocking(look).await.unwrap_or(false)
     }
 
-    /// What the user should know, also about logins that were left before.
     fn about_login(&self, login: Option<String>) -> Option<String> {
-        let mut left = self
-            .about_left
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let left = left.take();
-        let all: Vec<_> = left
-            .map(|left| left.text().into())
-            .into_iter()
-            .chain(login)
-            .collect();
-        (!all.is_empty()).then(|| all.join(" "))
+        with_left(&self.about_left, login)
     }
 
     /// What we did to the program counts more than what it says itself.
@@ -337,6 +334,14 @@ impl Runner {
             (_, end) => end,
         }
     }
+}
+
+/// What the user should know, also about logins that were left before.
+pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> Option<String> {
+    let left = left.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let left = left.map(|left| left.text().into());
+    let all: Vec<_> = left.into_iter().chain(login).collect();
+    (!all.is_empty()).then(|| all.join(" "))
 }
 
 /// Checks what can be known before a start. The reason has the form of the one in

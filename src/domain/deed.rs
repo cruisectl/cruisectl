@@ -103,6 +103,12 @@ pub enum Deed {
         /// The part that the user saw. Another one was changed by somebody else.
         was: PartHash,
     },
+    Retitle {
+        pr: PrId,
+        title: String,
+        /// The title that it has now, as far as we know. Another one is from somebody else.
+        was: String,
+    },
     Merge {
         pr: PrId,
         head: Sha,
@@ -180,6 +186,7 @@ impl Deed {
                 is_there(title) || is_there(body)
             }
             Self::Describe { part, .. } => is_there(part),
+            Self::Retitle { title, .. } => is_there(title),
             Self::Deploy { comment, .. } => is_there(comment),
             Self::Answer {
                 answer: Answered::Rejected(why),
@@ -205,6 +212,10 @@ impl Deed {
                 body.clear();
             }
             Self::Describe { part, .. } => part.clear(),
+            Self::Retitle { title, was, .. } => {
+                title.clear();
+                was.clear();
+            }
             Self::Deploy { comment, .. } => comment.clear(),
             Self::Start { inputs, .. } => inputs.clear(),
             Self::Answer {
@@ -241,13 +252,15 @@ impl Deed {
 }
 
 /// The hash of our part of a description, or `None` if there is none yet.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartHash(pub Option<String>);
 
-/// Whether this is the login of Copilot, whose reviews can cost money.
+/// Whether this is the login of Copilot, whose reviews can cost money. An app can have a
+/// name that only begins like it.
 pub fn is_copilot(login: &str) -> bool {
     let login = login.trim().trim_start_matches('@').to_lowercase();
-    login == "copilot" || login.starts_with("copilot-pull-request-reviewer")
+    let name = login.strip_suffix("[bot]").unwrap_or(&login);
+    ["copilot", "copilot-pull-request-reviewer"].contains(&name)
 }
 
 /// How thoroughly Copilot reads.
@@ -280,6 +293,9 @@ pub enum Consent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Made {
     Done,
+    /// It is done, but somebody else can have changed the same text around that moment.
+    /// GitHub keeps the last one, so what they wrote would be gone.
+    DoneOver,
     Opened(PrId),
     /// The new comment or answer.
     Commented(RemarkId),

@@ -176,6 +176,20 @@ impl Ui {
         self.press(keys);
     }
 
+    /// Opens a story from the list at the start.
+    pub fn open_story(&mut self, key: &str) {
+        self.wait_for(&["Needs you"]);
+        self.press("/");
+        self.wait_for(&["/"]);
+        self.press(&format!("{key}\r"));
+        // The agents can name the story before it is there.
+        self.wait_until("the story in the list", |text| {
+            text.contains("1 of ") && !text.contains("(title not loaded)")
+        });
+        self.press("\r");
+        self.wait_for(&["1 Overview"]);
+    }
+
     /// Types a command such as `:board`.
     pub fn command(&mut self, command: &str) {
         self.press(&format!("{command}\r"));

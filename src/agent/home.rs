@@ -79,11 +79,6 @@ const FIXED: [(&str, &str); 6] = [
     ("policy-limits.json", "{}"),
 ];
 
-/// Where a company says what Claude Code may do on this computer. That counts
-/// for an agent as well. It can read all of it, like each user of the computer, so
-/// a key in there is no secret.
-const COMPANY: &str = "/etc/claude-code";
-
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum HomeError {
     /// The user has to log in first.
@@ -220,11 +215,26 @@ pub(super) fn open(
             .collect(),
         empty: EMPTY.into(),
         fixed: fixed.map(|(name, file, _)| (name, file)).into(),
-        reads: vec![COMPANY.into()],
         lock: Some(copy.lock()),
         ..AgentHome::new(home)
     };
     Ok((home, copy))
+}
+
+/// Deletes what [`open`] has made for a conversation, unless there is something in it.
+pub(super) fn delete_unused(folders: &Folders, work: &WorkId, conversation: Uuid) {
+    let own = folders.own(work, conversation);
+    let history = own.join(HISTORY);
+    let is_empty = |file: fs::Metadata| file.is_file() && file.len() == 0;
+    if history.symlink_metadata().is_ok_and(is_empty) {
+        let _ = fs::remove_file(history);
+    }
+    // These fail for a folder with something in it.
+    for name in OWN {
+        let _ = fs::remove_dir(own.join(name));
+    }
+    let _ = fs::remove_dir(&own);
+    let _ = own.parent().map(fs::remove_dir);
 }
 
 /// Whether the program surely has nothing of this conversation any more. An agent

@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use icu_normalizer::ComposingNormalizerBorrowed;
 
 pub use ai::{AiConfig, AiProject, AiStories};
+pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
 
 use crate::domain::Effort;
@@ -86,6 +87,12 @@ pub struct RepoConfig {
     /// The pattern for the titles of their pull requests. Without it, the usual one
     /// of the repo counts.
     pub pr_title: Option<String>,
+    /// The template for their descriptions, as a path in the repo. Without it, the usual
+    /// one counts.
+    pub pr_template: Option<String>,
+    /// Whether their titles, commits and descriptions may tell everybody about a story.
+    /// It only matters for a repo that is public.
+    pub public_story: bool,
     /// The column of the stories that wait for the team. Without it, one is found by
     /// its name.
     pub review_column: Option<String>,
@@ -95,6 +102,9 @@ pub struct RepoConfig {
     /// What its tests may reach: servers with packages, and a port of this computer.
     /// Agents that change files get the servers as well.
     pub network: Network,
+    /// Folders with programs that its tests and agents can read and run, besides those of
+    /// the system. The home folder is hidden from them.
+    pub tools: Vec<PathBuf>,
 }
 
 /// The limits for agents that work by themselves.

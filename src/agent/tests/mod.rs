@@ -1,9 +1,11 @@
 //! Steps of made-up agents that really run in the sandbox. A shell script plays
 //! the program, so nothing here talks to a provider.
 
+mod company;
 mod home;
 mod leftover;
 mod limits;
+mod live;
 mod login;
 mod open_code;
 mod planted;
@@ -47,6 +49,7 @@ struct Stage {
     people: Arc<People>,
     /// What the settings of the repo name.
     network: Network,
+    tools: Vec<PathBuf>,
 }
 
 /// Plays the service that knows whose login it is.
@@ -110,6 +113,24 @@ impl Registry for People {
     }
 }
 
+/// For tests of others: agents with a made-up login. No service is asked whose it is.
+pub(crate) fn with_login(data: &Path, env: Vec<(String, String)>) -> Runner {
+    let mut runner = Runner::new(data, env);
+    // Not the one of this computer.
+    runner.company = data.join("company");
+    let people = People::default();
+    people.is_silent(true);
+    runner.registry = Arc::new(people);
+    let homes = data.join("agent-homes/claude");
+    fs::create_dir_all(homes.join("login")).expect("create");
+    write(
+        &homes.join("login/.credentials.json"),
+        &a_login("the first login"),
+    );
+    write(&homes.join("account.json"), ACCOUNT);
+    runner
+}
+
 impl Stage {
     fn new() -> Self {
         let fake = Fake::new();
@@ -119,6 +140,8 @@ impl Stage {
         env[1].1 = format!("{}:/usr/bin:/bin", fake.root.join("bin").display());
         let people = Arc::<People>::default();
         let mut runner = Runner::new(&data, env);
+        // Not the one of this computer.
+        runner.company = fake.root.join("company");
         runner.registry = Arc::clone(&people) as _;
         let stage = Self {
             runner,
@@ -126,6 +149,7 @@ impl Stage {
             data,
             people,
             network: Network::default(),
+            tools: Vec::new(),
         };
         write(&stage.login(), &a_login("the first login"));
         write(&stage.data.join("agent-homes/claude/account.json"), ACCOUNT);
@@ -187,6 +211,7 @@ impl Stage {
         let place = AgentPlace::new(&git, self.fake.temp.clone());
         AgentPlace {
             network: self.network.clone(),
+            tools: self.tools.clone(),
             ..place
         }
     }

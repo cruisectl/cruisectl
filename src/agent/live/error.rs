@@ -17,21 +17,25 @@ pub enum LiveError {
         .0.name()
     )]
     UnknownRights(Program),
+    /// It has this name.
+    #[error("{0} can't work in a terminal of cruisectl yet. Choose another AI program.")]
+    NotYet(String),
     #[error(
         "{} is set to use another service, in {setting}. An agent in a terminal can only use the \
          program's own one so far. Choose another AI program, or remove that setting.",
         program.name()
     )]
     OtherService { program: Program, setting: String },
+    /// It would take one that nobody chose.
     #[error(
-        "cruisectl doesn't know which servers OpenCode needs for {provider}, so an agent could \
-         not reach them. Choose a model of {known}."
+        "{} needs a model with its service in your settings, such as anthropic/claude-sonnet-5. \
+         Otherwise your code could go to a service you didn't choose.",
+        .0.name()
     )]
-    UnknownProvider {
-        provider: String,
-        /// The ones that work.
-        known: String,
-    },
+    NoModel(Program),
+    /// Why agents can't use the model.
+    #[error("{0}. Choose another model in your settings.")]
+    Model(String),
     #[error(
         "The folder {} can't be used for an agent: AI programs would read {odd:?} in its name in \
          another way. Rename it, or choose another folder.",

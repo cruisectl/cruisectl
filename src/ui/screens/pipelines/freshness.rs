@@ -4,14 +4,13 @@
 use jiff::{SignedDuration, Timestamp};
 
 use crate::domain::{Repo, Snapshot};
-use crate::ui::screens::words::{LOADING, age, count, not_connected};
+use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, age, count, not_connected};
 use crate::ui::text::clean;
 
 /// Quiet repos are read less often, but never this rarely.
 const OLD: SignedDuration = SignedDuration::from_mins(10);
 const NO_RUNS: &str = "No pipeline runs yet. Runs of GitHub Actions show up here.";
 const UNREAD: &str = "The pipeline runs were not read yet.";
-const NO_ANSWER: &str = "No data from GitHub yet.";
 
 /// The line above the list, if a repo was not read or not for a while. It names
 /// the one that is missing the longest.
@@ -57,7 +56,7 @@ pub fn empty_text(s: &Snapshot) -> String {
         (false, _) => NO_RUNS,
         // The pull requests are there, so more than "no data" is known.
         (true, _) if s.github_me.is_some() => UNREAD,
-        (true, true) => NO_ANSWER,
+        (true, true) => NO_GITHUB_DATA,
         (true, false) => LOADING,
     };
     not_connected(s, "GitHub").unwrap_or_else(|| otherwise.into())
