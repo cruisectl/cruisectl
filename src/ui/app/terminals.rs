@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::dialogs::Dialog;
 use super::pane_input::NO_STORY;
 use super::panes::{LIST, Outer};
+use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note, names};
 use crate::domain::{ItemRef, Session, SessionState};
 use crate::protocol::ToEngine;
@@ -235,7 +236,15 @@ impl App {
                 self.leave_stories();
                 self.detail = Some(detail);
             }
-            None => self.messages.inform(NO_STORY),
+            None => {
+                let agent = self.agent(session).zip(self.snapshot.as_ref());
+                let text =
+                    agent.and_then(|(agent, s)| not_here_yet(&story_of_session(agent, s)?, s));
+                match text {
+                    Some(text) => self.ask_to_wait(&text),
+                    None => self.messages.inform(NO_STORY),
+                }
+            }
         }
     }
 

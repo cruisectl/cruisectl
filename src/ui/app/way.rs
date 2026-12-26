@@ -1,10 +1,21 @@
 //! The way from one story to the next through links, and back again.
 
 use super::App;
-use crate::domain::{ItemRef, StoryKey};
+use crate::domain::{ItemRef, Snapshot, StoryKey};
 use crate::ui::screens::detail::Detail;
+use crate::ui::screens::not_loaded;
+use crate::ui::text::clean;
 
 const MOST_STEPS: usize = 20;
+
+/// What to say if this can't be opened because Jira hasn't answered yet: an agent can
+/// name its story before that. Lists name nothing else that isn't there.
+pub(super) fn not_here_yet(item: &ItemRef, s: &Snapshot) -> Option<String> {
+    match item {
+        ItemRef::Story(key) => not_loaded(&format!("{} isn't", clean(&key.0)), s),
+        ItemRef::Pr(_) | ItemRef::Run(_) | ItemRef::Work(_) => None,
+    }
+}
 
 impl App {
     /// Opens a story that the open one names. `false` if it is not here.

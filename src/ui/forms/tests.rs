@@ -276,6 +276,14 @@ fn a_deployment_that_goes_on_already_is_not_unknown() {
     }
 }
 
+/// Only the engine can end the wait.
+#[test]
+fn a_deployment_that_seems_to_go_on_is_worth_a_wait() {
+    let asks = |why| says_to_wait(&Wanted::Nothing(why), why);
+    assert!(asks(WAITS_NO_MORE));
+    assert!(!asks(RUN_UNKNOWN));
+}
+
 #[test]
 fn a_deployment_of_an_older_attempt_says_nothing() {
     let old = check(1, CheckState::AwaitingApproval);
