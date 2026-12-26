@@ -21,6 +21,8 @@
 //! [`parts`]: super::parts
 //! [`sure`]: super::sure
 
+use std::collections::HashSet;
+
 use super::super::scan::{Scan, Tongue};
 use super::super::statements::statements;
 use super::inner::end_of_function;
@@ -28,10 +30,17 @@ use super::loops::code_of_loop;
 use super::parts::{code_of_part, may_be_skipped, tester};
 use super::runs::{Range, Runs, on_level};
 use super::sure::{Sure, is_plain_end};
+use super::tables::Tables;
 use super::unclear::Unclear;
 
-const RETURNS: Runs = Runs::Unknown("it may end before it checks anything");
-const UNCHECKED: Runs = Runs::Unknown("no check that is known here surely runs in it");
+const RETURNS: Runs =
+    Runs::Unknown("it may end before it checks anything, look for what could end it early");
+const IN_BRANCH: Runs =
+    Runs::Unknown("its checks are in a branch, a loop or a function that may not run, look there");
+const IN_OTHER: Runs =
+    Runs::Unknown("it calls a function of this file that may have its checks, look there");
+const UNCHECKED: Runs =
+    Runs::Unknown("no check that is known here is in it, look whether it checks something");
 const UNCLEAR: Runs = Runs::Unknown("only a parser could tell its texts from its code");
 
 /// Looks for early ends in the tests of one file.
@@ -39,6 +48,9 @@ pub(super) struct Early<'a> {
     scan: &'a Scan<'a>,
     sure: Sure<'a>,
     unclear: Unclear,
+    tables: Tables<'a>,
+    /// The names of the functions of this file.
+    functions: HashSet<&'a str>,
 }
 
 /// The names that stand for a test in its own code, as `t` in Go.
@@ -50,6 +62,8 @@ impl<'a> Early<'a> {
             scan,
             sure: Sure::new(scan),
             unclear: Unclear::of(scan),
+            tables: Tables::of(scan),
+            functions: functions(scan),
         }
     }
 
@@ -69,6 +83,19 @@ impl<'a> Early<'a> {
         } else if groups.last().is_some_and(|last| self.may_leave(*last, own)) {
             RETURNS
         } else {
+            self.unchecked((from, to))
+        }
+    }
+
+    /// Where the user can look for the checks of a test that has none that surely runs.
+    fn unchecked(&self, (from, to): Range) -> Runs {
+        let scan = self.scan;
+        let is_own = |i: usize| scan.code(i + 1) == "(" && self.functions.contains(scan.code(i));
+        if (from..to).any(|i| self.sure.looks_like_check(i)) {
+            IN_BRANCH
+        } else if (from..to).any(is_own) {
+            IN_OTHER
+        } else {
             UNCHECKED
         }
     }
@@ -78,7 +105,7 @@ impl<'a> Early<'a> {
         if self.sure.is_check(value, true, own) {
             self.clear(value)
         } else {
-            UNCHECKED
+            self.unchecked(value)
         }
     }
 
@@ -115,7 +142,7 @@ impl<'a> Early<'a> {
 
     /// Whether a statement in the code of a test surely checks something.
     fn is_check(&self, code: Range, test: Range, is_last: bool, own: Own) -> bool {
-        match code_of_loop(self.scan, code, test) {
+        match code_of_loop(self.scan, (&self.sure, &self.tables), code, test) {
             Some(inner) => !self.may_leave(code, own) && self.checks_each(inner, own),
             None => self.is_plain_check(code, is_last, own) || self.is_part(code, own),
         }
@@ -241,6 +268,26 @@ impl<'a> Early<'a> {
         let is_alone = scan.is_first(start) || matches!(scan.before(start), "{" | ";" | "}");
         is_alone && self.sure.is_shown((start, end), own)
     }
+}
+
+/// The names behind `fn`, `func`, `def` and `function`, those of methods, and of what gets
+/// a function in JavaScript.
+fn functions<'a>(scan: &Scan<'a>) -> HashSet<&'a str> {
+    let is_named = |i: usize| match scan.before(i) {
+        "fn" | "func" | "def" | "function" => true,
+        "const" | "let" => {
+            let start = i + 2 + usize::from(scan.code(i + 2) == "async");
+            scan.code(i + 1) == "=" && matches!(scan.code(start), "(" | "function")
+        }
+        // `void pays() {` and `void pays() throws Exception {`
+        _ => {
+            scan.tongue() == Tongue::Java
+                && scan.code(i + 1) == "("
+                && matches!(scan.code(scan.skip(i + 1)), "{" | "throws")
+        }
+    };
+    let all = (0..scan.tokens.len()).filter(|&i| scan.is_word(i) && is_named(i));
+    all.map(|i| scan.code(i)).collect()
 }
 
 /// The code of a `try` of Java that catches nothing: `try (Card card = pay()) { ... }`.

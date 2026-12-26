@@ -264,6 +264,11 @@ impl<'a> Sure<'a> {
         matches!(&self.known, Known::Rust(macros) if macros.may_leave(self.scan, i))
     }
 
+    /// Whether this word is the macro `vec` of Rust itself.
+    pub(super) fn is_vec(&self, i: usize) -> bool {
+        matches!(&self.known, Known::Rust(macros) if macros.name(self.scan, i) == Some("vec"))
+    }
+
     /// Whether a whole statement is a check that fails the test around it.
     pub(super) fn is_check(&self, (from, to): Range, is_given_back: bool, own: Own) -> bool {
         let scan = self.scan;
@@ -275,6 +280,29 @@ impl<'a> Sure<'a> {
             Known::Python(modules) => python(scan, modules, code, own),
             Known::Go(packages) => go(scan, packages, code, own) || self.is_failure(code, own),
             Known::Java(classes) => java(scan, classes, code),
+        }
+    }
+
+    /// Whether a check seems to begin here, wherever that is. This only helps to say where
+    /// somebody should look.
+    pub(super) fn looks_like_check(&self, i: usize) -> bool {
+        let scan = self.scan;
+        let word = scan.code(i);
+        match &self.known {
+            Known::Rust(macros) => MACROS.contains(&word) && macros.name(scan, i).is_some(),
+            Known::Script(globals) => globals.has(word) && matches!(scan.code(i + 1), "(" | "."),
+            Known::Python(modules) => {
+                word == "assert" || modules.has_check(word) || modules.library(scan, i).is_some()
+            }
+            // Not `err.Error()`.
+            Known::Go(packages) => {
+                FAILURES.contains(&word) && scan.code(i + 1) == "(" && scan.code(i + 2) != ")"
+                    || word != "testing" && packages.has(word)
+            }
+            Known::Java(classes) => {
+                let owner = (scan.before(i) == "." && i > 1).then(|| scan.code(i - 2));
+                scan.code(i + 1) == "(" && classes.has_check(scan, owner, word)
+            }
         }
     }
 

@@ -6,88 +6,121 @@
 //!
 //! - Another file of the same package of Go that changes a table at the top of this one.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use super::super::scan::{Scan, Tongue};
-use super::super::statements::{statement_end, statements};
+use super::super::statements::statement_end;
 use super::loops::{end_of_list, is_list_of_go};
-use super::runs::Range;
+use super::runs::{Range, on_level};
+use super::sure::Sure;
 
-/// Whether the name in the head of a loop surely stands for a list with something in it.
-/// `test` is the code around the loop.
-pub(super) fn is_table(scan: &Scan, at: usize, (from, to): Range) -> bool {
-    if !scan.is_word(at) || !is_in_head(scan, at) {
-        return false;
-    }
-    let name = scan.code(at);
-    // `f"{cards.clear()}"` is code in a text.
-    let is_in_text = |i: usize| {
-        scan.tongue() == Tongue::Python && scan.is_text(i) && scan.text(i).contains(name)
-    };
-    let is_other = |&i: &usize| scan.code(i) == name && !is_in_head(scan, i) || is_in_text(i);
-    let mut others = (from..to).filter(is_other);
-    match (others.next(), others.next()) {
-        (Some(bound), None) if bound < at => {
-            let mut all = statements(scan, from, to).into_iter();
-            let it = all.find(|it| (it.from..it.to).contains(&bound));
-            it.is_some_and(|it| binds(scan, (it.from, it.to), bound))
+/// The names that loops of a file go through.
+pub(super) struct Tables<'a> {
+    /// Where else each of them stands than in the head of a loop, in the order of the file.
+    others: HashMap<&'a str, Vec<usize>>,
+    /// Whether a statement binds a list, by its first token. Many loops can share one.
+    lists: RefCell<HashMap<usize, bool>>,
+}
+
+impl<'a> Tables<'a> {
+    pub(super) fn of(scan: &Scan<'a>) -> Self {
+        let mut others: HashMap<&str, Vec<usize>> = HashMap::new();
+        if matches!(scan.tongue(), Tongue::Rust | Tongue::Go) {
+            let all = 0..scan.tokens.len();
+            let heads = all.clone().filter(|&i| is_in_head(scan, i));
+            others.extend(heads.map(|i| (scan.code(i), Vec::new())));
+            for i in all.filter(|&i| !is_in_head(scan, i)) {
+                if let Some(others) = others.get_mut(scan.code(i)) {
+                    others.push(i);
+                }
+            }
         }
-        (None, None) if scan.tongue() == Tongue::Go => is_table_of_file(scan, name),
-        _ => false,
+        Self {
+            others,
+            lists: RefCell::default(),
+        }
+    }
+
+    /// Whether the name in the head of a loop surely stands for a list with something in
+    /// it. `test` is the code that the loop is a statement of.
+    pub(super) fn has(&self, scan: &Scan, sure: &Sure, at: usize, test: Range) -> bool {
+        if !is_in_head(scan, at) {
+            return false;
+        }
+        let others = self
+            .others
+            .get(scan.code(at))
+            .map_or(&[][..], Vec::as_slice);
+        let of_test = &others[others.partition_point(|i| *i < test.0)..];
+        let of_test = &of_test[..of_test.partition_point(|i| *i < test.1)];
+        match of_test {
+            [bound] => {
+                let is_beside = scan.outer(*bound) == scan.outer(at);
+                *bound < at && is_beside && self.binds(scan, sure, *bound)
+            }
+            [] => scan.tongue() == Tongue::Go && self.has_in_file(scan, sure, at, others),
+            _ => false,
+        }
+    }
+
+    /// `var cards = []int{1, 2}` at the top of a file of Go.
+    fn has_in_file(&self, scan: &Scan, sure: &Sure, at: usize, others: &[usize]) -> bool {
+        let around = std::iter::successors(Some(at), |&i| scan.outer(i)).last();
+        let function = around.map_or((0, 0), |open| scan.inside(open));
+        // In another function, `cards := ...` is another one.
+        let is_new = |i: usize| {
+            let is_inside = (function.0..function.1).contains(&i);
+            scan.code(i + 1) == ":" && scan.code(i + 2) == "=" && !is_inside
+        };
+        let mut others = others.iter().filter(|&&i| !is_new(i));
+        let (Some(&bound), None) = (others.next(), others.next()) else {
+            return false;
+        };
+        scan.outer(bound).is_none() && self.binds(scan, sure, bound)
+    }
+
+    /// Whether a statement only gives a list with something in it to the name at `bound`.
+    fn binds(&self, scan: &Scan, sure: &Sure, bound: usize) -> bool {
+        let known = self.lists.borrow().get(&bound).copied();
+        known.unwrap_or_else(|| {
+            let is_list = binds_list(scan, sure, bound);
+            self.lists.borrow_mut().insert(bound, is_list);
+            is_list
+        })
     }
 }
 
-/// `var cards = []int{1, 2}` at the top of a file of Go.
-fn is_table_of_file(scan: &Scan, name: &str) -> bool {
-    let is_new = |i: usize| scan.code(i + 1) == ":" && scan.code(i + 2) == "=";
-    // `cards := ...` in a function is another one.
-    let is_other = |&i: &usize| scan.code(i) == name && !is_in_head(scan, i) && !is_new(i);
-    let mut others = (0..scan.tokens.len()).filter(is_other);
-    let (Some(bound), None) = (others.next(), others.next()) else {
-        return false;
-    };
-    bound > 0 && scan.outer(bound).is_none() && {
-        let from = bound - 1;
-        binds(
-            scan,
-            (from, statement_end(scan, from, scan.tokens.len())),
-            bound,
-        )
-    }
-}
-
-/// Whether a statement only gives a list with something in it to the name at `bound`.
-fn binds(scan: &Scan, (from, to): Range, bound: usize) -> bool {
+fn binds_list(scan: &Scan, sure: &Sure, bound: usize) -> bool {
+    let is_let = matches!(scan.before(bound), "let" | "var");
+    let from = bound - usize::from(is_let);
+    // `if cards := pay(); ok {` and `#[cfg(windows)] let cards = ...` are none.
+    let is_start = from == 0
+        || matches!(scan.before(from), ";" | "{" | "}")
+        || scan.tongue() == Tongue::Go && scan.is_first(from) && scan.before(from) != ",";
+    let to = statement_end(scan, from, scan.tokens.len());
     let to = to - usize::from(scan.code(to - 1) == ";");
     let next = bound + 1;
-    match scan.tongue() {
-        Tongue::Rust => {
-            // `let cards: [u8; 2] = [1, 2];`
-            let mut value = std::iter::successors(Some(next), |&i| Some(scan.skip(i)));
-            let value = value.by_ref().take_while(|&i| i < to);
-            let value = value.into_iter().find(|&i| scan.code(i) == "=");
-            let is_let = scan.code(from) == "let" && bound == from + 1;
-            is_let && value.and_then(|i| end_of_list(scan, i + 1)) == Some(to)
-        }
-        Tongue::Python => {
-            bound == from && scan.code(next) == "=" && end_of_list(scan, next + 1) == Some(to)
-        }
-        Tongue::Go => {
-            let is_new = bound == from && scan.code(next) == ":" && scan.code(next + 1) == "=";
-            let is_var = bound == from + 1 && scan.code(from) == "var" && scan.code(next) == "=";
-            let value = next + if is_new { 2 } else { 1 };
-            (is_new || is_var) && is_list_of_go(scan, (value, to))
-        }
-        Tongue::Script | Tongue::Java => false,
-    }
+    let is_list = if scan.tongue() == Tongue::Rust {
+        // `let cards: [u8; 2] = [1, 2];`
+        let value = on_level(scan, (next, to)).find(|&i| scan.code(i) == "=");
+        is_let && value.and_then(|i| end_of_list(scan, sure, i + 1)) == Some(to)
+    } else if is_let {
+        scan.code(next) == "=" && is_list_of_go(scan, (next + 1, to))
+    } else {
+        scan.code(next) == ":" && scan.code(next + 1) == "=" && is_list_of_go(scan, (next + 2, to))
+    };
+    is_start && is_list
 }
 
-/// `in cards {`, `in &cards {`, `in cards:` and `range cards {`
+/// `in cards {`, `in &cards {` and `range cards {`
 fn is_in_head(scan: &Scan, i: usize) -> bool {
-    let (word, block) = match scan.tongue() {
-        Tongue::Go => ("range", "{"),
-        Tongue::Python => ("in", ":"),
-        _ => ("in", "{"),
+    let word = match scan.tongue() {
+        Tongue::Go => "range",
+        Tongue::Rust => "in",
+        _ => return false,
     };
     let is_lent = scan.tongue() == Tongue::Rust && scan.before(i) == "&";
     let before = i - usize::from(is_lent);
-    scan.before(before) == word && scan.code(i + 1) == block
+    scan.is_word(i) && scan.code(i + 1) == "{" && scan.before(before) == word
 }

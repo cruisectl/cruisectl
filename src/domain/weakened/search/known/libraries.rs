@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::super::super::scan::{Scan, without_quotes};
+use super::super::super::scan::{BYTES, Scan, without_quotes};
 use super::python::Around;
 
 /// The checks that end a test at once if they fail, by the module that has them.
@@ -31,7 +31,6 @@ const CHECKS: [(&str, &[&str]); 4] = [
             "assert_frame_equal",
             "assert_index_equal",
             "assert_numpy_array_equal",
-            "assert_produces_warning",
             "assert_series_equal",
         ],
     ),
@@ -55,11 +54,11 @@ const CHECKS: [(&str, &[&str]); 4] = [
     ),
 ];
 /// Those that need code behind them: `with assert_raises(NoMoney):`
-const WITH_CODE: [&str; 3] = [
-    "assert_produces_warning",
-    "assert_raises",
-    "assert_raises_regex",
-];
+const WITH_CODE: [&str; 2] = ["assert_raises", "assert_raises_regex"];
+
+/// How many tokens stand at most between `from` and `import` where a check comes from.
+/// Behind a longer path, a name is another one.
+const MAX_PATH: usize = 8;
 
 /// What the names of a file stand for: `np` for `numpy`, and `assert_equal` for
 /// `numpy.testing.assert_equal`.
@@ -99,7 +98,12 @@ impl<'a> Libraries<'a> {
                 // `mock.patch("numpy.testing.assert_equal")`
                 let text = without_quotes(scan.text(i));
                 let last = text.rsplit('.').next().unwrap_or(text);
-                if CHECKS.iter().any(|(_, all)| all.contains(&last)) {
+                let is_module = text.contains('.') && leads_to_check(text);
+                if is_module && !is_check(text) {
+                    return Self::default();
+                }
+                let is_check = CHECKS.iter().any(|(_, all)| all.contains(&last));
+                if is_check || libraries.paths.contains_key(last) {
                     libraries.others.insert(last);
                 }
             } else if *around == Around::Else && scan.before(i) != "." {
@@ -165,7 +169,10 @@ fn import<'a>(scan: &Scan<'a>, i: usize, around: Around) -> Option<(&'a str, Str
         // `import numpy.testing` gives the name `numpy`.
         Around::Import => name.to_string(),
         Around::From(from, true) => {
-            let end = (from..i).find(|&i| scan.code(i) == "import")?;
+            let words = from..i.min(from + MAX_PATH);
+            let Some(end) = words.into_iter().find(|&i| scan.code(i) == "import") else {
+                return Some((name, String::new()));
+            };
             let thing = if is_renamed { scan.code(i - 2) } else { name };
             format!("{}.{thing}", dotted(scan, end))
         }
@@ -181,7 +188,9 @@ fn dotted(scan: &Scan, end: usize) -> String {
         scan.code(i) == "." || scan.is_word(i) && !is_keyword
     };
     let start = (0..end).rev().take_while(is_part).last().unwrap_or(end);
-    (start..end).map(|i| scan.code(i)).collect()
+    let path: String = (start..end).map(|i| scan.code(i)).collect();
+    scan.count(path.len() / BYTES);
+    path
 }
 
 /// Whether a name is only used here for what it stands for, so that it keeps it:

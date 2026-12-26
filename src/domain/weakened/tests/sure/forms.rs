@@ -280,22 +280,6 @@ fn a_return_of_a_function_in_a_test_ends_only_that() {
     lines("test_p.py", "test_a", python, &[sure], &[unsure]);
 }
 
-/// The reason tells where to look.
-#[test]
-fn a_doubt_says_whether_a_return_or_a_check_is_the_matter() {
-    let why = |code: &str| {
-        let text = Text::Whole(format!("#[test]\nfn a() {{ {code} }}"));
-        let named = tests_named("p.rs", &text, &["a"], true, &mut Budget::default());
-        named.unsure[0].why
-    };
-    let returns = "it may end before it checks anything";
-    let unchecked = "no check that is known here surely runs in it";
-    assert_eq!(why("if b() { return; } assert!(c());"), returns);
-    assert_eq!(why("if b() { return; }"), returns);
-    assert_eq!(why("check_card();"), unchecked);
-    assert_eq!(why(""), unchecked);
-}
-
 /// Calling it runs none of its code.
 #[test]
 fn a_generator_that_nobody_asks_for_values_is_a_doubt() {

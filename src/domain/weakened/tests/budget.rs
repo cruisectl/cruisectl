@@ -152,7 +152,7 @@ fn real_files_stay_far_below_the_budget() {
 #[test]
 fn no_kind_of_file_takes_more_work_than_its_text_is_long() {
     type Make = fn(usize) -> String;
-    let cases: [(&str, &str, &str, Make); 15] = [
+    let cases: [(&str, &str, &str, Make); 21] = [
         ("decorators", "test_p.py", "test_a", |n| {
             let all: String = (0..n).map(|i| format!("@d{i}\n")).collect();
             format!("{all}def test_a():\n  assert 1\n")
@@ -212,6 +212,38 @@ fn no_kind_of_file_takes_more_work_than_its_text_is_long() {
             let all = "import org.junit.*;\n".repeat(n);
             let checks = "Assert.pays(1);\n".repeat(n);
             format!("{all}class PTest {{ @Test void a() {{ {checks} }} }}")
+        }),
+        ("loops over a table", "p_test.go", "TestA", |n| {
+            let all = "for range cards { b() }\n".repeat(n);
+            format!("func TestA(t *testing.T) {{\ncards := []int{{1}}\n{all}}}")
+        }),
+        (
+            "loops over a table of the file",
+            "p_test.go",
+            "TestA",
+            |n| {
+                let all = "for range cards { b() }\n".repeat(n);
+                let table = "1, ".repeat(n);
+                format!("var cards = []int{{{table}}}\nfunc TestA(t *testing.T) {{\n{all}}}")
+            },
+        ),
+        ("tables of Rust", "p.rs", "a", |n| {
+            let make = |i| format!("let c{i} = [1]; for x in c{i} {{ b(); }} ");
+            let all: String = (0..n).map(make).collect();
+            format!("#[test] fn a() {{ {all} }}")
+        }),
+        ("parts of Go", "p_test.go", "TestA", |n| {
+            let all = "t.Run(b, func(t *testing.T) { b(t) })\n".repeat(n);
+            format!("func TestA(t *testing.T) {{\n{all}}}")
+        }),
+        ("imports of numpy", "test_p.py", "test_a", |n| {
+            let all = "from numpy.testing import assert_equal\n".repeat(n);
+            let checks = "  x = np.testing.assert_equal(1, 2)\n".repeat(n);
+            format!("import numpy as np\n{all}def test_a():\n{checks}")
+        }),
+        ("an import with a long path", "test_p.py", "test_a", |n| {
+            let (path, all) = ("b.".repeat(n), "c, ".repeat(n));
+            format!("from {path}b import {all} c\ndef test_a():\n  assert 1\n")
         }),
     ];
     for (what, path, name, make) in cases {

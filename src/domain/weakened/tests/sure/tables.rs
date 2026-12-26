@@ -25,7 +25,6 @@ fn a_table_of_go_that_nothing_changes_is_sure() {
         ),
         with("cards := []*Card{{1}, {2}}\n\tb()"),
         "cards := []int{1, 2}\n\tfor i := range cards {\n\t\tt.Error(i)\n\t}".into(),
-        with("cards := map[string]int{\"a\": 1}"),
     ];
     let unsure = [
         with("cards := []int{}"),
@@ -47,7 +46,7 @@ fn a_table_of_go_that_nothing_changes_is_sure() {
         with("{\n\t\tcards := []int{1, 2}\n\t}"),
         with("x.cards = []int{1, 2}"),
         with("cards = []int{1, 2}"),
-        with("cards := map[string]int{}"),
+        with("cards := map[string]int{\"a\": 1}"),
         with("cards := map[string]int{\"a\": 1}[\"a\"]"),
         "cards := []int{1, 2}\n\tfor _, x := range cards[2:] {\n\t\tt.Error(x)\n\t}".into(),
         "cards := []int{1, 2}\n\tfor _, x := range b.cards {\n\t\tt.Error(x)\n\t}".into(),
@@ -152,35 +151,51 @@ fn a_table_of_rust_that_nothing_changes_is_sure() {
     );
 }
 
+/// `vec` can be a macro of the file that makes an empty list.
 #[test]
-fn a_table_of_python_that_nothing_changes_is_sure() {
-    codes(
-        "test_p.py",
-        "test_a",
-        ("def test_a():\n    ", "\n"),
+fn a_list_of_another_macro_is_a_doubt() {
+    let own = "macro_rules! vec { ($x:expr) => { Vec::<u8>::new() } }";
+    let with = |top: &str, code: &str| format!("{top}\n#[test]\nfn a() {{ {code} }}");
+    let head = "for x in vec![1] { assert!(x); }";
+    let table = "let cards = vec![1]; for x in cards { assert!(x); }";
+    let mut cases = Vec::new();
+    for code in [head, table] {
+        cases.push((Runs, with("", code)));
+        cases.push((Unsure, with(own, code)));
+        cases.push((Unsure, with("use cards::vec;", code)));
+    }
+    check_made("p.rs", "a", &cases);
+}
+
+/// The gain was too small for a rule of their own.
+#[test]
+fn a_table_of_another_language_is_a_doubt() {
+    let python = "def test_a():\n    cards = [1, 2]\n    for x in cards:\n        assert x\n";
+    check("test_p.py", "test_a", &[(Unsure, python)]);
+    let script =
+        "it('a', () => { const cards = [1, 2]; for (const x of cards) { expect(x).toBe(1); } });";
+    check("p.test.js", "a", &[(Unsure, script)]);
+    let java = "class PTest { @Test void a() { int[] cards = {1, 2}; for (int x : cards) { assertEquals(1, x); } } }";
+    check("src/test/PTest.java", "a", &[(Unsure, java)]);
+}
+
+/// The table of the file is hidden by another one around the loop.
+#[test]
+fn a_part_of_go_goes_through_the_nearest_table() {
+    let with = |own: &str| {
+        format!(
+            "package p\nvar cards = []int{{1, 2}}\nfunc TestA(t *testing.T) {{\n\t{own}\n\tt.Run(\"visa\", func(t *testing.T) {{{LOOP}\n\t}})\n}}"
+        )
+    };
+    check_made(
+        "p_test.go",
+        "visa",
         &[
-            "cards = [1, 2]\n    for x in cards:\n        assert x",
-            "cards = (1, 2)\n    b()\n    for x in cards:\n        assert x",
-            "cards = [\n        (1, 2),\n    ]\n    for x, y in cards:\n        assert x == y",
-        ],
-        &[
-            "cards = []\n    for x in cards:\n        assert x",
-            "cards = [*b]\n    for x in cards:\n        assert x",
-            "cards = [x for x in b]\n    for x in cards:\n        assert x",
-            "cards = (b)\n    for x in cards:\n        assert x",
-            "cards = [1, 2][2:]\n    for x in cards:\n        assert x",
-            "cards = [1, 2] if b else []\n    for x in cards:\n        assert x",
-            "cards = other = [1, 2]\n    other.clear()\n    for x in cards:\n        assert x",
-            "other = cards = [1, 2]\n    other.clear()\n    for x in cards:\n        assert x",
-            "cards = [1, 2]\n    cards.clear()\n    for x in cards:\n        assert x",
-            "cards = [1, 2]\n    f\"{cards.clear()}\"\n    for x in cards:\n        assert x",
-            "cards = [1, 2]\n    exec('cards.clear()')\n    for x in cards:\n        assert x",
-            "cards = [1, 2]\n    for x in cards.b:\n        assert x",
-            "cards = [1, 2]\n    for x in b.cards:\n        assert x",
-            "cards = [1, 2]\n    for x in cards or b:\n        assert x",
-            "cards == [1, 2]\n    for x in cards:\n        assert x",
-            "if b:\n        cards = [1, 2]\n    for x in cards:\n        assert x",
-            "for x in cards:\n        assert x",
+            (Runs, with("b()")),
+            (Unsure, with("cards := []int{}")),
+            (Unsure, with("cards, x := []int{}, 1")),
+            (Unsure, with("x, cards := 1, []int{}")),
+            (Unsure, with("var cards []int")),
         ],
     );
 }

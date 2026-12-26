@@ -73,7 +73,7 @@ fn checks_of_known_libraries_of_python_are_sure() {
             ),
             // Other uses of the names change nothing.
             (
-                "import numpy as np\nimport os\n\nONE = np.array([1])",
+                "import numpy as np\nimport os\nx = pytest.importorskip('numpy')\n\nONE = np.array([1])",
                 "x = np.zeros(1)\n    np.testing.assert_equal(ONE, x)",
             ),
             (
@@ -96,7 +96,6 @@ fn an_expected_failure_of_a_library_is_sure_only_with_its_code() {
                 "with assert_raises_regex(ValueError, 'no'):\n        b()",
             ),
             (top, "with assert_raises(ValueError) as why:\n        b()"),
-            (top, "with tm.assert_produces_warning(None):\n        b()"),
         ],
     );
     files(
@@ -104,7 +103,8 @@ fn an_expected_failure_of_a_library_is_sure_only_with_its_code() {
         &[
             (top, "assert_raises(ValueError)"),
             (top, "assert_raises(ValueError, b)"),
-            (top, "tm.assert_produces_warning(None)"),
+            // It may expect nothing.
+            (top, "with tm.assert_produces_warning(None):\n        b()"),
             (top, "with c(assert_raises(ValueError)):\n        b()"),
             (top, "with c(), assert_raises(ValueError):\n        b()"),
         ],
@@ -138,6 +138,10 @@ fn a_check_that_may_not_be_the_one_of_the_library_is_a_doubt() {
             ),
             (
                 "from numpy.testing import assert_equal\nfrom cards import *",
+                call,
+            ),
+            (
+                "from numpy.testing import assert_equal\nfrom a.b.c.d.e.f.g import assert_equal",
                 call,
             ),
             (
@@ -241,6 +245,11 @@ fn a_module_that_may_be_another_one_is_a_doubt() {
             ("import numpy as np\nsetattr(np.testing, name, print)", call),
             ("import numpy as np\ndef c(np): pass", call),
             ("import numpy as np\nfor np in c: pass", call),
+            ("import numpy as np\nmock.patch('test_p.np').start()", call),
+            (
+                "import numpy as np\nmock.patch('numpy.testing').start()",
+                call,
+            ),
             ("import numpy as np", "np.testing.assert_cards(1, b())"),
             ("import numpy as np", "np.assert_equal(1, b())"),
             (
