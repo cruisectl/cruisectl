@@ -649,11 +649,20 @@ fn evidence(
         gaps,
     };
     // Every reason against it can be told at once. That there is none takes a look at
-    // everything, also if the engine takes away the reasons that can be settled there.
+    // everything, also if the engine takes away the reasons that can be settled there. A work
+    // can do without the review of an AI, too.
     let is_doubtful = !is_proven || around.is_early;
+    let is_of_ai = |gap: &Gap| {
+        matches!(
+            gap,
+            Gap::AiReviewPending(_) | Gap::AiReviewOutdated(_) | Gap::AiReviewUnclear { .. }
+        )
+    };
+    let gaps = evidence.gaps.iter().filter(|gap| !is_of_ai(gap));
     let without_these = Evidence {
         ai_remarks: Vec::new(),
         changed_checks: Vec::new(),
+        gaps: gaps.cloned().collect(),
         ..evidence.clone()
     };
     if is_doubtful && matches!(cleanliness(&without_these), Cleanliness::Clean(_)) {

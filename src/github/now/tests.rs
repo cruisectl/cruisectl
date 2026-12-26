@@ -289,6 +289,45 @@ async fn one_that_just_changed_says_so_beside_what_can_be_settled_here() {
     assert_eq!(clean.gaps(), [Gap::NotReadYet]);
 }
 
+/// A work can do without Copilot, and then nothing would say that it is early either.
+#[tokio::test(start_paused = true)]
+async fn one_that_just_changed_says_so_beside_a_review_that_is_missing() {
+    let mut pr = fine();
+    pr["updatedAt"] = json!(Timestamp::now().to_string());
+    let copilot = json!({"__typename": "Bot", "databaseId": 175_728_472, "login": "Copilot"});
+    pr["reviewRequests"] = json!({"totalCount": 1, "nodes": [{"requestedReviewer": copilot}]});
+
+    let clean = read(&world(pr.clone()).await).await.clean;
+
+    let missing = Gap::AiReviewPending("Copilot".into());
+    assert_eq!(clean.gaps(), [Gap::NotReadYet, missing]);
+
+    let review = |commit: &str| {
+        json!([{
+            "id": "1",
+            "author": copilot,
+            "submittedAt": "2026-12-23T08:00:00Z",
+            "createdAt": "2026-12-23T08:00:00Z",
+            "body": "Something went wrong.",
+            "state": "COMMENTED",
+            "isCopilotCodeReview": true,
+            "copilotCodeReviewEffort": null,
+            "commit": {"oid": commit},
+        }])
+    };
+    pr["reviewRequests"] = json!({"totalCount": 0, "nodes": []});
+    let head = pr["headRefOid"].clone();
+    for commit in [head.as_str().expect("a commit"), "older"] {
+        pr["whole"]["reviews"] = review(commit);
+        let clean = read(&world(pr.clone()).await).await.clean;
+        let gaps = clean.gaps();
+        assert_eq!((gaps.len(), &gaps[0]), (2, &Gap::NotReadYet), "{gaps:?}");
+        let is_old = matches!(gaps[1], Gap::AiReviewOutdated(_));
+        let is_unclear = matches!(gaps[1], Gap::AiReviewUnclear { .. });
+        assert_eq!((is_old, is_unclear), (commit == "older", commit != "older"));
+    }
+}
+
 /// After that, an answer of GitHub is too old to tell the time.
 const A_MINUTE: u64 = 61;
 const NO_RULE: &str = r#"{"repository": {"ref": {"refUpdateRule": null}}}"#;
