@@ -453,6 +453,9 @@ fn a_second_look_knows_when_there_is_enough() {
         assert_eq!(new.has_enough(&head, &review), before, "{review:?}");
         assert_eq!(work.copilot.has_enough(&head, &review), after, "{review:?}");
     }
+    let record = asking().step.expect("a step");
+    let twice = work.copilot.was_asked(&record);
+    assert_eq!(twice.has_enough(&head, &unclear()), Some(true));
 }
 
 /// The clock can go back, and nobody should wait until it is as late again.
@@ -533,6 +536,7 @@ fn a_pause_also_stays_before_a_second_request() {
     let next = tell(&paused, &Event::User(Wish::WithoutCopilot), minutes(1));
     assert_eq!(next.work.hold, Some(Hold::Paused));
     assert_eq!((next.work.phase, next.order), (Phase::Checking, None));
+    assert_eq!(next.work.wait, None);
 }
 
 /// It is asked once the work goes on.
@@ -579,25 +583,22 @@ fn the_question_about_another_ai_is_none_about_copilot() {
 /// Only an outage that goes on for an hour is a question.
 #[test]
 fn after_an_answer_the_next_outage_is_another_one() {
-    let mut work = asking();
-    let mut minute = 0;
-    let out = |work: &mut Work, minute: &mut i64| {
-        for _ in 0..8 {
-            let end = ends(work, StepEnd::Unreachable);
-            *work = tell(work, &end, minutes(*minute)).work;
-            assert_eq!(work.hold, None);
-            *minute += 5;
-            *work = tell(work, &Event::Time, minutes(*minute)).work;
-            *work = tell(work, &finds(work, Found::NotDone), minutes(*minute)).work;
-        }
-    };
-    out(&mut work, &mut minute);
-    work = refused(&work, Refusal::ForNow, minutes(minute)).work;
-    work = go_on(work, minutes(minute));
-    minute += 10;
-    work = shows(&work, CopilotReview::None, minutes(minute)).work;
-    work = tell(&work, &finds(&work, Found::NotDone), minutes(minute)).work;
-    out(&mut work, &mut minute);
+    let next = refused(&asking(), Refusal::ForNow, now());
+    let work = go_on(next.work, now());
+    let look = shows(&work, CopilotReview::None, minutes(10)).work;
+    let mut work = tell(&look, &finds(&look, Found::NotDone), minutes(10)).work;
+    for minute in (10..50).step_by(5) {
+        work = tell(&work, &ends(&work, StepEnd::Unreachable), minutes(minute)).work;
+        assert_eq!(work.hold, None);
+        work = tell(&work, &Event::Time, minutes(minute + 5)).work;
+        work = tell(&work, &finds(&work, Found::NotDone), minutes(minute + 5)).work;
+    }
+    work = refused(&work, Refusal::ForNow, minutes(50)).work;
+    assert_eq!(work.phase, Phase::Checking);
+    for minute in (50..90).step_by(5) {
+        work = shows(&work, CopilotReview::NotRead, minutes(minute)).work;
+        assert_eq!(work.hold, None, "{minute}");
+    }
 }
 
 /// GitHub never says that a request isn't there, so the question would come again and again.
@@ -619,5 +620,19 @@ fn whoever_took_the_work_over_hears_nothing_more_about_an_unclear_request() {
             let step = next.work.step.map(|record| record.step);
             assert_ne!(step, Some(Step::AskCopilot), "{found:?}");
         }
+    }
+}
+
+/// Somebody can ask Copilot by hand where the loop doesn't.
+#[test]
+fn what_copilot_leaves_open_counts_even_if_the_loop_never_asked() {
+    for gap in [unclear_gap(), Gap::AiReviewOutdated("Copilot".into())] {
+        let work = go_on(until(queued(), Step::Review), now());
+        assert_eq!(work.copilot, Copilot::default());
+        let mut facts = facts(&work);
+        facts.evidence.gaps.push(gap);
+        let next = send(&work, &Event::Facts(Box::new(facts)));
+        assert!(matches!(need(&next.work), Need::Unproven(_)));
+        assert!(next.work.asks_about_copilot());
     }
 }

@@ -397,19 +397,30 @@ async fn nobody_has_to_wait_for_a_review_that_takes_long() {
 /// Without this, the next start would look for a request that nobody has sent.
 #[tokio::test(start_paused = true)]
 async fn an_engine_that_closes_leaves_no_trace_of_a_request() {
-    let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
-    // It looks first, and would send the request next.
-    stage
-        .until_phase(ids[0], Phase::Doing(Step::AskCopilot))
-        .await;
-    stage.works.close().await;
-    let next = stage.saved(ids[0]).work.step.expect("the next step");
-    assert_eq!(next.step, Step::AskCopilot);
-    assert_no_trace(&stage, ids[0]);
+    for is_full in [false, true] {
+        let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+        // It looks first, and would send the request next.
+        stage
+            .until_phase(ids[0], Phase::Doing(Step::AskCopilot))
+            .await;
+        if is_full {
+            // What the look has found can only be saved when the engine closes.
+            stage.book.is_full.store(true, Ordering::Relaxed);
+            stage
+                .until(ids[0], "in trouble", |state| state.trouble.is_some())
+                .await;
+            stage.book.is_full.store(false, Ordering::Relaxed);
+        }
+        stage.works.close().await;
+        let next = stage.saved(ids[0]).work.step.expect("the next step");
+        assert_eq!(next.step, Step::AskCopilot);
+        assert_eq!(next.attempt > 0, is_full);
+        assert_no_trace(&stage, ids[0]);
 
-    stage.restart().await;
-    stage.until_phase(ids[0], Phase::Clean).await;
-    assert_eq!(asked(&stage).len(), 1);
+        stage.restart().await;
+        stage.until_phase(ids[0], Phase::Clean).await;
+        assert_eq!(asked(&stage).len(), 1);
+    }
 }
 
 #[tokio::test(start_paused = true)]
