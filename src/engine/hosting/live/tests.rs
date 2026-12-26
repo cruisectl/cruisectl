@@ -2,6 +2,7 @@
 
 mod after;
 mod before;
+mod notifications;
 mod real;
 mod shells;
 mod stage;

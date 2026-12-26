@@ -7,7 +7,7 @@ use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::{Long, fit_with, name};
 use super::subject::Subject;
-use super::words::{age, session_mark};
+use super::words::{about_limit, age, session_mark};
 use crate::domain::{How, Session, SessionState, Wants};
 use crate::ui::text::clean;
 
@@ -97,9 +97,17 @@ pub fn draw_output(doc: &mut Doc, session: &Session) {
     }
     doc.recorded(0, &session.output, Style::new());
     let agent = name(&session.agent);
+    let limit = match &session.state {
+        SessionState::Limited(limit) => about_limit(limit),
+        _ => String::new(),
+    };
     let end = match &session.state {
         SessionState::Waiting(why) => {
             Some((question(&agent, why.wants), &*why.text, doc.theme.warning()))
+        }
+        SessionState::Limited(_) => {
+            let heading = format!("! {agent} has reached its usage limit");
+            Some((heading, &*limit, doc.theme.warning()))
         }
         SessionState::Failed(text) => {
             Some((format!("✗ {agent} failed"), &**text, doc.theme.danger()))

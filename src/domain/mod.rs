@@ -63,7 +63,8 @@ pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, LONGEST_NOTE, MOST_AI_STORIES,
 };
 pub use attention::{
-    ItemRef, WorkItem, WorkList, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
+    AgentCall, Caller, ItemRef, WorkItem, WorkList, agent_calls, is_done, is_mergeable,
+    is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};
 pub use clean::{
@@ -112,7 +113,7 @@ pub use rich::{
 };
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::RunIndex;
-pub use session::{How, Session, SessionState, Shell, Wants, Why};
+pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
     Sprint, Stage, list_name,

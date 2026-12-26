@@ -16,6 +16,8 @@ pub enum Effect {
     Bell,
     /// A notification: one line of plain text.
     Attention(String),
+    /// What an agent of ours tells through a hook, as it came. Never show it.
+    AgentNews(String),
     Report(Report),
     /// The program wants this text in the clipboard. Ask the user first.
     CopyRequest(String),
@@ -32,6 +34,7 @@ pub(super) struct Effects {
     answers: Vec<u8>,
     bell: bool,
     attention: Option<String>,
+    agent_news: Option<String>,
     reports: Vec<Report>,
     copy: Option<Copied>,
     broken: bool,
@@ -50,6 +53,10 @@ impl Effects {
 
     pub(super) fn attention(&mut self, text: String) {
         self.attention = Some(text);
+    }
+
+    pub(super) fn agent_news(&mut self, news: String) {
+        self.agent_news = Some(news);
     }
 
     pub(super) fn report(&mut self, report: Report) {
@@ -81,6 +88,7 @@ impl Effects {
         let mut list: Vec<_> = answers.into_iter().collect();
         list.extend(self.bell.then_some(Effect::Bell));
         list.extend(self.attention.map(Effect::Attention));
+        list.extend(self.agent_news.map(Effect::AgentNews));
         list.extend(self.reports.into_iter().map(Effect::Report));
         list.extend(self.copy.map(|copied| match copied {
             Copied::Text(text) => Effect::CopyRequest(text),

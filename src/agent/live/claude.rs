@@ -1,6 +1,6 @@
 //! Claude Code in a terminal.
 
-use super::{Adapter, Ask, Command, LiveError, TASK};
+use super::{Adapter, Ask, Command, LiveError, TASK, limit};
 use crate::agent::home::LOGIN;
 
 /// Where it finds its service, and where it renews its login.
@@ -24,6 +24,7 @@ impl Adapter for Claude {
         // In one argument, so that no name can become an option.
         arguments.extend(ask.model.map(|model| format!("--model={model}")));
         let mut add = |option: &str, value: String| arguments.extend([option.into(), value]);
+        add("--settings", limit::settings(ask.continues_after_limit));
         // Keeps the login out of the conversation. A command of the agent can
         // still read it.
         let login = format!("Read(//**/{LOGIN}),Edit(//**/{LOGIN})");

@@ -215,3 +215,76 @@ fn after_a_sleep_of_the_computer_the_time_starts_anew() {
     status.slept(at(20 * STALLED));
     assert_eq!(status.state(at(20 * STALLED)), SessionState::Stalled);
 }
+
+fn limited(text: &str, goes_on: bool) -> SessionState {
+    SessionState::Limited(limit(text, goes_on))
+}
+
+fn limit(text: &str, goes_on: bool) -> Limit {
+    Limit {
+        text: text.into(),
+        goes_on,
+    }
+}
+
+const RESETS: &str = "It resets at 3 pm.";
+
+#[test]
+fn a_limit_counts_until_it_is_over() {
+    let mut status = new();
+    status.reported(report("", Reported::Idle, ""), at(0));
+    status.limit(LimitNews::Reached(limit(RESETS, true)), at(1));
+    // The program is quiet for as long as the limit lasts, and that is no stall.
+    status.reported(report("", Reported::Working, ""), at(2));
+    status.wrote(at(3));
+    assert_eq!(status.silent_since(at(100 * STALLED)), None);
+    assert_eq!(status.state(at(100 * STALLED)), limited(RESETS, true));
+
+    status.limit(LimitNews::Over, at(100 * STALLED));
+
+    assert_eq!(status.state(at(100 * STALLED)), SessionState::Working);
+    assert_eq!(status.silent_since(at(100 * STALLED + 1)), None);
+}
+
+#[test]
+fn a_limit_after_a_stall_is_no_stall() {
+    let mut status = new();
+    status.stalled();
+
+    status.limit(LimitNews::Reached(limit(RESETS, true)), at(STALLED));
+    assert_eq!(status.state(at(STALLED)), limited(RESETS, true));
+
+    status.limit(LimitNews::Over, at(STALLED + 1));
+    assert_ne!(status.state(at(STALLED + 1)), SessionState::Stalled);
+}
+
+#[test]
+fn whoever_no_longer_goes_on_by_itself_waits_for_the_user() {
+    let waits = || {
+        let mut status = new();
+        status.limit(LimitNews::Reached(limit(RESETS, true)), at(0));
+        status
+    };
+    let mut status = waits();
+    status.limit(LimitNews::Stays, at(1));
+    assert_eq!(status.state(at(1)), limited(RESETS, false));
+
+    // Escape does that, for example.
+    let mut status = waits();
+    status.typed(at(1));
+    assert_eq!(status.state(at(1)), limited(RESETS, false));
+
+    let mut status = waits();
+    status.limit(LimitNews::Reset(limit("Go on.", false)), at(1));
+    assert_eq!(status.state(at(1)), limited("Go on.", false));
+}
+
+#[test]
+fn without_a_limit_nothing_stays_or_ends() {
+    let mut status = new();
+    status.reported(report("", Reported::Idle, ""), at(0));
+    for news in [LimitNews::Stays, LimitNews::Over] {
+        status.limit(news, at(1));
+        assert_eq!(status.state(at(1)), waiting(Wants::Turn, ""));
+    }
+}

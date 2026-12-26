@@ -45,12 +45,30 @@ fn waiting(wants: Wants) -> SessionState {
     })
 }
 
+fn limited(goes_on: bool) -> SessionState {
+    SessionState::Limited(Limit {
+        text: String::new(),
+        goes_on,
+    })
+}
+
+#[test]
+fn an_agent_that_goes_on_after_its_limit_only_waits() {
+    let list = with_session(limited(true));
+
+    assert_eq!(list.needs_you, []);
+    assert_eq!(list.todo, []);
+    let expected = story_item("PAY-1", "claude waits for its usage limit", 5);
+    assert_eq!(list.waiting, [expected]);
+}
+
 #[test]
 fn a_session_that_stopped_needs_you() {
     let cases = [
         (SessionState::Waiting(Why::asks("Which API?")), "agent asks"),
         (SessionState::Failed("no access".into()), "agent failed"),
         (SessionState::Stalled, "agent stalled"),
+        (limited(false), "usage limit"),
         (SessionState::Finished, "your check"),
         (waiting(Wants::Permission), "agent asks"),
         (waiting(Wants::Turn), "your turn"),

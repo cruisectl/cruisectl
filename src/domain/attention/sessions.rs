@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::index::Index;
 use super::{WorkItem, work_item};
-use crate::domain::{How, ItemRef, Session, SessionState, Snapshot, StoryKey, Wants};
+use crate::domain::{How, ItemRef, Limit, Session, SessionState, Snapshot, StoryKey, Wants};
 
 /// The session of each story whose state is the most recent. Of two with the
 /// same time the later one in the snapshot wins.
@@ -28,10 +28,12 @@ pub(super) fn stopped_sessions(s: &Index) -> impl Iterator<Item = WorkItem> {
             // Whoever stopped it knows.
             SessionState::Running { .. }
             | SessionState::Working
+            | SessionState::Limited(Limit { goes_on: true, .. })
             | SessionState::Ended(How::Stopped) => return None,
             SessionState::Ended(_) => "agent ended",
             SessionState::Waiting(why) if why.wants == Wants::Turn => "your turn",
             SessionState::Waiting(_) => "agent asks",
+            SessionState::Limited(_) => "usage limit",
             SessionState::Failed(_) => "agent failed",
             SessionState::Stalled => "agent stalled",
             SessionState::Finished => "your check",
@@ -54,6 +56,17 @@ pub(super) fn agents_working(s: &Index) -> Vec<WorkItem> {
                 _ => "runs",
             };
             let reason = format!("{} {does}", x.agent);
+            work_item(item_of_session(s, x), reason, x.since)
+        })
+        .collect()
+}
+
+/// Those that go on by themselves after a usage limit.
+pub(super) fn agents_waiting(s: &Index) -> Vec<WorkItem> {
+    newest_sessions(s)
+        .filter(|x| x.state.is_under_way() && !x.state.is_active())
+        .map(|x| {
+            let reason = format!("{} waits for its usage limit", x.agent);
             work_item(item_of_session(s, x), reason, x.since)
         })
         .collect()

@@ -9,7 +9,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::Told;
-use crate::domain::{Actor, How, JiraAccount, Session, SessionState, Shell, StoryKey, Why};
+use crate::domain::{Actor, How, JiraAccount, Limit, Session, SessionState, Shell, StoryKey, Why};
 use crate::engine::state::State;
 use crate::engine::text::{self, Label};
 use crate::engine::trouble::Source;
@@ -90,6 +90,10 @@ impl OwnSession {
             SessionState::Waiting(why) => SessionState::Waiting(Why {
                 text: String::new(),
                 ..*why
+            }),
+            SessionState::Limited(limit) => SessionState::Limited(Limit {
+                text: String::new(),
+                ..*limit
             }),
             state => state.clone(),
         };

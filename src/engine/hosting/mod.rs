@@ -206,6 +206,13 @@ impl Engine {
         Ok(config)
     }
 
+    /// What the settings say about messages on the desktop. `None` if they can't be read,
+    /// which the works tell the user.
+    pub(super) async fn wants_notifications(&self) -> Option<bool> {
+        let (config, _) = self.host()?.settings.read(false).await.ok()?;
+        Some(config.notifications)
+    }
+
     fn show_works(&self, host: &Host) {
         if !host.works.is_loaded() {
             return;

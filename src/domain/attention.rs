@@ -5,10 +5,11 @@ use std::collections::HashSet;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+pub use agents::{AgentCall, Caller, agent_calls};
 use index::Index;
 use runs::{check_reasons, run_reasons};
 pub use sessions::newest_sessions;
-use sessions::{agents_working, stopped_sessions};
+use sessions::{agents_waiting, agents_working, stopped_sessions};
 use works::{held_works, item_of_work, open_works, works_under_way, works_waiting};
 
 use super::work::WorkId;
@@ -223,7 +224,10 @@ fn waiting(s: &Index) -> Vec<WorkItem> {
                 work_item(item.clone(), reason, since(r))
             })
     });
-    people.chain(works_waiting(s)).collect()
+    people
+        .chain(agents_waiting(s))
+        .chain(works_waiting(s))
+        .collect()
 }
 
 /// Started stories and pull requests that nothing is happening on, then
@@ -350,6 +354,7 @@ fn work_item(item: ItemRef, reason: impl Into<String>, since: Timestamp) -> Work
     }
 }
 
+mod agents;
 mod index;
 mod runs;
 mod sessions;

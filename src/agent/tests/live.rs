@@ -23,6 +23,7 @@ fn live_job() -> LiveJob {
             is_started: false,
         },
         brief: Some(Brief::new("Build it.", &details())),
+        continues_after_limit: false,
     }
 }
 

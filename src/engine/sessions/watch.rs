@@ -9,6 +9,7 @@ use tokio::time::Instant;
 
 use super::news::{Found, fingerprint, look_for_news};
 use super::status::{Patience, Status};
+use crate::agent::live::heard;
 use crate::domain::SessionState;
 use crate::terminal::{Report, Screen};
 
@@ -71,6 +72,12 @@ impl Watch {
 
     pub fn reported(&mut self, report: Report) {
         self.status.reported(report, Timestamp::now());
+    }
+
+    pub fn agent_news(&mut self, news: &str) {
+        if let Some(news) = heard(news) {
+            self.status.limit(news, Timestamp::now());
+        }
     }
 
     pub fn typed(&mut self) {

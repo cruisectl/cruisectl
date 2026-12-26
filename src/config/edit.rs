@@ -60,7 +60,11 @@ fn is_same_besides_jira(new: &Config, old: &Config) -> bool {
             github,
             ai,
             of_loop,
-            config.mouse,
+            (
+                config.mouse,
+                config.notifications,
+                config.continue_after_limit,
+            ),
             leave,
             keys,
         )

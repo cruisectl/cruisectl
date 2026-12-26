@@ -3,6 +3,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::agent::live::limit;
 use crate::agent::opencode::FORBIDDEN;
 
 #[test]
@@ -21,6 +22,8 @@ fn claude_begins_a_conversation_with_our_id() {
             "--setting-sources=user,project",
             "--permission-mode=default",
             "--model=opus[1m]",
+            "--settings",
+            &limit::settings(false),
             "--disallowedTools",
             "Read(//**/.credentials.json),Edit(//**/.credentials.json)",
             "--allowedTools",
@@ -47,7 +50,10 @@ fn claude_begins_a_conversation_with_our_id() {
 
 #[test]
 fn claude_goes_on_with_a_conversation() {
-    let start = start(&resumed(Program::Claude), CLAUDE);
+    let mut job = resumed(Program::Claude);
+    job.continues_after_limit = true;
+
+    let start = start(&job, CLAUDE);
 
     assert_eq!(
         start.arguments,
@@ -56,6 +62,8 @@ fn claude_goes_on_with_a_conversation() {
             "--no-chrome",
             "--setting-sources=user,project",
             "--permission-mode=default",
+            "--settings",
+            &limit::settings(true),
             "--disallowedTools",
             "Read(//**/.credentials.json),Edit(//**/.credentials.json)",
             "--resume",

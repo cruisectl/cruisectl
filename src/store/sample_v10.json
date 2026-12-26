@@ -1256,6 +1256,50 @@
       "state": {
         "Ended": "EngineLost"
       }
+    },
+    {
+      "account": {
+        "board": 7,
+        "email": "alex@example.com",
+        "site": "example.atlassian.net"
+      },
+      "conversation": "a1",
+      "folder": "/home/alex/pay",
+      "id": "00000000-0000-0000-0000-000000000003",
+      "notes": [
+        "It got no login."
+      ],
+      "program": {
+        "Agent": {
+          "agent": "claude",
+          "repo": "shop/pay",
+          "story": "PAY-1"
+        }
+      },
+      "since": "1970-01-01T00:00:05Z",
+      "state": {
+        "Limited": {
+          "goes_on": true,
+          "text": "It resets at 3 pm."
+        }
+      }
+    },
+    {
+      "account": null,
+      "conversation": null,
+      "folder": "/home/alex/pay",
+      "id": "00000000-0000-0000-0000-000000000003",
+      "notes": [
+        "It got no login."
+      ],
+      "program": "Shell",
+      "since": "1970-01-01T00:00:05Z",
+      "state": {
+        "Limited": {
+          "goes_on": false,
+          "text": "It resets at 3 pm."
+        }
+      }
     }
   ],
   "pr": [
@@ -5011,6 +5055,52 @@
       "since": "1970-01-01T00:00:05Z",
       "state": {
         "Ended": "EngineLost"
+      },
+      "story": "PAY-1"
+    },
+    {
+      "account": {
+        "board": 7,
+        "email": "alex@example.com",
+        "site": "example.atlassian.net"
+      },
+      "agent": "claude",
+      "can_resume": true,
+      "id": "00000000-0000-0000-0000-000000000001",
+      "notes": [
+        "It got no login."
+      ],
+      "output": "Done",
+      "repo": "shop/pay",
+      "since": "1970-01-01T00:00:05Z",
+      "state": {
+        "Limited": {
+          "goes_on": true,
+          "text": "It resets at 3 pm."
+        }
+      },
+      "story": "PAY-1"
+    },
+    {
+      "account": {
+        "board": 7,
+        "email": "alex@example.com",
+        "site": "example.atlassian.net"
+      },
+      "agent": "claude",
+      "can_resume": true,
+      "id": "00000000-0000-0000-0000-000000000001",
+      "notes": [
+        "It got no login."
+      ],
+      "output": "Done",
+      "repo": "shop/pay",
+      "since": "1970-01-01T00:00:05Z",
+      "state": {
+        "Limited": {
+          "goes_on": false,
+          "text": "It resets at 3 pm."
+        }
       },
       "story": "PAY-1"
     }

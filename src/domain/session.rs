@@ -57,12 +57,23 @@ pub enum SessionState {
     },
     Working,
     Waiting(Why),
+    /// Its provider answers no more for now.
+    Limited(Limit),
     Finished,
     Failed(String),
     /// For long, the program has shown nothing new and changed no file.
     Stalled,
     /// Someone ended it before it was done.
     Ended(How),
+}
+
+/// What is known about a usage limit that an agent has reached.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Limit {
+    /// What it says about that, such as until when, or nothing.
+    pub text: String,
+    /// Whether it goes on by itself after that. Otherwise it is up to the user.
+    pub goes_on: bool,
 }
 
 /// Why an agent waits for the user.
@@ -106,6 +117,11 @@ impl SessionState {
     /// Whether the agent is at it, as far as anyone can tell.
     pub fn is_active(&self) -> bool {
         matches!(self, Self::Running { .. } | Self::Working)
+    }
+
+    /// Whether nobody has to do anything for the agent to get on.
+    pub fn is_under_way(&self) -> bool {
+        self.is_active() || matches!(self, Self::Limited(Limit { goes_on: true, .. }))
     }
 
     /// Whether the program has ended.

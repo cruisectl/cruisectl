@@ -136,7 +136,7 @@ impl<'a> Subject<'a> {
 
     pub fn is_agent_working(&self) -> bool {
         let session = self.newest_session();
-        session.is_some_and(|session| session.state.is_active())
+        session.is_some_and(|session| session.state.is_under_way())
             || self.works.iter().any(|work| work.is_under_way())
     }
 

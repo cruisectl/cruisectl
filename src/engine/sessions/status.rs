@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-use crate::domain::{SessionState, Wants, Why};
+use crate::agent::live::LimitNews;
+use crate::domain::{Limit, SessionState, Wants, Why};
 use crate::terminal::{Blocked, Report, Status as Reported};
 
 /// More parts of a program than this are not kept apart.
@@ -36,6 +37,8 @@ pub struct Status {
     patience: Patience,
     /// The last report of each part of the program.
     parts: BTreeMap<String, Part>,
+    /// Nothing that it reports besides tells about this.
+    limit: Option<Limit>,
     last_output: Timestamp,
     /// When something last showed that the program gets on.
     last_news: Timestamp,
@@ -55,6 +58,7 @@ impl Status {
         Self {
             patience,
             parts: BTreeMap::new(),
+            limit: None,
             last_output: now,
             last_news: now,
             has_stalled: false,
@@ -91,11 +95,29 @@ impl Status {
         }
     }
 
+    pub fn limit(&mut self, news: LimitNews, now: Timestamp) {
+        match news {
+            LimitNews::Reached(limit) | LimitNews::Reset(limit) => self.limit = Some(limit),
+            LimitNews::Stays => self.waits_for_user(),
+            LimitNews::Over => self.limit = None,
+        }
+        self.has_news(now);
+    }
+
+    /// If it has reached a limit.
+    fn waits_for_user(&mut self) {
+        if let Some(limit) = &mut self.limit {
+            limit.goes_on = false;
+        }
+    }
+
     /// The user has answered, or whatever they typed: what the program waited for
     /// is old now. Only its next report tells whether it still waits.
     pub fn typed(&mut self, now: Timestamp) {
         self.parts
             .retain(|_, part| part.status == Reported::Working);
+        // With some keys, the user tells it not to go on by itself.
+        self.waits_for_user();
         self.has_news(now);
     }
 
@@ -108,15 +130,21 @@ impl Status {
 
     /// Whether it is time to look for changed files, and since when they count.
     pub fn silent_since(&self, now: Timestamp) -> Option<Timestamp> {
-        let is_waiting = matches!(self.reported_state(), Some(SessionState::Waiting(_)));
+        let is_waiting = self.is_waiting();
         let is_silent = has_passed(self.last_news, now, self.patience.stalled);
         (is_silent && !is_waiting).then_some(self.last_news)
     }
 
     /// How long until [`Status::silent_since`] has an answer, if only time passes.
     pub fn silent_in(&self, now: Timestamp) -> Option<Duration> {
-        let is_waiting = matches!(self.reported_state(), Some(SessionState::Waiting(_)));
+        let is_waiting = self.is_waiting();
         (!is_waiting).then(|| left(self.last_news, now, self.patience.stalled))
+    }
+
+    /// Whether it is silent for a reason.
+    fn is_waiting(&self) -> bool {
+        let reported = self.reported_state();
+        self.limit.is_some() || matches!(reported, Some(SessionState::Waiting(_)))
     }
 
     /// The same for a program that reports nothing and isn't quiet yet.
@@ -147,6 +175,9 @@ impl Status {
     }
 
     pub fn state(&self, now: Timestamp) -> SessionState {
+        if let Some(limit) = &self.limit {
+            return SessionState::Limited(limit.clone());
+        }
         if self.has_stalled {
             return SessionState::Stalled;
         }

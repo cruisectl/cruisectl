@@ -6,7 +6,8 @@ use ratatui::text::Span;
 
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
-    Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey, Verdict, Wants,
+    Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey, Verdict,
+    Wants,
 };
 use crate::ports::no_connection;
 use crate::ui::Cmd;
@@ -55,6 +56,10 @@ pub fn story_key(key: &StoryKey, s: &Snapshot) -> String {
     };
     clean(key_text(key, s)) + mark
 }
+
+/// The program itself can only be told so when it starts.
+const GO_ON: &str = "Once the limit is over, open the agent in :agents and tell it to go on. \
+    With continue_after_limit = true in your settings, the next one does that by itself.";
 
 /// For what may be wrong.
 const UNSURE: &str = " ?";
@@ -176,7 +181,25 @@ pub fn run_word(state: RunState) -> &'static str {
 
 /// Whether it goes on only with the user.
 pub fn needs_user(state: &SessionState) -> bool {
-    matches!(state, SessionState::Waiting(_) | SessionState::Stalled)
+    match state {
+        SessionState::Waiting(_) | SessionState::Stalled => true,
+        SessionState::Limited(limit) => !limit.goes_on,
+        _ => false,
+    }
+}
+
+/// What is known about a usage limit, and how it goes on.
+pub fn about_limit(limit: &Limit) -> String {
+    let next = if limit.goes_on {
+        "The agent goes on by itself after that."
+    } else {
+        GO_ON
+    };
+    match clean(&limit.text).trim() {
+        "" => next.into(),
+        text if text.ends_with(['.', '!', '?']) => format!("{text} {next}"),
+        text => format!("{text}. {next}"),
+    }
 }
 
 pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
@@ -188,6 +211,8 @@ pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
             ("?", "your turn", theme.warning())
         }
         SessionState::Waiting(_) => ("?", "asks you", theme.warning()),
+        SessionState::Limited(limit) if limit.goes_on => ("○", "usage limit", theme.dim()),
+        SessionState::Limited(_) => ("!", "usage limit", theme.warning()),
         SessionState::Finished => ("✓", "finished", theme.good()),
         SessionState::Failed(_) => ("✗", "failed", theme.danger()),
         SessionState::Stalled => ("!", "stalled", theme.warning()),
