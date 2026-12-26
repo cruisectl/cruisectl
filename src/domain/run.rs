@@ -126,6 +126,19 @@ pub struct StepState {
     pub state: RunState,
 }
 
+impl Job {
+    /// What it does right now. `None` also if nobody asked for its steps, or if it is
+    /// between two of them.
+    pub fn current_step(&self) -> Option<&StepState> {
+        let is_running = |step: &&StepState| step.state == RunState::Running;
+        let steps = self
+            .steps
+            .iter()
+            .filter(|_| self.state == RunState::Running);
+        steps.filter(is_running).last()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

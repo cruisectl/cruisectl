@@ -204,6 +204,20 @@ fn failed(name: &str, seconds: u32, steps: [&str; 2]) -> Job {
     }
 }
 
+/// A job that runs and has done one step before this one.
+fn in_step(name: &str, step: &str) -> Job {
+    let steps = [("Check out", RunState::Passed), (step, RunState::Running)];
+    let steps = (1..).zip(steps).map(|(number, (name, state))| StepState {
+        number,
+        name: name.into(),
+        state,
+    });
+    Job {
+        steps: steps.collect(),
+        ..job(name, RunState::Running, None)
+    }
+}
+
 fn passed(name: &str, seconds: u32) -> Job {
     job(name, RunState::Passed, Some(seconds))
 }
@@ -248,7 +262,7 @@ fn production(now: Timestamp) -> Run {
 fn running_ci(now: Timestamp) -> Run {
     let jobs = vec![
         passed("build", 124),
-        job("unit tests", RunState::Running, None),
+        in_step("unit tests", "Run tests"),
         job("integration", RunState::Queued, None),
         job("security scan", RunState::Queued, None),
     ];
@@ -292,7 +306,7 @@ fn staging(now: Timestamp) -> Run {
 fn preview(now: Timestamp) -> Run {
     let jobs = vec![
         passed("build pages", 74),
-        job("upload preview", RunState::Running, None),
+        in_step("upload preview", "Upload the pages"),
     ];
     let state = RunState::Running;
     shop_run(7, "Deploy preview", state, ago(now, 2), jobs)

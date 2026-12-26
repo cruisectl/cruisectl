@@ -9,7 +9,7 @@ use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::subject::{NoChecks, Subject};
-use super::words::{age, count, duration, run_event, run_mark};
+use super::words::{age, count, duration, run_event, run_mark, step_text};
 use crate::domain::{Check, Gap, Job, MergeBlock, MergeState, Pr, Run, RunState};
 use crate::ui::screens::looks::{Looks, Reason, failure_of, missing_jobs, reasons};
 use crate::ui::text::{clean, pad, width};
@@ -163,7 +163,10 @@ fn draw_job(doc: &mut Doc, job: &Job, names: usize) {
     let outcome = match (job.seconds, job.state) {
         (Some(seconds), _) => doc.dim(duration(seconds)),
         (None, RunState::Passed) => Span::raw(""),
-        (None, _) => Span::styled(mark.word, mark.style),
+        (None, _) => {
+            let word = step_text(job).unwrap_or_else(|| mark.word.into());
+            Span::styled(word, mark.style)
+        }
     };
     doc.line(vec![
         Span::styled(format!("  {} ", mark.symbol), mark.style),
