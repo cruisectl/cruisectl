@@ -6,8 +6,9 @@ use serde_json::{Value, json};
 use crate::agent::opencode_answer;
 use crate::domain::Sha;
 use crate::domain::review::{Asked, read_review, shape as review_shape};
+use crate::domain::work::{FindingId, Open, read_answers};
 use crate::engine::works::outside::Reading;
-use crate::engine::works::{build, plan};
+use crate::engine::works::{build, fix, plan};
 
 fn find(answer: &Value, shape: &Value) -> Option<Value> {
     opencode_answer(&format!("Done.\n```json\n{answer:#}\n```"), shape)
@@ -39,8 +40,9 @@ fn a_plan_of_opencode_is_read() {
 #[test]
 fn what_opencode_says_after_building_is_read() {
     let shape = build::shape();
-    let built = json!({"cannot": null});
-    let stuck = json!({"cannot": "The tests need a server."});
+    let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
+    let built = json!({"pull_request": text, "cannot": null});
+    let stuck = json!({"pull_request": text, "cannot": "The tests need a server."});
     for answer in [&built, &stuck] {
         assert_eq!(find(answer, &shape).as_ref(), Some(answer));
     }
@@ -49,8 +51,42 @@ fn what_opencode_says_after_building_is_read() {
 
     for bad in [
         json!({}),
-        json!({"cannot": 1}),
-        json!({"cannot": null, "steps": []}),
+        json!({"cannot": null}),
+        json!({"pull_request": {"title": "Add a form"}, "cannot": null}),
+        json!({"pull_request": text, "cannot": 1}),
+        json!({"pull_request": text, "cannot": null, "steps": []}),
+    ] {
+        assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+#[test]
+fn what_opencode_says_after_a_fix_is_read() {
+    let shape = fix::shape();
+    let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
+    let answer = |number: Value, how: &str, reason: Value| {
+        let one = json!({ "number": number, "how": how, "reason": reason });
+        json!({ "answers": [one], "pull_request": text, "cannot": null })
+    };
+    let asked = [Open::Finding(FindingId("f".into()))];
+    let settled = |answer: &Value| read_answers(answer, &asked, &[]).map(|_| ());
+    let fixed = answer(json!(1), "fixed", Value::Null);
+    let rejected = answer(json!(1), "rejected", json!("Nobody pays in yen."));
+    let nothing = json!({ "answers": [], "pull_request": text, "cannot": null });
+    let stuck = json!({ "answers": [], "pull_request": text, "cannot": "Which yen?" });
+    for answer in [&fixed, &rejected, &nothing, &stuck] {
+        assert_eq!(find(answer, &shape).as_ref(), Some(answer));
+        assert_eq!(settled(answer), Ok(()));
+    }
+
+    for bad in [
+        json!({ "pull_request": text, "cannot": null }),
+        json!({ "answers": [], "cannot": null }),
+        json!({ "answers": [], "pull_request": text }),
+        json!({ "answers": {}, "pull_request": text, "cannot": null }),
+        answer(json!("1"), "fixed", Value::Null),
+        answer(json!(1), "ignored", Value::Null),
+        json!({ "answers": [{ "number": 1, "how": "fixed" }], "pull_request": text, "cannot": null }),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
     }

@@ -1,8 +1,8 @@
 //! What an agent does with a story by itself, in the tab Agent.
 
 use cruisectl::domain::work::{
-    Change, Hold, HowEnded, LeftOver, Need, Open, OrderId, Phase, Step, TestsEnd, Waiting, Why,
-    WorkPage,
+    Change, Hold, HowEnded, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, TestsEnd,
+    Waiting, Why, WorkPage,
 };
 use cruisectl::domain::{JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use jiff::SignedDuration;
@@ -23,8 +23,19 @@ fn line_of(ui: &Ui, text: &str) -> usize {
 
 /// The rows as one text, so that a line break doesn't matter.
 fn words(ui: &Ui) -> String {
-    let text = ui.text().replace('│', " ");
+    let text = ui.text().replace(['│', '▌'], " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The same for what is in a frame, without the page behind it.
+fn framed_words(ui: &Ui) -> String {
+    let lines = ui.lines();
+    let inside = lines.iter().filter_map(|line| {
+        let (start, _) = line.rsplit_once('│')?;
+        Some(start.rsplit_once('│')?.1)
+    });
+    let words = inside.flat_map(str::split_whitespace);
+    words.collect::<Vec<_>>().join(" ")
 }
 
 #[test]
@@ -79,6 +90,43 @@ fn a_question_shows_the_whole_reason() {
         ui.text()
     );
     assert!(words(&ui).contains("and that is all."), "{}", ui.text());
+}
+
+/// Nobody can take back what is pushed, so this has to be there wherever somebody answers.
+#[test]
+fn a_question_about_changes_in_the_folder_says_in_every_window_that_they_are_pushed() {
+    // As the engine asks it.
+    let why = "the folder has changes no agent made. Undo them, or tell the agent to add them to \
+        the pull request";
+    let step = Step::Fix;
+    let whose = Need::StepFailed {
+        step,
+        why: why.into(),
+    };
+    let again = Need::NoProgress {
+        sign: Standstill::NothingChanged,
+        open: vec![Open::Wish {
+            id: OrderId(1),
+            text: "Add them".into(),
+        }],
+    };
+    let told = "What has changed in the folder goes into the pull request, unless you undo it \
+        first.";
+    for (need, told) in [(whose, why), (again, told)] {
+        let mut ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), red_page());
+        // The first is the smallest one that shows anything.
+        for size in [(80, 24), (160, 45)] {
+            ui.size = size;
+            assert!(words(&ui).contains(told), "{size:?}\n{}", ui.text());
+            ui.keys("a");
+            assert!(framed_words(&ui).contains(told), "{size:?}\n{}", ui.text());
+            ui.keys("n");
+            ui.keys("C");
+            assert!(ui.shows("Answer claude"), "{}", ui.text());
+            assert!(words(&ui).contains(told), "{size:?}\n{}", ui.text());
+            ui.key(ESC);
+        }
+    }
 }
 
 /// The words of a short one are all in the question.

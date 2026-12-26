@@ -62,7 +62,8 @@ pub struct PastEnd {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HowEnded {
     Done,
-    /// It did what it should and found something that is in the way.
+    /// It did what it should and found something that is in the way, or that the user should
+    /// know.
     Found(String),
     Failed(String),
     /// The work was over before anybody could tell.

@@ -11,8 +11,8 @@ use cruisectl::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
 };
 use cruisectl::domain::work::{
-    AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, Phase, ToSettle, Unsettled,
-    UserWish, WorkPage, WorkRequest,
+    AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, Phase, Step, ToSettle,
+    Unsettled, UserWish, WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, JiraAccount, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -640,6 +640,90 @@ fn a_disagreement_is_settled_one_point_after_the_other() {
     assert_eq!(request, told(9, UserWish::Decide { point, leave: None }));
 }
 
+/// A work that asks to correct the title or the description, with the page open.
+fn words_page(points: Vec<AskedPoint>) -> Ui {
+    let why = "the description is wrong".into();
+    let mut s = asking(Hold::Needs(Need::StepFailed {
+        step: Step::Fix,
+        why,
+    }));
+    let open = points.iter().map(|one| one.point.clone());
+    works_in(&mut s)[0].wrong_words = open.collect();
+    settling(s, page(9, Unsettled::WrongWords(dispute(points))))
+}
+
+fn about_words(id: &str, words: &str) -> AskedPoint {
+    let mut asked = point(id, words);
+    asked.reason = None;
+    if let Some(finding) = &mut asked.finding {
+        finding.about = About::NotDescribed;
+        finding.state = FindingState::Open;
+        finding.place = None;
+    }
+    asked
+}
+
+#[test]
+fn a_wrong_description_can_be_left_for_a_reason() {
+    let points = || {
+        vec![
+            about_words("f1", "It tells of no refunds"),
+            about_words("f2", "It tells of no yen"),
+        ]
+    };
+    let text = all_of(words_page(points()));
+    for part in [
+        "Wrong title or description 1 of 2 in PAY-155",
+        "No agent can change the title or the description. Correct them on GitHub and go on, or",
+        "The reviewer (opencode) has found this and calls it important:",
+        "│ It tells of no refunds",
+        "that the pull request doesn't tell",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    assert!(!text.contains("The writer"), "{text}");
+
+    let mut ui = words_page(points());
+    ui.click("a Leave it");
+    ui.keys("Later");
+    let (number, request) = asked_once(&ui.ctrl('s'));
+    let leave = Some("Later".into());
+    let point = finding("f1");
+    assert_eq!(request, told(9, UserWish::Decide { point, leave }));
+    ui.app
+        .on_message(outcome(number, ActionOutcome::Done(String::new())));
+    assert!(ui.shows("It tells of no yen"), "{}", ui.text());
+}
+
+/// Its yes is about all of them, since the reviewer reads the whole description again.
+#[test]
+fn a_corrected_description_goes_to_the_reviewer_after_a_yes() {
+    let points = vec![
+        about_words("f1", "It tells of no refunds"),
+        about_words("f2", "It tells of no yen"),
+    ];
+    let mut ui = words_page(points);
+    assert_eq!(asked_for(&ui.click("x Go on")), []);
+    assert!(ui.shows("corrected on GitHub?"), "{}", ui.text());
+    let (number, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(9, UserWish::Go));
+    ui.app
+        .on_message(outcome(number, ActionOutcome::Done(String::new())));
+    assert!(!ui.shows("Wrong title or description"), "{}", ui.text());
+}
+
+/// The description on GitHub can be right all the same.
+#[test]
+fn a_finding_about_the_description_without_its_words_can_be_answered() {
+    let mut asked = about_words("f1", "It tells of no refunds");
+    asked.finding = None;
+    let mut ui = words_page(vec![asked]);
+    assert!(ui.shows("can't be read any more."), "{}", ui.text());
+    assert!(!ui.shows("no agent can fix it"), "{}", ui.text());
+    ui.keys("x");
+    assert_eq!(asked_once(&ui.keys("y")).1, told(9, UserWish::Go));
+}
+
 /// No agent could know what to fix, but the user can end the question.
 #[test]
 fn a_point_without_its_words_can_only_be_left() {
@@ -983,10 +1067,12 @@ fn how_the_page_looks() {
         let mut files = weakened_page(vec![long.clone()]);
         files.keys("aThe old command is gone");
         let mut points = dispute_page(dispute(both.clone()));
+        let mut words = words_page(vec![about_words("f1", "It tells of no refunds")]);
         for (name, ui) in [
             ("check", &mut checks),
             ("reason", &mut files),
             ("dispute", &mut points),
+            ("words", &mut words),
         ] {
             ui.size = (width, height);
             insta::assert_snapshot!(format!("settle_{name}_{width}x{height}"), ui.text());
@@ -1325,12 +1411,17 @@ fn once_nothing_is_asked_news_reads_nothing_again() {
 #[test]
 fn all_keys_fit_at_80_columns() {
     let words = "It forgets yen and so on. ".repeat(60);
-    let points = vec![point("f1", "A"), point("f2", &words), point("f3", "C")];
-    let mut ui = dispute_page(dispute(points));
-    ui.key(NEXT);
-    ui.key(DOWN);
-    for key in ["a Leave it", "x Fix", "PgDn", "PgUp", "←", "→", "Esc Close"] {
-        assert!(ui.shows(key), "{key}\n{}", ui.text());
+    let points = || vec![point("f1", "A"), point("f2", &words), point("f3", "C")];
+    let pages = [
+        (dispute_page(dispute(points())), "x Fix"),
+        (words_page(points()), "x Go on"),
+    ];
+    for (mut ui, refuse) in pages {
+        ui.key(NEXT);
+        ui.key(DOWN);
+        for key in ["a Leave it", refuse, "PgDn", "PgUp", "←", "→", "Esc Close"] {
+            assert!(ui.shows(key), "{key}\n{}", ui.text());
+        }
     }
 }
 

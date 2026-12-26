@@ -1,5 +1,6 @@
 //! Where the user settles what a work can't go on without: a check that an agent has
-//! weakened, or a finding about which two agents disagree. It shows one after the other.
+//! weakened, a finding about which two agents disagree, or one about the title or the
+//! description, which no agent can change. It shows one after the other.
 
 mod words;
 
@@ -11,7 +12,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
-use self::words::{Agents, Text, last_words, of_change, of_point};
+use self::words::{Agents, Text, last_words, of_change, of_point, of_wrong_words};
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
@@ -56,11 +57,14 @@ const SETTLED_WITH_REASON: &str =
 const SURE_UNDO: &str = "Have it undone? The agent starts with that.";
 const SURE_UNDO_ALL: &str = "Have all of them undone? The agent starts with that.";
 const SURE_FIX: &str = "Have it fixed? The agent starts once all points are decided.";
+const SURE_CORRECTED: &str = "Is all of it corrected on GitHub? The reviewer looks once more.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Point {
     Check(WeakId),
     Dispute(Open),
+    /// About the title or the description.
+    Words(Open),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,7 +180,7 @@ fn points(work: &WorkView) -> Vec<Point> {
         Some(Hold::Needs(Need::Disputed(open))) => {
             open.iter().cloned().map(Point::Dispute).collect()
         }
-        _ => Vec::new(),
+        _ => work.wrong_words.iter().cloned().map(Point::Words).collect(),
     }
 }
 
@@ -205,7 +209,8 @@ impl SettleForm {
                     None => Known::NotYet,
                 }
             }
-            (Unsettled::Disputed(dispute), Point::Dispute(point)) => {
+            (Unsettled::Disputed(dispute), Point::Dispute(point))
+            | (Unsettled::WrongWords(dispute), Point::Words(point)) => {
                 let mut all = dispute.points.iter();
                 let one = all.find(|one| one.point == *point);
                 one.map_or(Known::NotYet, |one| Known::Dispute(one, dispute))
@@ -235,7 +240,11 @@ impl SettleForm {
                     writer: self.writer.clone(),
                     reviewer: dispute.by.clone(),
                 };
-                of_point(point, dispute, &agents, self.criteria.as_deref())
+                let of = match self.point() {
+                    Point::Words(_) => of_wrong_words,
+                    _ => of_point,
+                };
+                of(point, dispute, &agents, self.criteria.as_deref())
             }
         }
     }
@@ -352,7 +361,8 @@ impl SettleForm {
             Known::NotYet => Some(NOT_HERE),
             Known::Lost | Known::Change(_) if self.has_lost() => Some(LOST),
             Known::Dispute(point, _)
-                if point.finding.is_none() && matches!(point.point, Open::Finding(_)) =>
+                if point.finding.is_none()
+                    && matches!(self.point(), Point::Dispute(Open::Finding(_))) =>
             {
                 Some(NO_WORDS)
             }
@@ -373,12 +383,13 @@ impl SettleForm {
             Point::Check(_) if self.points.len() > 1 => SURE_UNDO_ALL,
             Point::Check(_) => SURE_UNDO,
             Point::Dispute(_) => SURE_FIX,
+            Point::Words(_) => SURE_CORRECTED,
         })
     }
 
     fn tell(&mut self, what: UserWish) -> FormStep {
         self.sent = Some(match what {
-            UserWish::Undo => Sent::All,
+            UserWish::Undo | UserWish::Go => Sent::All,
             _ => Sent::One,
         });
         FormStep::Tell(Box::new(WorkRequest::Tell {
@@ -397,6 +408,7 @@ impl SettleForm {
                 point: point.clone(),
                 leave: None,
             },
+            Point::Words(_) => UserWish::Go,
         })
     }
 
@@ -414,7 +426,7 @@ impl SettleForm {
                     checks: vec![id.clone()],
                     reason,
                 },
-                Point::Dispute(point) => UserWish::Decide {
+                Point::Dispute(point) | Point::Words(point) => UserWish::Decide {
                     point: point.clone(),
                     leave: Some(reason),
                 },
@@ -427,6 +439,7 @@ impl SettleForm {
         let what = match self.point() {
             Point::Check(_) => "Weakened check",
             Point::Dispute(_) => "Disagreement of the agents",
+            Point::Words(_) => "Wrong title or description",
         };
         let place = match self.points.len() {
             1 => String::new(),
@@ -447,6 +460,7 @@ impl SettleForm {
         let (accept, refuse) = match self.point() {
             Point::Check(_) => ("Accept", "Undo"),
             Point::Dispute(_) => ("Leave it", "Fix"),
+            Point::Words(_) => ("Leave it", "Go on"),
         };
         let hints = match self.stage {
             _ if self.is_over => vec![

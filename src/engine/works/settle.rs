@@ -5,7 +5,7 @@ use crate::clean::{clean, clean_code};
 use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
-    AskedChange, AskedPoint, Dispute, Hold, Need, ToSettle, Unsettled, WeakId,
+    AskedChange, AskedPoint, Dispute, Hold, Need, Open, ToSettle, Unsettled, WeakId,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -16,15 +16,16 @@ pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSet
     if work.phase.is_over() {
         return None;
     }
+    let dispute = |points: &[Open]| safe_dispute(Findings::of(notes, work).dispute(work, points));
+    let wrong_words = work.wrong_words();
     let what = match &work.hold {
         Some(Hold::Weakened(checks)) => {
             let known = saved.beside.weakened.as_deref().unwrap_or_default();
             let asked = checks.iter().map(|id| asked_change(id, known));
             Unsettled::Weakened(asked.collect())
         }
-        Some(Hold::Needs(Need::Disputed(points))) => Unsettled::Disputed(safe_dispute(
-            Findings::of(notes, work).dispute(work, points),
-        )),
+        Some(Hold::Needs(Need::Disputed(points))) => Unsettled::Disputed(dispute(points)),
+        _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
         _ => return None,
     };
     Some(ToSettle {

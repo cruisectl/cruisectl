@@ -94,6 +94,7 @@ fn script() {
         "it('pays', () => {\n    expect(pay()).toBe(1);\n  });",
         "it('pays', async () => {\n    expect(pay()).toBe(1);\n  },\n  )",
         "test.each([\n    [1],\n  ])('pays %d', (a) => { expect(pay(a)).toBe(1); });",
+        "test.each<Card>([\n    [1],\n  ])('pays %d', (a: Card) => { expect(pay(a)).toBe(1); });",
     ];
     let before = "import { pay } from './pay';\nconst x = b()\ndescribe('all', () => {\n  it('other', () => { expect(c()).toBe(1); });\n  // Helpers\n  ";
     let after = "\n  function b() {\n    return 1;\n  }\n});\nfoo();\n";

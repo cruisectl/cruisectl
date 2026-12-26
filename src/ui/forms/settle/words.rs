@@ -1,4 +1,4 @@
-//! What there is to read about one weakened check, or about one point of a dispute.
+//! What there is to read about one weakened check, or about one finding.
 //!
 //! Only our own sentences stand without a bar. All that comes from a repo or from an agent
 //! has one, or it could pass for a sentence of ours that asks for a yes.
@@ -211,6 +211,32 @@ pub fn of_point(
     }
     if let Some(finding) = &asked.finding {
         texts.extend(of_reply(finding, agents));
+    }
+    texts.extend(of_answer(asked));
+    texts.extend(of_review(dispute, agents));
+    texts
+}
+
+/// The same for a finding about the title or the description.
+pub fn of_wrong_words(
+    asked: &AskedPoint,
+    dispute: &Dispute,
+    agents: &Agents,
+    criteria: Option<&[String]>,
+) -> Vec<Text> {
+    let mut texts = vec![
+        ours(
+            "No agent can change the title or the description. Correct them on GitHub and go on, \
+             or leave this finding for a reason.",
+        ),
+        Text::Gap,
+    ];
+    match &asked.finding {
+        Some(finding) => {
+            texts.extend(of_finding(asked, finding, agents, criteria));
+            texts.extend(of_reply(finding, agents));
+        }
+        None => texts.push(ours("What the reviewer has found can't be read any more.")),
     }
     texts.extend(of_answer(asked));
     texts.extend(of_review(dispute, agents));

@@ -291,8 +291,7 @@ impl<'a> Blocks<'a> {
             what: What::Function(Function {
                 name,
                 at,
-                // A head can lack its colon.
-                body: line.to.min(colon(scan, at, line.to) + 1),
+                body: colon(scan, at, line.to) + 1,
                 is_test,
             }),
         });
@@ -376,7 +375,9 @@ impl<'a> Blocks<'a> {
             } = test.function;
             if is_test && !self.left_out.contains(&test.class) {
                 let line = self.scan.line(at);
-                found.test(name, line, (at, test.end), Some((body, test.end)));
+                // A head at the end of the file can lack its colon and all of its code.
+                let body = (body.min(test.end), test.end);
+                found.test(name, line, (at, test.end), Some(body));
                 if !test.is_sure {
                     found.doubt_last();
                 }

@@ -32,14 +32,14 @@ async fn disputed() -> (Stage, WorkId) {
 fn dispute(asked: Option<ToSettle>) -> Dispute {
     match asked.expect("a question").what {
         Unsettled::Disputed(dispute) => dispute,
-        Unsettled::Weakened(_) => panic!("weakened checks"),
+        _ => panic!("another question"),
     }
 }
 
 fn changes(asked: Option<ToSettle>) -> Vec<AskedChange> {
     match asked.expect("a question").what {
         Unsettled::Weakened(changes) => changes,
-        Unsettled::Disputed(_) => panic!("a dispute"),
+        _ => panic!("another question"),
     }
 }
 
@@ -145,9 +145,13 @@ async fn a_page_has_only_the_points_that_are_still_asked_about() {
         { "number": 1, "now": "still_there", "line": null, "words": "Look" },
         { "number": 2, "now": "still_there", "line": null, "words": "Look" },
     ]);
+    let rejected = Turn::answers(json!({ "cannot": null, "answers": [
+        { "number": 1, "how": "rejected", "reason": WHY },
+        { "number": 2, "how": "rejected", "reason": WHY },
+    ] }));
     let turns = [
         review("met", &two, &json!([])),
-        rejects(WHY),
+        rejected,
         review("met", &json!([]), &answers),
     ];
     let (stage, id) = office(turns).await;

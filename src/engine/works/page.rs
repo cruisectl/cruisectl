@@ -49,8 +49,8 @@ impl Works {
         let mut page = page(&saved.beside, steps, &notes);
         page.to_settle = to_settle(&saved, &findings);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
-        let is_dispute = matches!(asked, Some(Unsettled::Disputed(_)));
-        if is_dispute && !Findings::of(&findings, &saved.work).is_complete {
+        let has_findings = !matches!(asked, None | Some(Unsettled::Weakened(_)));
+        if has_findings && !Findings::of(&findings, &saved.work).is_complete {
             page.unread.push(NO_FINDINGS.into());
         }
         match folder {
@@ -190,6 +190,8 @@ fn what_it_found(what: &Yield) -> HowEnded {
             1 => "1 weakened check".into(),
             number => format!("{number} weakened checks"),
         }),
+        Yield::Noted(words) => HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS)),
+        Yield::OnlyWords { .. } => HowEnded::Found("the title or the description is wrong".into()),
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))

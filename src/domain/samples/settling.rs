@@ -15,7 +15,7 @@ use crate::domain::work::{AskedChange, AskedPoint, Dispute, FindingId, Open, Uns
 pub fn to_settle() -> Vec<Unsettled> {
     let _: fn(Unsettled, WeakChange) = |what, change| {
         match what {
-            Unsettled::Weakened(_) | Unsettled::Disputed(_) => {}
+            Unsettled::Weakened(_) | Unsettled::Disputed(_) | Unsettled::WrongWords(_) => {}
         }
         match change {
             WeakChange::Check(_) | WeakChange::Controls(_) => {}
@@ -68,20 +68,21 @@ pub fn to_settle() -> Vec<Unsettled> {
         Some(Described::Differs),
         Some(Described::Unsure),
     ];
-    let disputes = descriptions.map(|description| {
-        Unsettled::Disputed(Dispute {
-            by: Some("opencode".into()),
-            points: asked_points(),
-            description,
-            checked: vec!["The form".into()],
-            left_out: LeftOut {
-                high: 1,
-                low: 2,
-                checked: 3,
-            },
-        })
-    });
-    [weakened].into_iter().chain(disputes).collect()
+    let dispute = |description| Dispute {
+        by: Some("opencode".into()),
+        points: asked_points(),
+        description,
+        checked: vec!["The form".into()],
+        left_out: LeftOut {
+            high: 1,
+            low: 2,
+            checked: 3,
+        },
+    };
+    let words = Unsettled::WrongWords(dispute(None));
+    let disputes = descriptions.map(|description| Unsettled::Disputed(dispute(description)));
+    let all = [weakened].into_iter().chain(disputes);
+    all.chain([words]).collect()
 }
 
 fn asked_points() -> Vec<AskedPoint> {

@@ -5,6 +5,7 @@ use super::*;
 
 mod alarms;
 mod along;
+mod budget;
 mod controls;
 mod dead;
 mod dependencies;
@@ -36,6 +37,8 @@ mod reasons;
 mod rest;
 mod rust;
 mod script;
+mod search;
+mod sure;
 mod texts;
 mod unsure;
 mod ways;

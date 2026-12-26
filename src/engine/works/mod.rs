@@ -8,22 +8,26 @@
 mod book;
 mod build;
 mod carry_out;
-mod commit;
 mod deeds;
 mod drive;
 mod entries;
 mod findings;
+mod fix;
 mod look_up;
 mod old;
+mod open_points;
 mod outside;
 mod page;
 mod plan;
 mod review;
+mod saying;
+mod sent;
 mod settle;
 mod shelf;
 mod test_run;
 #[cfg(test)]
 pub(super) mod tests;
+mod texts;
 mod wake;
 mod words;
 
@@ -39,11 +43,12 @@ pub use self::book::StoreBook;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 use self::findings::{Findings, decision_note};
 pub use self::outside::{
-    Assignment, Book, Changed, Clock, Cut, Failure, Folders, Guide, Newest, Outside, Page, Reading,
-    RealClock, Reviewer, Script, Settings, Start, TestRun, Tested,
+    Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide, Newest, Outside, Page,
+    Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::review::Decision;
@@ -158,12 +163,12 @@ impl Works {
                 owner.story.0, owner.branch
             ));
         }
-        if self.hub.is_lost(&work.place()) {
+        if let Some(branch) = self.hub.lost_branch(&work.place()) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
-                 it came. Look at that branch. If you want to begin anew, set another \"branch\" \
-                 for this repo in your settings.",
-                clean(&work.branch),
+                 it came. Look at that branch. If you want to begin anew, put something new before \
+                 the key in \"branch\" for this repo in your settings.",
+                clean(&branch),
                 clean(&work.repo)
             ));
         }
