@@ -6,6 +6,7 @@ name: PR title
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  merge_group:
 
 # The title comes from the event payload; no repository access needed.
 permissions: {}
@@ -20,7 +21,10 @@ jobs:
       - name: Check the title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          # In the merge queue, the commit that would get onto main.
+          COMMIT: ${{ github.event.merge_group.head_commit.message }}
         run: |
+          PR_TITLE="${PR_TITLE:-${COMMIT%%$'\n'*}}"
           types='feat|fix|chore|docs|refactor|test|ci|build|perf|style|revert'
           pattern="^($types)(\([a-z0-9-]+\))?!?: [a-z].+$"
           # Dependabot starts its subjects with a capital letter.

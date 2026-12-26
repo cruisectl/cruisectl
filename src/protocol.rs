@@ -25,8 +25,30 @@ use crate::domain::{
 };
 use crate::terminal::{Changes, Colors, Page, Size};
 
-/// Grows whenever another message changes shape, which a stored sample checks.
-pub const PROTOCOL: u32 = 38;
+/// Differs whenever another message changes shape. It comes from the stored sample
+/// of all messages and is no number to raise by hand: two changes made side by
+/// side would take the same one, and Git would put them together without a word.
+pub const PROTOCOL: u32 = number_of(include_bytes!("protocol/sample.json"));
+
+/// A short checksum, without any protection against bad intentions.
+const fn number_of(sample: &[u8]) -> u32 {
+    const fn mix(sum: u64, next: u64) -> u64 {
+        (sum.rotate_left(5) ^ next).wrapping_mul(0x517c_c1b7_2722_0a95)
+    }
+    let mut sum = 0;
+    let mut rest = sample;
+    // Byte by byte, the compiler would take too long.
+    while let Some((block, after)) = rest.split_first_chunk() {
+        sum = mix(sum, u64::from_le_bytes(*block));
+        rest = after;
+    }
+    while let Some((byte, after)) = rest.split_first() {
+        sum = mix(sum, *byte as u64);
+        rest = after;
+    }
+    // Every bit reaches the upper half when it is multiplied.
+    (sum >> 32) as u32
+}
 
 /// What became of an action, in words for the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
