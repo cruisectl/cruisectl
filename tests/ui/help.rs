@@ -38,6 +38,22 @@ fn help_lists_every_key_and_command_in_groups() {
 }
 
 #[test]
+fn the_help_names_commands_of_two_words() {
+    let mut ui = Ui::demo();
+    ui.keys("?");
+    let help = whole_help(&mut ui);
+
+    for (name, what) in [
+        (":ready ask", "Ask its open questions"),
+        (":sprint start", "Start a sprint"),
+        (":sprint close", "Complete a sprint"),
+    ] {
+        let is_there = |line: &str| line.contains(name) && line.contains(what);
+        assert!(help.lines().any(is_there), "{name}\n{help}");
+    }
+}
+
+#[test]
 fn help_scrolls_and_stops_at_both_ends() {
     let mut ui = Ui::demo();
     ui.keys("?");
@@ -67,8 +83,8 @@ fn the_position_in_the_help_covers_no_text() {
     let row = |ui: &Ui| ui.lines().swap_remove(22).trim().to_string();
     assert!(row(&ui).starts_with("1-18 of "), "{}", row(&ui));
 
-    ui.size = (120, 57);
-    let last = ui.lines().swap_remove(55);
+    ui.size = (120, 59);
+    let last = ui.lines().swap_remove(57);
     assert_eq!(last, "", "everything is in view");
 }
 

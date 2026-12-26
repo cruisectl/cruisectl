@@ -218,11 +218,38 @@ fn a_command_in_the_help_can_be_clicked() {
     assert_eq!(ui.click(":q, :quit"), [Effect::Quit]);
 }
 
+#[test]
+fn a_command_of_two_words_in_the_help_can_be_clicked() {
+    let mut ui = Ui::demo();
+    ui.size = (160, 45);
+    let mut typed = Ui::demo();
+    typed.size = ui.size;
+    ui.keys("?");
+    ui.click(":sprint close");
+    typed.command(":sprint close");
+    assert!(!ui.shows(":sprint close"), "{}", ui.text());
+    assert_eq!(ui.text(), typed.text());
+}
+
+/// Nobody sees there which story it would be for.
+#[test]
+fn a_click_in_the_help_never_calls_a_story_ready() {
+    for command in [":ready ask", ":ready yes", ":ready no"] {
+        let mut ui = Ui::demo();
+        ui.size = (160, 45);
+        ui.command(":board");
+        ui.keys("?");
+        assert_eq!(ui.click(command), [], "{command}");
+        assert!(ui.shows(":ready yes"), "{command}\n{}", ui.text());
+        assert!(ui.bottom().contains("Close this first."), "{}", ui.bottom());
+    }
+}
+
 /// Its keys do there what they always do in the help.
 #[test]
 fn a_key_in_the_help_does_what_the_key_does() {
     // The first keys come below all the commands.
-    let size = (80, 33);
+    let size = (80, 39);
     let mut ui = Ui::demo();
     ui.size = size;
     ui.keys("?");
