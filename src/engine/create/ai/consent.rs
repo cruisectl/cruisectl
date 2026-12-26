@@ -50,8 +50,8 @@ impl Purpose {
             ),
             Self::Check => format!(
                 "May {name} check whether stories of {project} are ready? It gets each story that \
-                 you check from Jira: its text, its comments, and the names of its files and \
-                 linked stories. Each check counts towards your usage."
+                 you check from Jira: its text, its comments, and the names of its files, \
+                 subtasks and linked stories. Each check counts towards your usage."
             ),
         }
     }
