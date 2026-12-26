@@ -11,6 +11,7 @@ mod cloud;
 mod deeds;
 mod deployments;
 mod error;
+mod failed_tests;
 mod failure;
 mod first_error;
 mod found;
