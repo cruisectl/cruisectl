@@ -72,7 +72,7 @@ coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need 
 # archive, because GitHub's artifacts forget that a file is a program.
 
 # Measure one part of the coverage, such as `just coverage-part 2/3`
-coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
+coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest") (need "zstd" "the package zstd")
     rm -rf {{ coverage_parts }}
     mkdir -p {{ coverage_parts }}
     cargo llvm-cov clean --workspace
@@ -80,10 +80,10 @@ coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-co
     find {{ coverage_target }} -name '*.profraw' > {{ coverage_target }}/profiles.txt
     "$(rustc --print target-libdir)/../bin/llvm-profdata" merge --sparse --failure-mode=all \
         --input-files={{ coverage_target }}/profiles.txt --output={{ coverage_parts }}/part-{{ replace(part, "/", "-of-") }}.profraw
-    {{ if part =~ '^1/' { "find " + coverage_target + "/debug -maxdepth 2 -type f -executable ! -name '*.so' -print0 | tar --create --zstd --file " + coverage_programs + " --null --files-from -" } else { "" } }}
+    {{ if part =~ '^1/' { "find " + coverage_target + "/debug -name incremental -prune -o -type f -executable ! -name '*.so' -print0 | tar --create --zstd --file " + coverage_programs + " --null --files-from -" } else { "" } }}
 
 # Join the parts in target/coverage-parts and check the coverage of all tests
-coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov")
+coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "zstd" "the package zstd")
     #!/usr/bin/env bash
     set -euo pipefail
     parts=({{ coverage_parts }}/part-*-of-*.profraw)
