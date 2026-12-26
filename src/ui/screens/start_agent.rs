@@ -149,10 +149,7 @@ impl AgentSheet {
             agent.as_ref().and_then(found).unwrap_or(0)
         });
         self.task = Reader::new(offer.task.clone());
-        if self.is_alone && offer.by_itself.is_none() {
-            self.is_alone = false;
-            self.told.go_to(false);
-        }
+        self.is_alone &= offer.by_itself.is_some();
         self.offer = offer;
         self.say_problem(&format!(
             "Nothing has started, because {what} changed meanwhile. Look at it again first."

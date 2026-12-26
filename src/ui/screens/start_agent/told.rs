@@ -198,6 +198,11 @@ mod tests {
         write(&mut told, false, "Only read it.");
         told.forget(true, "");
         assert_eq!(text(&told, false), "Only read it.");
+        // The same if they have only taken something out.
+        let mut shorter = Told::new(OURS.into());
+        write(&mut shorter, false, "Work on it.");
+        shorter.forget(true, "");
+        assert_eq!(text(&shorter, false), "Work on it.");
         // They went on writing after the form was sent.
         told.forget(false, "Only read");
         assert_eq!(text(&told, false), "Only read it.");

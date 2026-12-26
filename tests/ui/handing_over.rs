@@ -366,6 +366,24 @@ fn too_many_words_are_refused_before_anything_is_sent() {
     assert_eq!(told(&hands_over(&mut ui).1), Some(&text[1..]));
 }
 
+#[test]
+fn nothing_is_handed_over_with_words_that_the_window_has_no_room_for() {
+    let mut seen = [0, 0];
+    for length in 1..10 {
+        let mut offer = both();
+        offer.repos[0].branch = Ok("x".repeat(60 * length));
+        let mut ui = with_form(offer);
+        ui.size = (160, 45);
+        ui.click(LIVE);
+        writes(&mut ui, "Only Visa.");
+        ui.size = (80, 24);
+        let is_whole = !ui.shows("Make the window larger");
+        assert_eq!(ui.shows("Only Visa."), is_whole, "{}", ui.text());
+        seen[usize::from(is_whole)] += 1;
+    }
+    assert!(seen[0] > 0 && seen[1] > 0, "{seen:?}");
+}
+
 /// Also what they have changed there themselves.
 #[test]
 fn the_user_reads_that_all_changes_of_the_folder_are_pushed() {
