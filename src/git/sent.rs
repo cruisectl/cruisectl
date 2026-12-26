@@ -49,12 +49,26 @@ impl StandIn<'_> {
 
     async fn note_branches(&self) -> Result<(), GitError> {
         let call = self.call(["for-each-ref", "--format=%(objectname)", "refs/heads"]);
-        let ids = self.ask(&call).await?;
+        let ids = match self.ask(&call).await {
+            // One that nobody can use can't be pushed either.
+            Err(GitError::Failed(why)) => {
+                tracing::warn!("a story is left out, since Git can't read it: {why}");
+                return Ok(());
+            }
+            ids => ids?,
+        };
         for commit in String::from_utf8_lossy(&ids)
             .lines()
             .filter_map(Commit::parse)
         {
-            self.note_sent(&commit).await?;
+            let noted = self.note_sent(&commit).await;
+            if let Err(error) = noted {
+                // A commit that is gone can't be pushed.
+                if leads_to(self, &commit, &commit).await? {
+                    return Err(error);
+                }
+                tracing::warn!("the commit {commit} is left out: {error}");
+            }
         }
         Ok(())
     }
@@ -62,19 +76,16 @@ impl StandIn<'_> {
 
 impl Store {
     /// If nobody knows what the remote has removed, it could be anything that a
-    /// story has.
-    pub(super) async fn note_all_stories(&self) {
+    /// story has. Fails if a story that could still be pushed didn't get its notes: Git hung
+    /// there, or something was in the way.
+    pub(super) async fn note_all_stories(&self) -> Result<(), GitError> {
         for folder in self.clones() {
-            let noted = async {
-                StandIn::of_folder(self, &folder)
-                    .await?
-                    .note_branches()
-                    .await
-            };
-            // One that nobody can use can't be pushed either.
-            if let Err(error) = noted.await {
-                tracing::warn!("{} is left out: {error}", folder.display());
-            }
+            let own = StandIn::of_folder(self, &folder).await?;
+            let noted = own.note_branches().await;
+            noted.inspect_err(|error| {
+                tracing::warn!("{} has no notes yet: {error}", folder.display());
+            })?;
         }
+        Ok(())
     }
 }

@@ -122,6 +122,7 @@ mod store;
 mod submodules;
 mod swap;
 mod switch;
+mod taken_out;
 mod text_lines;
 mod traces;
 mod transfer;

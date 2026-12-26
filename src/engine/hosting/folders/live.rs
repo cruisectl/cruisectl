@@ -164,6 +164,7 @@ impl LiveFolders for GitFolders {
                  {MERGE}",
                 work.branch
             )),
+            Imported::TakenOut { .. } => Some(String::new()),
             Imported::NeedsYou { submodules } => Some(format!(
                 "Its commits change other repos inside of this one ({}), so they are not on the \
                  branch {} yet. Look at them first. {MERGE}",

@@ -18,7 +18,7 @@ use super::error::GitError;
 use super::files::{is_missing, on_disk, private_folder, read_small, rename};
 use super::import::{Imported, WAITING, drop_ref};
 use super::layout::{Layout, core, quoted};
-use super::lost::lost_commits;
+use super::lost::{LostCommit, lost_commits};
 use super::program::failure;
 use super::remove::{has_more, repos_of_agent};
 use super::repo::{Commit, RepoSettings};
@@ -118,22 +118,75 @@ impl WorkFolders {
         } else {
             LeftBehind::default()
         };
-        let tip = own_tip(&own, &folder.branch).await?;
+        let (git, _) = self.renew_agent(folder, &own, is_unattended).await?;
+        Ok(AgentGit { left_behind, ..git })
+    }
+
+    /// Puts a new Git folder in the place of the last one, and returns where that is now.
+    async fn renew_agent(
+        &self,
+        folder: &WorkFolder,
+        own: &StandIn<'_>,
+        is_unattended: bool,
+    ) -> Result<(AgentGit, Option<PathBuf>), GitError> {
+        let git = self.agent_of(&folder.branch);
+        let tip = own_tip(own, &folder.branch).await?;
         let tip = tip.ok_or_else(|| GitError::NoCommit(format!("on {}", folder.branch)))?;
-        let submodules = covers(folder, index(&own).await?.submodules).await?;
-        let new = self.build_agent(folder, &own, &tip).await?;
-        drop_ref(&own, WAITING).await?;
-        self.set_aside(&folder.branch).await?;
+        let submodules = covers(folder, index(own).await?.submodules).await?;
+        let new = self.build_agent(folder, own, &tip).await?;
+        drop_ref(own, WAITING).await?;
+        let old = self.set_aside(&folder.branch).await?;
         // Now, while there is none that it could be about.
         mark_unattended(&folder.data(), is_unattended).await?;
         rename(&new.path, &git).await?;
-        Ok(AgentGit {
+        let git = AgentGit {
             folder: folder.path.clone(),
             git,
             reads: vec![self.objects()],
             submodules,
-            left_behind,
-        })
+            left_behind: LeftBehind::default(),
+        };
+        Ok((git, old))
+    }
+
+    /// Like [`WorkFolders::prepare_agent`], but takes nothing over from the last agent, after
+    /// the user said so. Also returns where the Git folder of that one is now: it is one of
+    /// [`WorkFolders::old_agents`], and stays there as [`WorkFolders::put_agent_aside`] says.
+    pub async fn prepare_fresh(
+        &self,
+        folder: &WorkFolder,
+    ) -> Result<(AgentGit, Option<PathBuf>), GitError> {
+        if !self.store.git.has_sandbox() {
+            return Err(GitError::NoSandbox);
+        }
+        let _lock = self.enter(folder).await?;
+        check_idle(&folder.data()).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        if !on_branch(&own, &folder.branch).await? {
+            return Err(GitError::OtherHead);
+        }
+        self.renew_agent(folder, &own, false).await
+    }
+
+    /// The commits of the last agent that are neither on the branch nor at the remote.
+    pub async fn only_agent_has(&self, folder: &WorkFolder) -> Result<Vec<LostCommit>, GitError> {
+        let git = self.agent_of(&folder.branch);
+        if !git.exists() {
+            return Ok(Vec::new());
+        }
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let mut known = self.store.without_known().await?;
+        // The agent doesn't have those that are newer, so each one is named.
+        if let Some(tip) = own_tip(&own, &folder.branch).await? {
+            let list = own.list(format!("{tip}\n{known}").as_bytes())?;
+            let call = own.call(["rev-list", "--stdin"]).long().input(list);
+            let ours = own.ask(&call).await?;
+            for commit in String::from_utf8_lossy(&ours).lines() {
+                let _ = writeln!(known, "^{commit}");
+            }
+        }
+        let theirs = StandIn::of_agent(&self.store, &git).await?;
+        lost_commits(&theirs, &["--all"], &known, None).await
     }
 
     /// Takes the Git folder of the last agent away without importing it, after

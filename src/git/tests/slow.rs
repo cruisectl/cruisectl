@@ -231,3 +231,37 @@ async fn a_damaged_list_stays_until_every_story_has_its_note() {
     let pushed = world.push(&folder).await;
     assert!(matches!(pushed, Err(GitError::Deleted(_))), "{pushed:?}");
 }
+
+/// One call alone can hang for less than all of them may take together.
+#[tokio::test]
+async fn a_damaged_list_stays_if_a_story_can_not_be_looked_at_in_time() {
+    for step in [
+        "--format=%(objectname) refs/heads",
+        "update-ref --no-deref refs/agent/sent/",
+    ] {
+        let mut world = World::new().await;
+        let slow = slow_git(&mut world).await;
+        let folder = world.create().await;
+        let commit = world.work(&folder, "round.rs");
+        let list = world.folders.store().beside(".before");
+        fs::write(&list, "half").expect("write");
+        let step = match step.strip_suffix('/') {
+            Some(start) => format!("{start}/{commit}"),
+            None => step.into(),
+        };
+        fs::write(&slow, &step).expect("write");
+        set_times(&mut world, |times| times.quick = Duration::from_secs(5));
+
+        let fetched = world.folders.store().fetch().await;
+
+        assert_eq!(fetched, Err(GitError::TimedOut), "{step}");
+        assert!(list.exists(), "{step}");
+        fs::remove_file(&slow).expect("delete");
+        set_times(&mut world, |times| times.quick = Duration::from_secs(60));
+        let pushed = world.push(&folder).await;
+        assert!(
+            matches!(pushed, Err(GitError::Deleted(_))),
+            "{step}: {pushed:?}"
+        );
+    }
+}
