@@ -131,7 +131,7 @@ path = "~/work/web"
 agents = ["claude"] # who may see the code; with several folders of a repo, all have to allow it
 ask_before_push = true # look at the commits before anything is pushed
 test = "npm ci && npm test" # what has to pass before anything is committed
-copilot_review = "lite" # or "balanced"; each review costs money, so it is off unless you set it
+copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review can cost money, so it is off unless you set it
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
 public_story = true # tell about the story even if everybody can see the repo; see below
@@ -171,10 +171,19 @@ Agents in a terminal get branches with the same names. If the last one worked on
 | Key | What it does there |
 |---|---|
 | `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login |
+| `r` | Have Copilot asked again, after a question |
+| `A` | Go on without Copilot in this story, after a question |
 | `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. `PgDn` and `PgUp` move a long question |
 | `x` | Drop the work. It first shows what is only on this computer. The agent stops for good, and its branch and its work folder stay. On a story that has ended, it takes the agent's work off the list, after a question that names what was only on your computer and where the work folder is. If something was left behind, open the story first |
 
 After the commit is pushed, a second agent reviews it. If your settings allow another program than the one that wrote the code, that one does it, otherwise the same one. You can also choose it yourself, for example with `reviewer = "claude"` in the repo. `"copilot"` there means the one on GitHub, which doesn't replace this review. The program that reviews needs a login for agents too. If you don't want to log in there, name the other one as the `reviewer`. The reviewer always starts a new conversation and hears neither the plan nor what the first agent says about its work. It only reads, in a copy of the pushed commit that is deleted afterwards. It gets the story, the changes, the title and the description of the pull request, the result of the tests, and what earlier reviews have found, with what was said about it. The changes of very large files are left out and named, so that it reads the files themselves. If its answer isn't complete, cruisectl asks for the review once more, and then you. If GitHub gives no answer before the review begins, cruisectl looks again every few minutes, lets other stories go on meanwhile, and asks you after about an hour.
+
+With `copilot_review`, cruisectl also asks Copilot on GitHub for a review of every commit that it pushes, and waits for it before it calls the pull request ready. If a repo has several folders, all have to set it, and the cheapest one counts. The form that hands a story over and the Agent tab say whether Copilot is asked. To switch it off, remove the line from your settings, or press `A` for one story. What was asked before can still cost money, and its comments still count.
+
+- Each commit gets one request. A second one goes out only if Copilot's review doesn't show that it has read the change, or if you want it with `r`. If somebody has asked for the review already, or Copilot is at it, cruisectl sends none.
+- If you have no quota left or Copilot isn't switched on, it isn't asked any more for this story, until you press `r`. If GitHub is only busy, cruisectl asks a few more times, with at least ten minutes in between. If it doesn't say why, or gives a reason that cruisectl doesn't know, one more request goes out. After that, this commit gets none any more, but the next one does.
+- If no review comes, the work goes on with the one of the second agent. The Agent tab says why, and the pull request says that Copilot hasn't reviewed it.
+- If GitHub's answer to a request gets lost, cruisectl looks for the request and doesn't send it again. If it can't find out, it asks you.
 
 The first agent has to fix the important findings, or say why one is wrong. Then the reviewer looks at that reason. If it doesn't agree, you decide: have it fixed, or leave it for a reason. That counts more than what any agent says about it. An agent can't settle a finding by itself.
 

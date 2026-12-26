@@ -39,10 +39,14 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
 /// Whether GitHub has said what became of a request to Copilot, or it surely never got one.
 /// Only a request whose answer got lost has to be looked for.
 fn is_answered(before: &Work, event: &Event) -> bool {
-    let id = match event {
-        Event::Ended { step, .. } => step,
-        Event::Found { step, found, .. } if matches!(found, Found::Done(_)) => step,
-        _ => return false,
+    let (Event::Ended { step: id, .. }
+    | Event::Found {
+        step: id,
+        found: Found::Done(_),
+        ..
+    }) = event
+    else {
+        return false;
     };
     let is_it = |open: &StepRecord| open.step == Step::AskCopilot && open.id == *id;
     before.step.as_ref().is_some_and(is_it)

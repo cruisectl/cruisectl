@@ -78,7 +78,8 @@ pub fn random_facts(random: Rng, world: &World, work: &Work) -> Facts {
     }
     if pick(8) {
         facts.copilot = CopilotReview::NotRead;
-    } else if pick(8) {
+    }
+    if pick(8) {
         facts.copilot = CopilotReview::Waiting;
         facts.evidence.gaps = vec![Gap::AiReviewPending("Copilot".into())];
     }
