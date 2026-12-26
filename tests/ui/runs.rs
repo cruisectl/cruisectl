@@ -735,6 +735,13 @@ fn without_the_engine_nobody_is_told_to_wait_for_a_repo() {
         let why = "The engine isn't running. Press r to restart it.";
         assert_eq!(says(&ui), why, "{command}");
     }
+
+    // An engine wouldn't change this.
+    let read_only = with(|s| s.repos.iter_mut().for_each(|x| x.right = RepoRight::Read));
+    let mut ui = open(":pipelines", read_only);
+    ui.app.on_message(ToUi::Bye);
+    ui.command(":run");
+    assert!(says(&ui).contains("You may not"), "{}", ui.text());
 }
 
 /// `owner:branch` is what a pull request from a fork shows.
