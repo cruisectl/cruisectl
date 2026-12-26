@@ -55,6 +55,60 @@ fn a_sign_between_two_values_starts_no_closure() {
             "let f = a(|x| if x { return 1 } else { 2 }); assert!(f);",
         ),
         (Runs, "let f = a(|x| x + 1); assert!(f);"),
+        (
+            Unsure,
+            "match x { 7 => {}, | A => b | { return; } } assert!(a());",
+        ),
+        (Runs, "let f = a(1, |x| { return x; }); assert!(f);"),
+    ]);
+}
+
+/// `r#move` and its like are only names.
+#[test]
+fn a_name_like_a_word_of_rust_starts_no_function() {
+    rust(&[
+        (Unsure, "if r#move || { return; } {} assert!(a());"),
+        (Unsure, "if r#static || { return; } {} assert!(a());"),
+        (Unsure, "match r#fn as u8 { _ => return } assert!(a());"),
+        (Runs, "let f = async { return 1; }; assert!(a(f));"),
+        (Runs, "let f = async move { return 1; }; assert!(a(f));"),
+        (Runs, "let f = move || { return 1; }; assert!(a(f));"),
+        (Runs, "fn f() -> u8 { return 1; } assert!(a(f));"),
+    ]);
+}
+
+/// A comparison in front of the arrow looks like a lambda that gets a name.
+#[test]
+fn a_condition_of_a_label_of_java_starts_no_function() {
+    let label = |asked: &str| {
+        format!(
+            "class ATest {{ @Test void a() {{ switch (o) {{ case Integer i when {asked} -> {{ \
+             return; }} default -> {{ }} }} assertEquals(1, 2); }} }}"
+        )
+    };
+    let asked = [
+        "i == max",
+        "i >= max",
+        "i <= max",
+        "i != max",
+        "i == (max)",
+        "up && i == max",
+        "up(i) || max >= i",
+        "ups[0] = max",
+    ];
+    let cases: Vec<_> = asked.iter().map(|it| (Unsure, label(it))).collect();
+    check_made("ATest.java", "a", &cases);
+    java(&[
+        (Runs, "Runnable r = () -> { return; }; assertTrue(a(r));"),
+        (Runs, "F<A> f = x -> { return x; }; assertTrue(a(f));"),
+        (
+            Runs,
+            "F<A> f = null; f = (x) -> { return x; }; assertTrue(a(f));",
+        ),
+        (
+            Runs,
+            "F f = x -> { return x; }, g = x -> { return x; }; assertTrue(a(f));",
+        ),
     ]);
 }
 

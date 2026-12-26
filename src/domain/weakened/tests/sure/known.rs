@@ -289,6 +289,11 @@ fn a_check_of_unittest_is_only_known_in_its_own_classes() {
             "import unittest\nclass T(unittest.TestCase):\n  def b(self):\n    \
              for self in c: pass",
         ),
+        (
+            Unsure,
+            "import unittest\nclass T(unittest.TestCase):\n  def b(self):\n    \
+             c = d\n    (self, x) = c",
+        ),
     ];
     let cases: Vec<_> = cases.iter().map(|(say, it)| (*say, test(it))).collect();
     check_made("test_p.py", "test_a", &cases);
@@ -330,6 +335,7 @@ fn a_tester_of_go_that_gets_another_value_is_a_doubt() {
         (Runs, "b(t)\nt.Error(1)"),
         (Runs, "b(func(t *testing.T) { t.Log(1) })\nt.Error(1)"),
         (Unsure, "t = fake()\nt.Error(1)"),
+        (Unsure, "b := c\n(t) = fake()\nt.Error(1)"),
         (Unsure, "var t fake\nt.Error(1)"),
         (Unsure, "x, t := fake()\nt.Error(x)"),
         (Unsure, "t, x := fake()\nt.Error(x)"),

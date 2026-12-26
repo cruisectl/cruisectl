@@ -60,22 +60,31 @@ fn before<'s>(scan: &'s Scan, open: usize) -> impl Iterator<Item = usize> + 's {
 
 /// `|x| {`, `async move {` and `fn pays() -> u8 {`
 fn rust(scan: &Scan, open: usize) -> bool {
+    // `r#move` is only a name.
+    let is_name = |i: usize| scan.source[..scan.tokens[i].start].ends_with('#');
     if scan.before(open) == "|" {
-        // `a || {` and `A | B => {` look the same, so only what surely starts a value
+        // `a || {` and `| A => b | {` look the same, so only what surely starts a value
         // counts.
-        let start = before(scan, open).skip(1).find(|&i| scan.code(i) == "|");
-        return start
-            .is_some_and(|i| matches!(scan.before(i), "(" | "," | "=" | "&" | "move" | "static"));
+        let is_sign =
+            |&i: &usize| scan.code(i) == "|" || scan.code(i) == "=" && scan.code(i + 1) == ">";
+        let start = before(scan, open).skip(1).find(is_sign);
+        return start.is_some_and(|i| {
+            scan.code(i) == "|"
+                && match scan.before(i) {
+                    "(" | "," | "=" | "&" => true,
+                    "move" | "static" => !is_name(i - 1),
+                    _ => false,
+                }
+        });
     }
     let word = open - usize::from(scan.before(open) == "move");
     if scan.before(word) == "async" {
-        // `r#async` is only a name.
-        return !scan.source[..scan.tokens[word - 1].start].ends_with('#');
+        return !is_name(word - 1);
     }
     let mut head = before(scan, open);
     let start = head.find(|&i| matches!(scan.code(i), "fn" | ";" | "{" | "="));
     // `let check: fn(u8) -> bool` has no name there.
-    start.is_some_and(|i| scan.code(i) == "fn" && scan.is_word(i + 1))
+    start.is_some_and(|i| scan.code(i) == "fn" && scan.is_word(i + 1) && !is_name(i))
 }
 
 /// `=> {` and `-> {`
@@ -110,7 +119,10 @@ fn java(scan: &Scan, open: usize) -> bool {
         && scan
             .outer(start)
             .is_some_and(|around| scan.code(around) == "(");
-    is_argument || scan.before(start) == "="
+    // `case Card c when i == max -> {` starts none, and `ups[0] = max` can stand there, too.
+    // A label can't give a name another value.
+    let has_name = scan.before(start) == "=" && start > 1 && scan.is_word(start - 2);
+    is_argument || has_name
 }
 
 /// `func(x int) (int, error) {`

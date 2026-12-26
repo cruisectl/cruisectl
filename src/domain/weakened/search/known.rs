@@ -53,6 +53,8 @@ pub(super) fn is_argument(scan: &Scan, i: usize) -> bool {
         return false;
     };
     let is_whole = matches!(scan.before(i), "(" | ",") && matches!(scan.code(i + 1), "," | ")");
+    // In Go and Python, a new line can begin with `(name) = 1`.
     let is_call = open.checked_sub(1).is_some_and(|name| scan.is_word(name));
+    let is_call = is_call && !scan.is_first(open);
     is_whole && is_call && !matches!(scan.before(open), "as" | "for" | "func" | "lambda")
 }
