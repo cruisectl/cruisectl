@@ -152,6 +152,7 @@ pub struct Plan {
     pub hides_repo: bool,
     /// Only what it says about the repo doesn't arrive.
     pub loses_repo: bool,
+    pub hides_places: bool,
     /// The first check hasn't ended yet.
     pub still_runs: bool,
     /// So many other checks have failed, each in a run of its own.

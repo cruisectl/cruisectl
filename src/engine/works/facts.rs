@@ -7,6 +7,7 @@ use jiff::SignedDuration;
 
 use super::deeds::no_look;
 use super::findings::{Findings, Standing};
+use super::texts::NoTitle;
 use super::words::Words;
 use crate::domain::work::{
     Facts, FirstError, Found, Phase, PrState, StepEnd, Work, Yield, failed_checks, refusing_title,
@@ -50,6 +51,7 @@ impl Words {
             errors: Vec::new(),
             title,
             can_retitle: false,
+            title_waits: None,
             since_push: self.since_push(work).await,
             pr,
         };
@@ -117,9 +119,8 @@ impl Words {
         }
         match self.retitled(saved).await {
             Ok(Some(new)) => facts.can_retitle = new.was == facts.title,
-            Err(failure) if failure.again => {
-                let what = "what a new title needs".into();
-                facts.evidence.gaps.push(Gap::SourceFailed(what));
+            Err(NoTitle { failure, waits_for }) if failure.again => {
+                facts.title_waits = Some(waits_for);
             }
             Ok(None) | Err(_) => {}
         }

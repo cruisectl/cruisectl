@@ -185,6 +185,7 @@ pub fn facts(work: &Work) -> Facts {
         errors: Vec::new(),
         title: "Pay by card".into(),
         can_retitle: false,
+        title_waits: None,
         since_push: SignedDuration::from_mins(5),
         pr: PrState::Draft,
     }

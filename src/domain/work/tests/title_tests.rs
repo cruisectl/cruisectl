@@ -62,6 +62,30 @@ fn a_title_that_we_can_not_repair_is_a_question_at_once() {
     assert!(!asks.counts.is_retitled);
 }
 
+/// GitHub is fine then, and the user would look in the wrong place.
+#[test]
+fn a_title_that_waits_for_something_else_does_not_blame_github() {
+    for why in [Why::Jira, Why::OwnData, Why::Unreachable] {
+        let waiting = |work: &Work| {
+            let facts = Facts {
+                can_retitle: false,
+                title_waits: Some(why),
+                ..refused(work, 7, 1)
+            };
+            Event::Facts(Box::new(facts))
+        };
+        let work = looks_on(checking(queued()), waiting, 0, 59);
+        assert_eq!(work.wait.map(|wait| wait.why), Some(why));
+        assert!(!work.counts.is_retitled, "the try is still there");
+        let late = looks_on(work, waiting, 60, 60);
+        assert_eq!(need(&late), &Need::WaitedTooLong(why));
+
+        let again = wish(&late, Wish::Go).work;
+        let next = told(&again, refused(&again, 7, 1));
+        assert_eq!(does(&next), Step::Retitle);
+    }
+}
+
 /// A crash right after the save must not lead to a second try.
 #[test]
 fn the_try_is_used_up_before_anything_is_sent() {

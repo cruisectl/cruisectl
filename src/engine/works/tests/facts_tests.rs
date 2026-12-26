@@ -1,6 +1,7 @@
 //! What GitHub says about the pull request of a real work, and what is missing.
 
 use super::review_tests::{finds_nothing, office_in};
+use super::text_tests::set_kind;
 use super::*;
 use crate::domain::Gap;
 
@@ -165,9 +166,10 @@ async fn only_a_few_first_errors_are_read_at_once() {
     assert_eq!(stage.world.truth().looked.len(), 5);
 }
 
-/// It would be a question at once, though GitHub only had no answer for a moment.
+/// It would be a question at once, though somebody only had no answer for a moment. The user
+/// is told who that was.
 #[tokio::test(start_paused = true)]
-async fn a_new_title_that_nobody_can_write_yet_is_a_gap() {
+async fn a_new_title_that_nobody_can_write_yet_waits() {
     let (stage, id) = clean().await;
     {
         let mut truth = stage.world.truth();
@@ -177,17 +179,37 @@ async fn a_new_title_that_nobody_can_write_yet_is_a_gap() {
             is_for_edits: true,
         });
         truth.rename("PAY-1 Pay by card");
-        truth.plan.loses_repo = true;
     }
     let mut saved = stage.saved(id);
     saved.work.phase = Phase::Checking;
-
-    let known = facts(&stage, &saved).await;
-
-    let gap = Gap::SourceFailed("what a new title needs".into());
-    assert_eq!((known.evidence.gaps, known.can_retitle), (vec![gap], false));
+    let without = async |change: fn(&Stage), saved: &SavedWork| {
+        let before = stage.world.truth().plan.clone();
+        change(&stage);
+        let known = facts(&stage, saved).await;
+        stage.world.truth().plan = before;
+        set_kind(&stage, Some(""));
+        assert_eq!(known.evidence.gaps, [], "GitHub has shown all of it");
+        (known.title_waits, known.can_retitle)
+    };
+    let causes: [(fn(&Stage), Why); 3] = [
+        (
+            |stage| stage.world.truth().plan.loses_repo = true,
+            Why::Unreachable,
+        ),
+        (
+            |stage| stage.world.truth().plan.hides_places = true,
+            Why::OwnData,
+        ),
+        (|stage| set_kind(stage, None), Why::Jira),
+    ];
+    for (change, why) in causes {
+        assert_eq!(without(change, &saved).await, (Some(why), false));
+    }
+    assert_eq!(without(|_| {}, &saved).await, (None, true));
 
     // Nobody needs one after the only try.
     saved.work.counts.is_retitled = true;
-    assert_eq!(facts(&stage, &saved).await.evidence.gaps, []);
+    for (change, _) in causes {
+        assert_eq!(without(change, &saved).await, (None, false));
+    }
 }

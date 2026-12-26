@@ -21,7 +21,7 @@ use crate::domain::pr_text::{
 use crate::domain::proof::CriterionId;
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::StepRecord;
+use crate::domain::work::{StepRecord, Why};
 use crate::domain::{PartHash, Sha};
 use crate::ports::{AboutRepo, LoopDeed};
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
@@ -36,6 +36,17 @@ const NO_TITLE: &str = "there is no other title to try";
 pub(super) struct Retitled {
     pub title: String,
     pub was: String,
+}
+
+/// Why nobody can tell whether there is another title.
+pub(super) struct NoTitle {
+    pub failure: Failure,
+    /// What the work waits for if another try may help.
+    pub waits_for: Why,
+}
+
+fn without(waits_for: Why) -> impl Fn(Failure) -> NoTitle {
+    move |failure| NoTitle { failure, waits_for }
 }
 
 /// What the settings and Jira say for the pull request of a work.
@@ -229,16 +240,19 @@ impl Words {
 
     /// Another title for the pull request, after a check has refused ours. `None` if we don't
     /// know ours, or if there is no other one to try.
-    pub(super) async fn retitled(&self, saved: &SavedWork) -> Result<Option<Retitled>, Failure> {
-        let about = self.about(saved).await?;
-        let facts = self.facts_for(saved, Some(about)).await?;
+    pub(super) async fn retitled(&self, saved: &SavedWork) -> Result<Option<Retitled>, NoTitle> {
+        let about = self.about(saved).await;
+        let about = about.map_err(without(Why::Unreachable))?;
+        let facts = self.facts_for(saved, Some(about)).await;
+        let facts = facts.map_err(without(Why::OwnData))?;
         // Whoever sets a pattern wants exactly that.
         let was = Kept::of(&facts.proof).title();
         let Some(was) = was.filter(|_| facts.means.pattern.is_none()) else {
             return Ok(None);
         };
         let key = facts.tells_story().then_some(saved.work.story.0.as_str());
-        let title = stricter(&was, key, &self.kind_soon(saved).await?);
+        let kind = self.kind_soon(saved).await;
+        let title = stricter(&was, key, &kind.map_err(without(Why::Jira))?);
         // The repo can have been a private one when the first title was written.
         let title =
             title.filter(|title| facts.with_private(|private| !private.is_title_of_story(title)));
@@ -247,7 +261,7 @@ impl Words {
 
     pub(super) async fn retitle(&self, saved: &SavedWork) -> Result<LoopDeed, Failure> {
         let pr = saved.work.pr.clone().ok_or_else(|| last(NO_PR))?;
-        let new = self.retitled(saved).await?;
+        let new = self.retitled(saved).await.map_err(|none| none.failure)?;
         let Retitled { title, was } = new.ok_or_else(|| last(NO_TITLE))?;
         Ok(LoopDeed::Retitle { pr, title, was })
     }

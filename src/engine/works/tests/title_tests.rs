@@ -432,7 +432,9 @@ async fn a_refused_title_waits_until_the_kind_of_the_story_is_known() {
     stage.until_phase(id, Phase::Checking).await;
     sleep(LONG * 5).await;
     assert_eq!(title(&stage), TITLE);
-    assert_eq!(stage.work(id).hold, None);
+    let work = stage.work(id);
+    assert_eq!(work.hold, None);
+    assert_eq!(work.wait.map(|wait| wait.why), Some(Why::Jira));
 
     set_kind(&stage, Some("Bug"));
     stage.until_phase(id, Phase::Clean).await;

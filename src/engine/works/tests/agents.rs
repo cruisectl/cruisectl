@@ -307,6 +307,7 @@ impl Truth {
             weakened: Vec::new(),
             errors: is_red.then_some(error).into_iter().collect(),
             can_retitle: title == "Pay by card",
+            title_waits: None,
             title,
             since_push: SignedDuration::from_mins(15),
             pr: match pr.map(|pr| pr.state) {

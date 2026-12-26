@@ -4,7 +4,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{FindingId, Open, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Work, Yield};
+use super::{FindingId, Open, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield};
 use crate::domain::{Check, Evidence, PrId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,6 +75,8 @@ pub struct Facts {
     pub title: String,
     /// Whether the title is still ours and there is another one to try.
     pub can_retitle: bool,
+    /// Why nobody can tell yet whether there is another title, if a check refuses this one.
+    pub title_waits: Option<Why>,
     pub since_push: SignedDuration,
     pub pr: PrState,
 }

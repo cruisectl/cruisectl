@@ -58,6 +58,9 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     if let Some(why) = gaps.iter().find_map(|gap| passes(gap, facts)) {
         return Verdict::Wait(why);
     }
+    if let Some(why) = facts.title_waits {
+        return Verdict::Wait(why);
+    }
     if title::may_repair(work, facts) {
         return Verdict::Retitle;
     }
