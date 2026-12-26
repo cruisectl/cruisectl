@@ -291,7 +291,8 @@ impl<'a> Blocks<'a> {
             what: What::Function(Function {
                 name,
                 at,
-                body: colon(scan, at, line.to) + 1,
+                // A head can lack its colon.
+                body: line.to.min(colon(scan, at, line.to) + 1),
                 is_test,
             }),
         });

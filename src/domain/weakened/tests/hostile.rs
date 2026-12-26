@@ -269,6 +269,54 @@ fn work_grows_with_the_size_and_not_faster() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Nothing between them tells that a search can end. Some aren't valid, but they are read.
+#[test]
+fn many_tests_on_one_line_are_read_quickly() {
+    let cases = [
+        ("a.test.ts", "it('a',()=>{b();}) "),
+        ("a.test.ts", "it('a',()=>{}) "),
+        ("a.test.ts", "it.skip('a',()=>{b();}) "),
+        ("a.test.ts", "it.each([1])('a',()=>{b();}) "),
+        ("a.test.ts", "describe('a',()=>{it('a',()=>{b();})}) "),
+        ("a.test.ts", "@a it('a',()=>{b();}) "),
+        ("a_test.go", "t.Run(\"a\",func(t *testing.T){b()}) "),
+        (
+            "a_test.go",
+            "func TestA(t *testing.T){t.Run(\"a\",func(t *testing.T){b()})} ",
+        ),
+        ("a_test.go", "func TestA(t *testing.T) "),
+        ("src/a.rs", "#[test] fn a() {b();} "),
+        ("src/a.rs", "#[test] fn a() "),
+        ("src/a.rs", "#[test] #[a(b)] pub fn a() "),
+        ("src/a.rs", "#[test] fn a "),
+        ("src/test/ATest.java", "@Test void a() {b();} "),
+        ("src/test/ATest.java", "@Test void a() "),
+        ("src/test/ATest.java", "@Test @A(b) public void a() "),
+        ("src/test/ATest.java", "@Test "),
+        ("src/test/ATest.java", "void testA() "),
+        ("test_a.py", "def test_a(): b() "),
+        ("test_a.py", "def test_a() "),
+        ("test_a.py", "@a def test_a(): b() "),
+        ("test_a.py", "def test_a: b "),
+        ("test_a.py", "class TestA: def test_a(self): b() "),
+    ];
+    let mut wrong = Vec::new();
+    for (path, piece) in cases {
+        let files = |size: usize| {
+            let text = piece.repeat(size);
+            vec![
+                pair(path, &text, ""),
+                pair(path, "", &text),
+                pair(path, &text, "a"),
+            ]
+        };
+        if let Err(steps) = grows_with(files, 200) {
+            wrong.push(format!("{path} {piece:?}: {steps}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Code that uses up the steps, and code that searches for an end.
 #[test]
 fn work_ends_when_too_much_is_read() {

@@ -69,6 +69,7 @@ fn java() {
         "@ParameterizedTest\n    @ValueSource(\n        ints = {1, 2}\n    )\n    public\n    void pays(int a) throws Exception { assertEquals(1, pay(a)); }",
         "@Test void pays() { assertEquals(1, pay()); }",
         "@Test\n    public abstract void pays(int a);",
+        "@Tag(\"slow\") @org.junit.jupiter.api.Test public void pays() { assertTrue(b()); }",
     ];
     let before = "class PayTest {\n    int a = 1;\n    @Test\n    void other() { assertTrue(b()); }\n\n    // Helpers\n    ";
     let after = "\n\n    @Override\n    int pay() {\n        return 1;\n    }\n}\n";

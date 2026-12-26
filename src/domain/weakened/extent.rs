@@ -34,24 +34,45 @@ fn with_marks(scan: &Scan, mut first: usize) -> usize {
 }
 
 /// Where `#[test]` or `@Test(...)` starts, if this is the last token of one.
+///
+/// It goes back over nothing else, because many tests can be on one line. If each of them
+/// went over all that come before it, a large file would take minutes.
 fn mark(scan: &Scan, last: usize) -> Option<usize> {
+    match scan.tongue() {
+        Tongue::Rust => {
+            let hash = scan.partner(last)?.checked_sub(1)?;
+            (scan.code(last) == "]" && scan.code(hash) == "#").then_some(hash)
+        }
+        Tongue::Java => annotation(scan, last),
+        Tongue::Python => decorator(scan, last),
+        // Nothing like that stands before `it(...)` or `t.Run(...)`.
+        Tongue::Script | Tongue::Go => None,
+    }
+}
+
+/// `@Test`, `@Test(...)` or `@org.junit.Test`
+fn annotation(scan: &Scan, last: usize) -> Option<usize> {
+    let mut name = last;
+    if scan.code(last) == ")" {
+        name = scan.partner(last)?.checked_sub(1)?;
+    }
+    while scan.is_word(name) && scan.before(name) == "." {
+        name = name.checked_sub(2)?;
+    }
+    let sign = name.checked_sub(1)?;
+    (scan.is_word(name) && scan.code(sign) == "@").then_some(sign)
+}
+
+/// Any value can stand behind the `@`. It is the first on its line, and so is a test, so
+/// each line is looked at only once.
+fn decorator(scan: &Scan, last: usize) -> Option<usize> {
     let mut i = last;
     loop {
-        match scan.code(i) {
-            // In Python, it can also stand between two values.
-            "@" => return (scan.tongue() != Tongue::Python || scan.is_first(i)).then_some(i),
-            ")" | "]" => {
-                let open = scan.partner(i)?;
-                if i == last && scan.before(open) == "#" {
-                    return open.checked_sub(1);
-                }
-                i = open;
-            }
-            ";" | "," | "{" | "}" | "(" | "[" | "=" => return None,
-            _ => {}
+        if matches!(scan.code(i), ")" | "]" | "}") {
+            i = scan.partner(i)?;
         }
         if scan.is_first(i) {
-            return None;
+            return (scan.code(i) == "@").then_some(i);
         }
         i = i.checked_sub(1)?;
     }
