@@ -3,6 +3,7 @@
 use jiff::Timestamp;
 
 use super::finishing::needs_a_word;
+use super::readiness::without_check;
 use super::{
     Before, Conversation, Counts, Hold, LoopRules, Need, Next, Order, Phase, REVIEWS, ROUNDS,
     RoundMark, Step, StepRecord, TRIES, Tree, Why, Work,
@@ -30,7 +31,7 @@ impl Turn<'_> {
             _ if work.hold.is_some() => Next::rest(work),
             Step::Folder => self.begin(work, step),
             _ if work.files.is_unread() => self.begin(work, Step::ReadFolder),
-            Step::AskCopilot if !self.rules.copilot => self.go_to(work, Step::Review),
+            Step::AskCopilot if !self.asks_copilot(&work) => self.after_copilot(work),
             Step::Push if needs_a_word(&work) => self.ask_to_finish(work),
             Step::Push if self.rules.ask_before_push => self.hold(work, Hold::AskPush),
             _ => self.go_at_once(work, step),
@@ -52,9 +53,26 @@ impl Turn<'_> {
         }
     }
 
+    fn asks_copilot(self, work: &Work) -> bool {
+        self.rules.copilot && work.copilot.may_ask(work.pushed.as_ref())
+    }
+
+    /// Goes on once Copilot was asked, or without it.
+    pub fn after_copilot(self, work: Work) -> Next {
+        if work.reviewed != work.pushed {
+            self.go_to(work, Step::Review)
+        } else if work.hold.is_some() {
+            Next::rest(self.enter(work, Phase::Checking))
+        } else {
+            self.check(work)
+        }
+    }
+
     /// Why the step may not begin before the user has a say.
     pub fn refusal(self, work: &Work, step: Step) -> Option<Need> {
-        let is_review = matches!(step, Step::AskCopilot | Step::Review);
+        // Copilot is also asked again after our own review, and then none of ours follows.
+        let is_review =
+            step == Step::Review || step == Step::AskCopilot && work.reviewed != work.pushed;
         if is_review && work.counts.reviews >= REVIEWS {
             return Some(Need::ReviewsUsed);
         }
@@ -78,6 +96,10 @@ impl Turn<'_> {
             // It was only looked at so far, or the last try has ended.
             return self.ask_to_finish(Work { step: None, ..work });
         }
+        if step == Step::AskCopilot && !self.asks_copilot(&work) {
+            // The settings can have changed since it was looked at.
+            return self.after_copilot(Work { step: None, ..work });
+        }
         let attempt = work.counts.failed.saturating_add(1);
         let (work, record) = self.record(work, step, attempt);
         let order = Some(Order::Do(record));
@@ -86,7 +108,7 @@ impl Turn<'_> {
 
     fn record(self, work: Work, step: Step, attempt: u8) -> (Work, StepRecord) {
         let id = work.next_id(self.now);
-        let is_writer = step.needs_agent() && step != Step::Review;
+        let is_writer = step.needs_agent() && !step.is_apart();
         // An ID that a program has seen can't begin another conversation, so a
         // start that failed gets a new one.
         let new = Conversation {
@@ -95,7 +117,7 @@ impl Turn<'_> {
         };
         let known = work.conversation.filter(|known| known.is_started);
         let conversation = match step {
-            Step::Review => Some(new),
+            _ if step.is_apart() => Some(new),
             _ if is_writer => known.or(Some(new)),
             _ => None,
         };
@@ -154,7 +176,7 @@ impl Turn<'_> {
         let step = record.step;
         let work = tried(work, record);
         if work.counts.failed >= TRIES {
-            self.ask(work, need)
+            self.ask(work, without_check(step, need))
         } else if step.looks_first() && work.hold.is_none() {
             // The user has allowed it already.
             self.begin(work, step)
@@ -243,7 +265,7 @@ impl Turn<'_> {
     pub fn repair(self, work: Work) -> Next {
         let step = match work.phase {
             _ if work.pushed.is_some() => Step::Fix,
-            Phase::Doing(step @ (Step::Folder | Step::Plan)) => step,
+            Phase::Doing(step @ (Step::Folder | Step::Readiness | Step::Plan)) => step,
             _ => Step::Build,
         };
         self.go_to(work, step)

@@ -98,6 +98,8 @@ pub fn story(name: &str) -> Story {
         criteria: Vec::new(),
         comments: Vec::new(),
         readiness: Readiness::Unknown,
+        updated: None,
+        mark: None,
     }
 }
 
@@ -222,6 +224,7 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         since: at(since),
         round: 0,
         pr: None,
+        copilot: None,
         spent: Spent::default(),
         place: None,
         trouble: None,

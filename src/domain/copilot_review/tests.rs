@@ -151,6 +151,30 @@ fn a_review_without_an_effort_proves_nothing() {
     assert_eq!(of(vec![without(unable)], vec![]), refused);
 }
 
+/// Only this allows a second request, so nothing else may look like it.
+#[test]
+fn only_an_error_at_copilot_is_a_review_that_broke_off() {
+    let told = |first_line: &str| {
+        let review = Review {
+            ai: Some(AiReview {
+                effort: None,
+                first_line: first_line.into(),
+            }),
+            ..by("Copilot")
+        };
+        of(vec![review], vec![])
+    };
+    let error = "Copilot encountered an error and was unable to review this pull request.";
+    assert_eq!(told(error), CopilotReview::BrokeOff(error.into()));
+    for other in [
+        "## Approval recommended",
+        "The parser never says that Copilot encountered an error",
+        "",
+    ] {
+        assert_eq!(told(other), CopilotReview::Unclear(other.into()));
+    }
+}
+
 /// The request is newer than the review that is there, and known from the short list.
 #[test]
 fn a_review_that_was_asked_for_again_is_not_finished() {

@@ -355,6 +355,23 @@
           },
           "ask": 1,
           "request": {
+            "SayReady": {
+              "is_ready": true,
+              "key": "PAY-1",
+              "seen": "1970-01-01T00:00:04Z"
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Ai": {
               "Write": {
                 "agreed": {
@@ -397,6 +414,31 @@
                 },
                 "epic": "PAY-9",
                 "id": "00000000-0000-0000-0000-000000000001"
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "Check": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "story": "PAY-1"
               }
             }
           }
@@ -1615,6 +1657,7 @@
                 "site": "example.atlassian.net"
               },
               "agent": "claude",
+              "asks_copilot": true,
               "branch": "feat/PAY-2",
               "me": "a1",
               "model": "opus",
@@ -1636,6 +1679,7 @@
             "Start": {
               "account": null,
               "agent": null,
+              "asks_copilot": false,
               "branch": "feat/PAY-2",
               "me": null,
               "model": null,
@@ -1860,6 +1904,30 @@
           "request": {
             "Tell": {
               "seen": "1970-01-01T00:00:01Z",
+              "what": "AskCopilot",
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": "WithoutCopilot",
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
               "what": {
                 "SendBack": "Also for Visa"
               },
@@ -1875,6 +1943,18 @@
             "Tell": {
               "seen": "1970-01-01T00:00:01Z",
               "what": "Drop",
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": "CheckAgain",
               "work": "00000000-0000-0000-0000-000000000001"
             }
           }
@@ -6873,6 +6953,214 @@
               "name": "To Do"
             },
             "title": "Pay by card"
+          },
+          {
+            "assignee": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "comments": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "from_ai": false,
+                "place": "src/card.rs:3",
+                "resolved": true,
+                "text": "Please rename this."
+              }
+            ],
+            "criteria": [
+              "Visa works"
+            ],
+            "description": "Cards",
+            "epic": "PAY-9",
+            "id": "10001",
+            "key": "PAY-1",
+            "kind": "Story",
+            "mark": {
+              "answer": {
+                "questions": [
+                  "Who pays?"
+                ],
+                "readiness": {
+                  "Unclear": "No goal."
+                }
+              },
+              "at": "1970-01-01T00:00:08Z",
+              "by": {
+                "Agent": "Codex"
+              },
+              "holds": "Yes",
+              "is_asked": false
+            },
+            "points": 1.5,
+            "rank": 1,
+            "readiness": "Unknown",
+            "sprint": 1,
+            "status": {
+              "id": "to-do",
+              "name": "To Do"
+            },
+            "title": "Pay by card",
+            "updated": "1970-01-01T00:00:09Z"
+          },
+          {
+            "assignee": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "comments": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "from_ai": false,
+                "place": "src/card.rs:3",
+                "resolved": true,
+                "text": "Please rename this."
+              }
+            ],
+            "criteria": [
+              "Visa works"
+            ],
+            "description": "Cards",
+            "epic": "PAY-9",
+            "id": "10001",
+            "key": "PAY-1",
+            "kind": "Story",
+            "mark": {
+              "answer": {
+                "questions": [
+                  "Who pays?"
+                ],
+                "readiness": {
+                  "Unclear": "No goal."
+                }
+              },
+              "at": "1970-01-01T00:00:08Z",
+              "by": "Rules",
+              "holds": "Changed",
+              "is_asked": false
+            },
+            "points": 1.5,
+            "rank": 1,
+            "readiness": "Unknown",
+            "sprint": 1,
+            "status": {
+              "id": "to-do",
+              "name": "To Do"
+            },
+            "title": "Pay by card",
+            "updated": "1970-01-01T00:00:09Z"
+          },
+          {
+            "assignee": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "comments": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "from_ai": false,
+                "place": "src/card.rs:3",
+                "resolved": true,
+                "text": "Please rename this."
+              }
+            ],
+            "criteria": [
+              "Visa works"
+            ],
+            "description": "Cards",
+            "epic": "PAY-9",
+            "id": "10001",
+            "key": "PAY-1",
+            "kind": "Story",
+            "mark": {
+              "answer": {
+                "questions": [
+                  "Who pays?"
+                ],
+                "readiness": {
+                  "Unclear": "No goal."
+                }
+              },
+              "at": "1970-01-01T00:00:08Z",
+              "by": "Me",
+              "holds": "Unsure",
+              "is_asked": false
+            },
+            "points": 1.5,
+            "rank": 1,
+            "readiness": "Unknown",
+            "sprint": 1,
+            "status": {
+              "id": "to-do",
+              "name": "To Do"
+            },
+            "title": "Pay by card",
+            "updated": "1970-01-01T00:00:09Z"
+          },
+          {
+            "assignee": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "comments": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "from_ai": false,
+                "place": "src/card.rs:3",
+                "resolved": true,
+                "text": "Please rename this."
+              }
+            ],
+            "criteria": [
+              "Visa works"
+            ],
+            "description": "Cards",
+            "epic": "PAY-9",
+            "id": "10001",
+            "key": "PAY-1",
+            "kind": "Story",
+            "mark": {
+              "answer": {
+                "questions": [
+                  "Who pays?"
+                ],
+                "readiness": {
+                  "Unclear": "No goal."
+                }
+              },
+              "at": "1970-01-01T00:00:08Z",
+              "by": {
+                "Agent": "Codex"
+              },
+              "holds": "Touched",
+              "is_asked": true
+            },
+            "points": 1.5,
+            "rank": 1,
+            "readiness": "Unknown",
+            "sprint": 1,
+            "status": {
+              "id": "to-do",
+              "name": "To Do"
+            },
+            "title": "Pay by card",
+            "updated": "1970-01-01T00:00:09Z"
           }
         ],
         "synced_at": "1970-01-01T00:00:07Z",
@@ -7014,6 +7302,12 @@
             },
             "agent": "claude",
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": true,
+              "part": "Asks"
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000001",
@@ -7121,6 +7415,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000002",
@@ -7150,6 +7452,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000003",
@@ -7179,6 +7489,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000004",
@@ -7208,6 +7526,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000005",
@@ -7237,6 +7561,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000006",
@@ -7266,6 +7591,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000007",
@@ -7295,6 +7628,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": "Paused",
             "id": "00000000-0000-0000-0000-000000000008",
@@ -7324,6 +7665,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": "TakenOver",
             "id": "00000000-0000-0000-0000-000000000009",
@@ -7353,6 +7702,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": "AskPush",
             "id": "00000000-0000-0000-0000-00000000000a",
@@ -7382,6 +7737,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Weakened": [
@@ -7415,6 +7771,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7451,6 +7815,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7484,6 +7856,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7520,6 +7900,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "UsageLimit"
@@ -7551,6 +7937,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7584,6 +7971,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7617,6 +8012,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7650,6 +8053,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": "TestsRed"
@@ -7681,6 +8092,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "NoChange"
@@ -7712,6 +8129,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7745,6 +8163,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7812,6 +8238,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7882,6 +8316,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7917,6 +8359,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "MergesUsed"
@@ -7948,6 +8396,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": "ReviewsUsed"
@@ -7979,6 +8428,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8046,6 +8503,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8162,6 +8627,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": "ForeignCommit"
@@ -8193,6 +8666,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8229,6 +8708,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": "ConflictUnclear"
@@ -8260,6 +8740,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8293,6 +8781,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8330,6 +8826,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8397,6 +8901,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8430,6 +8940,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8465,6 +8976,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8472,6 +8991,134 @@
               }
             },
             "id": "00000000-0000-0000-0000-000000000025",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NotReady": {
+                  "questions": [
+                    "Who pays?"
+                  ],
+                  "readiness": {
+                    "Unclear": "Nobody says who pays."
+                  }
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000026",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NotChecked": "The answer could not be read"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000027",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "CopilotReview"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000028",
             "last_run": null,
             "left": null,
             "me": null,
@@ -8898,6 +9545,7 @@
                 }
               ],
               "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
               "url": "https://shop.example/browse/PAY-1"
             }
           },
@@ -11994,6 +12642,21 @@
       {
         "NewStory": {
           "answer": {
+            "HasChanged": {
+              "question": "Is it ready?",
+              "yes": {
+                "Open": {
+                  "id": "00000000-0000-0000-0000-000000000001"
+                }
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
             "NotSent": {
               "id": "00000000-0000-0000-0000-000000000001",
               "why": "No."
@@ -12422,6 +13085,7 @@
                       "why_not": null
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
@@ -12440,6 +13104,7 @@
                       "why_not": "Not yet."
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Err": "That can't be a branch."
                   },
@@ -12484,6 +13149,7 @@
                       "why_not": null
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
@@ -12502,6 +13168,7 @@
                       "why_not": "Not yet."
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Err": "That can't be a branch."
                   },

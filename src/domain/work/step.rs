@@ -4,13 +4,15 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, Open, WeakId};
-use crate::domain::{PrId, Sha};
+use super::{Answer, Open, Refusal, WeakId};
+use crate::domain::{PrId, ReadyAnswer, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Step {
     Folder,
+    /// Finds out whether the story is ready to be built, before anybody plans it.
+    Readiness,
     Plan,
     Build,
     Test,
@@ -42,7 +44,16 @@ pub enum Step {
 impl Step {
     /// Whether an agent does it, so that it needs one of the slots.
     pub fn needs_agent(self) -> bool {
-        matches!(self, Self::Plan | Self::Build | Self::Review | Self::Fix)
+        matches!(
+            self,
+            Self::Readiness | Self::Plan | Self::Build | Self::Review | Self::Fix
+        )
+    }
+
+    /// Whether an agent does it that only judges what others write. It gets a conversation
+    /// of its own, so that neither of them can talk the other into something.
+    pub(super) fn is_apart(self) -> bool {
+        matches!(self, Self::Readiness | Self::Review)
     }
 
     /// Whether files can be others afterwards. The agents of the other steps may
@@ -111,6 +122,13 @@ pub enum Yield {
     /// The description is as it should be, or as a person wants it. The user should know this
     /// about it, but doesn't have to do anything.
     Noted(String),
+    /// GitHub has our request for a review by Copilot, or may have it.
+    CopilotAsked,
+    /// GitHub took no request for a review by Copilot. The work goes on without it.
+    CopilotRefused {
+        why: String,
+        refusal: Refusal,
+    },
     Folder {
         base: Sha,
         /// The files of that commit.
@@ -118,8 +136,14 @@ pub enum Yield {
     },
     /// The files that the folder has now.
     Read(Tree),
+    /// Whether the story is ready, and what to ask if it isn't.
+    Judged(ReadyAnswer),
+    /// Why nobody could tell whether the story is ready, and another try wouldn't help.
+    NotJudged(String),
     /// The text of the plan.
     Plan(String),
+    /// Nobody began to plan, because the story isn't the one any more that was checked.
+    Outdated,
     /// The files after an agent has come to its end, and what it says about the
     /// points that it was told about.
     Files {

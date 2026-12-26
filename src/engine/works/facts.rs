@@ -12,7 +12,7 @@ use super::words::Words;
 use crate::domain::work::{
     Facts, FirstError, Found, Phase, PrState, StepEnd, Work, Yield, failed_checks, refusing_title,
 };
-use crate::domain::{Check, CheckState, Content, Evidence, Gap, Pr, Sha, Subject};
+use crate::domain::{Check, CheckState, Content, CopilotReview, Evidence, Gap, Pr, Sha, Subject};
 use crate::domain::{Failure as WhyFailed, PrState as State};
 use crate::ports::GitHub;
 use crate::store::{NoteKind, SavedWork, StepPart, StepResult};
@@ -38,9 +38,15 @@ impl Words {
         };
         let is_read = read.is_some();
         let base = read.as_ref().map(|(pr, _)| pr.base.clone());
-        let (title, pr, evidence) = match read {
-            Some((pr, evidence)) => (pr.title.clone(), state_of(&pr), evidence),
-            None => (String::new(), known_state(work), nothing_read(work)),
+        let (title, pr, copilot, evidence) = match read {
+            Some((pr, evidence)) => {
+                let (title, state) = (pr.title.clone(), state_of(&pr));
+                (title, state, pr.copilot_review(), evidence)
+            }
+            None => {
+                let (state, evidence) = (known_state(work), nothing_read(work));
+                (String::new(), state, CopilotReview::NotRead, evidence)
+            }
         };
         let mut facts = Facts {
             evidence,
@@ -48,6 +54,7 @@ impl Words {
             disputes: standing.disputes,
             unjudged: standing.unjudged,
             wants_review: standing.wants_review,
+            copilot,
             weakened: Vec::new(),
             errors: Vec::new(),
             title,

@@ -87,7 +87,7 @@ pub(super) async fn make(hands: &Hands<'_>, deed: &Deed) -> Result<Made, Failed>
     let answer = sent.await?;
     let body = answer.body.unwrap_or_default();
     match why_not(&body, &pr.repo) {
-        Some(why) => Err(Failed::Refused(why)),
+        Some((why, is_lasting)) => Err(Failed::NoCopilot { why, is_lasting }),
         None => Ok(Made::Done),
     }
 }
@@ -97,27 +97,31 @@ fn is_told(status: u16, body: &Value) -> bool {
     status == PENDING || why_not(body, "").is_some()
 }
 
-/// Why nobody was asked, by the reason that GitHub keeps stable. `None` if it is unknown,
-/// or if the words of GitHub say more.
-fn why_not(body: &Value, repo: &str) -> Option<String> {
+/// Why nobody was asked and whether that lasts, by the reason that GitHub keeps stable.
+/// `None` if it is unknown, or if the words of GitHub say more.
+fn why_not(body: &Value, repo: &str) -> Option<(String, bool)> {
     let without = "or review it without Copilot.";
     let plan = format!("Look at your Copilot plan on GitHub, {without}");
+    let lasting = |why| (why, true);
+    let for_now = |why: &str| (why.into(), false);
     Some(match body["failure_reason"].as_str()? {
-        "NO_QUOTA_REMAINING" => format!("You have no reviews by Copilot left. {plan}"),
-        "ACTOR_INELIGIBLE" => format!("Your account can't ask Copilot for reviews. {plan}"),
-        "LICENSED_ORGANIZATION_UNAVAILABLE" => {
-            format!("The organization that gives you Copilot isn't available. {plan}")
-        }
-        "REPOSITORY_INELIGIBLE" | "APP_NOT_INSTALLED" => {
-            format!("Copilot can't review in {repo}. Ask its owner to turn that on, {without}")
-        }
-        "ACTOR_FLAGGED" => format!(
+        "NO_QUOTA_REMAINING" => lasting(format!("You have no reviews by Copilot left. {plan}")),
+        "ACTOR_INELIGIBLE" => lasting(format!(
+            "Your account can't ask Copilot for reviews. {plan}"
+        )),
+        "LICENSED_ORGANIZATION_UNAVAILABLE" => lasting(format!(
+            "The organization that gives you Copilot isn't available. {plan}"
+        )),
+        "REPOSITORY_INELIGIBLE" | "APP_NOT_INSTALLED" => lasting(format!(
+            "Copilot can't review in {repo}. Ask its owner to turn that on, {without}"
+        )),
+        "ACTOR_FLAGGED" => lasting(format!(
             "GitHub has blocked you or the owner of {repo} for this. Ask the support of GitHub, \
              {without}"
-        ),
-        COPILOT_LIMIT => "Copilot was asked for too many reviews. Try again later.".into(),
+        )),
+        COPILOT_LIMIT => for_now("Copilot was asked for too many reviews. Try again later."),
         "REQUEST_FAILED" | "REVIEWER_UNAVAILABLE" | "REQUEST_UNAVAILABLE" => {
-            "Copilot can't review right now. Try again later.".into()
+            for_now("Copilot can't review right now. Try again later.")
         }
         _ => return None,
     })

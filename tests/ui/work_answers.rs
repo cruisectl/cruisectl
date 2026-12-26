@@ -7,7 +7,7 @@ use cruisectl::domain::work::{
     Change, Hold, LeftOver, Need, Open, OrderId, Phase, Step, UserWish, WorkPage, WorkRequest,
     WorkView,
 };
-use cruisectl::domain::{Person, Snapshot, StoryKey};
+use cruisectl::domain::{Person, Readiness, ReadyAnswer, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 
 use super::detail_support::*;
@@ -715,6 +715,67 @@ fn an_answer_can_be_pasted_and_has_an_end() {
     assert_eq!(request, told(1, 9, answer("one\ntwo")));
 }
 
+fn not_ready() -> Hold {
+    Hold::Needs(Need::NotReady(ReadyAnswer {
+        readiness: Readiness::Unclear("Nobody says who pays.".into()),
+        questions: vec!["Who pays?".into(), "\u{1b}And when?".into()],
+    }))
+}
+
+#[test]
+fn a_story_can_be_checked_again_after_a_yes() {
+    let not_checked = Hold::Needs(Need::NotChecked("the agent gave no answer".into()));
+    for hold in [not_ready(), not_checked] {
+        let mut ui = opened(asking(hold));
+        assert!(hints(&ui).contains("x Drop"), "{}", hints(&ui));
+        ui.click("…");
+        ui.click("Check again (r)");
+        assert!(ui.shows("which costs something"), "{}", ui.text());
+        let (_, request) = asked_once(&ui.keys("y"));
+        assert_eq!(request, told(1, 9, UserWish::CheckAgain));
+    }
+}
+
+#[test]
+fn a_click_on_another_check_is_for_the_work_that_the_user_saw() {
+    let mut s = asking(not_ready());
+    let mut other = works_in(&mut s)[0].clone();
+    other.id = id(2);
+    other.repo = "shop/web".into();
+    works_in(&mut s).push(other);
+    let mut ui = opened(s);
+    tell_page(&mut ui, Ok(red_page()));
+    ui.size = (200, 90);
+    let place = ui.place_of("r Check again");
+    ui.buffer();
+    // The cursor is on the other one now, but nobody has seen that yet.
+    ui.blind_key(KeyCode::Char('G'));
+    ui.blind_mouse(LEFT, place, 5_000);
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    // Once it was drawn, the same click counts.
+    ui.click("r Check again");
+    let (_, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(2, 9, UserWish::CheckAgain));
+}
+
+#[test]
+fn only_a_question_about_the_story_offers_another_check() {
+    for s in [asking(asks_about_tests()), one(|_| {})] {
+        let mut ui = opened(s);
+        assert!(!hints(&ui).contains("Check again"), "{}", hints(&ui));
+        assert_eq!(asked_for(&ui.keys("r")), []);
+        assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn whoever_answers_about_a_story_sees_every_question() {
+    let ui = opened(asking(not_ready()));
+    for text in ["│ Who pays?", "│ And when?"] {
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
+}
+
 /// The code of its pull request is on another tab.
 #[test]
 fn the_menu_of_a_work_offers_nothing_for_the_code() {
@@ -1021,25 +1082,6 @@ fn where_no_work_is_the_keys_for_one_say_so() {
             assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
         }
     }
-}
-
-/// What the open question says, as one line.
-fn question(ui: &Ui) -> String {
-    let lines = ui.lines();
-    let mut lines = lines
-        .iter()
-        .skip_while(|line| !line.contains("Please confirm"));
-    let title = lines
-        .next()
-        .unwrap_or_else(|| panic!("no question in\n{}", ui.text()));
-    let left = title.chars().take_while(|c| *c != '┌').count();
-    let rows = lines.take_while(|line| !line.contains('└'));
-    let rows = rows.map(|line| {
-        let inside = line.chars().skip(left + 1);
-        inside.take_while(|c| *c != '│').collect::<String>()
-    });
-    let text = rows.collect::<Vec<_>>().join(" ");
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn left(change: Change) -> LeftOver {

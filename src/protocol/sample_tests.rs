@@ -34,8 +34,10 @@ fn check_that_the_sample_has_all_variants() {
             | StoryRequest::CreateAnyway { .. }
             | StoryRequest::Drop { .. }
             | StoryRequest::Shown { .. }
+            | StoryRequest::SayReady { .. }
             | StoryRequest::Ai(
                 AiRequest::Write { .. }
+                | AiRequest::Check { .. }
                 | AiRequest::Suggest { .. }
                 | AiRequest::Reject { .. }
                 | AiRequest::Restore { .. }
@@ -50,6 +52,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::NeedsAgreement(_)
             | StoryAnswer::NeedsConfirmation(_)
             | StoryAnswer::WouldLose { .. }
+            | StoryAnswer::HasChanged { .. }
             | StoryAnswer::NeedsAiConsent { .. }
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
@@ -258,7 +261,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 6] {
+fn ai_requests() -> [AiRequest; 7] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -273,6 +276,11 @@ fn ai_requests() -> [AiRequest; 6] {
         AiRequest::Suggest {
             id,
             epic: Some(StoryKey("PAY-9".into())),
+            agreed: Some(target()),
+        },
+        AiRequest::Check {
+            id,
+            story: key(),
             agreed: Some(target()),
         },
         AiRequest::Reject {
@@ -332,6 +340,11 @@ fn story_requests() -> Vec<StoryRequest> {
             }],
         },
         StoryRequest::Shown { notice: id },
+        StoryRequest::SayReady {
+            key: key(),
+            is_ready: true,
+            seen: Some(at(4)),
+        },
     ];
     let ai = ai_requests().map(StoryRequest::Ai);
     requests.into_iter().chain(ai).collect()
@@ -360,7 +373,7 @@ fn ideas() -> AiIdeas {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 14] {
+fn story_answers() -> [StoryAnswer; 15] {
     let id = Uuid::from_u128(1);
     let options = || {
         vec![Choice {
@@ -430,6 +443,10 @@ fn story_answers() -> [StoryAnswer; 14] {
         StoryAnswer::NeedsConfirmation("Create it?".into()),
         StoryAnswer::WouldLose {
             question: "Throw it away?".into(),
+            yes: Box::new(StoryRequest::Open { id }),
+        },
+        StoryAnswer::HasChanged {
+            question: "Is it ready?".into(),
             yes: Box::new(StoryRequest::Open { id }),
         },
         StoryAnswer::NotSent {

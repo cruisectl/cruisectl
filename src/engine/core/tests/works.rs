@@ -225,6 +225,7 @@ impl Office {
                 name: "Claude Code".into(),
                 model: None,
             },
+            asks_copilot: false,
         }
     }
 

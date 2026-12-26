@@ -15,7 +15,8 @@ use crate::clean::clean;
 use crate::domain::{
     AiReview, Check, Cleanliness, Evidence, Gap, Link, MergeBlock, MergeFacts, MergeQueue,
     MergeState, MergeStatus, Need, Person, Pr, PrId, PrState, RepoRight, Review, ReviewDecision,
-    Sha, StoryKey, UNREAD_PR, UNREAD_REVIEWERS, Verdict, cleanliness, is_copilot, merge_state,
+    Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict, cleanliness, is_copilot,
+    merge_state,
 };
 use checks::{Checks, Commits};
 
@@ -523,7 +524,7 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
     let requests = part(node.review_requests.take(), UNREAD_REVIEWERS, &mut gaps);
     let given = part(
         node.latest_opinionated_reviews.take(),
-        "all reviews",
+        UNREAD_APPROVALS,
         &mut gaps,
     );
     let is_owner_missing = requests.iter().any(|request| request.as_code_owner);

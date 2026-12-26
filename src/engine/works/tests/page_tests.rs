@@ -1,6 +1,7 @@
 //! What somebody sees who opens a work.
 
 use super::*;
+use crate::engine::works::page::how_ended;
 
 const TESTS_BLOCKED: &str = "It wanted to reach example.com";
 
@@ -55,7 +56,7 @@ fn steps(page: &WorkPage) -> Vec<(Step, String)> {
 #[tokio::test(start_paused = true)]
 async fn a_work_shows_its_steps_its_plan_and_its_story() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let page = page(&stage, id).await;
 
@@ -66,9 +67,10 @@ async fn a_work_shows_its_steps_its_plan_and_its_story() {
     let seen = steps(&page);
     let done = |step| (step, "done".to_owned());
     assert_eq!(
-        seen[..7],
+        seen[..8],
         [
             Step::Folder,
+            Step::Readiness,
             Step::Plan,
             Step::Build,
             Step::Test,
@@ -78,10 +80,10 @@ async fn a_work_shows_its_steps_its_plan_and_its_story() {
         ]
         .map(done)
     );
-    assert_eq!(seen[7], done(Step::Open));
+    assert_eq!(seen[8], done(Step::Open));
     // It can't be done yet, and the question to the user says so.
-    assert_eq!(seen[8].0, Step::AskCopilot);
-    assert_eq!(seen.len(), 9);
+    assert_eq!(seen[9].0, Step::AskCopilot);
+    assert_eq!(seen.len(), 10);
     let plan = page.plan.expect("a plan");
     assert!(plan.text.starts_with("Steps\n1. Add a form\n2. Send it"));
     assert!(!plan.is_old);
@@ -162,7 +164,7 @@ async fn a_plan_from_before_the_last_change_of_the_story_is_old() {
     stage.until_step(id, Step::Build).await;
     let team = stage.team.as_ref().expect("a team");
     team.change_story(|story| story.title = "Pay by bill".into());
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let page = page(&stage, id).await;
 
@@ -289,7 +291,7 @@ async fn a_folder_that_nobody_can_look_for_is_not_called_gone() {
 #[tokio::test(start_paused = true)]
 async fn of_a_long_plan_the_start_is_shown() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
     stage.damage(
         "INSERT INTO work_steps (work, step, part, json)
          SELECT work, '00000001-0000-4000-8000-000000000000', part,
@@ -315,4 +317,35 @@ async fn of_a_long_output_the_end_is_shown() {
     let output = page(&stage, id).await.tests.expect("tests").output;
     assert!(output.ends_with("xthe end"), "{} bytes", output.len());
     assert_eq!(output.len(), 64 * 1024);
+}
+
+/// "Done" would sound as if the story was fine.
+#[test]
+fn a_check_of_the_story_says_how_it_ended() {
+    let judged = |readiness: Readiness| Yield::Judged(readiness.into());
+    let why = || "Nobody says who pays.".into();
+    let found = |text: &str| HowEnded::Found(text.into());
+    for (what, expected) in [
+        (judged(Readiness::Ready), HowEnded::Done),
+        (
+            judged(Readiness::Unclear(why())),
+            found("the story isn't clear enough"),
+        ),
+        (
+            judged(Readiness::TooBig(why())),
+            found("the story is too big"),
+        ),
+        (judged(Readiness::Unknown), HowEnded::Unknown),
+        (
+            Yield::NotJudged("no \u{1b}answer".into()),
+            HowEnded::Failed("no answer".into()),
+        ),
+        (
+            Yield::Outdated,
+            found("the story has changed since its check"),
+        ),
+    ] {
+        let how = how_ended(StepResult::Said(StepEnd::Done(what.clone())));
+        assert!(how == expected, "{what:?}");
+    }
 }

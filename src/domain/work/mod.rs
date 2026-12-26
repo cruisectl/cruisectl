@@ -49,12 +49,13 @@
 //! - A [`Tree`] is made in the same way each time, from all files that a commit
 //!   would take. So the tested files have the ID of the commit made from them.
 //!   If a new version makes it in another way, every folder looks changed.
-//! - `Plan` and `Review` only read.
+//! - `Readiness`, `Plan` and `Review` only read.
 //! - A review reads `before.head`, which is the pushed commit.
 //! - The facts are from after the last push, and `findings` is `None` until our
 //!   review of exactly that commit has been read.
 
 mod accidents;
+mod copilot;
 mod ended;
 mod event;
 mod files;
@@ -68,6 +69,7 @@ mod page;
 mod points;
 mod progress;
 mod queue;
+mod readiness;
 mod recover;
 mod rules;
 mod saved;
@@ -90,6 +92,7 @@ use uuid::Uuid;
 use super::StoryKey;
 pub use super::weakened::WeakId;
 
+pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
 pub use event::{Event, Facts, FirstError, Found, Next, Order, Wish};
 pub use files::{Files, Folder};
 pub use hold::{
@@ -106,9 +109,11 @@ pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkP
 pub use points::failed_checks;
 pub use progress::Fingerprint;
 pub use queue::may_start;
+pub use readiness::CheckWord;
 pub use recover::{after_restart, inspect_anew};
 pub use rules::{
-    FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS, TRIES,
+    CHECK_SHARE, FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
+    TRIES,
 };
 pub use settle::{AskedChange, AskedPoint, Dispute, ToSettle, Unsettled};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};

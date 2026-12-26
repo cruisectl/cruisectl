@@ -9,6 +9,7 @@ use tokio::time::timeout;
 
 use super::Host;
 use super::reviewer::review_after;
+use super::settings::copilot_effort;
 use super::sources::tells_everybody;
 use crate::ai::Program;
 use crate::clean::clean;
@@ -82,8 +83,10 @@ impl Engine {
         if let Some(why) = found.not_alone {
             return Err(why);
         }
-        let is_as_seen =
-            branch == order.branch && model == order.model && reviewer == order.reviewer;
+        let is_as_seen = branch == order.branch
+            && model == order.model
+            && reviewer == order.reviewer
+            && copilot_effort(&config, &name).is_some() == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
@@ -182,6 +185,7 @@ impl Host {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
             UserWish::Go => Wish::Go,
+            UserWish::CheckAgain => Wish::CheckAgain,
             UserWish::GoAs(me) => Wish::GoAs { me, seen },
             UserWish::TakeOver => Wish::TakeOver,
             UserWish::HandBack => return self.works.hand_back(work).await,
@@ -201,6 +205,8 @@ impl Host {
                 return self.works.decide(work, point, decision).await;
             }
             UserWish::Undo => Wish::Undo,
+            UserWish::AskCopilot => Wish::AskCopilot,
+            UserWish::WithoutCopilot => Wish::WithoutCopilot,
             UserWish::SendBack(text) => Wish::SendBack(text),
             UserWish::Drop => Wish::Drop,
             UserWish::Forget { left } => {

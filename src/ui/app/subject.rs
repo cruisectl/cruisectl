@@ -102,7 +102,14 @@ impl Subject {
         // These are about the remark or the work under the cursor.
         let is_for_part = matches!(
             target,
-            Target::Cmd(Cmd::Approve | Cmd::Stop | Cmd::Comment | Cmd::Answer)
+            Target::Cmd(
+                Cmd::Approve
+                    | Cmd::Stop
+                    | Cmd::Comment
+                    | Cmd::Answer
+                    | Cmd::Rerun
+                    | Cmd::WithoutCopilot
+            )
         ) && matches!(self.detail, Some((_, Tab::Review | Tab::Agent, _)));
         let part = |x: &Self| x.row.as_ref().map(|row| row.part.clone());
         if is_for_part && part(self) != part(now) {
@@ -119,6 +126,11 @@ impl Subject {
     pub fn is_same_place(&self, now: &Self) -> bool {
         let of = |x: &Self| (x.page, x.has_help, x.pane);
         of(self) == of(now) && self.detail == now.detail
+    }
+
+    /// Whether more than one story is selected.
+    pub fn is_several(&self) -> bool {
+        self.selected.len() > 1
     }
 
     /// Whether the cursor is on something that is not selected.
