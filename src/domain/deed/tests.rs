@@ -267,8 +267,19 @@ fn a_merge_that_only_an_ai_has_approved_says_so() {
             reviewers,
             ..pr
         });
-        let text = text(&merge_at(head), &s);
-        assert_eq!(text.ends_with(said), is_told, "{text}");
+        let merge = text(&merge_at(head), &s);
+        assert_eq!(merge.ends_with(said), is_told, "{merge}");
+        // Who only sends it to the team asks for the word of a person.
+        let Deed::Merge { pr, .. } = merge_at(head) else {
+            panic!("a merge");
+        };
+        let send = Deed::SetDraft {
+            pr,
+            head: Sha(head.into()),
+            draft: false,
+        };
+        let sent = text(&send, &s);
+        assert!(!sent.contains("Only an AI"), "{sent}");
     }
 }
 
