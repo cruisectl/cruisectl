@@ -636,3 +636,14 @@ fn what_copilot_leaves_open_counts_even_if_the_loop_never_asked() {
         assert!(next.work.asks_about_copilot());
     }
 }
+
+/// The pull request has to say that this commit has no review.
+#[test]
+fn a_commit_that_was_left_out_stays_so_if_the_user_wants_no_more_reviews() {
+    let work = shows(&asked(), CopilotReview::None, minutes(10)).work;
+    let head = work.pushed.clone().expect("a commit");
+    assert!(work.copilot.is_missing(&head));
+    let next = tell(&work, &Event::User(Wish::WithoutCopilot), minutes(11));
+    assert_eq!(next.work.copilot.part(), CopilotPart::OffByUser);
+    assert!(next.work.copilot.is_missing(&head));
+}

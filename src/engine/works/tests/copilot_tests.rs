@@ -519,3 +519,18 @@ async fn a_new_commit_is_asked_for_after_an_unclear_request() {
     assert_ne!(new, old);
     assert_eq!(asked(&stage), [new.expect("a commit")]);
 }
+
+/// The request can still be on its way.
+#[tokio::test(start_paused = true)]
+async fn a_wish_that_changes_nothing_forgets_no_request() {
+    let (stage, id) = unclear().await;
+    let before = stage.saved(id).beside.sent;
+    assert!(before.is_some());
+    stage.works.set_settings(Settings::default());
+
+    let error = stage.works.wish(id, Wish::AskCopilot).await;
+
+    assert!(error.is_err());
+    stage.wish(id, Wish::Go).await;
+    assert_eq!(stage.saved(id).beside.sent, before);
+}
