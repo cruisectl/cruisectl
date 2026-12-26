@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::super::scan::{Scan, without_quotes};
 use super::libraries::{Libraries, LibraryCheck};
-use super::{is_argument, is_set};
+use super::{has_patterns, is_argument, is_given_by_name, is_set};
 
 /// The checks of `unittest`, behind `self.`.
 const OF_UNITTEST: [&str; 31] = [
@@ -79,10 +79,11 @@ pub(in super::super) struct Modules<'a> {
 impl<'a> Modules<'a> {
     pub(super) fn of(scan: &Scan<'a>) -> Self {
         let around = statements(scan);
+        let has_patterns = has_patterns(scan);
         let mut modules = Self {
             things: HashMap::new(),
             others: HashSet::new(),
-            libraries: Libraries::of(scan, &around),
+            libraries: Libraries::of(scan, &around, has_patterns),
         };
         for (i, around) in around.iter().enumerate() {
             if let Some((name, thing)) = import(scan, i, *around) {
@@ -106,7 +107,7 @@ impl<'a> Modules<'a> {
                 }
             } else if *around == Around::Else && scan.before(i) != "." {
                 let is_known = word == "self" || modules.things.contains_key(word);
-                if is_known && !is_read(scan, i) {
+                if is_known && !is_read(scan, i, has_patterns) {
                     modules.others.insert(word);
                 }
             }
@@ -199,7 +200,7 @@ fn import<'a>(scan: &Scan<'a>, i: usize, around: Around) -> Option<(&'a str, Thi
 }
 
 /// Whether a name is only used here, and keeps its value.
-fn is_read(scan: &Scan, i: usize) -> bool {
+fn is_read(scan: &Scan, i: usize, has_patterns: bool) -> bool {
     if scan.code(i + 1) == "." {
         return !is_set(scan, i + 2);
     }
@@ -208,8 +209,7 @@ fn is_read(scan: &Scan, i: usize) -> bool {
         let open = scan.outer(i).filter(|open| *open > 1);
         open.is_some_and(|open| scan.code(open - 2) == "class")
     };
-    // `Card(owner=self)`
-    let is_named = scan.before(i) == "=" && matches!(scan.code(i + 1), "," | ")");
+    let is_named = is_given_by_name(scan, i, has_patterns);
     let is_given = is_argument(scan, i) && (scan.code(i) == "self" || is_base());
     is_given || is_named || scan.before(i) == "return"
 }

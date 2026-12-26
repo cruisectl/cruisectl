@@ -192,6 +192,88 @@ fn a_check_that_may_not_be_the_one_of_the_library_is_a_doubt() {
     );
 }
 
+/// Whatever a file calls the module, it is the same one.
+#[test]
+fn a_check_that_changes_under_another_name_of_its_module_is_a_doubt() {
+    let same = "import numpy as np\nimport numpy.testing as npt";
+    let testing = "import numpy as np\nfrom numpy import testing";
+    let equal = "from numpy.testing import assert_equal as eq\nimport numpy.testing as npt";
+    let call = "np.testing.assert_equal(1, b())";
+    let with = |top: &str, line: &str| format!("{top}\n{line}");
+    let tops = [
+        with(same, "npt.assert_equal = print"),
+        with(same, "monkeypatch.setattr(npt, name, print)"),
+        with(same, "x = npt\nx.assert_equal = print"),
+        with(testing, "testing.assert_equal = print"),
+        with(testing, "vars(testing).update(assert_equal=print)"),
+        with("import numpy as np, numpy", "numpy.testing = c()"),
+        with(
+            "import numpy as np, numpy",
+            "numpy.testing.assert_equal = print",
+        ),
+        with("import numpy as np, numpy", "c(numpy)"),
+        with(
+            "import numpy as np",
+            "mock.patch('test_p.np.testing').start()",
+        ),
+    ];
+    let cases: Vec<_> = tops.iter().map(|top| (top.as_str(), call)).collect();
+    files(Unsure, &cases);
+    let own = with(equal, "npt.assert_equal = print");
+    files(Unsure, &[(&own, "eq(1, b())")]);
+    // Another check, and another module, stay what they are.
+    let other = with(same, "npt.assert_allclose = print");
+    let pandas = with(same, "import pandas.testing as pdt\nc(pdt)");
+    let whole = with(same, "x = getattr(np, name)");
+    let through = "npt.assert_equal(1, b())";
+    files(Runs, &[(&whole, through)]);
+    files(Unsure, &[(&whole, call)]);
+    let text = with(same, "'This is only testing.'");
+    let given = with(same, "c(owner=npt)\nx = npt.assert_allclose(1, 1)");
+    files(
+        Runs,
+        &[
+            (&other, call),
+            (&pandas, call),
+            (&given, call),
+            (&text, call),
+        ],
+    );
+}
+
+/// `case Card(owner=np):` gives `np` a new value.
+#[test]
+fn a_module_that_a_pattern_binds_is_a_doubt() {
+    let pattern = |import: &str, name: &str, case: &str| {
+        format!(
+            "{import}\nmatch card:\n    case {}: pass",
+            case.replace('_', name)
+        )
+    };
+    let all = [
+        "Card(owner=_)",
+        "Card(a=_, b=1)",
+        "[Card(owner=_), 1]",
+        "Bank() | Card(owner=_)",
+    ];
+    for case in all {
+        let numpy = pattern("import numpy as np", "np", case);
+        files(Unsure, &[(&numpy, "np.testing.assert_equal(1, b())")]);
+        let pytest = pattern("import pytest", "pytest", case);
+        files(Unsure, &[(&pytest, "pytest.fail('no')")]);
+    }
+    files(
+        Runs,
+        &[
+            ("import pytest\nx = Card(owner=pytest)", "pytest.fail('no')"),
+            (
+                "import numpy as np\ncase = 1\nx = Card(owner=np)",
+                "np.testing.assert_equal(1, b())",
+            ),
+        ],
+    );
+}
+
 #[test]
 fn a_check_of_a_library_that_may_not_run_is_a_doubt() {
     let top = "from numpy.testing import assert_equal";
@@ -223,6 +305,7 @@ fn a_module_that_may_be_another_one_is_a_doubt() {
             ("import numpy as np\nimport cards as np", call),
             ("import numpy as np\nfrom cards import *", call),
             ("import numpy as np\nnp = c()", call),
+            ("import numpy as np\nx = np, 1", call),
             ("import numpy as np\nnp.testing = c()", call),
             ("import numpy as np\nnp.testing, x = c(), 1", call),
             ("import numpy as np\nnp.testing.assert_equal = print", call),

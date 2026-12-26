@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::super::super::scan::{Scan, without_quotes};
+use super::is_given_by_name;
 use super::python::Around;
 
 /// The checks that end a test at once if they fail, by the module that has them.
@@ -67,6 +68,11 @@ pub(super) struct Libraries<'a> {
     paths: HashMap<&'a str, String>,
     /// Names of checks and modules that can be another one in this file.
     others: HashSet<&'a str>,
+    /// Paths of checks and modules that somebody could change, whatever name they have:
+    /// `npt.assert_equal = print` changes `np.testing.assert_equal`, too.
+    changed: HashSet<String>,
+    /// Whether any of them can be another one.
+    is_unclear: bool,
 }
 
 /// A call of such a check.
@@ -77,12 +83,12 @@ pub(in super::super) struct LibraryCheck {
 }
 
 impl<'a> Libraries<'a> {
-    pub(super) fn of(scan: &Scan<'a>, around: &[Around]) -> Self {
+    pub(super) fn of(scan: &Scan<'a>, around: &[Around], has_patterns: bool) -> Self {
         let mut libraries = Self::default();
         for (i, around) in around.iter().enumerate() {
             // It can bring any name along.
             if *around != Around::Else && scan.code(i) == "*" {
-                return Self::default();
+                libraries.is_unclear = true;
             }
             if let Some((name, path)) = import(scan, i, *around) {
                 let old = libraries.paths.get(name);
@@ -98,9 +104,11 @@ impl<'a> Libraries<'a> {
                 // `mock.patch("numpy.testing.assert_equal")`
                 let text = without_quotes(scan.text(i));
                 let last = text.rsplit('.').next().unwrap_or(text);
-                let is_module = text.contains('.') && leads_to_check(text);
-                if is_module && !is_check(text) {
-                    return Self::default();
+                // `mock.patch("cards.np.testing")` patches the same module.
+                let mut modules = CHECKS.iter().map(|(module, _)| module.rsplit('.').next());
+                let is_module = modules.any(|module| module == Some(last));
+                if text.contains('.') && (is_module || leads_to_check(text) && !is_check(text)) {
+                    libraries.is_unclear = true;
                 }
                 let is_check = CHECKS.iter().any(|(_, all)| all.contains(&last));
                 if is_check || libraries.paths.contains_key(last) {
@@ -109,8 +117,9 @@ impl<'a> Libraries<'a> {
             } else if *around == Around::Else && scan.before(i) != "." {
                 let name = scan.code(i);
                 let path = libraries.paths.get(name);
-                if path.is_some_and(|path| !is_used(scan, i, path)) {
+                if let Some(path) = path.and_then(|path| changed(scan, i, path, has_patterns)) {
                     libraries.others.insert(name);
+                    libraries.changed.insert(path);
                 }
             }
         }
@@ -120,22 +129,39 @@ impl<'a> Libraries<'a> {
     /// `assert_equal(1, 2)`, `np.testing.assert_equal(1, 2)`
     pub(super) fn check(&self, scan: &Scan, from: usize) -> Option<LibraryCheck> {
         let name = scan.code(from);
-        let mut path = self.paths.get(name)?.clone();
-        if self.others.contains(name) {
-            return None;
-        }
+        let own = self.paths.get(name)?;
+        let (path, open) = self.call(scan, from)?;
+        let word = scan.code(open - 1);
+        // A whole package that is given away, as in `getattr(np, name)`, only counts for
+        // what is called through it.
+        let is_changed =
+            |it: &String| (path == *it || is_inside(&path, it)) && (it.contains('.') || own == it);
+        let is_other = self.is_unclear
+            || [name, word].iter().any(|it| self.others.contains(it))
+            || self.changed.iter().any(is_changed);
+        (!is_other).then(|| LibraryCheck {
+            open,
+            has_code: WITH_CODE.contains(&word),
+        })
+    }
+
+    /// The path of the check that is called at a token, and its round bracket. Somebody
+    /// could have changed it.
+    pub(super) fn call(&self, scan: &Scan, from: usize) -> Option<(String, usize)> {
+        let mut path = self.paths.get(scan.code(from))?.clone();
         let mut i = from + 1;
         while scan.code(i) == "." && leads_to_check(&path) {
             path = format!("{path}.{}", scan.code(i + 1));
             i += 2;
         }
-        let word = scan.code(i - 1);
-        let is_it = is_check(&path) && scan.code(i) == "(" && !self.others.contains(word);
-        is_it.then(|| LibraryCheck {
-            open: i,
-            has_code: WITH_CODE.contains(&word),
-        })
+        (is_check(&path) && scan.code(i) == "(").then_some((path, i))
     }
+}
+
+/// Whether a path leads through another one: `numpy.testing` through `numpy`.
+fn is_inside(path: &str, other: &str) -> bool {
+    path.strip_prefix(other)
+        .is_some_and(|rest| rest.starts_with('.'))
 }
 
 fn is_check(path: &str) -> bool {
@@ -147,11 +173,8 @@ fn is_check(path: &str) -> bool {
 
 /// Whether a path is a check, or a module on the way to one.
 fn leads_to_check(path: &str) -> bool {
-    let is_on_way = |module: &str| {
-        let rest = module.strip_prefix(path);
-        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-    };
-    is_check(path) || CHECKS.iter().any(|(module, _)| is_on_way(module))
+    let mut modules = CHECKS.iter().map(|(module, _)| *module);
+    is_check(path) || modules.any(|module| module == path || is_inside(module, path))
 }
 
 /// The name that an import gives to something at this token, and the whole path of it.
@@ -191,25 +214,23 @@ fn dotted(scan: &Scan, end: usize) -> String {
     (start..end).map(|i| scan.code(i)).collect()
 }
 
-/// Whether a name is only used here for what it stands for, so that it keeps it:
-/// `np.zeros(1)`, but not `np = 1` or `np.testing = 1`.
-fn is_used(scan: &Scan, i: usize, path: &str) -> bool {
+/// The path of what this use of a name could change, if it isn't a plain one:
+/// `np.zeros(1)` changes nothing, but `np.testing = 1` changes `numpy.testing`.
+fn changed(scan: &Scan, i: usize, path: &str, has_patterns: bool) -> Option<String> {
     let mut path = path.to_string();
     let mut i = i;
     if matches!(scan.before(i), "def" | "class") {
-        return false;
+        return Some(path);
     }
     while !is_check(&path) {
-        // `Card(owner=np)`
-        let is_given = scan.before(i) == "=" && matches!(scan.code(i + 1), "," | ")");
         if scan.code(i + 1) != "." {
-            return is_given;
+            return (!is_given_by_name(scan, i, has_patterns)).then_some(path);
         }
         path = format!("{path}.{}", scan.code(i + 2));
         i += 2;
         if !leads_to_check(&path) {
-            return true;
+            return None;
         }
     }
-    scan.code(i + 1) == "("
+    (scan.code(i + 1) != "(").then_some(path)
 }
