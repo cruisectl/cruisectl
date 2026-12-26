@@ -67,12 +67,14 @@ impl Checker<'_> {
         let branch = self.text(table, "branch").map(|(branch, _)| branch);
         let github = self.github_repo(table);
         let quick_environments = self.quick_environments(table);
+        let review_column = self.review_column(table);
         if let (None, Some((folder, _)), Some(github)) = (&path, written, &github) {
             self.missing_repos.push(MissingRepo {
                 folder,
                 github: github.clone(),
                 agents: agents.clone(),
                 quick_environments: quick_environments.clone(),
+                review_column: review_column.clone(),
             });
         }
         Some(RepoConfig {
@@ -88,7 +90,7 @@ impl Checker<'_> {
             pr_title: self.pr_title(table),
             pr_template: self.pr_template(table),
             public_story: self.flag(table, "public_story", false),
-            review_column: self.review_column(table),
+            review_column,
             templates: self.templates(table),
             network: self.network(table),
             tools: self.tools(table),

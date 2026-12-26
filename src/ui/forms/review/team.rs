@@ -1,12 +1,14 @@
-//! Sends a pull request to the team: no draft any more, and with reviewers.
+//! Sends a pull request to the team: no draft any more, with reviewers, and with its
+//! story where the team looks for it.
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
-    Cleanliness, Deed, Effort, Errand, Pr, PrId, Sha, Snapshot, in_quotes, is_copilot,
+    Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Sha, Snapshot, StoryKey, Subject,
+    ToReview, in_quotes, is_copilot,
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, SEND, short};
@@ -15,10 +17,13 @@ use crate::ui::forms::start::page::{Page, hint};
 use crate::ui::forms::{After, Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
-use crate::ui::text::{clean, width};
+use crate::ui::text::{clean, width, wrap};
 
 const PEOPLE: &str = "Reviewers";
 const COPILOT: &str = "Copilot";
+const STORY: &str = "Story";
+const MOVE: usize = 0;
+const STORY_CHOICES: [&str; 2] = ["Move to review", "Leave it"];
 const EFFORTS: [(Option<Effort>, &str); 4] = [
     (None, "No"),
     (Some(Effort::Lite), "Lite"),
@@ -31,9 +36,47 @@ const HOW: &str = "Names of people or teams, such as lena or shop/payments, with
     them. A review by Copilot can cost money, so it has a question of its own.";
 const NOT_HERE: &str = "Choose Copilot below, it can cost money.";
 const NOBODY: &str = "Name a reviewer first.";
+const WAIT: &str = "Wait until Jira says where the story goes, or choose to leave it.";
 
 pub fn open(pr: &Pr, head: &Sha, s: &Snapshot) -> Opened {
     Opened::Form(Box::new(TeamForm::new(pr, head, s)))
+}
+
+/// What is known about the story of the pull request.
+#[derive(Debug)]
+enum Its {
+    /// There is none to move, and perhaps the user has to know why.
+    Nothing(Option<String>),
+    /// Jira hasn't said yet where it goes.
+    Asked(StoryKey),
+    Known(ToReview),
+}
+
+impl Its {
+    fn of(pr: &Pr, s: &Snapshot) -> Self {
+        let Some(key) = &pr.story else {
+            return Self::Nothing(None);
+        };
+        if matches!(pr.link, Link::Guess | Link::None) {
+            return Self::Nothing(Some(format!(
+                "Only the text of the pull request names {key}, so the story stays where it is. \
+                 To have it moved, link them first."
+            )));
+        }
+        if s.stories.iter().all(|story| story.key != *key) {
+            let why = format!("The board doesn't show {key}, so the story stays where it is.");
+            return Self::Nothing(Some(why));
+        }
+        Self::Asked(key.clone())
+    }
+
+    fn key(&self) -> Option<&StoryKey> {
+        match self {
+            Self::Nothing(_) => None,
+            Self::Asked(key) => Some(key),
+            Self::Known(to) => Some(to.key()),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -45,6 +88,7 @@ struct TeamForm {
     clean: Cleanliness,
     /// Who has to do with the repo, without those who are asked already.
     known: Vec<String>,
+    story: Its,
     fields: Fields,
     problem: Option<String>,
 }
@@ -52,6 +96,13 @@ struct TeamForm {
 impl TeamForm {
     fn new(pr: &Pr, head: &Sha, s: &Snapshot) -> Self {
         let copilot = EFFORTS.map(|(_, name)| name).into();
+        let mut fields = Fields::default()
+            .line(PEOPLE, "")
+            .choice(COPILOT, copilot, 0);
+        let story = Its::of(pr, s);
+        if story.key().is_some() {
+            fields = fields.choice(STORY, STORY_CHOICES.into(), MOVE);
+        }
         Self {
             pr: pr.id.clone(),
             name: in_quotes(&pr.title),
@@ -59,9 +110,8 @@ impl TeamForm {
             is_draft: pr.draft,
             clean: pr.clean.clone(),
             known: known(pr, s),
-            fields: Fields::default()
-                .line(PEOPLE, "")
-                .choice(COPILOT, copilot, 0),
+            story,
+            fields,
             problem: None,
         }
     }
@@ -107,18 +157,59 @@ impl TeamForm {
         }
     }
 
-    fn send(&mut self) -> FormStep {
-        if self.people().iter().any(|name| is_copilot(name)) {
-            self.problem = Some(NOT_HERE.into());
-            return FormStep::Stay;
+    fn moves_story(&self) -> bool {
+        self.fields.chosen(STORY) == Some(MOVE)
+    }
+
+    /// What the question has to say about the story, or why that isn't known yet.
+    fn to_review(&self) -> Result<Option<ToReview>, &'static str> {
+        match &self.story {
+            _ if !self.moves_story() => Ok(None),
+            Its::Asked(_) => Err(WAIT),
+            Its::Nothing(_) | Its::Known(ToReview::There { .. }) => Ok(None),
+            Its::Known(to) => Ok(Some(to.clone())),
         }
-        match self.errand() {
-            Some(errand) => FormStep::Send(Box::new(errand)),
-            None => {
-                self.problem = Some(NOBODY.into());
-                FormStep::Stay
+    }
+
+    fn decided(&self) -> Result<FormStep, &'static str> {
+        if self.people().iter().any(|name| is_copilot(name)) {
+            return Err(NOT_HERE);
+        }
+        let story = self.to_review()?;
+        match (self.errand(), story) {
+            (Some(errand), story) => Ok(FormStep::Send(Box::new(Errand { story, ..errand }))),
+            (None, Some(ToReview::Goes(trip))) => Ok(FormStep::Move(trip)),
+            (None, _) => Err(NOBODY),
+        }
+    }
+
+    fn send(&mut self) -> FormStep {
+        self.decided().unwrap_or_else(|why| {
+            self.problem = Some(why.into());
+            FormStep::Stay
+        })
+    }
+
+    /// What becomes of the story, as far as that is known.
+    fn about_story(&self, s: &Snapshot) -> Option<String> {
+        match &self.story {
+            Its::Nothing(why) => why.clone(),
+            its if !self.moves_story() => Some(format!("{} stays where it is.", its.key()?)),
+            Its::Asked(key) => Some(format!("Jira is asked where {key} goes.")),
+            Its::Known(to) => {
+                let others = to.trip().and_then(|trip| self.other_drafts(&trip.key, s));
+                Some(to.text(s) + &others.unwrap_or_default())
             }
         }
+    }
+
+    /// The team would look for all of the story.
+    fn other_drafts(&self, key: &StoryKey, s: &Snapshot) -> Option<String> {
+        let is_other = |pr: &&Pr| pr.is_open() && pr.draft && pr.id != self.pr;
+        let others = s.prs.iter().filter(is_other);
+        let mut others = others.filter(|pr| pr.story.as_ref() == Some(key));
+        let other = others.next()?;
+        Some(format!(" Another of its pull requests is still a draft: {}.", other.id))
     }
 
     /// Adds the name, or takes it out again.
@@ -188,13 +279,20 @@ impl Form for TeamForm {
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
+        let about = self.about_story(view.snapshot);
+        let about = about.map(|text| wrap(&clean(&text), usize::from(inside.width)));
+        let about = about.unwrap_or_default();
+        let has_field = u16::from(self.story.key().is_some());
         let rows = [
-            Constraint::Length(2),
+            Constraint::Length(2 + has_field),
+            Constraint::Length(u16::try_from(about.len()).unwrap_or(u16::MAX)),
             Constraint::Length(1),
             Constraint::Fill(1),
         ];
-        let [fields, _, names] = Layout::vertical(rows).areas(inside);
+        let [fields, story, _, names] = Layout::vertical(rows).areas(inside);
         self.fields.draw(frame, fields, view);
+        let about = about.into_iter().map(|row| Line::styled(row, view.theme.dim()));
+        frame.render_widget(Text::from_iter(about), story);
         if self.known.is_empty() {
             return;
         }
@@ -235,6 +333,18 @@ impl Form for TeamForm {
 
     fn on_paste(&mut self, text: &str) {
         self.fields.on_paste(text);
+    }
+
+    fn first_look(&self) -> Option<Subject> {
+        let story = self.story.key()?.clone();
+        let repo = self.pr.repo.clone();
+        Some(Subject::ToReview { story, repo })
+    }
+
+    fn on_look(&mut self, content: &Content) {
+        if let Content::ToReview(to) = content {
+            self.story = Its::Known(to.clone());
+        }
     }
 
     /// Copilot is asked after the others, with a question of its own.

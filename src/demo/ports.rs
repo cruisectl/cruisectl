@@ -21,7 +21,8 @@ use crate::domain::{
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, Jira,
     JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Place, PortError, Ports,
-    Posted, PrTexts, RankMove, Refusal, Sent, SprintMove, SprintStart, StatusMove, Unplanned,
+    Posted, PrTexts, RankMove, Refusal, Sent, SprintMove, SprintStart, StatusMove, StoryWays,
+    Unplanned,
     other_login,
 };
 use crate::pty::Launch;
@@ -188,6 +189,19 @@ impl Jira for Demo {
 
     async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
         move_story(&mut self.lock(), change)
+    }
+
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        let data = self.lock();
+        let now = find(&data, key)?.status.clone();
+        let statuses = data::statuses();
+        let mut ways = statuses.clone();
+        ways.retain(|status| status.id != now.id);
+        Ok(StoryWays {
+            now,
+            statuses: Some(statuses),
+            ways: Some(ways),
+        })
     }
 
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {

@@ -11,7 +11,7 @@ use super::state::State;
 use super::text::{self, Label};
 use super::undo::{Back, rank_place};
 use super::wish::Wish;
-use crate::domain::{Action, Spot, Story, StoryKey, confirmation, sprint_question};
+use crate::domain::{Action, Spot, Status, Story, StoryKey, confirmation, sprint_question};
 use crate::ports;
 use crate::protocol::ActionOutcome;
 
@@ -301,12 +301,23 @@ impl State {
                 to,
                 via,
                 fields,
+                exactly,
             } => {
-                let story = find(stories, &key);
-                let to = Target::column_with(to, &self.board.columns, stories);
+                let (from, to) = match exactly {
+                    Some(exactly) => {
+                        let name = exactly.name;
+                        (exactly.from, Target::exactly(Status { id: to, name }))
+                    }
+                    None => {
+                        let story = find(stories, &key);
+                        let from = story.map(|story| story.status.clone());
+                        let to = Target::column_with(to, &self.board.columns, stories);
+                        (from.unwrap_or_default(), to)
+                    }
+                };
                 let place = format!("to {}", to.name);
                 let step = Step::Move {
-                    from: story.map(|story| story.status.clone()).unwrap_or_default(),
+                    from,
                     key,
                     to,
                     via,

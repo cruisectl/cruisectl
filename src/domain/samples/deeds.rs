@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{alex, at, key, pr_id, review_draft, sha};
+use super::{alex, at, key, pr_id, review_draft, sha, status};
 use crate::domain::*;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -66,10 +66,46 @@ pub fn errand() -> Errand {
         }),
         text: Some(Uuid::nil().into()),
         start: None,
+        story: None,
     }
 }
 
 /// A start with what the user saw before it.
+/// A pull request that goes to the team, with its story.
+pub fn team_errand() -> Errand {
+    let ready = Deed::SetDraft {
+        pr: pr_id(),
+        head: sha(),
+        draft: false,
+    };
+    let [story, ..] = to_review();
+    Errand {
+        story: Some(story),
+        ..ready.into()
+    }
+}
+
+pub fn to_review() -> [ToReview; 3] {
+    let trip = ReviewTrip {
+        key: key(),
+        account: None,
+        from: status("In Progress"),
+        to: status("In Review"),
+        column: Some("Review".into()),
+    };
+    [
+        ToReview::Goes(Box::new(trip)),
+        ToReview::There {
+            key: key(),
+            status: "In Review".into(),
+        },
+        ToReview::Stays {
+            key: key(),
+            why: "Nobody can tell where it goes.".into(),
+        },
+    ]
+}
+
 pub fn start_errand() -> Errand {
     let start = Deed::Start {
         repo: "shop/pay".into(),

@@ -92,6 +92,7 @@ impl GitHubCloud {
                 waiting.map(Content::Deployments)
             }
             Subject::Work(_) => Err(Failed::NotSent("GitHub doesn't know works.".into())),
+            Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
         }
     }
 }
