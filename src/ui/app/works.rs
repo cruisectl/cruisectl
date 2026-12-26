@@ -27,7 +27,8 @@ const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so
     work folder.";
 const NO_COPILOT: &str =
     "Your settings don't ask Copilot to review what agents build in this repo.";
-const COPILOT_IS_ON: &str = "Copilot is asked by itself after each push, so there is nothing to do.";
+const COPILOT_IS_ON: &str =
+    "Copilot is asked by itself after each push, so there is nothing to do.";
 const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it asked again.";
 const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";

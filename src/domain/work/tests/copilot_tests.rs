@@ -4,7 +4,7 @@ use jiff::Timestamp;
 
 use super::support::*;
 use crate::domain::work::*;
-use crate::domain::{CopilotReview, Gap};
+use crate::domain::{CopilotReview, Gap, Sha};
 
 const NO_QUOTA: &str = "You have no reviews by Copilot left.";
 const LATER: &str = "Copilot can't review right now.";
@@ -452,5 +452,172 @@ fn a_second_look_knows_when_there_is_enough() {
     for (review, before, after) in cases {
         assert_eq!(new.has_enough(&head, &review), before, "{review:?}");
         assert_eq!(work.copilot.has_enough(&head, &review), after, "{review:?}");
+    }
+}
+
+/// The clock can go back, and nobody should wait until it is as late again.
+#[test]
+fn a_clock_that_was_set_back_holds_nobody_up() {
+    let next = refused(&asking(), Refusal::ForNow, now());
+    let work = go_on(next.work, now());
+    let next = shows(&work, CopilotReview::None, minutes(-1));
+    assert_eq!(looks(&next), Step::AskCopilot);
+}
+
+/// A look can find a request that nobody has to pay for twice.
+#[test]
+fn a_request_that_was_found_is_no_second_one() {
+    let next = shows(&asked(), unclear(), now());
+    let found = finds(&next.work, Found::Done(Yield::Nothing));
+    let work = tell(&next.work, &found, minutes(1)).work;
+    let next = shows(&work, unclear(), minutes(30));
+    assert_eq!(looks(&next), Step::AskCopilot);
+}
+
+#[test]
+fn what_switched_copilot_off_stays_known() {
+    let work = refused(&asking(), Refusal::Lasting, now()).work;
+    let next = Sha("next".into());
+    let off = CopilotPart::Off(NO_QUOTA.into());
+    let copilot = work.copilot.clone().not_in_settings(Some(&next));
+    assert_eq!(copilot.part(), off);
+
+    // An answer that comes late doesn't change what the user wanted.
+    let copilot = work.copilot.off_by_user(Some(&next), true);
+    let record = asking().step.expect("a step");
+    let copilot = copilot.was_refused(&record, LATER, Refusal::ForNow);
+    assert_eq!(copilot.part(), CopilotPart::OffByUser);
+}
+
+/// What the keys can do, by what the settings say: whether it is a question, can be asked, and
+/// can be left out.
+fn can(work: &Work, asks: bool) -> Option<(bool, bool, bool)> {
+    let view = work.copilot_view(asks)?;
+    Some((view.is_question, view.can_ask, view.can_skip))
+}
+
+#[test]
+fn the_user_can_only_do_what_makes_sense() {
+    let work = asked();
+    assert_eq!(can(&work, true), Some((false, false, true)));
+    assert_eq!(can(&work, false), None);
+    // The question needs an answer, even if the settings have changed meanwhile.
+    let unclear = unclear_step();
+    assert_eq!(can(&unclear, true), Some((true, true, true)));
+    assert_eq!(can(&unclear, false), Some((true, false, true)));
+
+    let next = refused(&asking(), Refusal::Lasting, now());
+    assert_eq!(can(&next.work, true), Some((false, true, false)));
+    for (phase, hold) in [
+        (Phase::WithTeam, None),
+        (Phase::Merged, None),
+        (Phase::Dropped, None),
+        (Phase::Checking, Some(Hold::TakenOver)),
+    ] {
+        for work in [&work, &next.work] {
+            let work = Work {
+                phase,
+                hold: hold.clone(),
+                ..work.clone()
+            };
+            assert_eq!(can(&work, true), Some((false, false, false)), "{phase:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pause_also_stays_before_a_second_request() {
+    let next = shows(&asked(), unclear(), now());
+    let next = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(1));
+    let paused = tell(&next.work, &Event::User(Wish::Pause), minutes(1)).work;
+    let next = tell(&paused, &Event::User(Wish::WithoutCopilot), minutes(1));
+    assert_eq!(next.work.hold, Some(Hold::Paused));
+    assert_eq!((next.work.phase, next.order), (Phase::Checking, None));
+}
+
+/// It is asked once the work goes on.
+#[test]
+fn a_wish_for_copilot_ends_no_pause() {
+    let next = refused(&asking(), Refusal::Lasting, now());
+    let work = go_on(next.work, now());
+    let paused = tell(&work, &Event::User(Wish::Pause), now()).work;
+    let next = tell(&paused, &Event::User(Wish::AskCopilot), now());
+    assert_eq!(next.work.hold, Some(Hold::Paused));
+    assert_eq!(next.order, None);
+    assert_eq!(next.work.copilot, Copilot::default());
+}
+
+#[test]
+fn the_team_has_the_work_and_no_wish_about_copilot_changes_it() {
+    let next = refused(&asking(), Refusal::Lasting, now());
+    for work in [asked(), next.work] {
+        let work = Work {
+            phase: Phase::WithTeam,
+            step: None,
+            wait: None,
+            ..work
+        };
+        for wish in [Wish::AskCopilot, Wish::WithoutCopilot] {
+            let next = tell(&work, &Event::User(wish), now());
+            assert_eq!((next.work, next.order), (work.clone(), None));
+        }
+    }
+}
+
+#[test]
+fn the_question_about_another_ai_is_none_about_copilot() {
+    let next = refused(&asking(), Refusal::Lasting, now());
+    let work = go_on(next.work, now());
+    let held = |work: Work| Work {
+        hold: Some(Hold::Needs(Need::WaitedTooLong(Why::AiReview))),
+        ..work
+    };
+    assert!(!held(work).asks_about_copilot());
+    assert!(held(asked()).asks_about_copilot());
+}
+
+/// Only an outage that goes on for an hour is a question.
+#[test]
+fn after_an_answer_the_next_outage_is_another_one() {
+    let mut work = asking();
+    let mut minute = 0;
+    let out = |work: &mut Work, minute: &mut i64| {
+        for _ in 0..8 {
+            let end = ends(work, StepEnd::Unreachable);
+            *work = tell(work, &end, minutes(*minute)).work;
+            assert_eq!(work.hold, None);
+            *minute += 5;
+            *work = tell(work, &Event::Time, minutes(*minute)).work;
+            *work = tell(work, &finds(work, Found::NotDone), minutes(*minute)).work;
+        }
+    };
+    out(&mut work, &mut minute);
+    work = refused(&work, Refusal::ForNow, minutes(minute)).work;
+    work = go_on(work, minutes(minute));
+    minute += 10;
+    work = shows(&work, CopilotReview::None, minutes(minute)).work;
+    work = tell(&work, &finds(&work, Found::NotDone), minutes(minute)).work;
+    out(&mut work, &mut minute);
+}
+
+/// GitHub never says that a request isn't there, so the question would come again and again.
+#[test]
+fn whoever_took_the_work_over_hears_nothing_more_about_an_unclear_request() {
+    let look_fails = |again| Found::Failed {
+        why: "no".into(),
+        again,
+    };
+    for found in [Found::Unclear, look_fails(true), look_fails(false)] {
+        let taken = tell(&unclear_step(), &Event::User(Wish::TakeOver), minutes(70)).work;
+        let files = last_files(&taken);
+        let back = tell(&taken, &Event::User(Wish::HandBack(files)), minutes(80)).work;
+        assert_eq!(back.phase, Phase::Doing(Step::Test));
+        for work in [taken, back] {
+            let next = tell(&work, &finds(&work, found.clone()), minutes(90));
+            let hold = work.hold.clone();
+            assert_eq!((next.work.hold, next.work.wait), (hold, None), "{found:?}");
+            let step = next.work.step.map(|record| record.step);
+            assert_ne!(step, Some(Step::AskCopilot), "{found:?}");
+        }
     }
 }

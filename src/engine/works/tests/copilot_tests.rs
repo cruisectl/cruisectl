@@ -398,7 +398,10 @@ async fn nobody_has_to_wait_for_a_review_that_takes_long() {
 #[tokio::test(start_paused = true)]
 async fn an_engine_that_closes_leaves_no_trace_of_a_request() {
     let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
-    stage.until_step(ids[0], Step::Open).await;
+    // It looks first, and would send the request next.
+    stage
+        .until_phase(ids[0], Phase::Doing(Step::AskCopilot))
+        .await;
     stage.works.close().await;
     let next = stage.saved(ids[0]).work.step.expect("the next step");
     assert_eq!(next.step, Step::AskCopilot);
@@ -474,4 +477,34 @@ async fn a_lost_request_is_found_after_copilot_was_switched_off() {
 
     assert_eq!(asked(&stage).len(), 1);
     assert_eq!(stage.work(id).hold, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_closed_pull_request_gets_no_request() {
+    let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    stage
+        .until_phase(ids[0], Phase::Doing(Step::AskCopilot))
+        .await;
+    stage.world.truth().prs[0].state = State::Closed(fixtures::at(5));
+    let hold = stage.until_held(ids[0]).await;
+    assert!(matches!(hold, Hold::Needs(Need::PrClosed(_))), "{hold}");
+    assert_eq!(asked(&stage), []);
+}
+
+/// What became of the request for the old commit says nothing about the new one.
+#[tokio::test(start_paused = true)]
+async fn a_new_commit_is_asked_for_after_an_unclear_request() {
+    let (stage, id) = unclear().await;
+    let old = stage.work(id).pushed;
+    stage.wish(id, Wish::TakeOver).await;
+    {
+        let mut truth = stage.world.truth();
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str("+yen");
+    }
+    assert_eq!(stage.works.hand_back(id).await, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    let new = stage.work(id).pushed;
+    assert_ne!(new, old);
+    assert_eq!(asked(&stage), [new.expect("a commit")]);
 }

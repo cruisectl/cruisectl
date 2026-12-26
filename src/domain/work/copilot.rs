@@ -122,8 +122,7 @@ impl Copilot {
 
     /// Whether the work was to get a review of this commit and nobody has given up on it.
     pub(super) fn is_expected(&self, head: Option<&Sha>) -> bool {
-        let has_begun = self.asked > 0 || self.refused > 0;
-        has_begun && self.is_about(head) && self.may_ask(head)
+        self.is_about(head) && self.may_ask(head)
     }
 
     /// Whether this gap doesn't count, because the work does without Copilot. A review that is
@@ -163,7 +162,7 @@ impl Copilot {
         let gap = now.duration_since(self.at);
         let is_new = gap >= SignedDuration::ZERO && gap < TIME_BETWEEN;
         match review {
-            CopilotReview::Refused(says) if self.asked > 0 => Missing::LeaveOut(format!(
+            CopilotReview::Refused(says) => Missing::LeaveOut(format!(
                 "Copilot says: {}.",
                 quoted(says.trim_end_matches('.'))
             )),

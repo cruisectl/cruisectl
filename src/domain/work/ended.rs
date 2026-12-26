@@ -102,6 +102,13 @@ impl Turn<'_> {
             ..work
         };
         match found {
+            // GitHub never says that a request isn't there. If the work comes back to this
+            // commit, it looks for it once more.
+            Found::Unclear | Found::Failed { .. }
+                if step == Step::AskCopilot && is_left(&work, &record) =>
+            {
+                self.proceed(closed(work))
+            }
             Found::Unclear => self.wait_on(work, Why::StepUnclear),
             Found::Failed { .. } if work.phase.is_over() => Next::rest(closed(work)),
             // The step stays open, because it may have been done before.
