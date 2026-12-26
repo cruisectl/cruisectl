@@ -45,7 +45,8 @@ const PACKAGES: [&str; 5] = [
 pub(in super::super) struct Classes<'a> {
     /// The checks that can be called by their name alone.
     checks: HashSet<&'a str>,
-    /// The classes that are imported, with their checks.
+    /// The classes that are imported, with their checks. Each is there only once, because
+    /// every check looks through all of them.
     imported: Vec<(&'static str, &'static [&'static str])>,
     /// Names that can stand for something else in this file.
     others: HashSet<&'a str>,
@@ -112,10 +113,15 @@ impl<'a> Classes<'a> {
                         *class == path || last == "*" && owner.strip_suffix('.') == Some(package);
                     is_given.then_some((name, *checks))
                 });
-                let before = self.imported.len();
-                self.imported.extend(given);
+                let mut is_known = false;
+                for class in given {
+                    is_known = true;
+                    if !self.imported.contains(&class) {
+                        self.imported.push(class);
+                    }
+                }
                 // `import cards.*` hides no name that is imported by itself.
-                if self.imported.len() == before && last != "*" && !is_harmless {
+                if !is_known && last != "*" && !is_harmless {
                     self.others.insert(last);
                 }
             }
@@ -133,7 +139,8 @@ impl<'a> Classes<'a> {
     }
 
     /// `assertEquals`, and `Assert.assertEquals` with its owner.
-    pub(in super::super) fn has_check(&self, owner: Option<&str>, name: &str) -> bool {
+    pub(in super::super) fn has_check(&self, scan: &Scan, owner: Option<&str>, name: &str) -> bool {
+        scan.count(1 + self.imported.len());
         let Some(owner) = owner else {
             return self.checks.contains(name) && !self.others.contains(name);
         };

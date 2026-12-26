@@ -414,7 +414,7 @@ fn java(scan: &Scan, classes: &Classes, (from, to): Range) -> bool {
     let at = from + if has_owner { 2 } else { 0 };
     let word = scan.code(at);
     let owner = has_owner.then(|| scan.code(from));
-    if !classes.has_check(owner, word) || scan.code(at + 1) != "(" {
+    if !classes.has_check(scan, owner, word) || scan.code(at + 1) != "(" {
         return false;
     }
     let end = scan.skip(at + 1);

@@ -152,7 +152,7 @@ fn real_files_stay_far_below_the_budget() {
 #[test]
 fn no_kind_of_file_takes_more_work_than_its_text_is_long() {
     type Make = fn(usize) -> String;
-    let cases: [(&str, &str, &str, Make); 14] = [
+    let cases: [(&str, &str, &str, Make); 15] = [
         ("decorators", "test_p.py", "test_a", |n| {
             let all: String = (0..n).map(|i| format!("@d{i}\n")).collect();
             format!("{all}def test_a():\n  assert 1\n")
@@ -207,6 +207,11 @@ fn no_kind_of_file_takes_more_work_than_its_text_is_long() {
         ("cases of Python", "test_p.py", "test_a", |n| {
             let all = "    case 1:\n      return\n".repeat(n);
             format!("def test_a():\n  match a:\n{all}")
+        }),
+        ("imports of Java", "src/test/PTest.java", "a", |n| {
+            let all = "import org.junit.*;\n".repeat(n);
+            let checks = "Assert.pays(1);\n".repeat(n);
+            format!("{all}class PTest {{ @Test void a() {{ {checks} }} }}")
         }),
     ];
     for (what, path, name, make) in cases {
