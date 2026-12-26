@@ -22,8 +22,7 @@ use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, Jira,
     JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Place, PortError, Ports,
     Posted, PrTexts, RankMove, Refusal, Sent, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
-    other_login,
+    Unplanned, other_login,
 };
 use crate::pty::Launch;
 

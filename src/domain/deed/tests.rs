@@ -1,7 +1,9 @@
 use super::*;
 use crate::domain::fixtures::{pr, run, snapshot};
-use crate::domain::samples::{deeds, sha};
-use crate::domain::{Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Run, RunState, Snapshot};
+use crate::domain::samples::{deeds, sha, to_review};
+use crate::domain::{
+    Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Run, RunState, Snapshot, ToReview,
+};
 
 /// The snapshot knows the pull request and the run of all the sample deeds.
 fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
@@ -642,4 +644,49 @@ fn only_the_whole_name_is_that_of_copilot() {
     ] {
         assert!(!is_copilot(name), "{name}");
     }
+}
+
+/// Whoever says yes has to know who else sees what, before anything that speaks against it.
+#[test]
+fn the_question_says_what_becomes_of_the_story() {
+    let clean = Cleanliness::Clean(Sha("a1b2c3d4e5".into()));
+    let not_clean = Cleanliness::NotClean {
+        flaws: vec![Flaw::Conflict],
+        gaps: Vec::new(),
+    };
+    let lines = |story: ToReview, clean: &Cleanliness| {
+        let s = known(|pr| Pr {
+            clean: clean.clone(),
+            ..pr
+        });
+        let errand = Errand {
+            story: Some(story),
+            ..Deed::SetDraft {
+                pr: crate::domain::samples::pr_id(),
+                head: Sha("a1b2c3d4e5".into()),
+                draft: false,
+            }
+            .into()
+        };
+        let Some(Ask::Yes(text)) = question_about(&errand, &s) else {
+            panic!("no question");
+        };
+        let lines: Vec<String> = text.lines().skip(1).map(Into::into).collect();
+        lines
+    };
+    let [goes, _, stays] = to_review();
+
+    let moves = "PAY-1 moves from \"In Progress\" to \"In Review\" in the column \"Review\".";
+    assert_eq!(lines(goes.clone(), &clean), [moves]);
+    let doubts = lines(goes.clone(), &not_clean);
+    assert_eq!(doubts[..2], [moves, "It isn't clean:"]);
+    let why = "About PAY-1: Nobody can tell where it goes.";
+    assert_eq!(lines(stays, &clean), [why]);
+
+    let ToReview::Goes(mut trip) = goes else {
+        panic!("the first one goes");
+    };
+    trip.column = Some("In Review".into());
+    let same = "PAY-1 moves from \"In Progress\" to \"In Review\".";
+    assert_eq!(lines(ToReview::Goes(trip), &clean), [same]);
 }

@@ -209,7 +209,10 @@ impl TeamForm {
         let others = s.prs.iter().filter(is_other);
         let mut others = others.filter(|pr| pr.story.as_ref() == Some(key));
         let other = others.next()?;
-        Some(format!(" Another of its pull requests is still a draft: {}.", other.id))
+        Some(format!(
+            " Another of its pull requests is still a draft: {}.",
+            other.id
+        ))
     }
 
     /// Adds the name, or takes it out again.
@@ -291,7 +294,9 @@ impl Form for TeamForm {
         ];
         let [fields, story, _, names] = Layout::vertical(rows).areas(inside);
         self.fields.draw(frame, fields, view);
-        let about = about.into_iter().map(|row| Line::styled(row, view.theme.dim()));
+        let about = about
+            .into_iter()
+            .map(|row| Line::styled(row, view.theme.dim()));
         frame.render_widget(Text::from_iter(about), story);
         if self.known.is_empty() {
             return;
