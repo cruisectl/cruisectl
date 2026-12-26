@@ -35,6 +35,29 @@ async fn a_work_hears_what_github_shows() {
     );
 }
 
+/// The words of Copilot decide whether another request is paid for.
+#[tokio::test(start_paused = true)]
+async fn a_work_hears_how_far_copilot_is() {
+    let (stage, id) = clean().await;
+    let saved = stage.saved(id);
+    for copilot in [
+        CopilotReview::Finished,
+        CopilotReview::Waiting,
+        CopilotReview::Old,
+        CopilotReview::NotRead,
+        CopilotReview::Refused("Copilot was unable to review this.".into()),
+        CopilotReview::BrokeOff("Copilot encountered an error.".into()),
+        CopilotReview::Unclear("## Approval recommended".into()),
+    ] {
+        stage.world.truth().plan.copilot = Some(copilot.clone());
+        assert_eq!(facts(&stage, &saved).await.copilot, copilot);
+    }
+    stage.world.truth().plan.hides_reviewers = true;
+    assert_eq!(facts(&stage, &saved).await.copilot, CopilotReview::None);
+    stage.world.truth().plan.is_offline = true;
+    assert_eq!(facts(&stage, &saved).await.copilot, CopilotReview::NotRead);
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_state_of_the_pull_request_is_the_one_on_github() {
     let (stage, id) = clean().await;

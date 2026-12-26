@@ -483,6 +483,31 @@ async fn the_pull_request_says_that_copilot_has_not_reviewed_it() {
     }
 }
 
+/// Colleagues read that nobody will review it any more, and then there is a review.
+#[tokio::test(start_paused = true)]
+async fn the_pull_request_takes_back_that_a_late_review_is_missing() {
+    let missing = "Copilot was meant to review it too.";
+    let plan = Plan {
+        hides_reviewers: true,
+        ..plan()
+    };
+    let team = Team::new([Turn::plans(), writes(&usual()), nothing_found()]);
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    let part = |stage: &Stage| stage.world.truth().prs[0].part.clone().expect("a text");
+    assert!(part(&stage).contains(missing), "{}", part(&stage));
+
+    stage.world.truth().plan.hides_reviewers = false;
+    let is_told = |state: &WorkState| state.saved.work.phase == Phase::Doing(Step::Describe);
+    stage.until(id, "telling it", is_told).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert!(!part(&stage).contains(missing), "{}", part(&stage));
+    assert_eq!(asked(&stage).len(), 1);
+}
+
 /// Asks a real one for its words, up to the request.
 async fn before_the_request(effort: Option<Effort>) -> (Stage, WorkId) {
     let team = Team::new([Turn::plans(), Turn::builds("+form"), nothing_found()]);
