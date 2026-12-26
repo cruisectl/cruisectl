@@ -123,9 +123,9 @@ pub fn holds() -> Vec<Hold> {
         Need::Unproven(vec![Gap::ChecksChanged("a.yml".into())]),
         Need::NotCleanWithTeam(points()),
         Need::WaitedTooLong(Why::AiReview),
-        Need::WaitedTooLong(Why::CopilotReview),
         Need::NotReadable(vec!["phase".into()]),
         Need::ReviewerLogin("opencode auth login".into()),
+        Need::WaitedTooLong(Why::CopilotReview),
     ];
     let others = [
         Hold::Paused,

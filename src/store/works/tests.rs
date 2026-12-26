@@ -183,6 +183,29 @@ fn weakened() -> Vec<SeenChange> {
     ]
 }
 
+/// Everything that a work keeps about its reviews by Copilot.
+fn without_copilot(hold: Hold) -> SavedWork {
+    let copilot = json!({
+        "head": "a1b2c3",
+        "asked": 1,
+        "refused": 2,
+        "at": at(5),
+        "why": "It is busy.",
+        "is_left_out": true,
+        "is_wanted": true,
+        "off": {"Refused": "No reviews are left."},
+    });
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: Some(hold),
+            copilot: serde_json::from_value(copilot).expect("a part of a work"),
+            ..queued(112)
+        },
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -213,7 +236,11 @@ pub fn saved_works() -> Vec<SavedWork> {
             Hold::Needs(Need::Disputed(_) | Need::ReviewerLogin(_))
         )
     };
-    let (new, old): (Vec<Hold>, Vec<Hold>) = holds().into_iter().partition(is_new);
+    let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
+    let (new, old): (Vec<Hold>, Vec<Hold>) = holds()
+        .into_iter()
+        .filter(|hold| *hold != about_copilot)
+        .partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
     let rest = phases.into_iter().map(|phase| (phase, None)).chain(held);
     let rest = rest.zip(3..).map(|((phase, hold), number)| Work {
@@ -280,7 +307,18 @@ pub fn saved_works() -> Vec<SavedWork> {
     };
     let works = std::iter::once(first).chain(rest);
     let works = works.chain([with_checks, read]).chain(new);
-    works.chain([retitled, knows_checks]).collect()
+    works
+        .chain([retitled, knows_checks, without_copilot(about_copilot)])
+        .collect()
+}
+
+fn copilot_ends() -> [(Step, StepResult); 2] {
+    let refused = Yield::CopilotRefused {
+        why: "no".into(),
+        refusal: Refusal::Unknown,
+    };
+    [Yield::CopilotAsked, refused]
+        .map(|end| (Step::AskCopilot, StepResult::Said(StepEnd::Done(end))))
 }
 
 /// The beginning and the end of each kind of step.
@@ -364,19 +402,21 @@ pub fn step_lines() -> Vec<StepLine> {
         (Step::Review, StepResult::Said(StepEnd::Unreachable)),
         done(Step::Retitle, Yield::Nothing),
     ];
-    let lines = steps
-        .into_iter()
-        .zip(1..)
-        .flat_map(|((step, result), number)| {
-            let began = record(number, step);
-            let ended = StepPart::Ended {
-                result,
-                spent: (number % 2 == 0).then(spent),
-                at: at(8),
-            };
-            let id = began.id;
-            [StepPart::Began(Box::new(began)), ended].map(|part| StepLine { step: id, part })
-        });
+    let lines =
+        steps
+            .into_iter()
+            .chain(copilot_ends())
+            .zip(1..)
+            .flat_map(|((step, result), number)| {
+                let began = record(number, step);
+                let ended = StepPart::Ended {
+                    result,
+                    spent: (number % 2 == 0).then(spent),
+                    at: at(8),
+                };
+                let id = began.id;
+                [StepPart::Began(Box::new(began)), ended].map(|part| StepLine { step: id, part })
+            });
     lines.collect()
 }
 

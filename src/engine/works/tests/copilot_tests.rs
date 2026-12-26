@@ -164,7 +164,7 @@ async fn a_request_of_somebody_else_does_not_count_as_ours() {
         wait.is_some_and(|wait| wait.why == Why::CopilotReview)
     };
     stage.until(id, "waiting for the review", waits).await;
-    assert_eq!(asked(&stage), [older.clone()]);
+    assert_eq!(asked(&stage), std::slice::from_ref(&older));
     stage.world.truth().plan.copilot = None;
 
     stage.until_phase(id, Phase::Clean).await;
