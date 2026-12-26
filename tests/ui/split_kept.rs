@@ -234,6 +234,60 @@ fn a_pull_request_that_is_gone_leaves_its_pane_once_its_repo_was_read() {
     assert!(!ui.shows("Loading..."), "{}", ui.text());
 }
 
+/// Such as after a new login, when nothing is saved: until GitHub answers, there isn't
+/// even a repo.
+#[test]
+fn a_pane_keeps_its_item_until_the_repos_are_known() {
+    for item in [pr(9999), ItemRef::Run(9999)] {
+        let mut ui = with_pane_of(&item);
+        let answered = with_shells(6);
+        let silent = Snapshot {
+            repos: Vec::new(),
+            github_me: None,
+            ..answered.clone()
+        };
+        ui.app.on_message(ToUi::Snapshot(Box::new(silent)));
+        ui.command(":agents");
+        assert!(ui.shows("Loading..."), "{}", ui.text());
+
+        ui.app.on_message(ToUi::Snapshot(Box::new(answered)));
+        assert!(!ui.shows("Loading..."), "{}", ui.text());
+    }
+}
+
+/// Either is enough: the login may be unknown, and there may be no repo.
+#[test]
+fn a_repo_or_the_login_tells_that_github_has_answered() {
+    let without_login = Snapshot {
+        github_me: None,
+        ..with_shells(6)
+    };
+    let without_repos = Snapshot {
+        repos: Vec::new(),
+        ..with_shells(6)
+    };
+    for data in [without_login, without_repos] {
+        let mut ui = with_pane_of(&ItemRef::Run(9999));
+        ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+        ui.command(":agents");
+        assert!(!ui.shows("Loading..."), "{}", ui.text());
+    }
+}
+
+/// Nothing will ever come then.
+#[test]
+fn a_pane_does_not_wait_for_github_without_a_connection() {
+    let mut ui = with_pane_of(&pr(9999));
+    let mut data = with_shells(6);
+    data.repos.clear();
+    data.github_me = None;
+    data.problems = vec!["No connection to GitHub yet. Try: cruisectl --demo".into()];
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+    ui.command(":agents");
+
+    assert!(!ui.shows("Loading..."), "{}", ui.text());
+}
+
 /// The engine tells only the ages if nothing else is new.
 #[test]
 fn a_run_that_is_gone_leaves_its_pane_also_if_only_the_ages_are_new() {

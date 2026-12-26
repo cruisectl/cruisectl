@@ -18,7 +18,7 @@ use crate::domain::{Right, Sprint, SprintAnswer, SprintReport, SprintRequest};
 use crate::protocol::ToEngine;
 use crate::ui::SprintCmd;
 use crate::ui::hits::{Plan, SprintStep, Target};
-use crate::ui::screens::{NO_SPRINTS, Way, may_not};
+use crate::ui::screens::{NO_SPRINTS, Way, may_not, not_loaded};
 
 const NONE_ACTIVE: &str = "No sprint is active, so there is none to complete.";
 const NONE_TO_START: &str = "There is no sprint to start. Create one with :sprint create.";
@@ -70,7 +70,11 @@ impl App {
         };
         let entries: Vec<_> = steps(&sprints, is_active).collect();
         match &entries[..] {
-            [] => self.messages.inform(none),
+            [] => {
+                let s = self.snapshot.as_ref();
+                let text = s.and_then(|s| not_loaded("The sprints aren't", s));
+                self.messages.inform(text.as_deref().unwrap_or(none));
+            }
             [(_, Target::Sprint(step))] => return self.on_sprint_step(*step),
             _ => {
                 let menu = Menu::new(title, entries, self.subject());

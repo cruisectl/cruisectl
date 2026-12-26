@@ -6,6 +6,7 @@ use super::{App, Kind};
 use crate::domain::{ItemRef, Snapshot};
 use crate::ui::layout::{PaneId, Shows};
 use crate::ui::screens::detail::Detail;
+use crate::ui::screens::{GITHUB, not_connected};
 
 /// A story in a pane without the focus.
 pub(super) struct Shelved {
@@ -133,7 +134,11 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
     let mut repos = snapshot.repos.iter();
     let was_all_read = || {
         let mut repos = snapshot.repos.iter();
-        repos.all(|repo| repo.synced_at.is_some())
+        // Without a repo, only the login tells an answer from none.
+        let has_answered = !snapshot.repos.is_empty()
+            || snapshot.github_me.is_some()
+            || not_connected(snapshot, GITHUB).is_some();
+        has_answered && repos.all(|repo| repo.synced_at.is_some())
     };
     match item {
         ItemRef::Story(_) => snapshot.synced_at.is_some(),

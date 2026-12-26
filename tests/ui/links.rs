@@ -86,6 +86,19 @@ fn a_whole_key_comes_first() {
     assert_eq!(ui.key(ENTER), to(Some(15)));
 }
 
+/// The form would never get them, and say that no story matches.
+#[test]
+fn the_form_waits_until_the_stories_are_there() {
+    let ui = form(with(|s| {
+        s.synced_at = None;
+        s.stories.clear();
+    }));
+
+    let text = " The stories aren't loaded yet. Try again in a moment.";
+    assert_eq!(ui.bottom(), text);
+    assert!(!ui.shows("Search >"), "{}", ui.text());
+}
+
 #[test]
 fn enter_alone_links_nothing() {
     let mut ui = form(snapshot());

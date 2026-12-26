@@ -282,6 +282,19 @@ pub fn before_jira(s: &Snapshot) -> Option<&'static str> {
     })
 }
 
+/// The same for the message line. `what` is such as `The stories aren't`.
+pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
+    before_jira(s)?;
+    not_connected(s, "Jira").or_else(|| {
+        let next = if s.has_trouble() {
+            "There is no data from Jira so far."
+        } else {
+            "Try again in a moment."
+        };
+        Some(format!("{what} loaded yet. {next}"))
+    })
+}
+
 pub const NO_SPRINTS: &str = "This board has no sprints.";
 
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts

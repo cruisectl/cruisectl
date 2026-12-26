@@ -770,6 +770,20 @@ fn without_a_sprint_for_it_the_command_says_what_to_do() {
 }
 
 #[test]
+fn before_jira_answered_nobody_says_that_there_is_no_sprint() {
+    for command in [":sprint start", ":sprint close"] {
+        let mut ui = Ui::showing(Snapshot {
+            synced_at: None,
+            sprints: Vec::new(),
+            ..snapshot()
+        });
+        assert_eq!(ui.command(command), []);
+        let text = " The sprints aren't loaded yet. Try again in a moment.";
+        assert_eq!(ui.bottom(), text, "{command}");
+    }
+}
+
+#[test]
 fn who_may_not_change_sprints_hears_it_before_typing() {
     let mut ui = Ui::showing(Snapshot {
         denied: vec![Denied {

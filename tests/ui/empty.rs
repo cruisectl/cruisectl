@@ -2,6 +2,7 @@
 
 use cruisectl::domain::Snapshot;
 use cruisectl::ports::{Ask, GitHubAsk, Ports, not_connected};
+use cruisectl::protocol::ToUi;
 
 use super::lists::*;
 use super::support::*;
@@ -146,6 +147,70 @@ fn my_work_does_not_promise_anything_before_jira_answered() {
 
     assert_shows(&ui, &["PAY-151", "Waiting for others  0", "Loading..."]);
     assert!(!ui.shows("Nothing left to do."), "{}", ui.text());
+}
+
+/// The agents can answer before Jira does, so their stories are named already.
+fn only_agents() -> Snapshot {
+    Snapshot {
+        sessions: snapshot().sessions,
+        ..never_synced()
+    }
+}
+
+/// The screens that name the story of an agent, and the keys that open it.
+const TO_STORIES: [(&str, &str); 2] = [(":work", "\r"), (":agents", "gs")];
+
+fn open_story(ui: &mut Ui, keys: &str) {
+    match keys {
+        "\r" => ui.key(ENTER),
+        keys => ui.keys(keys),
+    };
+}
+
+#[test]
+fn a_story_that_has_not_come_yet_is_not_called_gone() {
+    for (command, keys) in TO_STORIES {
+        let mut ui = open(command, only_agents());
+        ui.keys("/PAY-151");
+        ui.key(ENTER);
+
+        open_story(&mut ui, keys);
+        let text = " PAY-151 isn't loaded yet. Try again in a moment.";
+        assert_eq!(ui.bottom(), text, "{command}");
+
+        ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+        open_story(&mut ui, keys);
+        assert!(ui.shows("1 Overview"), "{command}\n{}", ui.text());
+    }
+}
+
+#[test]
+fn a_story_that_can_not_come_says_what_is_wrong_with_jira() {
+    let cases = [
+        (
+            unconnected().problems,
+            " No connection to Jira yet. Try: cruisectl --demo",
+        ),
+        (
+            vec!["Jira didn't answer in time.".into()],
+            " PAY-151 isn't loaded yet. There is no data from Jira so far.",
+        ),
+    ];
+    for (problems, text) in cases {
+        for (command, keys) in TO_STORIES {
+            let data = Snapshot {
+                problems: problems.clone(),
+                ..only_agents()
+            };
+            let mut ui = open(command, data);
+            ui.keys("/PAY-151");
+            ui.key(ENTER);
+
+            open_story(&mut ui, keys);
+
+            assert_eq!(ui.bottom(), text, "{command}");
+        }
+    }
 }
 
 #[test]

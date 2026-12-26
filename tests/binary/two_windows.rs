@@ -8,14 +8,7 @@ use super::ui::Ui;
 /// The form for a change of PAY-142.
 fn form(home: &Home) -> Ui {
     let mut ui = home.open_sized(&["--demo"], 160, 50);
-    ui.wait_for(&["Needs you"]);
-    ui.press("/");
-    ui.wait_for(&["/"]);
-    ui.press("PAY-142\r");
-    // The list fills step by step after the start.
-    ui.wait_for(&["1 of 1"]);
-    ui.press("\r");
-    ui.wait_for(&["1 Overview"]);
+    ui.open_story("PAY-142");
     ui.press("e");
     ui.wait_for(&["Edit PAY-142", "Ctrl+s Save"]);
     ui
