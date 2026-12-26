@@ -277,6 +277,8 @@ fn next_story(story: &Story) -> WorkItem {
     let reason = match story.readiness {
         Readiness::Ready => "ready",
         Readiness::TooBig(_) => "too big",
+        // Whatever it said, it may not be true any more.
+        Readiness::Unknown if story.mark.is_some() => "check again",
         Readiness::Unknown | Readiness::Unclear(_) => "",
     };
     story_item(story, reason)
