@@ -170,6 +170,7 @@ async fn only_a_few_first_errors_are_read_at_once() {
 /// is told who that was.
 #[tokio::test(start_paused = true)]
 async fn a_new_title_that_nobody_can_write_yet_waits() {
+    type Change = fn(&Stage);
     let (stage, id) = clean().await;
     {
         let mut truth = stage.world.truth();
@@ -182,7 +183,7 @@ async fn a_new_title_that_nobody_can_write_yet_waits() {
     }
     let mut saved = stage.saved(id);
     saved.work.phase = Phase::Checking;
-    let without = async |change: fn(&Stage), saved: &SavedWork| {
+    let without = async |change: Change, saved: &SavedWork| {
         let before = stage.world.truth().plan.clone();
         change(&stage);
         let known = facts(&stage, saved).await;
@@ -191,7 +192,7 @@ async fn a_new_title_that_nobody_can_write_yet_waits() {
         assert_eq!(known.evidence.gaps, [], "GitHub has shown all of it");
         (known.title_waits, known.can_retitle)
     };
-    let causes: [(fn(&Stage), Why); 3] = [
+    let causes: [(Change, Why); 3] = [
         (
             |stage| stage.world.truth().plan.loses_repo = true,
             Why::Unreachable,
