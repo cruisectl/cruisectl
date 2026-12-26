@@ -25,11 +25,13 @@ const LEFT_OVER: &str = "Your change is in a pull request, and by now nothing is
     end, but also from the user. Compare the folder with the newest commit. Finish what the \
     story needs. Take a change back only if you are sure that it is from such a try, for \
     example since you remember making it. Leave every other change as it is and name it in \
-    `cannot`, so that the user can decide.";
+    `cannot`, so that the user can decide. Say there too that it goes into the pull request unless \
+    the user undoes it.";
 
 /// If no agent can have made the changes. Short enough to be read as a whole in the question.
-const NOT_OURS: &str = "the folder has changes that no agent made. Undo them, or tell the agent \
-    to keep them";
+/// Only to "keep" them could also mean that they stay on this computer.
+const NOT_OURS: &str = "the folder has changes no agent made. Undo them, or tell the agent to add \
+    them to the pull request";
 
 /// What the writer was given. Its answer names the comments by their number.
 #[derive(Clone)]

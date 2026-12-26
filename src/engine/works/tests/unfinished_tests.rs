@@ -46,6 +46,7 @@ fn assert_is_about_the_files(job: &StepJob) {
         "can be from an earlier try",
         "only if you are sure that it is from such a try",
         "Leave every other change as it is and name it in `cannot`",
+        "it goes into the pull request unless the user undoes it",
         "Compare the folder with the newest commit",
         "`answers` is an empty list",
         "Never weaken a check",
@@ -163,8 +164,8 @@ async fn a_word_of_the_user_does_not_begin_a_merge_anew() {
     assert_eq!(merges.count(), 1);
 }
 
-const NOT_OURS: &str = "the folder has changes that no agent made. Undo them, or tell the agent \
-    to keep them";
+const NOT_OURS: &str = "the folder has changes no agent made. Undo them, or tell the agent to add \
+    them to the pull request";
 
 fn files(stage: &Stage) -> String {
     stage.world.truth().folders["feat/pay-1"].files.clone()
@@ -219,22 +220,48 @@ async fn the_work_goes_on_once_the_user_has_undone_the_changes() {
     assert_eq!(jobs(&stage).len(), 3);
 }
 
-/// The agent changes nothing, so the user hears that and goes on.
-#[tokio::test(start_paused = true)]
-async fn an_agent_keeps_files_that_no_agent_made_if_the_user_says_so() {
-    let (stage, id) = with_files_of_the_user([Turn::builds(""), finds_nothing()]).await;
-    stage.wish(id, Wish::SendBack("Keep them".into())).await;
-    let sign = Standstill::NothingChanged;
-    let asks = |state: &WorkState| {
-        let hold = &state.saved.work.hold;
-        matches!(hold, Some(Hold::Needs(Need::NoProgress { sign: found, .. })) if *found == sign)
-    };
+/// The user has told an agent to add the files, which changes nothing, and hears that.
+async fn until_asked_again(then: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
+    let turns = [Turn::builds("")].into_iter().chain(then);
+    let (stage, id) = with_files_of_the_user(turns).await;
+    stage.wish(id, Wish::SendBack("Add them".into())).await;
+    let is_again = |hold: &Hold| matches!(hold, Hold::Needs(Need::NoProgress { .. }));
+    let asks = |state: &WorkState| state.saved.work.hold.as_ref().is_some_and(is_again);
     stage.until(id, "asked again", asks).await;
     let orders = &jobs(&stage)[3].data["orders"];
-    assert_eq!(*orders, json!(["Keep them"]));
+    assert_eq!(*orders, json!(["Add them"]));
+    (stage, id)
+}
+
+/// What is pushed can't be taken back, so the user hears it before each answer.
+#[tokio::test(start_paused = true)]
+async fn files_that_no_agent_made_are_pushed_only_after_the_user_was_told() {
+    let (stage, id) = until_asked_again([finds_nothing()]).await;
+    let asked = stage.until_held(id).await.to_string();
+    let told =
+        "What has changed in the folder goes into the pull request, unless you undo it first.";
+    assert!(asked.ends_with(told), "{asked}");
+    assert_eq!(pushed(&stage), "start+form");
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(pushed(&stage), "start+form+mine");
+}
+
+#[tokio::test(start_paused = true)]
+async fn files_that_the_user_has_undone_after_all_are_not_pushed() {
+    let (stage, id) = until_asked_again([]).await;
+    change(&stage, |files| *files = files.replace("+mine", ""));
+    stage.wish(id, Wish::Go).await;
+    // The files are older ones now, which is always a question.
+    let sign = Standstill::OldTree;
+    let is_old = |hold: &Hold| matches!(hold, Hold::Needs(Need::NoProgress { sign: found, .. }) if *found == sign);
+    let asks = |state: &WorkState| state.saved.work.hold.as_ref().is_some_and(is_old);
+    stage.until(id, "asked about older files", asks).await;
+    stage.wish(id, Wish::Go).await;
+    sleep(Duration::from_secs(60 * 60)).await;
+    let work = stage.work(id);
+    assert_eq!((work.phase, &work.hold), (Phase::Clean, &None));
+    assert_eq!(pushed(&stage), "start+form");
 }
 
 #[tokio::test(start_paused = true)]
