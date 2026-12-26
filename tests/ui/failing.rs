@@ -101,6 +101,88 @@ fn enter_on_a_failed_run_shows_why_and_where() {
     assert!(!ui.shows("Probably"), "{}", ui.text());
 }
 
+/// A run of the demo that ended well.
+const PASSED: ItemRef = ItemRef::Run(5);
+
+#[test]
+fn enter_on_a_run_that_passed_names_its_jobs_and_opens_their_logs() {
+    let mut ui = why(PASSED);
+    assert_order(&ui, &["CI", "passed", "✓ build", "2m 10s", "✓ unit tests"]);
+    assert!(!ui.shows("GitHub names no job"), "{}", ui.text());
+
+    open_row(&mut ui, "✓ unit tests");
+    assert_shows(
+        &ui,
+        &["unit tests", "Log of all steps", "48 passed; 0 failed"],
+    );
+}
+
+#[test]
+fn a_job_that_never_ran_has_no_log_to_open() {
+    let mut ui = why_with(PASSED, |failure| {
+        failure.rest.truncate(1);
+        failure.rest[0].state = RunState::Skipped;
+        failure.rest[0].seconds = None;
+    });
+    assert_shows(&ui, &["build", "skipped"]);
+    assert!(!ui.shows("Whole log"), "{}", ui.text());
+
+    ui.key(ENTER);
+    assert!(!ui.shows("Log of all steps"), "{}", ui.text());
+}
+
+#[test]
+fn a_job_may_fail_in_a_run_that_passes() {
+    let ui = why_with(PASSED, |failure| {
+        failure.jobs = vec![other_job(102, "lint")];
+    });
+    assert_order(
+        &ui,
+        &[
+            "The run passed, although a job failed.",
+            "✗ lint",
+            "Other jobs",
+            "✓ build",
+        ],
+    );
+}
+
+#[test]
+fn a_run_that_passed_says_that_jobs_are_missing() {
+    for (missing, text) in [
+        (
+            NoJobs::TooMany,
+            "This run has too many jobs to read all of them. Open",
+        ),
+        (
+            NoJobs::Failed,
+            "GitHub didn't send all jobs. cruisectl tries it again.",
+        ),
+    ] {
+        let ui = why_with(PASSED, |failure| failure.missing = Some(missing));
+        assert_shows(&ui, &[text]);
+        assert!(!ui.shows("failed first"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_run_without_a_job_says_so() {
+    let ui = why_with(PASSED, |failure| failure.rest.clear());
+    assert_shows(&ui, &["This run has no jobs."]);
+}
+
+#[test]
+fn jobs_that_are_done_can_be_read_while_others_run() {
+    let mut ui = why(RUNNING);
+    assert_order(
+        &ui,
+        &["Still running", "● unit tests", "Other jobs", "✓ build"],
+    );
+
+    open_row(&mut ui, "✓ build");
+    assert_shows(&ui, &["build", "Log of all steps"]);
+}
+
 #[test]
 fn a_guess_says_so_and_is_still_useful() {
     let ui = why(NIGHTLY);
@@ -478,11 +560,23 @@ fn the_way_back_keeps_only_the_newest_logs() {
 
 #[test]
 fn the_checks_tab_names_the_key() {
-    for (item, hint) in [(FAILED, "Enter Reason"), (RUNNING, "Enter Logs")] {
+    // Jobs before a deployment that waits can be over.
+    let waiting = ItemRef::Run(3);
+    for (item, hint) in [
+        (FAILED, "Enter Reason"),
+        (RUNNING, "Enter Logs"),
+        (waiting.clone(), "Enter Logs"),
+        (PASSED, "Enter Logs"),
+    ] {
         let ui = detail(snapshot(), item);
         assert!(hints(&ui).contains(hint), "{}", hints(&ui));
     }
-    let ui = detail(snapshot(), ItemRef::Run(3));
+    let queued = with(|snapshot| {
+        for run in &mut snapshot.runs {
+            run.state = RunState::Queued;
+        }
+    });
+    let ui = detail(queued, waiting);
     assert!(!hints(&ui).contains("Enter"), "{}", hints(&ui));
 }
 

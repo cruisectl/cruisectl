@@ -73,8 +73,11 @@ pub(super) async fn read(
         state,
         RunState::Queued | RunState::Running | RunState::WaitingForApproval
     );
-    let mut failed: Vec<JobAt> = jobs.into_iter().filter(JobAt::has_failed).collect();
-    if failed.is_empty() && !is_whole {
+    let (mut failed, rest): (Vec<JobAt>, Vec<JobAt>) =
+        jobs.into_iter().partition(JobAt::has_failed);
+    // A run that passed has nothing to explain, so the jobs that came are enough.
+    let has_ended_well = !is_running && !state.has_failed();
+    if failed.is_empty() && !is_whole && (!has_ended_well || rest.is_empty()) {
         let text = "GitHub didn't send all jobs of this run. Try again, or open it on GitHub.";
         return Err(Failed::NoAnswer(text.into()));
     }
@@ -90,6 +93,11 @@ pub(super) async fn read(
     }
     Ok(Failure {
         jobs: read,
+        rest: if state.has_failed() {
+            Vec::new()
+        } else {
+            rest.into_iter().map(JobAt::in_short).collect()
+        },
         is_workflow_broken: count == 0 && state.has_failed(),
         is_running,
         missing: (!is_whole).then_some(if count < MOST_JOBS {
@@ -160,6 +168,15 @@ impl JobAt {
             number: step.number,
             name: tidy(&step.name),
         })
+    }
+
+    /// Without its steps, which nobody shows.
+    fn in_short(self) -> Job {
+        Job {
+            name: tidy(&self.job.name),
+            steps: Vec::new(),
+            ..self.job
+        }
     }
 
     fn unread(&self) -> FailedJob {

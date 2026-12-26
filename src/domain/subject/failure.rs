@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{Finding, LogLine, Source};
+use crate::domain::{Finding, Job, LogLine, Source};
 
 /// So many lines are shown before the message, and as many after it.
 const AROUND: usize = 10;
@@ -12,6 +12,9 @@ pub struct Failure {
     /// The cause comes first. Of too many, the last ones have neither a finding nor
     /// a log, because nobody read them. Empty if no job failed.
     pub jobs: Vec<FailedJob>,
+    /// Those that didn't fail, without their steps. Only of a run that hasn't failed
+    /// itself: what matters about the others are the jobs above.
+    pub rest: Vec<Job>,
     /// Whether the workflow file is broken, so that there are no jobs.
     pub is_workflow_broken: bool,
     /// Whether the run isn't over, so that more jobs can fail.

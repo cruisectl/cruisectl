@@ -85,6 +85,7 @@ fn without_log(missing: NoLog) -> Failure {
     };
     Failure {
         jobs: vec![job],
+        rest: Vec::new(),
         is_workflow_broken: false,
         is_running: false,
         missing: None,
@@ -190,6 +191,7 @@ fn a_broken_workflow_file_is_named_as_the_reason() {
         jobs: Vec::new(),
         is_workflow_broken,
         is_running: false,
+        rest: Vec::new(),
         missing: None,
     };
 

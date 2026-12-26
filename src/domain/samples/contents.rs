@@ -430,6 +430,13 @@ fn failure() -> Failure {
     let jobs = [job(Source::Log(3), log_lines())];
     Failure {
         jobs: jobs.into_iter().chain(without_log).collect(),
+        rest: vec![Job {
+            id: 9,
+            name: "lint".into(),
+            state: RunState::Passed,
+            seconds: Some(31),
+            steps: Vec::new(),
+        }],
         is_workflow_broken: true,
         is_running: true,
         missing: Some(NoJobs::Failed),

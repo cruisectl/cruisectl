@@ -62,6 +62,7 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
         jobs,
         is_workflow_broken: false,
         is_running: false,
+        rest: Vec::new(),
         missing: None,
     }
 }
@@ -1032,6 +1033,7 @@ async fn a_whole_run_without_a_failed_job_is_not_told() {
         ..failure(vec![])
     };
     let unread = WhyFailed {
+        rest: Vec::new(),
         missing: Some(crate::domain::NoJobs::Failed),
         ..failure(vec![])
     };

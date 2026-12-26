@@ -59,6 +59,21 @@ Timed out waiting for #pay-button
     is_sure: false,
 };
 
+const ALL_PASSED: &str = "\
+##[group]Run cargo test --locked
+cargo test --locked
+##[endgroup]
+   Compiling billing-api v2.14.0
+    Finished `test` profile in 40.75s
+     Running unittests src/lib.rs
+running 48 tests
+audit::keeps_every_entry ... ok
+export::names_all_columns ... ok
+invoice::adds_up_the_lines ... ok
+refund::never_exceeds_the_payment ... ok
+webhook::is_sent_again_after_a_timeout ... ok
+test result: ok. 48 passed; 0 failed; 0 ignored";
+
 const SO_FAR: &str = "\
 ##[group]Set up job
 Image: ubuntu-24.04
@@ -66,12 +81,22 @@ Image: ubuntu-24.04
 HEAD is now at 9b27e4d Rename export columns";
 
 pub(super) fn of(run: &Run) -> Failure {
-    let failed = run.known_jobs().iter().filter(|job| job.state.has_failed());
+    let has_failed = |job: &&Job| job.state.has_failed();
+    let (failed, rest): (Vec<&Job>, Vec<&Job>) = run.known_jobs().iter().partition(has_failed);
+    let rest = rest.into_iter().filter(|_| !run.state.has_failed());
     Failure {
-        jobs: failed.map(failed_job).collect(),
+        jobs: failed.into_iter().map(failed_job).collect(),
+        rest: rest.map(in_short).collect(),
         is_workflow_broken: false,
         is_running: run.state == RunState::Running,
         missing: None,
+    }
+}
+
+fn in_short(job: &Job) -> Job {
+    Job {
+        steps: Vec::new(),
+        ..job.clone()
     }
 }
 
@@ -120,7 +145,7 @@ fn made(job: &Job) -> Option<Made> {
     }
 }
 
-/// Only the logs of jobs that failed or still run are made up.
+/// Only the logs of jobs that failed, still run or test something are made up.
 pub(super) fn log(job: &Job) -> Log {
     let of = |text: &str, missing| Log {
         lines: text.lines().map(line).collect(),
@@ -129,6 +154,7 @@ pub(super) fn log(job: &Job) -> Log {
     };
     match made(job) {
         Some(made) => of(made.log, None),
+        None if job.state == RunState::Passed && job.name == "unit tests" => of(ALL_PASSED, None),
         None if job.state == RunState::Running => of(SO_FAR, Some(NoLog::StillRunning)),
         None => Log {
             missing: Some(NoLog::Gone),

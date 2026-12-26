@@ -5,7 +5,7 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use super::*;
-use crate::domain::{FailedStep, Failure, FilePlace, LineKind, Log, NoLog, Source};
+use crate::domain::{FailedStep, Failure, FilePlace, LineKind, Log, NoLog, RunState, Source};
 use crate::github::failure::{log as read_log, read as read_failure};
 use crate::github::fake::STORAGE;
 use crate::github::fake::failures::*;
@@ -211,6 +211,45 @@ async fn a_job_that_took_too_long_names_the_step_it_was_stopped_in() {
     let step = job.step.as_ref().expect("a step");
     assert_eq!((step.number, step.name.as_str()), (2, "Check out"));
     assert_eq!(texts(&job.log), ["the last sign of life"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_that_passed_names_its_jobs() {
+    let jobs = [
+        job(51, "build", PASSED, 3, &[PASSED]),
+        job(52, "deploy", SKIPPED, 3, &[]),
+    ];
+    let (_fake, client) = start(alex().attempt(PASSED, &jobs)).await;
+
+    let read = failure(&client).await.expect("the jobs");
+
+    let rest = read.rest.iter();
+    let rest: Vec<_> = rest.map(|job| (job.id, &job.name[..], job.state)).collect();
+    assert_eq!(
+        rest,
+        [
+            (51, "build", RunState::Passed),
+            (52, "deploy", RunState::Skipped)
+        ]
+    );
+    assert_eq!(read.rest[0].seconds, Some(180));
+    assert!(read.rest[0].steps.is_empty(), "nobody shows them");
+    assert!(read.jobs.is_empty() && read.is_final());
+}
+
+/// Its jobs that failed say why, and more would only hide them.
+#[tokio::test(start_paused = true)]
+async fn a_run_that_failed_names_no_other_jobs() {
+    let jobs = [
+        job(50, "build", PASSED, 3, &[PASSED]),
+        failed_job(51, "unit tests", 3),
+    ];
+    let data = alex().attempt(FAILED, &jobs);
+    let (_fake, client) = with_log(data, ok(log_of_tests())).await;
+
+    let read = failure(&client).await.expect("a failure");
+
+    assert_eq!((read.jobs.len(), read.rest.len()), (1, 0));
 }
 
 #[tokio::test(start_paused = true)]

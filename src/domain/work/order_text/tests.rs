@@ -165,6 +165,7 @@ fn wish() -> Open {
 fn failure(jobs: Vec<FailedJob>) -> Failure {
     Failure {
         jobs,
+        rest: Vec::new(),
         is_workflow_broken: false,
         is_running: false,
         missing: None,

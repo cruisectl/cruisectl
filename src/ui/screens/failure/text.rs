@@ -6,12 +6,12 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::domain::{
-    FailedJob, FailedStep, Failure, Finding, Job, LineKind, Log, LogLine, NoLog, Run, RunState,
-    Source,
+    FailedJob, FailedStep, Failure, Finding, Job, LineKind, Log, LogLine, NoJobs, NoLog, Run,
+    RunState, Source,
 };
 use crate::ui::screens::detail::doc::{Doc, GAP, Join, code, pieces};
 use crate::ui::screens::looks::{BROKEN, NO_FAILED_JOB, NO_NOTES, missing_jobs, place};
-use crate::ui::screens::words::{count, run_mark};
+use crate::ui::screens::words::{count, duration, run_mark};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -72,17 +72,35 @@ impl Text {
 
     /// The row with the name of a job. What follows belongs to it.
     fn job(&mut self, log: LogOf) {
-        let theme = self.doc.theme;
         self.doc.part(log.part());
-        let mark = run_mark(log.state, theme);
         let step = log.step.as_ref().map(|step| clean(&step.name));
+        self.name(log.state, &log.name, step);
+        self.logs.push(log);
+    }
+
+    fn name(&mut self, state: RunState, name: &str, about: Option<String>) {
+        let theme = self.doc.theme;
+        let mark = run_mark(state, theme);
         self.doc.line(vec![
             Span::styled(format!("{} ", mark.symbol), mark.style),
-            Span::styled(clean(&log.name), theme.title()),
+            Span::styled(clean(name), theme.title()),
             self.doc
-                .dim(step.map_or_else(String::new, |step| format!("{GAP}{step}"))),
+                .dim(about.map_or_else(String::new, |about| format!("{GAP}{about}"))),
         ]);
-        self.logs.push(log);
+    }
+
+    /// A job that didn't fail, with its whole log if it can have one.
+    fn other_job(&mut self, job: &Job) {
+        let time = job.seconds.map(duration);
+        let about = time.unwrap_or_else(|| run_mark(job.state, self.doc.theme).word.into());
+        if is_without_log(job.state) {
+            self.doc.part(format!("no log {}", job.id));
+        } else {
+            let log = whole_log(job);
+            self.doc.part(log.part());
+            self.logs.push(log);
+        }
+        self.name(job.state, &job.name, Some(about));
     }
 
     fn warning(&mut self, text: &str) {
@@ -147,13 +165,39 @@ fn said(line: &LogLine) -> String {
     format!("{kind}{}", line.text)
 }
 
-/// Why the run failed. The reason comes first.
+/// Whether nothing of the job ran, at least so far.
+fn is_without_log(state: RunState) -> bool {
+    matches!(
+        state,
+        RunState::Queued
+            | RunState::Skipped
+            | RunState::WaitingForApproval
+            | RunState::ActionRequired
+    )
+}
+
+fn whole_log(job: &Job) -> LogOf {
+    LogOf {
+        job: job.id,
+        name: job.name.clone(),
+        step: None,
+        state: job.state,
+        message: None,
+    }
+}
+
+/// Why the run failed. The reason comes first. One that didn't fail names its jobs.
 pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> Text {
     let mut text = Text::new(width, theme);
     let Some(failure) = failure else {
         return text;
     };
     let mut jobs = failure.jobs.iter();
+    let has_ended_well = !failure.is_running && !run.state.has_failed();
+    if run.state == RunState::Passed && !failure.jobs.is_empty() {
+        text.doc.note("The run passed, although a job failed.");
+        text.doc.gap();
+    }
     if failure.is_workflow_broken {
         text.warning(BROKEN);
         text.page_of(run);
@@ -162,11 +206,20 @@ pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> 
         reason(&mut text, first);
     } else if failure.is_running {
         text.doc.note("No job has failed so far.");
+    } else if has_ended_well {
+        if failure.rest.is_empty() && failure.missing.is_none() {
+            text.doc.note("This run has no jobs.");
+        }
     } else {
         text.warning(NO_FAILED_JOB);
         text.page_of(run);
     }
-    if let Some(note) = missing_jobs(failure) {
+    let missing = failure.missing.filter(|_| has_ended_well);
+    let missing = missing.map(|why| match why {
+        NoJobs::TooMany => "This run has too many jobs to read all of them. Open it on GitHub.",
+        NoJobs::Failed => "GitHub didn't send all jobs. cruisectl tries it again.",
+    });
+    if let Some(note) = missing.or_else(|| missing_jobs(failure)) {
         text.doc.gap();
         text.warning(note);
     }
@@ -192,13 +245,22 @@ pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> 
             text.doc.note("  Jobs not read yet.");
         }
         for job in running {
-            text.job(LogOf {
-                job: job.id,
-                name: job.name.clone(),
-                step: None,
-                state: job.state,
-                message: None,
-            });
+            text.job(whole_log(job));
+        }
+    }
+    // Those that run stand above, with what is newest about them.
+    let is_other = |job: &&Job| !failure.is_running || job.state != RunState::Running;
+    let rest: Vec<&Job> = failure.rest.iter().filter(is_other).collect();
+    if !rest.is_empty() {
+        text.doc.gap();
+        text.doc.part("rest");
+        if has_ended_well && failure.jobs.is_empty() {
+            text.doc.heading("Jobs", "");
+        } else {
+            text.doc.heading("Other jobs", "");
+        }
+        for job in rest {
+            text.other_job(job);
         }
     }
     text.doc.trim_end();

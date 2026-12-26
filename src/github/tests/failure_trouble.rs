@@ -185,6 +185,19 @@ async fn too_many_jobs_are_not_read_again_and_again() {
     assert!(read.is_final());
 }
 
+/// Nothing failed, so what is there is worth more than an error.
+#[tokio::test(start_paused = true)]
+async fn a_run_that_passed_shows_the_jobs_that_came() {
+    let jobs = [job(51, "build", PASSED, 3, &[])];
+    let (fake, client) = start(alex().attempt(PASSED, &jobs)).await;
+    first_page(&fake, &jobs, too_late());
+
+    let read = failure(&client).await.expect("the jobs");
+
+    assert_eq!((read.rest.len(), read.missing), (1, Some(NoJobs::Failed)));
+    assert!(!read.is_final());
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_empty_list_without_an_end_is_no_broken_workflow() {
     let (fake, client) = start(alex().attempt(FAILED, &[])).await;

@@ -366,6 +366,7 @@ mod tests {
             jobs: jobs.iter().copied().map(job).collect(),
             is_workflow_broken: false,
             is_running: false,
+            rest: Vec::new(),
             missing: None,
         };
         let open = |point: Open| (point.clone(), vec![point]);
