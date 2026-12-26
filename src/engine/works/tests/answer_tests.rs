@@ -195,6 +195,18 @@ async fn an_agent_never_replaces_the_answer_of_the_user() {
     assert_eq!(saved(&stage), Some(answer));
 }
 
+/// The agent says the same, so nobody has to judge its reason.
+#[tokio::test(start_paused = true)]
+async fn an_answer_of_the_user_during_the_fix_needs_no_review() {
+    let (stage, id) = office_in(comments(), [finds_nothing(), rejects(WHY)]).await;
+    let is_asked = |_: &WorkState| jobs(&stage).len() == 4;
+    stage.until(id, "a fix", is_asked).await;
+    let answer = own(no("On purpose"));
+    stage.world.truth().answers.insert(r1(), answer.clone());
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(saved(&stage), Some(answer));
+}
+
 /// The reason was about other words.
 #[tokio::test(start_paused = true)]
 async fn a_rejected_comment_with_a_new_text_is_reviewed_again() {

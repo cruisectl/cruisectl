@@ -7,8 +7,8 @@ use super::review_tests::*;
 use super::*;
 use crate::domain::review::{Decision, FindingState};
 use crate::domain::{
-    FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId, RemarkKind,
-    Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    Answered, FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId,
+    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::hosting::seen;
 use crate::secrets::Secret;
@@ -1125,4 +1125,48 @@ async fn a_fix_without_an_agent_costs_nothing() {
         ..Spent::default()
     };
     assert_eq!(spent, Some(Some(nothing)));
+}
+
+/// Whether it speaks against the change, nobody can tell for sure.
+#[tokio::test(start_paused = true)]
+async fn the_user_hears_of_a_change_although_a_person_has_answered() {
+    let page_after = async |turn: Turn, replies: Vec<Remark>| {
+        let mut plan = remarked("Rounds \"down\".");
+        let thread = &mut plan.talk.as_mut().expect("a talk").threads[0];
+        thread.remarks.extend(replies);
+        let turns = [finds_nothing(), turn, says("gone")];
+        let (stage, id) = office_in(plan, turns).await;
+        let team = stage.team.as_ref().expect("a team");
+        team.hidden.add(vec![Secret::new(TOKEN)]);
+        stage.until_phase(id, Phase::Clean).await;
+        let steps = stage.works.page(id).await.expect("a page").steps;
+        let mut fixes = steps.into_iter().filter(|past| past.step == Step::Fix);
+        match fixes.next().expect("a fix").end.expect("an end").how {
+            HowEnded::Found(words) => Some(words),
+            HowEnded::Done => None,
+            _ => panic!("it should be done"),
+        }
+    };
+    let of_person = |id: &str, text: &str| Remark {
+        from_ai: false,
+        ..remark(id, text)
+    };
+    let (first, last) = (
+        of_person("r2", "Why?"),
+        of_person("r3", &format!("Leave it, {TOKEN}.")),
+    );
+    let of_ai = Remark {
+        answer: Some(Answered::Resolved),
+        open: false,
+        ..remark("r4", "I have looked again.")
+    };
+
+    let words = page_after(Turn::fixes("+up"), vec![first.clone(), last, of_ai.clone()]).await;
+    let words = words.expect("words");
+    assert!(words.contains("a person has answered"), "{words}");
+    let both = "\"Rounds 'down'.\", answered with \"Leave it, ***.\"";
+    assert!(words.contains(both), "{words}");
+
+    assert_eq!(page_after(Turn::fixes("+up"), vec![of_ai]).await, None);
+    assert_eq!(page_after(rejects("On purpose"), vec![first]).await, None);
 }

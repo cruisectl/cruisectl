@@ -511,6 +511,7 @@ fn what_people_answered_below_a_comment_of_an_ai_goes_along() {
         person("p1", &format!("On purpose, {TOKEN}.")),
         remark("ai", "I agree."),
         person("p2", "Leave it."),
+        person("p3", " \u{200b}"),
     ]);
     let case = Case {
         told: vec![remark_point("r")],

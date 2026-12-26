@@ -40,7 +40,7 @@ impl Words {
             let known = known.map(|(notes, head)| Findings::of(notes, work).standing(head));
             known.unwrap_or_default()
         };
-        let mut is_read = read.is_some();
+        let is_read = read.is_some();
         let (title, state, evidence, standing) = match read {
             Some((pr, evidence)) => {
                 let is_ours = work.pushed.as_ref() == Some(&evidence.head);
@@ -48,11 +48,8 @@ impl Words {
                     Some(notes) if is_ours => {
                         let ours: Vec<Sha> = pushes.iter().map(|(sha, _)| sha.clone()).collect();
                         let with = self.with_answers(work, notes, &pr, evidence, &ours).await;
-                        with.unwrap_or_else(|_| {
-                            // An agent could be told of what is settled.
-                            is_read = false;
-                            (nothing_read(work, ANSWERS), standing())
-                        })
+                        // An agent could be told of what is settled.
+                        with.unwrap_or_else(|_| (nothing_read(work, ANSWERS), standing()))
                     }
                     _ => (evidence, standing()),
                 };

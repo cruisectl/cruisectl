@@ -245,7 +245,7 @@ impl Findings {
             let has_words = finding.words.as_str() != NOT_THERE;
             match &finding.state {
                 FindingState::Gone { fixed: commit } => {
-                    let is_known = has_words && !is_changed && !is_rejected(&point);
+                    let is_known = has_words && !is_rejected(&point);
                     let commit = commit.iter().filter(|_| is_known);
                     fixed.extend(commit.map(|commit| (remark.clone(), commit.clone())));
                     // If the writer rejects it after all, that has to be judged anew,
@@ -1266,6 +1266,24 @@ mod tests {
             let earlier = Findings::of(&loaded(wants), &work).earlier(&work, &sha(), Vec::new());
             assert_eq!(earlier[0].state, FindingState::Open);
         }
+    }
+
+    #[test]
+    fn a_fix_is_settled_only_if_everybody_agrees_and_has_read_the_comment() {
+        let id = id_of(&comment("r1")).expect("an ID");
+        let fixed = |words: &str| AiFinding {
+            id: id.clone(),
+            words: said(words),
+            ..finding("x", FindingState::Gone { fixed: Some(sha()) })
+        };
+        let settled = |words, work: &Work| {
+            let known = Findings::of(&loaded(vec![review(vec![fixed(words)])]), work);
+            known.settled().len()
+        };
+        assert_eq!(settled("Round it", &work(&[])), 1);
+        assert_eq!(settled(NOT_THERE, &work(&[])), 0);
+        // The writer has changed its mind since.
+        assert_eq!(settled("Round it", &work(&[(comment("r1"), WHY)])), 0);
     }
 
     #[test]

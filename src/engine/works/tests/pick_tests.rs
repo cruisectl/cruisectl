@@ -103,7 +103,8 @@ async fn the_user_hears_why_an_agent_does_not_get_a_comment() {
     assert_eq!(gone, Err("This work isn't there any more.".into()));
     assert_eq!(pick("c1", " \u{200b}").await, "This comment has no text.");
 
-    assert_eq!(pick("c1", "One.").await, "");
+    // Only what is safe to show is kept.
+    assert_eq!(pick("c1", "One\u{202e}.").await, "");
     let known = "The agent has this comment already.";
     assert_eq!(pick("c1", "One.").await, known);
     for number in 1..MOST_PICKED {

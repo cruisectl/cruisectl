@@ -418,5 +418,16 @@ mod tests {
             let (now, _) = after(&own, &known, None, Some(&written));
             assert_eq!(now[&id("r1")].answer, fixed_in(&sha(expected)), "{commit}");
         }
+        // Whether the commit of somebody else still has the fix, nobody knows.
+        let own = HashMap::from([(id("r1"), own(fixed_in(&sha("a1")), true))]);
+        let now = Now {
+            own: &own,
+            texts: &Texts::new(),
+            repeats: &[],
+            head: &sha("theirs"),
+            ours: &[sha("a1"), sha("b2")],
+            at: at(9),
+        };
+        assert_eq!(now.plan(&[], Some(&written)), Plan::default());
     }
 }

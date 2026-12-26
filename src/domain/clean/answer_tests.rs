@@ -220,6 +220,19 @@ fn a_talk_shows_the_answers_to_an_ai() {
     let answers: Vec<_> = answers.collect();
     assert_eq!(answers, [Some(answer), None, Some(Answered::Resolved)]);
     assert_eq!(open(&answered), [false, true, false]);
+    // Who has said it is known only for what was said here.
+    let by_agent = |talk: &Talk| -> Vec<_> {
+        let remarks = talk.threads[0].remarks.iter();
+        remarks.map(|one| one.by_agent).collect()
+    };
+    assert_eq!(by_agent(&answered), [false; 3]);
+    let own = OwnAnswer {
+        by_agent: true,
+        ..own
+    };
+    let of_agent = talk.clone().with_answers(&Sha(HEAD.into()), |_| Some(&own));
+    assert_eq!(by_agent(&of_agent), [true, false, false]);
+
     let own = to_the_first(&Answered::Seen);
     let seen = talk.with_answers(&Sha(HEAD.into()), |_| Some(&own));
     assert_eq!(

@@ -148,6 +148,14 @@ fn if_the_work_asks_something_the_question_is_there_too() {
 }
 
 #[test]
+fn the_question_says_that_a_paused_work_goes_on() {
+    let mut ui = review(with_work(|x| x.hold = Some(Hold::Paused)), |_| {});
+    ui.keys("s");
+    assert!(words(&ui).contains("It is paused, and goes on with this."));
+    assert!(!words(&ui).contains("what the agent asks"), "{}", ui.text());
+}
+
+#[test]
 fn during_a_step_the_question_says_that_the_next_agent_gets_it() {
     let working = |x: &mut WorkView| x.phase = Phase::Doing(Step::Fix);
     let mut ui = review(with_work(working), |_| {});
@@ -163,14 +171,15 @@ fn during_a_step_the_question_says_that_the_next_agent_gets_it() {
 #[test]
 fn other_comments_and_other_works_start_an_agent_as_before() {
     let of_ai = |all: &mut Vec<Thread>| jonas(all).from_ai = true;
-    let blank = |all: &mut Vec<Thread>| {
-        let text = format!("{TEXT} ");
-        jonas(all).text = text;
-    };
     let ui = review(with_work(|_| {}), of_ai);
     assert!(!hints(&ui).contains("Give to agent"), "{}", ui.text());
-    let ui = review(with_work(|_| {}), blank);
-    assert!(hints(&ui).contains("Give to agent"), "{}", ui.text());
+    for (text, can) in [(TEXT, true), (" \u{200b}", false)] {
+        let change = |all: &mut Vec<Thread>| jonas(all).text = text.into();
+        let mut ui = tab_with(with_work(|_| {}), pr(85), "5", threads(change));
+        ui.size = (140, 45);
+        ui.click("Jonas   8m");
+        assert_eq!(hints(&ui).contains("Give to agent"), can, "{}", ui.text());
+    }
     let changes: [fn(&mut WorkView); 4] = [
         |x| x.pr = Some(pr_id(84)),
         |x| x.pr = None,
@@ -189,8 +198,8 @@ fn other_comments_and_other_works_start_an_agent_as_before() {
 fn the_user_hears_whether_the_agent_has_it() {
     for (outcome, text) in [
         (
-            ActionOutcome::Done("The agent looks into this comment.".into()),
-            "looks into",
+            ActionOutcome::Done("The agent gets this comment.".into()),
+            "gets this",
         ),
         (
             ActionOutcome::Failed("The agent has this comment already.".into()),

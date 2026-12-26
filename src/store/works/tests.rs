@@ -330,6 +330,7 @@ pub fn step_lines() -> Vec<StepLine> {
                 tree: tree(),
                 answers,
                 not_told: Vec::new(),
+                to_know: None,
             },
         ),
         done(
@@ -380,6 +381,15 @@ pub fn step_lines() -> Vec<StepLine> {
         (Step::Test, StepResult::Unknown),
         (Step::Review, StepResult::Said(StepEnd::Unreachable)),
         done(Step::Retitle, Yield::Nothing),
+        done(
+            Step::Fix,
+            Yield::Files {
+                tree: tree(),
+                answers: Vec::new(),
+                not_told: Vec::new(),
+                to_know: Some("Somebody has answered".into()),
+            },
+        ),
     ];
     let lines = steps
         .into_iter()

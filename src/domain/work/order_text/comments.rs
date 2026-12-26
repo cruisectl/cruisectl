@@ -186,12 +186,9 @@ fn with_text(text: &str, is_whole: bool) -> Value {
 
 /// What people have answered since, which can speak against it.
 fn add_replies(data: &mut Value, thread: &Thread, remark: &Remark, texts: &Texts) {
-    let later = thread.remarks.iter().skip_while(|one| one.id != remark.id);
-    let of_people = later.skip(1).filter(|one| !one.from_ai);
-    let replies: Vec<String> = of_people
-        .map(|one| texts.start(&one.text, LONGEST_REPLY).0)
-        .filter(|text| !text.trim().is_empty())
-        .collect();
+    let replies = thread.answers_of_people(&remark.id);
+    let replies = replies.map(|one| texts.start(&one.text, LONGEST_REPLY).0);
+    let replies: Vec<String> = replies.collect();
     if replies.is_empty() {
         return;
     }

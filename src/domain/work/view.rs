@@ -108,10 +108,10 @@ impl WorkView {
         may && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
-    /// Whether its agent can get a comment on its pull request, now or after the step that
-    /// runs.
+    /// Whether its agent can get a comment on its pull request, if it has one, now or after
+    /// the step that runs.
     pub fn takes_comments(&self) -> bool {
-        self.pr.is_some() && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+        !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
     /// Whether it begins by itself as soon as there is a place for it.

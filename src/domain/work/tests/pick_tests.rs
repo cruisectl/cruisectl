@@ -152,6 +152,12 @@ fn an_agent_gets_only_comments_that_it_can_do_something_about() {
         NotPicked::NotNow,
     );
 
+    let without_pr = Work {
+        pr: None,
+        ..work.clone()
+    };
+    refuses(&without_pr, comment("a"), NotPicked::NotNow);
+
     let mut full = pick(&work, "a").work;
     refuses(&full, comment("a"), NotPicked::Known);
     let edited = Picked {

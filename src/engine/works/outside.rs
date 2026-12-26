@@ -262,6 +262,8 @@ pub struct Built {
     pub answers: Vec<Answer>,
     /// The open points that it wasn't told about.
     pub not_told: Vec<Open>,
+    /// For the user, if there is something.
+    pub to_know: Option<String>,
     /// What to remember of it about the findings.
     pub notes: Vec<Note>,
 }
