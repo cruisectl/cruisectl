@@ -1,8 +1,11 @@
 //! Why the runs failed, and the logs of their jobs.
 
+use jiff::SignedDuration;
+
+use super::MAIN;
 use crate::domain::{
-    FailedJob, FailedStep, FailedTests, Failure, FilePlace, Finding, Job, LineKind, Log, LogLine,
-    NoLog, Run, RunState, Source,
+    FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, FilePlace, Finding, Job,
+    LineKind, Log, LogLine, NoLog, Run, RunState, Source,
 };
 
 /// The log of a step that failed.
@@ -12,6 +15,8 @@ struct Made {
     message: (&'static str, usize),
     place: (&'static str, u32),
     is_sure: bool,
+    /// The failed test, and the run of the main branch in which it failed as well.
+    test: (&'static str, Option<u64>),
 }
 
 const DATES: Made = Made {
@@ -38,6 +43,7 @@ test result: FAILED. 47 passed; 1 failed; 0 ignored
     message: ("parse_date_utc FAILED", 3),
     place: ("src/date.rs", 41),
     is_sure: true,
+    test: ("parse_date_utc", None),
 };
 
 const CHECKOUT: Made = Made {
@@ -57,6 +63,7 @@ Timed out waiting for #pay-button
     message: ("Timed out waiting for #pay-button", 2),
     place: ("checkout.spec.ts", 88),
     is_sure: false,
+    test: ("checkout.spec.ts › pays by card", Some(9)),
 };
 
 const ALL_PASSED: &str = "\
@@ -87,10 +94,34 @@ pub(super) fn of(run: &Run) -> Failure {
     Failure {
         jobs: failed.into_iter().map(failed_job).collect(),
         rest: rest.map(in_short).collect(),
-        tests: FailedTests::default(),
+        tests: tests(run),
         is_workflow_broken: false,
         is_running: run.state == RunState::Running,
         missing: None,
+    }
+}
+
+/// As if two other runs with failed tests had been read before.
+fn tests(run: &Run) -> FailedTests {
+    let failed = run.known_jobs().iter().filter_map(made);
+    let shown = failed.map(|made| {
+        let (name, other) = made.test;
+        let elsewhere = other.map(|other| FailedIn {
+            run: other,
+            attempt: 1,
+            branch: MAIN.into(),
+            at: run.at - SignedDuration::from_hours(24),
+        });
+        FailedTest {
+            name: name.into(),
+            elsewhere: elsewhere.into_iter().collect(),
+            more: 0,
+        }
+    });
+    FailedTests {
+        shown: shown.collect(),
+        more: 0,
+        compared: 2,
     }
 }
 

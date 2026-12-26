@@ -347,24 +347,21 @@ fn tests(text: &mut Text, failed: &FailedTests, run: &Run, now: Timestamp) {
     if failed.shown.is_empty() {
         return;
     }
-    let theme = text.doc.theme;
-    let lead = || Span::raw(INDENT);
     text.doc.gap();
-    let title = Span::styled("  The same tests in other runs", theme.title());
-    text.doc.line(vec![title]);
     if failed.compared == 0 {
-        let unknown = "cruisectl has read no other run with failed tests yet, so it can't tell.";
-        text.doc.wrapped(lead(), unknown, theme.dim());
+        let unknown = "cruisectl has read no other run with failed tests to compare with yet.";
+        text.doc
+            .wrapped(Span::raw("  "), unknown, text.doc.theme.dim());
         text.doc.gap();
         return;
     }
-    let others = count(failed.compared, "other run", "other runs");
-    let compared =
-        format!("Compared with {others} whose failures cruisectl has read since it started.");
-    text.doc.wrapped(lead(), &compared, theme.dim());
+    let others = count(failed.compared, "other failed run", "other failed runs");
+    let title = format!("  The same tests in the {others} that cruisectl has read");
+    let title = Span::styled(title, text.doc.theme.title());
+    text.doc.line(vec![title]);
     for test in failed.shown.iter().take(MOST_TESTS) {
         text.doc
-            .wrapped(lead(), &elsewhere(test, run, now), Style::new());
+            .wrapped(Span::raw(INDENT), &elsewhere(test, run, now), Style::new());
     }
     let more = failed.shown.len().saturating_sub(MOST_TESTS) + failed.more;
     if more > 0 {

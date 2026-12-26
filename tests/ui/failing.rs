@@ -133,8 +133,7 @@ fn a_test_that_failed_elsewhere_too_says_where_before_the_log() {
         &[
             "Why it failed",
             "parse_date_utc FAILED",
-            "The same tests in other runs",
-            "Compared with 4 other runs whose failures cruisectl has read",
+            "The same tests in the 4 other failed runs that cruisectl has read",
             "cart::adds also failed on main, 2d ago, and on PAY-1, 3h ago",
             "cart::waits also failed in attempt 1 of this run, 1h ago",
             "cart::removes failed in none of them",
@@ -155,12 +154,12 @@ fn without_another_run_nothing_is_said_about_the_tests() {
     });
     assert_shows(
         &ui,
-        &["cruisectl has read no other run with failed tests yet"],
+        &["cruisectl has read no other run with failed tests to compare with yet."],
     );
     assert!(!ui.shows("none of them"), "{}", ui.text());
 
     let ui = why_with(FAILED, |failure| failure.tests = FailedTests::default());
-    assert!(!ui.shows("other runs"), "{}", ui.text());
+    assert!(!ui.shows("failed run"), "{}", ui.text());
 }
 
 #[test]
@@ -178,7 +177,7 @@ fn many_failed_tests_leave_room_for_the_log() {
     assert_order(
         &ui,
         &[
-            "Compared with 1 other run whose",
+            "in the 1 other failed run that",
             "test 0 also failed on main, 2d ago, and on 2 more branches",
             "test 4 failed in none",
             "75 more tests",
@@ -334,6 +333,7 @@ fn other_failed_jobs_are_named_and_their_logs_open() {
         let at = finding.index_in(&read.log.lines).expect("a message");
         read.log.lines[at].text = "no space left".into();
         failure.jobs.extend([read, other_job(102, "lint")]);
+        failure.tests = FailedTests::default();
     });
     assert_order(
         &ui,
