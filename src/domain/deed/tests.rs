@@ -283,6 +283,34 @@ fn a_merge_that_only_an_ai_has_approved_says_so() {
     }
 }
 
+/// A person can be among those whom nobody has read.
+#[test]
+fn a_question_does_not_say_that_nobody_approved_it_if_nobody_can_know() {
+    for gap in [
+        Gap::MoreThanWeRead("all reviews".into()),
+        Gap::SourceFailed("all reviews".into()),
+        Gap::SourceFailed("all of the pull request".into()),
+        Gap::NotReadYet,
+    ] {
+        let by_ai = Review {
+            verdict: Verdict::Approved,
+            ai: Some(AiReview {
+                effort: None,
+                first_line: "Fine.".into(),
+            }),
+            ..review(lena(), 1)
+        };
+        let s = known(|pr| Pr {
+            clean: Cleanliness::Unknown(vec![gap.clone()]),
+            merge: MergeState::Ready,
+            reviewers: vec![by_ai.clone()],
+            ..pr
+        });
+        let merge = text(&merge_at("a1b2c3d4e5"), &s);
+        assert!(!merge.contains("Only an AI"), "{merge}");
+    }
+}
+
 /// The queue decides how, and nothing is merged yet when it's in there.
 #[test]
 fn a_question_about_a_queue_promises_no_merge() {

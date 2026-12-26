@@ -454,6 +454,18 @@ fn no_agent_is_offered_for_a_story_that_one_builds_already() {
 }
 
 #[test]
+fn the_price_of_copilot_is_seen_in_a_small_window() {
+    let mut offer = both();
+    offer.repos[0].asks_copilot = true;
+    let mut ui = by_itself(offer);
+    ui.size = (80, 24);
+    says(
+        &ui,
+        "Copilot does too, and each of its reviews can cost money.",
+    );
+}
+
+#[test]
 fn a_name_from_github_reaches_the_terminal_only_cleaned() {
     let mut s = snapshot();
     s.github_me.as_mut().expect("a login").name = "\u{1b}[31m\u{202e}b\u{e0061}ad".into();

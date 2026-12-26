@@ -206,7 +206,9 @@ async fn another_review_of_the_same_commit_asks_copilot_only_once() {
 #[tokio::test(start_paused = true)]
 async fn a_review_that_broke_off_is_asked_for_once_more_and_then_left_out() {
     let plan = Plan {
-        copilot: Some(CopilotReview::Unclear("It stopped.".into())),
+        copilot: Some(CopilotReview::BrokeOff(
+            "Copilot encountered an error.".into(),
+        )),
         ..Plan::default()
     };
     let (stage, id) = until_clean(plan).await;
@@ -214,6 +216,45 @@ async fn a_review_that_broke_off_is_asked_for_once_more_and_then_left_out() {
     assert_eq!(asked(&stage).len(), 2);
     let part = part(&stage, id);
     assert!(matches!(part, CopilotPart::LeftOut(_)), "{part:?}");
+}
+
+/// It can be a whole review, and a second one would cost money for nothing.
+#[tokio::test(start_paused = true)]
+async fn a_review_that_nobody_can_read_is_paid_only_once() {
+    let plan = Plan {
+        copilot: Some(CopilotReview::Unclear("## Approval recommended".into())),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    let hold = stage.until_held(ids[0]).await;
+    assert!(
+        hold.to_string().contains("## Approval recommended"),
+        "{hold}"
+    );
+    assert!(stage.work(ids[0]).asks_about_copilot());
+    assert_eq!(asked(&stage).len(), 1);
+
+    stage.wish(ids[0], Wish::WithoutCopilot).await;
+    stage.until_phase(ids[0], Phase::Clean).await;
+    assert_eq!(asked(&stage).len(), 1);
+}
+
+/// Without quota, Copilot answers with a review that says so. The user has bought more.
+#[tokio::test(start_paused = true)]
+async fn after_a_refusal_in_a_review_the_user_can_have_it_asked_again() {
+    let plan = Plan {
+        copilot: Some(CopilotReview::Refused("The change is too large.".into())),
+        ..Plan::default()
+    };
+    let (stage, id) = until_clean(plan).await;
+    assert_eq!(asked(&stage).len(), 1);
+    let view = stage.work(id).copilot_view(true).expect("a view");
+    assert!(view.can_ask);
+    stage.wish(id, Wish::AskCopilot).await;
+    let asks = |state: &WorkState| state.saved.work.phase == Phase::Doing(Step::AskCopilot);
+    stage.until(id, "asking", asks).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(asked(&stage).len(), 2);
 }
 
 #[tokio::test(start_paused = true)]
@@ -384,7 +425,7 @@ async fn nobody_has_to_wait_for_a_review_that_takes_long() {
     let (stage, ids) = Stage::with(plan, settings(), 1).await;
     let waits = |state: &WorkState| {
         let wait = &state.saved.work.wait;
-        wait.is_some_and(|wait| wait.why == Why::AiReview)
+        wait.is_some_and(|wait| wait.why == Why::CopilotReview)
     };
     stage.until(ids[0], "waiting for the review", waits).await;
 

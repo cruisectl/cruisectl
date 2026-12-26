@@ -13,6 +13,7 @@ use super::{
     Counts, Event, Facts, Hold, LoopRules, Need, Next, Open, Phase, PrState, RoundMark, Standstill,
     Step, Verdict, Why, Work, judge,
 };
+use crate::domain::{CopilotReview, Gap};
 
 /// The work after the event, and what to do now. An event that doesn't fit
 /// changes nothing.
@@ -100,6 +101,7 @@ impl Turn<'_> {
 
     /// Does what the verdict says.
     fn follow(self, work: Work, facts: &Facts) -> Next {
+        let work = with_late_review(work, facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
             return self.clean(work);
@@ -150,10 +152,15 @@ impl Turn<'_> {
         let copilot = work.copilot.clone();
         let copilot = if self.rules.copilot {
             match copilot.missing(&facts.copilot, self.now) {
-                Missing::Wait => return self.wait_on(work, Why::AiReview),
+                Missing::Wait => return self.wait_on(work, Why::CopilotReview),
                 Missing::Ask => {
                     let waited = Vec::new();
                     return self.go_to(Work { waited, ..work }, Step::AskCopilot);
+                }
+                Missing::Judge(says) => {
+                    let who = "Copilot".into();
+                    let gap = Gap::AiReviewUnclear { who, says };
+                    return self.ask(work, Need::Unproven(vec![gap]));
                 }
                 Missing::LeaveOut(why) => copilot.left_out(head.as_ref(), why),
             }
@@ -248,6 +255,21 @@ impl Turn<'_> {
     }
 }
 
+/// A review can come after the work has given up on it, or because somebody asked for it by
+/// hand. Then the pull request may no longer say that there is none.
+fn with_late_review(work: Work, facts: &Facts) -> Work {
+    let head = Some(&facts.evidence.head).filter(|head| work.pushed.as_ref() == Some(head));
+    let head = head.filter(|_| facts.copilot == CopilotReview::Finished);
+    match head.and_then(|head| work.copilot.has_come(head)) {
+        Some(copilot) => Work {
+            copilot,
+            described: None,
+            ..work
+        },
+        None => work,
+    }
+}
+
 /// Without the waits that this look shows to be over. While GitHub doesn't
 /// answer, nobody knows whether the checks have ended.
 fn without_past_waits(work: Work, why: Why, facts: &Facts) -> Work {
@@ -266,7 +288,7 @@ fn without_past_waits(work: Work, why: Why, facts: &Facts) -> Work {
 }
 
 fn waits_for_review(work: &Work) -> bool {
-    let is_review = |why| matches!(why, Why::AiReview | Why::OwnReview);
+    let is_review = |why| matches!(why, Why::AiReview | Why::CopilotReview | Why::OwnReview);
     work.waited.iter().any(|waited| is_review(waited.why))
 }
 

@@ -142,9 +142,9 @@ fn show_copilot(pr: &mut Pr, copilot: &CopilotReview) {
             let older = Sha("older".into());
             Some(review(&older, "Fine.", lite()))
         }
-        CopilotReview::Refused(says) | CopilotReview::Unclear(says) => {
-            Some(review(&pr.head, says, None))
-        }
+        CopilotReview::Refused(says)
+        | CopilotReview::BrokeOff(says)
+        | CopilotReview::Unclear(says) => Some(review(&pr.head, says, None)),
     });
 }
 
@@ -284,7 +284,10 @@ impl Truth {
                 pr.part = Some(part.clone());
             }
             LoopDeed::AskCopilot { pr, head, .. } => {
-                let may_repeat = matches!(self.plan.copilot, Some(CopilotReview::Unclear(_)));
+                let may_repeat = matches!(
+                    self.plan.copilot,
+                    Some(CopilotReview::BrokeOff(_) | CopilotReview::Refused(_))
+                );
                 let pr = self.pr(pr);
                 let is_new = !pr.asked.contains(head);
                 assert!(is_new || may_repeat, "Copilot is asked twice");

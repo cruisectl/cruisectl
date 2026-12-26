@@ -109,6 +109,8 @@ pub enum Yield {
     /// The description is as it should be, or as a person wants it. The user should know this
     /// about it, but doesn't have to do anything.
     Noted(String),
+    /// GitHub has our request for a review by Copilot, or may have it.
+    CopilotAsked,
     /// GitHub took no request for a review by Copilot. The work goes on without it.
     CopilotRefused {
         why: String,

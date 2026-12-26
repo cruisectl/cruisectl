@@ -129,7 +129,8 @@ pub fn good(work: &Work) -> Yield {
         Step::Push => Yield::Pushed(head()),
         Step::Open => Yield::Opened(pr_id(1)),
         Step::Review => Yield::Reviewed,
-        Step::AskCopilot | Step::Describe | Step::Rerun { .. } => Yield::Nothing,
+        Step::AskCopilot => Yield::CopilotAsked,
+        Step::Describe | Step::Rerun { .. } => Yield::Nothing,
         Step::MergeMain => Yield::MergedMain(Merged::Done { commit, tree }),
     }
 }

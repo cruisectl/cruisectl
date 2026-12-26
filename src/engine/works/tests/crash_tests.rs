@@ -29,7 +29,7 @@ fn rest(stage: &Stage) -> Rest {
 /// A whole run in which the engine dies after so many points each time, and then
 /// what is left and how many points there were.
 async fn run(plan: Plan, deaths: &[usize]) -> (Rest, usize) {
-    let mut stage = Stage::new(plan, settings());
+    let mut stage = Stage::new(plan.clone(), settings());
     let mut deaths = deaths.iter();
     let next = |world: &World, after: Option<&usize>| {
         world.die_at(after.map(|after| world.points() + after));
@@ -52,7 +52,9 @@ async fn run(plan: Plan, deaths: &[usize]) -> (Rest, usize) {
                 // A request that GitHub doesn't show can still be on its way, so only the
                 // user can say that it isn't. If GitHub had it, nobody would be asked.
                 let head = stage.work(id).pushed.expect("a commit");
-                assert!(!stage.world.truth().prs[0].asked.contains(&head));
+                // The first request for the same commit can be there.
+                let is_second = matches!(plan.copilot, Some(CopilotReview::BrokeOff(_)));
+                assert!(is_second || !stage.world.truth().prs[0].asked.contains(&head));
                 stage.wish(id, Wish::AskCopilot).await;
                 stage.until_phase(id, Phase::Clean).await;
             }
@@ -164,5 +166,32 @@ async fn many_crashes_end_the_same() {
         let deaths: Vec<usize> = (0..4).map(|_| random.usize(1..points / 3)).collect();
         let (rest, _) = run(plan.clone(), &deaths).await;
         assert_eq!(rest, expected, "seed {seed} with crashes after {deaths:?}");
+    }
+}
+
+/// Each request can cost money. Only an error at Copilot allows a second one.
+#[tokio::test(start_paused = true)]
+async fn no_crash_makes_anybody_pay_more() {
+    let broke_off = Plan {
+        copilot: Some(CopilotReview::BrokeOff(
+            "Copilot encountered an error.".into(),
+        )),
+        ..Plan::default()
+    };
+    let is_busy = || PortError::NoCopilot {
+        text: "Busy.".into(),
+        is_lasting: false,
+    };
+    let busy = Plan {
+        bad_requests: vec![is_busy(), is_busy(), is_busy()],
+        ..Plan::default()
+    };
+    for (plan, most) in [(broke_off, 2), (busy, 1)] {
+        let (_, points) = run(plan.clone(), &[]).await;
+        for point in 1..=points {
+            let (rest, _) = run(plan.clone(), &[point]).await;
+            let asked = &rest.prs[0].asked;
+            assert!(asked.len() <= most, "a crash after {point}: {asked:?}");
+        }
     }
 }

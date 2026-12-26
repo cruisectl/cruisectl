@@ -8209,9 +8209,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "NotReadable": [
-                  "phase"
-                ]
+                "WaitedTooLong": "CopilotReview"
               }
             },
             "id": "00000000-0000-0000-0000-000000000024",
@@ -8251,10 +8249,52 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "ReviewerLogin": "opencode auth login"
+                "NotReadable": [
+                  "phase"
+                ]
               }
             },
             "id": "00000000-0000-0000-0000-000000000025",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "ReviewerLogin": "opencode auth login"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000026",
             "last_run": null,
             "left": null,
             "me": null,

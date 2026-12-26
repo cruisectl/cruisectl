@@ -62,6 +62,14 @@ impl Reader {
         self.field(name).unwrap_or(safe)
     }
 
+    /// A work from before there was any has asked nobody yet.
+    fn copilot(&self) -> Copilot {
+        match self.saved.get("copilot") {
+            Some(_) => self.or("copilot", Copilot::not_readable()),
+            None => Copilot::default(),
+        }
+    }
+
     fn list_or_none<T: DeserializeOwned>(&self, name: &str) -> Vec<T> {
         match self.saved.get(name) {
             Some(_) => self.list(name),
@@ -119,7 +127,7 @@ impl Reader {
             wait: self.or("wait", None),
             waited: self.list_or_none("waited"),
             counts: self.or("counts", Counts::used_up()),
-            copilot: self.or("copilot", Copilot::default()),
+            copilot: self.copilot(),
             has_lost: self.or("has_lost", false),
         };
         let work = with_order_count(with_files(work));

@@ -1,7 +1,8 @@
 //! The review by Copilot that the loop asks for.
 //!
-//! Each one can cost money. So one commit gets one request, and a second one only if the
-//! first review broke off. If none comes, the work goes on with our own review and says so.
+//! Each one can cost money. So one commit gets one request, and a second one only if Copilot
+//! met an error or the user wants it. If none comes, the work goes on with our own review and
+//! says so.
 
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,7 @@ use super::{Hold, Phase, StepRecord, Work};
 use crate::domain::checks::quoted;
 use crate::domain::{CopilotReview, Gap, Sha, is_copilot};
 
-/// Requests for one commit that Copilot takes.
+/// Requests for one commit, if Copilot meets an error at the first one.
 const REQUESTS: u8 = 2;
 /// Refused requests for one commit if GitHub says that it is only for now.
 const TRIES_WHILE_BUSY: u8 = 6;
@@ -20,7 +21,7 @@ const TRIES_IN_DOUBT: u8 = 2;
 const TIME_BETWEEN: SignedDuration = SignedDuration::from_mins(10);
 
 const NO_ANSWER: &str = "Copilot was asked, but GitHub shows no review.";
-const NO_PROOF: &str = "Nothing in Copilot's review shows that it has read the change.";
+const NOT_READABLE: &str = "What was saved about Copilot here can't be read.";
 pub const COPILOT_NOT_IN_SETTINGS: &str = "Your settings don't ask Copilot any more.";
 
 /// How long GitHub refuses a review by Copilot.
@@ -49,6 +50,8 @@ pub struct Copilot {
     why: Option<String>,
     /// Nobody asks for this commit any more.
     is_left_out: bool,
+    /// The user wants a request for this commit, whatever Copilot said about it before.
+    is_wanted: bool,
     off: Option<Off>,
 }
 
@@ -92,9 +95,28 @@ pub(super) enum Missing {
     Wait,
     Ask,
     LeaveOut(String),
+    /// Only the user can tell whether what Copilot says is a review. It begins like this.
+    Judge(String),
 }
 
 impl Copilot {
+    /// If nobody knows what was here, nobody pays for it either.
+    pub(super) fn not_readable() -> Self {
+        Self {
+            off: Some(Off::Refused(NOT_READABLE.into())),
+            ..Self::default()
+        }
+    }
+
+    /// Begins anew for this commit, because the user says so.
+    pub(super) fn wanted(head: Option<&Sha>) -> Self {
+        Self {
+            head: head.cloned(),
+            is_wanted: true,
+            ..Self::default()
+        }
+    }
+
     pub fn part(&self) -> CopilotPart {
         let why = || self.why.clone().unwrap_or_default();
         match &self.off {
@@ -140,11 +162,12 @@ impl Copilot {
         let asked = self.requests(head);
         match review {
             CopilotReview::NotRead => None,
-            CopilotReview::Waiting | CopilotReview::Finished | CopilotReview::Refused(_) => {
-                Some(true)
+            CopilotReview::Waiting | CopilotReview::Finished => Some(true),
+            CopilotReview::Refused(_) | CopilotReview::Unclear(_) => {
+                Some(!self.is_still_wanted(Some(head)))
             }
+            CopilotReview::BrokeOff(_) => Some(self.has_used_up(asked)),
             CopilotReview::None | CopilotReview::Old => Some(asked > 0),
-            CopilotReview::Unclear(_) => Some(asked == 0 || asked >= REQUESTS),
         }
     }
 
@@ -161,19 +184,46 @@ impl Copilot {
     pub(super) fn missing(&self, review: &CopilotReview, now: Timestamp) -> Missing {
         let gap = now.duration_since(self.at);
         let is_new = gap >= SignedDuration::ZERO && gap < TIME_BETWEEN;
+        // GitHub can still show what Copilot said before the last request.
+        let is_repeated = self.asked > 1 || self.is_wanted && self.asked > 0;
+        let quote = |says: &str| {
+            let says = quoted(says.trim_end_matches('.'));
+            format!("Copilot says: {says}.")
+        };
         match review {
-            CopilotReview::Refused(says) => Missing::LeaveOut(format!(
-                "Copilot says: {}.",
-                quoted(says.trim_end_matches('.'))
-            )),
-            CopilotReview::Unclear(_) if self.asked >= REQUESTS => {
-                Missing::LeaveOut(NO_PROOF.into())
+            CopilotReview::BrokeOff(_) if is_new => Missing::Wait,
+            CopilotReview::Refused(_) | CopilotReview::Unclear(_) if is_repeated && is_new => {
+                Missing::Wait
             }
-            CopilotReview::Unclear(_) if self.asked > 0 => Missing::Ask,
+            CopilotReview::Refused(_) | CopilotReview::Unclear(_)
+                if self.is_still_wanted(self.head.as_ref()) =>
+            {
+                if is_new {
+                    Missing::Wait
+                } else {
+                    Missing::Ask
+                }
+            }
+            CopilotReview::Refused(says) => Missing::LeaveOut(quote(says)),
+            CopilotReview::Unclear(says) => Missing::Judge(says.clone()),
+            CopilotReview::BrokeOff(says) if self.has_used_up(self.asked) => {
+                Missing::LeaveOut(quote(says))
+            }
+            CopilotReview::BrokeOff(_) => Missing::Ask,
             _ if is_new => Missing::Wait,
             _ if self.asked > 0 => Missing::LeaveOut(NO_ANSWER.into()),
             _ => Missing::Ask,
         }
+    }
+
+    /// Whether there is no request left after an error. A yes of the user is good for one.
+    fn has_used_up(&self, asked: u8) -> bool {
+        asked >= if self.is_wanted { 1 } else { REQUESTS }
+    }
+
+    /// Whether the user wants a request for this commit that GitHub hasn't taken yet.
+    fn is_still_wanted(&self, head: Option<&Sha>) -> bool {
+        self.is_wanted && self.asked == 0 && self.is_about(head)
     }
 
     pub(super) fn is_off(&self) -> bool {
@@ -199,20 +249,37 @@ impl Copilot {
         }
     }
 
-    /// GitHub has a request for the commit of this step, whoever has sent it.
+    /// GitHub has taken our request for the commit of this step, or may have.
     pub(super) fn was_asked(self, record: &StepRecord) -> Self {
         let copilot = self.about(record.before.head.as_ref());
-        let asked = if record.attempt > 0 {
-            copilot.asked.saturating_add(1)
-        } else {
-            copilot.asked.max(1)
-        };
         Self {
-            asked,
+            asked: copilot.asked.saturating_add(1),
             at: record.began,
             why: None,
             ..copilot
         }
+    }
+
+    /// Somebody else has asked. That can have been for the commit before, and then this one
+    /// still needs a request.
+    pub(super) fn was_there(self, record: &StepRecord) -> Self {
+        Self {
+            at: record.began,
+            why: None,
+            ..self.about(record.before.head.as_ref())
+        }
+    }
+
+    /// `None` if it is known already that there is a review of this commit. Later requests
+    /// for it would only cost more.
+    pub(super) fn has_come(&self, head: &Sha) -> Option<Self> {
+        let copilot = self.clone().about(Some(head));
+        self.is_missing(head).then(|| Self {
+            asked: copilot.asked.max(1),
+            why: None,
+            is_left_out: false,
+            ..copilot
+        })
     }
 
     pub(super) fn was_refused(self, record: &StepRecord, why: &str, refusal: Refusal) -> Self {
@@ -284,5 +351,13 @@ pub(super) fn is_about_copilot(gap: &Gap) -> bool {
         | Gap::AiReviewOutdated(who)
         | Gap::AiReviewUnclear { who, .. } => is_copilot(who),
         _ => false,
+    }
+}
+
+/// What Copilot says in a review that proves nothing, if nothing else is in doubt.
+pub(super) fn unclear_review(gaps: &[Gap]) -> Option<&str> {
+    match gaps {
+        [Gap::AiReviewUnclear { who, says }] if is_copilot(who) => Some(says),
+        _ => None,
     }
 }

@@ -407,8 +407,8 @@ fn ask_for_copilot(work: &WorkView) -> Vec<String> {
     let mut lines = about_copilot(work);
     lines.extend([
         "Ask Copilot for a review again?".into(),
-        "If GitHub shows a request or a review of the newest commit, nothing is sent. \
-         Otherwise it is asked again, and that can cost money."
+        "If it is still at it or has reviewed the newest commit, nothing is sent. Otherwise, \
+         also if its review is unclear, it is asked again, and that can cost money."
             .into(),
     ]);
     lines

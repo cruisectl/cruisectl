@@ -247,6 +247,7 @@ pub enum Why {
     /// No check started, or GitHub couldn't start it.
     ChecksDown,
     AiReview,
+    CopilotReview,
     /// The findings of our reviewer for this commit are missing.
     OwnReview,
     /// The agent has rejected comments, and its reasons aren't there yet.

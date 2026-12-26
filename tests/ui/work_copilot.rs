@@ -1,9 +1,9 @@
 //! What the user sees of the reviews by Copilot, and what they can do about them.
 
-use cruisectl::domain::Snapshot;
 use cruisectl::domain::work::{
     CopilotPart, CopilotView, Hold, Need, Phase, Step, UserWish, WorkRequest,
 };
+use cruisectl::domain::{Gap, Snapshot};
 
 use super::detail_support::*;
 use super::support::*;
@@ -246,6 +246,29 @@ fn how_a_question_about_copilot_looks() {
     insta::assert_snapshot!("copilot_unclear_100x30", ui.text());
     ui.keys("r");
     insta::assert_snapshot!("copilot_again_100x30", ui.text());
+}
+
+/// It can be a whole review, so only the user can tell.
+#[test]
+fn a_question_about_an_unclear_review_says_what_to_do() {
+    let mut s = asking();
+    let work = &mut works_in(&mut s)[0];
+    work.phase = Phase::Checking;
+    work.hold = Some(Hold::Needs(Need::Unproven(vec![Gap::AiReviewUnclear {
+        who: "Copilot".into(),
+        says: "## Approval recommended".into(),
+    }])));
+    let mut ui = opened(s);
+    let line = hints(&ui);
+    assert!(line.contains("Ask Copilot"), "{line}");
+    assert!(line.contains("Skip Copilot"), "{line}");
+    ui.size = (80, 24);
+    for part in ["Approval recommended", "Read it on GitHub."] {
+        assert!(words(&ui).contains(part), "{}", ui.text());
+    }
+    ui.size = (100, 30);
+    ui.keys("r");
+    insta::assert_snapshot!("copilot_unclear_review_100x30", ui.text());
 }
 
 #[test]

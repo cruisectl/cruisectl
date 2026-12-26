@@ -2,10 +2,12 @@
 
 use std::fmt;
 
+use super::copilot::unclear_review;
 use super::{
     Change, Hold, LeftOver, LimitKind, MERGES, Need, Open, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
     Standstill, Step, Why,
 };
+use crate::domain::Gap;
 use crate::domain::checks::quoted;
 
 impl fmt::Display for Step {
@@ -40,6 +42,7 @@ impl fmt::Display for Why {
             Self::ChecksStarting => "Waits for the checks to start",
             Self::ChecksDown => "The checks don't start",
             Self::AiReview => "Waits for the review of an AI",
+            Self::CopilotReview => "Waits for the review by Copilot",
             Self::OwnReview => "Our own review of this commit is missing",
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
@@ -167,10 +170,7 @@ fn question(need: &Need) -> String {
             let name = quoted(name);
             format!("The check {name} needs you. Look at it on GitHub, then go on.")
         }
-        Need::Unproven(gaps) => {
-            let first = gaps.first().map(ToString::to_string).unwrap_or_default();
-            format!("It isn't proven to be clean. {first}")
-        }
+        Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
         Need::NotReadable(parts) => not_readable(parts),
@@ -179,6 +179,18 @@ fn question(need: &Need) -> String {
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn unproven(gaps: &[Gap]) -> String {
+    if let Some(says) = unclear_review(gaps) {
+        let says = quoted(says);
+        return format!(
+            "Copilot's review doesn't show that it has read the change. It says: {says}. Read it \
+             on GitHub. You can go on without Copilot, or have it asked once more."
+        );
+    }
+    let first = gaps.first().map(ToString::to_string).unwrap_or_default();
+    format!("It isn't proven to be clean. {first}")
 }
 
 const OTHER_REVIEWER: &str =

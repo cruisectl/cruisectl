@@ -1,5 +1,6 @@
 //! What the state of a pull request means for its work.
 
+use super::copilot::is_about_copilot;
 use super::points::{failed_checks, fixable_points, places, startup_failures};
 use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
@@ -73,7 +74,7 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         None if facts.wants_review => Verdict::Review,
         None => match disputes(work, facts) {
             disputes if disputes.is_empty() => {
-                let copilot = copilot(work, facts);
+                let copilot = copilot(work, facts, &gaps);
                 copilot.unwrap_or_else(|| without_points(work, e, &flaws, gaps))
             }
             disputes => Verdict::Ask(Need::Disputed(disputes)),
@@ -83,17 +84,20 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
 
 /// What the review by Copilot still needs, if this commit was to get one. It is only looked at
 /// when nothing else is open, since a fix makes a new commit.
-fn copilot(work: &Work, facts: &Facts) -> Option<Verdict> {
+fn copilot(work: &Work, facts: &Facts, gaps: &[Gap]) -> Option<Verdict> {
     if !work.copilot.is_expected(work.pushed.as_ref()) {
         return None;
     }
     match facts.copilot {
         CopilotReview::Finished => None,
-        CopilotReview::Waiting => Some(Verdict::Wait(Why::AiReview)),
+        CopilotReview::Waiting => Some(Verdict::Wait(Why::CopilotReview)),
+        // Waiting doesn't help if there is more than cruisectl reads. The gap says so.
+        CopilotReview::NotRead if gaps.iter().any(is_for_person) => None,
         CopilotReview::NotRead => Some(Verdict::Wait(Why::Unreachable)),
         CopilotReview::None
         | CopilotReview::Old
         | CopilotReview::Refused(_)
+        | CopilotReview::BrokeOff(_)
         | CopilotReview::Unclear(_) => Some(Verdict::AskCopilot),
     }
 }
@@ -113,6 +117,7 @@ fn passes(gap: &Gap, facts: &Facts) -> Option<Why> {
     let is_new = facts.since_push < TIME_TO_START;
     match gap {
         Gap::StillRunning(_) => Some(Why::ChecksRunning),
+        Gap::AiReviewPending(_) if is_about_copilot(gap) => Some(Why::CopilotReview),
         Gap::AiReviewPending(_) => Some(Why::AiReview),
         Gap::SourceFailed(_) => Some(Why::Unreachable),
         Gap::RequiredMissing(_) | Gap::NoCheckRan if is_new => Some(Why::ChecksStarting),
@@ -203,7 +208,6 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
     };
     let waits_for_answers = !flaws.is_empty() && flaws.iter().all(has_reason);
     let has_failed = matches!(cleanliness(e), Cleanliness::NotClean { .. });
-    let is_for_person = |gap: &Gap| gap.next_step() == NextStep::AskPerson;
     if let Some(name) = failed {
         Verdict::Ask(Need::CheckNeedsYou(name))
     } else if gaps.iter().any(is_for_person) {
@@ -215,6 +219,10 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
     } else {
         Verdict::Clean
     }
+}
+
+fn is_for_person(gap: &Gap) -> bool {
+    gap.next_step() == NextStep::AskPerson
 }
 
 /// The first errors of the checks that an agent can fix.

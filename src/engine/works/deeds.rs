@@ -202,9 +202,8 @@ pub(super) fn result_of(step: Step, repo: &str, made: Made) -> Option<Yield> {
         (Step::Open, Made::Opened(pr)) if pr.repo.eq_ignore_ascii_case(repo) => {
             Some(Yield::Opened(pr))
         }
-        (Step::Describe | Step::AskCopilot | Step::Rerun { .. }, Made::Done) => {
-            Some(Yield::Nothing)
-        }
+        (Step::Describe | Step::Rerun { .. }, Made::Done) => Some(Yield::Nothing),
+        (Step::AskCopilot, Made::Done) => Some(Yield::CopilotAsked),
         (Step::Describe, Made::DoneOver) => Some(Yield::Noted(CHANGED_TOO.into())),
         _ => None,
     }

@@ -226,7 +226,7 @@ impl Turn<'_> {
         let has_none = work.pushed.as_ref();
         let has_none = has_none.is_some_and(|head| work.copilot.is_missing(head));
         let rests = matches!(work.phase, Phase::Checking | Phase::Clean) && work.hold.is_none();
-        let copilot = Copilot::default();
+        let copilot = Copilot::wanted(work.pushed.as_ref());
         if is_asked || rests && has_none {
             let step = None;
             let work = start_afresh(Work { copilot, ..work });
@@ -246,7 +246,7 @@ impl Turn<'_> {
         }
         let is_asked = work.asks_about_copilot();
         let is_in_step = work.phase == Phase::Doing(Step::AskCopilot);
-        let is_waiting = work.wait.is_some_and(|wait| wait.why == Why::AiReview);
+        let is_waiting = work.wait.is_some_and(|wait| wait.why == Why::CopilotReview);
         let head = work.pushed.clone();
         let is_missing = is_asked || is_in_step || is_waiting;
         let copilot = work.copilot.clone();
@@ -353,8 +353,9 @@ impl Work {
             return false;
         };
         match need {
-            _ if self.phase == Phase::Doing(Step::AskCopilot) => true,
-            Need::WaitedTooLong(Why::AiReview) => self.copilot.is_expected(self.pushed.as_ref()),
+            Need::StepUnclear(step) | Need::StepFailed { step, .. } => *step == Step::AskCopilot,
+            Need::WaitedTooLong(Why::CopilotReview) => true,
+            Need::WaitedTooLong(Why::Unreachable) => self.phase == Phase::Doing(Step::AskCopilot),
             Need::Unproven(gaps) => gaps.iter().any(is_about_copilot),
             _ => false,
         }

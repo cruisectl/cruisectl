@@ -230,15 +230,17 @@ impl Look<'_> {
             // there says anything about our commit.
             return not_yet(OTHER_HEAD);
         }
-        match work.copilot.has_enough(head, &pr.copilot_review()) {
-            None => return not_yet(NOT_READ),
-            Some(true) => return Found::Done(Yield::Nothing),
-            Some(false) => {}
-        }
         let sent = self.saved.beside.sent.as_ref();
         let is_for_head = |sent: &&SentDeed| sent.head.as_ref() == Some(head);
         let sent = sent.filter(|sent| sent.step == Step::AskCopilot);
         let sent = sent.filter(is_for_head);
+        match (work.copilot.has_enough(head, &pr.copilot_review()), sent) {
+            (None, _) => return not_yet(NOT_READ),
+            // It can be the answer to our request, and then another one would cost more.
+            (Some(true), Some(_)) => return Found::Done(Yield::CopilotAsked),
+            (Some(true), None) => return Found::Done(Yield::Nothing),
+            (Some(false), _) => {}
+        }
         match sent {
             Some(sent) => self.at_the_deed(sent.since).await,
             // Nothing is on its way. Whether the login is still the right one shows at once,

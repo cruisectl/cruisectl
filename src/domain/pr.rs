@@ -5,6 +5,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::copilot_review::can_hide_approvals;
 use super::{
     Check, Cleanliness, FilePlace, Flaw, MergeBlock, MergeState, Person, RemarkId, RemarkKind,
     Repeat, ResolvedThread, Sha, StoryKey, ThreadId,
@@ -89,8 +90,11 @@ impl Pr {
     }
 
     /// Whether an AI has approved it and no person has. Then nobody has looked at it who can
-    /// answer for it.
+    /// answer for it. It isn't said if there can be a person among those that nobody has read.
     pub fn has_only_ai_approvals(&self) -> bool {
+        if self.clean.gaps().iter().any(can_hide_approvals) {
+            return false;
+        }
         let given = self.reviewers.iter();
         let mut given = given.filter(|review| review.verdict == Verdict::Approved);
         given.next().is_some_and(|first| first.ai.is_some()) && given.all(|it| it.ai.is_some())

@@ -1,6 +1,7 @@
 //! All that belongs to a question. Its words have room for the start only, and the user has
 //! to know the rest before they answer.
 
+use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, Need, Open, Standstill};
 use crate::domain::quote::without_quotes;
 
@@ -21,6 +22,8 @@ impl Hold {
             return Vec::new();
         };
         let all = match need {
+            // The question says it in better words.
+            Need::Unproven(gaps) if unclear_review(gaps).is_some() => Vec::new(),
             Need::Unproven(gaps) => gaps.iter().map(ToString::to_string).collect(),
             Need::NotFinished { left, points } => details(left, points),
             Need::RoundsUsed(open) | Need::NotCleanWithTeam(open) | Need::Disputed(open) => {

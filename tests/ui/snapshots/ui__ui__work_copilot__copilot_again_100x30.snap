@@ -19,9 +19,9 @@ expression: ui.text()
  Branch        feat/│ have it asked once more, or go on without it.            │
  Work folder   /home│                                                          │
  Copilot       asked│ Ask Copilot for a review again?                          │
-                    │ If GitHub shows a request or a review of the newest      │
- Last tests  27m ago│ commit, nothing is sent. Otherwise it is asked again,    │
- Command       just │ and that can cost money.                                 │
+                    │ If it is still at it or has reviewed the newest commit,  │
+ Last tests  27m ago│ nothing is sent. Otherwise, also if its review is        │
+ Command       just │ unclear, it is asked again, and that can cost money.     │
  Result        ✗ fai│                                                          │
  ! It wanted to reac│ y Yes   n No                                             │
                     └──────────────────────────────────────────────────────────┘

@@ -29,6 +29,7 @@ fn ends_of_steps_are_kept() {
     let tree = || Tree("t1".into());
     let yields = [
         Yield::Nothing,
+        Yield::CopilotAsked,
         Yield::Folder {
             base: sha(),
             tree: tree(),

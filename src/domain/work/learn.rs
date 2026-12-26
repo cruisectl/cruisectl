@@ -117,6 +117,10 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             ..work
         },
         (Step::AskCopilot, Yield::Nothing) => Work {
+            copilot: work.copilot.was_there(record),
+            ..work
+        },
+        (Step::AskCopilot, Yield::CopilotAsked) => Work {
             copilot: work.copilot.was_asked(record),
             ..work
         },

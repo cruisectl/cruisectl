@@ -96,7 +96,14 @@ impl Turn<'_> {
             ..work
         };
         if seconds >= kind.patience().as_secs().unsigned_abs() {
-            self.ask(work, Need::WaitedTooLong(why))
+            let need = match (why, work.phase) {
+                // Only this one says what the user can do about it.
+                (Why::StepUnclear, Phase::Doing(step @ Step::AskCopilot)) => {
+                    Need::StepUnclear(step)
+                }
+                _ => Need::WaitedTooLong(why),
+            };
+            self.ask(work, need)
         } else {
             Next::rest(self.wait(work, why))
         }

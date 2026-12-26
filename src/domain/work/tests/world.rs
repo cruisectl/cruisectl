@@ -213,7 +213,7 @@ impl World {
             }
             (_, Yield::Reviewed) => self.reviewed.clone_from(&record.before.head),
             (_, Yield::Opened(_)) => self.pr = Some(pr_id(1)),
-            (Step::AskCopilot, Yield::Nothing) => {
+            (_, Yield::CopilotAsked) => {
                 let head = record.before.head.clone().expect("a commit");
                 let times = self.requests(&head) + 1;
                 self.asked = Some((head, times));
@@ -237,7 +237,7 @@ impl World {
         match head.map_or(0, |head| self.requests(head)) {
             0 if self.asked.is_some() => CopilotReview::Old,
             0 => CopilotReview::None,
-            1 if self.breaks_off => CopilotReview::Unclear("An error".into()),
+            1 if self.breaks_off => CopilotReview::BrokeOff("An error".into()),
             _ => CopilotReview::Finished,
         }
     }
@@ -298,7 +298,7 @@ impl World {
                 if self.requests(head) == 0 {
                     self.breaks_off = !self.is_calm && random.bool();
                 }
-                Yield::Nothing
+                Yield::CopilotAsked
             }
             Step::MergeMain if rarely => Yield::MergedMain(Merged::Nothing),
             Step::MergeMain if !self.is_calm && random.bool() => {
@@ -410,7 +410,11 @@ impl World {
                 let head = head.expect("a commit");
                 let is_lost = self.requests(head) > work.copilot.requests(head);
                 let has_enough = work.copilot.has_enough(head, &self.copilot(work));
-                (is_lost || has_enough == Some(true)).then_some(Yield::Nothing)
+                if is_lost {
+                    Some(Yield::CopilotAsked)
+                } else {
+                    (has_enough == Some(true)).then_some(Yield::Nothing)
+                }
             }
             Step::Rerun { run, attempt } if self.attempt(run) > attempt => Some(Yield::Nothing),
             Step::Push | Step::Rerun { .. } => None,

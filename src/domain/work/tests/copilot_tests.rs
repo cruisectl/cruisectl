@@ -77,15 +77,31 @@ fn asked() -> Work {
     go_on(asking(), now())
 }
 
-fn unclear() -> CopilotReview {
-    CopilotReview::Unclear("Copilot encountered an error".into())
+fn broke_off() -> CopilotReview {
+    CopilotReview::BrokeOff("Copilot encountered an error".into())
 }
 
-fn unclear_gap() -> Gap {
+fn unclear_gap(says: &str) -> Gap {
     Gap::AiReviewUnclear {
         who: "Copilot".into(),
-        says: "Copilot encountered an error".into(),
+        says: says.into(),
     }
+}
+
+/// A review whose mark GitHub has renamed can say this.
+const NEW_WORDS: &str = "## Approval recommended";
+
+fn unclear() -> CopilotReview {
+    CopilotReview::Unclear(NEW_WORDS.into())
+}
+
+fn pending() -> Gap {
+    Gap::AiReviewPending("Copilot".into())
+}
+
+/// Nobody has given up on the review that this look shows.
+fn waits_for_copilot(next: &Next) -> bool {
+    next.order.is_none() && next.work.wait.map(|wait| wait.why) == Some(Why::CopilotReview)
 }
 
 fn is_clean(next: &Next) -> bool {
@@ -103,7 +119,10 @@ fn a_finished_review_makes_the_commit_clean() {
 #[test]
 fn a_review_that_runs_is_waited_for() {
     let next = shows(&asked(), CopilotReview::Waiting, minutes(20));
-    assert_eq!(next.work.wait.map(|wait| wait.why), Some(Why::AiReview));
+    assert_eq!(
+        next.work.wait.map(|wait| wait.why),
+        Some(Why::CopilotReview)
+    );
     assert!(!is_clean(&next));
 }
 
@@ -121,7 +140,10 @@ fn a_request_that_shows_no_review_is_not_sent_again() {
     for review in [CopilotReview::None, CopilotReview::Old] {
         let work = asked();
         let next = shows(&work, review.clone(), minutes(9));
-        assert_eq!(next.work.wait.map(|wait| wait.why), Some(Why::AiReview));
+        assert_eq!(
+            next.work.wait.map(|wait| wait.why),
+            Some(Why::CopilotReview)
+        );
 
         let gap = Gap::AiReviewOutdated("Copilot".into());
         let next = shows_gap(&work, review, gap, minutes(10));
@@ -131,23 +153,270 @@ fn a_request_that_shows_no_review_is_not_sent_again() {
     }
 }
 
-/// Copilot can break off, and then a second try helps.
+/// Copilot can break off, and then a second try helps. GitHub shows the first review for a while
+/// after the second request, and that says nothing about the second one.
 #[test]
 fn a_review_that_broke_off_is_asked_for_once_more() {
     let work = asked();
-    let next = shows(&work, unclear(), now());
+    assert!(waits_for_copilot(&shows(&work, broke_off(), minutes(9))));
+    let next = shows(&work, broke_off(), minutes(10));
     assert_eq!(looks(&next), Step::AskCopilot);
-    let next = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(1));
+    let next = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(10));
     assert_eq!(does(&next), Step::AskCopilot);
 
     // Our own review of this commit is done.
-    let next = tell(&next.work, &well(&next.work), minutes(1));
-    assert_eq!(next.work.phase, Phase::Checking);
+    let work = tell(&next.work, &well(&next.work), minutes(10)).work;
+    assert_eq!(work.phase, Phase::Checking);
+    let gap = || unclear_gap("Copilot encountered an error");
+    assert!(waits_for_copilot(&shows_gap(
+        &work,
+        broke_off(),
+        gap(),
+        minutes(19)
+    )));
 
-    let next = shows_gap(&next.work, unclear(), unclear_gap(), minutes(30));
+    let next = shows_gap(&work, broke_off(), gap(), minutes(20));
     assert!(is_clean(&next), "{next:?}");
     let part = next.work.copilot.part();
     assert!(matches!(part, CopilotPart::LeftOut(_)), "{part:?}");
+}
+
+/// It can be a whole review, and then a second one is paid for nothing.
+#[test]
+fn a_review_that_nobody_can_read_is_a_question_and_never_a_second_request() {
+    let work = asked();
+    for review in [
+        shows_gap(&work, unclear(), unclear_gap(NEW_WORDS), minutes(5)),
+        shows(&work, unclear(), minutes(60)),
+    ] {
+        assert_eq!(review.order, None);
+        let gaps = vec![unclear_gap(NEW_WORDS)];
+        assert_eq!(need(&review.work), &Need::Unproven(gaps));
+        assert_eq!(can(&review.work, true), Some((true, true, true)));
+
+        let without = Event::User(Wish::WithoutCopilot);
+        let next = tell(&review.work, &without, minutes(61));
+        let next = shows_gap(&next.work, unclear(), unclear_gap(NEW_WORDS), minutes(62));
+        assert!(is_clean(&next), "{next:?}");
+    }
+}
+
+/// The user has read what it says and knows that it is none, or has bought more reviews.
+#[test]
+fn the_user_can_have_it_asked_again_whatever_copilot_has_said() {
+    let no = || CopilotReview::Refused("Copilot was unable to review this.".into());
+    for review in [no(), unclear()] {
+        let work = shows(&asked(), review.clone(), now()).work;
+        let work = if work.hold.is_some() {
+            work
+        } else {
+            go_on(work, now())
+        };
+        let next = tell(&work, &Event::User(Wish::AskCopilot), minutes(1));
+        assert_eq!(looks(&next), Step::AskCopilot);
+        let head = next.work.pushed.clone().expect("a commit");
+        assert_eq!(next.work.copilot.has_enough(&head, &review), Some(false));
+        let next = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(1));
+        assert_eq!(does(&next), Step::AskCopilot);
+
+        // GitHub can still show the old one.
+        let work = tell(&next.work, &well(&next.work), minutes(1)).work;
+        assert_eq!(work.copilot.has_enough(&head, &review), Some(true));
+        assert!(waits_for_copilot(&shows(
+            &work,
+            review.clone(),
+            minutes(10)
+        )));
+
+        // By itself it never asks again.
+        let next = shows(&work, review, minutes(11));
+        assert!(is_clean(&next) || next.work.hold.is_some(), "{next:?}");
+    }
+}
+
+/// Their yes was for one request, and they can say it again.
+#[test]
+fn a_yes_of_the_user_pays_for_one_request_only() {
+    let work = tell(&unclear_step(), &Event::User(Wish::AskCopilot), minutes(70)).work;
+    let work = tell(&work, &finds(&work, Found::NotDone), minutes(70)).work;
+    let work = go_on(tell(&work, &well(&work), minutes(70)).work, minutes(70));
+    let head = work.pushed.clone().expect("a commit");
+    assert_eq!(work.copilot.has_enough(&head, &broke_off()), Some(true));
+    let next = shows(&work, broke_off(), minutes(80));
+    assert!(is_clean(&next), "{next:?}");
+    assert_eq!(can(&next.work, true), Some((false, true, true)));
+}
+
+/// GitHub can refuse what the user wanted, and then it is only tried again later.
+#[test]
+fn what_the_user_wanted_is_tried_again_after_a_refusal_for_now() {
+    let work = tell(
+        &shows(&asked(), unclear(), now()).work,
+        &Event::User(Wish::AskCopilot),
+        now(),
+    )
+    .work;
+    let work = tell(&work, &finds(&work, Found::NotDone), now()).work;
+    let work = refused(&work, Refusal::ForNow, now()).work;
+    assert!(waits_for_copilot(&shows(&work, unclear(), minutes(9))));
+    let next = shows(&work, unclear(), minutes(10));
+    assert_eq!(looks(&next), Step::AskCopilot);
+}
+
+/// Copilot can still read the commit before when this one is pushed, for example after a merge.
+#[test]
+fn a_review_of_the_commit_before_is_no_request_for_this_one() {
+    let work = until(queued(), Step::Open);
+    let looked = tell(&work, &well(&work), now());
+    let looked = tell(&looked.work, &well(&looked.work), now());
+    assert_eq!(looks(&looked), Step::AskCopilot);
+    let found = finds(&looked.work, Found::Done(Yield::Nothing));
+    let work = go_on(tell(&looked.work, &found, now()).work, now());
+    let waits = shows_gap(&work, CopilotReview::Waiting, pending(), minutes(3));
+    assert!(waits_for_copilot(&waits));
+    assert!(waits_for_copilot(&shows(
+        &waits.work,
+        CopilotReview::Old,
+        minutes(9)
+    )));
+
+    let next = shows(&waits.work, CopilotReview::Old, minutes(10));
+    assert_eq!(looks(&next), Step::AskCopilot);
+    // That one is ours, and there is no other one after it.
+    let work = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(10)).work;
+    let work = tell(&work, &well(&work), minutes(10)).work;
+    let next = shows(&work, CopilotReview::Old, minutes(20));
+    assert!(is_clean(&next), "{next:?}");
+}
+
+/// The answer to a request can take longer than the work waits, and anybody can ask by hand.
+#[test]
+fn a_review_that_comes_late_is_no_missing_one() {
+    let left_out = shows(&asked(), CopilotReview::None, minutes(10)).work;
+    let is_off = refused(&asking(), Refusal::Lasting, now()).work;
+    let is_off = shows(&go_on(is_off, now()), CopilotReview::None, minutes(10)).work;
+    for work in [left_out, is_off] {
+        // The pull request says that there is no review.
+        let work = go_on(work, minutes(10));
+        let work = shows(&work, CopilotReview::None, minutes(10)).work;
+        assert_eq!(work.phase, Phase::Clean);
+        let part = work.copilot.part();
+        let head = work.pushed.clone().expect("a commit");
+        assert!(work.copilot.is_missing(&head));
+
+        let work = shows_gap(&work, CopilotReview::Waiting, pending(), minutes(11)).work;
+        let next = shows(&work, CopilotReview::Finished, minutes(20));
+        assert!(!next.work.copilot.is_missing(&head));
+        assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
+        if matches!(part, CopilotPart::Off(_)) {
+            assert_eq!(next.work.copilot.part(), part, "the next commit gets none");
+        }
+
+        // It is only said once.
+        let work = go_on(next.work, minutes(20));
+        let work = shows(&work, CopilotReview::Finished, minutes(21)).work;
+        assert_eq!(work.phase, Phase::Clean);
+    }
+}
+
+/// It says nothing about our commit.
+#[test]
+fn a_late_review_of_another_commit_changes_nothing() {
+    let work = shows(&asked(), CopilotReview::None, minutes(10)).work;
+    let work = go_on(work, minutes(10));
+    let mut facts = Facts {
+        copilot: CopilotReview::Finished,
+        ..facts(&work)
+    };
+    facts.evidence.head = Sha("of somebody else".into());
+    let next = tell(&work, &Event::Facts(Box::new(facts)), minutes(11));
+    assert_eq!(next.work.copilot, work.copilot);
+}
+
+/// A colleague can ask Copilot where the work goes on without it, and Copilot can stay away.
+#[test]
+fn without_copilot_answers_the_question_about_its_review() {
+    let left_out = shows(&asked(), CopilotReview::None, minutes(10)).work;
+    let is_off = refused(&asking(), Refusal::Lasting, now()).work;
+    for work in [left_out, is_off] {
+        let mut work = go_on(work, minutes(10));
+        let mut minute = 11;
+        while work.hold.is_none() {
+            work = shows_gap(&work, CopilotReview::Waiting, pending(), minutes(minute)).work;
+            minute += 5;
+            assert!(minute < 200, "{work:?}");
+        }
+        assert_eq!(need(&work), &Need::WaitedTooLong(Why::CopilotReview));
+        let without = Event::User(Wish::WithoutCopilot);
+        let next = tell(&work, &without, minutes(minute));
+        let next = shows_gap(
+            &next.work,
+            CopilotReview::Waiting,
+            pending(),
+            minutes(minute),
+        );
+        assert!(is_clean(&next), "{next:?}");
+    }
+}
+
+/// A list on GitHub that is longer than cruisectl reads stays so, and waiting changes nothing.
+#[test]
+fn what_stays_unread_is_a_question_with_the_right_reason() {
+    let gap = Gap::MoreThanWeRead("reviews".into());
+    let next = shows_gap(&asked(), CopilotReview::NotRead, gap.clone(), minutes(1));
+    assert_eq!(need(&next.work), &Need::Unproven(vec![gap]));
+}
+
+/// Our own reviewer comes after the request to Copilot in the same step of the work.
+#[test]
+fn a_question_about_something_else_is_none_about_copilot() {
+    let work = until(queued(), Step::Open);
+    let work = tell(&work, &well(&work), now()).work;
+    let counts = Counts {
+        reviews: REVIEWS,
+        ..work.counts
+    };
+    let work = Work { counts, ..work };
+    let work = tell(&work, &well(&work), now()).work;
+    assert_eq!(need(&work), &Need::ReviewsUsed);
+    assert!(!work.asks_about_copilot());
+
+    let failed = |step| Need::StepFailed {
+        step,
+        why: "no".into(),
+    };
+    for (need, is_about) in [
+        (failed(Step::AskCopilot), true),
+        (failed(Step::Review), false),
+        (Need::StepUnclear(Step::AskCopilot), true),
+        (Need::StepUnclear(Step::Push), false),
+        (Need::WaitedTooLong(Why::Unreachable), true),
+        (Need::WaitedTooLong(Why::StepUnclear), false),
+        (Need::ForeignCommit, false),
+        (Need::CheckNeedsYou("build".into()), false),
+    ] {
+        let hold = Some(Hold::Needs(need.clone()));
+        let work = Work { hold, ..asking() };
+        assert_eq!(work.asks_about_copilot(), is_about, "{need:?}");
+    }
+}
+
+/// Asking could cost money that the user has said no to.
+#[test]
+fn what_was_saved_about_copilot_and_can_not_be_read_never_switches_it_on() {
+    let work = tell(&asking(), &Event::User(Wish::WithoutCopilot), now()).work;
+    let mut json = serde_json::to_value(&work).expect("json");
+    json["copilot"]["off"] = serde_json::json!("SomethingNew");
+    let read: Work = serde_json::from_value(json.clone()).expect("a work");
+    let head = read.pushed.clone().expect("a commit");
+    assert!(read.copilot.is_missing(&head));
+    let part = read.copilot.part();
+    assert!(matches!(&part, CopilotPart::Off(why) if why.contains("can't be read")));
+
+    // A work from before there was any has asked nobody yet.
+    json.as_object_mut().expect("a work").remove("copilot");
+    let read: Work = serde_json::from_value(json).expect("a work");
+    assert_eq!(read.copilot, Copilot::default());
 }
 
 /// Another request would hear the same.
@@ -202,7 +471,7 @@ fn a_busy_copilot_is_asked_again_later_and_our_review_goes_on_meanwhile() {
 
     let early = shows(&work, CopilotReview::None, minutes(9));
     let why = early.work.wait.map(|wait| wait.why);
-    assert_eq!(why, Some(Why::AiReview));
+    assert_eq!(why, Some(Why::CopilotReview));
     let next = shows(&work, CopilotReview::None, minutes(10));
     assert_eq!(looks(&next), Step::AskCopilot);
 }
@@ -325,7 +594,7 @@ fn unclear_step() -> Work {
         let found = finds(&work, Found::Unclear);
         work = tell(&work, &found, minutes(minute)).work;
     }
-    assert_eq!(need(&work), &Need::WaitedTooLong(Why::StepUnclear));
+    assert_eq!(need(&work), &Need::StepUnclear(Step::AskCopilot));
     assert!(work.asks_about_copilot());
     work
 }
@@ -361,7 +630,7 @@ fn nobody_has_to_wait_for_copilot() {
     let work = asked();
     let gap = || Gap::AiReviewPending("Copilot".into());
     let waits = shows_gap(&work, CopilotReview::Waiting, gap(), minutes(1)).work;
-    assert_eq!(waits.wait.map(|wait| wait.why), Some(Why::AiReview));
+    assert_eq!(waits.wait.map(|wait| wait.why), Some(Why::CopilotReview));
     let next = tell(&waits, &Event::User(Wish::WithoutCopilot), minutes(2));
     let next = shows_gap(&next.work, CopilotReview::Waiting, gap(), minutes(3));
     assert!(is_clean(&next), "{next:?}");
@@ -388,7 +657,10 @@ fn without_quota_a_review_that_runs_is_still_waited_for() {
     let work = go_on(next.work, now());
     let gap = Gap::AiReviewPending("Copilot".into());
     let next = shows_gap(&work, CopilotReview::Waiting, gap, minutes(20));
-    assert_eq!(next.work.wait.map(|wait| wait.why), Some(Why::AiReview));
+    assert_eq!(
+        next.work.wait.map(|wait| wait.why),
+        Some(Why::CopilotReview)
+    );
 }
 
 #[test]
@@ -447,7 +719,8 @@ fn a_second_look_knows_when_there_is_enough() {
         (CopilotReview::Waiting, Some(true), Some(true)),
         (CopilotReview::Finished, Some(true), Some(true)),
         (CopilotReview::Refused("no".into()), Some(true), Some(true)),
-        (unclear(), Some(true), Some(false)),
+        (unclear(), Some(true), Some(true)),
+        (broke_off(), Some(false), Some(false)),
     ];
     for (review, before, after) in cases {
         assert_eq!(new.has_enough(&head, &review), before, "{review:?}");
@@ -455,7 +728,7 @@ fn a_second_look_knows_when_there_is_enough() {
     }
     let record = asking().step.expect("a step");
     let twice = work.copilot.was_asked(&record);
-    assert_eq!(twice.has_enough(&head, &unclear()), Some(true));
+    assert_eq!(twice.has_enough(&head, &broke_off()), Some(true));
 }
 
 /// The clock can go back, and nobody should wait until it is as late again.
@@ -470,10 +743,10 @@ fn a_clock_that_was_set_back_holds_nobody_up() {
 /// A look can find a request that nobody has to pay for twice.
 #[test]
 fn a_request_that_was_found_is_no_second_one() {
-    let next = shows(&asked(), unclear(), now());
+    let next = shows(&asked(), broke_off(), minutes(10));
     let found = finds(&next.work, Found::Done(Yield::Nothing));
-    let work = tell(&next.work, &found, minutes(1)).work;
-    let next = shows(&work, unclear(), minutes(30));
+    let work = tell(&next.work, &found, minutes(11)).work;
+    let next = shows(&work, broke_off(), minutes(30));
     assert_eq!(looks(&next), Step::AskCopilot);
 }
 
@@ -530,10 +803,10 @@ fn the_user_can_only_do_what_makes_sense() {
 
 #[test]
 fn a_pause_also_stays_before_a_second_request() {
-    let next = shows(&asked(), unclear(), now());
-    let next = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(1));
-    let paused = tell(&next.work, &Event::User(Wish::Pause), minutes(1)).work;
-    let next = tell(&paused, &Event::User(Wish::WithoutCopilot), minutes(1));
+    let next = shows(&asked(), broke_off(), minutes(10));
+    let next = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(11));
+    let paused = tell(&next.work, &Event::User(Wish::Pause), minutes(11)).work;
+    let next = tell(&paused, &Event::User(Wish::WithoutCopilot), minutes(11));
     assert_eq!(next.work.hold, Some(Hold::Paused));
     assert_eq!((next.work.phase, next.order), (Phase::Checking, None));
     assert_eq!(next.work.wait, None);
@@ -548,7 +821,7 @@ fn a_wish_for_copilot_ends_no_pause() {
     let next = tell(&paused, &Event::User(Wish::AskCopilot), now());
     assert_eq!(next.work.hold, Some(Hold::Paused));
     assert_eq!(next.order, None);
-    assert_eq!(next.work.copilot, Copilot::default());
+    assert_eq!(next.work.copilot.part(), CopilotPart::Asks);
 }
 
 #[test]
@@ -572,12 +845,13 @@ fn the_team_has_the_work_and_no_wish_about_copilot_changes_it() {
 fn the_question_about_another_ai_is_none_about_copilot() {
     let next = refused(&asking(), Refusal::Lasting, now());
     let work = go_on(next.work, now());
-    let held = |work: Work| Work {
-        hold: Some(Hold::Needs(Need::WaitedTooLong(Why::AiReview))),
+    let held = |work: Work, why| Work {
+        hold: Some(Hold::Needs(Need::WaitedTooLong(why))),
         ..work
     };
-    assert!(!held(work).asks_about_copilot());
-    assert!(held(asked()).asks_about_copilot());
+    assert!(!held(work.clone(), Why::AiReview).asks_about_copilot());
+    assert!(!held(asked(), Why::AiReview).asks_about_copilot());
+    assert!(held(work, Why::CopilotReview).asks_about_copilot());
 }
 
 /// Only an outage that goes on for an hour is a question.
@@ -626,7 +900,10 @@ fn whoever_took_the_work_over_hears_nothing_more_about_an_unclear_request() {
 /// Somebody can ask Copilot by hand where the loop doesn't.
 #[test]
 fn what_copilot_leaves_open_counts_even_if_the_loop_never_asked() {
-    for gap in [unclear_gap(), Gap::AiReviewOutdated("Copilot".into())] {
+    for gap in [
+        unclear_gap("Hello."),
+        Gap::AiReviewOutdated("Copilot".into()),
+    ] {
         let work = go_on(until(queued(), Step::Review), now());
         assert_eq!(work.copilot, Copilot::default());
         let mut facts = facts(&work);
