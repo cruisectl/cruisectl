@@ -67,6 +67,9 @@ pub struct Beside {
     /// What the user told the agent when they handed the story over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<OwnWords>,
+    /// They told it something that can't be read any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub are_words_lost: bool,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,

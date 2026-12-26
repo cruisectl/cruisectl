@@ -28,6 +28,8 @@ const MOST_PLAN: usize = 64 * 1024;
 const LONGEST_LOOK: Duration = Duration::from_secs(5);
 
 const NO_FINDINGS: &str = "Some of what the review has found can't be read any more.";
+const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
+    any more, so no agent gets it.";
 const NO_TESTS: &str = "What the last run of the tests said can't be read any more.";
 
 impl Works {
@@ -86,6 +88,9 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         unread.push(NO_TESTS.into());
         None
     });
+    if beside.are_words_lost {
+        unread.push(LOST_WORDS.into());
+    }
     let looks = empty_looks(&steps.items);
     let mut steps = past(steps.items);
     steps.retain(|step| !looks.contains(&step.id));

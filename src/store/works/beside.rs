@@ -71,6 +71,7 @@ impl Beside {
         };
         let me = reader.part("me");
         let is_login_lost = std::mem::replace(&mut reader.is_damaged, is_damaged);
+        let were_lost = reader.part("are_words_lost");
         let words = reader.part("words");
         let are_words_lost = std::mem::replace(&mut reader.is_damaged, is_damaged);
         let beside = Self {
@@ -78,6 +79,7 @@ impl Beside {
             agent: reader.part("agent"),
             kind: reader.part("kind"),
             words,
+            are_words_lost: were_lost || are_words_lost,
             me,
             earlier: reader.part("earlier"),
             prices: reader.part("prices"),

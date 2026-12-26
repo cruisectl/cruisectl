@@ -109,6 +109,7 @@ fn beside() -> Beside {
         me: Some("a1".into()),
         kind: None,
         words: None,
+        are_words_lost: false,
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -185,7 +186,6 @@ fn weakened() -> Vec<SeenChange> {
     ]
 }
 
-/// Every phase and every kind of question.
 /// With all that is known since the handover.
 fn from_the_form() -> SavedWork {
     SavedWork {
@@ -198,6 +198,7 @@ fn from_the_form() -> SavedWork {
     }
 }
 
+/// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
         work: full(),
@@ -492,7 +493,11 @@ fn damage_beside_a_work_is_told_and_the_work_stays() {
     let loaded = store.works().expect("load");
 
     assert_eq!(loaded.items[0].work, saved.work);
-    assert_eq!(loaded.items[0].beside, Beside::default());
+    let nothing = Beside {
+        are_words_lost: true,
+        ..Beside::default()
+    };
+    assert_eq!(loaded.items[0].beside, nothing);
     assert_eq!(loaded.problems, [NO_LOGIN, NO_WORDS, NO_NOTES]);
 }
 
@@ -519,7 +524,10 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     let cases: [(&str, &str, Loses); 11] = [
         ("me", NO_LOGIN, |x| x.me = None),
         ("kind", NO_NOTES, |x| x.kind = None),
-        ("words", NO_WORDS, |x| x.words = None),
+        ("words", NO_WORDS, |x| {
+            x.words = None;
+            x.are_words_lost = true;
+        }),
         ("earlier", NO_NOTES, |x| x.earlier.clear()),
         ("account", NO_NOTES, |x| x.account = None),
         ("agent", NO_NOTES, |x| x.agent = None),
@@ -545,10 +553,28 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
 
         let sql = "UPDATE works SET beside = json_remove(beside, '$.' || ?1)";
         store.conn.execute(sql, [part]).expect("remove");
+        expected.are_words_lost = false;
         let loaded = store.works().expect("load");
         assert_eq!(loaded.items[0].beside, expected, "{part} is only missing");
         assert_eq!(loaded.problems, Vec::<String>::new(), "{part}");
     }
+}
+
+/// The next save would hide it otherwise.
+#[test]
+fn a_work_remembers_that_the_words_of_the_user_are_lost() {
+    let (_dir, mut store) = temp_store();
+    store.save_work(&from_the_form(), &[]).expect("save");
+    let sql = "UPDATE works SET beside = json_set(beside, '$.words', 7)";
+    store.conn.execute(sql, []).expect("damage");
+    let damaged = store.works().expect("load").items.remove(0);
+    store.save_work(&damaged, &[]).expect("save");
+
+    let loaded = store.works().expect("load");
+
+    assert_eq!(loaded.problems, Vec::<String>::new(), "it was said before");
+    assert!(loaded.items[0].beside.are_words_lost);
+    assert_eq!(loaded.items[0], damaged);
 }
 
 #[test]

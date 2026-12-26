@@ -167,8 +167,29 @@ async fn the_agent_hears_what_the_user_answers() {
     assert_eq!(stage.work(id).open, []);
 }
 
-/// They come from the user, unlike the story, and no later step needs them: the one that
-/// repairs goes on in the same conversation.
+/// It would build what the user has ruled out, and nobody would know why.
+#[tokio::test(start_paused = true)]
+async fn an_agent_hears_that_the_words_of_the_user_are_lost() {
+    let turns = [Turn::plans(), Turn::builds("+form")];
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.are_words_lost = true;
+    let id = stage.works.add(new).await.expect("add");
+    stage
+        .until(id, "pushed", |state| state.saved.work.pushed.is_some())
+        .await;
+
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 2);
+    for job in &jobs {
+        let what = "what the user told you with the story, which can't be read any more";
+        assert_eq!(job.data["left_out"], json!([what]));
+        assert!(job.data.get("first_orders").is_none());
+    }
+}
+
+/// They come from the user, unlike the story.
 #[tokio::test(start_paused = true)]
 async fn the_plan_and_the_build_get_what_the_user_told_at_the_start() {
     let asks = Turn::answers(json!({ "steps": [], "tests": [], "risks": [], "cannot": "Which?" }));
@@ -197,6 +218,8 @@ async fn the_plan_and_the_build_get_what_the_user_told_at_the_start() {
         let words = job.instructions.as_str();
         let first = words.find("- `first_orders`: what the user who gave you the story");
         let first = first.expect("an explanation");
+        // Our own instructions want the whole story.
+        assert!(words.contains("leave out or change a part of the story"));
         // What came later counts more.
         assert!(words.find("- `orders`").is_none_or(|later| first < later));
         // The words themselves are only data.

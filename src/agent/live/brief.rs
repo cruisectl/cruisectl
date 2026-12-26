@@ -91,16 +91,28 @@ const TELLING: usize = 4;
 /// The sentences that an agent reads in [`story_data`], but not the title of the story.
 pub fn story_texts(story: &StoryDetails) -> Vec<String> {
     let description = plain(&story.description);
-    let sentences = description.lines().flat_map(sentences);
-    let is_telling = |text: &&str| text.split_whitespace().count() >= TELLING || has_parts(text);
-    let sentences = sentences.filter(is_telling);
+    let sentences = telling(&description);
     let criteria = story.criteria.iter().flat_map(|text| text.lines());
     let beside = story.subtasks.iter().chain(&story.links);
     let beside = beside.map(|other| other.title.as_str());
     // Such as "Unit tests", which many teams have in each story.
     let beside = beside.filter(|title| !is_two_short_words(title));
+    once_each(sentences.chain(criteria).chain(beside))
+}
+
+/// The sentences of a text that the user has written for an agent.
+pub fn texts_of_user(text: &str) -> Vec<String> {
+    once_each(telling(text))
+}
+
+fn telling(text: &str) -> impl Iterator<Item = &str> {
+    let is_telling = |text: &&str| text.split_whitespace().count() >= TELLING || has_parts(text);
+    text.lines().flat_map(sentences).filter(is_telling)
+}
+
+fn once_each<'a>(all: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut texts: Vec<String> = Vec::new();
-    for text in sentences.chain(criteria).chain(beside) {
+    for text in all {
         let text = without_sign(text);
         if !text.is_empty() && !texts.iter().any(|other| other == text) {
             texts.push(text.into());
