@@ -198,7 +198,7 @@ fn an_agent_gets_what_the_user_could_read() {
     };
     let tidy = raw.tidy();
     assert!(!tidy.text.contains(['\u{1b}', '\u{202e}']), "{}", tidy.text);
-    assert!(tidy.text.contains("\n"));
+    assert!(tidy.text.contains('\n'));
     assert_eq!(tidy.text.chars().count(), 4_001, "with a mark at the end");
     assert!(tidy.is_cut && tidy.text.ends_with('…'));
     let path = tidy.place.as_ref().map(|place| place.path.as_str());

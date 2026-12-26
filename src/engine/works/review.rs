@@ -125,8 +125,8 @@ impl Words {
         let asked = [known.for_review(work, &commit), known.reviewed_comments()].concat();
         let comments = self.comments(pr, &asked).await?;
         let read = comments.iter();
-        let of_comments = read.filter_map(|one| Some((one.id.clone(), one.edited?)));
-        let of_comments: Texts = of_comments.collect();
+        let seen = read.filter_map(|one| one.seen.clone());
+        let of_comments: Texts = seen.map(|seen| (seen.id, seen.edited)).collect();
         let story = self.sources.story(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
@@ -236,12 +236,12 @@ impl Words {
                 })
             });
             let id = id.clone();
-            let edited = found.map(|(_, one)| one.edited);
+            let seen = found.map(|(_, one)| one.as_seen());
             Comment {
                 id,
                 place,
                 words,
-                edited,
+                seen,
             }
         });
         Ok(comments.collect())

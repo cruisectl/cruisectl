@@ -253,6 +253,13 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     });
+    let works = std::iter::once(first).chain(rest);
+    let works = works.chain([with_checks, read]).chain(new);
+    works.chain(newest_works()).collect()
+}
+
+/// Each has something that works have been able to have only since later.
+fn newest_works() -> [SavedWork; 3] {
     let retitled = SavedWork {
         work: Work {
             phase: Phase::Checking,
@@ -290,9 +297,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     };
-    let works = std::iter::once(first).chain(rest);
-    let works = works.chain([with_checks, read]).chain(new);
-    works.chain([retitled, knows_checks, has_picked]).collect()
+    [retitled, knows_checks, has_picked]
 }
 
 /// The beginning and the end of each kind of step.

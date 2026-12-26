@@ -14,7 +14,7 @@ use super::outside::{AnswerChange, Failure};
 use super::words::{Words, unread};
 use crate::domain::work::{Open, Work};
 use crate::domain::{
-    Answered, Evidence, OwnAnswer, Pr, PrId, RemarkId, Repeat, Sha, Talk, settles,
+    Answered, Evidence, OwnAnswer, Pr, PrId, RemarkId, Repeat, SeenRemark, Sha, Talk, settles,
 };
 use crate::store::{Loaded, Note, NoteKind};
 
@@ -30,9 +30,9 @@ pub(super) struct Settlement {
     /// `None` if the user wants it fixed, so that no answer may be left.
     pub answer: Option<Answered>,
     pub by_agent: bool,
-    /// When the text that it is about was changed the last time. `None` if nobody could read
-    /// that text, and the user has decided all the same.
-    pub edited: Option<Option<Timestamp>>,
+    /// The text that it is about. `None` if nobody could read that, and the user has decided
+    /// all the same.
+    pub seen: Option<SeenRemark>,
 }
 
 /// The answers of one pull request, with what they mean for repeats.
@@ -104,7 +104,8 @@ impl Now<'_> {
         let Some(answer) = &settlement.answer else {
             return Some(self.without_answers(remark));
         };
-        if settlement.edited.is_some_and(|known| known != edited) {
+        let seen = settlement.seen.as_ref();
+        if seen.is_some_and(|seen| seen.edited != edited) {
             return None;
         }
         let known = self.own.get(remark).filter(|own| own.edited == edited);
@@ -261,7 +262,6 @@ impl Words {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::SeenRemark;
     use crate::domain::fixtures::at;
 
     const WHY: &str = "Nobody pays in yen";
@@ -293,7 +293,10 @@ mod tests {
             token: "new".into(),
             answer,
             by_agent,
-            edited: Some(None),
+            seen: Some(SeenRemark {
+                id: id("r1"),
+                edited: None,
+            }),
         }
     }
 
@@ -381,7 +384,7 @@ mod tests {
         assert_eq!(after(&[], &known, now, Some(&nothing_written())), nothing);
         // Nobody could read it, and the user knew that.
         let blind = Settlement {
-            edited: None,
+            seen: None,
             ..settled(Some(no("Later")), false)
         };
         let (left, _) = after(&[], &blind, now, Some(&nothing_written()));

@@ -138,6 +138,10 @@ pub enum ThreadKind {
     Review,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, and any of them go together"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Remark {
     pub id: RemarkId,
