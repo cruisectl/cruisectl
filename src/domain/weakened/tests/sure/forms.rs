@@ -224,6 +224,7 @@ fn a_check_of_two_things_in_brackets_checks_nothing() {
         (Unsure, own("assertTrue(((b() == 1, 'why')))")),
         (Unsure, own("assertTrue((b() == 1, 'why'), 'why')")),
         (Unsure, own("assertIsNotNone((b(), 'why'))")),
+        (Unsure, own("assertTrue(expr=(b() == 1, 'why'))")),
         (Runs, own("assertTrue((b() == 1), 'why')")),
         (Runs, own("assertTrue((1, 2) == b())")),
         (Runs, own("assertEqual((1, 2), b())")),

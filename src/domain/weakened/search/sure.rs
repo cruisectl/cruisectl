@@ -476,7 +476,10 @@ fn is_pair(scan: &Scan, code: Range) -> bool {
 /// Whether one of the things that a call is given is such a pair.
 fn is_given_pair(scan: &Scan, open: usize) -> bool {
     let (from, to) = scan.inside(open);
-    scan.parts(from, to).iter().any(|it| is_pair(scan, *it))
+    // `val=(paid, "why")`
+    let value = |from: usize| from + if scan.code(from + 1) == "=" { 2 } else { 0 };
+    let parts = scan.parts(from, to);
+    parts.iter().any(|it| is_pair(scan, (value(it.0), it.1)))
 }
 
 /// `assertEquals(1, paid)`, `Assertions.assertEquals(1, paid)`, `assertThat(paid).isTrue()`

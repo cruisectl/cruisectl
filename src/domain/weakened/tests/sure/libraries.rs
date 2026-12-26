@@ -335,6 +335,8 @@ fn a_check_that_is_given_a_pair_checks_nothing() {
             (top, "assert_((b() == 1, 'why'))"),
             (top, "assert_(((b() == 1, 'why')))"),
             (top, "assert_((b() == 1, 'why'), 'why')"),
+            (top, "assert_(val=(b() == 1, 'why'))"),
+            (top, "assert_(msg='why', val=((b() == 1, 'why')))"),
             (top, "assert (b() == 1, 'why')"),
             (top, "assert ((b() == 1, 'why'))"),
         ],
@@ -344,6 +346,7 @@ fn a_check_that_is_given_a_pair_checks_nothing() {
         &[
             (top, "assert_((b() == 1), 'why')"),
             (top, "assert_(b(1, 2))"),
+            (top, "assert_(val=(b() == 1), msg='why')"),
             (top, "assert_((1, 2) == b())"),
             (top, "assert ((b(1, 2)))"),
             (top, "assert_equal((1, 2), b())"),
