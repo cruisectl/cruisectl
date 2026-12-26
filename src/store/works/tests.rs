@@ -300,19 +300,17 @@ fn newest_works() -> [SavedWork; 3] {
     [retitled, knows_checks, has_picked]
 }
 
+fn answers() -> Vec<Answer> {
+    let answer = |point, how| Answer { point, how };
+    vec![
+        answer(wish(), Settled::Fixed),
+        answer(undo(), Settled::Rejected("No".into())),
+    ]
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
-    let answers = vec![
-        Answer {
-            point: wish(),
-            how: Settled::Fixed,
-        },
-        Answer {
-            point: undo(),
-            how: Settled::Rejected("No".into()),
-        },
-    ];
     let done = |step, result| (step, StepResult::Said(StepEnd::Done(result)));
     let said = |end| (Step::Build, StepResult::Said(end));
     let steps = vec![
@@ -328,7 +326,7 @@ pub fn step_lines() -> Vec<StepLine> {
             Step::Build,
             Yield::Files {
                 tree: tree(),
-                answers,
+                answers: answers(),
                 not_told: Vec::new(),
                 to_know: None,
             },
