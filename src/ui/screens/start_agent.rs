@@ -373,7 +373,7 @@ impl AgentSheet {
             (KeyCode::Tab, _) => self.go(true),
             (KeyCode::BackTab, _) => self.go(false),
             (KeyCode::Up, Row::Told) if self.told.area(self.is_alone).place().row == 0 => {
-                self.go_up()
+                self.go_up();
             }
             (KeyCode::Up, Row::Task) if self.task.is_at_top() => self.go(false),
             (_, Row::Told) => {

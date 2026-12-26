@@ -186,6 +186,18 @@ fn weakened() -> Vec<SeenChange> {
 }
 
 /// Every phase and every kind of question.
+/// With all that is known since the handover.
+fn from_the_form() -> SavedWork {
+    SavedWork {
+        work: queued(112),
+        beside: Beside {
+            kind: Some("Bug".into()),
+            words: Some(own_words()),
+            ..beside()
+        },
+    }
+}
+
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
         work: full(),
@@ -280,17 +292,11 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     };
-    let knows_kind = SavedWork {
-        work: queued(112),
-        beside: Beside {
-            kind: Some("Bug".into()),
-            words: Some(own_words()),
-            ..beside()
-        },
-    };
     let works = std::iter::once(first).chain(rest);
     let works = works.chain([with_checks, read]).chain(new);
-    works.chain([retitled, knows_checks, knows_kind]).collect()
+    works
+        .chain([retitled, knows_checks, from_the_form()])
+        .collect()
 }
 
 /// The beginning and the end of each kind of step.
@@ -498,6 +504,8 @@ const NO_WORDS: &str = "Could not read what you told the agent at the start of 1
 const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its agent has \
     cost. What is lost counts as unknown from now on.";
 
+type Loses = fn(&mut Beside);
+
 /// Without its login, for example, a work can't end at all.
 #[test]
 fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
@@ -508,98 +516,22 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
     saved.beside.words = Some(own_words());
-    let default = Beside::default();
-    let cases: [(&str, &str, Beside); 11] = [
-        (
-            "me",
-            NO_LOGIN,
-            Beside {
-                me: default.me,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "kind",
-            NO_NOTES,
-            Beside {
-                kind: default.kind,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "words",
-            NO_WORDS,
-            Beside {
-                words: default.words,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "earlier",
-            NO_NOTES,
-            Beside {
-                earlier: default.earlier,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "account",
-            NO_NOTES,
-            Beside {
-                account: default.account,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "agent",
-            NO_NOTES,
-            Beside {
-                agent: default.agent,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "prices",
-            NO_NOTES,
-            Beside {
-                prices: default.prices,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "sent",
-            NO_NOTES,
-            Beside {
-                sent: default.sent,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "last_run",
-            NO_NOTES,
-            Beside {
-                last_run: default.last_run,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "told",
-            NO_NOTES,
-            Beside {
-                told: default.told,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "weakened",
-            NO_NOTES,
-            Beside {
-                weakened: default.weakened,
-                ..saved.beside.clone()
-            },
-        ),
+    let cases: [(&str, &str, Loses); 11] = [
+        ("me", NO_LOGIN, |x| x.me = None),
+        ("kind", NO_NOTES, |x| x.kind = None),
+        ("words", NO_WORDS, |x| x.words = None),
+        ("earlier", NO_NOTES, |x| x.earlier.clear()),
+        ("account", NO_NOTES, |x| x.account = None),
+        ("agent", NO_NOTES, |x| x.agent = None),
+        ("prices", NO_NOTES, |x| x.prices.clear()),
+        ("sent", NO_NOTES, |x| x.sent = None),
+        ("last_run", NO_NOTES, |x| x.last_run = None),
+        ("told", NO_NOTES, |x| x.told = None),
+        ("weakened", NO_NOTES, |x| x.weakened = None),
     ];
-    for (part, problem, expected) in cases {
+    for (part, problem, lose) in cases {
+        let mut expected = saved.beside.clone();
+        lose(&mut expected);
         let (_dir, mut store) = temp_store();
         store.save_work(&saved, &[]).expect("save");
         let sql = "UPDATE works SET beside = json_set(beside, '$.' || ?1, 7)";

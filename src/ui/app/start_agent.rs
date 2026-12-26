@@ -211,11 +211,11 @@ impl App {
     }
 
     /// An agent has got these words. Later ones for the same story aren't used yet.
-    fn forget_words(&mut self, of: (Option<JiraAccount>, StoryKey), is_alone: bool, sent: &str) {
-        if let Some(told) = self.agents.told.get_mut(&of) {
+    fn forget_words(&mut self, of: &(Option<JiraAccount>, StoryKey), is_alone: bool, sent: &str) {
+        if let Some(told) = self.agents.told.get_mut(of) {
             told.forget(is_alone, sent);
             if !told.has_own() {
-                self.agents.told.remove(&of);
+                self.agents.told.remove(of);
             }
         }
     }
@@ -328,7 +328,7 @@ impl App {
                 }
                 let words = order.words.as_ref().map_or("", OwnWords::as_str);
                 let of = (order.account.clone(), order.story.clone());
-                self.forget_words(of, true, words);
+                self.forget_words(&of, true, words);
                 self.messages.inform(&format!("{text} {IN_QUEUE}"));
                 self.move_after(HANDED_OVER, &order.story, order.account.as_ref(), way);
             }
@@ -484,7 +484,7 @@ impl App {
             self.messages.inform(&text);
         }
         let of = (asked.account.clone(), asked.story.clone());
-        self.forget_words(of, false, asked.told.as_deref().unwrap_or_default());
+        self.forget_words(&of, false, asked.told.as_deref().unwrap_or_default());
         self.move_after(STARTED, &asked.story, asked.account.as_ref(), asked.way);
     }
 
