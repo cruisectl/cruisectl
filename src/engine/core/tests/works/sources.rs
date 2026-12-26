@@ -7,7 +7,7 @@ use super::super::login::{Two, other_site};
 use super::*;
 use crate::ai::Program;
 use crate::domain::fixtures::at;
-use crate::domain::work::{Step, Work};
+use crate::domain::work::{Need, Step, Work};
 use crate::domain::{JiraAccount, samples};
 use crate::engine::hosting::Now;
 use crate::engine::works::{Failure, Means, PrMeans, Sources};
@@ -299,9 +299,15 @@ async fn a_board_that_never_comes_is_no_reason_to_guess() {
 
     let kind = now(&t.engine).kind(&saved(Some(samples::account()))).await;
 
-    let text = "The type of PAY-155 isn't known, because Jira hasn't answered since the start. \
-        Check your connection and your login to Jira";
+    let text = "Jira hasn't told the type of the story yet. Check your connection and your login \
+        to Jira";
     assert_eq!(kind, failure(text, true));
+    let question = Need::StepFailed {
+        step: Step::Commit,
+        why: kind.expect_err("a reason").why,
+    };
+    let question = question.to_string();
+    assert!(question.contains(text), "cut off: {question}");
     let took = start.elapsed();
     assert!(took > 4 * MINUTE && took < 10 * MINUTE, "{took:?}");
 }

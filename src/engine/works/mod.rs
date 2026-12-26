@@ -49,6 +49,7 @@ pub use self::outside::{
 };
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub(super) use self::texts::NO_KIND;
 pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;

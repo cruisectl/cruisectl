@@ -29,6 +29,10 @@ use crate::store::{Loaded, Note, NoteKind, SavedWork};
 /// Stands for a reason of the user in which something private could still be read.
 const NO_REASON: &str = "(left out, since it tells something that isn't public)";
 
+/// A question shows no more than 100 characters of a reason.
+pub(in crate::engine) const NO_KIND: &str =
+    "Jira hasn't told the type of the story yet. Check your connection and your login to Jira";
+
 const NO_PR: &str = "nobody knows which pull request it is about";
 const NO_TITLE: &str = "there is no other title to try";
 
@@ -153,9 +157,7 @@ impl Words {
         let kind = timeout(LOOK, self.sources.kind(saved)).await;
         kind.unwrap_or_else(|_| {
             Err(Failure {
-                why: "Jira hasn't told the type of the story yet. Check your connection and \
-                    your login to Jira"
-                    .into(),
+                why: NO_KIND.into(),
                 again: true,
             })
         })

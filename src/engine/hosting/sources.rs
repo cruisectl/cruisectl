@@ -18,7 +18,7 @@ use crate::domain::work::Step;
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
-use crate::engine::works::{Failure, Means, PrMeans, Sources};
+use crate::engine::works::{Failure, Means, NO_KIND, PrMeans, Sources};
 use crate::store::SavedWork;
 
 /// Between two tries to read a story, each twice as long as the one before. That gives
@@ -114,13 +114,9 @@ impl Sources for Now {
             // An answer without news wakes nobody who waits for a change of the board.
             sleep(KIND_PAUSE).await;
         }
-        let key = &saved.work.story;
         Err(Failure {
             again: true,
-            ..question(&format!(
-                "The type of {key} isn't known, because Jira hasn't answered since the start. \
-                 Check your connection and your login to Jira"
-            ))
+            ..question(NO_KIND)
         })
     }
 
