@@ -246,8 +246,8 @@ async fn a_draft_waits_until_the_kind_of_its_story_is_known() {
     stage.until_step(id, Step::Push).await;
     set_kind(&stage, None);
     stage.until_phase(id, Phase::Doing(Step::Open)).await;
-    // Longer than one try.
-    sleep(Duration::from_secs(50)).await;
+    // Longer than the look and the step after it, which wait half a minute each.
+    sleep(Duration::from_secs(150)).await;
     assert_eq!(stage.world.truth().prs, []);
     assert_eq!(stage.work(id).hold, None);
 
