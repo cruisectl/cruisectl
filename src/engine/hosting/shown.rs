@@ -12,7 +12,7 @@ impl Engine {
     }
 }
 
-pub(super) fn view(state: WorkState, queue: &[WorkId]) -> WorkView {
+pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId]) -> WorkView {
     let WorkState {
         saved,
         trouble,

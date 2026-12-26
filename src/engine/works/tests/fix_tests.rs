@@ -10,6 +10,7 @@ use crate::domain::{
     FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId, RemarkKind,
     Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
+use crate::engine::hosting::seen;
 use crate::secrets::Secret;
 
 const ERROR: &str = "error: no fix";
@@ -810,6 +811,19 @@ async fn no_agent_starts_for_words_that_it_can_not_change() {
     assert_eq!(decided, Ok(()));
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(jobs(&stage).len(), 3);
+}
+
+/// Without them, no key opens the page where the user can leave them for a reason.
+#[tokio::test(start_paused = true)]
+async fn the_window_hears_about_which_words_a_work_asks() {
+    let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
+    let (stage, id) = office([finds]).await;
+    stage.until_held(id).await;
+
+    let seen = seen(stage.state(id), &[]);
+
+    assert_eq!(seen.wrong_words, [point(&stage, id)]);
+    assert!(seen.asks_to_settle());
 }
 
 /// An empty page would look as if the reviewer had said nothing.
