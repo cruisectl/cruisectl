@@ -4,7 +4,10 @@ use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
 use crate::domain::fixtures::key;
-use crate::domain::{AgentAnswer, AgentRequest, AgentStart, JiraAccount};
+use crate::domain::{
+    AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
+};
+use crate::protocol::ActionOutcome;
 use crate::terminal::Colors;
 
 fn failed(answer: AgentAnswer) -> String {
@@ -40,7 +43,7 @@ branch = \"{key}\"
 [[repos]]
 path = \"~/folder\"
 github = \"Shop/API\"
-agents = [\"claude\"]
+agents = [\"claude\", \"opencode\"]
 "
     .into();
 
@@ -60,12 +63,30 @@ agents = [\"claude\"]
     assert_eq!(api.agents[0].model.as_deref(), Some("opus"));
     let why_not = |at: usize| api.agents[at].why_not.as_deref().expect("a reason");
     assert!(why_not(1).contains("known for what"), "{}", why_not(1));
-    assert!(why_not(2).starts_with("OpenCode can't work in a terminal"));
+    assert!(why_not(2).contains("no single model"), "{}", why_not(2));
 
     assert_eq!(offer.story, key(STORY));
     assert!(offer.task.contains(&offer.title), "{}", offer.task);
     assert!(!offer.instructions.is_empty());
     assert_eq!(stage.fake.did(), [""; 0], "only the settings and Jira");
+}
+
+#[tokio::test]
+async fn open_code_starts_with_the_model_of_the_settings() {
+    let stage = Stage::new().await;
+    let with = |model: &str| of_repo("").replace("claude", &format!("opencode: {model}"));
+    *stage.settings.lock().expect("no panic") = with("ollama/qwen3:8b");
+    let offer = stage.look().await;
+    let why = offer.repos[0].why_not().expect("its service is not known");
+    assert!(why.contains("can't use ollama for agents"), "{why}");
+    assert_eq!(stage.fake.did(), [""; 0]);
+
+    *stage.settings.lock().expect("no panic") = with("anthropic/claude-x");
+    stage.start().await;
+
+    let choice = stage.fake.job().choice;
+    assert_eq!(choice.program, Program::OpenCode);
+    assert_eq!(choice.model.as_deref(), Some("anthropic/claude-x"));
 }
 
 #[tokio::test]
@@ -334,4 +355,95 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
         assert_eq!(did[1..], ["login", "login back", "leave"]);
         assert_eq!(stage.snapshot().sessions, before);
     }
+}
+
+#[tokio::test]
+async fn an_offer_says_who_can_work_by_itself_and_how_far() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[loop]
+hours = 2
+dollars = 5
+
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"claude\", \"copilot\", \"opencode: anthropic/claude-sonnet-5\"]
+test = \"just test\"
+
+[[repos]]
+path = \"~/api\"
+github = \"shop/api\"
+agents = [\"claude: opus\", \"opencode\"]
+"
+    .into();
+
+    let offer = stage.look().await;
+
+    let limits = ByItself {
+        hours: 2,
+        dollars: 5,
+    };
+    assert_eq!(offer.by_itself, Some(limits));
+    let has_tests: Vec<_> = offer.repos.iter().map(|repo| repo.has_tests).collect();
+    assert_eq!(has_tests, [true, false]);
+    let of = |repo: &str, agent: &str| {
+        let repo = offer.repo(repo).expect("a repo");
+        repo.agent(agent).expect("an agent").by_itself.clone()
+    };
+    let reviewer = |id: &str, name: &str, model: Option<&str>| Reviewer {
+        id: id.into(),
+        name: name.into(),
+        model: model.map(Into::into),
+    };
+    let model = Some("anthropic/claude-sonnet-5");
+    let claude = Alone {
+        model: None,
+        reviewer: reviewer("opencode", "OpenCode", model),
+    };
+    assert_eq!(of("shop/billing-api", "claude"), Ok(claude));
+    let opencode = Alone {
+        model: model.map(Into::into),
+        reviewer: reviewer("claude", "Claude Code", None),
+    };
+    assert_eq!(of("shop/billing-api", "opencode"), Ok(opencode));
+    let why = of("shop/billing-api", "copilot").expect_err("it can't");
+    assert!(why.contains("can't work on a story by itself yet"), "{why}");
+    // The other one has no model, so the same one looks at it again.
+    let same = Alone {
+        model: Some("opus".into()),
+        reviewer: reviewer("claude", "Claude Code", Some("opus")),
+    };
+    assert_eq!(of("shop/api", "claude"), Ok(same));
+    let why = of("shop/api", "opencode").expect_err("it has no model");
+    assert!(why.contains("no single model"), "{why}");
+}
+
+/// Otherwise the user would hear of it only after they have handed the story over.
+#[tokio::test]
+async fn an_offer_says_if_nobody_can_review() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"claude\", \"gemini\"]
+reviewer = \"gemini\"
+"
+    .into();
+    let offer = stage.look().await;
+    let agent = offer.repos[0].agent("claude").expect("an agent");
+    let why = agent.by_itself.clone().expect_err("nobody can review");
+    assert!(why.contains("name it as the \"reviewer\""), "{why}");
+    assert_eq!(agent.why_not, None, "in a terminal, the user looks");
+}
+
+/// Nobody should see a choice that can't be made.
+#[tokio::test]
+async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
+    let stage = Stage::closed().await;
+    assert_eq!(stage.look().await.by_itself, None);
+    let branch = stage.seen().await.branch;
+    let outcome = stage.hand_over(&branch).await;
+    assert_eq!(outcome, ActionOutcome::Failed("Not yet.".into()));
 }

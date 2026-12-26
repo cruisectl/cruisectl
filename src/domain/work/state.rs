@@ -5,9 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    Conversation, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Need, Open, OrderId,
-    RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting,
-    Why, WorkId,
+    Conversation, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId, RED_TESTS,
+    RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::{PrId, Sha, StoryKey};
 
@@ -205,6 +204,12 @@ impl Work {
         }
     }
 
+    /// Whether a step has begun for it, or may have. Every step is counted, and counts that
+    /// got lost aren't these either.
+    pub fn has_begun(&self) -> bool {
+        self.counts != Counts::default()
+    }
+
     /// The commit that is only here, if there is one.
     pub fn unpushed(&self) -> Option<&Sha> {
         self.head.as_ref().filter(|_| self.head != self.pushed)
@@ -213,10 +218,7 @@ impl Work {
     /// Whether the user is asked about a step that needs a login at GitHub, so that another
     /// one can help, and whether it is still the question that they saw at `seen`.
     pub fn may_change_login(&self, seen: Timestamp) -> bool {
-        let asks = matches!(
-            &self.hold,
-            Some(Hold::Needs(Need::StepFailed { step, .. })) if step.needs_login()
-        );
+        let asks = self.hold.as_ref().is_some_and(Hold::takes_other_login);
         asks && self.since == seen
     }
 

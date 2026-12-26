@@ -106,6 +106,8 @@ pub struct Plan {
     pub failed_jobs: usize,
     /// Git can't read the commits.
     pub has_no_commits: bool,
+    /// Nobody can look where the work folder is, and it takes so long to find that out.
+    pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
     /// The next look for a deed gets this answer.
@@ -126,6 +128,20 @@ pub struct Plan {
     pub has_no_tests: bool,
     /// The guide on the main branch.
     pub guide: Guide,
+    /// What was said about the pull request.
+    pub talk: Option<Talk>,
+    /// Why runs failed, by their ID. Nobody may read the others.
+    pub failures: BTreeMap<u64, WhyFailed>,
+    /// The whole logs of steps, by the ID of the job. Nobody may read the others.
+    pub logs: BTreeMap<u64, Log>,
+    /// How the next looks at a log end, the last one first.
+    pub bad_logs: Vec<PortError>,
+    /// How the next looks at one of these end, the last one first.
+    pub bad_looks: Vec<PortError>,
+    /// The failed check is a whole run, not one of its jobs.
+    pub is_check_whole_run: bool,
+    /// The checks that a pull request shows, if they aren't those of the facts.
+    pub checks: Option<Vec<Check>>,
 }
 
 #[derive(Default)]
@@ -149,6 +165,8 @@ pub struct Truth {
     pub most_agents: usize,
     pub looks: usize,
     pub most_looks: usize,
+    /// What was read of GitHub because it is too long for the facts.
+    pub looked: Vec<Subject>,
 }
 
 pub struct World {
