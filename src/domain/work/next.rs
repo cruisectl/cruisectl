@@ -101,7 +101,7 @@ impl Turn<'_> {
 
     /// Does what the verdict says.
     fn follow(self, work: Work, facts: &Facts) -> Next {
-        let work = title::remember(with_late_review(work, facts), facts);
+        let work = title::remember(with_review(work, facts), facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
             return self.clean(work);
@@ -258,8 +258,12 @@ impl Turn<'_> {
 
 /// A review can come after the work has given up on it, or because somebody asked for it by
 /// hand. Then the pull request may no longer say that there is none.
-fn with_late_review(work: Work, facts: &Facts) -> Work {
+fn with_review(work: Work, facts: &Facts) -> Work {
     let head = Some(&facts.evidence.head).filter(|head| work.pushed.as_ref() == Some(head));
+    if head.is_some() && facts.copilot == CopilotReview::Waiting {
+        let copilot = work.copilot.with_running();
+        return Work { copilot, ..work };
+    }
     let head = head.filter(|_| facts.copilot == CopilotReview::Finished);
     match head.and_then(|head| work.copilot.has_come(head)) {
         Some(copilot) => Work {

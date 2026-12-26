@@ -304,6 +304,35 @@ async fn after_a_refusal_in_a_review_the_user_can_have_it_asked_again() {
     assert_eq!(asked(&stage).len(), 2);
 }
 
+/// The form promises that nothing is sent if Copilot is at it.
+#[tokio::test(start_paused = true)]
+async fn a_yes_that_finds_a_running_review_is_over() {
+    let plan = Plan {
+        hides_reviewers: true,
+        ..Plan::default()
+    };
+    let (stage, id) = until_clean(plan).await;
+    assert_eq!(asked(&stage).len(), 1);
+    {
+        let mut truth = stage.world.truth();
+        truth.plan.hides_reviewers = false;
+        truth.plan.copilot = Some(CopilotReview::Waiting);
+    }
+    stage.wish(id, Wish::AskCopilot).await;
+    let waits = |state: &WorkState| {
+        let wait = &state.saved.work.wait;
+        wait.is_some_and(|wait| wait.why == Why::CopilotReview)
+    };
+    stage.until(id, "waiting for the review", waits).await;
+    let unclear = CopilotReview::Unclear("## Approval recommended".into());
+    stage.world.truth().plan.copilot = Some(unclear);
+
+    let hold = stage.until_held(id).await;
+
+    assert!(hold.to_string().contains("## Approval"), "{hold}");
+    assert_eq!(asked(&stage).len(), 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_review_that_never_shows_up_does_not_stop_the_work() {
     let hidden = Plan {

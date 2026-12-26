@@ -247,6 +247,74 @@ fn a_yes_of_the_user_pays_for_one_request_only() {
     assert_eq!(can(&next.work, true), Some((false, true, true)));
 }
 
+/// The user has said yes to a request. Then Copilot turned out to be at it already, or GitHub
+/// refused the request for now.
+fn wanted_again() -> [Work; 2] {
+    let left_out = shows(&asked(), CopilotReview::None, minutes(10)).work;
+    let left_out = go_on(left_out, minutes(10));
+    let left_out = shows(&left_out, CopilotReview::None, minutes(10)).work;
+    let wanted = tell(&left_out, &Event::User(Wish::AskCopilot), minutes(11));
+    assert_eq!(looks(&wanted), Step::AskCopilot);
+    let ends = |found| tell(&wanted.work, &finds(&wanted.work, found), minutes(11)).work;
+    let found = ends(Found::Done(Yield::Nothing));
+    let busy = refused(&ends(Found::NotDone), Refusal::ForNow, minutes(11)).work;
+    [found, busy].map(|work| go_on(work, minutes(11)))
+}
+
+fn found_running() -> [Work; 2] {
+    wanted_again().map(|work| {
+        let next = shows_gap(&work, CopilotReview::Waiting, pending(), minutes(12));
+        assert!(waits_for_copilot(&next));
+        next.work
+    })
+}
+
+#[test]
+fn a_yes_that_finds_a_running_review_pays_for_no_other_one() {
+    // The review can also be done before anybody looks a second time.
+    let [found, _] = wanted_again();
+    for work in found_running().into_iter().chain([found]) {
+        let next = shows(&work, unclear(), minutes(30));
+        assert!(next.work.asks_about_copilot(), "{next:?}");
+        assert_eq!(next.order, None);
+
+        let refuses = CopilotReview::Refused("The change is too large.".into());
+        let next = shows(&work, refuses, minutes(30));
+        assert!(is_clean(&next), "{next:?}");
+    }
+}
+
+#[test]
+fn a_running_review_of_another_commit_ends_no_yes() {
+    let [_, busy] = wanted_again();
+    let mut other = facts(&busy);
+    other.evidence.head = Sha("other".into());
+    other.copilot = CopilotReview::Waiting;
+    let work = tell(&busy, &Event::Facts(Box::new(other)), minutes(12)).work;
+    let next = shows(&work, unclear(), minutes(30));
+    assert_eq!(looks(&next), Step::AskCopilot);
+}
+
+#[test]
+fn a_yes_that_finds_a_running_review_still_pays_for_what_is_missing() {
+    let reviews = [CopilotReview::Old, CopilotReview::None, broke_off()];
+    let cases = found_running()
+        .into_iter()
+        .flat_map(|work| reviews.clone().map(|review| (work.clone(), review)));
+    for (work, review) in cases {
+        let next = shows(&work, review.clone(), minutes(30));
+        assert_eq!(looks(&next), Step::AskCopilot, "{review:?}");
+        let head = next.work.pushed.clone().expect("a commit");
+        assert_eq!(next.work.copilot.has_enough(&head, &review), Some(false));
+        let sent = tell(&next.work, &finds(&next.work, Found::NotDone), minutes(30)).work;
+        let work = go_on(tell(&sent, &well(&sent), minutes(30)).work, minutes(30));
+
+        // That was the one that the yes was good for.
+        let next = shows(&work, broke_off(), minutes(50));
+        assert!(is_clean(&next), "{review:?}: {next:?}");
+    }
+}
+
 /// GitHub can refuse what the user wanted, and then it is only tried again later.
 #[test]
 fn what_the_user_wanted_is_tried_again_after_a_refusal_for_now() {

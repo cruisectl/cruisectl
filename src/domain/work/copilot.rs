@@ -52,6 +52,9 @@ pub struct Copilot {
     is_left_out: bool,
     /// The user wants a request for this commit, whatever Copilot said about it before.
     is_wanted: bool,
+    /// Copilot was at it already when that request was to go out. So whatever it says now is
+    /// news to the user.
+    has_found_one: bool,
     off: Option<Off>,
 }
 
@@ -221,9 +224,18 @@ impl Copilot {
         asked >= if self.is_wanted { 1 } else { REQUESTS }
     }
 
-    /// Whether the user wants a request for this commit that GitHub hasn't taken yet.
+    /// Whether the user wants a request for this commit all the same, and GitHub hasn't taken
+    /// it yet.
     fn is_still_wanted(&self, head: Option<&Sha>) -> bool {
-        self.is_wanted && self.asked == 0 && self.is_about(head)
+        self.is_wanted && self.asked == 0 && !self.has_found_one && self.is_about(head)
+    }
+
+    /// The user knows only what Copilot had said before this review began.
+    pub(super) fn with_running(self) -> Self {
+        Self {
+            has_found_one: true,
+            ..self
+        }
     }
 
     pub(super) fn is_off(&self) -> bool {
@@ -266,6 +278,7 @@ impl Copilot {
         Self {
             at: record.began,
             why: None,
+            has_found_one: true,
             ..self.about(record.before.head.as_ref())
         }
     }

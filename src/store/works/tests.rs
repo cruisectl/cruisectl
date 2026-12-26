@@ -193,6 +193,7 @@ fn without_copilot(hold: Hold) -> SavedWork {
         "why": "It is busy.",
         "is_left_out": true,
         "is_wanted": true,
+        "has_found_one": true,
         "off": {"Refused": "No reviews are left."},
     });
     SavedWork {
