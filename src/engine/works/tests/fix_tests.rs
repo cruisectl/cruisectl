@@ -212,6 +212,8 @@ async fn a_fix_has_words_of_its_own_and_the_same_rules() {
         "don't use `git stash`",
         "`failed_checks`",
         "`answers` is an empty list",
+        "`pull_request`",
+        "never name the story",
         "`cannot`",
     ] {
         assert!(words.contains(rule), "{rule} is missing in:\n{words}");
@@ -225,8 +227,30 @@ async fn a_fix_has_words_of_its_own_and_the_same_rules() {
         assert!(!words.contains(wrong), "{wrong} is in:\n{words}");
     }
     let shape = fix.shape.expect("a shape");
-    assert_eq!(shape["required"], json!(["answers", "cannot"]));
+    assert_eq!(
+        shape["required"],
+        json!(["answers", "pull_request", "cannot"])
+    );
     assert_eq!(shape["additionalProperties"], false);
+}
+
+/// After a fix, the words from the build can be wrong.
+#[tokio::test(start_paused = true)]
+async fn colleagues_read_what_the_agent_says_after_a_fix() {
+    let mut fix = Turn::fixes("+fix");
+    let answer = fix.answer.as_mut().expect("an answer");
+    answer["pull_request"] =
+        json!({ "title": "Round up", "summary": "Yen are rounded up now.", "sections": [] });
+    let turns = [finds_nothing(), fix, finds_nothing()];
+    let (stage, id) = office_in(red(), turns).await;
+    stage.until_step(id, Step::Fix).await;
+    let part = |stage: &Stage| stage.world.truth().prs[0].part.clone().expect("a part");
+    assert!(!part(&stage).contains("Yen are"));
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    let part = part(&stage);
+    assert!(part.contains("Yen are rounded up now."), "{part}");
 }
 
 /// Nobody needs an agent for it, and it would cost money.

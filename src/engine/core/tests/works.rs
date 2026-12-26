@@ -182,7 +182,8 @@ impl Office {
         self.until_work(&format!("{phase:?}"), is_there).await
     }
 
-    /// As the settings say it now, or the usual ones if they are broken.
+    /// As the settings say it now, or the usual ones if they are broken. Without the title, if
+    /// everybody can see the repo or nobody says that they can't.
     fn branch(&self, of: &str) -> String {
         let text = self.settings.lock().expect("no panic").clone();
         let config = text.ok().and_then(|text| {
@@ -195,7 +196,12 @@ impl Office {
         let mut stories = now.stories.iter();
         let story = stories.find(|story| story.key == key(of));
         let story = story.expect("the story");
-        let branch = branch_name(pattern, &story.key, &story.title, &story.kind);
+        let is_private = *self.t.fake.is_public.lock().expect("lock") == Some(false)
+            && *self.t.fake.about_takes.lock().expect("lock") < Duration::from_secs(10);
+        let tells = is_private || repo.is_some_and(|repo| repo.public_story);
+        let title = if tells { &story.title } else { "" };
+        let name = |pattern| branch_name(pattern, &story.key, title, &story.kind);
+        let branch = name(pattern).or_else(|_| name(crate::config::DEFAULT_BRANCH));
         branch.expect("a branch")
     }
 

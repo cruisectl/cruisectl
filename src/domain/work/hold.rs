@@ -29,9 +29,10 @@ pub enum Hold {
 }
 
 impl Hold {
-    /// Whether it asks about a step on GitHub, so that another login there can help.
+    /// Whether it asks about a push or a step on GitHub, so that another login there can help.
     pub fn takes_other_login(&self) -> bool {
-        matches!(self, Self::Needs(Need::StepFailed { step, .. }) if step.needs_login())
+        matches!(self, Self::Needs(Need::StepFailed { step, .. })
+            if step.needs_login() || *step == Step::Push)
     }
 }
 

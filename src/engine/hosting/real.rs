@@ -35,8 +35,8 @@ impl Host {
         let script = Words {
             sources: Arc::new(Now::new(engine, settings.clone())),
             folders: folders.clone(),
-            github: ports.github.clone(),
             book: book.clone(),
+            github: ports.github.clone(),
             clock: Arc::new(RealClock),
             hidden,
         };

@@ -41,7 +41,10 @@ fn answer(text: &str) -> UserWish {
 #[test]
 fn a_work_goes_on_after_the_user_has_read_its_question() {
     let why = format!("{}the end", "word ".repeat(300));
-    let mut ui = opened(asking(push_failed(&why)));
+    let mut s = asking(push_failed(&why));
+    let me = s.github_me.as_ref().map(|me| me.id.clone());
+    works_in(&mut s)[0].me = me;
+    let mut ui = opened(s);
     ui.size = (80, 24);
     assert_eq!(asked_for(&ui.keys("a")), []);
     assert!(ui.shows("Please confirm"), "{}", ui.text());
@@ -62,10 +65,10 @@ fn a_paused_work_goes_on_at_once() {
     assert_eq!(request, told(1, 9, UserWish::Go));
 }
 
-/// A step on GitHub failed, and the work acts for this login.
-fn asking_on_github(me: Option<&str>) -> Snapshot {
+/// This step failed, and the work acts for this login.
+fn asking_after(step: Step, me: Option<&str>) -> Snapshot {
     let hold = Hold::Needs(Need::StepFailed {
-        step: Step::Open,
+        step,
         why: "You are logged in to GitHub as somebody else now".into(),
     });
     let mut s = asking(hold);
@@ -77,13 +80,23 @@ fn asking_on_github(me: Option<&str>) -> Snapshot {
     s
 }
 
+fn asking_on_github(me: Option<&str>) -> Snapshot {
+    asking_after(Step::Open, me)
+}
+
 #[test]
 fn a_work_goes_on_as_another_login_only_after_a_yes_to_that() {
-    for (me, before) in [
-        (Some("U_alex"), "So far, it has acted for another login"),
-        (None, "It isn't known for which login it has acted"),
+    let other = "So far, it has acted for another login";
+    for (step, me, before) in [
+        (Step::Open, Some("U_alex"), other),
+        (Step::Push, Some("U_alex"), other),
+        (
+            Step::Open,
+            None,
+            "It isn't known for which login it has acted",
+        ),
     ] {
-        let mut ui = opened(asking_on_github(me));
+        let mut ui = opened(asking_after(step, me));
         ui.size = (80, 24);
         assert_eq!(asked_for(&ui.keys("a")), []);
         assert!(ui.shows(before), "{}", ui.text());

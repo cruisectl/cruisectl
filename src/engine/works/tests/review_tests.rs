@@ -145,7 +145,12 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         data["criteria"],
         json!([{ "number": 1, "text": "Visa works" }])
     );
-    let texts = json!({ "title": "Pay by card", "description": "A form" });
+    let body = stage.world.truth().prs[0].body.clone();
+    assert!(
+        body.contains("No other agent has reviewed it yet."),
+        "{body}"
+    );
+    let texts = json!({ "title": "PAY-1 Pay by card", "description": body });
     assert_eq!(data["pull_request"], texts);
     assert_eq!(data["commit"], "commit of start+form");
     let change = json!({
