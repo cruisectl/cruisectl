@@ -2,7 +2,8 @@
 //! how it says so.
 
 use cruisectl::domain::{
-    DraftDoubt, FoundText, KnownDraft, KnownText, StoryAnswer, StoryRequest, Typing, UnsavedStage,
+    DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer, StoryRequest,
+    Typing, UnsavedStage,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -421,4 +422,35 @@ fn a_restart_from_the_form_asks_once_about_running_sessions() {
     ui.ctrl('r');
     assert_eq!(ui.keys("y"), [Effect::RestartEngine]);
     assert!(ui.shows("Pay"));
+}
+
+/// The draft stays with its own account. The yes would go to the one of now.
+#[test]
+fn a_late_question_before_throwing_away_goes_with_its_account() {
+    let mut ui = form();
+    ui.keys("Pay by card");
+    ui.ctrl('x');
+    let (ask, request) = asked(&ui.keys("y"));
+    assert!(matches!(request, StoryRequest::Drop { .. }), "{request:?}");
+    let other = JiraAccount {
+        site: "other.example".into(),
+        email: "alex@shop.example".into(),
+        board: 7,
+    };
+    let data = Snapshot {
+        account: Some(other),
+        ..snapshot()
+    };
+    super::detail_support::show(&mut ui, data);
+
+    let late = StoryAnswer::WouldLose {
+        question: "This text goes with it. Throw it away?".into(),
+        yes: Box::new(request),
+    };
+    answer(&mut ui, ask, late);
+
+    assert!(!ui.shows("Throw it away?"), "{}", ui.text());
+    let text = "The Jira account changed, so nothing was changed.";
+    assert!(ui.shows(text), "{}", ui.text());
+    assert_eq!(ui.keys("y"), []);
 }
