@@ -377,7 +377,7 @@ fn a_panic_is_reported_without_its_message() {
         text.starts_with("cruisectl crashed at src/ui/terminal/tests.rs:"),
         "{text}"
     );
-    assert!(text.ends_with("Please report it: https://github.com/simobrusch/cruisectl/issues"));
+    assert!(text.ends_with("Please report it: https://github.com/cruisectl/cruisectl/issues"));
     assert!(!text.contains("made up"), "{text}");
 }
 

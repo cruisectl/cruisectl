@@ -4,7 +4,7 @@ cruisectl works with logins for Jira and GitHub and runs coding agents, so repor
 
 ## Report a problem
 
-Please don't open a public issue. Use the private form instead: [Report a vulnerability](https://github.com/simobrusch/cruisectl/security/advisories/new)
+Please don't open a public issue. Use the private form instead: [Report a vulnerability](https://github.com/cruisectl/cruisectl/security/advisories/new)
 
 Helpful details are the version (`cruisectl --version`), what an attacker could do, and the steps to get there. Never include real tokens or company data.
 
