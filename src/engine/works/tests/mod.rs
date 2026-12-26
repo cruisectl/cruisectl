@@ -6,16 +6,19 @@ mod crash_tests;
 mod decision_tests;
 mod draft_tests;
 mod facts_tests;
+mod fix_tests;
 mod folders;
 mod form_tests;
 mod github;
 mod login_tests;
 mod look_tests;
 mod old_tests;
+mod page_tests;
 mod private_tests;
 mod review_tests;
 mod reviewed_tests;
 mod saving_tests;
+mod settle_tests;
 pub(in crate::engine) mod stage;
 mod start_tests;
 mod story_tests;
@@ -23,6 +26,7 @@ pub(in crate::engine) mod team;
 mod text_tests;
 mod title_tests;
 mod together_tests;
+mod unfinished_tests;
 mod user_tests;
 pub(in crate::engine) mod world;
 
@@ -52,7 +56,7 @@ use crate::domain::work::*;
 use crate::domain::{
     Check, CheckState, Content, Deed, Effort, Evidence, FailedJob, Failure as WhyFailed, Finding,
     Log, Made, Need as CheckNeed, PartHash, Person, Pr, PrId, PrState as State, RerunWhat, Review,
-    Sha, Source, Subject, Verdict as Said,
+    Sha, Source, Subject, Talk, Verdict as Said,
 };
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,

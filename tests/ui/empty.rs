@@ -2,6 +2,7 @@
 
 use cruisectl::domain::Snapshot;
 use cruisectl::ports::{Ask, GitHubAsk, Ports, not_connected};
+use cruisectl::protocol::ToUi;
 
 use super::lists::*;
 use super::support::*;
@@ -146,6 +147,114 @@ fn my_work_does_not_promise_anything_before_jira_answered() {
 
     assert_shows(&ui, &["PAY-151", "Waiting for others  0", "Loading..."]);
     assert!(!ui.shows("Nothing left to do."), "{}", ui.text());
+}
+
+/// The agents can answer before Jira does, so their stories are named already.
+fn only_agents() -> Snapshot {
+    Snapshot {
+        sessions: snapshot().sessions,
+        ..never_synced()
+    }
+}
+
+/// The screens that name the story of an agent, and the keys that open it.
+const TO_STORIES: [(&str, &str); 2] = [(":work", "\r"), (":agents", "gs")];
+const STOPPED: &str = " The engine isn't running. Press r to restart it.";
+
+fn open_story(ui: &mut Ui, keys: &str) {
+    match keys {
+        "\r" => ui.key(ENTER),
+        keys => ui.keys(keys),
+    };
+}
+
+#[test]
+fn a_story_that_has_not_come_yet_is_not_called_gone() {
+    for (command, keys) in TO_STORIES {
+        let mut ui = open(command, only_agents());
+        ui.keys("/PAY-151");
+        ui.key(ENTER);
+
+        open_story(&mut ui, keys);
+        let text = " PAY-151 isn't loaded yet. Try again in a moment.";
+        assert_eq!(ui.bottom(), text, "{command}");
+
+        ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+        open_story(&mut ui, keys);
+        assert!(ui.shows("1 Overview"), "{command}\n{}", ui.text());
+    }
+}
+
+#[test]
+fn a_story_that_can_not_come_says_what_is_wrong_with_jira() {
+    let cases = [
+        (
+            unconnected().problems,
+            " No connection to Jira yet. Try: cruisectl --demo",
+        ),
+        (
+            vec!["Jira didn't answer in time.".into()],
+            " PAY-151 isn't loaded yet. There is no data from Jira so far.",
+        ),
+    ];
+    for (problems, text) in cases {
+        for (command, keys) in TO_STORIES {
+            let data = Snapshot {
+                problems: problems.clone(),
+                ..only_agents()
+            };
+            let mut ui = open(command, data);
+            ui.keys("/PAY-151");
+            ui.key(ENTER);
+
+            open_story(&mut ui, keys);
+
+            assert_eq!(ui.bottom(), text, "{command}");
+        }
+    }
+}
+
+/// Nothing more comes without it, however long the user waits.
+#[test]
+fn without_the_engine_nobody_is_told_to_wait_for_a_story() {
+    for (command, keys) in TO_STORIES {
+        let mut ui = open(command, only_agents());
+        ui.keys("/PAY-151");
+        ui.key(ENTER);
+        ui.app.on_message(ToUi::Bye);
+
+        open_story(&mut ui, keys);
+
+        assert_eq!(ui.bottom(), STOPPED, "{command}");
+    }
+}
+
+/// The engine would say that it can't find the story.
+#[test]
+fn no_agent_is_asked_for_a_story_that_has_not_come_yet() {
+    let mut ui = open(":work", only_agents());
+    ui.keys("/PAY-151");
+    ui.key(ENTER);
+
+    assert_eq!(ui.keys("s"), []);
+    let text = " PAY-151 isn't loaded yet. Try again in a moment.";
+    assert_eq!(ui.bottom(), text);
+
+    // The engine knows what to say of one that is there, and of one that is gone.
+    let here = Snapshot {
+        synced_at: None,
+        ..snapshot()
+    };
+    let gone = Snapshot {
+        synced_at: snapshot().synced_at,
+        ..only_agents()
+    };
+    for data in [here, gone] {
+        let mut ui = open(":work", data);
+        ui.keys("/PAY-151");
+        ui.key(ENTER);
+        assert_eq!(ui.keys("s").len(), 1);
+    }
 }
 
 #[test]

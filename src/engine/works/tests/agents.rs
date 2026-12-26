@@ -2,7 +2,7 @@
 
 use super::world::*;
 use super::*;
-use crate::engine::works::outside::NoJob;
+use crate::engine::works::outside::{Built, NoJob};
 
 #[async_trait]
 impl StepRunner for World {
@@ -142,7 +142,7 @@ impl Script for World {
         &self,
         saved: &SavedWork,
         record: &StepRecord,
-        _: Option<&review::Given>,
+        _: Option<&Given>,
         _: &AgentEnd,
     ) -> Reading {
         let misreads = self.truth().plan.misreads;
@@ -154,7 +154,7 @@ impl Script for World {
                 version: 1,
                 json: "The name is odd".into(),
             }]),
-            _ => Reading::Built(Vec::new()),
+            _ => Reading::Built(Built::default()),
         }
     }
 
@@ -222,7 +222,7 @@ fn kind(point: &Open) -> &'static str {
     }
 }
 
-fn check(name: &str, run: u64, attempt: u32, state: CheckState) -> Check {
+pub fn check(name: &str, run: u64, attempt: u32, state: CheckState) -> Check {
     Check {
         name: name.into(),
         workflow: Some(name.into()),
@@ -256,7 +256,11 @@ impl Truth {
             build
         };
         let e2e = state(is_cancelled, CheckState::Cancelled);
-        let mut checks = vec![check("build", 1, 1, build), check("e2e", 7, attempt, e2e)];
+        let mut build = check("build", 1, 1, build);
+        if self.plan.is_check_whole_run {
+            build.job = None;
+        }
+        let mut checks = vec![build, check("e2e", 7, attempt, e2e)];
         let others = (100..).take(self.plan.others_fail);
         checks.extend(others.map(|run| check("other", run, 1, CheckState::Failed)));
         // Of several runs of one workflow, only the newest counts.
@@ -281,7 +285,7 @@ impl Truth {
             checks: self.checks(branch),
             runs: Some(Vec::new()),
             required: Vec::new(),
-            ai_remarks: Vec::new(),
+            ai_remarks: self.plan.talk.iter().flat_map(Talk::ai_remarks).collect(),
             conflict: Some(has_conflict),
             changed_checks: Vec::new(),
             gaps: Vec::new(),

@@ -15,10 +15,16 @@ impl GitHub for World {
         if let Some(error) = truth.plan.bad_read.take() {
             return Err(error);
         }
-        let known = truth.prs.iter().find(|pr| pr.id == *id);
+        let known = truth.prs.iter().find(|pr| pr.id == *id).cloned();
         let known = known.filter(|_| !truth.plan.hides_prs);
         Ok(known.map(|known| {
-            let mut pr = as_pr(known);
+            let mut pr = as_pr(&known);
+            // Of a branch that is gone, GitHub still shows the last commit.
+            if let Some(remote) = truth.remote.get(&known.branch) {
+                pr.head = remote.sha.clone();
+                let checks = truth.plan.checks.clone();
+                pr.checks = checks.unwrap_or_else(|| truth.checks(&known.branch));
+            }
             if truth.plan.hides_reviewers {
                 pr.reviewers.clear();
             }
@@ -75,11 +81,26 @@ impl GitHub for World {
         if let Some(error) = truth.plan.bad_looks.pop() {
             return Err(error);
         }
+        if matches!(at, Subject::Log { .. })
+            && let Some(error) = truth.plan.bad_logs.pop()
+        {
+            return Err(error);
+        }
+        let plan = &truth.plan;
         let known = match at {
-            Subject::Failure { run, .. } => truth.plan.failures.get(run).cloned(),
+            Subject::Talk(_) => {
+                let nothing = Talk {
+                    threads: Vec::new(),
+                    has_pending_review: false,
+                    is_cut: false,
+                    is_refused: false,
+                };
+                Some(Content::Talk(plan.talk.clone().unwrap_or(nothing)))
+            }
+            Subject::Failure { run, .. } => plan.failures.get(run).cloned().map(Content::Failure),
+            Subject::Log { job, .. } => plan.logs.get(job).cloned().map(Content::Log),
             other => panic!("{other:?} is nothing for a work"),
         };
-        let known = known.map(Content::Failure);
         known.ok_or_else(|| PortError::Refused("GitHub doesn't show it.".into()))
     }
 

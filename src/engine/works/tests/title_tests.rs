@@ -172,6 +172,15 @@ async fn a_title_that_somebody_changes_at_the_last_moment_stays() {
 
     assert_eq!(title(&stage), "Pay by any card");
     assert_eq!(count(&stage, "Retitle"), 0);
+    // The user can read why.
+    let page = stage.works.page(id).await.expect("a page");
+    let mut steps = page.steps.iter();
+    let step = steps.find(|step| step.step == Step::Retitle);
+    let end = step.and_then(|step| step.end.as_ref()).expect("an end");
+    let HowEnded::Found(words) = &end.how else {
+        panic!("it looks as if the title had been changed");
+    };
+    assert!(words.contains("title"), "{words}");
 }
 
 /// Whoever sets a pattern wants no other title.

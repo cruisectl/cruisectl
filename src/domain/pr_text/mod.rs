@@ -35,6 +35,7 @@ mod template;
 mod title;
 
 pub use accepted::accepted;
+pub use code::fits_as_reason;
 pub use naming::{Naming, name};
 pub use ours::{PartFacts, our_part};
 pub use part::{PartMissing, add_part, own_part, part_hash, replace_part};

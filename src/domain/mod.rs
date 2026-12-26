@@ -33,6 +33,7 @@ mod quote;
 mod ready;
 mod repo;
 pub mod review;
+pub mod review_column;
 mod rich;
 mod run;
 mod run_index;
@@ -40,6 +41,7 @@ mod running;
 mod session;
 mod snapshot;
 mod spot;
+pub mod sprint_name;
 mod sprints;
 mod story;
 mod subject;
@@ -83,7 +85,10 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use likeness::Likeness;
-pub use live::{AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart};
+pub use live::{
+    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
+    Reviewer,
+};
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };

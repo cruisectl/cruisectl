@@ -1,19 +1,23 @@
 //! Agents beside each other, and beside the end of the engine.
 
+use std::fs;
 use std::time::Duration;
 
 use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use super::stage::*;
+use crate::ai::tests::fake::wait_until;
 use crate::domain::fixtures::key;
-use crate::domain::work::{HandOver, WorkRequest};
-use crate::domain::{AgentAnswer, How, JiraAccount, SessionState};
+use crate::domain::{AgentAnswer, AgentOffer, How, JiraAccount, SessionState};
 use crate::engine::hosting::folders::Look;
+use crate::family::fake::{Started, process};
 use crate::protocol::ActionOutcome;
 use crate::store::{Program, SavedSession};
 
-const BUSY: &str = "Another agent still works on PAY-155 or on the branch feat/PAY-155-";
+const BUSY: &str = "Another agent still works on PAY-155 or on the branch feat/PAY-155";
+/// Nobody knows here whether the repo is public, so it has no title.
+const BRANCH: &str = "feat/PAY-155";
 
 fn started(answer: &AgentAnswer) -> Uuid {
     match answer {
@@ -64,22 +68,24 @@ async fn a_branch_has_one_agent_until_its_work_is_put_away() {
 
 #[tokio::test]
 async fn an_agent_that_works_by_itself_keeps_its_branch() {
-    beside_a_work("public_story = true").await;
+    beside_a_work("", BRANCH).await;
 }
 
-/// Nobody knows here whether the repo is public, so its branch has no title.
+/// The repo became one that everybody can read about, so the names of the branches differ.
 #[tokio::test]
 async fn an_agent_that_works_by_itself_keeps_its_story_on_another_branch() {
-    beside_a_work("").await;
+    beside_a_work("public_story = true", "feat/PAY-155-").await;
 }
 
-async fn beside_a_work(settings: &str) {
+/// The settings change after the work has begun.
+async fn beside_a_work(settings: &str, start: &str) {
     let mut stage = Stage::new().await;
-    *stage.settings.lock().expect("no panic") = of_repo(settings);
     stage.run().await;
-    let seen = stage.seen().await;
-    let outcome = stage.hand_over().await;
+    let outcome = stage.hand_over(BRANCH).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+    *stage.settings.lock().expect("no panic") = of_repo(settings);
+    let seen = stage.seen().await;
+    assert!(seen.branch.starts_with(start), "{seen:?}");
 
     let answer = stage.begin_with(seen).await;
 
@@ -88,31 +94,61 @@ async fn beside_a_work(settings: &str) {
     stage.stop().await;
 }
 
-/// The branches have the same name only where the repo isn't public.
+/// Both would change the same files.
 #[tokio::test]
-async fn a_story_is_not_handed_over_beside_an_agent_in_a_terminal() {
-    for settings in ["public_story = true", ""] {
-        let mut stage = Stage::new().await;
-        *stage.settings.lock().expect("no panic") = of_repo(settings);
-        stage.run().await;
-        let id = started(&stage.begin_with(stage.seen().await).await);
-        assert!(is_taken(&stage.hand_over().await), "{settings}");
+async fn nobody_works_by_itself_on_the_branch_of_an_agent_in_a_terminal() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    let branch = stage.seen().await.branch;
+    stage.fake.now().is_slow = true;
+    let id = stage.start().await;
+    assert!(is_taken(&stage.hand_over(&branch).await));
 
-        stage.fake.now().is_slow = true;
-        stage.engine.terminals().stop(id).expect("runs");
-        stage.until_session(id, |x| x.state.is_over()).await;
-        assert!(is_taken(&stage.hand_over().await), "it is put away");
+    // Its work is still being put away.
+    stage.engine.terminals().stop(id).expect("runs");
+    stage
+        .until_session(id, |session| session.state.is_over())
+        .await;
+    assert!(is_taken(&stage.hand_over(&branch).await));
+    assert_eq!(stage.snapshot().works, Some(Vec::new()));
 
-        stage.fake.go_on.notify_one();
-        stage.until_put_away(id).await;
-        // The note comes a moment before the end.
-        let mut outcome = stage.hand_over().await;
-        while is_taken(&outcome) {
-            outcome = stage.hand_over().await;
-        }
-        assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
-        stage.stop().await;
+    stage.fake.now().is_slow = false;
+    stage.fake.go_on.notify_one();
+    stage.until_put_away(id).await;
+    let mut outcome = stage.hand_over(&branch).await;
+    while is_taken(&outcome) {
+        outcome = stage.hand_over(&branch).await;
     }
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+    stage.stop().await;
+}
+
+/// The repo became one that everybody can read about, so the names of the branches differ.
+#[tokio::test]
+async fn a_story_is_not_handed_over_beside_an_agent_on_another_branch() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    let id = started(&stage.begin_with(stage.seen().await).await);
+    *stage.settings.lock().expect("no panic") = of_repo("public_story = true");
+    let branch = stage.seen().await.branch;
+    assert_ne!(branch, BRANCH);
+    assert!(is_taken(&stage.hand_over(&branch).await));
+
+    stage.fake.now().is_slow = true;
+    stage.engine.terminals().stop(id).expect("runs");
+    stage.until_session(id, |x| x.state.is_over()).await;
+    let is_put_away = is_taken(&stage.hand_over(&branch).await);
+    assert!(is_put_away, "not before that is done");
+
+    stage.fake.go_on.notify_one();
+    stage.until_put_away(id).await;
+    // The note comes a moment before the end.
+    let mut outcome = stage.hand_over(&branch).await;
+    while is_taken(&outcome) {
+        outcome = stage.hand_over(&branch).await;
+    }
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+    stage.stop().await;
 }
 
 /// Two windows ask for the same story at the same moment.
@@ -120,13 +156,14 @@ async fn a_story_is_not_handed_over_beside_an_agent_in_a_terminal() {
 async fn a_story_goes_to_one_agent_even_at_the_same_moment() {
     for is_first in [true, false] {
         let mut stage = Stage::new().await;
-        *stage.settings.lock().expect("no panic") = of_repo("");
         stage.run().await;
         let seen = stage.seen().await;
+        let branch = seen.branch.clone();
         let (answer, outcome) = if is_first {
-            tokio::join!(stage.begin_with(seen), stage.hand_over())
+            tokio::join!(stage.begin_with(seen), stage.hand_over(&branch))
         } else {
-            let (outcome, answer) = tokio::join!(stage.hand_over(), stage.begin_with(seen));
+            let handing = stage.hand_over(&branch);
+            let (outcome, answer) = tokio::join!(handing, stage.begin_with(seen));
             (answer, outcome)
         };
         let begins = matches!(answer, AgentAnswer::Started(_));
@@ -138,9 +175,73 @@ async fn a_story_goes_to_one_agent_even_at_the_same_moment() {
     }
 }
 
+/// The title of the story has changed since, and the usual name of its branch with it.
+#[tokio::test]
+async fn by_itself_an_agent_goes_on_on_the_branch_of_the_last_one() {
+    let mut stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = of_repo("public_story = true");
+    stage.run().await;
+    let usual = stage.seen().await.branch;
+    let id = stage.start().await;
+    stage.engine.terminals().stop(id).expect("runs");
+    stage.until_put_away(id).await;
+    stage.fake.now().before = Ok(Some("feat/older-title".into()));
+
+    assert_eq!(stage.seen().await.branch, "feat/older-title");
+    let outcome = stage.hand_over(&usual).await;
+    let why = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s \
+               to see it again.";
+    assert_eq!(outcome, ActionOutcome::Failed(why.into()));
+    let mut outcome = stage.hand_over("feat/older-title").await;
+    while is_taken(&outcome) {
+        outcome = stage.hand_over("feat/older-title").await;
+    }
+
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+    let works = stage.snapshot().works.clone().expect("works");
+    assert_eq!(works[0].branch, "feat/older-title");
+    stage.stop().await;
+}
+
+/// An older version named it after the story, or the repo was private then. An agent that works
+/// by itself would push that name.
+#[tokio::test]
+async fn by_itself_an_agent_does_not_go_on_on_a_branch_that_can_tell_the_title() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    let id = stage.start().await;
+    stage.engine.terminals().stop(id).expect("runs");
+    stage.until_put_away(id).await;
+    stage.fake.now().before = Ok(Some(BRANCH.into()));
+    let agent = |offer: &AgentOffer| offer.repos[0].agents[0].clone();
+    assert!(agent(&stage.look().await).by_itself.is_ok());
+
+    stage.fake.now().before = Ok(Some("feat/older-title".into()));
+    let offer = stage.look().await;
+    assert_eq!(offer.repos[0].branch, Ok("feat/older-title".into()));
+    assert_eq!(agent(&offer).why_not, None, "in a terminal it can");
+    let why = agent(&offer)
+        .by_itself
+        .expect_err("everybody could read it");
+    assert!(
+        why.contains("feat/older-title, which can have the title"),
+        "{why}"
+    );
+    let outcome = stage.hand_over("feat/older-title").await;
+    assert_eq!(outcome, ActionOutcome::Failed(why));
+    assert_eq!(stage.snapshot().works, Some(Vec::new()));
+
+    // Another branch wouldn't help this one.
+    let gemini = of_repo("").replace("claude", "gemini");
+    *stage.settings.lock().expect("no panic") = gemini;
+    let why = agent(&stage.look().await).by_itself;
+    let why = why.expect_err("it can't do that yet");
+    assert!(why.starts_with("gemini can't work"), "{why}");
+    stage.stop().await;
+}
+
 fn is_taken(outcome: &ActionOutcome) -> bool {
-    let busy = "Another agent still works on PAY-155 or on the branch feat/PAY-155";
-    matches!(outcome, ActionOutcome::Failed(why) if why.starts_with(busy))
+    matches!(outcome, ActionOutcome::Failed(why) if why.starts_with(BUSY))
 }
 
 /// Its commits and its login would be left behind.
@@ -160,17 +261,147 @@ async fn the_engine_ends_only_after_the_work_is_put_away() {
     assert_eq!(stage.fake.did().last(), Some(&"leave".into()));
 }
 
-impl Stage {
-    /// Gives the story to an agent that works by itself.
-    async fn hand_over(&self) -> ActionOutcome {
-        let order = HandOver {
+/// Ignores the end of its terminal, and says its number.
+const STAYS: &str = "trap '' HUP; echo $$ >ids.new; mv ids.new ids; while :; do sleep 0.1; done";
+
+/// It may still run then, and could get a new login after its last one was put away.
+#[tokio::test]
+async fn an_agent_that_never_told_its_end_is_put_away_by_the_next_engine() {
+    // In which order the runtime ends its tasks depends on their numbers modulo 4.
+    for shift in 0..4 {
+        let mut stage = Stage::new().await;
+        stage.fake.now().script = STAYS.into();
+        let hold = stage.engine.terminals().hold_searches();
+        for _ in 0..shift {
+            tokio::spawn(async {}).await.expect("should run");
+        }
+        let id = stage.start().await;
+        let agent = stage.program().await;
+        let before = stage.fake.did();
+        let release = hold();
+
+        let ending = stage.engine.end_sessions(Duration::from_millis(400));
+        tokio::join!(ending, stage.engine.close_works());
+
+        assert_eq!(
+            stage.fake.did(),
+            before,
+            "with the tasks shifted by {shift}"
+        );
+        drop(release);
+        stage.engine.give_up_running();
+        stage.engine.saved().await;
+        wait_until(|| agent.is_gone()).await;
+        stage.fake.now().before = Ok(Some("feat/PAY-155".into()));
+        stage.next_engine().await;
+        stage.run().await;
+        stage.until_put_away(id).await;
+        let took_over = format!("take over {REPO} feat/PAY-155");
+        assert_eq!(stage.fake.did().last(), Some(&took_over));
+    }
+}
+
+#[tokio::test]
+async fn an_agent_has_only_ended_if_it_was_told() {
+    let stage = Stage::new().await;
+    let engine = &stage.engine;
+    let agent = || {
+        let program = Program::Agent {
+            agent: "claude".into(),
             story: key(STORY),
-            account: self.account(),
-            me: Some("github-alex".into()),
             repo: REPO.into(),
-            agent: None,
         };
-        self.engine.work(WorkRequest::Start(order)).await
+        stage.saved(program, SessionState::Working)
+    };
+    let (ended, lost) = (agent(), agent());
+    let ids = [ended.id, lost.id];
+    let told = engine.pretend(ended);
+    told.send_modify(|told| told.state = SessionState::Finished);
+    assert!(engine.until_ended(ids[0]).await);
+    let is_over = |x: &crate::domain::Session| x.state.is_over();
+    stage.until_session(ids[0], is_over).await;
+    assert!(engine.until_ended(ids[0]).await, "asked later");
+
+    drop(engine.pretend(lost));
+    {
+        let mut waiting = std::pin::pin!(engine.until_ended(ids[1]));
+        let is_early = timeout(Duration::from_millis(100), &mut waiting).await;
+        assert!(is_early.is_err(), "nobody knows that yet");
+        engine.end_sessions(Duration::from_secs(1)).await;
+        assert!(!waiting.await);
+    }
+    assert!(!engine.until_ended(ids[1]).await, "asked later");
+    // The end can also have been told just before. By chance, one could go well.
+    for _ in 0..10 {
+        let ended = agent();
+        let id = ended.id;
+        let told = engine.pretend(ended);
+        told.send_modify(|told| told.state = SessionState::Finished);
+        assert!(engine.until_ended(id).await, "told in time");
+    }
+}
+
+/// The same for one that is only just starting. Nobody knows of it yet.
+#[tokio::test]
+async fn an_agent_that_starts_while_the_engine_ends_is_left_to_the_next_engine() {
+    let stage = Stage::new().await;
+    stage.fake.now().script = STAYS.into();
+    let seen = stage.seen().await;
+    let terminals = stage.engine.terminals();
+    let hold = terminals.hold_searches();
+    let starts = hold();
+    let ending = async {
+        wait_until(|| terminals.is_starting()).await;
+        // The program starts, but the thread hears of it only once the engine ends.
+        let (goes_on, waits) = std::sync::mpsc::channel();
+        terminals.block(waits).await;
+        drop(starts);
+        let _agent = stage.program().await;
+        let _ends = hold();
+        terminals.sessions().is_closed = true;
+        drop(goes_on);
+        stage.engine.end_sessions(Duration::from_millis(400)).await;
+    };
+
+    let (answer, ()) = tokio::join!(stage.begin_with(seen), ending);
+
+    let AgentAnswer::Failed(why) = answer else {
+        panic!("{answer:?}");
+    };
+    assert!(why.starts_with("The engine is stopping"), "{why}");
+    let did = stage.fake.did();
+    assert!(!did.contains(&"login back".into()), "{did:?}");
+}
+
+/// The user waits for the end of the engine, for example to start a new version.
+#[tokio::test]
+async fn the_works_do_not_wait_for_a_thread_that_hangs() {
+    let stage = Stage::new().await;
+    stage.fake.now().script = STAYS.into();
+    stage.start().await;
+    let _agent = stage.program().await;
+    let before = stage.fake.did();
+    let (release, hangs) = std::sync::mpsc::channel();
+    stage.engine.terminals().block(hangs).await;
+
+    let mut ending = std::pin::pin!(stage.engine.end_sessions(Duration::from_millis(400)));
+    tokio::select! {
+        biased;
+        () = stage.engine.close_works() => {}
+        () = &mut ending => panic!("they waited"),
+    }
+
+    assert_eq!(stage.fake.did(), before);
+    drop(release);
+    ending.await;
+}
+
+impl Stage {
+    /// The program of its agent, once it runs `STAYS`.
+    async fn program(&self) -> Started {
+        let ids = self.fake.folder.join("ids");
+        wait_until(|| ids.exists()).await;
+        Started(vec![process(&fs::read_to_string(ids).expect("a number"))])
     }
 
     /// An engine that was killed while these agents ran, the oldest first.
@@ -238,10 +469,9 @@ async fn what_an_agent_left_when_the_engine_was_killed_is_taken_over_once() {
 #[tokio::test]
 async fn what_an_agent_left_is_not_touched_beside_another_work() {
     let mut stage = Stage::new().await;
-    *stage.settings.lock().expect("no panic") = of_repo("public_story = true");
     stage.run().await;
     let branch = stage.seen().await.branch;
-    let outcome = stage.hand_over().await;
+    let outcome = stage.hand_over(&branch).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
     stage.fake.now().before = Ok(Some(branch));
     stage.lost(&[(STORY, SessionState::Working)]).await;

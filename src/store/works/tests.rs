@@ -140,6 +140,7 @@ fn weakened() -> Vec<SeenChange> {
         kind: WeakKind::TestGone,
         path: "tests/pay.rs".into(),
         line: Some(3),
+        is_old_line: false,
         was: "fn it_pays()".into(),
         now: String::new(),
         words: "The test it_pays is gone.".into(),
@@ -311,6 +312,7 @@ pub fn step_lines() -> Vec<StepLine> {
             Yield::Files {
                 tree: tree(),
                 answers,
+                not_told: Vec::new(),
             },
         ),
         done(
@@ -479,7 +481,8 @@ fn damage_beside_a_work_is_told_and_the_work_stays() {
 }
 
 const NO_LOGIN: &str = "Could not read for which GitHub login 1 work may act. Nothing \
-    is sent to GitHub there any more, so finish by hand, or drop and start again.";
+    is sent to GitHub there until you go on as the login that you have now. A work asks you \
+    for that when it needs it.";
 const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its agent has \
     cost. What is lost counts as unknown from now on.";
 
