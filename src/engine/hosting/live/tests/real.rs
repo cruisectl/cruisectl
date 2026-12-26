@@ -69,7 +69,7 @@ async fn with_agent(script: &str) -> Option<(Site, Stage, PathBuf)> {
 }
 
 /// The terminal of this session.
-async fn look_at(stage: &Stage, session: Uuid) -> Looker {
+fn look_at(stage: &Stage, session: Uuid) -> Looker {
     let looker = Looker::of(stage.engine.terminals().clone(), session);
     let opened = looker.terminals.open(session, looker.client.clone(), SIZE);
     opened.expect("it runs");
@@ -94,7 +94,7 @@ async fn an_agent_goes_on_where_it_was_and_the_user_hears_what_is_open() {
     let AgentAnswer::Started(second) = answer else {
         panic!("{answer:?}");
     };
-    let mut looker = look_at(&stage, second).await;
+    let mut looker = look_at(&stage, second);
     looker.until("Where were we?").await;
 
     let open = OpenWork {
@@ -124,7 +124,7 @@ async fn an_agent_works_with_the_user_and_its_commits_get_onto_the_branch() {
         AgentAnswer::Started(session) => session,
         other => panic!("{other:?}"),
     };
-    let mut looker = look_at(&stage, session).await;
+    let mut looker = look_at(&stage, session);
     looker.until("May I?").await;
     looker.enter("Yes").await;
     let over = stage.until_put_away(session).await;
