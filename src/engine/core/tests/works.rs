@@ -13,13 +13,18 @@ use async_trait::async_trait;
 
 use super::*;
 use crate::agent::Logins;
+use crate::ai::Program;
 use crate::config::Config;
+use jiff::Timestamp;
+
+use crate::domain::Reviewer;
 use crate::domain::work::{HandOver, Hold, Phase, UserWish, WorkId, WorkRequest, WorkView};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::server::Server;
 use crate::engine::works::StoreBook;
 use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
+use crate::git::branch_name;
 
 /// A repo of the demo, in which claude may work.
 const REPO: &str = "shop/billing-api";
@@ -169,18 +174,56 @@ impl Office {
         works.find(|work| is_true(work)).expect("a work").clone()
     }
 
+    async fn until_held(&self) -> WorkView {
+        self.until_work("held", |work| work.hold.is_some()).await
+    }
+
     async fn until_phase(&self, phase: Phase) -> WorkView {
         let is_there = |work: &WorkView| work.phase == phase;
         self.until_work(&format!("{phase:?}"), is_there).await
     }
 
+    /// As the settings say it now, or the usual ones if they are broken. Without the title, if
+    /// everybody can see the repo or nobody says that they can't.
+    fn branch(&self, of: &str) -> String {
+        let text = self.settings.lock().expect("no panic").clone();
+        let config = text.ok().and_then(|text| {
+            let home = self.home.path();
+            Config::parse(&text, Some(home)).ok()
+        });
+        let repo = config.as_ref().and_then(|config| config.repos.first());
+        let pattern = repo.map_or(crate::config::DEFAULT_BRANCH, |repo| &repo.branch);
+        let now = self.t.now();
+        let mut stories = now.stories.iter();
+        let story = stories.find(|story| story.key == key(of));
+        let story = story.expect("the story");
+        let is_private = *self.t.fake.is_public.lock().expect("lock") == Some(false)
+            && *self.t.fake.about_takes.lock().expect("lock") < Duration::from_secs(10);
+        let tells = is_private || repo.is_some_and(|repo| repo.public_story);
+        let title = if tells { &story.title } else { "" };
+        let name = |pattern| branch_name(pattern, &story.key, title, &story.kind);
+        let branch = name(pattern).or_else(|_| name(crate::config::DEFAULT_BRANCH));
+        branch.expect("a branch")
+    }
+
     fn handing_over(&self) -> HandOver {
+        self.handing_over_of(STORY)
+    }
+
+    fn handing_over_of(&self, story: &str) -> HandOver {
         HandOver {
-            story: key(STORY),
+            story: key(story),
             account: self.t.now().account.clone(),
             me: Some(ME.into()),
             repo: REPO.into(),
             agent: None,
+            model: None,
+            branch: self.branch(story),
+            reviewer: Reviewer {
+                id: "claude".into(),
+                name: "Claude Code".into(),
+                model: None,
+            },
         }
     }
 
@@ -193,7 +236,15 @@ impl Office {
     }
 
     async fn tell(&self, work: WorkId, what: UserWish) -> ActionOutcome {
-        self.t.engine.work(WorkRequest::Tell { work, what }).await
+        let works = self.works();
+        let mut works = works.iter().filter(|now| now.id == work);
+        let seen = works.next().map_or(Timestamp::UNIX_EPOCH, |now| now.since);
+        self.tell_about(work, seen, what).await
+    }
+
+    async fn tell_about(&self, work: WorkId, seen: Timestamp, what: UserWish) -> ActionOutcome {
+        let request = WorkRequest::Tell { work, seen, what };
+        self.t.engine.work(request).await
     }
 
     fn works(&self) -> Vec<WorkView> {

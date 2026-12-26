@@ -1,18 +1,22 @@
 //! What the engine of the works needs from outside, so that tests can make it up.
 
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
+use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
-use crate::domain::Sha;
-use crate::domain::weakened::{Agreed, WeakChange};
+use crate::domain::pr_text::Places;
+use crate::domain::weakened::{Agreed, FilePair, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, Merged, Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
+    Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
+    WorkPlace,
 };
+use crate::domain::{PrId, Sha};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{Loaded, LostWork, Note, NoteKind, SavedWork, StepLine, StoreError, ToldStory};
 
@@ -128,6 +132,25 @@ pub struct Guide {
     pub left_out: Vec<String>,
 }
 
+/// The text that the main branch has for the description of a new pull request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RepoTemplate {
+    None,
+    Text(String),
+    /// Only a person can choose.
+    Several,
+    /// It is there but can't be read, or the settings name one that isn't there.
+    Unread,
+}
+
+/// What a commit has changed since the branch and the main branch have parted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Changed {
+    /// All files of the commit.
+    pub tree: Tree,
+    pub files: Vec<FilePair>,
+}
+
 /// The work folders, and all that Git and the tests do in them. Every call ends
 /// only when nothing of it runs any more. An error of a call that only reads
 /// means that nobody could look.
@@ -137,6 +160,9 @@ pub trait Folders: Send + Sync {
 
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
+
+    /// Where that folder is, if it is there. It asks no remote.
+    async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure>;
 
     /// Whether surely no program of an earlier step runs there any more.
     async fn is_quiet(&self, work: &WorkPlace) -> Result<bool, Failure>;
@@ -148,8 +174,14 @@ pub trait Folders: Send + Sync {
     /// [`Folders::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
 
-    /// Deletes what a step that is over has left in the folder for itself. If that isn't
-    /// possible now, the next start of the engine does it.
+    /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
+    /// does in the folder meanwhile gets into it. Give it back in the same way.
+    async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
+
+    async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure>;
+
+    /// Deletes what a step that is over has left in the folder for itself, and the copy if
+    /// it had one. If that isn't possible now, the next start of the engine does it.
     async fn leave_place(&self, place: &AgentPlace);
 
     /// Deletes what earlier engines and agents have left and nobody needs any more. Steps
@@ -164,6 +196,18 @@ pub trait Folders: Send + Sync {
 
     /// `CLAUDE.md` and `AGENTS.md` as the main branch had them at the last fetch.
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
+
+    /// The template of the main branch as it was at the last fetch. `wanted` is its path in
+    /// the settings.
+    async fn template(
+        &self,
+        work: &WorkPlace,
+        wanted: Option<&str>,
+    ) -> Result<RepoTemplate, Failure>;
+
+    /// The names of folders of this computer that an agent can have learned here, and that
+    /// nobody else should read.
+    async fn places(&self, work: &WorkPlace) -> Result<Places, Failure>;
 
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
@@ -202,8 +246,7 @@ pub trait Folders: Send + Sync {
 pub enum Reading {
     /// The text of the plan.
     Plan(String),
-    /// What it says about the points that it was told about.
-    Built(Vec<Answer>),
+    Built(Built),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -212,32 +255,92 @@ pub enum Reading {
     Failed(Failure),
 }
 
+/// What an agent that changes files says about them.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Built {
+    pub answers: Vec<Answer>,
+    /// The open points that it wasn't told about.
+    pub not_told: Vec<Open>,
+    /// What to remember of it about the findings.
+    pub notes: Vec<Note>,
+}
+
+/// Why there is no job for an agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoJob {
+    Failed(Failure),
+    /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
+    /// anything.
+    Unreachable,
+    /// Somebody has closed or merged the pull request.
+    Closed(PrId),
+    /// These points were open, but no agent has to do anything about them any more. What
+    /// GitHub and the reviewer say now counts. The folder has these files, which are those of
+    /// the newest commit: nothing in it is left half done.
+    NothingToDo {
+        tree: Tree,
+        not_told: Vec<Open>,
+    },
+    /// The same, but these points are about the title or the description of the pull request,
+    /// which no agent can change.
+    OnlyWords {
+        tree: Tree,
+        points: Vec<Open>,
+    },
+}
+
+impl From<Failure> for NoJob {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
 /// What an agent is told in a step.
 #[derive(Clone)]
 pub struct Assignment {
     pub job: StepJob,
     /// The story in it, to notice later that somebody has changed it.
     pub story: Option<ToldStory>,
+    pub given: Option<Given>,
+}
+
+/// What an agent was given, if its answer can only be read with it.
+#[derive(Clone)]
+pub enum Given {
+    Review(review::Given),
+    Fix(fix::Given),
 }
 
 /// The words of the loop: what agents and GitHub get to read, and what the
 /// answers mean. It changes nothing.
 #[async_trait]
 pub trait Script: Send + Sync {
-    /// The program that does this step.
-    fn program(&self, saved: &SavedWork, step: Step) -> String;
+    /// The program that does this step, as far as these settings tell.
+    fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String;
 
     /// The job for this step of an agent. It can take minutes while a service doesn't
     /// answer, and ends at once if nobody waits for it any more.
-    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, Failure>;
+    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob>;
 
-    /// What the agent has said after it came to its end.
-    async fn read(&self, saved: &SavedWork, record: &StepRecord, end: &AgentEnd) -> Reading;
+    /// What the agent has said after it came to its end. `given` comes from its assignment.
+    async fn read(
+        &self,
+        saved: &SavedWork,
+        record: &StepRecord,
+        given: Option<&Given>,
+        end: &AgentEnd,
+    ) -> Reading;
+
+    /// What to keep of the words of an agent that has changed files.
+    fn notes(&self, _: &StepRecord, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
+        Vec::new()
+    }
 
     /// What to remember if the story has changed since an agent has read it last. Nobody
     /// is held up by a service that doesn't answer.
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory>;
 
+    /// The message of a commit. It can take minutes until Jira has told the type of the story.
     async fn message(&self, saved: &SavedWork) -> Result<String, Failure>;
 
     /// The deed of a step on GitHub: the pull request to open, our part of its
@@ -268,6 +371,12 @@ pub trait Book: Send + Sync {
 
     async fn save(&self, page: Page) -> Result<(), StoreError>;
 
+    /// Saves a note while a step runs, before something happens that it is about.
+    async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
+
+    /// Deletes a work that nobody needs any more.
+    async fn forget(&self, work: WorkId) -> Result<(), StoreError>;
+
     async fn save_queue(&self, queue: Vec<WorkId>) -> Result<(), StoreError>;
 }
 
@@ -286,6 +395,15 @@ pub struct Settings {
     pub rules: LoopRules,
     /// Rules of single repos, such as `shop/pay`.
     pub of_repos: Vec<(String, LoopRules)>,
+    pub reviewers: Vec<Reviewer>,
+}
+
+/// That another program reviews in a repo than the one that has written the code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reviewer {
+    pub repo: String,
+    pub writer: String,
+    pub program: String,
 }
 
 impl Settings {
@@ -293,5 +411,13 @@ impl Settings {
         let mut repos = self.of_repos.iter();
         let own = repos.find(|(name, _)| name.eq_ignore_ascii_case(repo));
         own.map_or(self.rules, |(_, rules)| *rules)
+    }
+
+    /// The program that reviews what this one has written.
+    pub fn reviewer_of<'a>(&'a self, repo: &str, writer: &'a str) -> &'a str {
+        let mut reviewers = self.reviewers.iter();
+        let other =
+            reviewers.find(|one| one.repo.eq_ignore_ascii_case(repo) && one.writer == writer);
+        other.map_or(writer, |one| &one.program)
     }
 }

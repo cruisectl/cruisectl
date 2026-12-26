@@ -15,14 +15,7 @@ fn story(home: &Home, key: &str) -> Ui {
 }
 
 fn read(mut ui: Ui, key: &str) -> Ui {
-    ui.wait_for(&["Needs you"]);
-    ui.press("/");
-    ui.wait_for(&["/"]);
-    ui.press(&format!("{key}\r"));
-    // The list fills step by step after the start.
-    ui.wait_for(&["1 of "]);
-    ui.press("\r");
-    ui.wait_for(&["1 Overview"]);
+    ui.open_story(key);
     ui.press("2");
     ui.wait_for(&["Description"]);
     ui

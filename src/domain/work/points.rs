@@ -1,12 +1,12 @@
 //! What is left to do at a pull request.
 
-use super::{Facts, Open};
+use super::{Facts, Open, Work, title};
 use crate::domain::checks::Outcome;
 use crate::domain::{Check, CheckState, Cleanliness, Evidence, Flaw, cleanliness, newest};
 
 /// The points that an agent can do something about, but no conflict.
-pub(super) fn fixable_points(facts: &Facts) -> Vec<Open> {
-    let checks = failed_checks(&facts.evidence);
+pub(super) fn fixable_points(work: &Work, facts: &Facts) -> Vec<Open> {
+    let checks = checks_to_fix(work, facts);
     let remarks = flaws(&facts.evidence)
         .into_iter()
         .filter_map(|flaw| match flaw {
@@ -19,7 +19,7 @@ pub(super) fn fixable_points(facts: &Facts) -> Vec<Open> {
 }
 
 /// Everything that speaks against "clean", also what only the user can settle.
-pub(super) fn all_points(facts: &Facts) -> Vec<Open> {
+pub(super) fn all_points(work: &Work, facts: &Facts) -> Vec<Open> {
     let e = &facts.evidence;
     let weakened = facts.weakened.iter().cloned().map(Open::Weakened);
     let conflict = (e.conflict == Some(true)).then(|| Open::Conflict(Vec::new()));
@@ -39,7 +39,7 @@ pub(super) fn all_points(facts: &Facts) -> Vec<Open> {
         weakened
             .chain(conflict)
             .chain(checks)
-            .chain(fixable_points(facts)),
+            .chain(fixable_points(work, facts)),
     )
 }
 
@@ -51,7 +51,15 @@ fn flaws(e: &Evidence) -> Vec<Flaw> {
 }
 
 /// The failed checks that a change of the code can turn green.
-pub(super) fn failed_checks(e: &Evidence) -> Vec<Check> {
+pub(super) fn checks_to_fix(work: &Work, facts: &Facts) -> Vec<Check> {
+    let of_title = title::about_title(work, facts);
+    let mut checks = failed_checks(&facts.evidence);
+    checks.retain(|check| !of_title.contains(check));
+    checks
+}
+
+/// The checks that have failed by themselves, and not because of GitHub.
+pub fn failed_checks(e: &Evidence) -> Vec<Check> {
     let is_fixable =
         |check: &Check| matches!(check.state, CheckState::Failed | CheckState::TimedOut);
     flaws(e)
@@ -87,7 +95,7 @@ fn as_point(check: &Check) -> Open {
     }
 }
 
-fn each_once(points: impl Iterator<Item = Open>) -> Vec<Open> {
+pub(super) fn each_once(points: impl Iterator<Item = Open>) -> Vec<Open> {
     points.fold(Vec::new(), |mut all, point| {
         if !all.contains(&point) {
             all.push(point);

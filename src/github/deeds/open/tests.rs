@@ -1,12 +1,12 @@
 use serde_json::{Value, json};
 
-use super::plan;
+use super::{NO_DRAFT, plan};
 use crate::domain::{Deed, Made, NewPr, PrId, Sha};
 use crate::github::deeds::fixture::{changes, found, github, objection, paths, pr, send, with};
 use crate::github::error::Failed;
 use crate::github::fake::{API, Data, Reply};
 use crate::github::reader::Reader;
-use crate::ports::Found;
+use crate::ports::{Found, Sent};
 
 const PULLS: &str = "/repos/shop/pay/pulls";
 
@@ -98,6 +98,26 @@ async fn the_reason_against_a_pull_request_is_githubs_own() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn without_drafts_no_pull_request_is_opened() {
+    let (fake, client) = github(all(&[])).await;
+    let error = "Draft pull requests are not supported in this repository.";
+    let body = json!({"message": error, "documentation_url": "https://docs.example"});
+    fake.on("POST", API, PULLS, Reply::json(422, &body));
+
+    let made = send(&client, &open(true)).await;
+
+    assert_eq!(made, Err(Failed::Refused(NO_DRAFT.into())));
+    assert_eq!(changes(&fake).len(), 1, "and no other one");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_pull_request_counts_more_than_a_newer_closed_one() {
+    let closed = with(listed(8), "state", "closed");
+    let found = found(all(&[closed, listed(7)]), &open(true), None).await;
+    assert_eq!(found, Found::Made(Made::Opened(pr())));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_lost_open_finds_the_pr() {
     let mine = listed(7);
     let made = Found::Made(Made::Opened(pr()));
@@ -123,6 +143,26 @@ async fn a_lost_open_finds_the_pr() {
         let found = found(all(&[other]), &open(true), None).await;
         assert_eq!(found, Found::NotMade(None));
     }
+}
+
+/// The user can have logged in as somebody else since.
+#[tokio::test(start_paused = true)]
+async fn a_lost_open_of_an_earlier_login_is_found_too() {
+    let find = async |by: u64| {
+        let theirs = with(listed(7), "user", json!({"id": by}));
+        let (_fake, client) = github(all(&[theirs])).await;
+        let sent = Sent {
+            earlier: vec!["102".into()],
+            ..Sent::default()
+        };
+        let reader = Reader::new(client.for_user());
+        super::find(&reader, &open(true), &sent).await
+    };
+    let made = Found::Made(Made::Opened(pr()));
+    for ours in [101, 102] {
+        assert_eq!(find(ours).await, Ok(made.clone()));
+    }
+    assert_eq!(find(103).await, Ok(Found::NotMade(None)));
 }
 
 /// What GitHub has of the branch.

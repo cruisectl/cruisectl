@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
     Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey, Verdict, Wants,
 };
@@ -15,6 +16,7 @@ use crate::ui::theme::Theme;
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
 pub const LOADING: &str = "Loading...";
+pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 
@@ -144,6 +146,16 @@ pub fn run_mark(state: RunState, theme: Theme) -> Mark {
     }
 }
 
+/// What started a run, such as `push`. Empty if GitHub didn't tell.
+pub fn run_event(event: &str) -> String {
+    match event {
+        "workflow_dispatch" => "by hand".into(),
+        "schedule" => "by schedule".into(),
+        "merge_group" => "merge queue".into(),
+        other => clean(other).replace('_', " "),
+    }
+}
+
 pub fn run_word(state: RunState) -> &'static str {
     match state {
         RunState::Queued => "queued",
@@ -188,6 +200,51 @@ pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
     }
 }
 
+/// How a work of an agent stands. What needs the user counts before anything else.
+pub fn work_mark(work: &WorkView, theme: Theme) -> Mark {
+    let held = |hold: &Hold| match hold {
+        Hold::Paused => ("–", "paused", theme.dim()),
+        Hold::TakenOver => ("–", "with you", theme.warning()),
+        Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_) => ("?", "asks you", theme.warning()),
+    };
+    let (symbol, word, style) = match (work.phase, &work.hold) {
+        (Phase::Merged, _) => ("✓", "merged", theme.good()),
+        (Phase::Dropped, _) => ("–", "dropped", theme.dim()),
+        (_, Some(hold)) => held(hold),
+        _ if work.trouble.is_some() => ("!", "stuck", theme.warning()),
+        (Phase::Queued, _) => ("○", "waits to begin", theme.dim()),
+        (Phase::Clean, _) => ("✓", "ready for the team", theme.good()),
+        (Phase::WithTeam, _) => ("○", "with the team", theme.dim()),
+        (Phase::Doing(_) | Phase::Checking, _) if work.wait.is_some() => {
+            ("○", "waits", theme.dim())
+        }
+        (Phase::Doing(_), _) => ("●", "working", theme.active()),
+        (Phase::Checking, _) => ("○", "waits for GitHub", theme.dim()),
+    };
+    Mark {
+        symbol,
+        word,
+        style,
+    }
+}
+
+/// What an agent has cost, as far as somebody knows. `None` if there is nothing to say.
+pub fn price(spent: &Spent) -> Option<String> {
+    let price = spent.micro_dollars.map(|price| price / 10_000);
+    let is_nothing = spent.micro_dollars == Some(0);
+    match (price, spent.is_price_complete) {
+        (None, true) => None,
+        (None | Some(0), false) => Some("price unknown".into()),
+        (Some(0), true) if !is_nothing => Some("less than $0.01".into()),
+        (Some(cents), true) => Some(dollars(cents)),
+        (Some(cents), false) => Some(format!("at least {}", dollars(cents))),
+    }
+}
+
+fn dollars(cents: u64) -> String {
+    format!("${}.{:02}", cents / 100, cents % 100)
+}
+
 pub fn verdict_mark(verdict: Verdict, theme: Theme) -> Mark {
     let (symbol, word, style) = match verdict {
         Verdict::Waiting => ("●", "waiting", theme.warning()),
@@ -226,11 +283,26 @@ pub fn before_jira(s: &Snapshot) -> Option<&'static str> {
     })
 }
 
+/// The same for the message line. `what` is such as `The stories aren't`.
+pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
+    before_jira(s)?;
+    not_connected(s, "Jira").or_else(|| {
+        let next = if s.has_trouble() {
+            "There is no data from Jira so far."
+        } else {
+            "Try again in a moment."
+        };
+        Some(format!("{what} loaded yet. {next}"))
+    })
+}
+
 pub const NO_SPRINTS: &str = "This board has no sprints.";
 
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts
 /// in the key.
 pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";
+/// Before each of several points.
+pub const POINT: &str = "- ";
 pub const TO_THE_RIGHT: &str = "Use {pane_right} for the pane to the right.";
 pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 

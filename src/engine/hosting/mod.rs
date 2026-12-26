@@ -6,6 +6,7 @@ mod live;
 mod logins;
 mod real;
 mod requests;
+mod reviewer;
 mod settings;
 mod shown;
 mod sources;
@@ -24,7 +25,7 @@ pub use self::settings::ReadSettings;
 use self::settings::Reader;
 use self::shown::view;
 #[cfg(test)]
-pub(super) use self::sources::Now;
+pub(super) use self::{shown::view as seen, sources::Now};
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;

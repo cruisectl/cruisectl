@@ -189,7 +189,7 @@ fn a_finding_shows_what_is_written() {
         was,
         "def test_a():\n    '''Later.'''\n    pass\n",
     );
-    assert_eq!(empty[0].now, "'''Later.'''\n    pass");
+    assert_eq!(empty[0].now, "def test_a():\n    '''Later.'''\n    pass");
     let early = found(
         "test_a.py",
         was,
@@ -236,4 +236,13 @@ fn a_file_has_few_notes_and_says_how_many_more() {
     };
     let notes = weakened(&[pair("src/a.rs", &snapshots("", 1), &snapshots("", 2))]).notes;
     assert!(notes[0].words.contains("\"pays\""), "{}", notes[0].words);
+}
+
+#[test]
+fn a_test_without_a_colon_is_read_too() {
+    let was = "def test_a():\n    assert a()\n";
+    for now in ["def test_a()", "def test_a() assert a()\n", "def test_a"] {
+        assert_eq!(kinds("test_a.py", "", now), [], "{now}");
+        assert_eq!(kinds("test_a.py", was, now), [WeakKind::TestGone], "{now}");
+    }
 }
