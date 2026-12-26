@@ -16,6 +16,7 @@ use crate::engine::linking::keep_link;
 use crate::engine::state::State;
 use crate::engine::text::STOPPING;
 use crate::engine::trouble::Source;
+use crate::engine::works::AnswerChange;
 use crate::protocol::{ActionOutcome, DraftRequest};
 use crate::store::{DeedState, Store};
 
@@ -72,6 +73,26 @@ impl Engine {
         }
     }
 
+    /// Changes what was said here about these remarks, if nobody has changed it meanwhile.
+    /// Returns whether it is saved.
+    pub(in crate::engine) async fn change_answers(
+        &self,
+        pr: &PrId,
+        changes: Vec<AnswerChange>,
+    ) -> bool {
+        let disk = {
+            let mut state = self.lock();
+            for AnswerChange { remark, was, now } in changes {
+                if state.github.own_answers(pr).get(&remark) == was.as_ref() {
+                    state.keep_answer(pr.clone(), remark, now);
+                }
+            }
+            self.publish(&mut state);
+            state.store.clone()
+        };
+        is_saved(&disk, Source::SavedAnswers).await
+    }
+
     /// Returns the disk that saves it now.
     fn keep_here(&self, me: Option<&str>, deed: Deed) -> Result<Disk, String> {
         let mut state = self.lock();
@@ -98,6 +119,7 @@ impl Engine {
                     answer,
                     at: Timestamp::now(),
                     edited,
+                    by_agent: false,
                 };
                 state.keep_answer(pr, remark, Some(own));
                 state.store.clone()

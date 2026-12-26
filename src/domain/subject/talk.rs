@@ -153,6 +153,9 @@ pub struct Remark {
     pub is_cut: bool,
     /// What the user said about it here, or that the thread is resolved.
     pub answer: Option<Answered>,
+    /// Whether that answer is from an agent, and not from the user.
+    #[serde(default)]
+    pub by_agent: bool,
     /// Whether it still waits for somebody to do or say something.
     pub open: bool,
 }

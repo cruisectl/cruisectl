@@ -68,6 +68,8 @@ impl GitHub for World {
                 draft: !truth.plan.is_sent,
                 head: evidence.head.clone(),
                 checks: evidence.checks.clone(),
+                remarks: Some(truth.plan.talk.iter().flat_map(Talk::heads).collect()),
+                repeats: truth.plan.talk.iter().flat_map(Talk::repeats).collect(),
                 ..pr
             };
             (pr, evidence)
@@ -161,6 +163,43 @@ impl World {
     /// Whether the answer to a deed that was just made gets lost.
     fn loses_answer(&self) -> bool {
         std::mem::take(&mut self.truth().plan.loses_answer)
+    }
+}
+
+#[async_trait]
+impl Answers for World {
+    async fn of(&self, _: &PrId) -> Result<HashMap<RemarkId, OwnAnswer>, Failure> {
+        self.point().await;
+        self.can_answer()?;
+        Ok(self.truth().answers.clone())
+    }
+
+    async fn change(&self, _: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure> {
+        self.point().await;
+        self.can_answer()?;
+        for AnswerChange { remark, was, now } in changes {
+            let mut truth = self.truth();
+            if truth.answers.get(&remark) != was.as_ref() {
+                continue;
+            }
+            truth.answered.push((remark.clone(), now.clone()));
+            match now {
+                Some(now) => truth.answers.insert(remark, now),
+                None => truth.answers.remove(&remark),
+            };
+        }
+        self.point().await;
+        Ok(())
+    }
+}
+
+impl World {
+    fn can_answer(&self) -> Result<(), Failure> {
+        let is_there = !self.truth().plan.hides_answers;
+        is_there.then_some(()).ok_or_else(|| Failure {
+            why: "The answers can't be read".into(),
+            again: true,
+        })
     }
 }
 

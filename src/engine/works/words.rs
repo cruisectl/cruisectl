@@ -13,7 +13,8 @@ use tokio::time::timeout;
 
 use super::build::{self, Undo};
 use super::outside::{
-    Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script, Settings,
+    Answers, Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script,
+    Settings,
 };
 use super::saying::Saying;
 use super::texts::PrMeans;
@@ -73,6 +74,7 @@ pub struct Words {
     pub folders: Arc<dyn Folders>,
     pub book: Arc<dyn Book>,
     pub github: Arc<dyn GitHub>,
+    pub answers: Arc<dyn Answers>,
     pub clock: Arc<dyn Clock>,
     /// The logins that cruisectl knows.
     pub hidden: Hidden,

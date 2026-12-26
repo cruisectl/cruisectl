@@ -1,6 +1,7 @@
 //! Whole works in a made-up world, with a clock that only moves when all wait.
 
 mod agents;
+mod answer_tests;
 mod closing_tests;
 mod crash_tests;
 mod decision_tests;
@@ -55,8 +56,8 @@ use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, We
 use crate::domain::work::*;
 use crate::domain::{
     Check, CheckState, Content, Deed, Effort, Evidence, FailedJob, Failure as WhyFailed, Finding,
-    Log, Made, Need as CheckNeed, PartHash, Person, Pr, PrId, PrState as State, RerunWhat, Review,
-    Sha, Source, Subject, Talk, Verdict as Said,
+    Log, Made, Need as CheckNeed, OwnAnswer, PartHash, Person, Pr, PrId, PrState as State,
+    RemarkId, RerunWhat, Review, Sha, Source, Subject, Talk, Verdict as Said,
 };
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,

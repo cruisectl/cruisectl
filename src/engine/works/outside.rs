@@ -1,5 +1,6 @@
 //! What the engine of the works needs from outside, so that tests can make it up.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
     WorkPlace,
 };
-use crate::domain::{PrId, Sha};
+use crate::domain::{OwnAnswer, PrId, RemarkId, Sha};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{Loaded, LostWork, Note, NoteKind, SavedWork, StepLine, StoreError, ToldStory};
 
@@ -312,7 +313,7 @@ pub enum Given {
 }
 
 /// The words of the loop: what agents and GitHub get to read, and what the
-/// answers mean. It changes nothing.
+/// answers mean. All that it changes is what this computer knows of the comments of other AIs.
 #[async_trait]
 pub trait Script: Send + Sync {
     /// The program that does this step, as far as these settings tell.
@@ -349,6 +350,25 @@ pub trait Script: Send + Sync {
 
     /// What GitHub and our reviewer say now. What couldn't be read is a gap in it.
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts;
+}
+
+/// What was said on this computer about the comments of other AIs, by the user or their agent.
+/// GitHub doesn't know it.
+#[async_trait]
+pub trait Answers: Send + Sync {
+    async fn of(&self, pr: &PrId) -> Result<HashMap<RemarkId, OwnAnswer>, Failure>;
+
+    /// Makes those of these changes whose answer nobody has changed meanwhile. Ends once all
+    /// is on the disk.
+    async fn change(&self, pr: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure>;
+}
+
+/// `None` is no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnswerChange {
+    pub remark: RemarkId,
+    pub was: Option<OwnAnswer>,
+    pub now: Option<OwnAnswer>,
 }
 
 /// Where works are saved. Each call saves all of it or nothing.

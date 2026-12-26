@@ -850,3 +850,35 @@ fn a_reason_that_was_kept_is_not_said_to_be_missing_on_github() {
     assert!(ui.shows("Your last text is back."), "{}", ui.text());
     assert!(!ui.shows("may not be on GitHub"), "{}", ui.text());
 }
+
+/// Nobody may take the word of an agent for their own.
+#[test]
+fn what_an_agent_has_settled_is_told_as_its_word() {
+    let rejected = Answered::Rejected("The clocks don't matter here.".into());
+    let fixed = Answered::Fixed {
+        commit: Sha("abc1234def".into()),
+        in_branch: Some(true),
+    };
+    for (answer, text) in [
+        (
+            rejected,
+            "An agent rejected this, and the reviewing one agrees: The clocks don't",
+        ),
+        (
+            fixed,
+            "An agent fixed this in abc1234, and the reviewing one agrees.",
+        ),
+    ] {
+        let mut ui = ai_with(|all| {
+            let remark = &mut said_in(all, "to_zoned").remarks[0];
+            remark.answer = Some(answer.clone());
+            remark.by_agent = true;
+            remark.open = false;
+        });
+        go_to(&mut ui, "src/date.rs:22");
+        ui.key(ENTER);
+        let shown = ui.text().replace(['│', '┃', '▌'], " ");
+        let shown: Vec<_> = shown.split_whitespace().collect();
+        assert!(shown.join(" ").contains(text), "{}", ui.text());
+    }
+}

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use similar::TextDiff;
 use tokio::task::spawn_blocking;
 
+use super::answers::Texts;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
 use super::outside::{Assignment, Failure, NoJob, Reading};
@@ -94,6 +95,8 @@ pub struct Given {
     criteria: Vec<String>,
     changes: Vec<FilePair>,
     earlier: Vec<AiFinding>,
+    /// Of the comments among them.
+    texts: Texts,
 }
 
 impl Words {
@@ -118,14 +121,19 @@ impl Words {
             .pr_texts(pr)
             .await
             .map_err(|error| no_job(&error))?;
-        let comments = self
-            .comments(pr, &self.findings(work).await?.for_review(work, &commit))
-            .await?;
+        let known = self.findings(work).await?;
+        let asked = [known.for_review(work, &commit), known.reviewed_comments()].concat();
+        let comments = self.comments(pr, &asked).await?;
+        let read = comments.iter();
+        let of_comments = read.filter_map(|one| Some((one.id.clone(), one.edited?)));
+        let of_comments: Texts = of_comments.collect();
         let story = self.sources.story(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
         // The story can take minutes. What the user has changed meanwhile counts.
-        let known = self.findings(work).await?;
+        let notes = self.book.notes(NoteKind::Finding, work.id).await;
+        let notes = notes.map_err(|error| unread(&error))?;
+        let known = Findings::with_texts(&notes, work, &of_comments);
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
 
@@ -135,6 +143,7 @@ impl Words {
             criteria: story.criteria.clone(),
             changes: changed.files,
             commit,
+            texts: of_comments,
         };
         let mut briefing = Briefing::new(FACTS);
         briefing.add("commit", given.commit.0.clone().into());
@@ -227,7 +236,13 @@ impl Words {
                 })
             });
             let id = id.clone();
-            Comment { id, place, words }
+            let edited = found.map(|(_, one)| one.edited);
+            Comment {
+                id,
+                place,
+                words,
+                edited,
+            }
         });
         Ok(comments.collect())
     }
@@ -250,7 +265,12 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
-        Ok(review) => Reading::Reviewed(vec![review_note(&review, given.by, &given.criteria)]),
+        Ok(review) => Reading::Reviewed(vec![review_note(
+            &review,
+            given.by,
+            &given.criteria,
+            &given.texts,
+        )]),
         Err(why) => Reading::Failed(Failure {
             why,
             again: attempt < 2,

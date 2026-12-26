@@ -4,11 +4,11 @@
 
 use jiff::Timestamp;
 
-use super::{Answered, Cleanliness, Flaw, Gap, RemarkId, RemarkKind, Standing};
+use super::{AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, RemarkId, RemarkKind, Standing};
 use super::{has_read_all, in_order, judged, standing_after};
 use crate::domain::{Pr, Remark, RemarkHead, Sha, Talk, Thread};
 
-/// What the user said here about a remark.
+/// What the user or their agent said here about a remark.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnAnswer {
     pub answer: Answered,
@@ -17,6 +17,8 @@ pub struct OwnAnswer {
     /// Some bots write each of their reviews over the one before, so an answer is
     /// about one text only.
     pub edited: Option<Timestamp>,
+    /// Whether an agent has said it, and another one that reviews agrees.
+    pub by_agent: bool,
 }
 
 impl OwnAnswer {
@@ -119,6 +121,45 @@ fn valid(answer: &Answered, head: &Sha) -> Option<Answered> {
     }
 }
 
+impl Evidence {
+    /// The same with what was said here about the remarks of an AI. `remarks` tell when their
+    /// texts were changed, and `ours` are commits that are in the branch for sure.
+    #[must_use]
+    pub fn with_answers<'a>(
+        self,
+        remarks: &[RemarkHead],
+        ours: &[Sha],
+        answer_to: impl Fn(&RemarkId) -> Option<&'a OwnAnswer>,
+    ) -> Self {
+        let own = |remark: &AiRemark| {
+            let head = remarks.iter().find(|head| head.id == remark.id)?;
+            let answer = answer_to(&remark.id)?.about(head.edited)?;
+            Some(match valid(answer, &self.head)? {
+                Answered::Fixed { commit, .. } if ours.contains(&commit) => Answered::Fixed {
+                    commit,
+                    in_branch: Some(true),
+                },
+                answer => answer,
+            })
+        };
+        let answered = |remark: &AiRemark| {
+            let known = remark.answer.clone();
+            let is_settled = |answer: &Answered| settles(remark.kind, answer);
+            let answer = if known.as_ref().is_some_and(is_settled) {
+                known
+            } else {
+                own(remark).or(known)
+            };
+            AiRemark {
+                answer,
+                ..remark.clone()
+            }
+        };
+        let ai_remarks = self.ai_remarks.iter().map(answered).collect();
+        Self { ai_remarks, ..self }
+    }
+}
+
 impl Pr {
     /// See [`Cleanliness::with_answers`]. A remark of a colleague waits no more once
     /// the user has marked it as seen, which says nothing about "clean".
@@ -161,7 +202,9 @@ impl Talk {
             let own = own.filter(|_| !remark.is_settled());
             let own = own.filter(|own| remark.from_ai || **own == Answered::Seen);
             let own = own.and_then(|answer| valid(answer, head));
+            let by = answer_to(&remark.id).filter(|_| own.is_some());
             let answered = Remark {
+                by_agent: by.is_some_and(|own| own.by_agent),
                 answer: own.or_else(|| remark.answer.clone()),
                 ..remark
             };

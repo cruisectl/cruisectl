@@ -35,6 +35,7 @@ impl Repeat {
             answer: answer.clone(),
             at: own.at,
             edited: self.remark.edited,
+            by_agent: own.by_agent,
         })
     }
 }

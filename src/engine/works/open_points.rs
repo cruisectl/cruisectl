@@ -6,7 +6,8 @@ use super::outside::{Failure, NoJob};
 use super::words::Words;
 use crate::domain::work::{MOST_CHECKS, MOST_JOBS, Open, Work};
 use crate::domain::{
-    Check, CheckState, Content, Failure as WhyFailed, Log, Pr, PrId, PrState, Subject, Talk, newest,
+    Check, CheckState, Content, Failure as WhyFailed, Log, Pr, PrId, PrState, Sha, Subject, Talk,
+    newest,
 };
 use crate::ports::PortError;
 
@@ -84,7 +85,10 @@ impl Words {
         }
         if has_remarks {
             let talk = self.talk(pr).await.map_err(|error| no_job(&error))?;
-            found.talk = Some(talk);
+            // The user can have answered one since it was looked at.
+            let answers = self.answers_in(pr, &talk).await?;
+            let head = work.pushed.clone().unwrap_or_else(|| Sha(String::new()));
+            found.talk = Some(talk.with_answers(&head, |remark| answers.to(remark)));
         }
         Ok(found)
     }

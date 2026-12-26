@@ -1,5 +1,5 @@
 {
-  "protocol": 38,
+  "protocol": 39,
   "to_engine": [
     [
       {
@@ -8683,6 +8683,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8698,6 +8699,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8718,6 +8720,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8735,6 +8738,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8750,6 +8754,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8818,6 +8823,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8833,6 +8839,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8853,6 +8860,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8870,6 +8878,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8885,6 +8894,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8953,6 +8963,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8968,6 +8979,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -8988,6 +9000,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9005,6 +9018,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9020,6 +9034,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",

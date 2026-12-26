@@ -10,6 +10,7 @@ use crate::engine::log::Hidden;
 use crate::engine::works::outside::NoJob;
 
 /// What an agent does in one step.
+#[derive(Clone)]
 pub struct Turn {
     /// What it adds to the files.
     pub adds: &'static str,
@@ -143,6 +144,7 @@ impl Team {
             folders: outside.folders.clone(),
             book: outside.book.clone(),
             github: outside.github.clone(),
+            answers: world.clone(),
             clock: outside.clock.clone(),
             hidden: self.hidden.clone(),
         };

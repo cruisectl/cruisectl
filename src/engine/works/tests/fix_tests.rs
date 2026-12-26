@@ -68,6 +68,7 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
 
 fn remark(id: &str, text: &str) -> Remark {
     Remark {
+        by_agent: false,
         id: RemarkId(id.into()),
         author: Person {
             id: "77".into(),
@@ -576,20 +577,16 @@ async fn a_comment_that_the_writer_calls_fixed_is_a_question_to_the_reviewer() {
         says("still_there"),
         Turn::fixes("+y"),
         says("gone"),
-        Turn::fixes("+z"),
-        says("gone"),
     ];
     let (stage, id) = office_in(remarked("Rounds down."), turns).await;
-    let hold = stage.until_held(id).await;
-    for nth in [4, 6, 8] {
+    stage.until_phase(id, Phase::Clean).await;
+    for nth in [4, 6] {
         let earlier = &jobs(&stage)[nth].data["earlier"];
         assert_eq!(earlier.as_array().expect("a list").len(), 1);
         assert_eq!(earlier[0]["words"], "Rounds down.");
         assert_eq!(earlier[0]["path"], "src/pay.rs");
         assert_eq!(earlier[0]["state"], "the writer says that it is fixed");
     }
-    // Whether it is open, only GitHub says.
-    assert_eq!(hold, Hold::Needs(Need::RoundsUsed(vec![comment()])));
 }
 
 #[tokio::test(start_paused = true)]

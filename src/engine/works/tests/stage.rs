@@ -285,6 +285,7 @@ impl Stage {
             folders: self.world.clone(),
             book: self.book.clone(),
             github: self.world.clone(),
+            answers: self.world.clone(),
             clock: self.world.clone(),
             hidden: self.team.as_ref().expect("a team").hidden.clone(),
         }

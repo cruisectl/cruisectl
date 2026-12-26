@@ -311,6 +311,7 @@ fn talk() -> Talk {
         Some(Answered::Seen),
     ];
     let remarks = answers.map(|answer| Remark {
+        by_agent: false,
         id: RemarkId("IC_1".into()),
         author: alex(),
         from_ai: true,

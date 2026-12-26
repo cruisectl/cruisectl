@@ -172,6 +172,8 @@ pub struct Plan {
     pub is_sent: bool,
     /// What was said about the pull request.
     pub talk: Option<Talk>,
+    /// Nobody can read or save what was said here about comments.
+    pub hides_answers: bool,
     /// Why runs failed, by their ID. Nobody may read the others.
     pub failures: BTreeMap<u64, WhyFailed>,
     /// The whole logs of steps, by the ID of the job. Nobody may read the others.
@@ -193,6 +195,10 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// What this computer knows of the comments.
+    pub answers: HashMap<RemarkId, OwnAnswer>,
+    /// Each change of them that the works have made, in its order.
+    pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
     /// The title that each run of the check for titles has seen.
     pub seen_titles: BTreeMap<u64, String>,
     /// What was read of GitHub because it is too long for the facts.

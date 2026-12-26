@@ -27,6 +27,7 @@ impl State {
                 answer: saved.answer,
                 at: saved.at,
                 edited: saved.edited,
+                by_agent: saved.by_agent,
             };
             (saved.pr, saved.remark, answer)
         };
@@ -111,6 +112,7 @@ impl State {
             answer: own.answer,
             at: own.at,
             edited: own.edited,
+            by_agent: own.by_agent,
         });
         self.unsaved_answers.push(((pr, remark), saved));
         // A new save replaces one that still waits, so it needs all of them.

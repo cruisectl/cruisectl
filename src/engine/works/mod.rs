@@ -5,6 +5,7 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod answers;
 mod book;
 mod build;
 mod carry_out;
@@ -44,8 +45,9 @@ pub use self::book::StoreBook;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 use self::findings::{Findings, decision_note};
 pub use self::outside::{
-    Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide, Newest, Outside, Page,
-    Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
+    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
+    Newest, Outside, Page, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start,
+    TestRun, Tested,
 };
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
@@ -269,9 +271,11 @@ impl Works {
         }
         let notes = self.hub.outside.book.notes(NoteKind::Finding, id).await;
         let notes = notes.map_err(|error| trouble(&error))?;
-        let finding = Findings::of(&notes, work).decided(work, &point, &decision)?;
+        let known = Findings::of(&notes, work);
+        let finding = known.decided(work, &point, &decision)?;
         let is_wanted = decision == Decision::Wants;
-        let note = decision_note(&finding, &decision);
+        let now = self.hub.outside.clock.now();
+        let note = decision_note(&finding, decision, now, known.seen(&point));
         let wish = Wish::Decide { point, is_wanted };
         self.send(id, wish, Said::Decision(note)).await
     }
