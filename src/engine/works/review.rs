@@ -14,7 +14,7 @@ use tokio::task::spawn_blocking;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
 use super::outside::{Assignment, Failure, NoJob, Reading};
-use super::words::{Briefing, Words, limits_of, no_answer, unread};
+use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
 use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob, start_of};
@@ -185,8 +185,9 @@ impl Words {
                 shape: Some(shape()),
                 limits,
             },
-            // The writer still has to hear if the story has changed.
-            story: None,
+            // The writer still has to hear if the story has changed, but nobody else may hear
+            // its new title.
+            story: also_called(saved, &story.title),
             given: Some(outside::Given::Review(given)),
         })
     }

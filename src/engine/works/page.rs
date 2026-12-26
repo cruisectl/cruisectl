@@ -177,6 +177,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
             1 => "1 weakened check".into(),
             number => format!("{number} weakened checks"),
         }),
+        Yield::Noted(words) => HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS)),
         Yield::OnlyWords { .. } => HowEnded::Found("the title or the description is wrong".into()),
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));
