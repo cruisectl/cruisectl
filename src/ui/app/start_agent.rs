@@ -11,10 +11,11 @@ use uuid::Uuid;
 
 use super::dialogs::Dialog;
 use super::shown::Shown;
+use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
 use crate::domain::work::HandOver;
 use crate::domain::{
-    Action, AgentAnswer, AgentOffer, AgentRequest, JiraAccount, Person, Snapshot, StoryKey,
+    Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot, StoryKey,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::hits::Hits;
@@ -117,6 +118,13 @@ impl App {
         };
         if self.engine != Engine::Connected {
             self.note = Some(Note::NoEngine);
+            return Vec::new();
+        }
+        // The engine would only say that it can't find the story.
+        let is_here = |s: &&Snapshot| s.stories.iter().any(|known| known.key == story);
+        let s = self.snapshot.as_ref().filter(|s| !is_here(s));
+        if let Some(text) = s.and_then(|s| not_here_yet(&ItemRef::Story(story.clone()), s)) {
+            self.messages.inform(&text);
             return Vec::new();
         }
         let request = AgentRequest::Look(story.clone());

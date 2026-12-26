@@ -138,7 +138,7 @@ impl App {
             _ if work.phase.is_over() => match self.ask_to_forget(work, snapshot) {
                 Ok(question) => question,
                 Err(why) => {
-                    self.messages.inform(why);
+                    self.ask_to_wait(why);
                     return Some(Vec::new());
                 }
             },

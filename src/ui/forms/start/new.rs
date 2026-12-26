@@ -10,12 +10,11 @@ use super::page::{Page, draw_long_trouble, hint};
 use super::values::Values;
 use crate::domain::{Content, Deed, Errand, PrId, Repo, Snapshot, StartNames, Subject, Workflows};
 use crate::ui::app::hints::Hint;
-use crate::ui::forms::{Form, FormStep, Opened};
+use crate::ui::forms::{Form, FormStep, NO_REPO, Opened};
 use crate::ui::screens::View;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::text::clean;
 
-const NO_REPO: &str = "No repo of GitHub is known yet. Connect GitHub first, or wait a moment.";
 const NO_WORKFLOW: &str =
     "No workflow here can be started by hand. Its file needs \"workflow_dispatch\" for that.";
 const MORE_WORKFLOWS: &str =
