@@ -8455,7 +8455,8 @@
           "head": "a1b2c3",
           "since": "1970-01-01T00:00:05Z",
           "step": "AskCopilot"
-        }
+        },
+        "words": "Only Visa for now.\nNo new form."
       },
       "work": {
         "base": null,

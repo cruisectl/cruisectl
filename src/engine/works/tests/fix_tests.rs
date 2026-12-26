@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::review_tests::*;
 use super::*;
 use crate::domain::review::{Decision, FindingState};
+use crate::domain::samples;
 use crate::domain::{
     FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId, RemarkKind,
     Source, Thread, ThreadId, ThreadKind, ThreadRights,
@@ -886,6 +887,34 @@ async fn words_that_the_user_has_left_do_not_settle_the_others() {
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(jobs(&stage).len(), 4);
+}
+
+/// Whoever repairs has them from the plan and the build, in the same conversation. The one
+/// that reviews judges the change by the story alone.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_told_at_the_start_is_not_told_again_after_the_build() {
+    let turns = [Turn::plans(), Turn::builds("+form"), finds_nothing()];
+    let turns = turns
+        .into_iter()
+        .chain([Turn::builds("+list"), finds_nothing()]);
+    let stage = Stage::with_team(plan(), settings(), Some(Team::with_pr(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    stage.wish(id, Wish::SendBack("Use a list".into())).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let jobs = jobs(&stage);
+    let have_them = jobs
+        .iter()
+        .map(|job| job.data.get("first_orders").is_some());
+    let have_them: Vec<_> = have_them.collect();
+    assert_eq!(have_them, [true, true, false, false, false]);
+    let (build, fix) = (&jobs[1], &jobs[3]);
+    assert_eq!(fix.conversation.id, build.conversation.id);
 }
 
 #[tokio::test(start_paused = true)]

@@ -14,7 +14,7 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::work::{HandOver, OwnWords, UserWish, Wish, WorkId, WorkRequest};
 use crate::domain::{Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
@@ -74,6 +74,8 @@ impl Engine {
         let reviewer = review_after(&config, repo, &agent)?;
         let name = repo.github.clone().unwrap_or(order.repo.clone());
         let hides = self.hides_story(&config, &name).await;
+        let words = order.words.as_ref().map_or("", OwnWords::as_str);
+        let words = OwnWords::of(words)?;
         let story = self.story_for(&order)?;
         let live = host.live.as_ref();
         let account = order.account.as_ref();
@@ -96,6 +98,7 @@ impl Engine {
                 agent: Some(agent.clone()),
                 me: order.me,
                 kind: Some(story.kind),
+                words,
                 ..Beside::default()
             },
         };

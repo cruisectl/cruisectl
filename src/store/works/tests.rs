@@ -108,6 +108,7 @@ fn beside() -> Beside {
         agent: Some("claude".into()),
         me: Some("a1".into()),
         kind: None,
+        words: None,
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -283,6 +284,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         work: queued(112),
         beside: Beside {
             kind: Some("Bug".into()),
+            words: Some(own_words()),
             ..beside()
         },
     };
@@ -485,12 +487,14 @@ fn damage_beside_a_work_is_told_and_the_work_stays() {
 
     assert_eq!(loaded.items[0].work, saved.work);
     assert_eq!(loaded.items[0].beside, Beside::default());
-    assert_eq!(loaded.problems, [NO_LOGIN, NO_NOTES]);
+    assert_eq!(loaded.problems, [NO_LOGIN, NO_WORDS, NO_NOTES]);
 }
 
 const NO_LOGIN: &str = "Could not read for which GitHub login 1 work may act. Nothing \
     is sent to GitHub there until you go on as the login that you have now. A work asks you \
     for that when it needs it.";
+const NO_WORDS: &str = "Could not read what you told the agent at the start of 1 work, so no \
+    agent gets it. Where it matters, drop the work and hand the story over again.";
 const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its agent has \
     cost. What is lost counts as unknown from now on.";
 
@@ -503,8 +507,9 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.words = Some(own_words());
     let default = Beside::default();
-    let cases: [(&str, &str, Beside); 10] = [
+    let cases: [(&str, &str, Beside); 11] = [
         (
             "me",
             NO_LOGIN,
@@ -518,6 +523,14 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
             NO_NOTES,
             Beside {
                 kind: default.kind,
+                ..saved.beside.clone()
+            },
+        ),
+        (
+            "words",
+            NO_WORDS,
+            Beside {
+                words: default.words,
                 ..saved.beside.clone()
             },
         ),

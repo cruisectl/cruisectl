@@ -10,6 +10,7 @@ use super::{Beside, works};
 #[derive(Default)]
 pub(super) struct Lost {
     logins: usize,
+    words: usize,
     others: usize,
 }
 
@@ -23,6 +24,13 @@ impl Lost {
                 works(self.logins)
             )
         });
+        let words = (self.words > 0).then(|| {
+            format!(
+                "Could not read what you told the agent at the start of {}, so no agent gets it. \
+                 Where it matters, drop the work and hand the story over again.",
+                works(self.words)
+            )
+        });
         let others = (self.others > 0).then(|| {
             format!(
                 "Could not read some notes about {}, such as what its agent has cost. \
@@ -30,7 +38,7 @@ impl Lost {
                 works(self.others)
             )
         });
-        [logins, others].into_iter().flatten()
+        [logins, words, others].into_iter().flatten()
     }
 }
 
@@ -63,10 +71,13 @@ impl Beside {
         };
         let me = reader.part("me");
         let is_login_lost = std::mem::replace(&mut reader.is_damaged, is_damaged);
+        let words = reader.part("words");
+        let are_words_lost = std::mem::replace(&mut reader.is_damaged, is_damaged);
         let beside = Self {
             account: reader.part("account"),
             agent: reader.part("agent"),
             kind: reader.part("kind"),
+            words,
             me,
             earlier: reader.part("earlier"),
             prices: reader.part("prices"),
@@ -76,6 +87,7 @@ impl Beside {
             weakened: reader.part("weakened"),
         };
         lost.logins += usize::from(is_login_lost);
+        lost.words += usize::from(are_words_lost);
         lost.others += usize::from(reader.is_damaged);
         beside
     }

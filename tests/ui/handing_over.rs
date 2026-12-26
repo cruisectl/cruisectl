@@ -113,6 +113,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         model: Some("sonnet".into()),
         branch: offer.repos[1].branch.clone().expect("a branch"),
         reviewer: alone(None).reviewer,
+        words: None,
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);

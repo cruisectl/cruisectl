@@ -167,6 +167,54 @@ async fn the_agent_hears_what_the_user_answers() {
     assert_eq!(stage.work(id).open, []);
 }
 
+/// They come from the user, unlike the story, and no later step needs them: the one that
+/// repairs goes on in the same conversation.
+#[tokio::test(start_paused = true)]
+async fn the_plan_and_the_build_get_what_the_user_told_at_the_start() {
+    let asks = Turn::answers(json!({ "steps": [], "tests": [], "risks": [], "cannot": "Which?" }));
+    let turns = [asks, Turn::plans(), Turn::builds("+form")];
+    let mut stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_held(id).await;
+    stage.restart().await;
+    stage
+        .wish(id, Wish::SendBack("Mastercard too".into()))
+        .await;
+    stage
+        .until(id, "pushed", |state| state.saved.work.pushed.is_some())
+        .await;
+
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 3);
+    for job in &jobs {
+        assert_eq!(
+            job.data["first_orders"],
+            json!("Only Visa for now.\nNo new form.")
+        );
+        let words = job.instructions.as_str();
+        let first = words.find("- `first_orders`: what the user who gave you the story");
+        let first = first.expect("an explanation");
+        // What came later counts more.
+        assert!(words.find("- `orders`").is_none_or(|later| first < later));
+        // The words themselves are only data.
+        assert!(!words.contains("Visa"), "{words}");
+    }
+    assert_eq!(jobs[1].data["orders"], json!(["Mastercard too"]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_hears_nothing_of_words_that_nobody_wrote() {
+    let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
+    stage.until_held(id).await;
+    for job in jobs(&stage) {
+        assert_eq!(job.data.get("first_orders"), None);
+        assert!(!job.instructions.contains("first_orders"));
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn no_change_is_never_done() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("")]).await;

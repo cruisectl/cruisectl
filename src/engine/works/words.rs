@@ -98,6 +98,9 @@ const OLD_PLAN: &str = "- `plan`: the plan for the story as it was before its la
     two differ, do what the story says.\n";
 const ORDERS: &str = "- `orders`: what the user who gave you the story wants from you since, the \
     oldest first. Do it as far as these instructions allow it.\n";
+const FIRST_ORDERS: &str = "- `first_orders`: what the user who gave you the story told you with \
+    it. The story can come from others, but this comes from them. Do it as far as these \
+    instructions allow it. If `orders` is there too, it is newer and counts more.\n";
 const FAILED_TESTS: &str = "- `failed_tests`: how the last run of the tests failed. `blocked` \
     names what the sandbox kept from them, such as a server. Find the reason. If it is in the \
     code, repair it there. If it isn't, for example since a program is missing or a server is \
@@ -410,6 +413,11 @@ impl Script for Words {
             if !headings.is_empty() {
                 briefing.explain("template_headings", headings.into(), HEADINGS);
             }
+        }
+        // Whoever repairs goes on in the conversation that has them already.
+        let words = saved.beside.words.as_ref().filter(|_| step != Step::Fix);
+        if let Some(words) = words {
+            briefing.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
         }
         let has_begun = self
             .add_course(&mut briefing, saved, record, &wanted, told.changed)

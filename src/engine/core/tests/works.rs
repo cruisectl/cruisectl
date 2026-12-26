@@ -224,6 +224,7 @@ impl Office {
                 name: "Claude Code".into(),
                 model: None,
             },
+            words: None,
         }
     }
 

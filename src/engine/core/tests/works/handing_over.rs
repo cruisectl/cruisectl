@@ -1,6 +1,9 @@
 //! What has to be true before an agent gets a story.
 
+use serde_json::json;
+
 use super::*;
+use crate::domain::work::OwnWords;
 use crate::engine::works::Book;
 
 const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
@@ -45,6 +48,50 @@ async fn a_work_knows_the_kind_of_its_story_from_the_start() {
     let book: StoreBook = office.t.engine.book();
     let saved = book.works().await.expect("works").items;
     assert_eq!(saved[0].beside.kind.as_ref(), Some(&story.kind));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_work_knows_what_the_user_told_its_agent() {
+    let words = |text: &str| serde_json::from_value(json!(text)).expect("words");
+    for (sent, saved) in [
+        (None, None),
+        (
+            Some(words("Only Visa.\n\u{202e}No form. ")),
+            Some("Only Visa.\nNo form."),
+        ),
+        (Some(words(" \u{1b}\n")), None),
+    ] {
+        let office = Office::open(Plan::default()).await;
+        let order = HandOver {
+            words: sent,
+            ..office.handing_over()
+        };
+
+        let outcome = office.t.engine.work(WorkRequest::Start(order)).await;
+
+        assert_eq!(outcome, done(&format!("{STORY} is handed to claude.")));
+        let book: StoreBook = office.t.engine.book();
+        let works = book.works().await.expect("works").items;
+        let known = works[0].beside.words.as_ref().map(OwnWords::as_str);
+        assert_eq!(known, saved);
+    }
+}
+
+/// The form never sends so many.
+#[tokio::test(start_paused = true)]
+async fn nothing_begins_with_words_that_are_too_long() {
+    let office = Office::open(Plan::default()).await;
+    let text = "x".repeat(OwnWords::MOST + 1);
+    let order = HandOver {
+        words: Some(serde_json::from_value(json!(text)).expect("words")),
+        ..office.handing_over()
+    };
+
+    let outcome = office.t.engine.work(WorkRequest::Start(order)).await;
+
+    let why = "What you tell the agent has at most 10,000 characters. Make it shorter.";
+    assert_eq!(outcome, ActionOutcome::Failed(why.into()));
+    assert_eq!(office.works(), []);
 }
 
 /// Everybody can read the name of a branch in a public repo.

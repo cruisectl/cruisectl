@@ -13,7 +13,8 @@ use super::{Loaded, Store, StoreError};
 use crate::agent::PriceBefore;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
-    Conversation, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId, WorkPlace, Yield,
+    Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId, WorkPlace,
+    Yield,
 };
 use crate::domain::{Fingerprint, JiraAccount, PrId, ReadyRecord, Sha, StoryKey};
 
@@ -63,6 +64,9 @@ pub struct Beside {
     /// the board doesn't have the story any more. Older works don't know it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// What the user told the agent when they handed the story over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<OwnWords>,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,

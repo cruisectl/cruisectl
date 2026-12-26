@@ -90,6 +90,20 @@ async fn a_work_shows_its_steps_its_plan_and_its_story() {
     assert_eq!(tests.how, TestsEnd::Passed);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_work_shows_what_the_user_told_its_agent() {
+    let stage = Stage::new(Plan::default(), settings());
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(crate::domain::samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = page(&stage, id).await.words;
+
+    assert_eq!(words.as_deref(), Some("Only Visa for now.\nNo new form."));
+}
+
 /// Nobody is asked about it, so it is shown nowhere else.
 #[tokio::test(start_paused = true)]
 async fn a_word_about_the_description_is_on_the_page() {

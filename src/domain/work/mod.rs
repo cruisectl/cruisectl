@@ -64,6 +64,7 @@ mod judge;
 mod learn;
 mod next;
 mod order_text;
+mod own_words;
 mod page;
 mod points;
 mod progress;
@@ -102,6 +103,7 @@ pub use order_text::{
     FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
     answers_shape, fix_order, needs_code, read_answers, settle_findings,
 };
+pub use own_words::OwnWords;
 pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
 pub use points::failed_checks;
 pub use progress::Fingerprint;

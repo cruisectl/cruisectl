@@ -74,7 +74,7 @@ fn slow() -> Failure {
 }
 
 fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkPage {
-    let told = beside.told.as_ref();
+    let (told, words) = (beside.told.as_ref(), beside.words.as_ref());
     let story_changed = told.and_then(|told| told.changed);
     let plan = plan::newest(&steps.items).map(|(text, at)| SeenPlan {
         text: start_of(&clean_lines(text), MOST_PLAN),
@@ -96,6 +96,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         story_changed,
         steps,
         earlier,
+        words: words.map(|words| clean_lines(words.as_str())),
         to_settle: None,
         plan,
         tests,

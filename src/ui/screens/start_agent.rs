@@ -286,6 +286,7 @@ impl AgentSheet {
             model: alone.model,
             branch: repo.branch.clone()?,
             reviewer: alone.reviewer,
+            words: None,
         })
     }
 

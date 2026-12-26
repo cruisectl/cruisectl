@@ -447,6 +447,7 @@ async fn no_story_can_be_handed_over_yet() {
             name: "Claude Code".into(),
             model: None,
         },
+        words: None,
     });
     let request = Box::new(request);
     client

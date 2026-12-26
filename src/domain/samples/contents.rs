@@ -226,6 +226,7 @@ fn work_pages() -> Vec<WorkPage> {
         story_changed: Some(at(3)),
         steps: steps.collect(),
         earlier: 2,
+        words: Some("Only Visa".into()),
         to_settle: None,
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
