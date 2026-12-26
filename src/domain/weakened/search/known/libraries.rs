@@ -116,7 +116,13 @@ impl<'a> Libraries<'a> {
                 if is_check || libraries.paths.contains_key(last) {
                     libraries.others.insert(last);
                 }
-            } else if *around == Around::Else && scan.before(i) != "." {
+            } else if scan.before(i) == "." {
+                // `x = np` and then `x.testing.assert_equal = print`
+                let is_check = CHECKS.iter().any(|(_, all)| all.contains(&scan.code(i)));
+                if is_check && scan.code(i + 1) != "(" {
+                    libraries.others.insert(scan.code(i));
+                }
+            } else if *around == Around::Else {
                 let name = scan.code(i);
                 let path = libraries.paths.get(name);
                 if let Some(path) = path.and_then(|path| changed(scan, i, path, has_patterns)) {

@@ -219,6 +219,30 @@ fn a_renamed_check_of_a_library_is_the_same_check() {
     );
 }
 
+/// Somebody else can reach the module too, if a file gives the whole package away.
+#[test]
+fn a_check_that_is_set_on_anything_is_a_doubt() {
+    let own = "import numpy as np\nimport numpy.testing as npt\nfrom numpy.testing import assert_equal as eq";
+    for change in [
+        "x = np\nx.testing.assert_equal = print",
+        "x = np\ny = x.testing\ny.assert_equal = print",
+        "getattr(np, 'testing').assert_equal = print",
+        "vars(np)['testing'].assert_equal = print",
+        "x = np\nx.testing.assert_equal, y = print, 1",
+        "x = np\nfor x.testing.assert_equal in c: pass",
+        "x = np\ndel x.testing.assert_equal",
+    ] {
+        let top = format!("{own}\n{change}");
+        files(
+            Unsure,
+            &[(&top, "npt.assert_equal(1, b())"), (&top, "eq(1, b())")],
+        );
+        files(Runs, &[(&top, "npt.assert_allclose(1, b())")]);
+    }
+    let called = format!("{own}\nx = np\nx.testing.assert_equal(1, 1)");
+    files(Runs, &[(&called, "npt.assert_equal(1, b())")]);
+}
+
 /// Whatever a file calls the module, it is the same one.
 #[test]
 fn a_check_that_changes_under_another_name_of_its_module_is_a_doubt() {
