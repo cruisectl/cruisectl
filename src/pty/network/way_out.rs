@@ -25,8 +25,8 @@ use super::outside::Outside;
 use super::proxy::{self, Listeners, Rules};
 use super::{Network, PROXY_PORT, Refusals, places};
 
-/// One for the proxy, and one for a port of this computer.
-const MOST_SOCKETS: usize = 2;
+/// One for the proxy, one for a port of this computer, and one for a local model.
+const MOST_SOCKETS: usize = 3;
 
 /// How the sandbox starts this program. It is open there as file 7.
 #[cfg(not(test))]
@@ -76,6 +76,10 @@ impl WayOut {
     ) -> io::Result<Option<(Self, Open)>> {
         if network.is_closed() {
             return Ok(None);
+        }
+        if !network.is_clear() {
+            let why = "the way to the local model isn't clear";
+            return Err(io::Error::new(ErrorKind::InvalidInput, why));
         }
         let (ours, theirs) = UnixStream::pair()?;
         let (input, writer) = if has_terminal {
@@ -136,9 +140,11 @@ impl WayOut {
     }
 
     fn ports(&self) -> impl Iterator<Item = u16> {
-        [PROXY_PORT]
-            .into_iter()
-            .chain(self.rules.network.local_port)
+        let Network {
+            local_port, model, ..
+        } = &self.rules.network;
+        let model = model.as_ref().map(|model| model.port);
+        [PROXY_PORT].into_iter().chain(*local_port).chain(model)
     }
 
     /// Takes the sockets once the sandbox says that it is ready, and lets the proxy
@@ -147,11 +153,21 @@ impl WayOut {
         let mut sockets = receive(&self.ours)?.into_iter().map(TcpListener::from);
         let missing = || io::Error::from(ErrorKind::InvalidData);
         let proxy = sockets.next().ok_or_else(missing)?;
-        let local = sockets.next();
-        if local.is_some() != self.rules.network.local_port.is_some() {
+        // In the order of `ports`.
+        let Network {
+            local_port, model, ..
+        } = &self.rules.network;
+        let local = local_port.map(|_| sockets.next().ok_or_else(missing));
+        let model = model.as_ref().map(|_| sockets.next().ok_or_else(missing));
+        let listeners = Listeners {
+            proxy,
+            local: local.transpose()?,
+            model: model.transpose()?,
+        };
+        if sockets.next().is_some() {
             return Err(missing());
         }
-        proxy::start(Listeners { proxy, local }, self.rules, self.ended)
+        proxy::start(listeners, self.rules, self.ended)
     }
 }
 

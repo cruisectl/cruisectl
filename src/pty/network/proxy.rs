@@ -15,6 +15,7 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 
 use super::hello::{self, Hello};
+use super::model::WayToModel;
 use super::outside::{Outside, connect};
 use super::places::Places;
 use super::request::{Refusal, target};
@@ -47,6 +48,8 @@ pub(super) struct Listeners {
     pub proxy: TcpListener,
     /// For the port of this computer.
     pub local: Option<TcpListener>,
+    /// For the port of the local model.
+    pub model: Option<TcpListener>,
 }
 
 /// Runs a proxy until the other side of `ended` is gone.
@@ -57,10 +60,15 @@ pub(super) fn start(
 ) -> io::Result<()> {
     let mut runtime = tokio::runtime::Builder::new_current_thread();
     let runtime = runtime.enable_io().enable_time().build()?;
-    let Listeners { proxy, local } = listeners;
+    let Listeners {
+        proxy,
+        local,
+        model,
+    } = listeners;
     let context = runtime.enter();
     let proxy = listener(proxy)?;
     let local = local.map(listener).transpose()?;
+    let model = model.map(listener).transpose()?;
     drop(context);
     thread::Builder::new().name(THREAD.into()).spawn(move || {
         runtime.block_on(async {
@@ -69,6 +77,12 @@ pub(super) fn start(
                 let refusals = rules.refusals.clone();
                 tokio::spawn(serve(local, places.clone(), move |stream| {
                     to_port(stream, port, refusals.clone())
+                }));
+            }
+            if let (Some(listener), Some(model)) = (model, rules.network.model.clone()) {
+                let way = Arc::new(WayToModel::new(model, &rules));
+                tokio::spawn(serve(listener, places.clone(), move |stream| {
+                    Arc::clone(&way).answer(stream)
                 }));
             }
             let answer = move |stream| to_host(stream, rules.clone());
@@ -130,7 +144,10 @@ async fn to_host(mut stream: TcpStream, rules: Rules) {
 }
 
 /// The request, and what came after it already. `None` if there is none in time.
-async fn read_head(stream: &mut TcpStream, patience: Duration) -> Option<(Vec<u8>, Vec<u8>)> {
+pub(super) async fn read_head(
+    stream: &mut TcpStream,
+    patience: Duration,
+) -> Option<(Vec<u8>, Vec<u8>)> {
     const END: &[u8] = b"\r\n\r\n";
     let deadline = Instant::now() + patience;
     let mut head = Vec::new();
@@ -151,7 +168,7 @@ async fn read_head(stream: &mut TcpStream, patience: Duration) -> Option<(Vec<u8
 }
 
 /// Says why, since many programs show it.
-async fn refuse(stream: &mut TcpStream, refusal: &Refusal, refusals: &Refusals) {
+pub(super) async fn refuse(stream: &mut TcpStream, refusal: &Refusal, refusals: &Refusals) {
     refusals.add(&refusal.to_string());
     let text = format!("cruisectl: {refusal}.\n");
     let answer = format!(
@@ -312,7 +329,7 @@ async fn both_ways(
     let _ = (here.set_nodelay(true), there.set_nodelay(true));
     let (mut from_here, mut to_here) = here.split();
     let (mut from_there, mut to_there) = there.split();
-    let last = Last(Instant::now().into());
+    let last = Last::new();
     let up = async {
         let goes_on = match begin {
             Some(begin) => begin.pass(&mut from_here, &mut to_there).await?,
@@ -336,14 +353,18 @@ async fn both_ways(
 }
 
 /// When somebody said something last.
-struct Last(Mutex<Instant>);
+pub(super) struct Last(Mutex<Instant>);
 
 impl Last {
+    pub fn new() -> Self {
+        Self(Instant::now().into())
+    }
+
     fn is_now(&self) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
     }
 
-    async fn quiet(&self) {
+    pub async fn quiet(&self) {
         loop {
             let last = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
             if last.elapsed() >= QUIET {
@@ -354,7 +375,7 @@ impl Last {
     }
 }
 
-async fn one_way(
+pub(super) async fn one_way(
     from: &mut (impl AsyncRead + Unpin),
     to: &mut (impl AsyncWrite + Unpin),
     last: &Last,

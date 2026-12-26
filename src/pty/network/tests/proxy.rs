@@ -34,6 +34,7 @@ impl Proxy {
             network: Network {
                 hosts: vec![HOST.into()],
                 local_port: None,
+                model: None,
             },
             outside,
             refusals: refusals.clone(),
@@ -43,6 +44,7 @@ impl Proxy {
         let listeners = Listeners {
             proxy: listener,
             local: None,
+            model: None,
         };
         let (end, ended) = oneshot::channel();
         start(listeners, rules, ended).expect("a thread");
