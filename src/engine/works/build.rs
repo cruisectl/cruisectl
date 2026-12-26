@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::outside::{Built, Reading};
 use super::saying;
 use super::words::{CANNOT, cannot, no_answer};
-use crate::domain::weakened::{ControlFile, SeenChange, WeakChange};
+use crate::domain::weakened::{ControlFile, SeenChange, WeakChange, excerpt};
 use crate::domain::work::{Open, Spent, Step, WeakId};
 use crate::store::{StepLine, StepPart};
 
@@ -68,8 +68,8 @@ impl Undo {
                     "file": weak.path,
                     "line": weak.line,
                     "what": weak.words,
-                    "was": weak.was,
-                    "now": weak.now,
+                    "was": excerpt(&weak.was),
+                    "now": excerpt(&weak.now),
                 })),
                 Some(WeakChange::Controls(controls)) => {
                     undo.checks.extend(controls.files.iter().map(settings));

@@ -1,5 +1,6 @@
 //! The words for the user.
 
+use super::answer_tests::asks_for_words;
 use super::support::*;
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
@@ -143,6 +144,14 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
             "GitHub doesn't answer, for too long now. Look into it, then go on.",
         ),
         (
+            Need::WaitedTooLong(Why::Jira),
+            "Jira hasn't told the type of the story, for too long now. Check your connection and your login to Jira, then go on.",
+        ),
+        (
+            Need::WaitedTooLong(Why::OwnData),
+            "The settings, the work folder or the database can't be read, for too long now. Look into it, then go on.",
+        ),
+        (
             Need::NotReadable(vec!["phase".into()]),
             "This version can't read a part of the saved work: \"phase\". Update cruisectl, or go on from a safe step.",
         ),
@@ -162,6 +171,8 @@ fn a_question_offers_only_what_a_key_can_do() {
     let all = questions().into_iter().chain(questions_about_the_pr());
     let mut holds: Vec<Hold> = all.map(|(need, _)| Hold::Needs(need)).collect();
     holds.extend(samples::holds());
+    let about_words = asks_for_words(&[]);
+    holds.extend(about_words.hold.clone());
     // Nothing leads there yet.
     holds.retain(|hold| *hold != Hold::TakenOver);
     let phase = Phase::Checking;
@@ -170,9 +181,16 @@ fn a_question_offers_only_what_a_key_can_do() {
         for none in ["take over", "taken over", "hand it back"] {
             assert!(!text.contains(none), "{text}");
         }
-        let work = WorkView {
-            hold: Some(hold),
+        let hold = Some(hold);
+        let asked = Work {
+            hold: hold.clone(),
             phase,
+            ..about_words.clone()
+        };
+        let work = WorkView {
+            hold,
+            phase,
+            wrong_words: asked.wrong_words(),
             ..samples::work_views().remove(0)
         };
         if text.contains("go on") {
@@ -181,6 +199,16 @@ fn a_question_offers_only_what_a_key_can_do() {
         let is_told = ["tell ", "answer it", "send it back"];
         if is_told.iter().any(|words| text.contains(words)) {
             assert!(work.can_be_told(), "{text}");
+        }
+        let is_settled = [
+            "accept that",
+            "have it undone",
+            "have it fixed",
+            "leave it for",
+            "leave the finding for",
+        ];
+        if is_settled.iter().any(|words| text.contains(words)) {
+            assert!(work.asks_to_settle(), "{text}");
         }
     }
 }
@@ -313,6 +341,8 @@ fn every_wait_and_step_has_words() {
         OwnReview,
         Answers,
         Unreachable,
+        Jira,
+        OwnData,
         OtherHead,
         StepUnclear,
     ] {

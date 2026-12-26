@@ -181,6 +181,7 @@ pub fn work_views() -> Vec<WorkView> {
         trouble: Some("The disk is full.".into()),
         last_run: Some(run_notes()),
         has_begun: true,
+        wrong_words: vec![points()[4].clone()],
         left: Some(left_over()),
     };
     let phases = [
@@ -228,6 +229,7 @@ pub fn work_views() -> Vec<WorkView> {
         place: None,
         trouble: None,
         last_run: None,
+        wrong_words: Vec::new(),
         left: None,
         ..first.clone()
     });

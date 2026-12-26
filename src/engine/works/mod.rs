@@ -11,6 +11,7 @@ mod carry_out;
 mod deeds;
 mod drive;
 mod entries;
+mod facts;
 mod findings;
 mod fix;
 mod look_up;
@@ -22,6 +23,7 @@ mod plan;
 mod review;
 mod saying;
 mod sent;
+mod settle;
 mod shelf;
 mod test_run;
 #[cfg(test)]
@@ -47,6 +49,7 @@ pub use self::outside::{
 };
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub(super) use self::texts::NO_KIND;
 pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;

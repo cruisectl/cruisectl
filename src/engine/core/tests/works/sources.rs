@@ -8,7 +8,7 @@ use super::super::login::{Two, other_site};
 use super::*;
 use crate::ai::Program;
 use crate::domain::fixtures::at;
-use crate::domain::work::{Step, Work};
+use crate::domain::work::{Need, Step, Work};
 use crate::domain::{JiraAccount, samples};
 use crate::engine::hosting::Now;
 use crate::engine::works::{Failure, Means, PrMeans, Sources};
@@ -272,7 +272,6 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
         public_story: true,
         copilot: None,
         model: Some("opus".into()),
-        kind: String::new(),
     };
     assert_eq!(of(&repo).await, Ok(expected));
     assert_eq!(of(&of_repo("")).await, Ok(PrMeans::default()));
@@ -290,25 +289,76 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
 /// The type of the pull request follows it.
 #[tokio::test(start_paused = true)]
 async fn the_kind_of_a_story_is_known_from_the_board() {
-    let office = Office::open(Plan::default()).await;
-    let engine = &office.t.engine;
-    let text = of_repo("").replace("~/billing", &office.home.path().display().to_string());
-    let sources = Now::new(
-        engine,
-        Arc::new(move |_| Config::parse(&text, None).map_err(|_| "broken".to_string())),
+    let Two { t, .. } = Two::new().await;
+    let board = t.now();
+    let mut stories = board.stories.iter();
+    let story = stories.find(|it| it.key == key(STORY)).expect("a story");
+    let sources = now(&t.engine);
+    let ours = saved(board.account.clone());
+    assert_eq!(sources.kind(&ours).await, Ok(story.kind.clone()));
+
+    let start = Instant::now();
+    let mut gone = ours.clone();
+    gone.work.story = key("PAY-9999");
+    for nowhere in [gone, saved(Some(other_site())), saved(None)] {
+        assert_eq!(sources.kind(&nowhere).await, Ok(String::new()));
+    }
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+/// Right after a start, with a new cache. A bug would become a new feature.
+#[tokio::test(start_paused = true)]
+async fn nobody_guesses_the_kind_of_a_story_before_the_board_is_there() {
+    let t = new_engine();
+    let sources = now(&t.engine);
+    let ours = saved(Some(samples::account()));
+
+    let later = async {
+        sleep(3 * MINUTE).await;
+        t.engine.sync().await;
+    };
+    let (kind, ()) = tokio::join!(sources.kind(&ours), later);
+
+    let board = t.now();
+    let mut stories = board.stories.iter();
+    let story = stories.find(|it| it.key == key(STORY)).expect("a story");
+    assert_eq!(kind, Ok(story.kind.clone()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_board_that_never_comes_is_no_reason_to_guess() {
+    let t = new_engine();
+    let start = Instant::now();
+
+    let kind = now(&t.engine).kind(&saved(Some(samples::account()))).await;
+
+    let text = "Jira hasn't told the type of the story yet. Check your connection and your login \
+        to Jira";
+    assert_eq!(kind, failure(text, true));
+    let question = Need::StepFailed {
+        step: Step::Commit,
+        why: kind.expect_err("a reason").why,
+    };
+    let question = question.to_string();
+    assert!(question.contains(text), "cut off: {question}");
+    let took = start.elapsed();
+    assert!(took > 4 * MINUTE && took < 10 * MINUTE, "{took:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_waits_for_the_board_keeps_no_engine_alive() {
+    let t = new_engine();
+    let sources = now(&t.engine);
+    let ours = saved(Some(samples::account()));
+    let end = async {
+        sleep(MINUTE).await;
+        drop(t);
+    };
+    let (kind, ()) = tokio::join!(timeout(2 * MINUTE, sources.kind(&ours)), end);
+    assert_eq!(
+        kind.expect("no wait"),
+        failure("cruisectl is stopping", true)
     );
-    let story = office
-        .t
-        .now()
-        .stories
-        .iter()
-        .find(|it| it.key == key(STORY))
-        .cloned();
-    let ours = saved(office.t.now().account.clone());
-    let means = sources.pr(&ours).await.expect("means");
-    assert_eq!(means.kind, story.expect("a story").kind);
-    let theirs = saved(Some(other_site()));
-    assert_eq!(sources.pr(&theirs).await.expect("means").kind, "");
 }
 
 #[tokio::test(start_paused = true)]

@@ -13,7 +13,7 @@ impl Engine {
 }
 
 /// `asks_copilot` is what the settings say about the repo of the work.
-pub(super) fn view(state: WorkState, queue: &[WorkId], asks_copilot: bool) -> WorkView {
+pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: bool) -> WorkView {
     let WorkState {
         saved,
         trouble,
@@ -22,6 +22,7 @@ pub(super) fn view(state: WorkState, queue: &[WorkId], asks_copilot: bool) -> Wo
     let (work, beside) = (saved.work, saved.beside);
     let (left, has_begun) = (work.left_over(), work.has_begun());
     let copilot = work.copilot_view(asks_copilot);
+    let wrong_words = work.wrong_words();
     let step = work.step.as_ref().filter(|_| is_busy);
     WorkView {
         id: work.id,
@@ -44,6 +45,7 @@ pub(super) fn view(state: WorkState, queue: &[WorkId], asks_copilot: bool) -> Wo
         trouble,
         last_run: beside.last_run,
         has_begun,
+        wrong_words,
         left,
     }
 }

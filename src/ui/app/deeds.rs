@@ -57,6 +57,11 @@ impl App {
                         self.read_talk_again(pr);
                     }
                 }
+                let is_wait = forms::says_to_wait(&wanted, &why);
+                if is_wait && self.engine != Engine::Connected {
+                    self.note = Some(Note::NoEngine);
+                    return Some(Vec::new());
+                }
                 // A command names itself, as long as it can't do anything.
                 let why = cmd.notice().unwrap_or(why);
                 let offer = self.offer_in(&why);
@@ -207,10 +212,12 @@ impl App {
             return self.sync();
         }
         // What it asks can have changed right before, so the key was meant for something else.
-        if event == SEND && (is_held || !form.takes_answers(now)) {
+        let is_answer = event == SEND || form.form.is_answer(event);
+        if is_answer && (is_held || !form.takes_answers(now)) {
             return Vec::new();
         }
         let step = form.step(|form| form.on_key(event));
+        form.follow_question();
         self.on_form_step(step)
     }
 
@@ -287,6 +294,7 @@ impl App {
         let is_wanted = form.looks.awaited() == form.wanted.as_ref();
         if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
             form.form.on_look(content);
+            form.follow_question();
         }
         form.looks.answer(ask, answer);
         None

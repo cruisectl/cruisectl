@@ -1,10 +1,12 @@
 //! What the state of a pull request means for its work.
 
 use super::copilot::is_about_copilot;
-use super::points::{failed_checks, fixable_points, places, startup_failures};
+use super::points::{checks_to_fix, fixable_points, places, startup_failures};
 use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
-use super::{Facts, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work};
+use super::{
+    Facts, FirstError, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title,
+};
 use crate::domain::{
     CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, cleanliness,
 };
@@ -24,6 +26,8 @@ pub enum Verdict {
         run: u64,
         attempt: u32,
     },
+    /// Gives the pull request another title, since a check refuses the one that it has.
+    Retitle,
     Fix(Vec<Open>),
     /// The other points that are open, in case that an agent has to help.
     MergeMain(Vec<Open>),
@@ -42,7 +46,9 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         return Verdict::Weakened(facts.weakened.clone());
     }
     let orders = (work.open.iter().filter(|open| open.order().is_some())).cloned();
-    let open: Vec<Open> = orders.chain(points(work, fixable_points(facts))).collect();
+    let open: Vec<Open> = orders
+        .chain(points(work, fixable_points(work, facts)))
+        .collect();
     if e.conflict == Some(true) {
         return if work.counts.merges >= MERGES {
             Verdict::Ask(Need::MergesUsed)
@@ -60,13 +66,27 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     if let Some(why) = gaps.iter().find_map(|gap| passes(gap, facts)) {
         return Verdict::Wait(why);
     }
+    if let Some(why) = facts.title_waits {
+        return Verdict::Wait(why);
+    }
+    if title::may_repair(work, facts) {
+        return Verdict::Retitle;
+    }
     if work.reviewed != work.pushed {
         return Verdict::Review;
     }
     if facts.findings.is_none() {
         return Verdict::Wait(Why::OwnReview);
     }
-    let rerun = rerun(work, e, &flaws, &gaps);
+    let of_title = || {
+        let runs = title::stale_runs(work, facts).into_iter();
+        // After a fix, all checks start anew by themselves.
+        let mut again = runs
+            .filter(|_| open.is_empty())
+            .map(|run| start_again(work, e, run));
+        again.find(|verdict| !matches!(verdict, Verdict::Ask(_)))
+    };
+    let rerun = rerun(work, e, &flaws, &gaps).or_else(of_title);
     match rerun {
         Some(verdict @ (Verdict::Rerun { .. } | Verdict::Wait(_))) => verdict,
         _ if !open.is_empty() => fix(work, facts, open),
@@ -181,7 +201,7 @@ fn start_again(work: &Work, e: &Evidence, run: u64) -> Verdict {
 
 /// A fix, unless the ones before show that it leads nowhere.
 fn fix(work: &Work, facts: &Facts, open: Vec<Open>) -> Verdict {
-    let now = fingerprints(facts);
+    let now = fingerprints(work, facts);
     let before = work
         .past
         .iter()
@@ -226,10 +246,10 @@ fn is_for_person(gap: &Gap) -> bool {
 }
 
 /// The first errors of the checks that an agent can fix.
-pub(super) fn fingerprints(facts: &Facts) -> Vec<Fingerprint> {
-    let failed = failed_checks(&facts.evidence);
-    let is_open = |name: &str| failed.iter().any(|check| check.name == name);
-    let errors = facts.errors.iter().filter(|error| is_open(&error.check));
+pub(super) fn fingerprints(work: &Work, facts: &Facts) -> Vec<Fingerprint> {
+    let failed = checks_to_fix(work, facts);
+    let is_open = |error: &&FirstError| failed.iter().any(|check| error.is_of(check));
+    let errors = facts.errors.iter().filter(is_open);
     errors
         .filter_map(|error| Fingerprint::of(&error.check, &error.text))
         .collect()

@@ -57,6 +57,11 @@ pub struct Work {
     /// The rounds before, to notice a standstill.
     pub past: Vec<RoundMark>,
     pub reruns: Vec<Reruns>,
+    /// The runs that refused the title before we changed it. They say nothing about the
+    /// new one.
+    pub refused: Vec<Attempt>,
+    /// The checks that have refused a title. Not all of them say it by their name.
+    pub title_checks: Vec<KnownCheck>,
     pub spent: Spent,
     /// Since when the phase or the hold is as it is.
     pub since: Timestamp,
@@ -119,6 +124,21 @@ pub struct Reruns {
     pub attempt: u32,
 }
 
+/// One attempt of a workflow run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attempt {
+    pub run: u64,
+    pub attempt: u32,
+}
+
+/// A check that is about the title of the pull request. Two workflows can have checks with
+/// the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownCheck {
+    pub workflow: Option<u64>,
+    pub name: String,
+}
+
 fn yes() -> bool {
     true
 }
@@ -147,6 +167,10 @@ pub struct Counts {
     pub reviews: u8,
     /// Whether the main branch was merged and the tests weren't green since.
     pub is_merged: bool,
+    /// Whether we have tried to repair the title of the pull request. There is one try for
+    /// each work. Versions that didn't save this have never tried.
+    #[serde(default)]
+    pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
 }
@@ -163,6 +187,7 @@ impl Counts {
             merges: MERGES,
             reviews: REVIEWS,
             is_merged: true,
+            is_retitled: true,
             more: 0,
         }
     }
@@ -195,6 +220,8 @@ impl Work {
             rejected: Vec::new(),
             past: Vec::new(),
             reruns: Vec::new(),
+            refused: Vec::new(),
+            title_checks: Vec::new(),
             spent: Spent::default(),
             since: now,
             files: Files::default(),

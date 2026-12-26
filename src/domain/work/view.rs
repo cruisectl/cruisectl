@@ -42,6 +42,9 @@ pub struct WorkView {
     pub last_run: Option<RunNotes>,
     /// Whether anything was done for it, so that it can have a branch and a work folder.
     pub has_begun: bool,
+    /// If it asks the user to correct the title or the description on GitHub, the findings
+    /// about them. Each can also be left for a reason.
+    pub wrong_words: Vec<Open>,
     /// What GitHub doesn't have of it. It is left behind if the work ends now.
     pub left: Option<LeftOver>,
 }
@@ -82,6 +85,17 @@ impl WorkView {
         };
         let is_question = |hold: &Hold| !needs_more(hold);
         !self.phase.is_over() && self.hold.as_ref().is_some_and(is_question)
+    }
+
+    /// Whether the user can judge something so that it goes on: weakened checks, what the
+    /// agents can't settle, or what is wrong in the title or the description.
+    pub fn asks_to_settle(&self) -> bool {
+        let is_asking = match &self.hold {
+            Some(Hold::Weakened(_) | Hold::Needs(Need::Disputed(_))) => true,
+            Some(_) => !self.wrong_words.is_empty(),
+            None => false,
+        };
+        is_asking && !self.phase.is_over()
     }
 
     /// Whether it asks about something that another login on GitHub can help with.

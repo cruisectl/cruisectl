@@ -472,7 +472,7 @@ async fn the_pull_request_says_that_copilot_has_not_reviewed_it() {
             bad_requests,
             ..plan()
         };
-        let team = Team::with_pr([Turn::plans(), writes(&usual()), nothing_found()]);
+        let team = Team::new([Turn::plans(), writes(&usual()), nothing_found()]);
         let stage = Stage::with_team(plan, settings(), Some(team));
         stage.start().await;
         let id = stage.works.add(new_work(1)).await.expect("add");
@@ -485,7 +485,7 @@ async fn the_pull_request_says_that_copilot_has_not_reviewed_it() {
 
 /// Asks a real one for its words, up to the request.
 async fn before_the_request(effort: Option<Effort>) -> (Stage, WorkId) {
-    let team = Team::with_pr([Turn::plans(), Turn::builds("+form"), nothing_found()]);
+    let team = Team::new([Turn::plans(), Turn::builds("+form"), nothing_found()]);
     team.pr.lock().expect("means").copilot = effort;
     let stage = Stage::with_team(plan(), settings(), Some(team));
     stage.start().await;

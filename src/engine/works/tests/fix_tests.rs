@@ -10,6 +10,7 @@ use crate::domain::{
     FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId, RemarkKind,
     Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
+use crate::engine::hosting::seen;
 use crate::secrets::Secret;
 
 const ERROR: &str = "error: no fix";
@@ -385,11 +386,9 @@ async fn a_fix_goes_on_once_github_answers_again() {
         vec![PortError::NotSent("The line is full.".into()); 4],
     ] {
         let turns = [finds_nothing(), Turn::fixes("+fix"), finds_nothing()];
-        let plan = Plan {
-            bad_looks: errors.clone(),
-            ..red()
-        };
-        let (stage, id) = office_in(plan, turns).await;
+        let (stage, id) = office_in(red(), turns).await;
+        until_fix_waits(&stage, id).await;
+        stage.world.truth().plan.bad_looks = errors.clone();
         stage.until_phase(id, Phase::Clean).await;
         let steps = stage.steps(id);
         let fixes = steps.iter().filter_map(|line| match &line.part {
@@ -397,6 +396,7 @@ async fn a_fix_goes_on_once_github_answers_again() {
             _ => None,
         });
         assert_eq!(fixes.collect::<Vec<_>>(), vec![1; errors.len() + 1]);
+        assert!(stage.world.truth().plan.bad_looks.is_empty());
     }
 }
 
@@ -509,7 +509,7 @@ async fn an_outdated_comment_reaches_the_reviewer_without_its_line() {
     let place = thread.place.as_mut().expect("a place");
     place.path = format!("src/{TOKEN}/pay\u{202e}.rs");
     let first = [Turn::plans(), Turn::builds("+form")];
-    let team = Team::with_pr(first.into_iter().chain(turns));
+    let team = Team::new(first.into_iter().chain(turns));
     team.hidden.add(vec![Secret::new(TOKEN)]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
@@ -556,6 +556,14 @@ async fn a_rejected_comment_that_nobody_could_read_is_for_the_user() {
         let earlier = &jobs(&stage)[4].data["earlier"][0];
         let text = "Nobody could read this comment: it is deleted, or GitHub doesn't show it.";
         assert_eq!(earlier["words"], text);
+        // On the page, that must not pass for the words of the comment.
+        let page = stage.works.page(id).await.expect("a page");
+        let what = page.to_settle.map(|asked| asked.what);
+        let Some(Unsettled::Disputed(asked)) = what else {
+            panic!("a dispute");
+        };
+        assert!(asked.points[0].finding.is_none(), "{now}");
+        assert_eq!(asked.points[0].reason.as_deref(), Some(WHY));
     }
 }
 
@@ -602,7 +610,7 @@ async fn a_login_never_reaches_an_agent() {
         ..red()
     };
     let first = [Turn::plans(), Turn::builds("+form")];
-    let team = Team::with_pr(first.into_iter().chain(turns));
+    let team = Team::new(first.into_iter().chain(turns));
     team.hidden.add(vec![Secret::new(TOKEN)]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
@@ -781,6 +789,19 @@ async fn no_agent_starts_for_words_that_it_can_not_change() {
     let found = HowEnded::Found("the title or the description is wrong".into());
     assert!((last.step, how) == (Step::Fix, Some(&found)));
 
+    // The page has all that the user needs to leave it for a reason.
+    let asked = page.to_settle.expect("a question");
+    assert_eq!(asked.since, stage.work(id).since);
+    let Unsettled::WrongWords(words) = asked.what else {
+        panic!("another question");
+    };
+    let [asked] = &words.points[..] else {
+        panic!("one point");
+    };
+    assert_eq!(asked.point, point(&stage, id));
+    let finding = asked.finding.as_ref().expect("a finding");
+    assert_eq!(finding.words.as_str(), "No refunds");
+
     // The user leaves it, so nothing is left to do.
     let decided = stage
         .works
@@ -789,6 +810,38 @@ async fn no_agent_starts_for_words_that_it_can_not_change() {
     assert_eq!(decided, Ok(()));
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(jobs(&stage).len(), 3);
+}
+
+/// Without them, no key opens the page where the user can leave them for a reason.
+#[tokio::test(start_paused = true)]
+async fn the_window_hears_about_which_words_a_work_asks() {
+    let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
+    let (stage, id) = office([finds]).await;
+    stage.until_held(id).await;
+
+    let seen = seen(stage.state(id), &[], false);
+
+    assert_eq!(seen.wrong_words, [point(&stage, id)]);
+    assert!(seen.asks_to_settle());
+}
+
+/// An empty page would look as if the reviewer had said nothing.
+#[tokio::test(start_paused = true)]
+async fn a_lost_finding_about_the_words_is_named_as_such() {
+    let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
+    let (stage, id) = office([finds]).await;
+    stage.until_held(id).await;
+    stage.damage("UPDATE findings SET json = 'x' WHERE id = 'review'");
+
+    let page = stage.works.page(id).await.expect("a page");
+
+    let lost = "Some of what the review has found can't be read any more.";
+    assert!(page.unread.iter().any(|text| text == lost));
+    let what = page.to_settle.expect("a question").what;
+    let Unsettled::WrongWords(words) = what else {
+        panic!("another question");
+    };
+    assert!(words.points[0].finding.is_none());
 }
 
 /// The commit is the same, so nobody would look at them otherwise.

@@ -95,6 +95,7 @@ fn full() -> Work {
             merges: 1,
             reviews: 1,
             is_merged: true,
+            is_retitled: false,
             more: 1,
         },
         ..queued(1)
@@ -139,6 +140,7 @@ fn weakened() -> Vec<SeenChange> {
         kind: WeakKind::TestGone,
         path: "tests/pay.rs".into(),
         line: Some(3),
+        is_old_line: false,
         was: "fn it_pays()".into(),
         now: String::new(),
         words: "The test it_pays is gone.".into(),
@@ -251,8 +253,34 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     });
+    let retitled = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            refused: vec![Attempt { run: 5, attempt: 2 }],
+            counts: Counts {
+                is_retitled: true,
+                ..Counts::default()
+            },
+            ..queued(110)
+        },
+        beside: Beside::default(),
+    };
+    // One is in a workflow of GitHub, and the other one comes from somewhere else.
+    let title_checks = [Some(20), None].map(|workflow| KnownCheck {
+        workflow,
+        name: "main".into(),
+    });
+    let knows_checks = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            title_checks: title_checks.into(),
+            ..queued(111)
+        },
+        beside: Beside::default(),
+    };
     let works = std::iter::once(first).chain(rest);
-    works.chain([with_checks, read]).chain(new).collect()
+    let works = works.chain([with_checks, read]).chain(new);
+    works.chain([retitled, knows_checks]).collect()
 }
 
 /// The beginning and the end of each kind of step.
@@ -334,6 +362,7 @@ pub fn step_lines() -> Vec<StepLine> {
         (Step::Open, StepResult::ClosedPr(pr_id())),
         (Step::Test, StepResult::Unknown),
         (Step::Review, StepResult::Said(StepEnd::Unreachable)),
+        done(Step::Retitle, Yield::Nothing),
     ];
     let lines = steps
         .into_iter()

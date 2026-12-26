@@ -3,10 +3,9 @@
 use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
-use cruisectl::domain::weakened::WeakId;
 use cruisectl::domain::work::{
-    Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Step, UserWish, WorkPage,
-    WorkRequest, WorkView,
+    Change, Hold, LeftOver, Need, Open, OrderId, Phase, Step, UserWish, WorkPage, WorkRequest,
+    WorkView,
 };
 use cruisectl::domain::{Person, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -148,14 +147,9 @@ fn a_no_changes_nothing() {
 
 #[test]
 fn where_nothing_can_go_on_the_key_says_why() {
-    let weakened = Hold::Weakened(vec![WeakId("w1".into())]);
-    let finding = Open::Finding(FindingId("f1".into()));
-    let disputed = Hold::Needs(Need::Disputed(vec![finding]));
     let cases = [
         (one(|_| {}), "asks nothing"),
         (asking(Hold::TakenOver), "You have taken over."),
-        (asking(weakened), "weakened checks"),
-        (asking(disputed), "findings"),
         (one(|x| x.phase = Phase::Merged), "over"),
     ];
     for (s, why) in cases {
@@ -499,6 +493,18 @@ fn a_question_about_a_work_that_is_gone_closes() {
         "{}",
         ui.text()
     );
+}
+
+/// It ends in the engine, so without one there is nothing to wait for.
+#[test]
+fn without_the_engine_nobody_is_told_to_wait_for_the_last_step() {
+    let mut s = over(None);
+    works_in(&mut s)[0].step = Some(Step::Build);
+    let mut ui = opened(s);
+    ui.app.on_message(ToUi::Bye);
+    ui.keys("x");
+    let text = " The engine isn't running. Press r to restart it.";
+    assert_eq!(ui.bottom(), text);
 }
 
 #[test]

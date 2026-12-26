@@ -11,7 +11,7 @@ use super::turn::{Turn, remember_round};
 use super::waiting::forget;
 use super::{
     Counts, Event, Facts, Hold, LoopRules, Need, Next, Open, Phase, PrState, RoundMark, Standstill,
-    Step, Verdict, Why, Work, judge,
+    Step, Verdict, Why, Work, judge, title,
 };
 use crate::domain::{CopilotReview, Gap};
 
@@ -101,7 +101,7 @@ impl Turn<'_> {
 
     /// Does what the verdict says.
     fn follow(self, work: Work, facts: &Facts) -> Next {
-        let work = with_late_review(work, facts);
+        let work = title::remember(with_late_review(work, facts), facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
             return self.clean(work);
@@ -119,13 +119,14 @@ impl Turn<'_> {
             ..work
         };
         let with = |open: Vec<Open>| {
-            let work = remember_round(work.clone(), fingerprints(facts));
+            let work = remember_round(work.clone(), fingerprints(&work, facts));
             Work { open, ..work }
         };
         match verdict {
             Verdict::Weakened(ids) => self.hold(work, Hold::Weakened(ids)),
             Verdict::Review if work.reviewed == work.pushed => self.go_to(work, Step::Review),
             Verdict::Review => self.go_to(work, Step::AskCopilot),
+            Verdict::Retitle => self.go_to(title::with_try(work, facts), Step::Retitle),
             Verdict::Rerun { run, attempt } => self.go_to(work, Step::Rerun { run, attempt }),
             Verdict::MergeMain(open) => {
                 let work = with(open);
@@ -218,7 +219,7 @@ impl Turn<'_> {
         // be settled without a word.
         let rejected = disputes(&work, facts).into_iter();
         let rejected = rejected.chain(facts.unjudged.clone());
-        let points = points(&work, all_points(facts)).into_iter();
+        let points = points(&work, all_points(&work, facts)).into_iter();
         let points = each_once(points.chain(rejected));
         let is_new = |point: &&Open| !work.open.iter().any(|old| is_same(old, point));
         let new: Vec<Open> = points.iter().filter(is_new).cloned().collect();

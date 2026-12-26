@@ -6,6 +6,7 @@ mod copilot_tests;
 mod crash_tests;
 mod decision_tests;
 mod draft_tests;
+mod facts_tests;
 mod fix_tests;
 mod folders;
 mod form_tests;
@@ -18,11 +19,13 @@ mod private_tests;
 mod review_tests;
 mod reviewed_tests;
 mod saving_tests;
+mod settle_tests;
 pub(in crate::engine) mod stage;
 mod start_tests;
 mod story_tests;
 pub(in crate::engine) mod team;
 mod text_tests;
+mod title_tests;
 mod together_tests;
 mod unfinished_tests;
 mod user_tests;
@@ -53,8 +56,8 @@ use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, We
 use crate::domain::work::*;
 use crate::domain::{
     AiReview, Check, CheckState, Cleanliness, Content, CopilotReview, Deed, Effort, Evidence,
-    Failure as WhyFailed, Gap, Log, Made, Need as CheckNeed, PartHash, Person, Pr, PrId,
-    PrState as State, RerunWhat, Review, Sha, Subject, Talk, Verdict as Said,
+    FailedJob, Failure as WhyFailed, Finding, Gap, Log, Made, Need as CheckNeed, PartHash, Person,
+    Pr, PrId, PrState as State, RerunWhat, Review, Sha, Source, Subject, Talk, Verdict as Said,
 };
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,

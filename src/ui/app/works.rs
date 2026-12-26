@@ -6,12 +6,12 @@ use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
 use crate::domain::work::{
-    CopilotView, HandOver, Hold, Need, Phase, Step, UserWish, WorkPage, WorkRequest, WorkView,
+    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkPage, WorkRequest, WorkView,
 };
 use crate::domain::{Person, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::command::{Cmd, ScreenId};
-use crate::ui::forms::answer;
+use crate::ui::forms::{answer, settle};
 use crate::ui::screens::queue::UNKNOWN;
 use crate::ui::screens::start_agent::WayToWork;
 use crate::ui::screens::words::POINT;
@@ -19,10 +19,8 @@ use crate::ui::text::clean;
 
 const OVER: &str = "This work is over.";
 const WITH_USER: &str = "You have taken over. The agent waits until you hand it back.";
-const WEAKENED: &str = "This is about weakened checks. Answer with {answer} what to do instead.";
 const MAY_BE_HERE: &str = "Commits that were never pushed may be only here.";
 const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
-const DISPUTED: &str = "The agents can't settle these findings. Answer with {answer} what to do.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
     work folder.";
 const NO_COPILOT: &str =
@@ -95,6 +93,7 @@ impl App {
     pub(super) fn name_on_work(&self, cmd: Cmd) -> Option<&'static str> {
         let (work, _) = self.work_at_cursor()?;
         match cmd {
+            Cmd::Approve if work.asks_to_settle() => Some("Decide"),
             Cmd::Approve => Some("Go on"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),
             Cmd::Answer => Some("Send back"),
@@ -119,6 +118,7 @@ impl App {
         let (work, snapshot) = self.work_at_cursor()?;
         let refused = match cmd {
             Cmd::Approve if work.hold == Some(Hold::Paused) => why_not_go(work),
+            Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
             Cmd::Answer => why_not_told(work).or(is_list.then(|| OPEN_FIRST.into())),
             Cmd::Rerun => why_not_copilot(work, |it| it.can_ask, COPILOT_IS_ON),
@@ -130,6 +130,16 @@ impl App {
             let why = self.with_keys(why);
             self.messages.inform_with(&why, offer);
             return Some(Vec::new());
+        }
+        if cmd == Cmd::Approve
+            && let Some(form) = settle::open(work, &clean(&snapshot.story_of_work(work)))
+        {
+            // All that it shows comes from the engine.
+            if self.engine != Engine::Connected {
+                self.note = Some(Note::NoEngine);
+                return Some(Vec::new());
+            }
+            return Some(self.show_form(form, None));
         }
         let tell = |what| WorkRequest::Tell {
             work: work.id,
@@ -160,7 +170,7 @@ impl App {
             _ if work.phase.is_over() => match self.ask_to_forget(work, snapshot) {
                 Ok(question) => question,
                 Err(why) => {
-                    self.messages.inform(why);
+                    self.ask_to_wait(why);
                     return Some(Vec::new());
                 }
             },
@@ -287,7 +297,7 @@ impl App {
         }
         match outcome {
             ActionOutcome::Done(text) => {
-                self.drop_form(id);
+                self.finish_told(id);
                 if !text.is_empty() {
                     self.messages.inform(&text);
                 }
@@ -302,6 +312,18 @@ impl App {
                 self.messages.fail(UNKNOWN_RESULT);
             }
         }
+    }
+
+    /// The engine has it. A form that still has something to ask stays.
+    fn finish_told(&mut self, id: u64) {
+        let its = self.form().filter(|form| form.waits_for == Some(id));
+        if let Some(form) = its
+            && form.form.on_told()
+        {
+            form.waits_for = None;
+            return self.follow_works();
+        }
+        self.drop_form(id);
     }
 
     /// Its text was not taken. If that is because the work asks something else by now, the
@@ -323,6 +345,10 @@ impl App {
         for form in self.all_forms() {
             if form.form.on_works(&works) {
                 form.shown = Shown::default();
+                // What it has read was about something else.
+                if let Some(at) = &form.wanted {
+                    form.looks.read_again(at);
+                }
             }
         }
         self.follow_forgetting(&works);
@@ -511,8 +537,6 @@ fn why_not_go(work: &WorkView) -> Option<String> {
     let why = match &work.hold {
         _ if work.phase.is_over() => OVER,
         Some(Hold::TakenOver) => WITH_USER,
-        Some(Hold::Weakened(_)) => WEAKENED,
-        Some(Hold::Needs(Need::Disputed(_))) => DISPUTED,
         _ => NO_QUESTION,
     };
     Some(or_trouble(work, why))

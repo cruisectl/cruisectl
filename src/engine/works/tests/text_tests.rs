@@ -191,3 +191,85 @@ async fn a_commit_does_not_wait_long_for_github() {
     let took = began.elapsed();
     assert!(took < Duration::from_secs(60), "{took:?}");
 }
+
+/// A story of a repo where a bug gets another title than a new feature.
+async fn a_bug_whose_board_is(kind: Option<&str>) -> (Stage, WorkId) {
+    let plan = Plan {
+        titles: vec!["fix: round totals".into(); 10],
+        ..super::draft_tests::with_message("fix: pay by card")
+    };
+    let team = Team::new([Turn::plans(), Turn::builds("+form")]);
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    set_kind(&stage, kind);
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    (stage, id)
+}
+
+/// `None` as long as the board isn't there.
+pub(super) fn set_kind(stage: &Stage, kind: Option<&str>) {
+    let team = stage.team.as_ref().expect("a team");
+    *team.kind.lock().expect("a kind") = kind.map(Into::into);
+}
+
+/// The title would say that a bug is a new feature, and a commit can't be renamed.
+#[tokio::test(start_paused = true)]
+async fn a_commit_waits_until_the_kind_of_its_story_is_known() {
+    let (stage, id) = a_bug_whose_board_is(None).await;
+    stage.until_step(id, Step::Commit).await;
+    sleep(Duration::from_secs(3 * 60)).await;
+    let work = stage.work(id);
+    assert_eq!((work.phase, work.hold), (Phase::Doing(Step::Commit), None));
+
+    set_kind(&stage, Some("Bug"));
+    stage.until_phase(id, Phase::Doing(Step::Inspect)).await;
+    assert_eq!(stage.work(id).counts.failed, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_commit_that_waits_for_the_board_can_be_stopped() {
+    let (stage, id) = a_bug_whose_board_is(None).await;
+    stage.until_step(id, Step::Commit).await;
+    let began = Instant::now();
+
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert_eq!(stage.work(id).counts.failed, 0);
+}
+
+/// Nothing is sent, and the work tries again by itself.
+#[tokio::test(start_paused = true)]
+async fn a_draft_waits_until_the_kind_of_its_story_is_known() {
+    let (stage, id) = a_bug_whose_board_is(Some("Bug")).await;
+    stage.until_step(id, Step::Push).await;
+    set_kind(&stage, None);
+    stage.until_phase(id, Phase::Doing(Step::Open)).await;
+    // Longer than the look and the step after it, which wait half a minute each.
+    sleep(Duration::from_secs(150)).await;
+    assert_eq!(stage.world.truth().prs, []);
+    assert_eq!(stage.work(id).hold, None);
+
+    set_kind(&stage, Some("Bug"));
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+    assert_eq!(stage.world.truth().prs[0].title, "fix: pay by card");
+}
+
+/// The user may want the folder, and Jira can be away for long.
+#[tokio::test(start_paused = true)]
+async fn a_draft_that_waits_for_the_board_can_soon_be_stopped() {
+    let (stage, id) = a_bug_whose_board_is(Some("Bug")).await;
+    stage.until_step(id, Step::Push).await;
+    set_kind(&stage, None);
+    stage.until_phase(id, Phase::Doing(Step::Open)).await;
+    sleep(Duration::from_secs(5)).await;
+    let began = Instant::now();
+
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+
+    let took = began.elapsed();
+    assert!(took < Duration::from_secs(60), "{took:?}");
+    assert_eq!(stage.world.truth().prs, []);
+}

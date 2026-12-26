@@ -190,6 +190,16 @@ impl App {
         self.dialogs.push_back(question.into());
     }
 
+    /// Tells the user to wait for something that only the engine can bring. Without one,
+    /// they hear that instead.
+    pub(super) fn ask_to_wait(&mut self, text: &str) {
+        if self.engine == Engine::Connected {
+            self.messages.inform(text);
+        } else {
+            self.note = Some(Note::NoEngine);
+        }
+    }
+
     /// Whether the key for a restart of the engine works.
     pub(super) fn can_restart(&self) -> bool {
         matches!(

@@ -1,11 +1,11 @@
 //! The arrangement of the last time.
 
-use cruisectl::domain::{ItemRef, PrId};
+use cruisectl::domain::{ItemRef, PrId, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
 
-use super::detail_support::{REPO, pr, story};
+use super::detail_support::{REPO, body, pr, story};
 use super::split_support::*;
 use super::support::*;
 
@@ -232,6 +232,100 @@ fn a_pull_request_that_is_gone_leaves_its_pane_once_its_repo_was_read() {
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
 
     assert!(!ui.shows("Loading..."), "{}", ui.text());
+}
+
+/// Such as after a new login, when nothing is saved: until GitHub answers, there isn't
+/// even a repo.
+#[test]
+fn a_pane_keeps_its_item_until_the_repos_are_known() {
+    for item in [pr(9999), ItemRef::Run(9999)] {
+        let mut ui = with_pane_of(&item);
+        let answered = with_shells(6);
+        let silent = Snapshot {
+            repos: Vec::new(),
+            github_me: None,
+            ..answered.clone()
+        };
+        ui.app.on_message(ToUi::Snapshot(Box::new(silent)));
+        ui.command(":agents");
+        assert!(ui.shows("Loading..."), "{}", ui.text());
+
+        ui.app.on_message(ToUi::Snapshot(Box::new(answered)));
+        assert!(!ui.shows("Loading..."), "{}", ui.text());
+    }
+}
+
+/// Either is enough: the login may be unknown, and there may be no repo.
+#[test]
+fn a_repo_or_the_login_tells_that_github_has_answered() {
+    let without_login = Snapshot {
+        github_me: None,
+        ..with_shells(6)
+    };
+    let without_repos = Snapshot {
+        repos: Vec::new(),
+        ..with_shells(6)
+    };
+    for data in [without_login, without_repos] {
+        let mut ui = with_pane_of(&ItemRef::Run(9999));
+        ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+        ui.command(":agents");
+        assert!(!ui.shows("Loading..."), "{}", ui.text());
+    }
+}
+
+/// It can take long until the item comes, if it ever does.
+#[test]
+fn a_waiting_pane_says_what_is_wrong() {
+    const NO_JIRA: &str = "No connection to Jira yet. Run: cruisectl setup";
+    const NO_GITHUB: &str = "No connection to GitHub yet. Run: cruisectl setup";
+    const REFUSED: &str = "GitHub doesn't accept your login.";
+    let silent = || Snapshot {
+        synced_at: None,
+        stories: Vec::new(),
+        repos: Vec::new(),
+        github_me: None,
+        ..with_shells(6)
+    };
+    let unread = || {
+        let mut data = with_shells(6);
+        for repo in &mut data.repos {
+            repo.synced_at = None;
+            repo.knows_prs = false;
+        }
+        data
+    };
+    let cases = [
+        (story(9999), silent(), NO_JIRA, NO_JIRA),
+        (
+            story(9999),
+            silent(),
+            "Jira didn't answer in time.",
+            "No data from Jira yet.",
+        ),
+        (pr(9999), silent(), NO_GITHUB, NO_GITHUB),
+        (pr(9999), silent(), REFUSED, "No data from GitHub yet."),
+        (
+            ItemRef::Run(9999),
+            unread(),
+            REFUSED,
+            "GitHub hasn't told about this yet.",
+        ),
+    ];
+    for (item, data, problem, text) in cases {
+        let mut ui = with_pane_of(&item);
+        let problems = vec![problem.into()];
+        let data = Snapshot { problems, ..data };
+        ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+        ui.command(":agents");
+
+        let area = body(&ui).join("\n");
+        assert!(area.contains(text), "{item:?}\n{}", ui.text());
+        assert!(!area.contains("Loading..."), "{item:?}\n{}", ui.text());
+        // The pane is still the user's to close.
+        ui.key(ESC);
+        assert!(ui.shows("Running"), "{item:?}\n{}", ui.text());
+    }
 }
 
 /// The engine tells only the ages if nothing else is new.
