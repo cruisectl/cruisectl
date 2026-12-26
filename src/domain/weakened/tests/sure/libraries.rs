@@ -369,6 +369,11 @@ fn a_module_that_may_be_another_one_is_a_doubt() {
             ("import pandas as pd", "pd.assert_frame_equal(1, b())"),
         ],
     );
+    let part = "import sklearn.utils._testing\nmock.patch('sklearn.utils', fake).start()";
+    files(
+        Unsure,
+        &[(part, "sklearn.utils._testing.assert_allclose(1, b())")],
+    );
     let given =
         "import numpy as np\n\n@given(np)\ndef test_a(np):\n    np.testing.assert_equal(1, 2)\n";
     check(FILE, "test_a", &[(Unsure, given)]);
