@@ -225,8 +225,9 @@ pub trait Folders: Send + Sync {
         message: &str,
     ) -> Result<Option<Sha>, Failure>;
 
-    /// The weakened checks, also those that the user has accepted.
-    async fn inspect(&self, work: &WorkPlace) -> Result<Vec<WeakChange>, Failure>;
+    /// The checks that this commit has weakened, also those that the user has accepted. Fails
+    /// if the branch has another one by now.
+    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
 
     /// Pushes this commit, and never over one that somebody else has pushed.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
