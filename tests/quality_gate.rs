@@ -28,7 +28,7 @@ fn the_quality_gate_waits_for_every_job() {
     let (mut names, needs) = jobs(WORKFLOW);
 
     assert!(names.remove(GATE));
-    assert!(names.contains("test"), "{names:?}");
+    assert!(names.contains("tests"), "{names:?}");
     assert_eq!(needs, names);
 }
 

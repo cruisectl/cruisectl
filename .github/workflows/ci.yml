@@ -28,8 +28,9 @@ env:
 # ruleset on main requires checks with these names. A new job also has to go
 # into the `needs` of Quality gate.
 #
-# The tests run twice, plain and for the coverage, each time in parts beside
-# each other. Test (Linux) and Coverage are green only if all their parts are.
+# The tests run once, in parts beside each other that also measure the coverage.
+# Test (Linux) and Coverage are green only if all their parts are. Without the
+# measuring, all tests run again on main: see plain-tests.yml.
 jobs:
   format:
     name: Format
@@ -95,55 +96,43 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: just release-build
 
-  test:
-    name: Test part ${{ matrix.part }}
+  doc-tests:
+    name: Doc tests
     runs-on: ubuntu-26.04
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2]
-    env:
-      PART: ${{ matrix.part }}/${{ strategy.job-total }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          tool: just@1.59.0,cargo-nextest@0.9.154
+          tool: just@1.59.0
           fallback: none
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Install bubblewrap
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends bubblewrap
-          just sandbox
-      - run: just test "$PART"
-      # Takes too long for every PR.
-      - if: github.event_name == 'schedule' && matrix.part == 1
-        run: just crashes
+      - run: just doc-tests
 
   tests:
     name: Test (Linux)
     # Without `always()` a failed part would skip this job, and a skipped check
     # counts as passed.
     if: always()
-    needs: test
+    needs: [coverage, doc-tests]
     runs-on: ubuntu-26.04
     timeout-minutes: 2
     permissions: {}
     steps:
       - name: Require success from every part
         env:
-          RESULT: ${{ needs.test.result }}
+          PARTS: ${{ needs.coverage.result }}
+          DOC_TESTS: ${{ needs.doc-tests.result }}
         run: |
-          echo "All parts together: $RESULT"
-          [ "$RESULT" = success ]
+          echo "All parts together: $PARTS, doc tests: $DOC_TESTS"
+          [ "$PARTS" = success ]
+          [ "$DOC_TESTS" = success ]
 
   coverage:
-    name: Coverage part ${{ matrix.part }}
+    name: Test part ${{ matrix.part }}
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     strategy:
@@ -320,7 +309,7 @@ jobs:
       - clippy
       - minimum-rust
       - release-build
-      - test
+      - doc-tests
       - tests
       - coverage
       - coverage-report

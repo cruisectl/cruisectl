@@ -39,7 +39,11 @@ release-build:
 # Run the tests, or one part of them, such as `just test 2/3`
 test part="1/1": (need "cargo-nextest" "cargo install --locked cargo-nextest")
     cargo nextest run --locked --no-tests=fail --partition slice:{{ part }}
-    {{ if part =~ '^1/' { "cargo test --doc --locked" } else { "" } }}
+    {{ if part =~ '^1/' { "just doc-tests" } else { "" } }}
+
+# Run the examples in doc comments
+doc-tests:
+    cargo test --doc --locked
 
 # Tests stop the program at some of its steps. This stops it at every one, which
 # takes a few minutes.
