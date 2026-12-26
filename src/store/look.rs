@@ -154,6 +154,10 @@ mod tests {
         fs::write(suffixed(&copy, "-wal"), &beside[..beside.len() - 1]).expect("write");
 
         assert_eq!(look(&copy).expect("look"), Look::Version(5));
+
+        // What doesn't begin like such a file isn't one.
+        fs::write(suffixed(&copy, "-wal"), [&[0], &beside[1..]].concat()).expect("write");
+        assert_eq!(look(&copy).expect("look"), Look::Version(0));
     }
 
     /// `SQLite` writes over the start of what is beside the database, and the rest stays.
