@@ -384,7 +384,14 @@ impl Life {
             (None, Phase::Clean) => Event::User(Wish::Sent),
             // It waits for a look at the step.
             (None, _) if work.step.is_some() => Event::Time,
-            (None, Phase::Checking) => Event::Facts(Box::new(facts(work))),
+            (None, Phase::Checking) => {
+                let copilot = self.world.copilot(work);
+                let facts = facts(work);
+                // What Copilot refused is only asked again later.
+                let later = self.now.checked_add(SignedDuration::from_mins(10));
+                self.now = later.unwrap_or(now());
+                Event::Facts(Box::new(Facts { copilot, ..facts }))
+            }
             (None, Phase::WithTeam) => {
                 let pr = PrState::Merged;
                 Event::Facts(Box::new(Facts { pr, ..facts(work) }))

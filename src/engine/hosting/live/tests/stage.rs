@@ -424,6 +424,7 @@ impl Stage {
                 name: "Claude Code".into(),
                 model: None,
             },
+            asks_copilot: false,
         }
     }
 

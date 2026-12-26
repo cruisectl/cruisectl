@@ -5,6 +5,7 @@ use std::sync::Arc;
 use super::reviewer::reviewer_of;
 use crate::ai::Program;
 use crate::config::Config;
+use crate::domain::Effort;
 use crate::domain::work::{LoopLimits, LoopRules};
 use crate::engine::blocking::Repeated;
 use crate::engine::create::{DISK_LIMIT, on_disk};
@@ -63,13 +64,13 @@ fn settings_of(config: &Config) -> Settings {
         let Some(name) = &repo.github else {
             continue;
         };
-        let (asks, copilot) = (repo.ask_before_push, repo.copilot_review.is_some());
+        let asks = repo.ask_before_push;
+        let copilot = copilot_effort(config, name).is_some();
         let mut known = of_repos.iter_mut();
         match known.find(|(known, _)| known.eq_ignore_ascii_case(name)) {
-            // Two folders of one repo: a push needs no question and a review may cost
-            // money only if both say so.
+            // Two folders of one repo: a push needs no question only if both say so.
             Some((_, rules)) => {
-                *rules = of_repo(rules.ask_before_push || asks, rules.copilot && copilot);
+                *rules = of_repo(rules.ask_before_push || asks, copilot);
             }
             None => of_repos.push((name.clone(), of_repo(asks, copilot))),
         }
@@ -92,6 +93,20 @@ fn settings_of(config: &Config) -> Settings {
         of_repos,
         reviewers: reviewers_of(config),
     }
+}
+
+/// How thoroughly Copilot reviews what an agent builds by itself in this repo, if it does.
+/// Each review can cost money, so all folders of the repo have to say so, and the cheapest
+/// way counts. A folder that is missing could be the one that says no.
+pub(super) fn copilot_effort(config: &Config, repo: &str) -> Option<Effort> {
+    let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
+    if config.missing_repos.iter().any(|of| is_it(&of.github)) {
+        return None;
+    }
+    let of_repo = config.repos.iter();
+    let of_repo = of_repo.filter(|of| of.github.as_deref().is_some_and(is_it));
+    let efforts: Option<Vec<Effort>> = of_repo.map(|of| of.copilot_review).collect();
+    efforts?.into_iter().min()
 }
 
 /// Without those that nobody can tell yet. The user is asked once a review begins.

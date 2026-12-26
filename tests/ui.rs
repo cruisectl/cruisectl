@@ -119,6 +119,7 @@ mod ui {
     mod wheel;
     mod work;
     mod work_answers;
+    mod work_copilot;
     mod work_queue;
     mod works;
     mod works_support;

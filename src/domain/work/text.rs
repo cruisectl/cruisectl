@@ -2,10 +2,12 @@
 
 use std::fmt;
 
+use super::copilot::unclear_review;
 use super::{
     Change, Hold, LeftOver, LimitKind, MERGES, Need, Open, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
     Standstill, Step, Why,
 };
+use crate::domain::Gap;
 use crate::domain::checks::quoted;
 use crate::domain::{Readiness, ReadyAnswer};
 
@@ -43,6 +45,7 @@ impl fmt::Display for Why {
             Self::ChecksStarting => "Waits for the checks to start",
             Self::ChecksDown => "The checks don't start",
             Self::AiReview => "Waits for the review of an AI",
+            Self::CopilotReview => "Waits for the review by Copilot",
             Self::OwnReview => "Our own review of this commit is missing",
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
@@ -106,6 +109,7 @@ fn question(need: &Need) -> String {
             let kind = limit(*kind);
             format!("The work reached its {kind} limit. Go on for as much again, or drop the work.")
         }
+        Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
         Need::StepUnclear(step) => {
             format!("It's unclear whether {step} worked. Go on to look again.")
         }
@@ -173,10 +177,7 @@ fn question(need: &Need) -> String {
             let name = quoted(name);
             format!("The check {name} needs you. Look at it on GitHub, then go on.")
         }
-        Need::Unproven(gaps) => {
-            let first = gaps.first().map(ToString::to_string).unwrap_or_default();
-            format!("It isn't proven to be clean. {first}")
-        }
+        Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
             "{why}, for too long now. Check your connection and your login to Jira, then go on."
@@ -188,6 +189,18 @@ fn question(need: &Need) -> String {
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn unproven(gaps: &[Gap]) -> String {
+    if let Some(says) = unclear_review(gaps) {
+        let says = quoted(says);
+        return format!(
+            "Copilot's review doesn't show that it has read the change. It says: {says}. Read it \
+             on GitHub. You can go on without Copilot, or have it asked once more."
+        );
+    }
+    let first = gaps.first().map(ToString::to_string).unwrap_or_default();
+    format!("It isn't proven to be clean. {first}")
 }
 
 fn not_checked(why: &str) -> String {
@@ -225,6 +238,8 @@ fn not_ready(answer: &ReadyAnswer) -> String {
 
 const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
+const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \
+    pull request. You can go on to look again, have it asked once more, or go on without it.";
 const USAGE_LIMIT: &str =
     "The usage limit of the agent is reached. Go on when you can use it again.";
 const NO_CHANGE: &str = "The agent changed nothing. Tell it what is missing, or drop the work.";

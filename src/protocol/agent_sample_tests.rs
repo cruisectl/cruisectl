@@ -45,6 +45,7 @@ fn offer() -> AgentOffer {
         branch,
         agents,
         has_tests: true,
+        asks_copilot: true,
     };
     AgentOffer {
         story: key(),

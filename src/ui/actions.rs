@@ -105,6 +105,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Edit, "edit", "Edit", "Actions", &["e"]),
     action(Cmd::Status, "status", "Change status", "Actions", &["m"]),
     action(Cmd::Rerun, "rerun", "Run again or go on", "Actions", &["r"]),
+    action(Cmd::WithoutCopilot, "without_copilot", "Go on without Copilot", "Actions", &["A"]),
     action(Cmd::TakeOver, "take_over", "Take over", "Actions", &["t"]),
     action(Cmd::SendToTeam, "send_to_team", "Send to the team", "Actions", &["p"]),
     action(Cmd::Browser, "browser", "Open in the browser", "Actions", &["o"]),

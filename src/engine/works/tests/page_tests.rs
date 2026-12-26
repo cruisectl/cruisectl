@@ -56,7 +56,7 @@ fn steps(page: &WorkPage) -> Vec<(Step, String)> {
 #[tokio::test(start_paused = true)]
 async fn a_work_shows_its_steps_its_plan_and_its_story() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let page = page(&stage, id).await;
 
@@ -164,7 +164,7 @@ async fn a_plan_from_before_the_last_change_of_the_story_is_old() {
     stage.until_step(id, Step::Build).await;
     let team = stage.team.as_ref().expect("a team");
     team.change_story(|story| story.title = "Pay by bill".into());
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let page = page(&stage, id).await;
 
@@ -291,7 +291,7 @@ async fn a_folder_that_nobody_can_look_for_is_not_called_gone() {
 #[tokio::test(start_paused = true)]
 async fn of_a_long_plan_the_start_is_shown() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
     stage.damage(
         "INSERT INTO work_steps (work, step, part, json)
          SELECT work, '00000001-0000-4000-8000-000000000000', part,

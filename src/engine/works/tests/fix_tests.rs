@@ -509,7 +509,7 @@ async fn an_outdated_comment_reaches_the_reviewer_without_its_line() {
     let place = thread.place.as_mut().expect("a place");
     place.path = format!("src/{TOKEN}/pay\u{202e}.rs");
     let first = [Turn::plans(), Turn::builds("+form")];
-    let team = Team::with_pr(first.into_iter().chain(turns));
+    let team = Team::new(first.into_iter().chain(turns));
     team.hidden.add(vec![Secret::new(TOKEN)]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
@@ -610,7 +610,7 @@ async fn a_login_never_reaches_an_agent() {
         ..red()
     };
     let first = [Turn::plans(), Turn::builds("+form")];
-    let team = Team::with_pr(first.into_iter().chain(turns));
+    let team = Team::new(first.into_iter().chain(turns));
     team.hidden.add(vec![Secret::new(TOKEN)]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
@@ -819,7 +819,7 @@ async fn the_window_hears_about_which_words_a_work_asks() {
     let (stage, id) = office([finds]).await;
     stage.until_held(id).await;
 
-    let seen = seen(stage.state(id), &[]);
+    let seen = seen(stage.state(id), &[], false);
 
     assert_eq!(seen.wrong_words, [point(&stage, id)]);
     assert!(seen.asks_to_settle());

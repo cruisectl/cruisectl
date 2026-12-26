@@ -40,7 +40,9 @@ impl Turn<'_> {
         let work = match end {
             StepEnd::Unreachable | StepEnd::Stopped => work,
             // GitHub has answered, so the next outage is another one.
-            _ if matches!(step, Step::Review | Step::Fix) => over(work, WaitKind::Outage),
+            _ if matches!(step, Step::Review | Step::Fix | Step::AskCopilot) => {
+                over(work, WaitKind::Outage)
+            }
             _ => work,
         };
         let closed = |work: Work| Work { step: None, ..work };
@@ -109,6 +111,13 @@ impl Turn<'_> {
             ..work
         };
         match found {
+            // GitHub never says that a request isn't there. If the work comes back to this
+            // commit, it looks for it once more.
+            Found::Unclear | Found::Failed { .. }
+                if step == Step::AskCopilot && is_left(&work, &record) =>
+            {
+                self.proceed(closed(work))
+            }
             Found::Unclear => self.wait_on(work, Why::StepUnclear),
             Found::Failed { .. } if work.phase.is_over() => Next::rest(closed(work)),
             // The step stays open, because it may have been done before.
@@ -253,7 +262,7 @@ impl Turn<'_> {
             (Step::Plan, _) => self.go_to(work, Step::Build),
             (Step::Inspect, _) => self.go_to(work, Step::Push),
             (Step::Push | Step::Open, _) => self.go_to(work, Step::AskCopilot),
-            (Step::AskCopilot, _) => self.go_to(work, Step::Review),
+            (Step::AskCopilot, _) => self.after_copilot(work),
             (Step::Review, _) => self.reviewed(work),
             _ => self.check(work),
         }
