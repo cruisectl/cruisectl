@@ -41,7 +41,7 @@ The sandbox, the separate branches and folders, and a check for deleted or skipp
 You need Linux, Rust 1.89 or newer and a C compiler.
 
 ```
-cargo install --locked --git https://github.com/simobrusch/cruisectl
+cargo install --locked --git https://github.com/cruisectl/cruisectl
 ```
 
 To try it with made-up data, without a login, run:
@@ -53,7 +53,7 @@ cruisectl --demo
 With [Nix](https://nixos.org), you can try it without installing it:
 
 ```
-nix run github:simobrusch/cruisectl -- --demo
+nix run github:cruisectl/cruisectl -- --demo
 ```
 
 ## Docs
