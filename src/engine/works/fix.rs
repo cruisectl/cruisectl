@@ -28,8 +28,8 @@ const LEFT_OVER: &str = "Your change is in a pull request, and by now nothing is
     `cannot`, so that the user can decide.";
 
 /// If no agent can have made the changes. Short enough to be read as a whole in the question.
-const NOT_OURS: &str = "the folder has changes that no agent made. Undo them, or take over and \
-    hand it back to keep them";
+const NOT_OURS: &str = "the folder has changes that no agent made. Undo them, or tell the agent \
+    to keep them";
 
 /// What the writer was given. Its answer names the comments by their number.
 #[derive(Clone)]

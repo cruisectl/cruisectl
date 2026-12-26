@@ -163,8 +163,8 @@ async fn a_word_of_the_user_does_not_begin_a_merge_anew() {
     assert_eq!(merges.count(), 1);
 }
 
-const NOT_OURS: &str = "the folder has changes that no agent made. Undo them, or take over and \
-    hand it back to keep them";
+const NOT_OURS: &str = "the folder has changes that no agent made. Undo them, or tell the agent \
+    to keep them";
 
 fn files(stage: &Stage) -> String {
     stage.world.truth().folders["feat/pay-1"].files.clone()
@@ -217,6 +217,24 @@ async fn the_work_goes_on_once_the_user_has_undone_the_changes() {
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(jobs(&stage).len(), 3);
+}
+
+/// The agent changes nothing, so the user hears that and goes on.
+#[tokio::test(start_paused = true)]
+async fn an_agent_keeps_files_that_no_agent_made_if_the_user_says_so() {
+    let (stage, id) = with_files_of_the_user([Turn::builds(""), finds_nothing()]).await;
+    stage.wish(id, Wish::SendBack("Keep them".into())).await;
+    let sign = Standstill::NothingChanged;
+    let asks = |state: &WorkState| {
+        let hold = &state.saved.work.hold;
+        matches!(hold, Some(Hold::Needs(Need::NoProgress { sign: found, .. })) if *found == sign)
+    };
+    stage.until(id, "asked again", asks).await;
+    let orders = &jobs(&stage)[3].data["orders"];
+    assert_eq!(*orders, json!(["Keep them"]));
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(pushed(&stage), "start+form+mine");
 }
 
 #[tokio::test(start_paused = true)]

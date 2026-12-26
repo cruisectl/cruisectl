@@ -751,6 +751,11 @@ async fn no_agent_starts_for_words_that_it_can_not_change() {
     let hold = stage.until_held(id).await;
     assert_eq!(hold.to_string(), WRONG_WORDS);
     assert_eq!(jobs(&stage).len(), 3);
+    let page = stage.works.page(id).await.expect("a page");
+    let last = page.steps.last().expect("a step");
+    let how = last.end.as_ref().map(|end| &end.how);
+    let found = HowEnded::Found("the title or the description is wrong".into());
+    assert!((last.step, how) == (Step::Fix, Some(&found)));
 
     // The user leaves it, so nothing is left to do.
     let decided = stage
