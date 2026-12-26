@@ -26,10 +26,20 @@ const OWN_NAME: usize = 20;
 /// It has no name before it is in a snapshot.
 pub(super) const NEW_SHELL: &str = "the new shell";
 
+/// `Ctrl+s` is its own key for scrolling, unless the user has changed that.
+const ZELLIJ: &str = "If Zellij keeps Ctrl+s for itself, press F2.";
+
 impl App {
     #[must_use]
     pub fn with_outer(mut self, outer: Outer) -> Self {
         self.panes.outer = outer;
+        self
+    }
+
+    /// Inside of Zellij, forms say which key sends there.
+    #[must_use]
+    pub fn in_zellij(mut self, is_there: bool) -> Self {
+        self.how_to_send = is_there.then_some(ZELLIJ);
         self
     }
 

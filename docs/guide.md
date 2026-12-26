@@ -10,7 +10,7 @@ The demo needs no login and no network. Type `:board`, move a card with `L`, and
 
 ## New stories
 
-`w` opens a form for a new story. The description starts with the template of its work type, and `Enter` on it opens your editor: the one in `$VISUAL` or `$EDITOR`, or else `nvim`, `vim` or `vi`. `Ctrl+s` creates the story.
+`w` opens a form for a new story. The description starts with the template of its work type, and `Enter` on it opens your editor: the one in `$VISUAL` or `$EDITOR`, or else `nvim`, `vim` or `vi`. `Ctrl+s` creates the story. In every form, `F2` does the same as `Ctrl+s`, which Zellij usually keeps for itself.
 
 What you type is kept as a draft on your computer until Jira has the story. Drafts stand in the backlog, or in the sprint you chose, marked as "not saved"; `Enter` opens them again. If Jira's answer gets lost, cruisectl looks for the story and never creates it a second time unless you say so. If a terminal closes while your editor is open, the next start offers what you saved there. If you start again within 15 seconds and it's missing, start once more. If you change a draft in two windows, both texts stay.
 

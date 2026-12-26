@@ -6,10 +6,11 @@ mod late;
 mod lifecycle;
 mod outer;
 mod pace;
+mod parked;
 mod write;
 
 use std::ffi::OsStr;
-use std::io::{self, stdout};
+use std::io::{self, BufWriter, stdout};
 use std::mem::ManuallyDrop;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -33,6 +34,7 @@ use late::Late;
 use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
 pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
 use pace::{Pace, next};
+use parked::Parked;
 
 /// The age of the data changes even if nothing else does.
 const REDRAW: Duration = Duration::from_secs(1);
@@ -44,6 +46,9 @@ const POLL: Duration = Duration::from_millis(100);
 /// `Esc` and a key soon after it for `Alt` with that key, Neovim within 50 ms. So
 /// this has to be far shorter, or the two would come too close together.
 const HOLD: Duration = Duration::from_millis(10);
+
+/// Room for a whole frame, so that the terminal gets it in one piece.
+const FRAME: usize = 64 * 1024;
 
 /// Whatever makes the UI do something.
 #[derive(Debug)]
@@ -85,12 +90,16 @@ pub fn run(
 ) -> io::Result<()> {
     let app = app
         .with_theme(theme(env::var_os("NO_COLOR").as_deref()))
-        .with_time_zone(TimeZone::system());
+        .with_time_zone(TimeZone::system())
+        // Zellij sets it to 0.
+        .in_zellij(env::var_os("ZELLIJ").is_some());
     // First, so that no signal can end the program before it cleans up.
     listen_for_signals(sender.clone(), ALONE, end_program)?;
     // Dropping it would write to a terminal that may be gone, which panics. The
     // session shows the cursor again.
-    let mut terminal = ManuallyDrop::new(Terminal::new(CrosstermBackend::new(stdout()))?);
+    let mut terminal = ManuallyDrop::new(Terminal::new(Parked::new(CrosstermBackend::new(
+        BufWriter::with_capacity(FRAME, stdout()),
+    )))?);
     let mouse = app.uses_mouse();
     let (_session, answers) = Session::start(mouse)?;
     for key in answers.typed {
@@ -128,7 +137,7 @@ pub fn run(
 /// because terminals disagree about the width of some characters, so parts of
 /// the last scene could stay.
 fn draw<B: Backend>(
-    terminal: &mut Terminal<B>,
+    terminal: &mut Terminal<Parked<B>>,
     app: &App,
     drawn: &mut Option<Scene>,
 ) -> Result<(), B::Error> {
@@ -140,7 +149,11 @@ fn draw<B: Backend>(
         terminal.resize(size.into())?;
         *drawn = scene;
     }
-    terminal.draw(|frame| app.draw(frame, Timestamp::now()))?;
+    let place = terminal.backend().place();
+    terminal.draw(|frame| {
+        app.draw(frame, Timestamp::now());
+        place.set(app.chosen_place());
+    })?;
     Ok(())
 }
 

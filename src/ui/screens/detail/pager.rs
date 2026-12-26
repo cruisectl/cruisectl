@@ -217,6 +217,11 @@ impl Pager {
         (top, (top + height).min(doc.rows.len()))
     }
 
+    /// The row of the area in which `draw` has put the cursor.
+    pub fn cursor_in(&self, area: Rect) -> Rect {
+        area.rows().nth(self.row.get()).unwrap_or_default()
+    }
+
     /// The first visible row, so that the cursor stays where it was drawn.
     fn scroll(&self, doc: &Doc, index: usize, height: usize) -> usize {
         // A pane can be so small that nothing fits.
