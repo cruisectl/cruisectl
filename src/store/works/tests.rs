@@ -264,9 +264,22 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     };
+    // One is in a workflow of GitHub, and the other one comes from somewhere else.
+    let title_checks = [Some(20), None].map(|workflow| KnownCheck {
+        workflow,
+        name: "main".into(),
+    });
+    let knows_checks = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            title_checks: title_checks.into(),
+            ..queued(111)
+        },
+        beside: Beside::default(),
+    };
     let works = std::iter::once(first).chain(rest);
     let works = works.chain([with_checks, read]).chain(new);
-    works.chain([retitled]).collect()
+    works.chain([retitled, knows_checks]).collect()
 }
 
 /// The beginning and the end of each kind of step.
