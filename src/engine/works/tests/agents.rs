@@ -93,6 +93,38 @@ impl Truth {
     }
 }
 
+/// A story is ready here. Its check is an agent like any other.
+#[async_trait]
+impl Judge for World {
+    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, Failure> {
+        let Ok(Assignment { job, .. }) = self.job(saved, record).await else {
+            unreachable!("there is a job for each check");
+        };
+        Ok(FirstLook::Ask(Box::new(Asked {
+            job,
+            story: crate::domain::Fingerprint::of_details(&crate::domain::samples::details()),
+            updated: None,
+            left_out: Vec::new(),
+            known: None,
+        })))
+    }
+
+    async fn judged(
+        &self,
+        _: &SavedWork,
+        _: &Asked,
+        _: &AgentEnd,
+        _: &CancellationToken,
+    ) -> Result<ReadyAnswer, Failure> {
+        let left = self.truth().plan.unclear_checks;
+        if left > 0 {
+            self.truth().plan.unclear_checks = left - 1;
+            return Ok(Readiness::Unclear("Nobody says who pays.".into()).into());
+        }
+        Ok(Readiness::Ready.into())
+    }
+}
+
 #[async_trait]
 impl Script for World {
     async fn look_again(&self, _: &SavedWork) -> Option<crate::store::ToldStory> {
@@ -108,11 +140,8 @@ impl Script for World {
         let left = self.truth().plan.failed_jobs;
         if record.step == Step::Build && left > 0 {
             self.truth().plan.failed_jobs = left - 1;
-            return Err(Failure {
-                why: "the story could not be read".into(),
-                again: true,
-            }
-            .into());
+            let why = "the story could not be read".into();
+            return Err(Failure { why, again: true }.into());
         }
         let job = StepJob {
             choice: ai::Choice {
@@ -169,6 +198,10 @@ impl Script for World {
         let mistake = self.truth().plan.mistake;
         assert_ne!(mistake, Some(saved.work.id), "a mistake");
         Ok("Pay by card".into())
+    }
+
+    async fn wants_copilot(&self, _: &SavedWork) -> Result<bool, Failure> {
+        Ok(true)
     }
 
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
@@ -306,6 +339,7 @@ impl Truth {
         let title = pr.map(|pr| pr.title.clone()).unwrap_or_default();
         Facts {
             findings: (work.reviewed.as_ref() == Some(&evidence.head)).then(Vec::new),
+            copilot: self.copilot_review(pr, &evidence.head),
             evidence,
             disputes: Vec::new(),
             unjudged: Vec::new(),

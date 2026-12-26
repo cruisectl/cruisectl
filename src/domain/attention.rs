@@ -160,7 +160,14 @@ fn ready_to_merge(s: &Index, other_reasons: &[WorkItem]) -> Vec<WorkItem> {
     my_turn_prs(s)
         .filter(|(_, pr)| is_mergeable(pr))
         .filter(|(item, _)| !other_reasons.iter().any(|w| w.item == *item))
-        .map(|(item, pr)| work_item(item, "ready to merge", pr.updated))
+        .map(|(item, pr)| {
+            let reason = if pr.has_only_ai_approvals() {
+                "ready to merge, approved only by an AI"
+            } else {
+                "ready to merge"
+            };
+            work_item(item, reason, pr.updated)
+        })
         .collect()
 }
 
@@ -280,6 +287,8 @@ fn next_story(story: &Story) -> WorkItem {
     let reason = match story.readiness {
         Readiness::Ready => "ready",
         Readiness::TooBig(_) => "too big",
+        // Whatever it said, it may not be true any more.
+        Readiness::Unknown if story.mark.is_some() => "check again",
         Readiness::Unknown | Readiness::Unclear(_) => "",
     };
     story_item(story, reason)

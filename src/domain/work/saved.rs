@@ -17,8 +17,8 @@ use uuid::Uuid;
 
 use super::files::with_all_open;
 use super::{
-    Counts, Files, Folder, Hold, Need, Open, OrderId, Phase, ROUNDS, Spent, Step, Work, WorkId,
-    WorkPlace,
+    Copilot, Counts, Files, Folder, Hold, Need, Open, OrderId, Phase, ROUNDS, Spent, Step, Work,
+    WorkId, WorkPlace,
 };
 use crate::domain::StoryKey;
 
@@ -60,6 +60,14 @@ impl Reader {
             return safe;
         }
         self.field(name).unwrap_or(safe)
+    }
+
+    /// A work from before there was any has asked nobody yet.
+    fn copilot(&self) -> Copilot {
+        match self.saved.get("copilot") {
+            Some(_) => self.or("copilot", Copilot::not_readable()),
+            None => Copilot::default(),
+        }
     }
 
     fn list_or_none<T: DeserializeOwned>(&self, name: &str) -> Vec<T> {
@@ -121,6 +129,7 @@ impl Reader {
             wait: self.or("wait", None),
             waited: self.list_or_none("waited"),
             counts: self.or("counts", Counts::used_up()),
+            copilot: self.copilot(),
             has_lost: self.or("has_lost", false),
         };
         let work = with_order_count(with_files(work));
@@ -194,7 +203,7 @@ fn safe_phase(work: &Work) -> Phase {
     let is_open = work.pushed.is_some() && work.pr.is_some();
     match work.phase {
         Phase::Doing(_) if work.base.is_none() => Phase::Doing(Step::Folder),
-        Phase::Doing(Step::Folder | Step::Plan) => Phase::Doing(Step::Folder),
+        Phase::Doing(Step::Folder | Step::Readiness | Step::Plan) => Phase::Doing(Step::Folder),
         Phase::Doing(_) => Phase::Doing(Step::Test),
         Phase::Checking | Phase::Clean if !is_open => Phase::Doing(Step::Test),
         Phase::Clean => Phase::Checking,

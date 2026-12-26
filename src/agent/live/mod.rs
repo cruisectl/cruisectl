@@ -27,7 +27,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-pub use brief::{Brief, INSTRUCTIONS, story_data, story_texts};
+pub use brief::{Brief, INSTRUCTIONS, story_data, story_texts, telling_sentences};
 pub use error::LiveError;
 pub use open::{LiveAgents, LiveLogin, NotOpened, Opened};
 

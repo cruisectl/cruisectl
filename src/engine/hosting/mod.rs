@@ -95,7 +95,12 @@ impl Host {
 impl Engine {
     /// The place where works are saved.
     pub(super) fn book(&self) -> StoreBook {
-        StoreBook::new(self.lock().store.shared())
+        let engine = self.weak();
+        StoreBook::new(self.lock().store.shared()).telling(move |ready, number| {
+            if let Some(engine) = engine.upgrade() {
+                engine.learn_mark(ready, number);
+            }
+        })
     }
 
     /// Whether an engine before has left works that aren't over, or may have.
@@ -207,7 +212,11 @@ impl Engine {
         }
         let queue = host.works.queue();
         let works = host.works.states().into_iter();
-        let works = Some(works.map(|state| view(state, &queue)).collect());
+        let works = works.map(|state| {
+            let asks_copilot = host.works.rules_of(&state.saved.work.repo).copilot;
+            view(state, &queue, asks_copilot)
+        });
+        let works = Some(works.collect());
         self.change_if(|state| {
             let is_new = state.works != works;
             state.works = works;

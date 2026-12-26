@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::domain::fixtures::{at, pr_id};
 use crate::domain::work::*;
-use crate::domain::{Gap, RemarkId, Sha};
+use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha};
 
 fn wish(text: &str) -> Open {
     let (id, text) = (OrderId(1), text.into());
@@ -29,12 +29,19 @@ fn ends_of_steps_are_kept() {
     let tree = || Tree("t1".into());
     let yields = [
         Yield::Nothing,
+        Yield::CopilotAsked,
         Yield::Folder {
             base: sha(),
             tree: tree(),
         },
         Yield::Read(tree()),
+        Yield::Judged(ReadyAnswer {
+            readiness: Readiness::TooBig("It is two stories.".into()),
+            questions: vec!["Which first?".into()],
+        }),
+        Yield::NotJudged("no answer".into()),
         Yield::Plan("First the form".into()),
+        Yield::Outdated,
         Yield::Files {
             tree: tree(),
             answers: vec![Answer {
@@ -57,6 +64,10 @@ fn ends_of_steps_are_kept() {
         Yield::Opened(pr_id(1)),
         Yield::Reviewed,
         Yield::Noted("Look at it.".into()),
+        Yield::CopilotRefused {
+            why: "No reviews are left.".into(),
+            refusal: Refusal::Lasting,
+        },
         Yield::MergedMain(Merged::Nothing),
         Yield::MergedMain(Merged::Conflict {
             files: vec!["a.rs".into()],
@@ -120,6 +131,11 @@ fn questions_are_kept() {
             sign: Standstill::OldTree,
             open,
         }),
+        Hold::Needs(Need::NotReady(ReadyAnswer {
+            readiness: Readiness::Unclear("Nobody says who pays.".into()),
+            questions: vec!["Who pays?".into()],
+        })),
+        Hold::Needs(Need::NotChecked("no answer".into())),
         Hold::Needs(Need::MergesUsed),
         Hold::Needs(Need::Disputed(vec![Open::Finding(FindingId("f".into()))])),
         Hold::Needs(Need::NotFinished {

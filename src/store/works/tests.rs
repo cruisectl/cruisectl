@@ -7,7 +7,9 @@ use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::*;
-use crate::domain::{Fingerprint as StoryPrint, Readiness, Sha, StoryKey};
+use crate::domain::{
+    AskedInJira, Fingerprint as StoryPrint, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
+};
 use crate::store::Copies;
 use crate::store::tests::temp_store;
 
@@ -120,13 +122,52 @@ fn beside() -> Beside {
         last_run: Some(run_notes()),
         told: None,
         weakened: None,
+        check: None,
     }
+}
+
+/// Of the story with nothing around it, as the first versions saw it.
+fn story_print() -> StoryPrint {
+    let alone = StoryDetails {
+        subtasks: Vec::new(),
+        links: Vec::new(),
+        attachments: Vec::new(),
+        ..details()
+    };
+    StoryPrint::of(&stories()[0], &alone)
+}
+
+/// The user's word is there, or the story was ready.
+fn checks() -> [StoryCheck; 3] {
+    let story = Some(story_print());
+    let word = CheckWord {
+        question: Need::NotReady(ReadyAnswer {
+            readiness: Readiness::Unclear("Nobody says who pays.".into()),
+            questions: vec!["Who pays?".into()],
+        }),
+        answer: Some(OrderId(1)),
+        at: at(7),
+    };
+    let answered = StoryCheck {
+        story: story.clone(),
+        word: Some(word),
+        before: None,
+    };
+    let ready = StoryCheck {
+        story,
+        ..StoryCheck::default()
+    };
+    let has_begun = StoryCheck {
+        before: Some(spent()),
+        ..StoryCheck::default()
+    };
+    [answered, ready, has_begun]
 }
 
 fn told() -> ToldStory {
     ToldStory {
         title: "Pay by card".into(),
-        print: StoryPrint::of(&stories()[0], &details()),
+        print: story_print(),
         changed: Some(at(6)),
         other_titles: Vec::new(),
         texts: Vec::new(),
@@ -183,6 +224,56 @@ fn weakened() -> Vec<SeenChange> {
     ]
 }
 
+/// Everything that a work keeps about its reviews by Copilot.
+fn without_copilot(hold: Hold) -> SavedWork {
+    let copilot = json!({
+        "head": "a1b2c3",
+        "asked": 1,
+        "refused": 2,
+        "at": at(5),
+        "why": "It is busy.",
+        "is_left_out": true,
+        "is_wanted": true,
+        "has_found_one": true,
+        "off": {"Refused": "No reviews are left."},
+    });
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: Some(hold),
+            copilot: serde_json::from_value(copilot).expect("a part of a work"),
+            ..queued(112)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_about_story(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
+}
+
+/// Those that ask about their story, and those that keep a check of it.
+fn works_with_check() -> impl Iterator<Item = SavedWork> {
+    let asking = holds().into_iter().filter(is_about_story).zip(201..);
+    let asking = asking.map(|(hold, number)| SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Readiness),
+            hold: Some(hold),
+            ..queued(number)
+        },
+        beside: Beside::default(),
+    });
+    let checked = checks().into_iter().zip(301..);
+    let checked = checked.map(|(check, number)| SavedWork {
+        work: queued(number),
+        beside: Beside {
+            check: Some(check),
+            ..Beside::default()
+        },
+    });
+    asking.chain(checked)
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -213,7 +304,10 @@ pub fn saved_works() -> Vec<SavedWork> {
             Hold::Needs(Need::Disputed(_) | Need::ReviewerLogin(_))
         )
     };
-    let (new, old): (Vec<Hold>, Vec<Hold>) = holds().into_iter().partition(is_new);
+    let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
+    let is_later = |hold: &Hold| is_about_story(hold) || *hold == about_copilot;
+    let others = holds().into_iter().filter(|hold| !is_later(hold));
+    let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
     let rest = phases.into_iter().map(|phase| (phase, None)).chain(held);
     let rest = rest.zip(3..).map(|((phase, hold), number)| Work {
@@ -280,7 +374,31 @@ pub fn saved_works() -> Vec<SavedWork> {
     };
     let works = std::iter::once(first).chain(rest);
     let works = works.chain([with_checks, read]).chain(new);
-    works.chain([retitled, knows_checks]).collect()
+    // Those of an earlier version keep their place.
+    let works = works.chain([retitled, knows_checks]);
+    let works = works.chain(works_with_check());
+    works.chain([without_copilot(about_copilot)]).collect()
+}
+
+/// How a check can end, and a plan that needs another one.
+fn ended_checks() -> [(Step, Yield); 3] {
+    let unclear = ReadyAnswer {
+        readiness: Readiness::Unclear("Nobody says who pays.".into()),
+        questions: vec!["Who pays?".into()],
+    };
+    [
+        (Step::Readiness, Yield::Judged(unclear)),
+        (Step::Readiness, Yield::NotJudged("no answer".into())),
+        (Step::Plan, Yield::Outdated),
+    ]
+}
+
+fn copilot_ends() -> [(Step, Yield); 2] {
+    let refused = Yield::CopilotRefused {
+        why: "no".into(),
+        refusal: Refusal::Unknown,
+    };
+    [Yield::CopilotAsked, refused].map(|end| (Step::AskCopilot, end))
 }
 
 /// The beginning and the end of each kind of step.
@@ -364,8 +482,11 @@ pub fn step_lines() -> Vec<StepLine> {
         (Step::Review, StepResult::Said(StepEnd::Unreachable)),
         done(Step::Retitle, Yield::Nothing),
     ];
+    let later = ended_checks().into_iter().chain(copilot_ends());
+    let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
+        .chain(later)
         .zip(1..)
         .flat_map(|((step, result), number)| {
             let began = record(number, step);
@@ -397,7 +518,7 @@ pub fn notes() -> Vec<Note> {
 
 /// The user's own word, and the rules'.
 pub fn saved_ready() -> Vec<SavedReady> {
-    let story = StoryPrint::of(&stories()[0], &details());
+    let story = story_print();
     let mine = ReadyRecord::by_me(story.clone(), Readiness::Ready, at(5));
     let rules = ReadyRecord::by_rules(story, Readiness::TooBig("Split it.".into()), at(5));
     let saved = |(story, record): (&str, ReadyRecord)| SavedReady {
@@ -405,7 +526,30 @@ pub fn saved_ready() -> Vec<SavedReady> {
         story: StoryKey(story.into()),
         record,
     };
-    [("PAY-1", mine), ("PAY-2", rules)].map(saved).to_vec()
+    let ready = Readiness::Ready.into();
+    let agent = ReadyRecord::by_agent(story_print(), "Codex".into(), ready, Vec::new(), at(5));
+    let agent = agent.with_repo("shop/pay");
+    let read_at = agent.clone().with_updated(Some(at(4)));
+    let asked = ReadyRecord {
+        asked: Some(AskedInJira::Sent),
+        ..read_at.clone()
+    };
+    let there = ReadyRecord {
+        asked: Some(AskedInJira::There),
+        ..read_at.clone()
+    };
+    let over = ReadyRecord::by_me(story_print(), Readiness::Ready, at(6));
+    let over = over.over(Some(there.clone()));
+    let all = [
+        ("PAY-1", mine),
+        ("PAY-2", rules),
+        ("PAY-3", agent),
+        ("PAY-4", read_at),
+        ("PAY-5", asked),
+        ("PAY-6", there),
+        ("PAY-7", over),
+    ];
+    all.map(saved).to_vec()
 }
 
 #[test]
@@ -486,6 +630,28 @@ const NO_LOGIN: &str = "Could not read for which GitHub login 1 work may act. No
 const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its agent has \
     cost. What is lost counts as unknown from now on.";
 
+/// All that is beside a work.
+const PARTS: [&str; 10] = [
+    "me", "earlier", "account", "agent", "prices", "sent", "last_run", "told", "weakened", "check",
+];
+
+fn lose(beside: &mut Beside, part: &str) {
+    let none = Beside::default();
+    match part {
+        "me" => beside.me = none.me,
+        "earlier" => beside.earlier = none.earlier,
+        "account" => beside.account = none.account,
+        "agent" => beside.agent = none.agent,
+        "prices" => beside.prices = none.prices,
+        "sent" => beside.sent = none.sent,
+        "last_run" => beside.last_run = none.last_run,
+        "told" => beside.told = none.told,
+        "weakened" => beside.weakened = none.weakened,
+        "check" => beside.check = none.check,
+        _ => panic!("there is no {part}"),
+    }
+}
+
 /// Without its login, for example, a work can't end at all.
 #[test]
 fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
@@ -494,82 +660,11 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     let mut saved = works.rfind(has_all).expect("a work");
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
-    let default = Beside::default();
-    let cases: [(&str, &str, Beside); 9] = [
-        (
-            "me",
-            NO_LOGIN,
-            Beside {
-                me: default.me,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "earlier",
-            NO_NOTES,
-            Beside {
-                earlier: default.earlier,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "account",
-            NO_NOTES,
-            Beside {
-                account: default.account,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "agent",
-            NO_NOTES,
-            Beside {
-                agent: default.agent,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "prices",
-            NO_NOTES,
-            Beside {
-                prices: default.prices,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "sent",
-            NO_NOTES,
-            Beside {
-                sent: default.sent,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "last_run",
-            NO_NOTES,
-            Beside {
-                last_run: default.last_run,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "told",
-            NO_NOTES,
-            Beside {
-                told: default.told,
-                ..saved.beside.clone()
-            },
-        ),
-        (
-            "weakened",
-            NO_NOTES,
-            Beside {
-                weakened: default.weakened,
-                ..saved.beside.clone()
-            },
-        ),
-    ];
-    for (part, problem, expected) in cases {
+    saved.beside.check = Some(checks()[0].clone());
+    for part in PARTS {
+        let mut expected = saved.beside.clone();
+        lose(&mut expected, part);
+        let problem = if part == "me" { NO_LOGIN } else { NO_NOTES };
         let (_dir, mut store) = temp_store();
         store.save_work(&saved, &[]).expect("save");
         let sql = "UPDATE works SET beside = json_set(beside, '$.' || ?1, 7)";
@@ -845,6 +940,31 @@ fn a_note_that_can_not_be_read_is_still_named() {
 }
 
 #[test]
+fn the_ready_record_of_one_story_is_found() {
+    let (_dir, mut store) = temp_store();
+    let saved = saved_ready();
+    for ready in &saved {
+        store.save_ready(ready).expect("save");
+    }
+    let find = |store: &Store, site: &str, story: &StoryKey| {
+        let found = store.ready_record(site, story);
+        found.expect("load")
+    };
+
+    for ready in &saved {
+        let site = ready.site.to_uppercase();
+        let found = find(&store, &site, &ready.story);
+        assert_eq!(found, Some(ready.record.clone()));
+    }
+    let story = &saved[0].story;
+    assert_eq!(find(&store, "other.example", story), None);
+    // It is checked anew then, and never taken for ready.
+    let damage = "UPDATE ready SET json = 'x'";
+    store.conn.execute(damage, []).expect("damage");
+    assert_eq!(find(&store, &saved[0].site, story), None);
+}
+
+#[test]
 fn a_story_has_one_ready_record_on_each_site() {
     let (_dir, mut store) = temp_store();
     let mut saved = saved_ready();
@@ -862,7 +982,7 @@ fn a_story_has_one_ready_record_on_each_site() {
 
     let loaded = store.ready_records().expect("load").items;
 
-    assert_eq!(loaded.len(), 3);
+    assert_eq!(loaded.len(), saved.len() + 1);
     for ready in saved.iter().chain([&elsewhere]) {
         assert!(loaded.contains(ready), "{ready:?}");
     }

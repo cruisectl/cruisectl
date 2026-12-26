@@ -192,6 +192,7 @@ fn the_longest_text_fits() {
         tests: TestsRun::Passed,
         review: SecondReview::NotYet,
         reviewed: Some(&reviewed),
+        lacks_copilot: false,
         is_clean: true,
         said: Some(&words),
         is_withheld: false,
