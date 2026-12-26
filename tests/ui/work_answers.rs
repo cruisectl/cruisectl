@@ -3,10 +3,9 @@
 use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
-use cruisectl::domain::weakened::WeakId;
 use cruisectl::domain::work::{
-    Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Step, UserWish, WorkPage,
-    WorkRequest, WorkView,
+    Change, Hold, LeftOver, Need, Open, OrderId, Phase, Step, UserWish, WorkPage, WorkRequest,
+    WorkView,
 };
 use cruisectl::domain::{Person, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -41,7 +40,10 @@ fn answer(text: &str) -> UserWish {
 #[test]
 fn a_work_goes_on_after_the_user_has_read_its_question() {
     let why = format!("{}the end", "word ".repeat(300));
-    let mut ui = opened(asking(push_failed(&why)));
+    let mut s = asking(push_failed(&why));
+    let me = s.github_me.as_ref().map(|me| me.id.clone());
+    works_in(&mut s)[0].me = me;
+    let mut ui = opened(s);
     ui.size = (80, 24);
     assert_eq!(asked_for(&ui.keys("a")), []);
     assert!(ui.shows("Please confirm"), "{}", ui.text());
@@ -62,10 +64,10 @@ fn a_paused_work_goes_on_at_once() {
     assert_eq!(request, told(1, 9, UserWish::Go));
 }
 
-/// A step on GitHub failed, and the work acts for this login.
-fn asking_on_github(me: Option<&str>) -> Snapshot {
+/// This step failed, and the work acts for this login.
+fn asking_after(step: Step, me: Option<&str>) -> Snapshot {
     let hold = Hold::Needs(Need::StepFailed {
-        step: Step::Open,
+        step,
         why: "You are logged in to GitHub as somebody else now".into(),
     });
     let mut s = asking(hold);
@@ -77,13 +79,23 @@ fn asking_on_github(me: Option<&str>) -> Snapshot {
     s
 }
 
+fn asking_on_github(me: Option<&str>) -> Snapshot {
+    asking_after(Step::Open, me)
+}
+
 #[test]
 fn a_work_goes_on_as_another_login_only_after_a_yes_to_that() {
-    for (me, before) in [
-        (Some("U_alex"), "So far, it has acted for another login"),
-        (None, "It isn't known for which login it has acted"),
+    let other = "So far, it has acted for another login";
+    for (step, me, before) in [
+        (Step::Open, Some("U_alex"), other),
+        (Step::Push, Some("U_alex"), other),
+        (
+            Step::Open,
+            None,
+            "It isn't known for which login it has acted",
+        ),
     ] {
-        let mut ui = opened(asking_on_github(me));
+        let mut ui = opened(asking_after(step, me));
         ui.size = (80, 24);
         assert_eq!(asked_for(&ui.keys("a")), []);
         assert!(ui.shows(before), "{}", ui.text());
@@ -135,14 +147,9 @@ fn a_no_changes_nothing() {
 
 #[test]
 fn where_nothing_can_go_on_the_key_says_why() {
-    let weakened = Hold::Weakened(vec![WeakId("w1".into())]);
-    let finding = Open::Finding(FindingId("f1".into()));
-    let disputed = Hold::Needs(Need::Disputed(vec![finding]));
     let cases = [
         (one(|_| {}), "asks nothing"),
         (asking(Hold::TakenOver), "You have taken over."),
-        (asking(weakened), "weakened checks"),
-        (asking(disputed), "findings"),
         (one(|x| x.phase = Phase::Merged), "over"),
     ];
     for (s, why) in cases {
@@ -486,6 +493,18 @@ fn a_question_about_a_work_that_is_gone_closes() {
         "{}",
         ui.text()
     );
+}
+
+/// It ends in the engine, so without one there is nothing to wait for.
+#[test]
+fn without_the_engine_nobody_is_told_to_wait_for_the_last_step() {
+    let mut s = over(None);
+    works_in(&mut s)[0].step = Some(Step::Build);
+    let mut ui = opened(s);
+    ui.app.on_message(ToUi::Bye);
+    ui.keys("x");
+    let text = " The engine isn't running. Press r to restart it.";
+    assert_eq!(ui.bottom(), text);
 }
 
 #[test]

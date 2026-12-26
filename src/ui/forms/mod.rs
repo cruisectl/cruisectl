@@ -10,6 +10,7 @@ pub mod link;
 pub mod merge;
 pub mod open;
 pub mod review;
+pub mod settle;
 pub mod start;
 pub mod text;
 
@@ -36,6 +37,7 @@ const NO_DEPLOYMENT: &str = "No deployment waits here. To review the code, go to
 const CHOOSE_RUN: &str = "Choose the run in Checks.";
 const WAITS_NO_MORE: &str =
     "This deployment doesn't seem to wait any more. Look again in a moment.";
+const NO_REPO: &str = "No repo of GitHub is known yet. Connect GitHub first, or wait a moment.";
 const RUN_UNKNOWN: &str = "A deployment waits, but its run isn't known here. Look at it on GitHub.";
 
 /// What a form wants after a key or a click.
@@ -140,6 +142,23 @@ pub trait Form: Debug {
 
     /// The engine did not take what it has sent. It can be about something else by now.
     fn on_refusal(&mut self) {}
+
+    /// The engine has taken what it has sent. Returns whether it stays for the next answer.
+    fn on_told(&mut self) -> bool {
+        false
+    }
+
+    /// Whether this key says yes to a question of the form. Like the one that sends it, such
+    /// a key counts only a moment after the question came.
+    fn is_answer(&self, _key: KeyEvent) -> bool {
+        false
+    }
+
+    /// Whether it asks something else since the last call, which the user has to see before
+    /// their next key.
+    fn asks_anew(&mut self) -> bool {
+        false
+    }
 
     /// The works as they are now, after each refusal and with each piece of news. Returns
     /// whether it asks something else now, which the user has to see before their next key.
@@ -308,6 +327,11 @@ fn story(place: &Place) -> Option<StoryKey> {
         Some(ItemRef::Story(key)) => Some(key.clone()),
         _ => None,
     }
+}
+
+/// Whether the reason why it doesn't open ends with news from the engine.
+pub fn says_to_wait(wanted: &Wanted, why: &str) -> bool {
+    matches!(wanted, Wanted::Link(_)) || [WAITS_NO_MORE, NO_REPO].contains(&why)
 }
 
 /// Opens it. The error is what to tell the user.

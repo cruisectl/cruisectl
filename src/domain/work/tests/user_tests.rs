@@ -234,7 +234,7 @@ fn a_question_that_was_answered_is_from_another_time() {
 }
 
 #[test]
-fn another_login_goes_on_only_with_a_failed_step_on_github() {
+fn another_login_goes_on_only_with_a_failed_step_that_depends_on_it() {
     let failed = |step| Need::StepFailed {
         step,
         why: "no".into(),
@@ -244,14 +244,21 @@ fn another_login_goes_on_only_with_a_failed_step_on_github() {
         seen,
     };
     let rerun = Step::Rerun { run: 7, attempt: 1 };
-    for step in [Step::Open, Step::Describe, Step::AskCopilot, rerun] {
+    for step in [
+        Step::Open,
+        Step::Describe,
+        Step::AskCopilot,
+        rerun,
+        Step::Push,
+    ] {
+        let looked_at = if step == Step::Push { step } else { Step::Open };
         let work = Work {
             hold: Some(Hold::Needs(failed(step))),
-            ..until(queued(), Step::Open)
+            ..until(queued(), looked_at)
         };
         let next = wish(&work, go_as(work.since));
         assert_eq!(next, wish(&work, Wish::Go), "{step:?}");
-        assert_eq!(looks(&next), Step::Open);
+        assert_eq!(looks(&next), looked_at);
         let another = work.since + jiff::SignedDuration::from_secs(1);
         assert_eq!(wish(&work, go_as(another)), Next::rest(work));
     }
@@ -260,7 +267,7 @@ fn another_login_goes_on_only_with_a_failed_step_on_github() {
         Hold::AskPush,
         Hold::TakenOver,
         Hold::Needs(Need::TestsRed),
-        Hold::Needs(failed(Step::Push)),
+        Hold::Needs(failed(Step::Commit)),
         Hold::Needs(failed(Step::Build)),
     ] {
         let work = Work {

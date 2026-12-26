@@ -4,8 +4,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::outside::{Built, Reading};
+use super::saying;
 use super::words::{CANNOT, cannot, no_answer};
-use crate::domain::weakened::{ControlFile, SeenChange, WeakChange};
+use crate::domain::weakened::{ControlFile, SeenChange, WeakChange, excerpt};
 use crate::domain::work::{Open, Spent, Step, WeakId};
 use crate::store::{StepLine, StepPart};
 
@@ -23,7 +24,7 @@ pub(super) const RULES: &str = "Rules:\n\
     asks for it here, never take back or delete a change if you can't tell that an agent made \
     it. Leave it as it is.\n\
     - Change only what the story needs.";
-const ONE_PART: &str = "Your answer has only one part.";
+const TWO_PARTS: &str = "Your answer has two parts.";
 
 const UNDO: &str = "The user wants the weakened checks in `undo` to be undone. Put each check in \
     `undo` back as it is in the commit `base`, and repair the code where it fails then.";
@@ -67,8 +68,8 @@ impl Undo {
                     "file": weak.path,
                     "line": weak.line,
                     "what": weak.words,
-                    "was": weak.was,
-                    "now": weak.now,
+                    "was": excerpt(&weak.was),
+                    "now": excerpt(&weak.now),
                 })),
                 Some(WeakChange::Controls(controls)) => {
                     undo.checks.extend(controls.files.iter().map(settings));
@@ -126,14 +127,20 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
 
 pub(super) fn task(undo: &Undo) -> String {
     let undo = undo.words();
-    format!("{TASK} {RULES}\n\n{ONE_PART} {CANNOT}{undo}")
+    format!(
+        "{TASK} {RULES}\n\n{TWO_PARTS}\n\n{}{CANNOT}{undo}",
+        saying::TASK
+    )
 }
 
 pub(super) fn shape() -> Value {
     json!({
         "type": "object",
-        "properties": { "cannot": { "type": ["string", "null"] } },
-        "required": ["cannot"],
+        "properties": {
+            "pull_request": saying::shape(),
+            "cannot": { "type": ["string", "null"] },
+        },
+        "required": ["pull_request", "cannot"],
         "additionalProperties": false,
     })
 }

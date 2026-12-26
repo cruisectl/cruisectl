@@ -10,14 +10,18 @@
 //! reviewer too. Its answer is kept, but as long as nobody has rejected the comment, GitHub
 //! says whether it is open.
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, FindingState, Place, Reply, ReviewAnswer, Said, Weight,
+    About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
 };
 use crate::domain::work::{
-    Answer, FindingId, FixAnswers, Hold, Need, Open, Rejection, Settled, Work, settle_findings,
+    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, Rejection, Settled, Work,
+    settle_findings,
 };
 use crate::domain::{RemarkId, Sha};
 use crate::store::{Loaded, Note};
@@ -28,6 +32,10 @@ const FIXED: &str = "fixed";
 const VERSION: u32 = 1;
 /// Before the ID of a comment that is treated like a finding.
 const COMMENT: &str = "comment/";
+/// Which program reviewed, beside the review itself. An older note has none.
+const BY: &str = "by";
+/// In the same place, by the ID of each. The answer has only the IDs.
+const WORDS: &str = "words_of_criteria";
 
 const NOT_KNOWN: &str =
     "Nobody has asked about this, so nothing was changed. Look at the work again.";
@@ -71,6 +79,10 @@ struct Claims {
 pub(super) struct Findings {
     /// `None` if there is none, or if nobody can read it.
     review: Option<ReviewAnswer>,
+    /// The program that reviewed, if it is known.
+    by: Option<String>,
+    /// The words of the criteria that its findings name, as far as they are known.
+    words: HashMap<CriterionId, String>,
     /// What the writer has rejected and no reviewer can judge: the review doesn't have it,
     /// or the reason says nothing. The user hasn't left it either.
     lost: Vec<FindingId>,
@@ -109,6 +121,8 @@ impl Findings {
     pub fn of(notes: &Loaded<Note>, work: &Work) -> Self {
         let mut found = Self {
             review: None,
+            by: None,
+            words: HashMap::new(),
             lost: Vec::new(),
             unread: Vec::new(),
             answered: Vec::new(),
@@ -123,6 +137,8 @@ impl Findings {
             let json = (note.version == VERSION).then(|| note.json.clone());
             let json = json.unwrap_or_default();
             if note.id == REVIEW {
+                found.by = json[BY].as_str().map(Into::into);
+                found.words = serde_json::from_value(json[WORDS].clone()).unwrap_or_default();
                 found.review = serde_json::from_value(json).ok();
                 found.is_complete &= found.review.is_some();
             } else if note.id == FIXED {
@@ -183,6 +199,14 @@ impl Findings {
             });
         }
         found
+    }
+
+    /// The newest review with all that was said since, if it is about this commit. `None` too
+    /// if a part of that can't be read or is lost, since the rest would look like all of it.
+    pub fn whole_review(&self, head: &Sha) -> Option<&ReviewAnswer> {
+        let is_whole = self.is_complete && self.lost.is_empty();
+        let review = self.review.as_ref();
+        review.filter(|review| is_whole && review.commit == *head)
     }
 
     /// The comments whose words a review of `head` needs.
@@ -351,6 +375,45 @@ impl Findings {
         }
     }
 
+    /// What the user has to read about these points before they settle them.
+    pub fn dispute(self, work: &Work, points: &[Open]) -> Dispute {
+        let known = self.review.iter().flat_map(|review| &review.findings);
+        // Our own words in place of a comment must not pass for its words.
+        let known = known.filter(|one| one.words.as_str() != NOT_THERE);
+        let asked = points.iter().map(|point| {
+            let id = id_of(point);
+            let mut known = known.clone();
+            let rejection = work.rejected.iter().find(|old| old.point == *point);
+            let finding = known.find(|one| Some(&one.id) == id.as_ref());
+            let criterion = finding.and_then(|one| one.criterion.as_ref());
+            AskedPoint {
+                point: point.clone(),
+                finding: finding.cloned(),
+                criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
+                reason: rejection.map(|old| old.reason.clone()),
+                is_answer_lost: id.is_some_and(|id| self.unread.contains(&id)),
+            }
+        });
+        let points = asked.collect();
+        let Some(review) = self.review else {
+            return Dispute {
+                by: None,
+                points,
+                description: None,
+                checked: Vec::new(),
+                left_out: LeftOut::default(),
+            };
+        };
+        let checked = review.checked.iter().map(|one| one.as_str().to_owned());
+        Dispute {
+            by: self.by,
+            points,
+            description: review.description,
+            checked: checked.collect(),
+            left_out: review.left_out,
+        }
+    }
+
     /// The finding that this decision of the user is about. An error is for the user.
     pub fn decided(
         &self,
@@ -422,8 +485,19 @@ fn id_of(point: &Open) -> Option<FindingId> {
     }
 }
 
-pub(super) fn review_note(review: &ReviewAnswer) -> Note {
-    note(REVIEW, json!(review))
+/// `by` is the program that reviewed, and `criteria` are those that it was given.
+pub(super) fn review_note(review: &ReviewAnswer, by: &str, criteria: &[String]) -> Note {
+    let named = review
+        .findings
+        .iter()
+        .filter_map(|it| it.criterion.as_ref());
+    let named: HashSet<_> = named.collect();
+    let words = criteria.iter().map(|text| (CriterionId::of(text), text));
+    let words: HashMap<_, _> = words.filter(|(id, _)| named.contains(id)).collect();
+    let mut json = json!(review);
+    json[BY] = by.into();
+    json[WORDS] = json!(words);
+    note(REVIEW, json)
 }
 
 pub(super) fn decision_note(id: &FindingId, decision: &Decision) -> Note {
@@ -442,7 +516,6 @@ fn note(id: &str, json: serde_json::Value) -> Note {
 mod tests {
     use super::*;
     use crate::domain::fixtures;
-    use crate::domain::review::LeftOut;
     use crate::domain::work::WorkId;
 
     const WHY: &str = "Nobody pays in yen";
@@ -476,14 +549,15 @@ mod tests {
     }
 
     fn review(findings: Vec<AiFinding>) -> Note {
-        review_note(&ReviewAnswer {
+        let review = ReviewAnswer {
             commit: sha(),
             criteria: Vec::new(),
             description: None,
             findings,
             checked: vec![said("The form")],
             left_out: LeftOut::default(),
-        })
+        };
+        review_note(&review, "claude", &[])
     }
 
     fn loaded(items: Vec<Note>) -> Loaded<Note> {
@@ -875,7 +949,7 @@ mod tests {
             .review
             .expect("one");
         review.commit = Sha("b2".into());
-        let seen = vec![review_note(&review), claim.clone()];
+        let seen = vec![review_note(&review, "claude", &[]), claim.clone()];
         assert_eq!(asked(seen, &nobody, "c3"), nothing);
 
         let id = id_of(&comment("r1")).expect("an ID");

@@ -269,6 +269,54 @@ fn work_grows_with_the_size_and_not_faster() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Nothing between them tells that a search can end. Some aren't valid, but they are read.
+#[test]
+fn many_tests_on_one_line_are_read_quickly() {
+    let cases = [
+        ("a.test.ts", "it('a',()=>{b();}) "),
+        ("a.test.ts", "it('a',()=>{}) "),
+        ("a.test.ts", "it.skip('a',()=>{b();}) "),
+        ("a.test.ts", "it.each([1])('a',()=>{b();}) "),
+        ("a.test.ts", "describe('a',()=>{it('a',()=>{b();})}) "),
+        ("a.test.ts", "@a it('a',()=>{b();}) "),
+        ("a_test.go", "t.Run(\"a\",func(t *testing.T){b()}) "),
+        (
+            "a_test.go",
+            "func TestA(t *testing.T){t.Run(\"a\",func(t *testing.T){b()})} ",
+        ),
+        ("a_test.go", "func TestA(t *testing.T) "),
+        ("src/a.rs", "#[test] fn a() {b();} "),
+        ("src/a.rs", "#[test] fn a() "),
+        ("src/a.rs", "#[test] #[a(b)] pub fn a() "),
+        ("src/a.rs", "#[test] fn a "),
+        ("src/test/ATest.java", "@Test void a() {b();} "),
+        ("src/test/ATest.java", "@Test void a() "),
+        ("src/test/ATest.java", "@Test @A(b) public void a() "),
+        ("src/test/ATest.java", "@Test "),
+        ("src/test/ATest.java", "void testA() "),
+        ("test_a.py", "def test_a(): b() "),
+        ("test_a.py", "def test_a() "),
+        ("test_a.py", "@a def test_a(): b() "),
+        ("test_a.py", "def test_a: b "),
+        ("test_a.py", "class TestA: def test_a(self): b() "),
+    ];
+    let mut wrong = Vec::new();
+    for (path, piece) in cases {
+        let files = |size: usize| {
+            let text = piece.repeat(size);
+            vec![
+                pair(path, &text, ""),
+                pair(path, "", &text),
+                pair(path, &text, "a"),
+            ]
+        };
+        if let Err(steps) = grows_with(files, 200) {
+            wrong.push(format!("{path} {piece:?}: {steps}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Code that uses up the steps, and code that searches for an end.
 #[test]
 fn work_ends_when_too_much_is_read() {
@@ -408,5 +456,31 @@ fn random_pieces_never_upset_the_scan() {
 #[test]
 fn control_characters_stay_as_data() {
     let was = "it('a\u{1b}[2J', () => { a(); });\n";
-    assert_eq!(found("a.test.js", was, "")[0].was, "a\u{1b}[2J");
+    assert_eq!(found("a.test.js", was, "")[0].was, was.trim());
+}
+
+/// Each of them is shown with its text, and all are in the same large file.
+#[test]
+fn many_gone_tests_are_shown_quickly() {
+    let shapes: [fn(usize) -> String; 4] = [
+        |size| "// a\n".repeat(size) + &"it('a', () => { b(); });".repeat(size),
+        |size| {
+            let tests = (0..size).map(|at| format!("it('a{at}', () => {{\n  b();\n}});\n"));
+            tests.collect()
+        },
+        |size| {
+            let checks = "  expect(b(1)).toBe(2);\n".repeat(size);
+            format!("it('a', () => {{\n{checks}}});\n")
+        },
+        |size| {
+            let (start, end) = ("expect(".repeat(size), ").toBe(2)".repeat(size));
+            format!("it('a', () => {{\n  {start}b(){end};\n}});\n")
+        },
+    ];
+    for (at, shape) in shapes.into_iter().enumerate() {
+        let now = "it('a', () => {\n  c();\n});\n";
+        let files = |size: usize| vec![pair("a.test.js", &shape(size), now)];
+        assert!(!weakened(&files(10)).weakened.is_empty(), "{at}");
+        assert_eq!(grows_with(files, 2_000), Ok(()), "{at}");
+    }
 }

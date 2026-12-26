@@ -22,6 +22,7 @@ impl fmt::Display for Step {
             Self::AskCopilot => "asking Copilot for a review",
             Self::Review => "reviewing the change",
             Self::Describe => "describing the pull request",
+            Self::Retitle => "changing the title of the pull request",
             Self::Rerun { run, .. } => return write!(f, "starting run {run} again"),
             Self::Fix => "fixing what is open",
             Self::MergeMain => "merging the main branch",
@@ -43,6 +44,8 @@ impl fmt::Display for Why {
             Self::OwnReview => "Our own review of this commit is missing",
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
+            Self::Jira => "Jira hasn't told the type of the story",
+            Self::OwnData => "The settings, the work folder or the database can't be read",
             Self::OtherHead => "GitHub shows another commit than the one we pushed",
             Self::StepUnclear => "It's unclear how the last step ended",
         })
@@ -171,6 +174,9 @@ fn question(need: &Need) -> String {
             format!("It isn't proven to be clean. {first}")
         }
         Need::NotCleanWithTeam(open) => with_team(open),
+        Need::WaitedTooLong(why @ Why::Jira) => format!(
+            "{why}, for too long now. Check your connection and your login to Jira, then go on."
+        ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
         Need::NotReadable(parts) => not_readable(parts),
         Need::UsageLimit => USAGE_LIMIT.into(),

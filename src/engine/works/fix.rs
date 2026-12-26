@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::build::{self, RULES, Undo};
 use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
+use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
 use crate::domain::StoryDetails;
 use crate::domain::work::{
@@ -186,7 +187,7 @@ pub(super) fn task(order: &Order, undo: &Undo) -> String {
     } else {
         order.text.task.clone()
     };
-    format!("{task}\n\n{RULES}\n\n{CANNOT}{undo}")
+    format!("{task}\n\n{RULES}\n\n{}{CANNOT}{undo}", saying::TASK)
 }
 
 pub(super) fn shape() -> Value {
@@ -194,9 +195,10 @@ pub(super) fn shape() -> Value {
         "type": "object",
         "properties": {
             "answers": answers_shape(),
+            "pull_request": saying::shape(),
             "cannot": { "type": ["string", "null"] },
         },
-        "required": ["answers", "cannot"],
+        "required": ["answers", "pull_request", "cannot"],
         "additionalProperties": false,
     })
 }

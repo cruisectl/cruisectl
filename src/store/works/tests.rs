@@ -95,6 +95,7 @@ fn full() -> Work {
             merges: 1,
             reviews: 1,
             is_merged: true,
+            is_retitled: false,
             more: 1,
         },
         ..queued(1)
@@ -127,6 +128,8 @@ fn told() -> ToldStory {
         title: "Pay by card".into(),
         print: StoryPrint::of(&stories()[0], &details()),
         changed: Some(at(6)),
+        other_titles: Vec::new(),
+        texts: Vec::new(),
     }
 }
 
@@ -137,6 +140,7 @@ fn weakened() -> Vec<SeenChange> {
         kind: WeakKind::TestGone,
         path: "tests/pay.rs".into(),
         line: Some(3),
+        is_old_line: false,
         was: "fn it_pays()".into(),
         now: String::new(),
         words: "The test it_pays is gone.".into(),
@@ -249,8 +253,34 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     });
+    let retitled = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            refused: vec![Attempt { run: 5, attempt: 2 }],
+            counts: Counts {
+                is_retitled: true,
+                ..Counts::default()
+            },
+            ..queued(110)
+        },
+        beside: Beside::default(),
+    };
+    // One is in a workflow of GitHub, and the other one comes from somewhere else.
+    let title_checks = [Some(20), None].map(|workflow| KnownCheck {
+        workflow,
+        name: "main".into(),
+    });
+    let knows_checks = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            title_checks: title_checks.into(),
+            ..queued(111)
+        },
+        beside: Beside::default(),
+    };
     let works = std::iter::once(first).chain(rest);
-    works.chain([with_checks, read]).chain(new).collect()
+    let works = works.chain([with_checks, read]).chain(new);
+    works.chain([retitled, knows_checks]).collect()
 }
 
 /// The beginning and the end of each kind of step.
@@ -332,6 +362,7 @@ pub fn step_lines() -> Vec<StepLine> {
         (Step::Open, StepResult::ClosedPr(pr_id())),
         (Step::Test, StepResult::Unknown),
         (Step::Review, StepResult::Said(StepEnd::Unreachable)),
+        done(Step::Retitle, Yield::Nothing),
     ];
     let lines = steps
         .into_iter()
@@ -380,7 +411,12 @@ pub fn saved_ready() -> Vec<SavedReady> {
 #[test]
 fn a_work_comes_back_as_it_was_saved() {
     let (_dir, mut store) = temp_store();
-    let works = saved_works();
+    let mut works = saved_works();
+    let told = works
+        .iter_mut()
+        .find_map(|saved| saved.beside.told.as_mut());
+    let told = told.expect("a story");
+    told.other_titles.push("Pay with a card".into());
     for saved in &works {
         store.save_work(saved, &[]).expect("save");
     }
@@ -565,8 +601,12 @@ fn a_work_without_a_readable_id_is_counted() {
     let expected = "Could not read 1 work, so it was skipped.";
     assert_eq!(loaded.problems, [expected]);
     let lost = store.lost_works().expect("load");
-    let (repo, branch) = ("shop/pay".into(), "feat/pay-1".into());
-    assert_eq!(lost, [LostWork { repo, branch }]);
+    let expected = LostWork {
+        story: StoryKey("PAY-1".into()),
+        repo: "shop/pay".into(),
+        branch: "feat/pay-1".into(),
+    };
+    assert_eq!(lost, [expected]);
 }
 
 #[test]

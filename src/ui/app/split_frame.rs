@@ -4,7 +4,7 @@
 use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Clear};
+use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Wrap};
 
 use super::App;
 use super::pane_frame::Head;
@@ -88,7 +88,10 @@ impl App {
         let area = placed.inner.inner(Margin::new(1, 0));
         match (self.story_in(pane), view) {
             (Some(detail), Some(view)) => detail.draw(frame, area, view, &self.switch_keys()),
-            _ if self.panes.awaited.contains(&pane) => frame.render_widget("Loading...", area),
+            _ if self.panes.awaited.contains(&pane) => {
+                let text = Paragraph::new(self.why_waits(pane));
+                frame.render_widget(text.wrap(Wrap { trim: true }), area);
+            }
             _ => self.draw_page(frame, area, view),
         }
     }

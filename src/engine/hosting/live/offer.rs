@@ -10,10 +10,9 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::requests::{agent_of, folders_of, model_of};
+use crate::engine::hosting::requests::{agent_of, branch_of, folders_of, model_of};
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
-use crate::git::branch_name;
 
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has started. Look at the story again first.";
@@ -27,6 +26,14 @@ pub(super) struct Offer {
     pub story: Box<StoryDetails>,
 }
 
+/// The branch for a story.
+pub(in crate::engine::hosting) struct Branch {
+    /// Or why there can't be one.
+    pub name: Result<String, String>,
+    /// Why no agent can work there by itself, if one in a terminal can.
+    pub not_alone: Option<String>,
+}
+
 impl Engine {
     /// Tells no agent anything.
     pub(super) async fn offer(
@@ -38,14 +45,17 @@ impl Engine {
     ) -> Result<Offer, String> {
         let story = self.story_on_board(account, key)?;
         let (config, _) = host.settings.read(false).await?;
-        let mut repos = repos(&config, &story);
-        if repos.is_empty() {
+        let found = repos(&config, &story);
+        if found.is_empty() {
             return Err(NO_REPOS.into());
         }
-        for repo in &mut repos {
-            if let Some(branch) = self.kept_branch(live, account, key, &repo.name).await {
-                repo.branch = branch;
-            }
+        let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
+        let hide = self.hide_stories(&config, &names).await;
+        let mut repos = Vec::new();
+        for (name, repo) in found {
+            let hides = hide.contains(name);
+            let branch = self.branch_for(Some(live), account, &story, repo, hides);
+            repos.push(offer_of_repo(&config, repo, name, branch.await));
         }
         let limits = config.of_loop;
         let by_itself = host.closed.is_none().then_some(ByItself {
@@ -69,10 +79,37 @@ impl Engine {
         offer_of(details, repos, by_itself)
     }
 
-    /// The branch of the last agent in a terminal, or why nobody can tell. The next one goes
-    /// on there, although the title of the story can have changed, and the name of the
-    /// branch with it. `None` if there is no such branch.
-    pub(in crate::engine::hosting) async fn kept_branch(
+    /// Where the next agent works on this story. It goes on where the last one in a terminal
+    /// was, although the title of the story can have changed, and the name of the branch with
+    /// it.
+    pub(in crate::engine::hosting) async fn branch_for(
+        &self,
+        live: Option<&Live>,
+        account: Option<&JiraAccount>,
+        story: &Story,
+        repo: &RepoConfig,
+        hides_title: bool,
+    ) -> Branch {
+        let name = repo.github.as_deref().unwrap_or_default();
+        let kept = match live {
+            Some(live) => self.kept_branch(live, account, &story.key, name).await,
+            None => None,
+        };
+        let new = branch_of(&repo.branch, story, hides_title);
+        // Nobody can tell whether the title is in it: it could be an older one.
+        let not_alone = match &kept {
+            Some(Ok(kept)) if hides_title && new.as_ref() != Ok(kept) => Some(tells_title(kept)),
+            _ => None,
+        };
+        Branch {
+            name: kept.unwrap_or(new),
+            not_alone,
+        }
+    }
+
+    /// The branch of the last agent in a terminal, or why nobody can tell. `None` if there is
+    /// no such branch.
+    async fn kept_branch(
         &self,
         live: &Live,
         account: Option<&JiraAccount>,
@@ -137,34 +174,53 @@ fn offer_of(
     })
 }
 
-/// Each repo once, those for the project of the story first.
-fn repos(config: &Config, story: &Story) -> Vec<AgentRepo> {
+/// Each repo once with its name, those for the project of the story first.
+fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, &'a RepoConfig)> {
     let is_for_it = |repo: &RepoConfig| {
         let mut projects = repo.jira_projects.iter();
         let of_story = story.key.project();
         projects.any(|one| of_story.is_some_and(|of_story| one.eq_ignore_ascii_case(of_story)))
     };
     let (first, rest): (Vec<_>, Vec<_>) = config.repos.iter().partition(|repo| is_for_it(repo));
-    let mut found: Vec<AgentRepo> = Vec::new();
+    let mut found: Vec<(&str, &RepoConfig)> = Vec::new();
     for repo in first.into_iter().chain(rest) {
         let Some(name) = &repo.github else {
             continue;
         };
-        if found
+        if !found
             .iter()
-            .any(|known| known.name.eq_ignore_ascii_case(name))
+            .any(|(known, _)| known.eq_ignore_ascii_case(name))
         {
-            continue;
+            found.push((name, repo));
         }
-        let branch = branch_name(&repo.branch, &story.key, &story.title, &story.kind);
-        found.push(AgentRepo {
-            name: name.clone(),
-            branch: branch.map_err(|error| error.to_string()),
-            agents: agents(config, repo, name),
-            has_tests: repo.test.is_some(),
-        });
     }
     found
+}
+
+fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch) -> AgentRepo {
+    let mut agents = agents(config, repo, name);
+    if let Some(why) = branch.not_alone {
+        for agent in &mut agents {
+            // What the settings don't allow comes first.
+            agent.by_itself = agent.by_itself.clone().and(Err(why.clone()));
+        }
+    }
+    AgentRepo {
+        name: name.into(),
+        branch: branch.name,
+        agents,
+        has_tests: repo.test.is_some(),
+    }
+}
+
+/// An agent that works by itself pushes its branch, and everybody can read the name then.
+fn tells_title(branch: &str) -> String {
+    format!(
+        "The last agent worked on the branch {}, which can have the title of the story in its \
+         name, and everybody may be able to see this repo. Go on in a terminal, or set \
+         public_story = true in all folders of the repo.",
+        clean(branch)
+    )
 }
 
 /// What the settings say of this agent there now.

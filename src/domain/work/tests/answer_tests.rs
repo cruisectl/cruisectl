@@ -145,6 +145,47 @@ fn an_agent_that_was_told_nothing_did_not_stand_still() {
     assert_eq!(clean.phase, Phase::Doing(Step::Describe));
 }
 
+/// The question about the title or the description, after a fix that an order came in with.
+pub(super) fn asks_for_words(open: &[Open]) -> Work {
+    let work = Work {
+        open: open.to_vec(),
+        ..commented()
+    };
+    let result = Yield::OnlyWords {
+        tree: last_files(&work),
+        points: vec![Open::Finding(finding())],
+    };
+    send(&work, &ends(&work, StepEnd::Done(result))).work
+}
+
+/// An order is nothing that the user could leave for a reason.
+#[test]
+fn only_what_is_about_the_words_can_be_left() {
+    let words = || Open::Finding(finding());
+    let wished = order(1, "Use the old form");
+    let asked = asks_for_words(&[words(), wished.clone()]);
+    assert_eq!(asked.wrong_words(), [words()]);
+
+    let point = words();
+    let left = wish(
+        &asked,
+        Wish::Decide {
+            point,
+            is_wanted: false,
+        },
+    )
+    .work;
+    assert_eq!((&left.hold, left.wrong_words()), (&None, Vec::new()));
+    assert!(left.open.contains(&wished));
+
+    // The same points in any other question.
+    let other = Work {
+        hold: Some(Hold::Paused),
+        ..asked
+    };
+    assert_eq!(other.wrong_words(), []);
+}
+
 /// Nothing in the folder can settle such a point.
 #[test]
 fn a_question_about_the_description_keeps_the_orders() {

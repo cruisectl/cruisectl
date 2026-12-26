@@ -725,6 +725,25 @@ fn a_repo_that_is_only_for_reading_starts_nothing() {
     assert!(ui.shows("Which workflow of"), "{}", ui.text());
 }
 
+/// The first repo comes from the engine too.
+#[test]
+fn without_the_engine_nobody_is_told_to_wait_for_a_repo() {
+    for command in [":run", ":pr"] {
+        let mut ui = open(":pipelines", with(|s| s.repos.clear()));
+        ui.app.on_message(ToUi::Bye);
+        ui.command(command);
+        let why = "The engine isn't running. Press r to restart it.";
+        assert_eq!(says(&ui), why, "{command}");
+    }
+
+    // An engine wouldn't change this.
+    let read_only = with(|s| s.repos.iter_mut().for_each(|x| x.right = RepoRight::Read));
+    let mut ui = open(":pipelines", read_only);
+    ui.app.on_message(ToUi::Bye);
+    ui.command(":run");
+    assert!(says(&ui).contains("You may not"), "{}", ui.text());
+}
+
 /// `owner:branch` is what a pull request from a fork shows.
 #[test]
 fn a_fork_has_no_branch_to_start_from() {
