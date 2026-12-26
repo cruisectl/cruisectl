@@ -48,6 +48,8 @@ impl Life {
             Wish::HandBack(self.world.folder.clone()),
             Wish::Accept(ids),
             Wish::Undo,
+            Wish::AskCopilot,
+            Wish::WithoutCopilot,
             Wish::Decide { point, is_wanted },
             Wish::SendBack(format!("Wish {}", self.orders)),
             Wish::Sent,

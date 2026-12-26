@@ -31,7 +31,7 @@ impl Turn<'_> {
             _ if work.hold.is_some() => Next::rest(work),
             Step::Folder => self.begin(work, step),
             _ if work.files.is_unread() => self.begin(work, Step::ReadFolder),
-            Step::AskCopilot if !self.rules.copilot => self.go_to(work, Step::Review),
+            Step::AskCopilot if !self.asks_copilot(&work) => self.after_copilot(work),
             Step::Push if needs_a_word(&work) => self.ask_to_finish(work),
             Step::Push if self.rules.ask_before_push => self.hold(work, Hold::AskPush),
             _ => self.go_at_once(work, step),
@@ -53,9 +53,26 @@ impl Turn<'_> {
         }
     }
 
+    fn asks_copilot(self, work: &Work) -> bool {
+        self.rules.copilot && work.copilot.may_ask(work.pushed.as_ref())
+    }
+
+    /// Goes on once Copilot was asked, or without it.
+    pub fn after_copilot(self, work: Work) -> Next {
+        if work.reviewed != work.pushed {
+            self.go_to(work, Step::Review)
+        } else if work.hold.is_some() {
+            Next::rest(self.enter(work, Phase::Checking))
+        } else {
+            self.check(work)
+        }
+    }
+
     /// Why the step may not begin before the user has a say.
     pub fn refusal(self, work: &Work, step: Step) -> Option<Need> {
-        let is_review = matches!(step, Step::AskCopilot | Step::Review);
+        // Copilot is also asked again after our own review, and then none of ours follows.
+        let is_review =
+            step == Step::Review || step == Step::AskCopilot && work.reviewed != work.pushed;
         if is_review && work.counts.reviews >= REVIEWS {
             return Some(Need::ReviewsUsed);
         }
@@ -78,6 +95,10 @@ impl Turn<'_> {
         if step == Step::Push && needs_a_word(&work) {
             // It was only looked at so far, or the last try has ended.
             return self.ask_to_finish(Work { step: None, ..work });
+        }
+        if step == Step::AskCopilot && !self.asks_copilot(&work) {
+            // The settings can have changed since it was looked at.
+            return self.after_copilot(Work { step: None, ..work });
         }
         let attempt = work.counts.failed.saturating_add(1);
         let (work, record) = self.record(work, step, attempt);

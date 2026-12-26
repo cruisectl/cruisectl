@@ -352,6 +352,9 @@ pub trait Script: Judge {
     /// text, the review to ask for or the run to start again.
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure>;
 
+    /// Whether the settings of now ask Copilot for a review of this work.
+    async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;
+
     /// What GitHub and our reviewer say now. What couldn't be read is a gap in it.
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts;
 }

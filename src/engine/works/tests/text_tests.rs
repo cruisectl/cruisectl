@@ -252,7 +252,7 @@ async fn a_draft_waits_until_the_kind_of_its_story_is_known() {
     assert_eq!(stage.work(id).hold, None);
 
     set_kind(&stage, Some("Bug"));
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
     assert_eq!(stage.world.truth().prs[0].title, "fix: pay by card");
 }
 

@@ -9,7 +9,7 @@ use super::ReadSettings;
 use super::folders::repo_in;
 use super::requests::{agent_of, model_of, program_of};
 use super::reviewer::reviewer_of;
-use super::settings::Reader;
+use super::settings::{Reader, copilot_effort};
 use crate::ai::Choice;
 use crate::clean::clean;
 use crate::config::Config;
@@ -169,6 +169,7 @@ impl Sources for Now {
             pattern: repo.pr_title.clone(),
             template: repo.pr_template.clone(),
             public_story: tells_everybody(&config, name),
+            copilot: copilot_effort(&config, name),
             model,
         })
     }

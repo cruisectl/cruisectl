@@ -22,6 +22,6 @@ expression: ui.text()
           │     All keys (?)                                         │
           │     Check if it's ready (:ready)                         │
           │     Call it ready (:ready yes)                           │
-          │                                                          │
+          │     Check the whole sprint (:ready sprint)               │
           │ 1-9 Choose   j Down   k Up   Esc Close                   │
           └──────────────────────────────────────────────────────────┘

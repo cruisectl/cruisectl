@@ -6,7 +6,7 @@ use super::support::{facts, failing, remark};
 use super::world::World;
 use crate::domain::checks::tests::check;
 use crate::domain::work::*;
-use crate::domain::{AiRemark, Answered, Check, CheckState, Gap, Sha};
+use crate::domain::{AiRemark, Answered, Check, CheckState, CopilotReview, Gap, Sha};
 
 pub fn random_facts(random: Rng, world: &World, work: &Work) -> Facts {
     let mut random = random;
@@ -14,6 +14,7 @@ pub fn random_facts(random: Rng, world: &World, work: &Work) -> Facts {
     if world.reviewed != work.pushed {
         facts.findings = None;
     }
+    facts.copilot = world.copilot(work);
     if random.bool() {
         return facts;
     }
@@ -74,6 +75,13 @@ pub fn random_facts(random: Rng, world: &World, work: &Work) -> Facts {
     }
     if pick(12) {
         facts.evidence.gaps = vec![Gap::SourceFailed("checks".into())];
+    }
+    if pick(8) {
+        facts.copilot = CopilotReview::NotRead;
+    }
+    if pick(8) {
+        facts.copilot = CopilotReview::Waiting;
+        facts.evidence.gaps = vec![Gap::AiReviewPending("Copilot".into())];
     }
     if pick(20) {
         facts.evidence.head = Sha("another".into());

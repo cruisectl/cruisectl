@@ -17,8 +17,8 @@ use crate::domain::samples::*;
 use crate::domain::*;
 
 const WHAT_TO_DO: &str = "The format of the messages changed, so other versions no longer \
-    understand them. Raise PROTOCOL by one in src/protocol.rs, then replace \
-    src/protocol/sample.json with this:";
+    understand them. Replace src/protocol/sample.json with this, and PROTOCOL \
+    changes by itself:";
 
 /// The same as [`check_that_the_sample_has_all_variants`], for an AI.
 fn check_that_the_sample_has_it(request: &AiRequest) {
@@ -650,7 +650,7 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
 }
 
 #[test]
-fn a_changed_format_needs_a_new_protocol_number() {
+fn a_changed_format_needs_a_new_sample() {
     check_that_the_sample_has_all_variants();
     check_that_the_sample_has_all_drafts();
     let acts = actions().map(|action| ToEngine::Act {
@@ -686,7 +686,9 @@ fn a_changed_format_needs_a_new_protocol_number() {
     });
     let seen: Vec<_> = seen.collect();
     let now = json!({
-        "protocol": PROTOCOL,
+        // One line for each message that kept its shape but means something else
+        // now. Other versions must not mistake it for the old one.
+        "new_meanings": [],
         "to_engine": [
             json!(acts),
             json!(ask),
@@ -736,4 +738,34 @@ fn a_changed_format_needs_a_new_protocol_number() {
 
     let text = serde_json::to_string_pretty(&now).expect("JSON");
     assert!(now == stored, "{WHAT_TO_DO}\n{text}");
+}
+
+#[test]
+fn every_change_of_the_sample_changes_the_protocol_number() {
+    let sample = include_bytes!("sample.json");
+    assert_eq!(number_of(sample), PROTOCOL);
+    // Whole blocks and what is left over are read in different ways.
+    let places = (0..64).chain(sample.len() - 64..sample.len());
+
+    for place in places {
+        for bit in 0..8 {
+            let mut changed = sample.to_vec();
+            changed[place] ^= 1 << bit;
+            assert_ne!(number_of(&changed), PROTOCOL, "bit {bit} at {place}");
+        }
+    }
+    assert_ne!(number_of(&sample[1..]), PROTOCOL);
+    assert_ne!(number_of(&[sample, &[0][..]].concat()), PROTOCOL);
+}
+
+/// Two changes that Git puts together make a third format.
+#[test]
+fn two_changes_together_have_a_number_of_their_own() {
+    let [neither, one, other, both] =
+        ["a b", "a1 b", "a b2", "a1 b2"].map(|sample| number_of(sample.repeat(9).as_bytes()));
+
+    assert_ne!(both, one);
+    assert_ne!(both, other);
+    assert_ne!(one, other);
+    assert_ne!(both, neither);
 }
