@@ -301,6 +301,7 @@ impl World {
             3 | 4 => Yield::Files {
                 tree: self.folder.clone(),
                 answers: told.iter().map(rejection).collect(),
+                not_told: Vec::new(),
             },
             _ => {
                 let done = told.iter().filter_map(mark);

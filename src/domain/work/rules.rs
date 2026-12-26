@@ -116,6 +116,8 @@ impl Why {
             | Self::OwnReview
             | Self::Answers
             | Self::Unreachable
+            | Self::Jira
+            | Self::OwnData
             | Self::OtherHead => Some(WaitKind::Outage),
         }
     }

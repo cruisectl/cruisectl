@@ -6,12 +6,16 @@ use serde_json::{Value, json};
 
 use super::outside::Tested;
 use crate::agent::TestStop;
-use crate::domain::work::Tree;
+use crate::clean::{clean, clean_lines};
+use crate::domain::pr_text::TestsRun;
+use crate::domain::work::{SeenTests, TestsEnd, Tree};
 use crate::store::{Loaded, Note};
 
 /// There is only one for each work: the last one counts.
 const ID: &str = "tests";
 const VERSION: u32 = 1;
+/// In bytes, of what the user sees of it.
+const MOST_OUTPUT: usize = 64 * 1024;
 /// In bytes, for a reviewer.
 const MOST_NAMES: usize = 64 * 1024;
 
@@ -66,6 +70,20 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
     }
 }
 
+/// What is known about the tests of these files. A run on others says nothing about them.
+pub(super) fn state(notes: &Loaded<Note>, files: Option<&Tree>) -> TestsRun {
+    let note = notes.items.iter().find(|note| note.id == ID);
+    let note = note.filter(|note| note.version == VERSION);
+    let kept = note.and_then(|note| serde_json::from_value::<Kept>(note.json.clone()).ok());
+    match kept.filter(|kept| Some(&kept.tree) == files) {
+        Some(Kept { command: None, .. }) => TestsRun::NoCommand,
+        Some(Kept {
+            passed: Some(true), ..
+        }) => TestsRun::Passed,
+        _ => TestsRun::Unknown,
+    }
+}
+
 /// What the last run said, for a reviewer of exactly these files. `None` if it was about
 /// others, or if nobody can read it.
 pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
@@ -89,9 +107,8 @@ pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
     }))
 }
 
-/// How the last run failed, for the agent that has to repair it. An error means that
-/// nobody can read what it said.
-pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
+/// The last run. An error means that nobody can read what it said.
+fn last(notes: &Loaded<Note>) -> Result<Option<Kept>, ()> {
     let Some(note) = notes.items.iter().find(|note| note.id == ID) else {
         // It can be the one that couldn't be read.
         return if notes.problems.is_empty() {
@@ -103,10 +120,45 @@ pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
     if note.version != VERSION {
         return Err(());
     }
-    let kept: Kept = serde_json::from_value(note.json.clone()).map_err(drop)?;
-    if kept.passed != Some(false) {
+    serde_json::from_value(note.json.clone()).map_err(drop)
+}
+
+/// The last run, for the user. An error means the same as in [`failure`].
+pub(super) fn seen(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
+    let Some(kept) = last(notes)? else {
         return Ok(None);
-    }
+    };
+    let how = match (kept.passed, kept.code) {
+        (None, _) => TestsEnd::NotRun,
+        (Some(true), _) => TestsEnd::Passed,
+        _ if kept.is_time_up => TestsEnd::TimeUp,
+        (_, Some(code)) => TestsEnd::Code(code),
+        (_, None) => TestsEnd::Signal,
+    };
+    Ok(Some(SeenTests {
+        command: kept.command.as_deref().map(clean),
+        how,
+        output: clean_lines(end_of(&kept.output, MOST_OUTPUT)),
+        blocked: kept.blocked.iter().map(|text| clean(text)).collect(),
+        is_memory_open: kept.is_memory_open,
+        at: kept.at,
+    }))
+}
+
+/// At most so many bytes from the end.
+fn end_of(text: &str, most: usize) -> &str {
+    let from = text.len().saturating_sub(most);
+    let from = (from..=text.len()).find(|at| text.is_char_boundary(*at));
+    &text[from.unwrap_or(0)..]
+}
+
+/// How the last run failed, for the agent that has to repair it. An error means that
+/// nobody can read what it said.
+pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
+    let failed = last(notes)?.filter(|kept| kept.passed == Some(false));
+    let Some(kept) = failed else {
+        return Ok(None);
+    };
     let how = match kept.code {
         _ if kept.is_time_up => "It took too long and was ended".into(),
         Some(code) => format!("It ended with the code {code}"),
@@ -123,6 +175,49 @@ pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::TestEnd;
+    use crate::domain::fixtures::at;
+    use crate::engine::works::outside::TestRun;
+
+    fn kept(end: Option<(TestStop, i32)>) -> Loaded<Note> {
+        let run = end.map(|(how, code)| TestRun {
+            command: "just test".into(),
+            end: TestEnd {
+                how,
+                code: Some(code),
+                output: String::new(),
+                passed: Vec::new(),
+                is_memory_open: false,
+                blocked: Vec::new(),
+            },
+        });
+        let tree = Tree("now".into());
+        Loaded {
+            items: vec![note(&Tested { tree, run }, at(1))],
+            problems: Vec::new(),
+        }
+    }
+
+    /// Colleagues trust what a pull request says about the tests.
+    #[test]
+    fn only_a_run_on_the_same_files_says_that_the_tests_passed() {
+        let (now, before) = (Tree("now".into()), Tree("before".into()));
+        let passed = kept(Some((TestStop::Ended, 0)));
+        assert_eq!(state(&passed, Some(&now)), TestsRun::Passed);
+        assert_eq!(state(&passed, Some(&before)), TestsRun::Unknown);
+        assert_eq!(state(&passed, None), TestsRun::Unknown);
+        for end in [(TestStop::Ended, 1), (TestStop::TimeUp, 0)] {
+            assert_eq!(state(&kept(Some(end)), Some(&now)), TestsRun::Unknown);
+        }
+        assert_eq!(state(&kept(None), Some(&now)), TestsRun::NoCommand);
+        assert_eq!(state(&kept(None), Some(&before)), TestsRun::Unknown);
+
+        let mut newer = passed;
+        newer.items[0].version += 1;
+        assert_eq!(state(&newer, Some(&now)), TestsRun::Unknown);
+        newer.items.clear();
+        assert_eq!(state(&newer, Some(&now)), TestsRun::Unknown);
+    }
 
     /// The rest is counted, so that nobody takes a test for missing.
     #[test]

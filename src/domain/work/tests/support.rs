@@ -89,8 +89,11 @@ pub fn finds(work: &Work, found: Found) -> Event {
 
 /// The files after a fix that says nothing about its points.
 pub fn files(tree: Tree) -> Yield {
-    let answers = Vec::new();
-    Yield::Files { tree, answers }
+    Yield::Files {
+        tree,
+        answers: Vec::new(),
+        not_told: Vec::new(),
+    }
 }
 
 /// Looks every minute from the first one to the last one, each time with this.
@@ -125,7 +128,7 @@ pub fn good(work: &Work) -> Yield {
         Step::Push => Yield::Pushed(head()),
         Step::Open => Yield::Opened(pr_id(1)),
         Step::Review => Yield::Reviewed,
-        Step::AskCopilot | Step::Describe | Step::Rerun { .. } => Yield::Nothing,
+        Step::AskCopilot | Step::Describe | Step::Retitle | Step::Rerun { .. } => Yield::Nothing,
         Step::MergeMain => Yield::MergedMain(Merged::Done { commit, tree }),
     }
 }
@@ -181,6 +184,9 @@ pub fn facts(work: &Work) -> Facts {
         wants_review: false,
         weakened: Vec::new(),
         errors: Vec::new(),
+        title: "Pay by card".into(),
+        can_retitle: false,
+        title_waits: None,
         since_push: SignedDuration::from_mins(5),
         pr: PrState::Draft,
     }
@@ -194,12 +200,10 @@ pub fn with_checks(work: &Work, checks: Vec<Check>) -> Facts {
 
 /// The check `name` failed with this first error.
 pub fn failing(work: &Work, name: &str, error: &str) -> Facts {
+    let check = check(name, CheckState::Failed);
     Facts {
-        errors: vec![FirstError {
-            check: name.into(),
-            text: error.into(),
-        }],
-        ..with_checks(work, vec![check(name, CheckState::Failed)])
+        errors: vec![FirstError::of(&check, error.into())],
+        ..with_checks(work, vec![check])
     }
 }
 

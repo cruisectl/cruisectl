@@ -118,9 +118,11 @@ impl<'a> Compared<'a> {
                 let (path, print) = elsewhere.unwrap_or_default();
                 let place = [&old.print(), path, &print].join("\n");
                 let gone = Weakened::new(WeakKind::TestGone, &file.path, [name, ""], &place);
-                judged
-                    .weakened
-                    .push(gone.at(Some(old.test.line)).saying(text));
+                judged.weakened.push(
+                    gone.at_old(old.test.line)
+                        .showing(old.text(file.was.as_ref()), "")
+                        .saying(text),
+                );
             }
         }
     }
@@ -173,7 +175,7 @@ impl<'a> Compared<'a> {
             let words = words::module(&module.name);
             judged[file]
                 .weakened
-                .push(gone.at(Some(module.line)).saying(words));
+                .push(gone.at_old(module.line).saying(words));
         }
     }
 
@@ -214,8 +216,23 @@ fn gone_file(file: &FilePair, gone: &[&Found]) -> Weakened {
     let names: Vec<&str> = gone.iter().map(|old| &*old.test.name).collect();
     let prints: Vec<String> = gone.iter().map(|old| old.print()).collect();
     let place = format!("file\n{}", prints.join("\n"));
-    let texts = [&*names.join(", "), ""];
-    Weakened::new(WeakKind::TestGone, &file.path, texts, &place).saying(words::all_gone(&names))
+    // Other code of the file can be somewhere else now. Parts of a test are in its text.
+    let mut texts = Vec::new();
+    let mut end = 0;
+    for old in gone {
+        if old.test.bytes.0 >= end {
+            texts.push(old.text(file.was.as_ref()));
+            end = old.test.bytes.1;
+        }
+    }
+    let finding = Weakened::new(
+        WeakKind::TestGone,
+        &file.path,
+        [&*names.join(", "), ""],
+        &place,
+    );
+    let finding = finding.saying(words::all_gone(&names));
+    finding.showing(&texts.join("\n\n"), "")
 }
 
 fn tests<'a>(sides: &'a [Sides], side: impl Fn(usize) -> (&'a Side, bool)) -> Vec<Found<'a>> {

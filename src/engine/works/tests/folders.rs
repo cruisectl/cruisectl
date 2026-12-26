@@ -2,6 +2,7 @@
 
 use super::world::*;
 use super::*;
+use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
 const COPY: &str = "copy of ";
@@ -13,7 +14,7 @@ fn missing() -> Failure {
     }
 }
 
-fn newest(folder: &Folder) -> &Commit {
+fn newest(folder: &world::Folder) -> &Commit {
     folder.commits.last().expect("a commit")
 }
 
@@ -53,7 +54,7 @@ fn test_run(is_fine: bool, blocked: &str) -> TestRun {
 }
 
 impl Truth {
-    fn folder(&mut self, work: &WorkPlace) -> &mut Folder {
+    fn folder(&mut self, work: &WorkPlace) -> &mut world::Folder {
         self.folders.get_mut(&work.branch).expect("a folder")
     }
 }
@@ -83,6 +84,18 @@ impl Folders for World {
         Ok(self.in_folder(work, find).await)
     }
 
+    async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure> {
+        let hidden = self.truth().plan.hides_folder_for;
+        if let Some(time) = hidden {
+            sleep(time).await;
+            return Err(missing());
+        }
+        // Others can work in it meanwhile.
+        let is_there = !self.truth().folder(work).commits.is_empty();
+        // The name of a folder can hold anything.
+        Ok(is_there.then(|| PathBuf::from("wo\u{202e}rk").join(&work.branch)))
+    }
+
     async fn is_quiet(&self, _: &WorkPlace) -> Result<bool, Failure> {
         let _look = self.count_look();
         sleep(SHORT).await;
@@ -102,6 +115,7 @@ impl Folders for World {
             git: "git".into(),
             covered: Vec::new(),
             reads: Vec::new(),
+            tools: Vec::new(),
             temp: "temp".into(),
             network: Network::default(),
         })
@@ -126,6 +140,7 @@ impl Folders for World {
             git: "git".into(),
             covered: Vec::new(),
             reads: Vec::new(),
+            tools: Vec::new(),
             temp: "temp".into(),
             network: Network::default(),
         })
@@ -188,6 +203,25 @@ impl Folders for World {
 
     async fn guide(&self, _: &WorkPlace) -> Result<Guide, Failure> {
         Ok(self.truth().plan.guide.clone())
+    }
+
+    async fn template(&self, _: &WorkPlace, _: Option<&str>) -> Result<RepoTemplate, Failure> {
+        let text = self.truth().plan.template.clone();
+        Ok(text.map_or(RepoTemplate::None, RepoTemplate::Text))
+    }
+
+    async fn places(&self, work: &WorkPlace) -> Result<Places, Failure> {
+        if self.truth().plan.hides_places {
+            return Err(Failure {
+                why: "the folder can't be read".into(),
+                again: true,
+            });
+        }
+        Ok(Places {
+            work: vec![format!("/home/alex/works/{}", work.branch)],
+            copies: vec!["/home/alex/temp".into()],
+            home: vec!["/home/alex".into()],
+        })
     }
 
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure> {
@@ -254,6 +288,12 @@ impl Folders for World {
     }
 
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+        if self.truth().plan.is_offline {
+            return Err(Failure {
+                why: "You're offline".into(),
+                again: true,
+            });
+        }
         let left = self.truth().plan.refused_pushes;
         if left > 0 {
             self.in_folder(work, |truth| truth.plan.refused_pushes = left - 1)
@@ -285,6 +325,12 @@ impl Folders for World {
     }
 
     async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure> {
+        if self.truth().plan.is_offline {
+            return Err(Failure {
+                why: "You're offline".into(),
+                again: true,
+            });
+        }
         let look = |truth: &mut Truth| {
             let remote = truth.remote.get(&work.branch);
             remote.map(|commit| commit.sha.clone())

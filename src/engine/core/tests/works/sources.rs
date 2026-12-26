@@ -7,10 +7,10 @@ use super::super::login::{Two, other_site};
 use super::*;
 use crate::ai::Program;
 use crate::domain::fixtures::at;
-use crate::domain::work::{Step, Work};
+use crate::domain::work::{Need, Step, Work};
 use crate::domain::{JiraAccount, samples};
 use crate::engine::hosting::Now;
-use crate::engine::works::{Failure, Means, Sources};
+use crate::engine::works::{Failure, Means, PrMeans, Sources};
 use crate::store::{Beside, SavedWork};
 
 fn failure<T>(why: &str, again: bool) -> Result<T, Failure> {
@@ -45,9 +45,20 @@ async fn means_for(
     has_folder: bool,
     saved: &SavedWork,
 ) -> Result<Means, Failure> {
+    let ask = async |now: Now| now.means(saved, step).await;
+    in_settings(settings, has_folder, ask).await
+}
+
+async fn in_settings<T>(
+    settings: &str,
+    has_folder: bool,
+    ask: impl AsyncFnOnce(Now) -> Result<T, Failure>,
+) -> Result<T, Failure> {
     let home = tempfile::tempdir().expect("temp dir");
     if has_folder {
-        std::fs::create_dir(home.path().join("billing")).expect("create");
+        for folder in ["billing", "billing-2"] {
+            std::fs::create_dir(home.path().join(folder)).expect("create");
+        }
     }
     let (text, folder) = (settings.to_string(), home.path().to_path_buf());
     let read = move |are_there: bool| {
@@ -56,8 +67,8 @@ async fn means_for(
         config.map_err(|problems| problems[0].to_string())
     };
     let t = new_engine();
-    let means = Now::new(&t.engine, Arc::new(read)).means(saved, step).await;
-    means.map_err(|failure| Failure {
+    let answer = ask(Now::new(&t.engine, Arc::new(read))).await;
+    answer.map_err(|failure| Failure {
         why: failure.why.replace(&*home.path().to_string_lossy(), "~"),
         ..failure
     })
@@ -214,6 +225,107 @@ async fn the_settings_of_now_say_what_an_agent_may_use() {
     assert_eq!((means.turns, means.rules.step_seconds), (7, 5 * 60));
     assert_eq!(means.rules.micro_dollars, 3_000_000);
     assert_eq!(means.test.as_deref(), Some("just test"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
+    let work = saved(None);
+    let of =
+        async |settings: &str| in_settings(settings, true, async |now| now.pr(&work).await).await;
+    let lines = "pr_title = \"{key} {title}\"\npr_template = \"docs/pr.md\"\npublic_story = true";
+    let repo = of_repo(lines).replace("claude", "claude: opus");
+    let expected = PrMeans {
+        pattern: Some("{key} {title}".into()),
+        template: Some("docs/pr.md".into()),
+        public_story: true,
+        model: Some("opus".into()),
+    };
+    assert_eq!(of(&repo).await, Ok(expected));
+    assert_eq!(of(&of_repo("")).await, Ok(PrMeans::default()));
+
+    // Another folder of the repo says no, or could if it weren't missing right now.
+    let second = repo.replace("~/billing", "~/billing-2");
+    let away = repo.replace("~/billing", "~/away");
+    let silent = second.replace("public_story = true", "");
+    for (other, tells) in [(second, true), (silent, false), (away, false)] {
+        let both = of(&format!("{repo}{other}")).await.expect("means");
+        assert_eq!(both.public_story, tells, "{other}");
+    }
+}
+
+/// The type of the pull request follows it.
+#[tokio::test(start_paused = true)]
+async fn the_kind_of_a_story_is_known_from_the_board() {
+    let Two { t, .. } = Two::new().await;
+    let board = t.now();
+    let mut stories = board.stories.iter();
+    let story = stories.find(|it| it.key == key(STORY)).expect("a story");
+    let sources = now(&t.engine);
+    let ours = saved(board.account.clone());
+    assert_eq!(sources.kind(&ours).await, Ok(story.kind.clone()));
+
+    let start = Instant::now();
+    let mut gone = ours.clone();
+    gone.work.story = key("PAY-9999");
+    for nowhere in [gone, saved(Some(other_site())), saved(None)] {
+        assert_eq!(sources.kind(&nowhere).await, Ok(String::new()));
+    }
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+/// Right after a start, with a new cache. A bug would become a new feature.
+#[tokio::test(start_paused = true)]
+async fn nobody_guesses_the_kind_of_a_story_before_the_board_is_there() {
+    let t = new_engine();
+    let sources = now(&t.engine);
+    let ours = saved(Some(samples::account()));
+
+    let later = async {
+        sleep(3 * MINUTE).await;
+        t.engine.sync().await;
+    };
+    let (kind, ()) = tokio::join!(sources.kind(&ours), later);
+
+    let board = t.now();
+    let mut stories = board.stories.iter();
+    let story = stories.find(|it| it.key == key(STORY)).expect("a story");
+    assert_eq!(kind, Ok(story.kind.clone()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_board_that_never_comes_is_no_reason_to_guess() {
+    let t = new_engine();
+    let start = Instant::now();
+
+    let kind = now(&t.engine).kind(&saved(Some(samples::account()))).await;
+
+    let text = "Jira hasn't told the type of the story yet. Check your connection and your login \
+        to Jira";
+    assert_eq!(kind, failure(text, true));
+    let question = Need::StepFailed {
+        step: Step::Commit,
+        why: kind.expect_err("a reason").why,
+    };
+    let question = question.to_string();
+    assert!(question.contains(text), "cut off: {question}");
+    let took = start.elapsed();
+    assert!(took > 4 * MINUTE && took < 10 * MINUTE, "{took:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_waits_for_the_board_keeps_no_engine_alive() {
+    let t = new_engine();
+    let sources = now(&t.engine);
+    let ours = saved(Some(samples::account()));
+    let end = async {
+        sleep(MINUTE).await;
+        drop(t);
+    };
+    let (kind, ()) = tokio::join!(timeout(2 * MINUTE, sources.kind(&ours)), end);
+    assert_eq!(
+        kind.expect("no wait"),
+        failure("cruisectl is stopping", true)
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -26,6 +26,8 @@ pub enum Step {
     Review,
     /// Writes our part of the text of the pull request.
     Describe,
+    /// Changes the title of the pull request after a check has refused it.
+    Retitle,
     /// Starts a workflow run again that has got this far. A higher attempt of
     /// the run shows that it was done.
     Rerun {
@@ -64,11 +66,11 @@ impl Step {
     }
 
     /// Whether it is done with the login of the user at GitHub. A push is not: Git has its
-    /// own.
+    /// own. It only waits for the one that the work began with.
     pub fn needs_login(self) -> bool {
         matches!(
             self,
-            Self::Open | Self::AskCopilot | Self::Describe | Self::Rerun { .. }
+            Self::Open | Self::AskCopilot | Self::Describe | Self::Retitle | Self::Rerun { .. }
         )
     }
 
@@ -117,6 +119,9 @@ pub enum Yield {
     /// There is nothing to tell. For the step of an agent it is never enough:
     /// that a program ended says nothing about its work.
     Nothing,
+    /// The description is as it should be, or as a person wants it. The user should know this
+    /// about it, but doesn't have to do anything.
+    Noted(String),
     Folder {
         base: Sha,
         /// The files of that commit.
@@ -137,6 +142,17 @@ pub enum Yield {
     Files {
         tree: Tree,
         answers: Vec<Answer>,
+        /// The points that it was not told about after all, for example since they were
+        /// settled meanwhile. They stay open, and nobody expects a change for them.
+        #[serde(default)]
+        not_told: Vec<Open>,
+    },
+    /// No agent began, since these points are all that is left, and they are about the title
+    /// or the description of the pull request. No change of the files helps there.
+    OnlyWords {
+        /// The files that the folder has.
+        tree: Tree,
+        points: Vec<Open>,
     },
     Tested {
         /// The files as the tests have left them.
@@ -215,6 +231,16 @@ impl Default for Spent {
 }
 
 impl Spent {
+    /// Of a step of an agent in which none began. No agent that did has exactly this: it
+    /// takes time.
+    pub const NO_AGENT: Self = Self {
+        seconds: 0,
+        turns: None,
+        tokens: None,
+        micro_dollars: Some(0),
+        is_price_complete: true,
+    };
+
     /// Both together. If one is unknown, the known one counts, so the sum may
     /// be too low.
     #[must_use]

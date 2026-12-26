@@ -97,6 +97,7 @@ fn full() -> Work {
             merges: 1,
             reviews: 1,
             is_merged: true,
+            is_retitled: false,
             more: 1,
         },
         ..queued(1)
@@ -168,6 +169,8 @@ fn told() -> ToldStory {
         title: "Pay by card".into(),
         print: story_print(),
         changed: Some(at(6)),
+        other_titles: Vec::new(),
+        texts: Vec::new(),
     }
 }
 
@@ -178,6 +181,7 @@ fn weakened() -> Vec<SeenChange> {
         kind: WeakKind::TestGone,
         path: "tests/pay.rs".into(),
         line: Some(3),
+        is_old_line: false,
         was: "fn it_pays()".into(),
         now: String::new(),
         words: "The test it_pays is gone.".into(),
@@ -220,6 +224,32 @@ fn weakened() -> Vec<SeenChange> {
     ]
 }
 
+fn is_about_story(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
+}
+
+/// Those that ask about their story, and those that keep a check of it.
+fn works_with_check() -> impl Iterator<Item = SavedWork> {
+    let asking = holds().into_iter().filter(is_about_story).zip(201..);
+    let asking = asking.map(|(hold, number)| SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Readiness),
+            hold: Some(hold),
+            ..queued(number)
+        },
+        beside: Beside::default(),
+    });
+    let checked = checks().into_iter().zip(301..);
+    let checked = checked.map(|(check, number)| SavedWork {
+        work: queued(number),
+        beside: Beside {
+            check: Some(check),
+            ..Beside::default()
+        },
+    });
+    asking.chain(checked)
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -250,23 +280,9 @@ pub fn saved_works() -> Vec<SavedWork> {
             Hold::Needs(Need::Disputed(_) | Need::ReviewerLogin(_))
         )
     };
-    let is_about_story =
-        |hold: &Hold| matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)));
-    let (about_story, others): (Vec<Hold>, Vec<Hold>) =
-        holds().into_iter().partition(is_about_story);
-    let (new, old): (Vec<Hold>, Vec<Hold>) = others.into_iter().partition(is_new);
+    let others = holds().into_iter().filter(|hold| !is_about_story(hold));
+    let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
-    let about_story = about_story
-        .into_iter()
-        .zip(201..)
-        .map(|(hold, number)| SavedWork {
-            work: Work {
-                phase: Phase::Doing(Step::Readiness),
-                hold: Some(hold),
-                ..queued(number)
-            },
-            beside: Beside::default(),
-        });
     let rest = phases.into_iter().map(|phase| (phase, None)).chain(held);
     let rest = rest.zip(3..).map(|((phase, hold), number)| Work {
         phase,
@@ -305,22 +321,49 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     });
-    let works = std::iter::once(first).chain(rest);
-    let checked = checks()
-        .into_iter()
-        .zip(301..)
-        .map(|(check, number)| SavedWork {
-            work: queued(number),
-            beside: Beside {
-                check: Some(check),
-                ..Beside::default()
+    let retitled = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            refused: vec![Attempt { run: 5, attempt: 2 }],
+            counts: Counts {
+                is_retitled: true,
+                ..Counts::default()
             },
-        });
-    let works = works
-        .chain([with_checks, read])
-        .chain(new)
-        .chain(about_story);
-    works.chain(checked).collect()
+            ..queued(110)
+        },
+        beside: Beside::default(),
+    };
+    // One is in a workflow of GitHub, and the other one comes from somewhere else.
+    let title_checks = [Some(20), None].map(|workflow| KnownCheck {
+        workflow,
+        name: "main".into(),
+    });
+    let knows_checks = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            title_checks: title_checks.into(),
+            ..queued(111)
+        },
+        beside: Beside::default(),
+    };
+    let works = std::iter::once(first).chain(rest);
+    let works = works.chain([with_checks, read]).chain(new);
+    // Those of an earlier version keep their place.
+    let works = works.chain([retitled, knows_checks]);
+    works.chain(works_with_check()).collect()
+}
+
+/// How a check can end, and a plan that needs another one.
+fn ended_checks() -> [(Step, Yield); 3] {
+    let unclear = ReadyAnswer {
+        readiness: Readiness::Unclear("Nobody says who pays.".into()),
+        questions: vec!["Who pays?".into()],
+    };
+    [
+        (Step::Readiness, Yield::Judged(unclear)),
+        (Step::Readiness, Yield::NotJudged("no answer".into())),
+        (Step::Plan, Yield::Outdated),
+    ]
 }
 
 /// The beginning and the end of each kind of step.
@@ -352,6 +395,7 @@ pub fn step_lines() -> Vec<StepLine> {
             Yield::Files {
                 tree: tree(),
                 answers,
+                not_told: Vec::new(),
             },
         ),
         done(
@@ -401,18 +445,12 @@ pub fn step_lines() -> Vec<StepLine> {
         (Step::Open, StepResult::ClosedPr(pr_id())),
         (Step::Test, StepResult::Unknown),
         (Step::Review, StepResult::Said(StepEnd::Unreachable)),
-        done(
-            Step::Readiness,
-            Yield::Judged(ReadyAnswer {
-                readiness: Readiness::Unclear("Nobody says who pays.".into()),
-                questions: vec!["Who pays?".into()],
-            }),
-        ),
-        done(Step::Readiness, Yield::NotJudged("no answer".into())),
-        done(Step::Plan, Yield::Outdated),
+        done(Step::Retitle, Yield::Nothing),
     ];
+    let checks = ended_checks().map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
+        .chain(checks)
         .zip(1..)
         .flat_map(|((step, result), number)| {
             let began = record(number, step);
@@ -462,7 +500,12 @@ pub fn saved_ready() -> Vec<SavedReady> {
 #[test]
 fn a_work_comes_back_as_it_was_saved() {
     let (_dir, mut store) = temp_store();
-    let works = saved_works();
+    let mut works = saved_works();
+    let told = works
+        .iter_mut()
+        .find_map(|saved| saved.beside.told.as_mut());
+    let told = told.expect("a story");
+    told.other_titles.push("Pay with a card".into());
     for saved in &works {
         store.save_work(saved, &[]).expect("save");
     }
@@ -527,7 +570,8 @@ fn damage_beside_a_work_is_told_and_the_work_stays() {
 }
 
 const NO_LOGIN: &str = "Could not read for which GitHub login 1 work may act. Nothing \
-    is sent to GitHub there any more, so finish by hand, or drop and start again.";
+    is sent to GitHub there until you go on as the login that you have now. A work asks you \
+    for that when it needs it.";
 const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its agent has \
     cost. What is lost counts as unknown from now on.";
 
@@ -597,8 +641,12 @@ fn a_work_without_a_readable_id_is_counted() {
     let expected = "Could not read 1 work, so it was skipped.";
     assert_eq!(loaded.problems, [expected]);
     let lost = store.lost_works().expect("load");
-    let (repo, branch) = ("shop/pay".into(), "feat/pay-1".into());
-    assert_eq!(lost, [LostWork { repo, branch }]);
+    let expected = LostWork {
+        story: StoryKey("PAY-1".into()),
+        repo: "shop/pay".into(),
+        branch: "feat/pay-1".into(),
+    };
+    assert_eq!(lost, [expected]);
 }
 
 #[test]

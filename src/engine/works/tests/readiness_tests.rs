@@ -723,7 +723,7 @@ async fn a_story_that_changes_during_the_check_is_looked_at_again() {
     assert_eq!(hold, not_ready());
     let told = team(&stage).check_jobs();
     let told: Vec<_> = told.iter().map(|job| &job.data["description"]).collect();
-    assert_eq!(told, ["Buyers can pay by card.", "Somebody pays."]);
+    assert_eq!(told, ["Buyers want to use their cards.", "Somebody pays."]);
 }
 
 /// The plan can wait for days: for a free agent, or because the user has paused the work.

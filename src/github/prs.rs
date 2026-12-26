@@ -15,7 +15,7 @@ use crate::clean::clean;
 use crate::domain::{
     AiReview, Check, Cleanliness, Evidence, Gap, Link, MergeBlock, MergeFacts, MergeQueue,
     MergeState, MergeStatus, Need, Person, Pr, PrId, PrState, RepoRight, Review, ReviewDecision,
-    Sha, StoryKey, Verdict, cleanliness, merge_state,
+    Sha, StoryKey, UNREAD_PR, UNREAD_REVIEWERS, Verdict, cleanliness, is_copilot, merge_state,
 };
 use checks::{Checks, Commits};
 
@@ -497,6 +497,11 @@ fn lacks(missing: Option<&Missing>, path: &str) -> (bool, bool) {
 }
 
 pub(super) fn pr(listed: Listed, around: &Around) -> Pr {
+    with_evidence(listed, around).0
+}
+
+/// The same with all that its cleanliness was judged by.
+pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
     let Listed {
         id,
         right,
@@ -515,7 +520,7 @@ pub(super) fn pr(listed: Listed, around: &Around) -> Pr {
     let known = known.unwrap_or(&own);
     gaps.extend(known.gaps.iter().cloned());
     let checks = checks_with_needs(known, node.number, around);
-    let requests = part(node.review_requests.take(), "all reviewers", &mut gaps);
+    let requests = part(node.review_requests.take(), UNREAD_REVIEWERS, &mut gaps);
     let given = part(
         node.latest_opinionated_reviews.take(),
         "all reviews",
@@ -525,7 +530,7 @@ pub(super) fn pr(listed: Listed, around: &Around) -> Pr {
     let is_push_approved = given.iter().any(|given| given.approves(&head));
     let reviewers = reviewers(requests, given, around, &mut gaps);
     if lacks_more || around.has_failed {
-        gaps.push(Gap::SourceFailed("all of the pull request".into()));
+        gaps.push(Gap::SourceFailed(UNREAD_PR.into()));
     }
     let facts = MergeFacts {
         code_owner_missing: is_owner_missing,
@@ -534,7 +539,8 @@ pub(super) fn pr(listed: Listed, around: &Around) -> Pr {
         ..merge_facts(&node, right, &checks, around)
     };
     let merge = merge_state(&facts);
-    Pr {
+    let evidence = evidence(&head, &facts, &merge, gaps, is_proven, around);
+    let pr = Pr {
         id,
         story: None,
         link: Link::None,
@@ -549,18 +555,20 @@ pub(super) fn pr(listed: Listed, around: &Around) -> Pr {
             _ => PrState::Closed(node.closed_at.unwrap_or(node.updated_at)),
         },
         reviewers,
-        clean: proof(&head, &facts, &merge, gaps, is_proven, around),
+        clean: cleanliness(&evidence),
         merge,
         checks,
         remarks: full.map(|full| full.heads.clone()),
         open_threads: open_threads(&node),
         // Only the engine remembers what was there before.
         resolved: Vec::new(),
+        repeats: full.map(|full| full.repeats.clone()).unwrap_or_default(),
         head,
         url: node.url,
         base: node.base_ref_name,
         updated: node.updated_at,
-    }
+    };
+    (pr, evidence)
 }
 
 /// Without what the reviews and the gaps say.
@@ -589,14 +597,14 @@ fn merge_facts(node: &Node, right: RepoRight, checks: &[Check], around: &Around)
 }
 
 /// `is_proven` says whether somebody has looked at these very checks in full.
-fn proof(
+fn evidence(
     head: &Sha,
     facts: &MergeFacts,
     merge: &MergeState,
     mut gaps: Vec<Gap>,
     is_proven: bool,
     around: &Around,
-) -> Cleanliness {
+) -> Evidence {
     // GitHub weighs all that a branch asks for, but doesn't say what is missing.
     let is_fine = matches!(
         facts.status,
@@ -629,7 +637,7 @@ fn proof(
     } else {
         gaps.push(Gap::NotReadYet);
     }
-    let proof = cleanliness(&Evidence {
+    let mut evidence = Evidence {
         head: head.clone(),
         checks: facts.checks.clone(),
         runs,
@@ -638,13 +646,14 @@ fn proof(
         conflict: facts.conflict,
         changed_checks,
         gaps,
-    });
-    match proof {
-        // Every reason against it can be told at once. That there is none takes a
-        // look at everything.
-        Cleanliness::Clean(_) if !is_proven || around.is_early => proof.with_gap(Gap::NotReadYet),
-        proof => proof,
+    };
+    // Every reason against it can be told at once. That there is none takes a look at
+    // everything.
+    let is_doubtful = !is_proven || around.is_early;
+    if is_doubtful && matches!(cleanliness(&evidence), Cleanliness::Clean(_)) {
+        evidence.gaps.push(Gap::NotReadYet);
     }
+    evidence
 }
 
 /// `None` if GitHub didn't give all of them.
@@ -726,19 +735,23 @@ fn reviewers(
     around: &Around,
     gaps: &mut Vec<Gap>,
 ) -> Vec<Review> {
+    let others = around.full.map_or(&[][..], |full| &full.reviews);
+    // What Copilot wrote after an approval isn't in the short list of opinions.
+    let is_of_copilot = |review: &Review| is_copilot(&review.person.name);
     let mut reviewers = Vec::new();
     for request in requests {
         // Such as a team that the login may not see.
         let Some(account) = request.requested_reviewer else {
-            gaps.push(Gap::SourceFailed("all reviewers".into()));
+            gaps.push(Gap::SourceFailed(UNREAD_REVIEWERS.into()));
             continue;
         };
         if account.login.is_none() {
-            gaps.push(Gap::SourceFailed("all reviewers".into()));
-            // Of any other kind, nobody knows who has to answer.
             if !account.is_team() {
+                // Nobody knows who has to answer.
+                gaps.push(Gap::SourceFailed(UNREAD_REVIEWERS.into()));
                 continue;
             }
+            gaps.push(Gap::SourceFailed("the name of a team".into()));
         }
         let person = person(Some(&account));
         if is_ai(&account, around.ai_reviewers) {
@@ -757,7 +770,8 @@ fn reviewers(
     for given in given {
         let author = person(given.author.as_ref());
         let is_asked = |known: &Review| !known.is_team && is_same(&known.person, &author);
-        if reviewers.iter().any(is_asked) {
+        let has_newer = |other: &Review| is_same(&other.person, &author) && is_of_copilot(other);
+        if reviewers.iter().any(is_asked) || others.iter().any(has_newer) {
             continue;
         }
         let is_ai = given.author.is_some_and(|x| is_ai(&x, around.ai_reviewers));
@@ -766,18 +780,12 @@ fn reviewers(
         reviewers.push(Review {
             person: author,
             is_team: false,
-            verdict: match given.state.as_str() {
-                "APPROVED" => Verdict::Approved,
-                "CHANGES_REQUESTED" => Verdict::ChangesRequested,
-                "DISMISSED" => Verdict::Dismissed,
-                _ => Verdict::Commented,
-            },
+            verdict: verdict(&given.state),
             asked: given.submitted_at,
             commit: given.commit.map(|commit| Sha(commit.oid)),
             ai: is_ai.then_some(AiReview { effort, first_line }),
         });
     }
-    let others = around.full.into_iter().flat_map(|full| &full.reviews);
     for other in others {
         let is_known = |known: &Review| !known.is_team && is_same(&known.person, &other.person);
         if !reviewers.iter().any(is_known) {
@@ -785,6 +793,16 @@ fn reviewers(
         }
     }
     reviewers
+}
+
+/// What a review with this state says.
+pub(super) fn verdict(state: &str) -> Verdict {
+    match state {
+        "APPROVED" => Verdict::Approved,
+        "CHANGES_REQUESTED" => Verdict::ChangesRequested,
+        "DISMISSED" => Verdict::Dismissed,
+        _ => Verdict::Commented,
+    }
 }
 
 /// The first line that a person would see, as GitHub hides comments in HTML.

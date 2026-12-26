@@ -10,6 +10,7 @@ mod write;
 
 use std::ffi::OsStr;
 use std::io::{self, stdout};
+use std::mem::ManuallyDrop;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
@@ -29,8 +30,8 @@ use super::theme::Theme;
 use crate::protocol::ToUi;
 use editing::Gate;
 use late::Late;
-pub use lifecycle::end_on_panic;
-use lifecycle::{Modes, Session, end_program, listen_for_signals};
+use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
+pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
 use pace::{Pace, next};
 
 /// The age of the data changes even if nothing else does.
@@ -58,6 +59,8 @@ pub enum Input {
     StartedEngine,
     /// The engine could not be restarted, and why, for the user.
     NotRestarted(String),
+    /// A restart led to an engine that isn't ready yet.
+    LateEngine,
     /// This address could not be opened.
     NoBrowser(String),
     /// The arrangement of the panes could not be kept, and why.
@@ -84,10 +87,10 @@ pub fn run(
         .with_theme(theme(env::var_os("NO_COLOR").as_deref()))
         .with_time_zone(TimeZone::system());
     // First, so that no signal can end the program before it cleans up.
-    listen_for_signals(sender.clone(), end_program)?;
-    let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
-    // After `terminal`, so that it ends first: `terminal` writes when it is
-    // dropped, which can hang.
+    listen_for_signals(sender.clone(), ALONE, end_program)?;
+    // Dropping it would write to a terminal that may be gone, which panics. The
+    // session shows the cursor again.
+    let mut terminal = ManuallyDrop::new(Terminal::new(CrosstermBackend::new(stdout()))?);
     let mouse = app.uses_mouse();
     let (_session, answers) = Session::start(mouse)?;
     for key in answers.typed {
@@ -112,11 +115,13 @@ pub fn run(
         Ok(())
     };
     let edit = |what: What| editing::edit(editor, what, &gate, modes);
-    event_loop(&mut app, inputs, draw, edit, |effect| match effect {
+    let ended = event_loop(&mut app, inputs, draw, edit, |effect| match effect {
         // A terminal that can't take it says nothing either.
         Effect::Copy(text) => drop(write::copy(&mut stdout(), &text)),
         effect => on_effect(effect),
-    })
+    });
+    gate.leave();
+    ended
 }
 
 /// Usually only what has changed is written. Another scene is written in full,
@@ -237,6 +242,7 @@ pub(super) fn handle(app: &mut App, input: Input) -> io::Result<Vec<Effect>> {
         Input::NewEngine => app.on_new_engine(),
         Input::StartedEngine => app.on_started_engine(),
         Input::NotRestarted(why) => app.on_failed_restart(&why),
+        Input::LateEngine => app.on_late_engine(),
         Input::NoBrowser(address) => app.on_no_browser(&address),
         Input::NotKept(why) => app.on_not_kept(&why),
         Input::Broken(error) => return Err(error),

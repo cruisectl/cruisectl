@@ -23,7 +23,7 @@ use crate::paths::create_private_dir;
 use crate::pty::{AgentHome, HomeLock};
 
 /// The file with the key, in the home and beside it.
-pub(super) const KEY: &str = "key";
+pub(in crate::agent) const KEY: &str = "key";
 /// All that is left of a step for the next one in its conversation.
 pub(super) const CONVERSATION: &str = "conversation";
 /// The file in there.
@@ -33,9 +33,6 @@ pub(super) const DATABASE: &str = "opencode.db";
 const SETTINGS: &str = "opencode";
 /// Gone after the step.
 const FRESH: [&str; 3] = ["cache", "data", "state"];
-/// Where a company says what `OpenCode` may do on this computer. That counts for an agent
-/// as well.
-const COMPANY: &str = "/etc/opencode";
 
 /// The user picks a service and gives its key. `OpenCode` would keep it in its database,
 /// which nothing else can read, so it has to write it down for us. Without a data folder
@@ -74,12 +71,13 @@ impl StepHome {
 
 /// Prepares a home for one step of this conversation, with the key. This reads and writes
 /// files, and it can wait a moment for another one. The values are those that no result
-/// may hold.
+/// may hold. What a company has set in its folder counts for an agent as well.
 pub(super) fn open(
     data_dir: &Path,
     work: &WorkId,
     conversation: Conversation,
     service: &'static str,
+    company: PathBuf,
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::OpenCode)?;
     let all = folders.lock()?;
@@ -114,8 +112,12 @@ pub(super) fn open(
     };
     match fill(&step.folder, &key, own) {
         Ok(home) => {
-            let lock = Some(lock);
-            Ok((AgentHome { lock, ..home }, step, values))
+            let home = AgentHome {
+                lock: Some(lock),
+                reads: vec![company],
+                ..home
+            };
+            Ok((home, step, values))
         }
         Err(error) => {
             delete(&step.folder);
@@ -135,7 +137,6 @@ fn fill(folder: &Path, key: &str, own: PathBuf) -> io::Result<AgentHome> {
         own: vec![(CONVERSATION, own)],
         empty: vec![SETTINGS],
         fixed: vec![(KEY, folder.join(KEY))],
-        reads: vec![COMPANY.into()],
         ..AgentHome::new(home)
     })
 }

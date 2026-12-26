@@ -6,6 +6,8 @@ use super::{App, Kind};
 use crate::domain::{ItemRef, Snapshot};
 use crate::ui::layout::{PaneId, Shows};
 use crate::ui::screens::detail::Detail;
+use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, before_jira};
+use crate::ui::screens::{GITHUB, not_connected};
 
 /// A story in a pane without the focus.
 pub(super) struct Shelved {
@@ -51,6 +53,15 @@ impl App {
             self.panes.forget_start(pane);
             self.panes.set(self.panes.tabs.show(pane, next));
         }
+    }
+
+    /// For a pane that waits for its item.
+    pub(super) fn why_waits(&self, pane: PaneId) -> String {
+        let why = match (self.panes.tabs.shows(pane), &self.snapshot) {
+            (Some(Shows::Item(item)), Some(s)) => why_missing(item, s),
+            _ => None,
+        };
+        why.unwrap_or_else(|| LOADING.into())
     }
 
     pub(super) fn put_story_away(&mut self) {
@@ -128,12 +139,30 @@ impl App {
     }
 }
 
+/// What a pane says until its item is there, which can take long if something is wrong.
+fn why_missing(item: &ItemRef, s: &Snapshot) -> Option<String> {
+    match item {
+        ItemRef::Story(_) => not_connected(s, "Jira").or_else(|| before_jira(s).map(Into::into)),
+        ItemRef::Pr(_) | ItemRef::Run(_) => not_connected(s, GITHUB).or_else(|| {
+            let text = if s.github_me.is_some() {
+                "GitHub hasn't told about this yet."
+            } else {
+                NO_GITHUB_DATA
+            };
+            s.has_trouble().then(|| text.into())
+        }),
+        ItemRef::Work(_) => None,
+    }
+}
+
 /// Whether the service has answered, so that what is missing is gone.
 fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
     let mut repos = snapshot.repos.iter();
     let was_all_read = || {
         let mut repos = snapshot.repos.iter();
-        repos.all(|repo| repo.synced_at.is_some())
+        // Without a repo, only the login tells an answer from none.
+        let has_answered = !snapshot.repos.is_empty() || snapshot.github_me.is_some();
+        has_answered && repos.all(|repo| repo.synced_at.is_some())
     };
     match item {
         ItemRef::Story(_) => snapshot.synced_at.is_some(),
@@ -143,5 +172,6 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
         },
         // It doesn't say of which repo it is.
         ItemRef::Run(_) => was_all_read(),
+        ItemRef::Work(_) => snapshot.works.is_some(),
     }
 }

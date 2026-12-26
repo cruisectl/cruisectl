@@ -1,9 +1,8 @@
 //! What the user wants from a work.
 
-use jiff::SignedDuration;
-
 use super::files::see_theirs;
 use super::finishing::needs_a_word;
+use super::next::after_that;
 use super::readiness;
 use super::turn::Turn;
 use super::{
@@ -133,6 +132,17 @@ impl Turn<'_> {
                     Next::rest(Work { hold, ..work })
                 }
             }
+            (Some(_), _) if !is_wanted && work.asks_for_words() => {
+                let left = work.open.iter().filter(|other| *other != point);
+                let open: Vec<Open> = left.cloned().collect();
+                let work = Work { open, ..work };
+                let is_settled = work.wrong_words().is_empty();
+                if is_settled {
+                    self.look_anew(new_rounds(start_afresh(work)))
+                } else {
+                    Next::rest(work)
+                }
+            }
             (None, Phase::Checking | Phase::Clean) => {
                 let described = None;
                 self.look_anew(Work { described, ..work })
@@ -141,11 +151,9 @@ impl Turn<'_> {
         }
     }
 
-    /// An answer from a window that still shows the time before doesn't count any more, also
-    /// if the clock of the computer went back meanwhile.
+    /// An answer from a window that still shows the time before doesn't count any more.
     fn look_anew(self, work: Work) -> Next {
-        let later = work.since.saturating_add(SignedDuration::from_millis(1));
-        let since = later.map_or(self.now, |later| later.max(self.now));
+        let since = after_that(work.since, self.now);
         let next = self.check(work);
         Next {
             work: Work { since, ..next.work },
@@ -191,9 +199,23 @@ impl Turn<'_> {
                 Self::look(Work { round, ..work }, record)
             }
             _ if is_answer => self.go_to(work, Step::Plan),
-            _ if work.pushed.is_some() => self.start_round(work),
+            _ if work.pushed.is_some() => self.carry_out_orders(work),
             _ => self.repair(work),
         }
+    }
+
+    /// A round for what the user wants. A conflict that GitHub sees has to be in the folder
+    /// first, or no agent can solve it.
+    pub(super) fn carry_out_orders(self, work: Work) -> Next {
+        let is_unmerged = |open: &Open| matches!(open, Open::Conflict(files) if files.is_empty());
+        if !work.open.iter().any(is_unmerged) {
+            return self.start_round(work);
+        }
+        let counts = Counts {
+            merges: work.counts.merges.saturating_add(1),
+            ..work.counts
+        };
+        self.go_to(Work { counts, ..work }, Step::MergeMain)
     }
 
     fn go_on(self, work: Work) -> Next {
@@ -208,6 +230,12 @@ impl Turn<'_> {
             Hold::AskPush if needs_a_word(&work) => self.ask_to_finish(work),
             Hold::AskPush => self.go_at_once(start_afresh(work), Step::Push),
             Hold::Paused => self.resume(Work { hold: None, ..work }),
+            // The commit is the same, so only another review can tell whether the words are
+            // right now.
+            Hold::Needs(_) if work.asks_for_words() => self.check(Work {
+                reviewed: None,
+                ..new_rounds(start_afresh(work))
+            }),
             Hold::Needs(need) => self.answer(start_afresh(work), &need),
         }
     }
@@ -269,6 +297,32 @@ impl Turn<'_> {
             }
             _ => self.proceed(work),
         }
+    }
+}
+
+impl Work {
+    /// Whether it asks the user to correct the title or the description. Any other question
+    /// about a fix comes while the work is still in that step.
+    fn asks_for_words(&self) -> bool {
+        let is_about_fix = |need: &Need| {
+            matches!(
+                need,
+                Need::StepFailed {
+                    step: Step::Fix,
+                    ..
+                }
+            )
+        };
+        matches!(&self.hold, Some(Hold::Needs(need)) if is_about_fix(need))
+            && self.phase == Phase::Checking
+    }
+
+    /// The findings about the title or the description that it asks the user about. What the
+    /// user has ordered meanwhile isn't one of them.
+    pub fn wrong_words(&self) -> Vec<Open> {
+        let asked = self.open.iter().filter(|_| self.asks_for_words());
+        let asked = asked.filter(|open| open.order().is_none());
+        asked.cloned().collect()
     }
 }
 

@@ -673,19 +673,26 @@ fn every_box_says_which_of_two_sprints_with_the_same_name_starts() {
         name: "Same".into(),
         ..sprint(43, SprintState::Future)
     };
-    let active = vec!["Same".into()];
+    let active = vec!["Sa\u{202e}me (ID 42)".into()];
     answer(&mut ui, ask, SprintAnswer::Start { sprint, active });
     assert!(ui.shows("┌ Start Same  ID 43 (1 of 3) ─"), "{}", ui.text());
+    for part in [
+        "Same (ID 42) is still active.",
+        "first day of",
+        "Same (ID 43)?",
+    ] {
+        assert!(ui.shows(part), "{}", ui.text());
+    }
     ui.key(ENTER);
     ui.key(ENTER);
     let (ask, _) = asked(&ui.key(ENTER));
     let needs = SprintAnswer::NeedsConfirmation {
-        question: "Same is still active. Start Same as well?".into(),
+        question: "Same (ID 42) is still active. Start Same (ID 43) as well?".into(),
         active: vec![42],
     };
     answer(&mut ui, ask, needs);
-    assert!(ui.shows("This is about Same (ID 43)."), "{}", ui.text());
-    assert!(ui.shows("Start Same as well?"), "{}", ui.text());
+    assert!(ui.shows("Same (ID 42) is still active."), "{}", ui.text());
+    assert!(!ui.shows("This is about"), "{}", ui.text());
 }
 
 #[test]
@@ -760,6 +767,21 @@ fn without_a_sprint_for_it_the_command_says_what_to_do() {
         "{}",
         ui.bottom()
     );
+}
+
+#[test]
+fn before_jira_answered_nobody_says_that_there_is_no_sprint() {
+    for command in [":sprint", ":sprint start", ":sprint close"] {
+        let mut ui = Ui::showing(Snapshot {
+            synced_at: None,
+            sprints: Vec::new(),
+            ..snapshot()
+        });
+        assert_eq!(ui.command(command), []);
+        let text = " The sprints aren't loaded yet. Try again in a moment.";
+        assert_eq!(ui.bottom(), text, "{command}");
+        assert!(!ui.shows("Create a sprint"), "{command}\n{}", ui.text());
+    }
 }
 
 #[test]
