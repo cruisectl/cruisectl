@@ -135,13 +135,13 @@ If a repo names `agents`, no other program gets its stories. Without `agents`, o
 
 `:ready` checks the story under the cursor, or the one that is open: is it clear, can its criteria be tested, and is it small enough for one pull request? A right click on the story has the same. What cruisectl can tell by itself, such as missing criteria, costs nothing. Otherwise it asks the first AI program that may write your stories. That program gets the text of the story, its criteria and comments, the names of its files, and the titles of its subtasks and linked stories. It gets no tools, and it doesn't see your code. cruisectl asks you before the first story goes there. `:ready` once more stops the check.
 
-The backlog and the board then show whether the story is ready, unclear or too big. The Story tab tells who said so, why, and which questions are open. As long as nothing about the story changes, checking it again costs nothing.
+The backlog then shows for each story that nobody has started whether it is ready, unclear or too big, and My work does the same for yours. On the board, only your own stories that are unclear stand out. The Story tab tells who said so, why, and which questions are open. As long as nothing about the story changes, checking it again costs nothing.
 
-If anything in Jira happened to the story after the check, also a comment or a move, the mark says "check again". Open the story: if everything that was checked is still the same, the mark counts again without a new check.
+If anything happened to the story in Jira after the check, also a comment or a move, the backlog and My work say "check again" instead. Open the story: if everything that was checked is still the same, the mark counts again without a new check.
 
-`:ready yes` says that the story is ready, whatever an AI thinks. `:ready no` takes that back.
+`:ready yes` says that the story is ready, whatever an AI thinks. That counts until its title, description or criteria change. If Jira has a newer version of the story than the one on your screen, cruisectl shows you its title and asks first. `:ready no` takes your word back, and then the last answer of an AI counts again.
 
-`:ready ask` opens a comment with the open questions. Change them as you like. When you send it, cruisectl first shows the whole text, and nothing goes to Jira before you say yes.
+`:ready ask` opens a comment with the open questions. Change them as you like. When you send it, cruisectl first shows the whole text, and nothing goes to Jira before you say yes. Your comment with the questions leaves the story unclear. Once somebody answers, or changes the story, you can check it again.
 
 cruisectl never checks a story by itself for these marks, and it checks one at a time.
 
