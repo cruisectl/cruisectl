@@ -4,6 +4,7 @@ use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
 use crate::domain::fixtures::key;
+use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
 };
@@ -501,7 +502,12 @@ async fn all_works_of_a_repo_have_one_name_for_it() {
     *stage.settings.lock().expect("no panic") = two_folders();
     stage.run().await;
     stage.look().await;
-    stage.hand_over("second/PAY-155").await;
+    // The settings can have had the other name when the user looked at the form.
+    let order = HandOver {
+        repo: "Shop/Billing-API".into(),
+        ..stage.handing_over("second/PAY-155")
+    };
+    stage.engine.work(WorkRequest::Start(order)).await;
     let works = stage.snapshot().works.clone().expect("works");
     let names: Vec<_> = works.iter().map(|work| work.repo.clone()).collect();
     stage.stop().await;
@@ -512,12 +518,14 @@ async fn all_works_of_a_repo_have_one_name_for_it() {
 #[tokio::test]
 async fn nothing_starts_while_the_folder_for_the_story_is_missing() {
     let mut stage = Stage::new().await;
-    *stage.settings.lock().expect("no panic") = two_folders();
+    std::fs::create_dir_all(stage.dir.path().join("other")).expect("folder");
+    let other = "[[repos]]\npath = \"~/other\"\ngithub = \"shop/other\"\n";
+    *stage.settings.lock().expect("no panic") = format!("{other}{}", two_folders());
     stage.run().await;
 
     let offer = stage.look().await;
-    let [repo] = &offer.repos[..] else {
-        panic!("one repo: {offer:?}");
+    let [repo, _] = &offer.repos[..] else {
+        panic!("two repos: {offer:?}");
     };
     let why = "The folder ~/second of Shop/Billing-API is missing. Connect its disk, or correct \
          the path in your settings.";

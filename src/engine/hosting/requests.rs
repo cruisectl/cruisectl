@@ -257,15 +257,13 @@ pub(super) fn repo_for<'a>(
     })
 }
 
-/// The folder whose settings would count for a story if it were there.
+/// A folder that is missing, but would be the one for this story. Only [`repo_for`] knows whether
+/// another one is there for it.
 pub(super) fn missing_for<'a>(
     config: &'a Config,
     name: &str,
     story: &StoryKey,
 ) -> Option<&'a MissingRepo> {
-    if repos_of(config, name).any(|repo| is_for(&repo.jira_projects, story)) {
-        return None;
-    }
     let mut missing = config.missing_repos.iter();
     missing
         .find(|repo| repo.github.eq_ignore_ascii_case(name) && is_for(&repo.jira_projects, story))

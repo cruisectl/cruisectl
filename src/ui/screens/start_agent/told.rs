@@ -106,13 +106,12 @@ impl Told {
     pub fn forget(&mut self, is_alone: bool, sent: &str) {
         let own = self.own(is_alone, sent);
         let other = self.own(!is_alone, self.field(!is_alone).text());
-        let only_came_along = self.field(!is_alone).text() == self.field(!is_alone).found;
         let is_in_it = !other.is_empty() && own.contains(&other);
         let new = Self::new(self.instructions.clone());
         if self.field(is_alone).text().trim() == sent.trim() {
             *self.field_mut(is_alone) = new.field(is_alone).clone();
         }
-        if only_came_along || is_in_it {
+        if is_in_it {
             *self.field_mut(!is_alone) = new.field(!is_alone).clone();
         }
     }

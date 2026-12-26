@@ -493,6 +493,15 @@ async fn settings_of_another_folder_never_count_for_a_missing_one() {
         "{missing:?}"
     );
     assert!(missing.again, "the disk can be there the next time");
+    // The one that is named has to be the one that matters.
+    let another = of_repo("jira_projects = [\"QA\"]").replace("~/billing", "~/another");
+    let missing = means(&format!("{first}{another}{away}"), true, &saved(None)).await;
+    let missing = missing.expect_err("it goes on with the other folder");
+    assert!(missing.why.contains("The folder ~/away "), "{missing:?}");
+    // A missing folder of another repo is no reason.
+    let elsewhere = away.replace("shop/billing-api", "shop/other");
+    let found = means(&format!("{first}{elsewhere}"), true, &saved(None)).await;
+    assert!(found.is_ok(), "{found:?}");
 
     // Without the project of the story, a missing one changes nothing.
     for (first, away) in [("PAY", "PAY"), ("OPS", "QA")] {
