@@ -129,6 +129,11 @@ impl<'a> Modules<'a> {
         self.libraries.check(scan, from)
     }
 
+    /// Whether a check of a library or of `unittest` seems to be called at a token.
+    pub(in super::super) fn seems_to_check(&self, scan: &Scan, i: usize) -> bool {
+        OF_UNITTEST.contains(&scan.code(i)) || self.libraries.call(scan, i).is_some()
+    }
+
     /// Whether `self` surely has this check in a class of `unittest`.
     pub(in super::super) fn has_check(&self, name: &str) -> bool {
         OF_UNITTEST.contains(&name) && !self.others.contains(name) && !self.others.contains("self")

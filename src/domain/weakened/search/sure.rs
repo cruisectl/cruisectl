@@ -292,7 +292,11 @@ impl<'a> Sure<'a> {
             Known::Rust(macros) => MACROS.contains(&word) && macros.name(scan, i).is_some(),
             Known::Script(globals) => globals.has(word) && matches!(scan.code(i + 1), "(" | "."),
             Known::Python(modules) => {
-                word == "assert" || modules.has_check(word) || modules.library(scan, i).is_some()
+                let is_of_pytest = matches!(word, "raises" | "fail")
+                    && i > 1
+                    && scan.before(i) == "."
+                    && modules.is_pytest(scan.code(i - 2));
+                word == "assert" || is_of_pytest || modules.seems_to_check(scan, i)
             }
             // Not `err.Error()`.
             Known::Go(packages) => {

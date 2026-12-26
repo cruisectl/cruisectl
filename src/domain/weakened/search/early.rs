@@ -35,8 +35,9 @@ use super::unclear::Unclear;
 
 const RETURNS: Runs =
     Runs::Unknown("it may end before it checks anything, look for what could end it early");
-const IN_BRANCH: Runs =
-    Runs::Unknown("its checks are in a branch, a loop or a function that may not run, look there");
+const MAY_NOT_COUNT: Runs = Runs::Unknown(
+    "it seems to have a check, but nobody can tell whether it always runs or counts, look at it",
+);
 const IN_OTHER: Runs =
     Runs::Unknown("it calls a function of this file that may have its checks, look there");
 const UNCHECKED: Runs =
@@ -92,7 +93,7 @@ impl<'a> Early<'a> {
         let scan = self.scan;
         let is_own = |i: usize| scan.code(i + 1) == "(" && self.functions.contains(scan.code(i));
         if (from..to).any(|i| self.sure.looks_like_check(i)) {
-            IN_BRANCH
+            MAY_NOT_COUNT
         } else if (from..to).any(is_own) {
             IN_OTHER
         } else {
