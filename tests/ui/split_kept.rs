@@ -1,6 +1,6 @@
 //! The arrangement of the last time.
 
-use cruisectl::domain::{ItemRef, PrId};
+use cruisectl::domain::{ItemRef, PrId, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
