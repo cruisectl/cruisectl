@@ -194,7 +194,7 @@ async fn a_new_title_that_nobody_can_write_yet_waits() {
     };
     let causes: [(Change, Why); 3] = [
         (
-            |stage| stage.world.truth().plan.loses_repo = true,
+            |stage| stage.world.truth().plan.bad_repo = Some(PortError::Offline),
             Why::Unreachable,
         ),
         (

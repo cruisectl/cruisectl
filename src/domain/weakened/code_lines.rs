@@ -4,9 +4,9 @@ use super::reading::extension;
 use super::tree::{Node, has};
 
 /// Words that some tools obey in a comment.
-const ORDERS: &str = "allow allowlist disable disabled ignore ignored nocheck noinspection \
-    nolint nolintbegin nolintnextline noqa nosec nosemgrep nosonar pragma skip suppress \
-    suppresswarnings";
+const ORDERS: &str = "allow allowlist codeql disable disabled exclude ignore ignored lgtm nocheck \
+    noinspection nolint nolintbegin nolintnextline nopmd noqa nosec nosemgrep nosonar pragma skip \
+    skipcq suppress suppresswarnings";
 
 pub(super) struct Code<'t> {
     /// The lines that say something.
@@ -86,13 +86,25 @@ fn is_order(word: &str) -> bool {
         .any(|order| order.eq_ignore_ascii_case(word))
 }
 
+/// Whether it is like `typos:off`. The word alone is in many ordinary sentences.
+fn switches_off(comment: &str) -> bool {
+    let first = |text: &str| {
+        let mut words = text.trim_start().split(|c: char| !c.is_alphanumeric());
+        words
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case("off"))
+    };
+    comment.split(':').skip(1).any(first)
+}
+
 /// The ends of lines with a comment that a tool may obey, such as `# noqa`.
 pub(super) fn orders(text: &str) -> Vec<&str> {
     let order = |line: &'_ str| {
         let starts = ["#", "//", "/*", "<!--", ";"].iter();
         let start = starts.filter_map(|start| line.find(start)).min()?;
-        let mut words = line[start..].split(|c: char| !c.is_alphanumeric());
-        words.any(is_order).then_some(start)
+        let words = |text: &'_ str| text.split(|c: char| !c.is_alphanumeric()).any(is_order);
+        let comment = &line[start..];
+        (words(comment) || switches_off(comment)).then_some(start)
     };
     text.lines()
         .filter_map(|line| Some(&line[order(line)?..]))

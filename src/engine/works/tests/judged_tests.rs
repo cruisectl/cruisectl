@@ -136,18 +136,21 @@ async fn a_pull_request_into_another_branch_asks_about_its_files() {
 async fn while_nobody_can_read_the_main_branch_it_waits() {
     let (stage, id) = clean().await;
     let saved = stage.saved(id);
-    stage.world.truth().plan.loses_repo = true;
+    let full = "cruisectl is still waiting for earlier requests to GitHub";
+    for error in [PortError::Offline, PortError::NotSent(full.into())] {
+        stage.world.truth().plan.bad_repo = Some(error);
 
-    let known = facts(&stage, &saved).await;
+        let known = facts(&stage, &saved).await;
 
-    assert_eq!(known.evidence.changed_checks, [WORKFLOW]);
-    let gap = Gap::SourceFailed("the main branch of the repo".into());
-    assert_eq!(known.evidence.gaps, [gap]);
+        assert_eq!(known.evidence.changed_checks, [WORKFLOW]);
+        let gap = Gap::SourceFailed("the main branch of the repo".into());
+        assert_eq!(known.evidence.gaps, [gap]);
+    }
 
     // Whoever may not read it won't be able to in a moment either.
     {
         let mut truth = stage.world.truth();
-        truth.plan.loses_repo = false;
+        truth.plan.bad_repo = None;
         truth.plan.hides_repo = true;
     }
     let known = facts(&stage, &saved).await;
@@ -162,7 +165,7 @@ async fn the_main_branch_is_only_read_if_the_checks_have_changed() {
     {
         let mut truth = stage.world.truth();
         truth.plan.changed_checks.clear();
-        truth.plan.loses_repo = true;
+        truth.plan.bad_repo = Some(PortError::Offline);
     }
 
     let known = facts(&stage, &stage.saved(id)).await;
@@ -205,10 +208,11 @@ async fn nothing_is_known_about_a_commit_under_another_one() {
     assert!(stage.world.truth().remote.is_empty(), "it is pushed unseen");
 
     // The work looks again once that commit is gone.
-    let mut truth = stage.world.truth();
-    let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
-    folder.commits.pop();
-    drop(truth);
+    {
+        let mut truth = stage.world.truth();
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.commits.pop();
+    }
     stage.wish(ids[0], Wish::Go).await;
     let hold = stage.until_held(ids[0]).await;
     assert_eq!(hold, Hold::Weakened(vec![WeakId("w1".into())]));

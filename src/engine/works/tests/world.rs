@@ -157,8 +157,8 @@ pub struct Plan {
     pub is_public: bool,
     /// GitHub doesn't say anything about the repo.
     pub hides_repo: bool,
-    /// Only what it says about the repo doesn't arrive.
-    pub loses_repo: bool,
+    /// How each look at the repo ends, while the rest arrives.
+    pub bad_repo: Option<PortError>,
     pub hides_places: bool,
     /// The first check hasn't ended yet.
     pub still_runs: bool,

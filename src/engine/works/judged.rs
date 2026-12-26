@@ -5,7 +5,7 @@ use super::shelf::WorkState;
 use super::words::Words;
 use crate::domain::work::{Facts, Found};
 use crate::domain::{Gap, JudgedChecks, PrId};
-use crate::ports::GitHub;
+use crate::ports::{GitHub, PortError};
 use crate::store::SavedWork;
 
 /// What nobody could read for the moment.
@@ -53,7 +53,10 @@ impl Words {
         }
         match github.about_repo(&saved.work.repo).await {
             Ok(about) if base == Some(about.base.as_str()) => evidence.changed_checks.clear(),
-            Err(error) if no_look(&error) == Found::Unclear => {
+            // The second is our own line of requests, which is only full for a moment.
+            Err(error)
+                if no_look(&error) == Found::Unclear || matches!(error, PortError::NotSent(_)) =>
+            {
                 evidence.gaps.push(Gap::SourceFailed(MAIN.into()));
             }
             // Its files then stay a question for the user.
