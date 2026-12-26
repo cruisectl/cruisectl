@@ -3,6 +3,7 @@
 
 use super::{Change, Hold, LeftOver, Need, Open, Standstill};
 use crate::domain::quote::without_quotes;
+use crate::domain::{Readiness, ReadyAnswer};
 
 impl Hold {
     /// The texts from outside that are a part of this question and that its words lack, or
@@ -73,7 +74,9 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Login(text)
         | Need::ReviewerLogin(text)
         | Need::GaveUp(text)
+        | Need::NotChecked(text)
         | Need::CheckNeedsYou(text) => vec![text.clone()],
+        Need::NotReady(answer) => about_story(answer),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)
         | Need::NoProgress { open, .. }
@@ -96,6 +99,15 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Unproven(_)
         | Need::WaitedTooLong(_) => Vec::new(),
     }
+}
+
+/// Why the story isn't ready, and then the questions.
+fn about_story(answer: &ReadyAnswer) -> Vec<String> {
+    let why = match &answer.readiness {
+        Readiness::Unclear(why) | Readiness::TooBig(why) => Some(why),
+        Readiness::Unknown | Readiness::Ready => None,
+    };
+    why.into_iter().chain(&answer.questions).cloned().collect()
 }
 
 /// What the user wants of these points, in their words.

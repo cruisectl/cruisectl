@@ -182,6 +182,7 @@ impl Host {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
             UserWish::Go => Wish::Go,
+            UserWish::CheckAgain => Wish::CheckAgain,
             UserWish::GoAs(me) => Wish::GoAs { me, seen },
             UserWish::TakeOver => Wish::TakeOver,
             UserWish::HandBack => return self.works.hand_back(work).await,

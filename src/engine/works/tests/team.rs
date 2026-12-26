@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::domain::{StoryDetails, samples};
+use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
 use crate::engine::works::outside::NoJob;
 
@@ -45,6 +45,16 @@ impl Turn {
         }))
     }
 
+    /// Whether the story is ready.
+    pub fn judges(readiness: &str, reason: &str, questions: &[&str]) -> Self {
+        Self::answers(json!({
+            "readiness": readiness,
+            "reason": reason,
+            "parts": [],
+            "questions": questions,
+        }))
+    }
+
     pub fn builds(adds: &'static str) -> Self {
         Self {
             adds,
@@ -73,11 +83,38 @@ impl Turn {
     }
 }
 
+/// One that no rule of ours stops, and that can be read as a whole.
+pub fn story() -> StoryDetails {
+    let text = |text: &str| {
+        vec![Block::Paragraph(vec![Span {
+            text: text.into(),
+            ..Span::default()
+        }])]
+    };
+    let sample = samples::details();
+    let comment = RichComment {
+        text: text("Only Visa"),
+        ..sample.comments[0].clone()
+    };
+    StoryDetails {
+        description: text("Buyers want to use their cards."),
+        comments: vec![comment],
+        older_comments: 0,
+        comment_total: 1,
+        comments_problem: None,
+        ..sample
+    }
+}
+
 /// Does one turn after the other, and keeps what it was told.
 pub struct Team {
     turns: Mutex<VecDeque<Turn>>,
     jobs: Mutex<Vec<StepJob>>,
-    /// Which folder each of them worked in, and with which files.
+    /// What those do who check the story. After the last one, it is ready.
+    pub checks: Mutex<VecDeque<Turn>>,
+    /// What they were told.
+    check_jobs: Mutex<Vec<StepJob>>,
+    /// Which folder those of `jobs` worked in, and with which files.
     pub seen: Mutex<Vec<(String, String)>>,
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
@@ -116,7 +153,9 @@ impl Team {
             turns: Mutex::new(turns.into_iter().collect()),
             jobs: Mutex::default(),
             seen: Mutex::default(),
-            story: Mutex::new(Ok(samples::details())),
+            checks: Mutex::default(),
+            check_jobs: Mutex::default(),
+            story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
             next_means: Mutex::default(),
             pr: Mutex::default(),
@@ -128,8 +167,22 @@ impl Team {
         }
     }
 
+    pub fn change_rules(&self, change: impl FnOnce(&mut LoopRules)) {
+        let mut means = self.means.lock().expect("means");
+        change(&mut means.as_mut().expect("means").rules);
+    }
+
+    /// These come after the others.
+    pub fn add_turns(&self, turns: impl IntoIterator<Item = Turn>) {
+        self.turns.lock().expect("turns").extend(turns);
+    }
+
     pub fn jobs(&self) -> Vec<StepJob> {
         self.jobs.lock().expect("jobs").clone()
+    }
+
+    pub fn check_jobs(&self) -> Vec<StepJob> {
+        self.check_jobs.lock().expect("jobs").clone()
     }
 
     /// With these agents and the real words.
@@ -215,18 +268,32 @@ impl StepRunner for Crew {
         job: StepJob,
         _: CancellationToken,
     ) -> AgentEnd {
-        let turn = self.team.turns.lock().expect("turns").pop_front();
-        let turn = turn.expect("nobody should ask an agent any more");
+        let team = &self.team;
+        let is_check = job.instructions.starts_with("Decide whether");
+        let turn = if is_check {
+            let turn = team.checks.lock().expect("checks").pop_front();
+            turn.unwrap_or_else(|| Turn::judges("ready", "", &[]))
+        } else {
+            let turn = team.turns.lock().expect("turns").pop_front();
+            turn.expect("nobody should ask an agent any more")
+        };
         let is_reading = turn.adds.is_empty() && turn.removes.is_empty();
         assert!(is_reading || job.rights == Rights::Write);
-        self.team.jobs.lock().expect("jobs").push(job);
+        let jobs = if is_check {
+            &team.check_jobs
+        } else {
+            &team.jobs
+        };
+        jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
         sleep(LONG).await;
         let mut truth = self.world.truth();
         let folder = truth.folders.get_mut(branch).expect("a folder");
         let seen = (branch.to_string(), folder.files.clone());
-        self.team.seen.lock().expect("seen").push(seen);
+        if !is_check {
+            team.seen.lock().expect("seen").push(seen);
+        }
         folder.files = folder.files.replace(turn.removes, "") + turn.adds;
         let spent = Spent {
             seconds: LONG.as_secs(),
@@ -249,6 +316,23 @@ impl StepRunner for Crew {
 struct WithPr {
     words: Words,
     world: Arc<World>,
+}
+
+#[async_trait]
+impl Judge for WithPr {
+    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, Failure> {
+        self.words.check(saved, record).await
+    }
+
+    async fn judged(
+        &self,
+        saved: &SavedWork,
+        asked: &Asked,
+        end: &AgentEnd,
+        stop: &CancellationToken,
+    ) -> Result<ReadyAnswer, Failure> {
+        self.words.judged(saved, asked, end, stop).await
+    }
 }
 
 #[async_trait]

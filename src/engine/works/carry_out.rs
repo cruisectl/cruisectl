@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
 use super::outside::{Assignment, Cut, Failure, Given, NoJob, Reading};
+use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
@@ -58,7 +59,7 @@ impl From<Result<Yield, Failure>> for Ending {
 }
 
 /// The reason can have words of Git, GitHub or a repo in it, and the user sees it.
-fn failed(Failure { why, again }: Failure) -> StepEnd {
+pub(super) fn failed(Failure { why, again }: Failure) -> StepEnd {
     let why = clean(&why);
     StepEnd::Failed { why, again }
 }
@@ -322,9 +323,13 @@ async fn let_agent(task: &Task) -> Outcome {
         () = task.stop.cancelled() => return unspent(StepEnd::Stopped),
         folder = task.hub.folder(&place) => folder,
     };
+    if task.record.step == Step::Readiness {
+        return readiness::look(task, &place, conversation, unspent).await;
+    }
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
+        Err(NoJob::Outdated) => return unspent(StepEnd::Done(Yield::Outdated)),
         Err(NoJob::Unreachable) => return unspent(StepEnd::Unreachable),
         Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
         Err(NoJob::Closed(pr)) => {
@@ -360,6 +365,7 @@ async fn let_agent(task: &Task) -> Outcome {
         run: Some(run_notes(step, &end)),
         story: story.filter(|_| has_answered),
         weakened: None,
+        checked: None,
         notes,
     }
 }
@@ -481,7 +487,7 @@ fn about_findings(notes: Vec<Note>) -> Notes {
     notes.map(|note| (NoteKind::Finding, note)).collect()
 }
 
-fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
+pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
     RunNotes {
         step,
         words: end.words.clone(),

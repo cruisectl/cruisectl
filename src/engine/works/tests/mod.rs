@@ -15,6 +15,7 @@ mod look_tests;
 mod old_tests;
 mod page_tests;
 mod private_tests;
+mod readiness_tests;
 mod review_tests;
 mod reviewed_tests;
 mod saving_tests;
@@ -55,12 +56,14 @@ use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, We
 use crate::domain::work::*;
 use crate::domain::{
     Check, CheckState, Content, Deed, Effort, Evidence, FailedJob, Failure as WhyFailed, Finding,
-    Log, Made, Need as CheckNeed, PartHash, Person, Pr, PrId, PrState as State, RerunWhat, Review,
-    Sha, Source, Subject, Talk, Verdict as Said,
+    Log, Made, Need as CheckNeed, PartHash, Person, Pr, PrId, PrState as State, Readiness,
+    ReadyAnswer, ReadyRecord, RerunWhat, Review, Sha, Source, Subject, Talk, Verdict as Said,
 };
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,
     LoopHands, PortError, PrTexts, Sent, other_login,
 };
 use crate::pty::Network;
-use crate::store::{Loaded, LostWork, Note, NoteKind, StepLine, StepPart, StepResult, Store};
+use crate::store::{
+    Loaded, LostWork, Note, NoteKind, SavedReady, StepLine, StepPart, StepResult, Store,
+};

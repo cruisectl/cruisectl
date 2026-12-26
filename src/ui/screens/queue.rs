@@ -46,11 +46,12 @@ pub(super) fn screen() -> Box<dyn Screen> {
 }
 
 /// The keys for a work, and which of them do something now.
-pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 3] {
+pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 4] {
     [
         (Cmd::Approve, work.can_go_on() || work.asks_to_settle()),
         (Cmd::Answer, work.can_be_told()),
         (Cmd::Stop, true),
+        (Cmd::Rerun, work.can_check_again()),
     ]
 }
 

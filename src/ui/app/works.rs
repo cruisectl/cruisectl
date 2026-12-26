@@ -22,6 +22,8 @@ const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
     work folder.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
+const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
+    agent reads it, which costs something.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
@@ -74,7 +76,12 @@ impl App {
 
     /// Whether the key is for the work under the cursor and for nothing else there.
     pub(super) fn is_for_work(&self, cmd: Cmd) -> bool {
-        matches!(cmd, Cmd::Approve | Cmd::Answer | Cmd::Stop) && self.work_at_cursor().is_some()
+        let is_for = |work: &WorkView| match cmd {
+            Cmd::Approve | Cmd::Answer | Cmd::Stop => true,
+            Cmd::Rerun => work.can_check_again(),
+            _ => false,
+        };
+        self.work_at_cursor().is_some_and(|(work, _)| is_for(work))
     }
 
     /// What the key does with the work under the cursor, for a hint.
@@ -85,6 +92,7 @@ impl App {
             Cmd::Approve => Some("Go on"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),
             Cmd::Answer => Some("Send back"),
+            Cmd::Rerun if work.can_check_again() => Some("Check again"),
             Cmd::Stop if work.phase.is_over() => Some("Forget"),
             Cmd::Stop => Some("Drop"),
             _ => None,
@@ -107,6 +115,7 @@ impl App {
             Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
             Cmd::Answer => why_not_told(work).or(is_list.then(|| OPEN_FIRST.into())),
+            Cmd::Rerun => is_list.then(|| OPEN_FIRST.into()),
             _ => None,
         };
         if let Some(why) = refused {
@@ -142,6 +151,12 @@ impl App {
             Cmd::Approve => {
                 let (lines, wish) = ask_to_go_on(work, snapshot.github_me.as_ref());
                 Question::new(lines, Answer::Tell(Box::new(tell(wish))))
+            }
+            Cmd::Rerun => {
+                let mut lines = answer::question(work);
+                lines.extend([String::new(), CHECK_AGAIN.into()]);
+                let wish = tell(UserWish::CheckAgain);
+                Question::new(lines, Answer::Tell(Box::new(wish)))
             }
             _ if work.phase.is_over() => match self.ask_to_forget(work, snapshot) {
                 Ok(question) => question,

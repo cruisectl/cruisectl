@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
+use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::pr_text::Places;
@@ -16,9 +17,11 @@ use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
     WorkPlace,
 };
-use crate::domain::{PrId, Sha};
+use crate::domain::{PrId, ReadyRecord, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
-use crate::store::{Loaded, LostWork, Note, NoteKind, SavedWork, StepLine, StoreError, ToldStory};
+use crate::store::{
+    Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
+};
 
 /// All that acts for the works. An agent gets none of it: only its own folder,
 /// through the runner.
@@ -269,6 +272,8 @@ pub struct Built {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoJob {
     Failed(Failure),
+    /// The story isn't the one any more that was checked.
+    Outdated,
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
     /// anything.
     Unreachable,
@@ -314,7 +319,7 @@ pub enum Given {
 /// The words of the loop: what agents and GitHub get to read, and what the
 /// answers mean. It changes nothing.
 #[async_trait]
-pub trait Script: Send + Sync {
+pub trait Script: Judge {
     /// The program that does this step, as far as these settings tell.
     fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String;
 
@@ -368,6 +373,12 @@ pub trait Book: Send + Sync {
 
     /// The weakened checks of a work that the user has accepted, with their reasons.
     async fn accepted(&self, work: WorkId) -> Result<Vec<(WeakId, Agreed)>, StoreError>;
+
+    /// Whether this story is ready, as far as anybody has said it.
+    async fn ready(&self, site: String, story: StoryKey)
+    -> Result<Option<ReadyRecord>, StoreError>;
+
+    async fn save_ready(&self, ready: SavedReady) -> Result<(), StoreError>;
 
     async fn save(&self, page: Page) -> Result<(), StoreError>;
 
