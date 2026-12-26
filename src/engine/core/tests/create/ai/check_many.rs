@@ -349,6 +349,38 @@ async fn a_story_that_changes_during_its_check_counts_as_changed() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn reading_the_stories_can_be_stopped_too() {
+    let a = checker().await;
+    a.w.t.fake.on_story(after(30));
+    let reading = a.begin(many(&[FIRST, SECOND]));
+    wait_ms(10).await;
+
+    done(a.ask(AiRequest::StopChecks).await);
+
+    assert_eq!(
+        done(reading.await.expect("no panic")),
+        "You stopped it, so nothing was checked."
+    );
+    // It leaves nothing behind that would refuse the next list.
+    a.w.t.fake.on_story(after(0));
+    asked(a.ask(many(&[FIRST])).await);
+}
+
+/// They could hold the answer to what is unclear.
+#[tokio::test(start_paused = true)]
+async fn without_its_comments_a_story_is_named_and_the_others_go_on() {
+    let a = checker().await;
+    a.w.t.fake.hide_comments();
+
+    let why = failed(a.ask(many(&[FIRST, SECOND])).await);
+
+    assert!(
+        why.starts_with("2 can't be checked, such as PAY-155: "),
+        "{why}"
+    );
+}
+
 /// Somebody else may write a story in between.
 #[tokio::test(start_paused = true)]
 async fn another_ai_gets_its_turn_between_two_checks() {

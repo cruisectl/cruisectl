@@ -235,3 +235,17 @@ fn a_question_about_another_account_is_dropped() {
 
     assert!(!ui.shows(QUESTION), "{}", ui.text());
 }
+
+/// It would be about a story with the same key there.
+#[test]
+fn a_list_at_another_site_does_not_hold_up_this_story() {
+    let mut ui = on_backlog(site("shop.example"), "PAY-160");
+    ui.keys("vjv");
+    asked(&ui.command(":ready"));
+    show(&mut ui, site("other.example"));
+    go_to(&mut ui, "PAY-160");
+
+    let (_, request) = asked(&ui.command(":ready"));
+
+    assert!(matches!(request, StoryRequest::Ai(AiRequest::Check { .. })));
+}

@@ -130,25 +130,21 @@ impl Engine {
         projects.sort_unstable();
         projects.dedup();
         let named = projects.join(", ");
-        let mut found: Option<(String, AiTarget)> = None;
+        let mut found = Vec::new();
         for project in projects {
             let chosen = self
                 .choose_checker(account, (project, &named), None)
                 .await?;
-            let (question, target) = match chosen {
+            found.push(match chosen {
                 Chosen::Ask(question, target) => (question, target),
                 Chosen::Go(choice) => {
                     let what = number(stories.len());
                     let name = choice.program.name();
                     (format!("Check {what} with {name}?"), target(&choice))
                 }
-            };
-            if found.as_ref().is_some_and(|(_, other)| *other != target) {
-                return Err(SEVERAL_AIS.into());
-            }
-            found = Some((question, target));
+            });
         }
-        found.ok_or_else(|| NONE.into())
+        the_same_ai(found)
     }
 
     /// The user has said yes to a check of each story.
@@ -352,6 +348,17 @@ impl Tally {
     }
 }
 
+/// A yes is about one program and address. Each project can have its own.
+fn the_same_ai(found: Vec<(String, AiTarget)>) -> Result<(String, AiTarget), String> {
+    let mut found = found.into_iter();
+    let first = found.next().ok_or(NONE)?;
+    if found.all(|(_, target)| target == first.1) {
+        Ok(first)
+    } else {
+        Err(SEVERAL_AIS.into())
+    }
+}
+
 /// In the same order.
 fn each_once(stories: Vec<StoryKey>) -> Vec<StoryKey> {
     let mut each: Vec<StoryKey> = Vec::with_capacity(stories.len());
@@ -367,5 +374,50 @@ fn number(stories: usize) -> String {
     match stories {
         1 => "1 story".into(),
         many => format!("{many} stories"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ai(program: &str) -> (String, AiTarget) {
+        let target = AiTarget {
+            program: program.into(),
+            provider: None,
+            services: Vec::new(),
+        };
+        (format!("May {program}?"), target)
+    }
+
+    #[test]
+    fn projects_with_different_ais_are_not_asked_about_at_once() {
+        let one = the_same_ai(vec![ai("claude"), ai("claude")]);
+        assert_eq!(one, Ok(ai("claude")));
+
+        let several = the_same_ai(vec![ai("claude"), ai("copilot")]);
+        assert_eq!(several, Err(SEVERAL_AIS.into()));
+    }
+
+    #[test]
+    fn an_answer_that_is_not_saved_is_told_as_a_failure() {
+        let tally = Tally {
+            told: 1,
+            ready: 1,
+            unsaved: 1,
+            ..Tally::default()
+        };
+        let lost = "Some of this couldn't be saved, so it's lost when the engine ends.";
+
+        for end in [None, Some(End::Stopped), Some(End::Trouble("No.".into()))] {
+            let told = tally.after_checks(2, end);
+            assert!(
+                told.as_ref().is_err_and(|text| text.ends_with(lost)),
+                "{told:?}"
+            );
+        }
+        let question = tally.question("Check 1 story?", 1);
+        assert!(question.ends_with(lost), "{question}");
+        assert!(tally.without_checks().is_err());
     }
 }
