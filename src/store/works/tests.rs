@@ -107,6 +107,7 @@ fn beside() -> Beside {
         account: Some(account()),
         agent: Some("claude".into()),
         me: Some("a1".into()),
+        kind: None,
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -278,9 +279,16 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     };
+    let knows_kind = SavedWork {
+        work: queued(112),
+        beside: Beside {
+            kind: Some("Bug".into()),
+            ..beside()
+        },
+    };
     let works = std::iter::once(first).chain(rest);
     let works = works.chain([with_checks, read]).chain(new);
-    works.chain([retitled, knows_checks]).collect()
+    works.chain([retitled, knows_checks, knows_kind]).collect()
 }
 
 /// The beginning and the end of each kind of step.
@@ -494,13 +502,22 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     let mut saved = works.rfind(has_all).expect("a work");
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
+    saved.beside.kind = Some("Bug".into());
     let default = Beside::default();
-    let cases: [(&str, &str, Beside); 9] = [
+    let cases: [(&str, &str, Beside); 10] = [
         (
             "me",
             NO_LOGIN,
             Beside {
                 me: default.me,
+                ..saved.beside.clone()
+            },
+        ),
+        (
+            "kind",
+            NO_NOTES,
+            Beside {
+                kind: default.kind,
                 ..saved.beside.clone()
             },
         ),

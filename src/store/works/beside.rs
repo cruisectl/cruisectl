@@ -66,6 +66,7 @@ impl Beside {
         let beside = Self {
             account: reader.part("account"),
             agent: reader.part("agent"),
+            kind: reader.part("kind"),
             me,
             earlier: reader.part("earlier"),
             prices: reader.part("prices"),

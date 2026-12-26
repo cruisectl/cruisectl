@@ -1,6 +1,7 @@
 //! What has to be true before an agent gets a story.
 
 use super::*;
+use crate::engine::works::Book;
 
 const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
 
@@ -28,6 +29,22 @@ async fn a_story_that_is_handed_over_is_shown_and_built() {
             .into_iter()
             .any(|reason| reason == "ready for the team")
     );
+}
+
+/// The story can leave the board before its pull request gets its title.
+#[tokio::test(start_paused = true)]
+async fn a_work_knows_the_kind_of_its_story_from_the_start() {
+    let office = Office::open(Plan::default()).await;
+    let board = office.t.now();
+    let mut stories = board.stories.iter();
+    let story = stories.find(|it| it.key == key(STORY)).expect("a story");
+    assert!(!story.kind.is_empty());
+
+    office.begin().await;
+
+    let book: StoreBook = office.t.engine.book();
+    let saved = book.works().await.expect("works").items;
+    assert_eq!(saved[0].beside.kind.as_ref(), Some(&story.kind));
 }
 
 /// Everybody can read the name of a branch in a public repo.

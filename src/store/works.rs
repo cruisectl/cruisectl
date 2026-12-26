@@ -59,6 +59,10 @@ pub struct Beside {
     /// The ID of the GitHub login that the user saw when they started it, or that they
     /// let it go on with later. It acts for nobody else.
     pub me: Option<String>,
+    /// The work type that the story had when it was handed over, such as `Bug`. It counts once
+    /// the board doesn't have the story any more. Older works don't know it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,

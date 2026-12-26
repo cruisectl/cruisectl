@@ -95,6 +95,7 @@ impl Engine {
                 account: order.account,
                 agent: Some(agent.clone()),
                 me: order.me,
+                kind: Some(story.kind),
                 ..Beside::default()
             },
         };
