@@ -371,7 +371,37 @@ const NEARLY: &[(&str, &str, &str)] = &[
     ("ci/a.js", "a()\n", "// noinspection B\na()\n"),
     ("ci/a.sh", "a\n", "# NOLINTNEXTLINE\na\n"),
     ("deny.toml", "a = 1\n", "a = 1 # allowlist b\n"),
+    ("ci/a.py", "a()\n", "# skipcq\na()\n"),
+    ("ci/a.gradle", "a()\n", "// NOPMD\na()\n"),
 ];
+
+/// Below `.github` nobody else asks about them.
+#[test]
+fn a_comment_that_switches_a_check_off_asks() {
+    let with = |comment: &str| format!("a: b # {comment}\n");
+    let asks = |comment: &str| {
+        let file = pair(".github/workflows/a.yml", "a: b\n", &with(comment));
+        asks(&[file], &[])
+    };
+    for order in [
+        "codeql[actions/unpinned-tag]",
+        "lgtm",
+        "LGTM[actions/a]",
+        "ratchet:exclude",
+        "typos:off",
+        "spellchecker: OFF",
+        "@formatter:off for this list",
+    ] {
+        assert!(asks(order), "{order}");
+    }
+    for words in [
+        "runs with the lights off",
+        "off: see below",
+        "timing: offset",
+    ] {
+        assert!(!asks(words), "{words}");
+    }
+}
 
 #[test]
 fn what_only_looks_harmless_asks() {
