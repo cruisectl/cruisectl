@@ -15,6 +15,7 @@ mod look_tests;
 mod old_tests;
 mod page_tests;
 mod private_tests;
+mod proof_tests;
 mod readiness_tests;
 mod review_tests;
 mod reviewed_tests;
@@ -52,6 +53,7 @@ use crate::agent::{
 use crate::ai;
 use crate::domain::fixtures;
 use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash};
+use crate::domain::proof::{HeadTests, Proposal, WantedFiles};
 use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, WeakKind, Weakened};
 use crate::domain::work::*;
 use crate::domain::{

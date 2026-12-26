@@ -19,6 +19,7 @@ mod entries;
 mod exact;
 mod exact_files;
 mod examples;
+mod files_at;
 mod finish;
 mod forget;
 mod hidden;

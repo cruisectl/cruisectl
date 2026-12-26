@@ -31,6 +31,9 @@ struct Kept {
     output: String,
     /// The tests that passed, by their names.
     names: Vec<String>,
+    /// Those that were left out. `None` if nobody knows all of them.
+    #[serde(default)]
+    skipped: Option<Vec<String>>,
     blocked: Vec<String>,
     is_memory_open: bool,
     at: Timestamp,
@@ -45,6 +48,7 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
         code: None,
         output: String::new(),
         names: Vec::new(),
+        skipped: None,
         blocked: Vec::new(),
         is_memory_open: false,
         at,
@@ -58,6 +62,7 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
             code: run.end.code,
             output: run.end.output,
             names: run.end.passed,
+            skipped: run.end.skipped,
             blocked: run.end.blocked,
             is_memory_open: run.end.is_memory_open,
             ..nothing
@@ -105,6 +110,39 @@ pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
         "names": names,
         "more_names": kept.names.len() - names.len(),
     }))
+}
+
+/// What our own tests say about single tests.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Named {
+    Passed {
+        names: Vec<String>,
+        /// `None` if nobody knows all of them.
+        skipped: Option<Vec<String>>,
+    },
+    /// They ran and didn't pass.
+    Failed,
+    /// The settings name no command.
+    NoCommand,
+    /// Nobody has run them on these files.
+    NotRun,
+    Unread,
+}
+
+/// The tests that the last run on exactly these files has named.
+pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
+    match last(notes) {
+        Err(()) => Named::Unread,
+        Ok(Some(kept)) if kept.tree == *files => match kept.passed {
+            None => Named::NoCommand,
+            Some(false) => Named::Failed,
+            Some(true) => Named::Passed {
+                names: kept.names,
+                skipped: kept.skipped,
+            },
+        },
+        Ok(_) => Named::NotRun,
+    }
 }
 
 /// The last run. An error means that nobody can read what it said.
@@ -186,7 +224,8 @@ mod tests {
                 how,
                 code: Some(code),
                 output: String::new(),
-                passed: Vec::new(),
+                passed: vec!["pays".into()],
+                skipped: Some(vec!["refunds".into()]),
                 is_memory_open: false,
                 blocked: Vec::new(),
             },
@@ -217,6 +256,33 @@ mod tests {
         assert_eq!(state(&newer, Some(&now)), TestsRun::Unknown);
         newer.items.clear();
         assert_eq!(state(&newer, Some(&now)), TestsRun::Unknown);
+    }
+
+    /// Notes of an older version don't say which tests were left out.
+    #[test]
+    fn single_tests_are_known_from_a_run_on_the_same_files() {
+        let (now, before) = (Tree("now".into()), Tree("before".into()));
+        let mut passed = kept(Some((TestStop::Ended, 0)));
+        let names = |skipped| Named::Passed {
+            names: vec!["pays".into()],
+            skipped,
+        };
+        assert_eq!(named(&passed, &now), names(Some(vec!["refunds".into()])));
+        assert_eq!(named(&passed, &before), Named::NotRun);
+        for end in [(TestStop::Ended, 1), (TestStop::TimeUp, 0)] {
+            assert_eq!(named(&kept(Some(end)), &now), Named::Failed);
+        }
+        assert_eq!(named(&kept(None), &now), Named::NoCommand);
+
+        let old = passed.items[0].json.as_object_mut().expect("an object");
+        old.remove("skipped");
+        assert_eq!(named(&passed, &now), names(None));
+        passed.items[0].version += 1;
+        assert_eq!(named(&passed, &now), Named::Unread);
+        passed.items.clear();
+        assert_eq!(named(&passed, &now), Named::NotRun);
+        passed.problems.push("a line can't be read".into());
+        assert_eq!(named(&passed, &now), Named::Unread);
     }
 
     /// The rest is counted, so that nobody takes a test for missing.

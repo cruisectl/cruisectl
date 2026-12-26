@@ -1,0 +1,87 @@
+//! Which lines a pull request adds, from its files before and after.
+
+use std::time::{Duration, Instant};
+
+use similar::{ChangeTag, TextDiff};
+
+use crate::domain::weakened::{FilePair, Text};
+use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, Row, RowKind, Sha};
+
+/// Somebody waits for it, and with less time the difference only gets larger than it is.
+const LONGEST: Duration = Duration::from_secs(2);
+
+/// The lines that `head` adds to the files with these paths. Of the other lines it only
+/// tells how many are gone, since they prove nothing.
+pub fn added_lines(head: &Sha, files: &[FilePair], paths: &[&str]) -> Changes {
+    let wanted = files.iter().filter(|file| paths.contains(&&*file.path));
+    Changes {
+        head: head.clone(),
+        files: wanted.map(|file| change(file, LONGEST)).collect(),
+        is_cut: false,
+    }
+}
+
+pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
+    let kind = match (&file.was, &file.now) {
+        (None, _) => ChangeKind::Added,
+        (_, None) => ChangeKind::Removed,
+        _ if file.old_path.is_some() => ChangeKind::Renamed,
+        _ => ChangeKind::Modified,
+    };
+    let mut change = FileChange {
+        path: file.path.clone(),
+        old_path: file.old_path.clone(),
+        kind,
+        added: 0,
+        removed: 0,
+        body: ChangeBody::Unreadable,
+    };
+    let now = match &file.now {
+        None => "",
+        Some(Text::Whole(now)) => now,
+        Some(Text::TooLarge(_)) => {
+            change.body = ChangeBody::TooLarge;
+            return change;
+        }
+        Some(Text::NotText(_)) => {
+            change.body = ChangeBody::Binary;
+            return change;
+        }
+        Some(Text::Link(_) | Text::Submodule(_)) => return change,
+    };
+    let was = match &file.was {
+        Some(Text::Whole(was)) => was,
+        Some(Text::TooLarge(_)) => {
+            change.body = ChangeBody::TooLarge;
+            return change;
+        }
+        // It had no lines, so all of them are new.
+        None | Some(Text::NotText(_) | Text::Link(_) | Text::Submodule(_)) => "",
+    };
+    let begun = Instant::now();
+    let diff = TextDiff::configure().timeout(longest).diff_lines(was, now);
+    let mut lines = Vec::new();
+    for line in diff.iter_all_changes() {
+        match line.tag() {
+            ChangeTag::Equal => {}
+            ChangeTag::Delete => change.removed += 1,
+            ChangeTag::Insert => {
+                change.added += 1;
+                let new = line.new_index().and_then(|at| u32::try_from(at + 1).ok());
+                lines.push(Row {
+                    kind: RowKind::Added,
+                    old: None,
+                    new,
+                    text: line.value().trim_end_matches(['\n', '\r']).into(),
+                });
+            }
+        }
+    }
+    if begun.elapsed() >= longest {
+        change.body = ChangeBody::TooLarge;
+        return change;
+    }
+    let header = String::new();
+    change.body = ChangeBody::Rows(vec![Hunk { header, lines }]);
+    change
+}

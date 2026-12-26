@@ -45,6 +45,9 @@ pub struct TestEnd {
     /// though the command failed. There are none if we don't know the test
     /// program.
     pub passed: Vec<String>,
+    /// The names of those that were left out, or whose result doesn't count. `None` if the
+    /// output named more tests than we remember, or was cut: then nobody knows all of them.
+    pub skipped: Option<Vec<String>>,
     /// Nothing limited the memory, because systemd can't do it here.
     pub is_memory_open: bool,
     /// What it wanted to reach and wasn't allowed to, or couldn't, as short sentences
@@ -60,6 +63,7 @@ impl TestEnd {
             code: None,
             output: String::new(),
             passed: Vec::new(),
+            skipped: None,
             is_memory_open: false,
             blocked: Vec::new(),
         }
@@ -125,11 +129,14 @@ impl Runner {
             Some(Cut::Limit(Limit::Room)) => TestStop::DiskFull,
             Some(Cut::Limit(_)) => TestStop::TimeUp,
         };
+        let ran = names.ran();
+        let is_whole = how == TestStop::Ended && !ran.is_cut;
         Ok(TestEnd {
             how,
             code: followed.code.filter(|_| how == TestStop::Ended),
             output: shown(&output),
-            passed: names.passed(),
+            passed: ran.passed,
+            skipped: is_whole.then_some(ran.skipped),
             is_memory_open: !piped.has_memory_limit(),
             blocked: piped.blocked(),
         })

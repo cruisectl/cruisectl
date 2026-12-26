@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::work::{WorkId, WorkPage};
 use super::{Input, PrId};
 
@@ -54,8 +55,12 @@ pub enum Subject {
         repo: String,
         run: u64,
     },
-    /// The only one that isn't on GitHub: the engine itself has it.
+    /// This isn't on GitHub: the engine itself has it.
     Work(WorkId),
+    /// What shows that each criterion of its story is met. The engine has this too.
+    Proofs(WorkId),
+    /// The file with one of these proofs.
+    Proof(WorkId, CriterionId),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -71,6 +76,8 @@ pub enum Content {
     Inputs(Inputs),
     Deployments(Deployments),
     Work(Box<WorkPage>),
+    Proofs(ProofPage),
+    Proof(ProofFile),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

@@ -45,6 +45,7 @@ pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
+pub use passed::{Ran, tests_in};
 pub use program::Sign;
 pub use run::Runner;
 pub use runner::{AgentPlace, StepRunner};

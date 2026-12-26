@@ -6,6 +6,14 @@ use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
 const COPY: &str = "copy of ";
+/// The only file that has changed.
+const PAY: &str = "src/pay.rs";
+
+/// The text of the only file. `code` is what a test wants to stand in it.
+fn text_of(code: Option<&String>, files: &str) -> Text {
+    let own = || format!("{}\n", files.replace('+', "\n"));
+    Text::Whole(code.cloned().unwrap_or_else(own))
+}
 
 fn missing() -> Failure {
     Failure {
@@ -44,6 +52,7 @@ fn test_run(is_fine: bool, blocked: &str) -> TestRun {
         code: Some(code),
         output: output.into(),
         passed,
+        skipped: Some(Vec::new()),
         is_memory_open: false,
         blocked: vec![format!("It wanted to reach {blocked}")],
     };
@@ -148,15 +157,16 @@ impl Folders for World {
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         let look = |truth: &mut Truth| {
+            let code = truth.plan.code.clone();
             let folder = truth.folder(work);
-            let text = |files: &str| Some(Text::Whole(format!("{}\n", files.replace('+', "\n"))));
-            let was = text(&folder.commits[0].files);
+            let text = |files: &str| Some(text_of(code.as_ref(), files));
+            let was = Some(text_of(None, &folder.commits[0].files));
             let its = folder.commits.iter().rev().find(|one| one.sha == *commit);
             let its = its.ok_or_else(missing)?;
             Ok(Changed {
                 tree: Tree(its.files.clone()),
                 files: vec![FilePair {
-                    path: "src/pay.rs".into(),
+                    path: PAY.into(),
                     old_path: None,
                     was,
                     now: text(&its.files),
@@ -164,6 +174,36 @@ impl Folders for World {
             })
         };
         self.in_folder(work, look).await
+    }
+
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure> {
+        self.truth().test_looks += 1;
+        let text = self.text_at(work, commit, PAY).await?;
+        let mut wanted = WantedFiles::new(commit, proposals, &[PAY.into()]);
+        wanted.read(PAY, &text.ok_or_else(missing)?);
+        Ok(wanted.done())
+    }
+
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure> {
+        sleep(SHORT).await;
+        let mut truth = self.truth();
+        if truth.plan.has_no_commits {
+            return Err(missing());
+        }
+        let code = truth.plan.code.clone();
+        let mut commits = truth.folder(work).commits.iter();
+        let its = commits.find(|one| one.sha == *commit).ok_or_else(missing)?;
+        Ok((path == PAY).then(|| text_of(code.as_ref(), &its.files)))
     }
 
     async fn leave_place(&self, place: &AgentPlace) {

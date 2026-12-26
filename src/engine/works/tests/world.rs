@@ -189,6 +189,8 @@ pub struct Plan {
     pub is_check_whole_run: bool,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
+    /// What stands in the file of the work, if it matters.
+    pub code: Option<String>,
 }
 
 #[derive(Default)]
@@ -215,6 +217,8 @@ pub struct Truth {
     pub agents: usize,
     pub most_agents: usize,
     pub looks: usize,
+    /// How often somebody looked for tests in the files of a commit.
+    pub test_looks: usize,
     pub most_looks: usize,
 }
 

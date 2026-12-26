@@ -8,11 +8,18 @@
 //! That a proof holds says that its target exists and passed. Whether it really
 //! shows the criterion, only a person can tell.
 
+mod changed;
 mod head;
+mod page;
+mod ran;
 mod verify;
 
 #[cfg(test)]
+mod changed_tests;
+#[cfg(test)]
 mod head_tests;
+#[cfg(test)]
+mod ran_tests;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +31,10 @@ use sha2::{Digest, Sha256};
 
 use super::{Changes, Check, Sha};
 use crate::clean::clean;
+pub use changed::added_lines;
 pub use head::WantedFiles;
+pub use page::{Opens, ProofFile, ProofPage, SeenDispute, SeenProof};
+pub use ran::test_results;
 pub use verify::verify;
 
 /// Changes with how the ID is made. All saved proofs become old then.

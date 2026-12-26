@@ -91,7 +91,9 @@ impl GitHubCloud {
                 let waiting = deployments::read(on, repo, *run).await;
                 waiting.map(Content::Deployments)
             }
-            Subject::Work(_) => Err(Failed::NotSent("GitHub doesn't know works.".into())),
+            Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) => {
+                Err(Failed::NotSent("GitHub doesn't know works.".into()))
+            }
         }
     }
 }

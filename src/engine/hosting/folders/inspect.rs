@@ -64,7 +64,7 @@ pub(super) async fn changes(
 }
 
 /// In a large repo, it can take seconds.
-async fn beside<T: Send + 'static>(
+pub(super) async fn beside<T: Send + 'static>(
     judge: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Failure> {
     spawn_blocking(judge).await.map_err(|_| Failure {
@@ -94,7 +94,7 @@ fn pair(FilePair { was, now }: FilePair) -> Option<weakened::FilePair> {
     })
 }
 
-fn text(side: FileSide) -> Text {
+pub(super) fn text(side: FileSide) -> Text {
     match (side.kind, side.text) {
         (FileKind::Submodule, _) => Text::Submodule(side.id),
         (FileKind::Link, git::Text::Whole(to)) => Text::Link(to),

@@ -1,0 +1,92 @@
+//! From the files of a commit to its added lines.
+
+use std::time::Duration;
+
+use super::changed::{added_lines, change};
+use super::*;
+use crate::domain::ChangeBody;
+use crate::domain::weakened::{FilePair, Text};
+
+fn whole(text: &str) -> Option<Text> {
+    Some(Text::Whole(text.into()))
+}
+
+fn file(was: Option<Text>, now: Option<Text>) -> FilePair {
+    FilePair {
+        path: "src/pay.rs".into(),
+        old_path: None,
+        was,
+        now,
+    }
+}
+
+/// How a proof with this line ends.
+fn prove(file: FilePair, line: u32) -> ProofState {
+    let head = Sha("a1b2c3".into());
+    let proposal = Proposal {
+        criterion: CriterionId::of("Visa works"),
+        commit: head.clone(),
+        answer: Answer::Met,
+        target: Some(Target::Change {
+            path: "src/pay.rs".into(),
+            line,
+        }),
+        dispute: None,
+    };
+    let facts = ProofFacts {
+        criteria: vec![proposal.criterion.clone()],
+        tests: None,
+        runs: Vec::new(),
+        has_all_runs: false,
+        changes: Some(added_lines(&head, &[file], &["src/pay.rs"])),
+        checks: None,
+        head,
+    };
+    verify(&proposal, &facts)
+}
+
+#[test]
+fn only_a_line_that_is_new_proves_something() {
+    let change = || file(whole("a\nb\nc\n"), whole("a\nnew\n\nb\nother"));
+    let holds = ProofState::Holds {
+        where_seen: Seen::Change,
+    };
+    let not_there = ProofState::Missing(Why::NotThere);
+    let lines = [
+        (1, &not_there),
+        (2, &holds),
+        // It is empty.
+        (3, &not_there),
+        (4, &not_there),
+        (5, &holds),
+        (6, &not_there),
+        (0, &not_there),
+    ];
+    for (line, state) in lines {
+        assert_eq!(prove(change(), line), *state, "line {line}");
+    }
+    assert_eq!(prove(file(None, whole("a\n")), 1), holds);
+    assert_eq!(prove(file(whole("a\n"), None), 1), not_there);
+}
+
+#[test]
+fn a_file_without_lines_that_we_know_proves_nothing() {
+    let not_read = ProofState::Missing(Why::NotRead);
+    let large = || Some(Text::TooLarge("a1".into()));
+    let link = Some(Text::Link("../a".into()));
+    assert_eq!(prove(file(whole("a"), large()), 1), not_read);
+    assert_eq!(prove(file(large(), whole("a")), 1), not_read);
+    assert_eq!(prove(file(None, link), 1), not_read);
+    let other = Some(Text::NotText("a1".into()));
+    assert_eq!(
+        prove(file(None, other), 1),
+        ProofState::Missing(Why::NotThere)
+    );
+}
+
+/// In a hurry, lines look new that aren't.
+#[test]
+fn a_comparison_without_enough_time_proves_nothing() {
+    let change = change(&file(whole("a\nb\n"), whole("b\na\n")), Duration::ZERO);
+    assert_eq!(change.body, ChangeBody::TooLarge);
+}

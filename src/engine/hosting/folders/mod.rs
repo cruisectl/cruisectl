@@ -13,6 +13,7 @@ mod quiet;
 mod review;
 mod temp;
 mod template;
+mod tests_at;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,7 +36,8 @@ use crate::clean::clean;
 use crate::config::{HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
-use crate::domain::weakened::WeakChange;
+use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
@@ -188,6 +190,24 @@ impl Folders for GitFolders {
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         self.changed_by(work, commit).await
+    }
+
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure> {
+        self.find_tests(work, commit, proposals).await
+    }
+
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure> {
+        self.read_text(work, commit, path).await
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
