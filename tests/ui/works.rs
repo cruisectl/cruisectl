@@ -297,6 +297,31 @@ fn a_plan_says_if_the_story_has_changed_since() {
     );
 }
 
+/// Whoever reads the plan can compare it with them.
+#[test]
+fn the_words_of_the_user_stand_before_the_plan() {
+    let page = WorkPage {
+        words: Some("Only Visa.\nNo form.".into()),
+        ..red_page()
+    };
+    let ui = open_work(one(|_| {}), page);
+    let title = line_of(&ui, "You told the agent");
+    assert!(
+        ui.lines()[title + 1].contains("│ Only Visa."),
+        "{}",
+        ui.text()
+    );
+    assert!(
+        ui.lines()[title + 2].contains("│ No form."),
+        "{}",
+        ui.text()
+    );
+    assert!(title < line_of(&ui, "Plan"), "{}", ui.text());
+
+    let ui = open_work(one(|_| {}), red_page());
+    assert!(!ui.shows("You told the agent"), "{}", ui.text());
+}
+
 #[test]
 fn a_price_that_is_not_complete_says_so() {
     let used = |price, is_complete| {

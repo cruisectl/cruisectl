@@ -20,8 +20,8 @@ const CURSOR: &str = "▌";
 const LABELS: usize = 10;
 /// Rows of the reason why something isn't possible.
 const MOST_REASONS: usize = 6;
-/// Rows that are always there: the names of the two texts, one row of each, and the keys.
-const LEAST: usize = 5;
+/// The least rows of a text: its name and one of its own.
+const LEAST_OF_TEXT: usize = 2;
 const TOO_SMALL: &str = "Make the window larger to see all that you agree to.";
 /// Before a row of the task in what a click names. The rows of the instructions come
 /// before.
@@ -30,8 +30,7 @@ const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
 const NO_TESTS: &str =
     "Your settings name no test command for this repo, so nobody tests what it builds.";
-const NOT_TOLD: &str =
-    "This one doesn't get what you wrote for an agent in a terminal. It stays here.";
+const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const BACK: &str = "back";
 const NEXT: &str = "next";
 const ROWS: [(Row, &str); 4] = [
@@ -91,38 +90,31 @@ impl AgentSheet {
         let about = Some(about)
             .filter(|about| reasons.is_empty() || has_room(about))
             .unwrap_or_else(|| self.about(columns, false));
-        // Of the two texts, only the keys are left when there is something else to read.
-        let least = if self.is_alone {
-            1 + about.len()
-        } else {
-            LEAST
-        };
+        let texts = if self.is_alone { 1 } else { 2 };
+        let least = 1 + about.len() + texts * LEAST_OF_TEXT;
         let used = least + values_height + self.branch(columns).len();
         let free = usize::from(inside.height).checked_sub(used + usize::from(!reasons.is_empty()));
         self.is_cut.set(free.is_none());
         let Some(free) = free else {
             return draw_alone(frame, inside, hits, (TOO_SMALL, theme.warning()), theme);
         };
-        let gap = free.min(1);
+        // A reason needs the row more.
+        let gap = usize::from(free > 0 && reasons.len() <= free);
         let reasons = cut_rows(reasons, 1 + free - gap, columns);
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
         // The one that has the keys gets more room.
         let share = |row| Constraint::Fill(if self.focus == row { 2 } else { 1 });
-        let texts = if self.is_alone {
-            [
-                height(about.len()),
-                height(0),
-                height(0),
-                Constraint::Fill(1),
-            ]
+        let of_task = if self.is_alone {
+            [height(0), height(0)]
         } else {
-            [height(1), share(Row::Told), height(1), share(Row::Task)]
+            [height(1), share(Row::Task)]
         };
-        let [first, second, third, fourth] = texts;
+        let [name_of_task, room_of_task] = of_task;
         let [
             top,
             branch,
             _,
+            above,
             told_name,
             told,
             task_name,
@@ -133,10 +125,11 @@ impl AgentSheet {
             height(values_height),
             height(self.branch(columns).len()),
             height(gap),
-            first,
-            second,
-            third,
-            fourth,
+            height(about.len()),
+            height(1),
+            share(Row::Told),
+            name_of_task,
+            room_of_task,
             height(reasons.len()),
             height(1),
         ])
@@ -146,12 +139,11 @@ impl AgentSheet {
             self.draw_value(frame, &mut rows, value, theme, hits);
         }
         self.draw_branch(frame, branch, theme);
-        if self.is_alone {
-            let about: Vec<Line> = about.into_iter().map(Line::raw).collect();
-            frame.render_widget(Paragraph::new(about), indented(told_name));
-        } else {
-            let title = self.draw_told(frame, told, hits);
-            self.draw_name(frame, told_name, Row::Told, &title, theme);
+        let about: Vec<Line> = about.into_iter().map(Line::raw).collect();
+        frame.render_widget(Paragraph::new(about), indented(above));
+        let title = self.draw_told(frame, told, hits);
+        self.draw_name(frame, told_name, Row::Told, &title, theme);
+        if !self.is_alone {
             self.draw_task(frame, task_name, task, theme, hits);
         }
         let reasons: Vec<Line> = reasons
@@ -260,12 +252,12 @@ impl AgentSheet {
             hours => format!("{hours} hours"),
         };
         let how = format!(
-            "It plans, builds, tests and commits the story, one step after the other. It asks \
-             you before it goes on after {hours} or ${dollars} of work, as your settings say \
-             under [loop]. If others are at work, it waits for its turn. :queue shows how far \
-             it is."
+            "It plans, builds, tests and commits the story step by step. It asks you before it \
+             goes on after {hours} or ${dollars} of work, as set under [loop]. If others are at \
+             work, it waits. :queue shows how far it is."
         );
         let mut texts: Vec<String> = with_how.then_some(how).into_iter().collect();
+        texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
             let reviewer = named(&alone.reviewer.name, alone.reviewer.model.as_deref());
             texts.push(format!(
@@ -277,9 +269,6 @@ impl AgentSheet {
         }
         if self.repo().is_some_and(|repo| !repo.has_tests) {
             texts.push(NO_TESTS.into());
-        }
-        if self.has_own_words() {
-            texts.push(NOT_TOLD.into());
         }
         let columns = columns.saturating_sub(1);
         texts.iter().flat_map(|text| wrap(text, columns)).collect()
@@ -372,25 +361,32 @@ impl AgentSheet {
         let area = indented(area);
         // The cursor behind the last letter needs a column too.
         let columns = usize::from(area.width).saturating_sub(1);
-        let visible = self.told.view(columns, usize::from(area.height));
-        let rows = self.told.rows();
+        let text = self.told.area(self.is_alone);
+        let visible = text.view(columns, usize::from(area.height));
+        let rows = text.rows();
         let field = |row| Target::Field {
             row,
             limit: columns,
         };
         hits.add(area, field(rows.len().saturating_sub(1)));
         for (at, row) in visible.clone().zip(area.rows()) {
-            frame.render_widget(Line::raw(self.told.shown(&rows[at])), row);
+            frame.render_widget(Line::raw(text.shown(&rows[at])), row);
             hits.add(row, field(at));
         }
         if self.focus == Row::Told {
-            let place = self.told.place();
+            let place = text.place();
             let y = area.y + small(place.row.saturating_sub(visible.start));
             let x = (area.x + small(place.column)).min(area.right().saturating_sub(1));
             frame.set_cursor_position(Position::new(x, y));
         }
         let place = [visible.start + 1, visible.end, rows.len()];
-        titled("You tell the agent", visible.len(), place)
+        let is_optional = self.is_alone && text.text().trim().is_empty();
+        let name = if is_optional {
+            "You can tell the agent more"
+        } else {
+            "You tell the agent"
+        };
+        titled(name, visible.len(), place)
     }
 
     fn draw_task(&self, frame: &mut Frame, name: Rect, area: Rect, theme: Theme, hits: &Hits) {
@@ -442,7 +438,7 @@ impl AgentSheet {
             has_command.then(|| with_ctrl('y', "Copy command")),
             Some(key("Tab", "Next", KeyCode::Tab)),
             is_choice.then(|| key("\u{2192}", "Change", KeyCode::Right)),
-            (!self.is_alone).then(|| with_ctrl('e', "Editor")),
+            Some(with_ctrl('e', "Editor")),
             Some(key("Esc", "Cancel", KeyCode::Esc)),
         ];
         start

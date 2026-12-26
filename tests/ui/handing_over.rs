@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use cruisectl::domain::work::{HandOver, Phase, WorkRequest};
+use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
 use cruisectl::domain::{AgentAnswer, AgentOffer, ByItself, JiraAccount, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
@@ -135,7 +135,6 @@ fn the_user_sees_how_far_it_goes_by_itself() {
     says(&ui, "after 4 hours or $20");
     says(&ui, "On GitHub, it acts as Alex");
     assert!(!words(&ui).contains("no test command"), "{}", ui.text());
-    assert!(!ui.shows("You tell the agent"), "{}", ui.text());
 
     ui.click("shop/billing-api");
     says(&ui, "Your settings name no test command for this repo");
@@ -228,26 +227,162 @@ fn without_an_answer_nobody_says_that_the_story_isnt_handed_over() {
     assert!(ui.shows(text), "{}", ui.text());
 }
 
-/// Nothing that the user has written may get lost or be left out unseen.
-#[test]
-fn own_words_are_for_an_agent_in_a_terminal_and_stay() {
-    let mut ui = with_form(both());
-    ui.key(KeyCode::Char('x'));
+fn writes(ui: &mut Ui, text: &str) {
     assert_eq!(asked_for(&ui.ctrl('e')), []);
     ui.app.on_edited_text(Edited {
-        text: Some("Only read it.".into()),
+        text: Some(text.into()),
         ..Edited::default()
     });
+}
+
+fn told(order: &HandOver) -> Option<&str> {
+    order.words.as_ref().map(OwnWords::as_str)
+}
+
+fn opens_again(ui: &mut Ui) {
+    let (ask, _) = asked(&ui.keys("s"));
+    answer(ui, ask, AgentAnswer::Offer(Box::new(both())));
+}
+
+#[test]
+fn an_agent_that_works_by_itself_gets_what_the_user_tells_it() {
+    let mut ui = by_itself(both());
+    says(&ui, "You can tell the agent more:");
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    for c in "Only sVisa".chars() {
+        ui.key(KeyCode::Char(c));
+    }
+    ui.app.on_paste(", and\nno form");
+    says(&ui, "You tell the agent:");
+    assert!(ui.shows("Only sVisa, and"), "{}", ui.text());
+
+    let (_, order) = hands_over(&mut ui);
+
+    assert_eq!(told(&order), Some("Only sVisa, and\nno form"));
+}
+
+/// It has our instructions already, and those for a terminal would be wrong for it.
+#[test]
+fn without_own_words_an_agent_by_itself_gets_none() {
+    let mut ui = by_itself(both());
+    assert!(!ui.shows("Work on the story."), "{}", ui.text());
+    let (_, order) = hands_over(&mut ui);
+    assert_eq!(order.words, None);
+
+    let mut ui = by_itself(both());
+    writes(&mut ui, " \n ");
+    assert_eq!(hands_over(&mut ui).1.words, None);
+}
+
+/// Whoever writes first and then chooses how it works loses nothing.
+#[test]
+fn own_words_come_along_when_the_agent_works_another_way() {
+    let mut ui = with_form(both());
+    // Behind the last instruction, and in a line of its own.
+    ui.click("Don't push.");
+    ui.key(KeyCode::End);
+    ui.app.on_paste(" Plan first.\nOnly Visa.");
     ui.click(LIVE);
-    says(&ui, "This one doesn't get what you wrote");
-    assert_eq!(ui.ctrl('e'), [], "there is nothing to write");
+    assert!(ui.shows("Only Visa."), "{}", ui.text());
+    assert!(ui.shows("Plan first."), "{}", ui.text());
+    assert!(!ui.shows("Don't push."), "{}", ui.text());
+
+    writes(&mut ui, "Only Visa.\nNo form.");
+    ui.click(BY_ITSELF);
+    // They wrote there too, so it stays as it was.
+    assert!(ui.shows("Don't push."), "{}", ui.text());
+    assert!(ui.shows("Only Visa."), "{}", ui.text());
+    assert!(!ui.shows("No form."), "{}", ui.text());
+    ui.click(LIVE);
+    assert_eq!(told(&hands_over(&mut ui).1), Some("Only Visa.\nNo form."));
+
+    let mut ui = by_itself(both());
+    writes(&mut ui, "Only Visa.");
+    ui.click(BY_ITSELF);
+    let start = starts(&ui.ctrl('s')).1;
+    assert_eq!(
+        start.instructions,
+        "Work on the story.\nDon't push.\n\nOnly Visa."
+    );
+}
+
+#[test]
+fn own_words_are_there_again_until_the_story_is_handed_over() {
+    let mut ui = by_itself(both());
+    writes(&mut ui, "Only Visa.");
+    ui.key(ESC);
+    assert!(
+        ui.shows("What you wrote is here again the next time."),
+        "{}",
+        ui.text()
+    );
+    opens_again(&mut ui);
+    ui.click(LIVE);
+    assert!(ui.shows("Only Visa."), "{}", ui.text());
+
+    let (id, order) = hands_over(&mut ui);
+    assert_eq!(told(&order), Some("Only Visa."));
+    let refused = ActionOutcome::Failed("The disk is full.".into());
+    ui.app.on_message(outcome(id, refused));
+    assert!(ui.shows("Only Visa."), "{}", ui.text());
+    let (id, _) = hands_over(&mut ui);
+    // The form can be closed before the answer.
+    ui.key(ESC);
+    ui.app
+        .on_message(outcome(id, ActionOutcome::Done("Done.".into())));
+
+    opens_again(&mut ui);
+    assert!(!ui.shows("Only Visa."), "{}", ui.text());
+    ui.click(LIVE);
+    assert!(!ui.shows("Only Visa."), "{}", ui.text());
+}
+
+/// Nothing that the user has written may get lost.
+#[test]
+fn words_for_an_agent_in_a_terminal_stay_if_another_one_got_others() {
+    let mut ui = with_form(both());
+    writes(&mut ui, "Only read it.");
+    ui.click(LIVE);
+    writes(&mut ui, "Only Visa.");
     let (id, _) = hands_over(&mut ui);
     ui.app
         .on_message(outcome(id, ActionOutcome::Done("Done.".into())));
 
-    let (ask, _) = asked(&ui.keys("s"));
-    answer(&mut ui, ask, AgentAnswer::Offer(Box::new(both())));
+    opens_again(&mut ui);
     assert!(ui.shows("Only read it."), "{}", ui.text());
+    ui.click(LIVE);
+    assert!(!ui.shows("Only Visa."), "{}", ui.text());
+}
+
+#[test]
+fn too_many_words_are_refused_before_anything_is_sent() {
+    let mut ui = by_itself(both());
+    let text = "x".repeat(OwnWords::MOST + 1);
+    writes(&mut ui, &text);
+    assert_eq!(ui.ctrl('s'), []);
+    says(&ui, "has at most 10,000 characters. Make it shorter.");
+    writes(&mut ui, &text[1..]);
+    assert_eq!(told(&hands_over(&mut ui).1), Some(&text[1..]));
+}
+
+/// Also what they have changed there themselves.
+#[test]
+fn the_user_reads_that_all_changes_of_the_folder_are_pushed() {
+    let text = "All changes in its work folder go into the pull request, also your own.";
+    let mut offer = both();
+    offer.repos[0].has_tests = false;
+    let mut ui = by_itself(offer);
+    for size in [(80, 24), (160, 45)] {
+        ui.size = size;
+        says(&ui, text);
+        says(&ui, "after 4 hours or $20");
+        says(&ui, "Your settings name no test command for this repo");
+        says(&ui, "You can tell the agent more:");
+    }
+    // An agent in a terminal pushes nothing.
+    ui.click(BY_ITSELF);
+    assert!(!words(&ui).contains(text), "{}", ui.text());
 }
 
 /// Somebody else logged in to GitHub while the form was open.
@@ -365,7 +500,6 @@ fn in_a_small_window_the_whole_reason_of_a_refusal_is_there() {
     says(&ui, why);
     says(&ui, "On GitHub, it acts as Alex");
     says(&ui, "Your settings name no test command for this repo");
-    says(&ui, "This one doesn't get what you wrote");
 
     // As soon as something else is chosen, all of it is there to agree to.
     ui.click("shop/billing-api");
