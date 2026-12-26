@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use similar::TextDiff;
 use tokio::task::spawn_blocking;
 
-use super::answers::Texts;
+use super::answers::{Texts, older_fixes};
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
 use super::outside::{Assignment, Failure, NoJob, Reading};
@@ -122,7 +122,14 @@ impl Words {
             .await
             .map_err(|error| no_job(&error))?;
         let known = self.findings(work).await?;
-        let asked = [known.for_review(work, &commit), known.reviewed_comments()].concat();
+        let fixes = older_fixes(&self.answers.of(pr).await?, &commit);
+        let fixes = fixes.into_keys().collect();
+        let asked = [
+            known.for_review(work, &commit),
+            known.reviewed_comments(),
+            fixes,
+        ];
+        let asked = asked.concat();
         let comments = self.comments(pr, &asked).await?;
         let read = comments.iter();
         let seen = read.filter_map(|one| one.seen.clone());
@@ -133,7 +140,9 @@ impl Words {
         // The story can take minutes. What the user has changed meanwhile counts.
         let notes = self.book.notes(NoteKind::Finding, work.id).await;
         let notes = notes.map_err(|error| unread(&error))?;
-        let known = Findings::with_texts(&notes, work, &of_comments);
+        let fixes = older_fixes(&self.answers.of(pr).await?, &commit);
+        let known =
+            Findings::with_texts(&notes, work, &of_comments).with_fixes(&fixes, &of_comments);
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
 

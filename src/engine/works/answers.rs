@@ -3,7 +3,9 @@
 //! The writer alone settles nothing: our reviewer has to agree, or the user decides. The
 //! answers are the same ones that the user can give and take back in the pull request, so
 //! there is only one truth about a comment. What the user has taken back is never saved
-//! again by itself.
+//! again by itself. So it is noted first that an answer is saved, and then it is: if the
+//! engine dies in between, the comment counts as open once more, which costs a question or
+//! another fix, but never a word of the user.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -25,14 +27,24 @@ pub(super) type Texts = HashMap<RemarkId, Option<Timestamp>>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Settlement {
     pub remark: RemarkId,
-    /// Stays the same as long as nobody says anything new, so that it is saved only once.
+    /// Stays the same as long as nobody says anything new about the same text, so that it is
+    /// saved only once.
     pub token: String,
     /// `None` if the user wants it fixed, so that no answer may be left.
     pub answer: Option<Answered>,
     pub by_agent: bool,
+    /// When the user has decided it. `None` if that isn't known, or if it was an agent.
+    pub at: Option<Timestamp>,
     /// The text that it is about. `None` if nobody could read that, and the user has decided
     /// all the same.
     pub seen: Option<SeenRemark>,
+}
+
+impl Settlement {
+    /// The user can have changed their mind since, and what they have said last counts.
+    fn is_older_than(&self, own: &OwnAnswer) -> bool {
+        self.at.is_none_or(|at| own.at > at)
+    }
 }
 
 /// The answers of one pull request, with what they mean for repeats.
@@ -72,9 +84,9 @@ struct Now<'a> {
     own: &'a HashMap<RemarkId, OwnAnswer>,
     texts: &'a Texts,
     repeats: &'a [Repeat],
-    head: &'a Sha,
-    /// The commits that this work has pushed.
-    ours: &'a [Sha],
+    /// Whether the newest commit is the one that this work has pushed last. Otherwise its
+    /// agents have said nothing about it.
+    is_ours: bool,
     at: Timestamp,
 }
 
@@ -88,11 +100,13 @@ impl Now<'_> {
     }
 
     /// The user can have rejected what this comment repeats, and that would still count.
-    fn without_answers(&self, remark: &RemarkId) -> Vec<AnswerChange> {
+    fn without_older(&self, wish: &Settlement) -> Vec<AnswerChange> {
+        let remark = &wish.remark;
         let repeats = self.repeats.iter().filter(|it| it.remark.id == *remark);
         let earlier = repeats.flat_map(|repeat| &repeat.of).map(|old| &old.id);
         let all = [remark].into_iter().chain(earlier);
-        all.filter(|id| self.own.contains_key(id))
+        let is_older = |own: &OwnAnswer| !wish.is_older_than(own);
+        all.filter(|id| self.own.get(id).is_some_and(is_older))
             .map(|id| self.change(id, None))
             .collect()
     }
@@ -102,7 +116,7 @@ impl Now<'_> {
         let remark = &settlement.remark;
         let edited = *self.texts.get(remark)?;
         let Some(answer) = &settlement.answer else {
-            return Some(self.without_answers(remark));
+            return Some(self.without_older(settlement));
         };
         let seen = settlement.seen.as_ref();
         if seen.is_some_and(|seen| seen.edited != edited) {
@@ -112,7 +126,7 @@ impl Now<'_> {
         let is_there = known.is_some_and(|own| {
             let is_of_user = !own.by_agent && own.answer != Answered::Seen;
             let is_same = own.answer == *answer && own.by_agent == settlement.by_agent;
-            is_same || settlement.by_agent && is_of_user
+            is_same || is_of_user && (settlement.by_agent || settlement.is_older_than(own))
         });
         if is_there {
             return Some(Vec::new());
@@ -126,32 +140,6 @@ impl Now<'_> {
         Some(vec![self.change(remark, Some(new))])
     }
 
-    /// The commit of an older fix is in the branch, but whoever looks at the pull request
-    /// can only know that of the newest one.
-    fn moved_fixes(&self) -> Vec<AnswerChange> {
-        if !self.ours.contains(self.head) {
-            return Vec::new();
-        }
-        let is_older = |own: &OwnAnswer| match &own.answer {
-            Answered::Fixed { commit, .. } => {
-                own.by_agent && commit != self.head && self.ours.contains(commit)
-            }
-            _ => false,
-        };
-        let older = self.own.iter().filter(|(_, own)| is_older(own));
-        let moved = older.map(|(remark, own)| {
-            let answer = fixed_in(self.head);
-            self.change(
-                remark,
-                Some(OwnAnswer {
-                    answer,
-                    ..own.clone()
-                }),
-            )
-        });
-        moved.collect()
-    }
-
     /// `written` has the tokens of what was saved before, or is `None` if nobody can read
     /// them. Then only what the user has decided is saved again: they may have taken back
     /// what an agent has said.
@@ -161,7 +149,9 @@ impl Now<'_> {
         for settlement in settled {
             let is_written = tokens.get(&settlement.remark) == Some(&settlement.token);
             let is_unknown = written.is_none() && settlement.by_agent;
-            if is_written {
+            // A wish only takes away what is older, so it can be carried out twice.
+            let is_wish = settlement.answer.is_none();
+            if is_written && !is_wish || settlement.by_agent && !self.is_ours {
                 continue;
             }
             let Some(new) = self.changes_for(settlement) else {
@@ -172,14 +162,27 @@ impl Now<'_> {
                 changes.extend(new);
             }
         }
-        let is_new = |change: &AnswerChange| changes.iter().all(|it| it.remark != change.remark);
-        let moved: Vec<_> = self.moved_fixes().into_iter().filter(is_new).collect();
-        changes.extend(moved);
         Plan {
             changes,
             written: (written != Some(&tokens)).then_some(tokens),
         }
     }
+}
+
+/// The commit in which an agent has fixed it, if one has.
+fn agents_fix(own: &OwnAnswer) -> Option<&Sha> {
+    match &own.answer {
+        Answered::Fixed { commit, .. } if own.by_agent => Some(commit),
+        _ => None,
+    }
+}
+
+/// The comments that were fixed in an older commit than `head`, each with the text that it
+/// had. The files can have lost that since.
+pub(super) fn older_fixes(own: &HashMap<RemarkId, OwnAnswer>, head: &Sha) -> Texts {
+    let is_older = |own: &OwnAnswer| agents_fix(own).is_some_and(|commit| commit != head);
+    let older = own.iter().filter(|(_, own)| is_older(own));
+    older.map(|(id, own)| (id.clone(), own.edited)).collect()
 }
 
 pub(super) fn fixed_in(commit: &Sha) -> Answered {
@@ -197,7 +200,8 @@ impl Words {
 
     /// What stands in the way of the newest commit, and the evidence with all that was said
     /// here about the comments of AIs. Saves first what was settled since. `ours` are the
-    /// commits that this work has pushed.
+    /// commits that this work has pushed, and `pushed` is the last of them. Others can have
+    /// pushed since.
     pub(super) async fn with_answers(
         &self,
         work: &Work,
@@ -205,10 +209,10 @@ impl Words {
         pr: &Pr,
         evidence: Evidence,
         ours: &[Sha],
+        pushed: &Sha,
     ) -> Result<(Evidence, Standing), Failure> {
-        let head = evidence.head.clone();
         if evidence.ai_remarks.is_empty() {
-            return Ok((evidence, Findings::of(notes, work).standing(&head)));
+            return Ok((evidence, Findings::of(notes, work).standing(pushed)));
         }
         let remarks = pr.remarks.as_deref().unwrap_or_default();
         let of_ai = remarks.iter().filter(|remark| remark.from_ai);
@@ -219,11 +223,15 @@ impl Words {
             own: &own,
             texts: &texts,
             repeats: &pr.repeats,
-            head: &head,
-            ours,
+            is_ours: evidence.head == *pushed,
             at: self.clock.now(),
         };
         let plan = now.plan(findings.settled(), findings.written());
+        if let Some(written) = &plan.written {
+            let note = answers_note(written);
+            let kept = self.book.keep(work.id, NoteKind::Finding, note).await;
+            kept.map_err(|error| unread(&error))?;
+        }
         let own = if plan.changes.is_empty() {
             own
         } else {
@@ -231,19 +239,21 @@ impl Words {
             // The user can have said something at the same moment.
             self.answers.of(&pr.id).await?
         };
-        if let Some(written) = &plan.written {
-            let note = answers_note(written);
-            let kept = self.book.keep(work.id, NoteKind::Finding, note).await;
-            kept.map_err(|error| unread(&error))?;
-        }
         let answers = Answers::new(own, &pr.repeats);
-        let evidence = evidence.with_answers(remarks, ours, |remark| answers.to(remark));
+        // Our reviewer has looked for these fixes in the newest commit, and if it had seen
+        // them, the answer would name that one.
+        let is_reviewed = findings.has_reviewed(pushed);
+        let is_there = |own: &&OwnAnswer| {
+            !is_reviewed || agents_fix(own).is_none_or(|commit| commit == pushed)
+        };
+        let evidence =
+            evidence.with_answers(remarks, ours, |remark| answers.to(remark).filter(is_there));
         let (settled, open): (Vec<_>, Vec<_>) = evidence.ai_remarks.iter().partition(|remark| {
             let answer = remark.answer.as_ref();
             answer.is_some_and(|answer| settles(remark.kind, answer))
         });
         let settled: HashSet<&RemarkId> = settled.into_iter().map(|remark| &remark.id).collect();
-        let mut standing = findings.without(&settled).standing(&head);
+        let mut standing = findings.without(&settled).standing(pushed);
         // Nobody else would ever ask about these: the agent isn't told of them again, and the
         // reviewer has said all that it can.
         let open = open
@@ -293,6 +303,7 @@ mod tests {
             token: "new".into(),
             answer,
             by_agent,
+            at: (!by_agent).then(|| at(5)),
             seen: Some(SeenRemark {
                 id: id("r1"),
                 edited: None,
@@ -321,8 +332,7 @@ mod tests {
             own: &own,
             texts: &Texts::from([(id("r1"), edited)]),
             repeats: &[repeat],
-            head: &sha("b2"),
-            ours: &[sha("a1"), sha("b2")],
+            is_ours: true,
             at: at(9),
         };
         let plan = now.plan(std::slice::from_ref(settlement), written);
@@ -346,6 +356,40 @@ mod tests {
         let wants = settled(None, false);
         let (left, is_new) = after(&known, &wants, None, Some(&nothing_written()));
         assert_eq!((left, is_new), (HashMap::new(), true));
+        // The engine died before the answers were gone.
+        let written = BTreeMap::from([(id("r1"), "new".to_owned())]);
+        let again = after(&known, &wants, None, Some(&written));
+        assert_eq!(again, (HashMap::new(), false));
+    }
+
+    #[test]
+    fn a_decision_never_changes_what_the_user_has_said_later() {
+        let later = |hour| OwnAnswer {
+            at: at(hour),
+            ..own(no("Newest"), false)
+        };
+        let unknown = |settlement| Settlement {
+            at: None,
+            ..settlement
+        };
+        let leaves = settled(Some(no("Later")), false);
+        let (wants, same_time) = (settled(None, false), later(5));
+        for (settlement, own, stays) in [
+            (wants.clone(), later(6), true),
+            (leaves.clone(), later(6), true),
+            (wants.clone(), same_time.clone(), false),
+            (leaves.clone(), same_time, false),
+            (unknown(wants), later(1), true),
+            (unknown(leaves), later(1), true),
+        ] {
+            let known = [("r1", own.clone())];
+            let (now, _) = after(&known, &settlement, None, Some(&nothing_written()));
+            assert_eq!(now.get(&id("r1")) == Some(&own), stays, "{settlement:?}");
+        }
+        let earlier = [("r0", later(6)), ("r1", own(no(WHY), true))];
+        let wants = settled(None, false);
+        let (left, _) = after(&earlier, &wants, None, Some(&nothing_written()));
+        assert_eq!(left, HashMap::from([(id("r0"), later(6))]));
     }
 
     #[test]
@@ -405,29 +449,33 @@ mod tests {
         }
     }
 
+    /// Its agents have never seen the commit of somebody else.
     #[test]
-    fn only_a_fix_of_the_agent_that_this_work_has_pushed_moves_along() {
-        let written = BTreeMap::from([(id("r1"), "new".to_owned())]);
-        let known = settled(None, false);
-        for (commit, by_agent, expected) in [
-            ("a1", true, "b2"),
-            ("a1", false, "a1"),
-            ("theirs", true, "theirs"),
-        ] {
-            let own = [("r1", own(fixed_in(&sha(commit)), by_agent))];
-            let (now, _) = after(&own, &known, None, Some(&written));
-            assert_eq!(now[&id("r1")].answer, fixed_in(&sha(expected)), "{commit}");
-        }
-        // Whether the commit of somebody else still has the fix, nobody knows.
-        let own = HashMap::from([(id("r1"), own(fixed_in(&sha("a1")), true))]);
+    fn only_the_word_of_the_user_is_saved_for_a_commit_of_somebody_else() {
+        let (own, texts) = (HashMap::new(), Texts::from([(id("r1"), None)]));
         let now = Now {
             own: &own,
-            texts: &Texts::new(),
+            texts: &texts,
             repeats: &[],
-            head: &sha("theirs"),
-            ours: &[sha("a1"), sha("b2")],
+            is_ours: false,
             at: at(9),
         };
-        assert_eq!(now.plan(&[], Some(&written)), Plan::default());
+        let nothing = nothing_written();
+        let of_agent = settled(Some(fixed_in(&sha("a1"))), true);
+        assert_eq!(now.plan(&[of_agent], Some(&nothing)), Plan::default());
+        let of_user = settled(Some(no("Later")), false);
+        assert_eq!(now.plan(&[of_user], Some(&nothing)).changes.len(), 1);
+    }
+
+    #[test]
+    fn only_what_an_agent_has_fixed_in_another_commit_is_looked_at_again() {
+        let known = HashMap::from([
+            (id("old"), own(fixed_in(&sha("a1")), true)),
+            (id("new"), own(fixed_in(&sha("b2")), true)),
+            (id("of_user"), own(fixed_in(&sha("a1")), false)),
+            (id("rejected"), own(no(WHY), true)),
+        ]);
+        let expected = Texts::from([(id("old"), None)]);
+        assert_eq!(older_fixes(&known, &sha("b2")), expected);
     }
 }

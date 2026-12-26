@@ -140,6 +140,9 @@ pub(super) struct Findings {
     claims: Option<Claims>,
     /// When the texts of the comments in the review were changed, as the reviewer read them.
     texts: Texts,
+    /// Comments that were fixed in an older commit, as our reviewer has seen. Only the next
+    /// review can tell whether the new commit still has that.
+    fixed_before: Vec<RemarkId>,
     /// The comments that are settled by now.
     settled: Vec<Settlement>,
     /// What of that was saved as an answer already. `None` if nobody can read it.
@@ -199,6 +202,7 @@ impl Findings {
             left: Vec::new(),
             claims: None,
             texts: Texts::new(),
+            fixed_before: Vec::new(),
             settled: Vec::new(),
             written: notes.problems.is_empty().then(BTreeMap::new),
             is_complete: notes.problems.is_empty(),
@@ -314,6 +318,7 @@ impl Findings {
                 token: format!("user/{}", at.unwrap_or_default()),
                 answer,
                 by_agent: false,
+                at: decided.at,
                 seen: decided.seen.clone(),
             })
         });
@@ -338,15 +343,35 @@ impl Findings {
             if settled.iter().any(|one| one.remark == remark) {
                 continue;
             }
+            // A review of an older version doesn't tell which text it has read.
+            let Some(seen) = self.seen(&Open::Remark(remark.clone())) else {
+                continue;
+            };
+            let edited = seen.edited.map(|at| at.to_string());
             settled.push(Settlement {
-                seen: self.seen(&Open::Remark(remark.clone())),
                 remark,
-                token,
+                token: format!("{token}/{}", edited.unwrap_or_default()),
                 answer: Some(answer),
                 by_agent: true,
+                at: None,
+                seen: Some(seen),
             });
         }
         settled
+    }
+
+    /// With the fixes in older commits, each with the text that it was for. One for another
+    /// text says nothing.
+    #[must_use]
+    pub fn with_fixes(mut self, fixes: &Texts, texts: &Texts) -> Self {
+        let is_same = |id: &&RemarkId| texts.get(*id) == fixes.get(*id);
+        self.fixed_before = fixes.keys().filter(is_same).cloned().collect();
+        self
+    }
+
+    pub fn has_reviewed(&self, commit: &Sha) -> bool {
+        let review = self.review.as_ref();
+        review.is_some_and(|review| review.commit == *commit)
     }
 
     pub fn settled(&self) -> &[Settlement] {
@@ -404,8 +429,9 @@ impl Findings {
         unseen.chain(self.called_fixed(work, head)).collect()
     }
 
-    /// The comments that the writer calls fixed since the newest review. What the user has
-    /// left meanwhile is settled, and what was rejected is a question of its own.
+    /// The comments that the writer calls fixed since the newest review, and those that were
+    /// fixed before. What the user has left meanwhile is settled, and what was rejected is a
+    /// question of its own.
     fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
         let is_newer = |claims: &&Claims| {
             let review = self.review.as_ref();
@@ -418,6 +444,12 @@ impl Findings {
             let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
             !is_left && !work.rejected.iter().any(|old| old.point == **point)
         };
+        let before: Vec<Open> = (self.fixed_before.iter().cloned())
+            .map(Open::Remark)
+            .collect();
+        let points: Vec<&Open> = points.collect();
+        let before = before.iter().filter(|point| !points.contains(point));
+        let points = points.iter().copied().chain(before);
         let remarks = points.filter(is_open).filter_map(|point| match point {
             Open::Remark(remark) => Some(remark.clone()),
             _ => None,
@@ -1276,14 +1308,22 @@ mod tests {
             words: said(words),
             ..finding("x", FindingState::Gone { fixed: Some(sha()) })
         };
-        let settled = |words, work: &Work| {
-            let known = Findings::of(&loaded(vec![review(vec![fixed(words)])]), work);
-            known.settled().len()
+        let settled = |words, texts: &Texts, work: &Work| {
+            let review = ReviewAnswer {
+                findings: vec![fixed(words)],
+                ..serde_json::from_value(review(Vec::new()).json).expect("a review")
+            };
+            let review = review_note(&review, "claude", &[], texts);
+            Findings::of(&loaded(vec![review]), work).settled().len()
         };
-        assert_eq!(settled("Round it", &work(&[])), 1);
-        assert_eq!(settled(NOT_THERE, &work(&[])), 0);
+        let texts = Texts::from([(RemarkId("r1".into()), None)]);
+        assert_eq!(settled("Round it", &texts, &work(&[])), 1);
+        assert_eq!(settled(NOT_THERE, &texts, &work(&[])), 0);
+        // An older version didn't keep which text it was.
+        assert_eq!(settled("Round it", &Texts::new(), &work(&[])), 0);
         // The writer has changed its mind since.
-        assert_eq!(settled("Round it", &work(&[(comment("r1"), WHY)])), 0);
+        let rejects = work(&[(comment("r1"), WHY)]);
+        assert_eq!(settled("Round it", &texts, &rejects), 0);
     }
 
     #[test]

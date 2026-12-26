@@ -43,15 +43,18 @@ impl Words {
         let is_read = read.is_some();
         let (title, state, evidence, standing) = match read {
             Some((pr, evidence)) => {
-                let is_ours = work.pushed.as_ref() == Some(&evidence.head);
-                let (evidence, standing) = match &notes {
-                    Some(notes) if is_ours => {
+                let (evidence, standing) = match known {
+                    Some((notes, head)) => {
                         let ours: Vec<Sha> = pushes.iter().map(|(sha, _)| sha.clone()).collect();
-                        let with = self.with_answers(work, notes, &pr, evidence, &ours).await;
+                        let with = self
+                            .with_answers(work, notes, &pr, evidence, &ours, head)
+                            .await;
                         // An agent could be told of what is settled.
                         with.unwrap_or_else(|_| (nothing_read(work, ANSWERS), standing()))
                     }
-                    _ => (evidence, standing()),
+                    // What was settled can't be told from what is open then.
+                    None if notes.is_none() => (nothing_read(work, ANSWERS), standing()),
+                    None => (evidence, standing()),
                 };
                 (pr.title.clone(), state_of(&pr), evidence, standing)
             }
