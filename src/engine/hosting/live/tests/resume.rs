@@ -136,7 +136,7 @@ async fn an_agent_goes_on_after_the_engine_was_stopped_or_killed() {
 
     // As after a power cut: the last thing that was saved says that it runs.
     let saved = SavedSession {
-        state: SessionState::Running,
+        state: SessionState::Running { quiet_since: None },
         ..stage.saved_agent("claude")
     };
     stage.save(std::slice::from_ref(&saved));
@@ -156,8 +156,8 @@ async fn an_agent_goes_on_whatever_the_board_shows() {
     let stage = Stage::new().await;
     let id = stage.ended().await;
     let account = Some(JiraAccount {
-        site: "https://other.example".into(),
-        user: "other".into(),
+        email: "other@example.com".into(),
+        ..stage.account().expect("an account")
     });
     let screen = (SIZE, crate::terminal::Colors::default());
 
