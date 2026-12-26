@@ -164,19 +164,46 @@ fn cuts(text: &str, words: &[Word]) -> Vec<Cut> {
 fn is_telling(text: &str, left_out: &[Word], part: &[Word], is_all: bool) -> bool {
     let source = |word: &Word| &text[word.at.clone()];
     let weight = part.iter().filter(|word| has_weight(source(word))).count();
-    if weight < 2 {
-        return false;
-    }
     let is_label = |word: &Word| is_label(text, word);
-    let is_left_out = |word: &Word| !has_weight(source(word)) || is_label(word);
+    let is_unknown = |word: &&Word| has_weight(source(word)) && !is_label(word);
+    let unknown = left_out.iter().filter(is_unknown).count();
     // As in "Criterion 1 visa works".
-    let has_label = left_out.last().is_some_and(is_label);
+    let is_whole = unknown == 0 || left_out.last().is_some_and(is_label);
+    let is_long = part.len() > 2;
     let is_name = |word: &Word| source(word).starts_with(char::is_uppercase);
-    is_all
-        || part.len() > 2
-        || has_label
-        || left_out.iter().all(is_left_out)
-        || part.iter().any(is_name)
+    let has_number = || part.iter().any(|word| is_number(source(word)));
+    match weight {
+        // As in "20% off". A mere number can be anywhere.
+        0 => {
+            is_whole
+                && has_number()
+                && (is_all || part.iter().any(|word| has_amount_sign(text, word)))
+        }
+        // As in "the fee is 5%" and "only Contoso gets it". An unknown word before them can
+        // be a label too, or one such as "Verify".
+        1 => {
+            let has_name = || {
+                let mut words = part.iter();
+                words.any(|word| is_name(word) && has_weight(source(word)))
+            };
+            (is_whole && has_number())
+                || (is_long && (is_whole || unknown == 1) && (has_number() || has_name()))
+        }
+        _ => is_all || is_long || is_whole || part.iter().any(is_name),
+    }
+}
+
+/// With digits, or one of the words that count as usual ones.
+fn is_number(word: &str) -> bool {
+    word.contains(char::is_numeric)
+        || ["two", "three", "zwei", "drei", "dos"].contains(&&*word.to_lowercase())
+}
+
+/// Whether there is a sign beside the word that makes a number a price or a share.
+fn has_amount_sign(text: &str, word: &Word) -> bool {
+    const SIGNS: [char; 6] = ['%', '\u{20ac}', '$', '\u{a3}', '\u{a5}', '\u{2030}'];
+    let (before, after) = (&text[..word.at.start], &text[word.at.end..]);
+    before.trim_end().ends_with(SIGNS) || after.trim_start().starts_with(SIGNS)
 }
 
 fn has_weight(word: &str) -> bool {

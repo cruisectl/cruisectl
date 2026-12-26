@@ -269,6 +269,62 @@ fn a_text_without_words_has_no_parts() {
     }
 }
 
+/// One word of these says something, and with an amount or a name it is the whole criterion.
+const AMOUNTS_AND_NAMES: &[(&str, &str)] = &[
+    ("Then Contoso gets 20% off", "Contoso gets 20% off"),
+    ("AC1 Contoso gets 20% off", "Contoso gets 20% off"),
+    ("Criterion 1 Contoso gets 20% off", "Contoso gets 20% off"),
+    ("Then the discount is 20%", "the discount is 20%"),
+    ("Then the discount is 20 %", "discount is 20 %"),
+    ("AC1 The fee is 5%", "The fee is 5%"),
+    ("Then the limit is 3", "the limit is 3"),
+    ("Then the limit is two", "the limit is two"),
+    ("And the price is $49", "the price is $49"),
+    ("Dann zahlt Contoso nur 5%", "zahlt Contoso nur 5%"),
+    ("Then only Contoso gets it", "only Contoso gets it"),
+    ("Dann ist der Rabatt da", "ist der Rabatt da"),
+    ("Then costs 49", "costs 49"),
+    ("AC1 Fee: 5%", "Fee: 5%"),
+    ("Verify the fee is 5%", "the fee is 5%"),
+    ("Ensure that the fee is 5%", "the fee is 5%"),
+    ("Verify only Contoso gets it", "only Contoso gets it"),
+    // Another half of the sentence
+    ("When it is paid, the fee is 5%", "the fee is 5%"),
+    ("If it is old, Contoso gets 20% off", "Contoso gets 20% off"),
+    ("Contoso gets 20% off if it is paid", "Contoso gets 20% off"),
+    // Nothing but the amount
+    ("Then 20% off", "20% off"),
+    ("Then it is $49", "it is $49"),
+    ("Then up to 5 \u{20ac}", "up to 5 \u{20ac}"),
+];
+
+#[test]
+fn a_short_step_with_an_amount_or_a_name_is_found() {
+    assert_eq!(told_by(AMOUNTS_AND_NAMES), Vec::<String>::new());
+}
+
+/// Such words are in many texts and tell nothing about the story.
+#[test]
+fn a_number_without_a_story_around_it_stays() {
+    for (line, words) in [
+        ("Refunds arrive in 2 days", "in 2 days"),
+        ("Coverage is 100%", "is 100%"),
+        ("Supports Java 21", "Java 21"),
+        ("When it is 2 or more", "2 or more"),
+        ("Then Contoso sees it", "sees it"),
+        ("AC1 Show it", "Show it"),
+        ("AC1 It is shown", "It is shown"),
+    ] {
+        let text = format!("Now {words}.");
+        let out = beside(line, |private| private.taken_out(&text));
+        assert_eq!(out, text, "{line}");
+    }
+    // A dull title does no harm.
+    let is_title = |line: &str, title: &str| beside(line, |p| p.is_title_of_story(title));
+    assert!(is_title("Then it is 5", "It is 5"));
+    assert!(!is_title("Then it is so", "Say why it is so"));
+}
+
 /// The engine does nothing else meanwhile, and a story can have data that somebody pasted.
 #[test]
 fn the_work_grows_with_a_line_and_not_faster() {
