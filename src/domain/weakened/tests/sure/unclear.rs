@@ -63,13 +63,18 @@ fn a_sign_between_two_values_starts_no_closure() {
     ]);
 }
 
-/// `r#move` and its like are only names.
+/// `r#move` and its like are only names, and a type has no code.
 #[test]
 fn a_name_like_a_word_of_rust_starts_no_function() {
     rust(&[
+        (Unsure, "if r#async { return; } assert!(a());"),
         (Unsure, "if r#move || { return; } {} assert!(a());"),
         (Unsure, "if r#static || { return; } {} assert!(a());"),
         (Unsure, "match r#fn as u8 { _ => return } assert!(a());"),
+        (
+            Unsure,
+            "match y as fn(u8) -> bool { _ => return } assert!(a());",
+        ),
         (Runs, "let f = async { return 1; }; assert!(a(f));"),
         (Runs, "let f = async move { return 1; }; assert!(a(f));"),
         (Runs, "let f = move || { return 1; }; assert!(a(f));"),
@@ -190,6 +195,7 @@ fn a_slash_that_could_be_both_is_a_doubt() {
         "if (a) { b() } /'/.test(c); if (d) return; e('f');",
         "a.of / b; if (c) return; d / e;",
         "a.return / b; if (c) return; d / e;",
+        "x = o.in / 2; if (up) return; y = o.in / 2;",
         "{} /'/.test(a); if (b) { return; } {} /'/.test(c);",
         "a <!--b; if (c) return;\n",
     ];

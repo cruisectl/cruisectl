@@ -4,9 +4,21 @@
 //! Everywhere a name stands, it has to have one of a few plain forms: where it comes from,
 //! and where it is used. Any other place could change what it means.
 //!
-//! What only another file says isn't seen here: macros that `use cards::*` or
-//! `#[macro_use]` bring along, a class of the same package that is called `Assert`, and
-//! methods that a class of Java has from its base class.
+//! # What this doesn't see
+//!
+//! - What only another file says: macros that `use cards::*` or `#[macro_use]` bring along,
+//!   a class of the same package that is called `Assert`, and methods that a class of Java
+//!   has from its base class.
+//! - Names that change without standing there by themselves. In JavaScript, these are
+//!   `vi.stubGlobal('expect', fake)`, `globalThis['expect'] = fake`,
+//!   `globalThis.expect &&= fake` and `Object.defineProperty(globalThis, 'expect', ...)`.
+//!   In Python, it is `pytest.fail, x = print, 1`.
+//! - Other ways of Python to replace a test: `globals()["test_visa"] = noop`, a metaclass,
+//!   and `run = noop` or a `_callTestMethod` in a class of `unittest`.
+//! - Conditions of Go that turn around what they ask: `if (paid || !up()) == false {`.
+//!
+//! Only somebody who wants to deceive writes the last three. `assert!(true)` does the same
+//! for less, and it counts as a check, too.
 
 mod go;
 mod java;

@@ -93,6 +93,14 @@ fn a_macro_that_may_return_is_a_doubt() {
     rust(&[
         (Unsure, "crate::testing::ensure!(b()); assert_eq!(1, 2);"),
         (Unsure, "cards::println!(); assert_eq!(1, 2);"),
+        (
+            Unsure,
+            "macro_rules! up { () => {} } cards::up!(); assert_eq!(1, 2);",
+        ),
+        (
+            Runs,
+            "macro_rules! up { () => {} } up!(); assert_eq!(1, 2);",
+        ),
         (Unsure, "cards::std::println!(); assert_eq!(1, 2);"),
         (Runs, "std::println!(); assert_eq!(1, 2);"),
         (Runs, "anyhow::ensure!(b()); assert_eq!(1, 2);"),
@@ -292,7 +300,17 @@ fn a_check_of_unittest_is_only_known_in_its_own_classes() {
         (
             Unsure,
             "import unittest\nclass T(unittest.TestCase):\n  def b(self):\n    \
+             for (self, x) in c: pass",
+        ),
+        (
+            Unsure,
+            "import unittest\nclass T(unittest.TestCase):\n  def b(self):\n    \
              c = d\n    (self, x) = c",
+        ),
+        (
+            Unsure,
+            "import unittest\nclass T(unittest.TestCase):\n  def setUp(self):\n    \
+             self.assertEqual, x = print, 1",
         ),
     ];
     let cases: Vec<_> = cases.iter().map(|(say, it)| (*say, test(it))).collect();
@@ -462,6 +480,18 @@ fn a_class_of_java_that_can_be_another_one_is_a_doubt() {
         ),
     ];
     check_made("src/test/PTest.java", "a", &cases);
+}
+
+#[test]
+fn an_annotation_that_can_be_another_one_is_a_doubt() {
+    heads(
+        "src/test/PTest.java",
+        "a",
+        "import static org.junit.Assert.*;\n\
+         class PTest { @Test public void a() { assertEquals(1, 2); } }",
+        &["import org.junit.Test;", "import org.junit.jupiter.api.*;"],
+        &["import cards.Test;", "import cards.testing.Test;"],
+    );
 }
 
 /// `assertThat(x, STRING)` only says how to go on.
