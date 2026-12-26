@@ -30,7 +30,7 @@ use super::theme::Theme;
 use crate::protocol::ToUi;
 use editing::Gate;
 use late::Late;
-use lifecycle::{Modes, Session, end_program, listen_for_signals};
+use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
 pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
 use pace::{Pace, next};
 
@@ -85,7 +85,7 @@ pub fn run(
         .with_theme(theme(env::var_os("NO_COLOR").as_deref()))
         .with_time_zone(TimeZone::system());
     // First, so that no signal can end the program before it cleans up.
-    listen_for_signals(sender.clone(), end_program)?;
+    listen_for_signals(sender.clone(), ALONE, end_program)?;
     // Dropping it would write to a terminal that may be gone, which panics. The
     // session shows the cursor again.
     let mut terminal = ManuallyDrop::new(Terminal::new(CrosstermBackend::new(stdout()))?);

@@ -43,6 +43,11 @@ const ISSUES: &str = "https://github.com/simobrusch/cruisectl/issues";
 /// How long a stuck terminal may keep the program from ending.
 const PATIENCE: Duration = Duration::from_millis(500);
 
+/// How long the program may go on once its terminal is gone, which is more than
+/// closing takes on a slow disk. An editor with a window of its own could keep it
+/// for hours, together with the text that the next start has to offer.
+pub(super) const ALONE: Duration = Duration::from_secs(15);
+
 static ENDS_ON_CTRL_C: AtomicBool = AtomicBool::new(false);
 
 /// From now on, a single Ctrl+C ends the program. Call this once the UI has closed
@@ -57,24 +62,43 @@ pub fn ends_on_ctrl_c() -> bool {
 }
 
 /// Ends the UI in the normal way when it is told to stop or its terminal is
-/// closed. `end` has to end the program if that is not enough.
+/// closed. `end` has to end the program if that is not enough, or if it takes longer
+/// than `alone` without a terminal.
 pub(super) fn listen_for_signals(
     sender: Sender,
-    end: impl Fn(i32) + Send + 'static,
+    alone: Duration,
+    end: impl Fn(i32) + Clone + Send + 'static,
 ) -> io::Result<()> {
     LOAN.watch()?;
     let mut signals = Signals::new([SIGINT, SIGTERM, SIGHUP])?;
     thread::spawn(move || {
         // Some editors leave Ctrl+C to the terminal, which tells all programs.
         let is_meant = |signal: &i32| *signal != SIGINT || !LOAN.is_for_editor();
-        on_signals(
-            signals.forever().filter(is_meant),
-            &sender,
-            ends_on_ctrl_c,
-            end,
-        );
+        let signals = signals.forever().filter(is_meant);
+        let signals = end_when_alone(signals, alone, end.clone());
+        on_signals(signals, &sender, ends_on_ctrl_c, end);
     });
     Ok(())
+}
+
+/// Passes the signals on. Once one of them says that the terminal is gone, `end` is
+/// called after `limit`.
+pub(super) fn end_when_alone(
+    signals: impl IntoIterator<Item = i32>,
+    limit: Duration,
+    end: impl FnOnce(i32) + Send + 'static,
+) -> impl Iterator<Item = i32> {
+    let mut end = Some(end);
+    signals.into_iter().inspect(move |signal| {
+        if *signal == SIGHUP
+            && let Some(end) = end.take()
+        {
+            thread::spawn(move || {
+                thread::sleep(limit);
+                end(SIGHUP);
+            });
+        }
+    })
 }
 
 /// The first signal is a request. A second one means that the UI is stuck, and

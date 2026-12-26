@@ -155,7 +155,8 @@ fn the_first_signal_asks_and_the_second_one_ends_at_once() {
     let (sender, receiver) = channel();
     let (end, ended) = mpsc::channel();
     let end = move |signal| end.send(signal).expect("send");
-    listen_for_signals(sender, end).expect("listen");
+    let alone = Duration::from_millis(100);
+    listen_for_signals(sender, alone, end).expect("listen");
     let limit = Duration::from_secs(10);
 
     signal_hook::low_level::raise(SIGTERM).expect("raise");
@@ -165,6 +166,33 @@ fn the_first_signal_asks_and_the_second_one_ends_at_once() {
 
     signal_hook::low_level::raise(SIGINT).expect("raise");
     assert_eq!(ended.recv_timeout(limit), Ok(SIGINT));
+
+    // Nothing here ends by itself.
+    signal_hook::low_level::raise(SIGHUP).expect("raise");
+    assert_eq!(ended.recv_timeout(limit), Ok(SIGHUP));
+}
+
+/// The user's editor can have a window of its own, and the UI waits for it.
+#[test]
+fn without_a_terminal_the_program_ends_after_a_while() {
+    let limit = Duration::from_millis(100);
+    let run = |signals: &[i32]| {
+        let (end, ended) = mpsc::channel();
+        let end = move |signal| end.send(signal).expect("send");
+        let passed_on: Vec<_> = end_when_alone(signals.iter().copied(), limit, end).collect();
+        assert_eq!(passed_on, signals);
+        ended
+    };
+
+    let start = Instant::now();
+    let ended = run(&[SIGTERM, SIGHUP, SIGHUP]);
+    assert_eq!(ended.iter().collect::<Vec<_>>(), [SIGHUP], "once");
+    assert!(start.elapsed() >= limit);
+
+    let ended = run(&[SIGTERM, SIGINT]);
+    assert_eq!(ended.iter().count(), 0, "the terminal is still there");
+    // Ten for the panes, one for the engine and two for the reader of the keys.
+    assert!(ALONE > Duration::from_secs(13), "closing has enough time");
 }
 
 #[test]
