@@ -1,8 +1,10 @@
 name: Plain tests
 
 # Pull requests run every test once, while measuring the coverage: see ci.yml.
-# Here they run as users build the program, without the measuring. If this is
-# red, main is broken, although the pull request was green.
+# Here they run as users build the program, without the measuring. So a red run
+# can be a fault that no pull request shows. Look at it before the next merge: it
+# can also be a failed download, a test that fails by chance, or a weekly crash
+# run that was cut off.
 on:
   push:
     branches: [main]

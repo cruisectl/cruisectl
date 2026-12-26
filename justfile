@@ -73,7 +73,8 @@ coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need 
 # CI measures the coverage in parts and joins them. Each test leaves about 5 MB,
 # so a part hands over only their sum. The report reads the measured programs
 # too. They are the same in every part, so the first one hands them over, in an
-# archive, because GitHub's artifacts forget that a file is a program.
+# archive, because GitHub's artifacts forget that a file is a program. Each part
+# starts afresh and deletes the others, so on one computer use `just coverage`.
 
 # Measure one part of the coverage, such as `just coverage-part 2/3`
 coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest") (need "zstd" "the package zstd")

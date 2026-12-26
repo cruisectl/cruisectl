@@ -24,9 +24,9 @@ env:
 # The jobs run the recipes of the justfile, so `just check` finds the same.
 # `rustup toolchain install` takes the version from rust-toolchain.toml.
 #
-# DO NOT RENAME Format, Clippy, Test (Linux), Coverage and Quality gate: the
-# ruleset on main requires checks with these names. A new job also has to go
-# into the `needs` of Quality gate.
+# DO NOT RENAME Quality gate: the ruleset on main requires a check with this
+# name, and Validate PR title from another workflow. Quality gate stands for all
+# other jobs here, so a new job has to go into its `needs`.
 #
 # The tests run once, in parts beside each other that also measure the coverage.
 # Test (Linux) and Coverage are green only if all their parts are. Without the

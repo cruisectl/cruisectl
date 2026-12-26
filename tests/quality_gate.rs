@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 const WORKFLOW: &str = include_str!("../.github/workflows/ci.yml");
+const PLAIN_TESTS: &str = include_str!("../.github/workflows/plain-tests.yml");
 const GATE: &str = "quality-gate";
 
 /// The names of all jobs, and of those that the gate waits for.
@@ -23,6 +24,20 @@ fn jobs(workflow: &str) -> (BTreeSet<&str>, BTreeSet<&str>) {
     (names.collect(), needs.collect())
 }
 
+/// Whether the tests are dealt out once, as parts 1, 2, 3 and so on. If a part
+/// is there twice, another one is missing, and its tests never run.
+fn runs_every_part_once(workflow: &str) -> bool {
+    let mut lists = workflow.lines().filter_map(|line| {
+        let list = line.trim().strip_prefix("part: [")?.strip_suffix(']')?;
+        Some(list.split(", ").collect::<Vec<_>>())
+    });
+    let (Some(parts), None) = (lists.next(), lists.next()) else {
+        return false;
+    };
+    let numbers = 1..=parts.len();
+    numbers.map(|number| number.to_string()).eq(parts)
+}
+
 #[test]
 fn the_quality_gate_waits_for_every_job() {
     let (mut names, needs) = jobs(WORKFLOW);
@@ -40,4 +55,19 @@ fn a_forgotten_job_is_noticed() {
 
     assert!(names.contains("secrets"));
     assert!(!needs.contains("secrets"));
+}
+
+#[test]
+fn every_part_of_the_tests_runs_once() {
+    assert!(runs_every_part_once(WORKFLOW));
+    assert!(runs_every_part_once(PLAIN_TESTS));
+}
+
+#[test]
+fn a_wrong_list_of_parts_is_noticed() {
+    for wrong in ["[1, 1]", "[2, 1]", "[1, 3]", "[0, 1]", "[]"] {
+        let workflow = PLAIN_TESTS.replace("[1, 2]", wrong);
+
+        assert!(!runs_every_part_once(&workflow), "{wrong}");
+    }
 }
