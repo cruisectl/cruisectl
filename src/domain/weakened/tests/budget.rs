@@ -252,6 +252,16 @@ fn tables_parts_and_imports_take_no_more_work_than_their_text_is_long() {
                 format!("var cards = []int{{{table}}}\nfunc TestA(t *testing.T) {{\n{all}}}")
             },
         ),
+        (
+            "a name of the file in other functions",
+            "p_test.go",
+            "TestA",
+            |n| {
+                let all = "for range cards { b() }\n".repeat(n);
+                let others = "func b() { cards := 1 }\n".repeat(n);
+                format!("var cards = []int{{1}}\n{others}func TestA(t *testing.T) {{\n{all}}}")
+            },
+        ),
         ("tables of Rust", "p.rs", "a", |n| {
             let make = |i| format!("let c{i} = [1]; for x in c{i} {{ b(); }} ");
             let all: String = (0..n).map(make).collect();

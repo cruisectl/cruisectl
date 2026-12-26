@@ -19,6 +19,8 @@ use super::sure::Sure;
 pub(super) struct Tables<'a> {
     /// Where else each of them stands than in the head of a loop, in the order of the file.
     others: HashMap<&'a str, Vec<usize>>,
+    /// Those of them that aren't `cards := ...`, which could be a new name.
+    old: HashMap<&'a str, Vec<usize>>,
     /// Whether a statement binds a list, by its first token. Many loops can share one.
     lists: RefCell<HashMap<usize, bool>>,
 }
@@ -26,6 +28,7 @@ pub(super) struct Tables<'a> {
 impl<'a> Tables<'a> {
     pub(super) fn of(scan: &Scan<'a>) -> Self {
         let mut others: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut old: HashMap<&str, Vec<usize>> = HashMap::new();
         if matches!(scan.tongue(), Tongue::Rust | Tongue::Go) {
             let all = 0..scan.tokens.len();
             let heads = all.clone().filter(|&i| is_in_head(scan, i));
@@ -33,11 +36,15 @@ impl<'a> Tables<'a> {
             for i in all.filter(|&i| !is_in_head(scan, i)) {
                 if let Some(others) = others.get_mut(scan.code(i)) {
                     others.push(i);
+                    if scan.code(i + 1) != ":" || scan.code(i + 2) != "=" {
+                        old.entry(scan.code(i)).or_default().push(i);
+                    }
                 }
             }
         }
         Self {
             others,
+            old,
             lists: RefCell::default(),
         }
     }
@@ -68,16 +75,14 @@ impl<'a> Tables<'a> {
     fn has_in_file(&self, scan: &Scan, sure: &Sure, at: usize, others: &[usize]) -> bool {
         let around = std::iter::successors(Some(at), |&i| scan.outer(i)).last();
         let function = around.map_or((0, 0), |open| scan.inside(open));
+        let inside = others.partition_point(|i| *i < function.0);
+        let is_inside = others.get(inside).is_some_and(|i| *i < function.1);
         // In another function, `cards := ...` is another one.
-        let is_new = |i: usize| {
-            let is_inside = (function.0..function.1).contains(&i);
-            scan.code(i + 1) == ":" && scan.code(i + 2) == "=" && !is_inside
-        };
-        let mut others = others.iter().filter(|&&i| !is_new(i));
-        let (Some(&bound), None) = (others.next(), others.next()) else {
+        let old = self.old.get(scan.code(at)).map_or(&[][..], Vec::as_slice);
+        let [bound] = *old else {
             return false;
         };
-        scan.outer(bound).is_none() && self.binds(scan, sure, bound)
+        !is_inside && scan.outer(bound).is_none() && self.binds(scan, sure, bound)
     }
 
     /// Whether a statement only gives a list with something in it to the name at `bound`.
