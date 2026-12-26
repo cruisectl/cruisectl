@@ -331,6 +331,8 @@ fn a_module_that_may_be_another_one_is_a_doubt() {
             ("import numpy as np\nimport cards as np", call),
             ("import numpy as np\nfrom cards import *", call),
             ("import numpy as np\nnp = c()", call),
+            ("import numpy as np\nx = np = c()", call),
+            ("import numpy as np\nCard(owner=np or c())", call),
             ("import numpy as np\nx = np, 1", call),
             ("import numpy as np\nnp.testing = c()", call),
             ("import numpy as np\nnp.testing, x = c(), 1", call),

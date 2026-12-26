@@ -118,6 +118,10 @@ fn a_part_that_may_be_skipped_is_a_doubt() {
         ),
         (
             Unsure,
+            "t.Run(\"visa\", func(t *testing.T) {\n\t\tif b() { t.Skipf(\"no\") }\n\t\tt.Error(1)\n\t})",
+        ),
+        (
+            Unsure,
             "t.Run(\"visa\", func(t *testing.T) {\n\t\tleave := t.Skipf\n\t\tleave(\"\")\n\t\tt.Error(1)\n\t})",
         ),
         (
@@ -155,7 +159,9 @@ fn a_part_that_may_be_skipped_is_a_doubt() {
         )
     };
     let part = "t.Run(\"visa\", func(t *testing.T) { require.NoError(t, b()) })";
-    check("p_test.go", "TestA", &[(Runs, &testify(part))]);
+    let given = "t.Run(\"visa\", func(t *testing.T) { needs(require.NoError, t); t.Error(1) })";
+    let cases = [(Runs, testify(part)), (Unsure, testify(given))];
+    check_made("p_test.go", "TestA", &cases);
 }
 
 #[test]
