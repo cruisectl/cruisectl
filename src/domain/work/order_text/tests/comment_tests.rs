@@ -506,6 +506,7 @@ fn what_people_answered_below_a_comment_of_an_ai_goes_along() {
     let mut old = person("old", "Before it.");
     old.at = at(0);
     let thread = thread(vec![
+        old.clone(),
         old,
         remark("r", "Rounds down."),
         person("p1", &format!("On purpose, {TOKEN}.")),

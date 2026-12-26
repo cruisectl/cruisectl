@@ -58,18 +58,17 @@ impl OnGitHub {
             .collect()
     }
 
-    /// The comments of AIs below which a person has written, each with its newest answer.
+    /// The comments below which a person has written, each with the newest answer.
     pub fn answered_by_people(&self) -> Vec<(Open, [String; 2])> {
         let threads = self.talk.iter().flat_map(|talk| &talk.threads);
-        let of_ai = threads.flat_map(|thread| {
-            let remarks = thread.remarks.iter().filter(|remark| remark.from_ai);
-            remarks.filter_map(|remark| {
+        let answered = threads.flat_map(|thread| {
+            thread.remarks.iter().filter_map(|remark| {
                 let answer = thread.answers_of_people(&remark.id).last()?;
                 let texts = [remark.text.clone(), answer.text.clone()];
                 Some((Open::Remark(remark.id.clone()), texts))
             })
         });
-        of_ai.collect()
+        answered.collect()
     }
 }
 

@@ -1170,3 +1170,38 @@ async fn the_user_hears_of_a_change_although_a_person_has_answered() {
     assert_eq!(page_after(Turn::fixes("+up"), vec![of_ai]).await, None);
     assert_eq!(page_after(rejects("On purpose"), vec![first]).await, None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn only_what_was_changed_is_named_if_people_have_answered_more() {
+    let mut plan = remarked("Rounds down.");
+    let thread = &mut plan.talk.as_mut().expect("a talk").threads[0];
+    let person = Remark {
+        from_ai: false,
+        ..remark("r3", "Leave both.")
+    };
+    thread
+        .remarks
+        .extend([remark("r2", "Forgets yen."), person]);
+    let mixed = json!({ "cannot": null, "answers": [
+        { "number": 1, "how": "fixed", "reason": null },
+        { "number": 2, "how": "rejected", "reason": "It should stay" },
+    ] });
+    let mixed = Turn {
+        adds: "+up",
+        ..Turn::answers(mixed)
+    };
+    let (stage, id) = office_in(plan, [finds_nothing(), mixed, says("gone")]).await;
+    let is_reviewed = |_: &WorkState| jobs(&stage).len() == 5;
+    stage.until(id, "a review of the fix", is_reviewed).await;
+
+    let steps = stage.works.page(id).await.expect("a page").steps;
+    let ends = steps.into_iter().filter_map(|past| past.end);
+    let mut found = ends.filter_map(|end| match end.how {
+        HowEnded::Found(words) => Some(words),
+        _ => None,
+    });
+    let words = found.next().expect("words");
+    assert!(words.contains("Rounds down."), "{words}");
+    assert!(!words.contains("Forgets yen."), "{words}");
+    assert_eq!(found.next(), None);
+}
