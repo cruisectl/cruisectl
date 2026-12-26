@@ -5,6 +5,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 
 coverage_rules := "--fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
+coverage_target := "target/llvm-cov-target"
 coverage_parts := "target/coverage-parts"
 coverage_programs := coverage_parts / "programs.tar.zst"
 
@@ -67,19 +68,19 @@ coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need 
 
 # CI measures the coverage in parts and joins them. Each test leaves about 5 MB,
 # so a part hands over only their sum. The report reads the measured programs
-# too, and they are the same in every part, so the first one hands them over.
+# too. They are the same in every part, so the first one hands them over, in an
+# archive, because GitHub's artifacts forget that a file is a program.
 
 # Measure one part of the coverage, such as `just coverage-part 2/3`
 coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
     rm -rf {{ coverage_parts }}
     mkdir -p {{ coverage_parts }}
-    cargo llvm-cov clean --workspace --profraw-only
+    cargo llvm-cov clean --workspace
     cargo llvm-cov nextest --locked --no-tests=fail --no-report --partition slice:{{ part }}
-    find target/llvm-cov-target -name '*.profraw' > {{ coverage_parts }}/profiles.txt
+    find {{ coverage_target }} -name '*.profraw' > {{ coverage_target }}/profiles.txt
     "$(rustc --print target-libdir)/../bin/llvm-profdata" merge --sparse --failure-mode=all \
-        --input-files={{ coverage_parts }}/profiles.txt --output={{ coverage_parts }}/part-{{ replace(part, "/", "-of-") }}.profraw
-    rm {{ coverage_parts }}/profiles.txt
-    {{ if part =~ '^1/' { "cargo llvm-cov nextest-archive --locked --archive-file " + coverage_programs } else { "" } }}
+        --input-files={{ coverage_target }}/profiles.txt --output={{ coverage_parts }}/part-{{ replace(part, "/", "-of-") }}.profraw
+    {{ if part =~ '^1/' { "find " + coverage_target + "/debug -maxdepth 2 -type f -executable ! -name '*.so' -print0 | tar --create --zstd --file " + coverage_programs + " --null --files-from -" } else { "" } }}
 
 # Join the parts in target/coverage-parts and check the coverage of all tests
 coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov")
@@ -89,9 +90,10 @@ coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov")
     total="${parts[0]##*-of-}"
     total="${total%.profraw}"
     [ "${#parts[@]}" = "$total" ] || { echo "Parts of the coverage are missing. Found: ${parts[*]}"; exit 1; }
-    mkdir -p target/llvm-cov-target
-    cp "${parts[@]}" target/llvm-cov-target/
-    cargo llvm-cov report --nextest-archive-file {{ coverage_programs }} {{ coverage_rules }}
+    cargo llvm-cov clean --workspace
+    tar --extract --zstd --file {{ coverage_programs }}
+    cp "${parts[@]}" {{ coverage_target }}/
+    cargo llvm-cov report {{ coverage_rules }}
 
 # If cargo-machete cannot read a manifest, it only prints that and is content.
 

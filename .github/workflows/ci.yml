@@ -102,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     env:
       PART: ${{ matrix.part }}/${{ strategy.job-total }}
     steps:
