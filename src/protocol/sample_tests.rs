@@ -645,8 +645,8 @@ fn a_changed_format_needs_a_new_sample() {
     });
     let seen: Vec<_> = seen.collect();
     let now = json!({
-        // If a message keeps its shape but means something else, add a line that
-        // says what. Other versions must not mistake it for the old one.
+        // One line for each message that kept its shape but means something else
+        // now. Other versions must not mistake it for the old one.
         "new_meanings": [],
         "to_engine": [
             json!(acts),
