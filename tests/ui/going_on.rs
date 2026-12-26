@@ -295,6 +295,50 @@ fn an_agent_can_be_stopped_before_the_look_is_over() {
     assert_eq!(ui.text(), before);
 }
 
+/// With a long reason, not all of it fits on the screen.
+#[test]
+fn a_yes_waits_until_the_end_of_the_text_was_on_the_screen() {
+    let mut ui = agents(only(vec![agent(OLD, running())]));
+    ui.size = (80, 24);
+    let ask = asks_to_stop(&mut ui);
+    let why = format!("{}The end.", "A long reason. ".repeat(80));
+    answer(&mut ui, ask, AgentAnswer::Failed(why));
+    assert_eq!(ui.keys("y"), []);
+    assert!(!ui.shows("The end."), "{}", ui.text());
+    for _ in 0..40 {
+        ui.keys("j");
+    }
+    assert!(ui.shows("The end."), "{}", ui.text());
+    assert_eq!(ui.keys("y"), [stop()]);
+}
+
+#[test]
+fn texts_from_outside_are_cleaned() {
+    const BAD: &str = "\u{1b}[31m\u{202e}b\u{e0061}ad";
+    let is_clean = |ui: &Ui| {
+        let text = ui.text();
+        assert!(text.contains("bad"), "{text}");
+        assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text:?}");
+    };
+    let mut ui = agents(only(vec![agent(OLD, running())]));
+    let ask = asks_to_stop(&mut ui);
+    answer(&mut ui, ask, AgentAnswer::Failed(BAD.into()));
+    is_clean(&ui);
+
+    let parts = [[BAD, "", ""], ["", BAD, ""], ["", "", BAD]];
+    for [why, command, note] in parts {
+        let mut ui = agents(only(vec![agent(OLD, ended())]));
+        let ask = goes_on(&mut ui);
+        let needs = AgentAnswer::NeedsLogin {
+            why: why.into(),
+            command: command.into(),
+            notes: vec![note.into()],
+        };
+        answer(&mut ui, ask, needs);
+        is_clean(&ui);
+    }
+}
+
 /// The key was meant for what stood there before.
 #[test]
 fn a_key_on_its_way_does_not_answer_what_nobody_has_read() {

@@ -133,7 +133,8 @@ impl Engine {
                     Box::pin(starting).await
                 }
                 AgentRequest::Resume(session) => {
-                    Box::pin(self.resume_live(host, live, session, screen)).await
+                    let going_on = self.resume_live(host, live, account.as_ref(), session, screen);
+                    Box::pin(going_on).await
                 }
                 AgentRequest::OpenWork(session) => {
                     let open = self.open_work_of(live, session).await;

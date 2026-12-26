@@ -12,7 +12,7 @@ use crate::agent::live::LiveJob;
 use crate::ai::Choice;
 use crate::clean::clean;
 use crate::domain::work::{Conversation, WorkId, WorkPlace};
-use crate::domain::{AgentAnswer, OpenWork};
+use crate::domain::{AgentAnswer, JiraAccount, OpenWork};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::works::Failure;
@@ -37,6 +37,7 @@ impl Engine {
         &self,
         host: &Host,
         live: &Live,
+        account: Option<&JiraAccount>,
         session: Uuid,
         screen: (Size, Colors),
     ) -> Result<AgentAnswer, String> {
@@ -83,7 +84,7 @@ impl Engine {
             claim,
             resumes: Some(session),
         };
-        self.launch(host, live, None, ready, screen).await
+        self.launch(host, live, account, ready, screen).await
     }
 
     /// What a stop of this agent would leave unsaved.

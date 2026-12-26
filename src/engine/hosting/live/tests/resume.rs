@@ -247,6 +247,11 @@ async fn an_agent_goes_on_only_as_the_settings_allow_it_now() {
         set(settings);
         assert_eq!(failed(stage.resume(id).await), why);
     }
+    set(&of_repo(
+        "\n[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n",
+    ));
+    let why = failed(stage.resume(id).await);
+    assert!(why.starts_with("Your settings don't allow claude"), "{why}");
     set("[[");
     failed(stage.resume(id).await);
     assert!(!stage.fake.has_job(), "no login was opened");
