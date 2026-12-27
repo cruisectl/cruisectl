@@ -166,12 +166,22 @@ fn a_second_working_folder_leads_to_its_repo() {
     fs::create_dir_all(&bare).expect("create");
     fs::write(bare.join("commondir"), ".\n").expect("write");
     let place = format!("gitdir: {}\n", bare.display());
-    fs::write(home.path("fix/.git"), place).expect("write");
+    fs::write(home.path("fix/.git"), &place).expect("write");
     let suggested = home.suggest(Some("fix/src"));
     assert_eq!(
         (suggested.repos, suggested.gap),
         (vec![], Some(Gap::Unread))
     );
+
+    // Nor does a repo around it make up for that, or for one that was moved away.
+    let around = home.repo("elsewhere/around");
+    fs::create_dir(around.join("fix")).expect("create");
+    for place in [&*place, "gitdir: /nowhere/.git/worktrees/fix\n"] {
+        fs::write(around.join("fix/.git"), place).expect("write");
+        let suggested = home.suggest(Some("elsewhere/around/fix"));
+        assert_eq!(folders(&suggested), ["~/elsewhere/around"], "{place}");
+        assert_eq!(suggested.gap, Some(Gap::Unread), "{place}");
+    }
 }
 
 #[test]
@@ -183,6 +193,13 @@ fn a_submodule_leads_to_the_repo_around_it() {
         assert_eq!(folders(&suggested), ["~/elsewhere/web"], "{started_in}");
         assert_eq!(suggested.gap, None, "{started_in}");
     }
+
+    // Its data is there, but there is no repo around it.
+    let data = home.path("elsewhere/web/.git/modules/part");
+    let place = format!("gitdir: {}\n", data.display());
+    fs::create_dir(home.path("apart")).expect("create");
+    fs::write(home.path("apart/.git"), place).expect("write");
+    assert_eq!(home.suggest(Some("apart")).gap, Some(Gap::Unread));
 
     // On the way through the usual folders, it's nothing to tell about either.
     make_submodule(&home.repo("work/api"), "part");
