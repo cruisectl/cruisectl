@@ -13,7 +13,7 @@ pub(super) struct Rules {
     pub variables: Vec<String>,
     /// Whether a finished story goes to Jira without a question.
     pub creates: bool,
-    /// The project or the repo, if it allows only models on this computer.
+    /// Why only a model on this computer may get the texts, as a sentence, if that is so.
     pub stays_here: Option<String>,
 }
 
@@ -30,7 +30,7 @@ impl Rules {
             programs: programs.collect(),
             variables: config.ai.variables.clone(),
             creates: config.ai.stories(project) == AiStories::Create,
-            stays_here: stays_here(config, project).then(|| project.into()),
+            stays_here: stays_here(config, project).then(|| only_here(project)),
         }
     }
 }
@@ -50,7 +50,7 @@ impl Rules {
             !folders.is_empty() && folders.iter().all(|(_, agents)| may_see(agents))
         });
         if folders.iter().any(|(_, agents)| are_all_local(agents)) {
-            rules.stays_here = Some(repo.into());
+            rules.stays_here = Some(only_here(repo));
         }
         rules
     }
@@ -60,6 +60,11 @@ impl Rules {
 /// they name one of the internet themselves.
 fn stays_here(config: &Config, project: &str) -> bool {
     config.ai.agents(project).any(are_all_local)
+}
+
+/// `name` is a project or a repo.
+fn only_here(name: &str) -> String {
+    format!("Your settings allow only models on this computer for {name}, so nothing was sent.")
 }
 
 fn are_all_local(agents: &[AgentEntry]) -> bool {

@@ -22,7 +22,7 @@ use crate::domain::{
 use crate::engine::linking::StoryOfPr;
 use crate::engine::text::{Label, REPORT};
 use crate::ports::PrTexts;
-use crate::store::SavedHints;
+use crate::store::{SavedHints, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone.";
@@ -113,7 +113,11 @@ impl Engine {
         let read = || self.question_about(account, logins, wanted);
         let choose = async |question: &Question| {
             let (repo, project) = (&wanted.pr.repo, question.material.project());
-            let rules = desk.rules_for_code(repo, project).await?;
+            let mut rules = desk.rules_for_code(repo, project).await?;
+            if rules.stays_here.is_none() {
+                let story = question.material.story.as_ref();
+                rules.stays_here = self.promise(account, wanted.pr, story).await?;
+            }
             ai.choose(account, (repo, Purpose::Hints), &rules, wanted.agreed)
                 .await
         };
@@ -223,6 +227,59 @@ impl Engine {
             job,
             print,
         })))
+    }
+
+    /// Why the code of this pull request goes to no AI service, if the user was told so when
+    /// they handed over its story. That stays true, whatever the settings say later.
+    async fn promise(
+        &self,
+        account: &Account,
+        pr: &PrId,
+        story: Option<&StoryDetails>,
+    ) -> Result<Option<String>, String> {
+        let branch = {
+            let state = self.lock();
+            let mut prs = state.github.data.prs.iter();
+            prs.find(|known| known.id == *pr)
+                .map(|pr| pr.branch.clone())
+        };
+        let is_its_place = |repo: &str, of: &str| {
+            repo.eq_ignore_ascii_case(&pr.repo) && branch.as_deref() == Some(of)
+        };
+        let is_its_story = |key: &StoryKey| story.is_some_and(|story| story.key == *key);
+        let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
+        let (works, lost) = self.book().call(read).await.map_err(|error| {
+            format!(
+                "The stories that you handed over couldn't be read, so nothing was sent to an \
+                 AI: {error}"
+            )
+        })?;
+        if let Some(lost) = lost
+            .iter()
+            .find(|lost| is_its_story(&lost.story) || is_its_place(&lost.repo, &lost.branch))
+        {
+            return Ok(Some(format!(
+                "What you agreed to when you handed over {} can't be read any more, so its code \
+                 goes to no AI service.",
+                lost.story
+            )));
+        }
+        let is_about_it = |saved: &&SavedWork| {
+            let (work, whose) = (&saved.work, &saved.beside.account);
+            // Another site can have a story with the same key.
+            let is_same_site = whose.is_none() || whose == account;
+            work.pr.as_ref() == Some(pr)
+                || is_its_place(&work.repo, &work.branch)
+                || is_same_site && is_its_story(&work.story)
+        };
+        let mut promised = works.iter().filter(|saved| saved.beside.only_here);
+        Ok(promised.find(is_about_it).map(|saved| {
+            format!(
+                "When you handed over {}, cruisectl said that its code goes to no AI service, \
+                 so nothing was sent.",
+                saved.work.story
+            )
+        }))
     }
 
     /// The changes, if they still lead to the commit that the user sees.

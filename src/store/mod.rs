@@ -48,6 +48,8 @@ pub use links::PrLink;
 pub use remarks::RemarkAnswer;
 pub use sessions::{Program, SavedSession};
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
+#[cfg(test)]
+pub(crate) use works::tests::saved_works;
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
     StepResult, StoryCheck, ToldStory,

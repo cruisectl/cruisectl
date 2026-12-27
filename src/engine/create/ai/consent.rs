@@ -229,15 +229,13 @@ fn problem(status: &Status) -> Option<String> {
 
 /// Why the text may not go to this program, if it has to stay on this computer.
 fn leaves(rules: &Rules, status: &Status) -> Option<String> {
-    let project = rules.stays_here.as_ref()?;
+    let reason = rules.stays_here.as_ref()?;
     let why = match &status.place {
         Some(Place::Here { .. }) => return None,
         Some(place) => place.note(),
         None => format!("{} asks an AI service.", status.program.name()),
     };
-    Some(format!(
-        "{why} Your settings allow only models on this computer for {project}, so nothing was sent."
-    ))
+    Some(format!("{why} {reason}"))
 }
 
 pub(super) fn target(choice: &Choice) -> AiTarget {

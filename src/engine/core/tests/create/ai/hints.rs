@@ -13,6 +13,7 @@ use crate::domain::{
 };
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::ports::PrTexts;
+use crate::store::{SavedWork, saved_works};
 
 const RUN: Uuid = Uuid::from_u128(11);
 const REPO: &str = "shop/billing-api";
@@ -131,6 +132,16 @@ impl Author {
         self.w.t.engine.sync().await;
     }
 
+    /// An agent works on this story.
+    fn hands_over(&self, story: &str, change: impl FnOnce(&mut SavedWork)) {
+        let mut saved = saved_works().remove(0);
+        saved.work.story = StoryKey(story.into());
+        saved.beside.account = None;
+        change(&mut saved);
+        let mut store = open_store(&self.w.t.dir);
+        store.save_work_with(&saved, &[], &[]).expect("save");
+    }
+
     fn sent(&self) -> Vec<Value> {
         self.ai.runs().into_iter().map(|(_, data)| data).collect()
     }
@@ -246,31 +257,17 @@ async fn a_mistake_in_the_settings_allows_nobody() {
 async fn code_that_has_to_stay_here_goes_to_no_service() {
     let local = "\"opencode: ollama/qwen3:8b\"";
     let programs = "[ai]\nprograms = [\"opencode: ollama/qwen3:8b\"]\n";
-    let is_at = |a: &Author, place| {
-        a.ai.statuses.lock().expect("lock").clear();
-        a.ai.is(crate::ai::Status {
-            place: Some(place),
-            ..ready(Program::OpenCode)
-        });
-    };
-    let model = || "qwen3:8b".to_string();
     // It's enough that one folder wants it so.
     let mixed = format!("{local}, \"claude\"");
     let two = repo("/nowhere", &mixed) + &repo("/elsewhere", local);
     for repos in [repo("/nowhere", local), two] {
         let a = reviewer_with(&format!("{programs}{repos}")).await;
-        is_at(
-            &a,
-            Place::Elsewhere {
-                model: model(),
-                host: "https://ollama.com:443".into(),
-            },
-        );
+        runs_at(&a, elsewhere());
         let why = failed(a.asks().await);
         let only = format!("Your settings allow only models on this computer for {REPO}");
         assert!(why.contains(&only), "{why}");
 
-        is_at(&a, Place::Here { model: model() });
+        runs_at(&a, here());
         consent(a.asks().await);
         assert!(a.sent().is_empty());
     }
@@ -825,4 +822,128 @@ async fn what_is_saved_is_not_written_again() {
 
     a.w.t.engine.saved().await;
     assert_eq!(store.hints().expect("hints").items, [other]);
+}
+
+/// Another way to reach the same story, so the settings alone say nothing against it.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_was_promised_to_no_ai_service_goes_to_none() {
+    let settings = "[ai]\nprograms = [\"claude\", \"opencode: ollama/qwen3:8b\"]\n".to_string()
+        + &repo("/nowhere", "\"claude\", \"opencode: ollama/qwen3:8b\"");
+    let other_repo = "shop/other";
+    let branch = "PAY-129-token-refresh";
+    let (story, other_story) = (STORY, "PAY-1");
+    type Of = (&'static str, &'static str, &'static str, Option<PrId>);
+    let ways: [Of; 3] = [
+        (story, other_repo, "x", None),
+        (other_story, "Shop/billing-api", branch, None),
+        (other_story, other_repo, "x", Some(pr())),
+    ];
+    for (key, repo, branch, pr) in ways {
+        let a = reviewer_with(&settings).await;
+        a.agree_to("Hints");
+        runs_at(&a, elsewhere());
+        a.hands_over(key, |saved| {
+            saved.work.repo = repo.into();
+            saved.work.branch = branch.into();
+            saved.work.pr = pr;
+            saved.beside.only_here = true;
+        });
+
+        let why = failed(a.asks().await);
+
+        let promise = format!(
+            "When you handed over {key}, cruisectl said that its code goes to no AI service, so \
+             nothing was sent."
+        );
+        assert!(why.contains(&promise), "{why}");
+        assert!(a.sent().is_empty());
+        // A model on this computer still may.
+        runs_at(&a, here());
+        let (_, asked) = consent(a.asks().await);
+        assert_eq!(asked.program, "opencode");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_about_something_else_stops_nobody() {
+    let elsewhere = |saved: &mut SavedWork| {
+        saved.work.repo = "shop/other".into();
+        saved.work.branch = "x".into();
+        saved.work.pr = None;
+    };
+    type Change = fn(&mut SavedWork);
+    let changes: [(&str, Change); 4] = [
+        // It is about the same story, but nobody promised anything.
+        (STORY, |saved| saved.beside.only_here = false),
+        ("PAY-1", |_| {}),
+        // The same branch in another repo, and another branch in the same one.
+        ("PAY-1", |saved| {
+            saved.work.branch = "PAY-129-token-refresh".into()
+        }),
+        ("PAY-1", |saved| saved.work.repo = REPO.into()),
+    ];
+    for (key, change) in changes {
+        let a = reviewer().await;
+        a.hands_over(key, |saved| {
+            elsewhere(saved);
+            saved.beside.only_here = true;
+            change(saved);
+        });
+        a.ai.say(Ok(answer()));
+        assert_eq!(a.asks().await, done(LOOKED));
+    }
+    // Another site has a story with the same key.
+    let a = reviewer().await;
+    a.hands_over(STORY, |saved| {
+        elsewhere(saved);
+        saved.beside.only_here = true;
+        saved.beside.account = Some(another_account());
+    });
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+}
+
+/// Nobody knows what was promised.
+#[tokio::test(start_paused = true)]
+async fn a_lost_work_counts_as_promised() {
+    for sql in [
+        "UPDATE works SET id = 'broken', repo = 'shop/other', branch = 'x'",
+        "UPDATE works SET id = 'broken', story = 'PAY-1'",
+    ] {
+        let a = reviewer().await;
+        a.hands_over(STORY, |saved| {
+            saved.work.repo = REPO.into();
+            saved.work.branch = "PAY-129-token-refresh".into();
+            saved.work.pr = None;
+        });
+        let path = open_store(&a.w.t.dir).path().to_path_buf();
+        let database = rusqlite::Connection::open(path).expect("open");
+        database.execute(sql, []).expect("break it");
+
+        let why = failed(a.asks().await);
+
+        assert!(why.contains("can't be read any more"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+fn runs_at(a: &Author, place: Place) {
+    a.ai.statuses.lock().expect("lock").clear();
+    a.ai.is(crate::ai::Status {
+        place: Some(place),
+        ..ready(Program::OpenCode)
+    });
+}
+
+fn here() -> Place {
+    Place::Here {
+        model: "qwen3:8b".into(),
+    }
+}
+
+fn elsewhere() -> Place {
+    Place::Elsewhere {
+        model: "qwen3:8b".into(),
+        host: "https://ollama.com:443".into(),
+    }
 }
