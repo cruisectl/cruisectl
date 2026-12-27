@@ -6,7 +6,7 @@ use cruisectl::ui::app::App;
 use cruisectl::ui::keymap::KeyMap;
 use cruisectl::ui::theme::Theme;
 use jiff::{civil::date, tz};
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 
 use super::lists::without_data;
 use super::support::*;
@@ -65,6 +65,21 @@ fn the_open_screen_stands_in_brackets() {
         ui.keys("?");
         assert_eq!(ui.lines()[0], head);
         ui.key(ESC);
+    }
+}
+
+/// All of it, also the number, or the mark has a hole.
+#[test]
+fn the_open_screen_is_marked_without_relying_on_color() {
+    let mut ui = Ui::demo();
+    ui.app = ui.app.with_theme(Theme::new(false));
+    for (command, open) in [(":work", "[My work 6]"), (":agents", "[Agents 2]")] {
+        ui.command(command);
+        let buffer = ui.buffer();
+        let is_marked = |x: &u16| buffer[(*x, 0)].modifier.contains(Modifier::REVERSED);
+        let tabs = (0..60).filter(is_marked);
+        let marked: String = tabs.map(|x| buffer[(x, 0)].symbol()).collect();
+        assert_eq!(marked, open);
     }
 }
 

@@ -24,7 +24,7 @@ fn read(mut ui: Ui, key: &str) -> Ui {
 /// Waits for the pull requests. A list does nothing if the story below it gets one
 /// before the answer.
 fn pull_requests(ui: &Ui) {
-    ui.wait_for(&["6 need you"]);
+    ui.wait_for(&["My work 6"]);
 }
 
 #[test]

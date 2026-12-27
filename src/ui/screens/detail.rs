@@ -394,7 +394,7 @@ impl Detail {
         }
     }
 
-    /// The keys to list at the top. Those for switching between pull requests
+    /// The keys to list as hints. Those for switching between pull requests
     /// stand next to the pull request.
     pub fn available(&self, s: &Snapshot) -> Vec<Cmd> {
         let Some(subject) = Subject::find(&self.item, s) else {

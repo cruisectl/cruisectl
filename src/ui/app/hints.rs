@@ -20,6 +20,8 @@ const GAP: &str = "   ";
 const KNOWS_PEOPLE: [ScreenId; 2] = [ScreenId::Board, ScreenId::Pipelines];
 /// Nobody reads more of them in a small window, and the menu has them all.
 const MOST: usize = 6;
+/// Where some are missing that the menu can't show.
+const MORE: &str = "…";
 /// From here on a window counts as wide. That is 100 columns with the padding.
 const WIDE: u16 = 98;
 
@@ -76,13 +78,15 @@ fn columns(hints: &[Hint]) -> usize {
 }
 
 /// What the last row offers.
-struct Hints {
+pub(super) struct Hints {
     /// What the user most likely does now.
     next: Option<Hint>,
     /// They may be left out, the last ones first.
     others: Vec<Hint>,
     /// They always stay, on the right of the others.
     fixed: Vec<Hint>,
+    /// Whether the user can find the others nowhere else.
+    are_only_here: bool,
 }
 
 impl Hints {
@@ -91,7 +95,17 @@ impl Hints {
             next: None,
             others: Vec::new(),
             fixed,
+            are_only_here: false,
         }
+    }
+
+    fn always(&self) -> impl Iterator<Item = &Hint> {
+        self.next.iter().chain(&self.fixed)
+    }
+
+    /// Those that always stay, with a gap behind each.
+    pub fn least_columns(&self) -> usize {
+        self.always().map(Hint::columns).sum()
     }
 }
 
@@ -99,22 +113,30 @@ impl App {
     /// The keys that work now, the likely next step first. If they do not all fit, the last
     /// ones stay. `kept` columns on the right are for something else. Returns how many
     /// columns they take.
-    pub(super) fn draw_hints(&self, frame: &mut Frame, area: Rect, kept: usize) -> usize {
+    pub(super) fn draw_hints(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        hints: Hints,
+        kept: usize,
+    ) -> usize {
+        // The last gap is free, unless something stands behind it.
+        let kept = if kept == 0 { 0 } else { kept + GAP.len() };
+        let room = usize::from(area.width) + GAP.len();
+        let room = room.saturating_sub(kept + hints.least_columns());
+        let count = hints.always().count();
         let Hints {
             next,
             mut others,
             fixed,
-        } = self.hints();
-        let always: Vec<&Hint> = next.iter().chain(&fixed).collect();
-        let needed: usize = always.iter().map(|hint| hint.columns()).sum();
-        // The last gap is free, unless something stands behind it.
-        let kept = if kept == 0 { 0 } else { kept + GAP.len() };
-        let room = usize::from(area.width) + GAP.len();
-        let room = room.saturating_sub(kept + needed);
-        if area.width < WIDE {
-            others.truncate(MOST.saturating_sub(always.len()));
+            are_only_here,
+        } = hints;
+        if area.width < WIDE && !are_only_here {
+            others.truncate(MOST.saturating_sub(count));
         }
-        while columns(&others) > room {
+        let more = are_only_here && columns(&others) > room;
+        let sign = if more { width(MORE) + GAP.len() } else { 0 };
+        while !others.is_empty() && columns(&others) + sign > room {
             others.pop();
         }
         let has_next = next.is_some();
@@ -124,12 +146,15 @@ impl App {
         if let Some(what) = spans.get_mut(1).filter(|_| has_next) {
             what.style = self.theme.title();
         }
+        if more {
+            spans.push(Span::raw(MORE));
+        }
         frame.render_widget(Line::from(spans), area);
-        columns(&all).saturating_sub(GAP.len())
+        (columns(&all) + sign).saturating_sub(GAP.len())
     }
 
     /// What the last row offers.
-    fn hints(&self) -> Hints {
+    pub(super) fn hints(&self) -> Hints {
         if self.can_cancel_drag() {
             let esc = Target::key(crossterm::event::KeyCode::Esc);
             return Hints::only(vec![Hint::new("Esc", "Cancel", esc)]);
@@ -147,6 +172,7 @@ impl App {
         if let Some(following) = self.following_hints() {
             return Hints {
                 others: following,
+                are_only_here: true,
                 ..Hints::only(Vec::new())
             };
         }
@@ -158,6 +184,7 @@ impl App {
             next,
             others,
             fixed,
+            are_only_here: false,
         }
     }
 

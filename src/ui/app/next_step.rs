@@ -73,7 +73,7 @@ impl App {
         let is_free = !self.shows_no_item() && !self.awaits_story() && !self.subject().is_several();
         let snapshot = self.snapshot.as_ref().filter(|_| is_free)?;
         if let Some(id) = self.current_session() {
-            return self.first_possible(&for_session(self.agent(id)?));
+            return self.first_possible(&for_session(self.agent(id)?, snapshot));
         }
         let place = self.form_place();
         let item = place.item?;
@@ -119,7 +119,7 @@ impl App {
 }
 
 /// In the list of the agents.
-fn for_session(session: &Session) -> Vec<(Cmd, &'static str)> {
+fn for_session(session: &Session, s: &Snapshot) -> Vec<(Cmd, &'static str)> {
     match &session.state {
         SessionState::Waiting(_) => vec![(Cmd::Type, ANSWER)],
         SessionState::Failed(_)
@@ -128,7 +128,12 @@ fn for_session(session: &Session) -> Vec<(Cmd, &'static str)> {
         | SessionState::Ended(How::EngineStopped | How::EngineLost) => {
             vec![(Cmd::Rerun, GO_ON), (Cmd::Open, WHY_STOPPED)]
         }
-        SessionState::Finished => vec![(Cmd::Story, "Go to its story")],
+        SessionState::Finished => {
+            let story = ItemRef::Story(session.story.clone());
+            let has_step = About::new(&story, None, s).matter().is_some();
+            let go = has_step.then_some((Cmd::Story, "Go to its story"));
+            go.into_iter().collect()
+        }
         SessionState::Running { .. }
         | SessionState::Working
         | SessionState::Limited(_)

@@ -259,7 +259,7 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         }
     }
 
-    /// The commands for the top line that every list has.
+    /// The commands for the hints that every list has.
     pub fn hints(&self) -> Vec<Cmd> {
         let can_clear = !self.filter.is_empty() || !self.selected().is_empty();
         let back = can_clear.then_some(Cmd::Back);

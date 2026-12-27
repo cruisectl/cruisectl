@@ -124,9 +124,12 @@ impl App {
         };
         self.help = None;
         let (was_shown, is_shown) = (self.panes.is_shown, id == ScreenId::Agents);
+        let session = self.agent_of_open_story().filter(|_| is_shown);
         if was_shown && is_shown {
             // Who asks for the list again wants to see it.
-            return self.show_in_pane(LIST);
+            self.show_in_pane(LIST);
+            self.go_to_session(session);
+            return;
         }
         if was_shown {
             self.follow_story();
@@ -140,6 +143,7 @@ impl App {
         self.take_story_out();
         self.panes.settle();
         self.follow_typing();
+        self.go_to_session(session);
     }
 
     /// What is not kept yet, and the end.

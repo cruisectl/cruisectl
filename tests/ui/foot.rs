@@ -2,12 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use cruisectl::domain::{Pause, Snapshot};
+use cruisectl::domain::{ChecksUnderWay, Pause, Snapshot};
 use cruisectl::ui::app::App;
 use cruisectl::ui::keymap::KeyMap;
 use jiff::SignedDuration;
 
 use super::signs::on_white;
+use super::split_support::Split;
 use super::support::*;
 
 const SPACE: crossterm::event::KeyCode = crossterm::event::KeyCode::Char(' ');
@@ -248,4 +249,70 @@ fn without_the_engine_its_restart_comes_first() {
         assert!(hints.starts_with(" r Restart the engine   "), "{hints}");
         assert!(hints.contains(FIXED), "{hints}");
     }
+}
+
+/// The menu can't help there: its key would belong to what has begun.
+#[test]
+fn all_keys_that_can_follow_are_shown_or_a_sign_says_that_some_are_missing() {
+    let following = |size| {
+        let mut split = Split::columns(size, &["alpha", "bravo"]);
+        split.ctrl('w');
+        split.ui.hints()
+    };
+    let hints = following((240, 60));
+    assert!(hints.contains("Swap"), "{hints}");
+    assert!(!hints.contains('…'), "{hints}");
+    // The room decides, not a number.
+    let hints = following((99, 30));
+    let keys = hints.split("   ").filter(|x| !x.trim().is_empty()).count();
+    assert!(keys > 6, "{hints}");
+    for size in [(80, 24), (99, 30), SIZES[1]] {
+        let hints = following(size);
+        let keys = hints.split("   synced").next().unwrap_or_default();
+        assert!(keys.trim_end().ends_with("   …"), "{hints}");
+    }
+}
+
+#[test]
+fn old_data_and_the_work_of_an_ai_are_both_there() {
+    let data = |minutes: i64| Snapshot {
+        checks: Some(ChecksUnderWay { done: 3, all: 12 }),
+        ..synced(minutes * 60)
+    };
+    let says = "   Checking story 4 of 12   ! synced 12m ago";
+    assert!(wide(data(12)).ends_with(says), "{}", wide(data(12)));
+    assert!(wide(data(0)).ends_with("   Checking story 4 of 12"));
+
+    // Without room for both, nobody may take old data for new.
+    let mut ui = Ui::showing(data(12));
+    ui.command(":board");
+    ui.keys("/PAY-157");
+    ui.key(ENTER);
+    let hints = ui.hints();
+    assert!(
+        hints.starts_with(" Enter See what is unclear   "),
+        "{hints}"
+    );
+    assert!(hints.contains(FIXED), "{hints}");
+    assert!(hints.ends_with("   ! synced 12m ago"), "{hints}");
+    assert!(!hints.contains("Checking"), "{hints}");
+}
+
+/// Else it reads as a part of the last one.
+#[test]
+fn the_age_of_the_data_stands_as_far_from_the_keys_as_they_do_from_each_other() {
+    let mut seen = 0;
+    for width in 80..130 {
+        for command in [":work", ":board", ":log"] {
+            let mut ui = Ui::showing(synced(5));
+            ui.size.0 = width;
+            ui.command(command);
+            let hints = ui.hints();
+            if let Some((keys, _)) = hints.split_once("synced") {
+                assert!(keys.ends_with("   "), "{width}: {hints}");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 20, "{seen}");
 }

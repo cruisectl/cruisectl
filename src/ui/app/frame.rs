@@ -292,19 +292,47 @@ impl App {
     /// The keys that work now, and the age of the data or what an AI is doing.
     fn draw_last_row(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
         let room = usize::from(area.width);
+        let hints = self.hints();
         let work = self.ai_at_work().filter(|_| view.is_some());
         let age = view.map(header::age);
-        let (text, style, has_to_stay) = match (work, age) {
-            (_, Some(age)) if age.is_late => (age.text, self.theme.warning(), true),
-            (Some(work), _) => (work, self.theme.dim(), true),
-            (None, Some(age)) => (age.text, self.theme.dim(), false),
-            (None, None) => (String::new(), Style::new(), false),
+        let (work, age, has_to_stay) = match (work, age) {
+            // Nobody may take old data for new, so that counts more if there is no room for
+            // both.
+            (Some(work), Some(age)) if age.is_late => {
+                let both = width(&work) + GAP.len() + width(&age.text);
+                let has_room = hints.least_columns() + both <= room;
+                (has_room.then_some(work), Some(age), true)
+            }
+            (Some(work), _) => (Some(work), None, true),
+            (None, age) => {
+                let is_late = age.as_ref().is_some_and(|age| age.is_late);
+                (None, age, is_late)
+            }
         };
-        let kept = if has_to_stay { width(&text) } else { 0 };
-        let left = room.saturating_sub(self.draw_hints(frame, area, kept) + 1);
-        if has_to_stay || width(&text) <= left {
-            let text = Span::styled(fit(&text, left), style);
-            frame.render_widget(Line::from(text).right_aligned(), area);
+        let mut spans: Vec<Span> = Vec::new();
+        spans.extend(work.map(|work| Span::styled(work, self.theme.dim())));
+        if let Some(age) = age {
+            if !spans.is_empty() {
+                spans.push(Span::raw(GAP));
+            }
+            let style = if age.is_late {
+                self.theme.warning()
+            } else {
+                self.theme.dim()
+            };
+            spans.push(Span::styled(age.text, style));
+        }
+        let kept = if has_to_stay { taken(&spans) } else { 0 };
+        let used = self.draw_hints(frame, area, hints, kept);
+        let used = if used == 0 { 0 } else { used + GAP.len() };
+        let left = room.saturating_sub(used);
+        if let [only] = &mut spans[..]
+            && has_to_stay
+        {
+            only.content = fit(&only.content, left).into();
+        }
+        if taken(&spans) <= left {
+            frame.render_widget(Line::from(spans).right_aligned(), area);
         }
     }
 
@@ -360,7 +388,7 @@ impl App {
             let count = view.and_then(|view| header::count(page.id, view));
             let count = count.map_or_else(String::new, |count| format!(" {count}"));
             let count_style = match page.id {
-                ScreenId::Work => self.theme.warning().bold(),
+                ScreenId::Work => style.patch(self.theme.warning().bold()),
                 _ => style,
             };
             let [before, after] = if is_open { ["[", "]"] } else { [" ", " "] };

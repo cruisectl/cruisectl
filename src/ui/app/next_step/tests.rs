@@ -457,6 +457,13 @@ fn in_the_list_of_agents_it_is_about_the_agent() {
     );
     let finished = at_agent(SessionState::Finished, false);
     assert_eq!(finished, Some((Cmd::Story, "Go to its story")));
+    // There has to be something to do.
+    let mut done = with_session(SessionState::Finished);
+    done.stories[0].status = crate::domain::samples::status("Done");
+    let mut app = app(done);
+    app.show(ScreenId::Agents);
+    draw(&mut app);
+    assert_eq!(step(&app), None);
     assert_eq!(at_agent(SessionState::Working, false), None);
 }
 

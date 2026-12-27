@@ -113,7 +113,7 @@ impl App {
         self.work_at_cursor()?.0.pr.as_ref()
     }
 
-    /// Whether the header says that the work under the cursor can go to the team.
+    /// Whether the hints say that the work under the cursor can go to the team.
     pub(super) fn offers_team(&self) -> bool {
         self.work_at_cursor()
             .is_some_and(|(work, _)| work.is_done())
