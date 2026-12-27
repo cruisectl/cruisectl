@@ -341,6 +341,9 @@ impl Values {
             let line = row_line(&text, has_cursor, row.width, view.theme);
             frame.render_widget(line, row);
             view.hits.add(row, Target::Choice(field.ask.name.clone()));
+            if has_cursor {
+                view.hits.choose(row);
+            }
         }
     }
 }

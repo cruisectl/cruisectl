@@ -26,7 +26,7 @@ fn epic() -> StoryKey {
 }
 
 /// The box with three suggestions over the backlog.
-fn suggested() -> Ui {
+pub fn suggested() -> Ui {
     suggested_with(true, None)
 }
 

@@ -16,7 +16,8 @@ impl Pane {
     /// In a smaller one, the part with the cursor is shown, but it stands still
     /// under a button that is down.
     /// `is_active` is whether the keys are for this pane, so that it has the
-    /// cursor. It isn't shown in what is `covered` by something else.
+    /// cursor. It isn't shown in what is `covered` by something else. Returns the row
+    /// with the cursor of the user, who reads there.
     pub fn draw(
         &self,
         frame: &mut Frame,
@@ -24,7 +25,7 @@ impl Pane {
         theme: Theme,
         is_active: bool,
         covered: Rect,
-    ) {
+    ) -> Option<Rect> {
         frame.render_widget(Clear, area);
         if let Some(reader) = &self.reader {
             return self.draw_past(frame, area, theme, reader);
@@ -44,6 +45,7 @@ impl Pane {
                 frame.set_cursor_position(place);
             }
         }
+        None
     }
 
     /// The column and the row of the program in the top left corner of the area.
@@ -68,11 +70,21 @@ impl Pane {
         }
     }
 
-    fn draw_past(&self, frame: &mut Frame, area: Rect, theme: Theme, reader: &Reader) {
+    fn draw_past(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        theme: Theme,
+        reader: &Reader,
+    ) -> Option<Rect> {
         let cursor = reader.cursor();
         let (first, row) = self.first_cell(area);
         let lines = reader.visible().skip(row.into());
+        let mut chosen = None;
         for ((number, line), place) in lines.zip(area.rows()) {
+            if number == cursor.line {
+                chosen = Some(place);
+            }
             let found = find(&line.row, &self.search);
             let selected = reader.selected_in(number);
             draw_row(
@@ -99,6 +111,7 @@ impl Pane {
                 },
             );
         }
+        chosen
     }
 }
 

@@ -13,7 +13,7 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 
 use super::lock::{Lock, LockError};
-use super::log::{self, Hidden};
+use super::log::{self, CRASH, Hidden};
 use super::notify::Desktop;
 use super::open_file::CodeFiles;
 use super::server::Server;
@@ -210,7 +210,7 @@ fn log_panics() {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         if let Some(place) = panic.location() {
-            tracing::error!("something went wrong at {place}");
+            tracing::error!("{CRASH}{place}");
         }
         before(panic);
     }));

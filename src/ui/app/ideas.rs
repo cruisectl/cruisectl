@@ -308,6 +308,9 @@ impl Ideas {
         hits.add(inside, Target::Pane(Pane::Dialog));
         for (index, row) in inside.rows().take(rows).enumerate() {
             hits.add(row, Target::Choice(index.to_string()));
+            if index == self.cursor {
+                hits.choose(row);
+            }
         }
         if let Some(row) = inside.rows().nth(last) {
             place(hits, row, &hints);

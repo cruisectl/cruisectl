@@ -277,7 +277,7 @@ fn a_right_click_leads_to_all_of_it() {
 }
 
 /// `:run` in the only repo, and what it can start.
-fn begin() -> Ui {
+pub fn begin() -> Ui {
     let mut ui = open(":pipelines", with(|s| s.repos.truncate(1)));
     go_to(&mut ui, "Nightly");
     ui.command(":run");
@@ -286,7 +286,7 @@ fn begin() -> Ui {
 }
 
 /// The form for the values of a workflow that asks for these.
-fn asked(inputs: &[Input]) -> Ui {
+pub fn asked(inputs: &[Input]) -> Ui {
     let mut ui = begin();
     ui.keys("staging");
     ui.key(ENTER);
@@ -303,7 +303,7 @@ fn gives(ui: &mut Ui, inputs: &[Input]) {
     });
 }
 
-fn input(name: &str, kind: InputKind) -> Input {
+pub fn input(name: &str, kind: InputKind) -> Input {
     Input {
         name: name.into(),
         about: String::new(),
@@ -320,7 +320,7 @@ fn given(raw: &str, shown: &str) -> Given {
     }
 }
 
-fn plain(text: &str) -> Given {
+pub fn plain(text: &str) -> Given {
     given(text, text)
 }
 
