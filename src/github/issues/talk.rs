@@ -21,7 +21,8 @@ use crate::github::found::{Found, Missing};
 use crate::github::prs::{About, Account, Answer, denied, person};
 use crate::github::reader::{Hands, Reader};
 use crate::ports::{
-    CommentEdit, LostPost, NewComment, NewPost, NotPosted, OpenPost, OpenedComment, Posted,
+    CHANGE_LIMIT, CommentEdit, LostPost, NewComment, NewPost, NotPosted, OpenPost, OpenedComment,
+    Posted,
 };
 
 /// Nobody finds a name in a longer list, and each hundred costs a request.
@@ -33,6 +34,10 @@ const FRESH: Duration = Duration::from_secs(3);
 const READ: Duration = Duration::from_secs(8);
 /// An answer that waited longer than this since the start isn't sent any more.
 const SEND: Duration = Duration::from_secs(14);
+const _: () = assert!(READ.as_secs() + FRESH.as_secs() <= SEND.as_secs());
+/// With the second that GitHub wants between two changes.
+const _: () = assert!(SEND.as_secs() + 1 < CHANGE_LIMIT.as_secs());
+const _: () = assert!(LIMIT.as_secs() < CHANGE_LIMIT.as_secs());
 /// GitHub names whole seconds only, and its time and ours are compared over the network.
 const SLACK: SignedDuration = SignedDuration::from_secs(5);
 const LINK: &str = "In answer to [this comment](";
@@ -51,6 +56,8 @@ const LOSES: &str = "This comment has tabs or hidden characters that would get l
 const NO_ID: &str = "GitHub can't have a comment with this number, so nothing was asked.";
 const NOT_ALL: &str = "GitHub didn't give all comments since then.";
 const NO_CLOCK: &str = "GitHub didn't say what time it is, so its comments can't be compared.";
+const SET_BACK: &str = "The clock of this computer was set back since then, so the comments of GitHub \
+                        can't be compared.";
 
 const PLACE: &str = "query WriteHere(
   $owner: String!, $name: String!, $number: Int!, $after: String
@@ -191,11 +198,12 @@ pub(super) async fn open(on: &Reader, key: &StoryKey, kind: &PostKind) -> Result
         return Err(Failed::Refused(NO_TIME.into()));
     }
     let on = on.until(Instant::now() + LIMIT);
-    let (people, mut notes) = people(&on, key).await?;
+    // Before the people: a long list of them may take all the time that is left.
     let other = match kind {
         PostKind::Reply(id) | PostKind::Edit(id) => one(&on, key, id).await?.map(|it| (id, it)),
         PostKind::Comment | PostKind::Time => None,
     };
+    let (people, mut notes) = people(&on, key).await?;
     let mut open = OpenPost::default();
     match (kind, &other) {
         (PostKind::Edit(_), Some((_, comment))) => {
@@ -349,6 +357,7 @@ fn not_sent(failed: Failed) -> NotPosted {
 
 /// Never sends anything.
 pub(super) async fn find(on: &Reader, lost: &LostPost) -> Result<Option<Posted>, Failed> {
+    let on = &on.until(Instant::now() + LIMIT);
     let is_there = match &lost.kind {
         PostKind::Time => return Err(Failed::Refused(NO_TIME.into())),
         PostKind::Edit(id) => {
@@ -376,23 +385,30 @@ async fn is_among_last(on: &Reader, lost: &LostPost) -> Result<bool, Failed> {
     let Some(issue) = answer.repository.issue else {
         return Err(no_issue(missing.as_ref()));
     };
+    let why = reason(missing.as_ref(), "repository.issue.comments");
     let not_all = || {
-        let why = reason(missing.as_ref(), "repository.issue.comments").unwrap_or_default();
+        let why = why.as_deref().unwrap_or_default();
         Failed::Refused(format!("{NOT_ALL} {why}").trim_end().into())
     };
     let last = issue.comments.ok_or_else(not_all)?;
     let since = by_github(on, lost.since).await?;
-    let is_it = |said: &Said| {
-        said.viewer_did_author && said.created_at >= since && is_same(&said.body, lost)
+    let is_own = |said: &&Said| said.viewer_did_author && said.created_at >= since;
+    let own: Vec<_> = last.nodes.iter().flatten().filter(is_own).collect();
+    let has = |link: Option<&str>| own.iter().any(|said| is_same(&said.body, &lost.text, link));
+    let is_there = match &lost.kind {
+        PostKind::Reply(id) if has(Some(id)) => true,
+        // It went out without a link only if the other comment was gone.
+        PostKind::Reply(id) => has(None) && one(on, &lost.key, id).await?.is_none(),
+        _ => has(None),
     };
-    if last.nodes.iter().flatten().any(is_it) {
+    if is_there {
         return Ok(true);
     }
     // GitHub may have others that are as new, or hide one of these.
     let has_older = || last.nodes.iter().flatten().any(|x| x.created_at < since);
     let is_whole = last.nodes.len() >= last.total_count || has_older();
     let has_gap = last.nodes.iter().any(Option::is_none);
-    if !is_whole || has_gap {
+    if !is_whole || has_gap || why.is_some() {
         return Err(not_all());
     }
     Ok(false)
@@ -403,17 +419,21 @@ async fn by_github(on: &Reader, ours: Timestamp) -> Result<Timestamp, Failed> {
     let now = on.now().await;
     let now = now.ok_or_else(|| Failed::Refused(NO_CLOCK.into()))?;
     let passed = Timestamp::now().duration_since(ours);
+    if passed.is_negative() {
+        return Err(Failed::Refused(SET_BACK.into()));
+    }
     let then = now.checked_sub(passed).and_then(|at| at.checked_sub(SLACK));
     then.map_err(|_| unreadable())
 }
 
-fn is_same(body: &str, lost: &LostPost) -> bool {
-    let (body, sent) = (text(body), text(&lost.text));
-    let words = match &lost.kind {
-        PostKind::Reply(id) => without_link(&body, id),
-        _ => &body,
-    };
-    words == sent
+/// Whether these are the words that were sent, below a link to the comment `link` if there
+/// is one.
+fn is_same(body: &str, sent: &str, link: Option<&str>) -> bool {
+    let (body, sent) = (text(body), text(sent));
+    match link {
+        Some(id) => below_link(&body, id) == Some(&*sent),
+        None => body == sent,
+    }
 }
 
 /// The first line of an answer. Its text is the same for all, so that the answer can be
@@ -427,14 +447,10 @@ fn link_to(url: &str, id: &str) -> Result<String, Failed> {
     Err(unreadable())
 }
 
-/// If the comment was gone, the answer went out without a link.
-fn without_link<'a>(body: &'a str, id: &str) -> &'a str {
-    let is_link =
-        |line: &str| line.starts_with(LINK) && line.ends_with(&format!("#issuecomment-{id}):"));
-    match body.split_once("\n\n") {
-        Some((line, rest)) if is_link(line) => rest.trim(),
-        _ => body,
-    }
+fn below_link<'a>(body: &'a str, id: &str) -> Option<&'a str> {
+    let (line, rest) = body.split_once("\n\n")?;
+    let is_link = line.starts_with(LINK) && line.ends_with(&format!("#issuecomment-{id}):"));
+    is_link.then(|| rest.trim())
 }
 
 /// GitHub can change how lines end, and what is around the text.

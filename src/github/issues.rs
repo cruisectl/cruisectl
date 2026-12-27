@@ -97,7 +97,7 @@ impl Jira for Issues {
     }
 
     async fn find_post(&self, lost: &LostPost) -> Result<Option<Posted>, PortError> {
-        Ok(talk::find(&self.reader(), lost).await?)
+        Ok(talk::find(&self.reader().for_user(), lost).await?)
     }
 
     fn try_login_again(&self) {

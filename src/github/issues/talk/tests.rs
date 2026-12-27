@@ -270,6 +270,19 @@ async fn a_slow_list_of_people_ends_in_time() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_slow_list_of_people_stops_no_answer_and_no_edit() {
+    for kind in [reply_to(), edit_of()] {
+        let mut pages = pages_of_people(500);
+        let slow = move |asked: &Value| pages(asked).after(Duration::from_secs(4));
+        let world = World::new(Data::default().answers("WriteHere", slow)).await;
+        world.fake.edit(|data| data.put(ONE, comment("Soon.")));
+        let open = world.open(kind).await.expect("a form");
+        assert_eq!(open.form.people.len(), 400);
+        assert_ne!(open.form.answered.is_some(), open.opened.is_some());
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_answer_shows_what_it_is_about() {
     let world = World::with_comment(of_lena("Which <!-- really --> totals?")).await;
     let open = world.open(reply_to()).await.expect("a form");
@@ -516,6 +529,32 @@ async fn an_answer_that_waited_for_long_is_not_sent() {
     assert_eq!(world.sent().len(), 1);
 }
 
+/// The turn for a request can take long too, not only the one for changes.
+#[tokio::test(start_paused = true)]
+async fn a_change_that_waits_for_its_turn_ends_before_the_engine_gives_up() {
+    let posts = [
+        new("Both.", Some("502")),
+        NewPost::Edit(edit("Now.", "Soon.")),
+    ];
+    for post in posts {
+        let world = World::new(Data::default()).await;
+        let read = Reply::json(200, &comment("Soon.")).after(Duration::from_millis(7900));
+        world.answers("GET", ONE, read);
+        let long = Reply::json(200, &json!({})).after(Duration::from_secs(14));
+        world.answers("GET", "/other", long);
+        let other = world.issues.reader().for_user();
+        let start = Instant::now();
+        let change = async {
+            let result = world.issues.post(&post).await;
+            (result, start.elapsed())
+        };
+        let ((result, waited), _) = tokio::join!(change, other.get::<Value>(&["other"], &[]));
+        objection(result);
+        assert!(waited < Duration::from_secs(16), "{waited:?}");
+        assert_eq!(world.sent().len(), 0);
+    }
+}
+
 /// GitHub wants a second between two changes, so the last ones wait for long. Somebody else
 /// can have changed the comment by then.
 #[tokio::test(start_paused = true)]
@@ -588,15 +627,20 @@ fn said(seconds: i64, body: &str) -> Value {
     })
 }
 
+/// An issue with these last comments, and errors as pairs of type and path.
+async fn with_last(total: usize, comments: &[Value], errors: &[(&str, &str)]) -> World {
+    let comments = json!({"totalCount": total, "nodes": comments});
+    let data = json!({"repository": {"issue": {"comments": comments}}});
+    let data = Data::default().query("LastWords", Reply::graph(&data, errors));
+    World::new(data).await
+}
+
 async fn found(
     total: usize,
     comments: &[Value],
     lost: &LostPost,
 ) -> Result<Option<Posted>, PortError> {
-    let comments = json!({"totalCount": total, "nodes": comments});
-    let data = json!({"repository": {"issue": {"comments": comments}}});
-    let data = Data::default().query("LastWords", Reply::graph(&data, &[]));
-    let world = World::new(data).await;
+    let world = with_last(total, comments, &[]).await;
     let found = world.issues.find_post(lost).await;
     assert_eq!(world.sent().len(), 0);
     found
@@ -623,7 +667,7 @@ async fn a_lost_comment_is_found_by_its_text_and_time() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_lost_answer_is_found_with_and_without_its_link() {
+async fn a_lost_answer_is_found_by_its_link() {
     let looked = lost(reply_to(), "Both.");
     let linked = |id: &str| {
         let link = format!("https://github.com/shop/pay/issues/12#issuecomment-{id}");
@@ -633,12 +677,91 @@ async fn a_lost_answer_is_found_with_and_without_its_link() {
         )
     };
     assert_eq!(found(1, &[linked("502")], &looked).await, THERE);
-    assert_eq!(found(1, &[said(1, "Both.")], &looked).await, THERE);
     assert_eq!(found(1, &[linked("1502")], &looked).await, Ok(None));
     let own_words = format!("See [it]({URL}):\n\nBoth.");
     assert_eq!(found(1, &[said(1, &own_words)], &looked).await, Ok(None));
     let comment = lost(PostKind::Comment, "Both.");
     assert_eq!(found(1, &[linked("502")], &comment).await, Ok(None));
+}
+
+/// An answer goes out without a link only if the other comment is gone.
+#[tokio::test(start_paused = true)]
+async fn the_same_words_without_a_link_are_the_answer_only_if_its_comment_is_gone() {
+    let looked = lost(reply_to(), "Thanks!");
+    let words = [said(1, "Thanks!")];
+    assert_eq!(found(1, &words, &looked).await, THERE);
+
+    let world = with_last(1, &words, &[]).await;
+    world.fake.edit(|data| data.put(ONE, of_lena("Done.")));
+    assert_eq!(world.issues.find_post(&looked).await, Ok(None));
+
+    let world = with_last(1, &words, &[]).await;
+    world.answers("GET", ONE, Reply::says(502, "Bad gateway"));
+    assert!(world.issues.find_post(&looked).await.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_beside_the_comments_is_not_a_no() {
+    let looked = lost(PostKind::Comment, "Yes.");
+    let some = [said(-30, "No."), said(1, "No.")];
+    for errors in [
+        ("FORBIDDEN", "repository.issue.comments"),
+        ("FORBIDDEN", ""),
+    ] {
+        let world = with_last(150, &some, &[errors]).await;
+        assert!(world.issues.find_post(&looked).await.is_err(), "{errors:?}");
+        let there = [said(1, "Yes.")];
+        let world = with_last(150, &there, &[errors]).await;
+        assert_eq!(world.issues.find_post(&looked).await, THERE);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clock_that_was_set_back_says_nothing() {
+    let looked = LostPost {
+        since: Timestamp::now() + SignedDuration::from_secs(30),
+        ..lost(PostKind::Comment, "Yes.")
+    };
+    assert!(found(1, &[said(0, "Yes.")], &looked).await.is_err());
+}
+
+/// Looks while something else reads, which nobody waits for.
+#[tokio::test(start_paused = true)]
+async fn the_search_does_not_wait_behind_others_and_ends_in_time() {
+    let looked = lost(PostKind::Comment, "Yes.");
+    let world = with_last(1, &[said(1, "Yes.")], &[]).await;
+    world.answers(
+        "GET",
+        "/other",
+        Reply::json(200, &json!({})).after(Duration::from_secs(12)),
+    );
+    let other = world.issues.reader();
+    let start = Instant::now();
+    let search = async {
+        let found = world.issues.find_post(&looked).await;
+        (found, start.elapsed())
+    };
+    let (_, (found, passed)) = tokio::join!(other.get::<Value>(&["other"], &[]), search);
+    assert_eq!(found, THERE);
+    assert!(passed < Duration::from_secs(1), "{passed:?}");
+
+    let slow = |_: &Value| Reply::json(200, &json!({})).after(Duration::from_secs(60));
+    let world = World::new(Data::default().answers("LastWords", slow)).await;
+    let start = Instant::now();
+    assert!(world.issues.find_post(&looked).await.is_err());
+    assert!(start.elapsed() < Duration::from_secs(20));
+
+    // Each of the two reads would be in time alone.
+    let answered = lost(reply_to(), "Yes.");
+    let comments = json!({"totalCount": 1, "nodes": [said(1, "Yes.")]});
+    let data = json!({"repository": {"issue": {"comments": comments}}});
+    let slow = Reply::graph(&data, &[]).after(Duration::from_secs(9));
+    let world = World::new(Data::default().query("LastWords", slow)).await;
+    let gone = Reply::says(404, "Not Found").after(Duration::from_secs(12));
+    world.answers("GET", ONE, gone);
+    let start = Instant::now();
+    assert!(world.issues.find_post(&answered).await.is_err());
+    assert!(start.elapsed() < Duration::from_secs(20));
 }
 
 #[tokio::test(start_paused = true)]
