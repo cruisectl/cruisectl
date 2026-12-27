@@ -134,7 +134,7 @@ unused:
         places+=(-e "s|^src/crates/$name/mod\.rs|$folder/src/lib.rs|" -e "s|^src/crates/$name/|$folder/src/|")
     done
     for name in "${modules[@]}"; do
-        find "$copy/src" -name '*.rs' -exec sed -i -E "s/(^|[^:[:alnum:]_])$name\b/\1crate::crates::$name/g" {} +
+        find "$copy/src" -name '*.rs' -exec sed -i -E "s/(^|[^:[:alnum:]_])(::)?$name\b/\1crate::crates::$name/g" {} +
     done
     {
         echo '#![allow(unused)]'
@@ -148,7 +148,7 @@ unused:
     echo "Checking all of the code. This takes a few minutes the first time."
     cargo check --locked --lib --message-format short --manifest-path "$copy/Cargo.toml" \
         --target-dir "{{ unused_target }}" 2> "$log" || { cat "$log"; exit 1; }
-    sed -nE 's/^(.*src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sed "${places[@]}" | sort -V | uniq | tee "$copy/list.txt"
+    sed -nE 's/^(src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sed "${places[@]}" | sort -V | tee "$copy/list.txt"
     echo
     echo "$(wc -l < "$copy/list.txt") places that the program can't reach, by folder:"
     sed -E 's/^((src|crates)\/[^/:.]+).*/\1/' "$copy/list.txt" | sort | uniq -c | sort -rn
