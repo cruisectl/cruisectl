@@ -384,6 +384,7 @@ fn name(point: &Open) -> String {
         Open::Conflict(_) => "a conflict".into(),
         Open::Lost(file) => format!("what the merge lacks in {}", quoted(&file.name)),
         Open::Picked { .. } => "a comment that you picked".into(),
+        Open::Noted { .. } => "a note of yours on a line".into(),
     }
 }
 

@@ -19,7 +19,6 @@ use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
-use crate::ui::text::clean;
 
 const VERDICT: &str = "Verdict";
 const TEXT: &str = "Text";
@@ -276,7 +275,7 @@ impl ReviewForm {
         let row = |note: &LineRemark| {
             let was = note.written_at.map(|line| format!(" (was {line})"));
             let was = was.unwrap_or_default();
-            let text = format!("{}{was}  {}", place(note), note.body);
+            let text = format!("{}{was}  {}", note.place(), note.body);
             format!("  {}", one_row(&text, columns.saturating_sub(2)))
         };
         let part = |title: String, notes: &[&LineRemark], style| {
@@ -326,16 +325,7 @@ fn parts_of(draft: Option<&ReviewDraft>) -> Option<Parts<'_>> {
 }
 
 fn in_words(note: &LineRemark) -> String {
-    format!("{}: {}", place(note), note.body.trim())
-}
-
-/// Such as `src/pay.rs:3-5`.
-pub(in crate::ui) fn place(note: &LineRemark) -> String {
-    let path = clean(&note.path);
-    match note.from {
-        Some(from) => format!("{path}:{from}-{}", note.line),
-        None => format!("{path}:{}", note.line),
-    }
+    format!("{}: {}", note.place(), note.body.trim())
 }
 
 impl Form for ReviewForm {

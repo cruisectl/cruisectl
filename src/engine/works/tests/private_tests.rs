@@ -3,7 +3,9 @@
 use serde_json::json;
 
 use super::draft_tests::{TITLE, opened, says, with_message};
+use super::review_tests::finds_nothing;
 use super::*;
+use crate::domain::samples::noted;
 use crate::secrets::Secret;
 
 const LOGIN: &str = "Hunter22";
@@ -387,6 +389,60 @@ async fn own_words_stay_out_of_a_public_title_and_commit() {
         let pr = public_with_own_words(is_later, OWN_WORDS, "It has a form.").await;
         assert_eq!(pr.title, NAMELESS, "{is_later}");
     }
+}
+
+/// The user sends a note on a line, and the agent repeats it in what it says of its fix.
+async fn public_after_a_note(title: &str, summary: &str) -> FakePr {
+    let first = json!({ "title": NAMELESS, "summary": "It has a form.", "sections": [] });
+    let said = json!({ "title": title, "summary": summary, "sections": [] });
+    let answer = json!({ "answers": [], "pull_request": said, "cannot": null });
+    let fix = Turn {
+        adds: "+visa",
+        ..Turn::answers(answer)
+    };
+    let plan = Plan {
+        is_public: true,
+        ..with_message(NAMELESS)
+    };
+    let turns = [
+        Turn::plans(),
+        says(&first),
+        finds_nothing(),
+        fix,
+        finds_nothing(),
+    ];
+    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.agent = Some("claude".into());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    let mut note = noted();
+    note.note.body = format!("- {OWN_WORDS}. Only Visa.");
+    let notes = vec![note];
+    let text = String::new();
+    stage.wish(id, Wish::SendNotes { text, notes }).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let truth = stage.world.truth();
+    truth.prs[0].clone()
+}
+
+/// The user writes a note for the agent alone, as they write a text.
+#[tokio::test(start_paused = true)]
+async fn the_words_of_a_note_stay_out_of_a_public_description() {
+    let summary = format!("It takes cards. {OWN_WORDS}.");
+    let pr = public_after_a_note(NAMELESS, &summary).await;
+    let part = pr.part.expect("our part");
+    assert!(part.contains("It takes cards."), "{part}");
+    assert!(!part.contains("Contoso"), "{part}");
+}
+
+/// The made-up Git compares the message of the commit.
+#[tokio::test(start_paused = true)]
+async fn the_words_of_a_note_stay_out_of_a_public_title_and_commit() {
+    let pr = public_after_a_note(OWN_WORDS, "It takes cards.").await;
+    assert_eq!(pr.title, NAMELESS);
 }
 
 /// They can be as usual as the words of any text.
