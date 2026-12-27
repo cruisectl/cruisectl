@@ -11,7 +11,7 @@ fn found(text: &str) -> Vec<String> {
     found.map(|key| key.0).collect()
 }
 
-fn closed(total: usize, nodes: &Value) -> Part<Closed> {
+fn closed(total: usize, nodes: &Value) -> Part<ClosedIssue> {
     serde_json::from_value(json!({"totalCount": total, "nodes": nodes})).expect("a list")
 }
 
@@ -19,8 +19,8 @@ fn issue(repo: &str, number: u32) -> Value {
     json!({"number": number, "repository": {"nameWithOwner": repo}})
 }
 
-fn named(branch: &str, title: &str, body: &str, closed: Option<&Part<Closed>>) -> PrIssues {
-    let texts = Texts {
+fn named(branch: &str, title: &str, body: &str, closed: Option<&Part<ClosedIssue>>) -> PrIssues {
+    let texts = PrTexts {
         repo: "shop/pay",
         branch,
         title,
@@ -151,7 +151,8 @@ fn what_is_hidden_in_the_text_names_nothing() {
 
 #[test]
 fn an_answer_that_lacks_something_is_not_whole() {
-    let knows = |closed: Option<&Part<Closed>>| named("feat/tax", "Tax", "", closed).knows_closed;
+    let knows =
+        |closed: Option<&Part<ClosedIssue>>| named("feat/tax", "Tax", "", closed).knows_closed;
     assert!(!knows(None));
     assert!(!knows(Some(&closed(1, &json!([null])))));
     assert!(!knows(Some(&closed(21, &json!([issue("shop/pay", 1)])))));

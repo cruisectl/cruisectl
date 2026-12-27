@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::error::Failed;
 use super::found::{Denied, Missing};
 use super::mentions::mentions;
-use super::named_issues::{CLOSES, Closed, Texts, issues};
+use super::named_issues::{CLOSES, ClosedIssue, PrTexts, issues};
 use super::one::Full;
 use super::rules::Rules;
 use crate::clean::clean;
@@ -289,7 +289,7 @@ pub(super) struct Node {
     latest_opinionated_reviews: Option<Part<Given>>,
     review_threads: Option<Part<Thread>>,
     /// `None` also if nobody asked.
-    closing_issues_references: Option<Part<Closed>>,
+    closing_issues_references: Option<Part<ClosedIssue>>,
     commits: Option<Commits>,
 }
 
@@ -730,7 +730,7 @@ fn keys(node: &Node) -> Vec<StoryKey> {
 }
 
 fn issues_of(repo: &str, node: &Node) -> PrIssues {
-    let texts = Texts {
+    let texts = PrTexts {
         repo,
         branch: &node.head_ref_name,
         title: &node.title,

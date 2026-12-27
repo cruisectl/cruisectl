@@ -19,7 +19,7 @@ use self::past::Past;
 use self::same_repo::{Names, pr_of};
 use super::Engine;
 use super::details::LOGIN_CHANGED;
-use super::linking::{Links, Stories};
+use super::linking::{LinkStories, Links};
 use super::text::one_line;
 use crate::domain::report::{Done, Facts, Item, Missing, Period, Report, ReportOf, Unread, Who};
 use crate::domain::{Link, PrId, SprintState, StoryKey};
@@ -280,7 +280,7 @@ impl Parts {
         let stories = board.stories.iter().chain(&in_jira.stories);
         let stories = stories.map(|story| story.key.clone());
         let of_works = works.traces.iter().filter_map(|x| x.story.clone());
-        let stories: Stories = stories.chain(of_works).collect();
+        let stories: LinkStories = stories.chain(of_works).collect();
         let prs = KnownPrs::new(&on_github.prs, &works.traces, &stories, links);
         unread.extend(prs.unread());
         for item in &mut on_github.facts.items {
@@ -351,7 +351,7 @@ struct KnownPr<'a> {
 }
 
 impl<'a> KnownPrs<'a> {
-    fn new(prs: &'a [ActivePr], traces: &'a [Trace], stories: &Stories, links: &Links) -> Self {
+    fn new(prs: &'a [ActivePr], traces: &'a [Trace], stories: &LinkStories, links: &Links) -> Self {
         let known = prs.iter().map(|pr| {
             let trace = traces.iter().find(|trace| trace.has(pr));
             let (link, story) = links.story_of(pr, stories);

@@ -3,7 +3,7 @@
 use fastrand::Rng;
 use serde::Serialize;
 
-use super::named_issues::{Texts, issues};
+use super::named_issues::{PrTexts, issues};
 use super::*;
 use crate::domain::{LogLine, Row, RowKind, Source};
 
@@ -280,7 +280,7 @@ fn random_texts_have_only_whole_issues() {
         "Fixes shop/web#12, gh-3\nhttps://github.com/a/b/issues/7",
         |random, bytes| {
             let text = String::from_utf8_lossy(bytes);
-            let texts = Texts {
+            let texts = PrTexts {
                 repo: "shop/pay",
                 branch: &some_text(random),
                 title: &text,

@@ -41,19 +41,19 @@ pub(super) use closes;
 pub(super) const CLOSES: &str = ".closingIssuesReferences";
 
 #[derive(Debug, Deserialize)]
-pub(super) struct Closed {
+pub(super) struct ClosedIssue {
     number: u64,
-    repository: RepoName,
+    repository: RepoOfIssue,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RepoName {
+struct RepoOfIssue {
     name_with_owner: String,
 }
 
 /// The texts of a pull request.
-pub(super) struct Texts<'a> {
+pub(super) struct PrTexts<'a> {
     /// Where it is, with its owner. A number alone means an issue there.
     pub repo: &'a str,
     /// Without the owner of a fork.
@@ -63,7 +63,7 @@ pub(super) struct Texts<'a> {
 }
 
 /// All of them, the surest ones first. `closed` is `None` if GitHub didn't tell.
-pub(super) fn issues(texts: &Texts, closed: Option<&Part<Closed>>) -> PrIssues {
+pub(super) fn issues(texts: &PrTexts, closed: Option<&Part<ClosedIssue>>) -> PrIssues {
     let with = |link| move |key| (key, link);
     let branch = issues_in_branch(texts.branch, texts.repo);
     let (guess, sure): (Vec<_>, Vec<_>) = branch

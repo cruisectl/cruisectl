@@ -10,7 +10,7 @@ use crate::clean::clean;
 use crate::domain::report::{Done, Item, Missing, Place, Unread};
 use crate::domain::{PrId, PrIssues, Sha, StoryKey};
 use crate::github::mentions::mentions;
-use crate::github::named_issues::{Closed, Texts, issues};
+use crate::github::named_issues::{ClosedIssue, PrTexts, issues};
 use crate::github::prs::{Account, Part, is_ai, is_same, person, verdict};
 use crate::ports::{ActivePr, GitHubActivity};
 
@@ -71,7 +71,7 @@ pub(super) struct Basic {
     pub merged_by: Option<Account>,
     merge_commit: Option<Commit>,
     author: Option<Account>,
-    closing_issues_references: Option<Part<Closed>>,
+    closing_issues_references: Option<Part<ClosedIssue>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -169,7 +169,7 @@ impl Basic {
     }
 
     fn issues(&self, repo: &str) -> PrIssues {
-        let texts = Texts {
+        let texts = PrTexts {
             repo,
             branch: &self.head_ref_name,
             title: &self.title,

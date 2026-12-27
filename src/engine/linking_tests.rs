@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::fixtures::{key, pr, pr_id};
 
-fn stories(keys: &[&str]) -> Stories {
+fn stories(keys: &[&str]) -> LinkStories {
     keys.iter().map(|name| key(name)).collect()
 }
 
@@ -78,7 +78,7 @@ fn what_the_user_said_wins_over_all_others() {
 #[test]
 fn a_link_of_the_user_needs_no_story_on_the_board() {
     let manual = Some(key("PAY-9"));
-    let link = link(&[], &Stories::default(), Some(&manual));
+    let link = link(&[], &LinkStories::default(), Some(&manual));
     assert_eq!(link, to(Link::Manual, "PAY-9", &[]));
 }
 
@@ -151,7 +151,7 @@ fn with_issues(named: &[(&str, Link)], knows_closed: bool) -> Pr {
     }
 }
 
-fn linked_to(pr: Pr, stories: &Stories) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
+fn linked_to(pr: Pr, stories: &LinkStories) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
     let pr = Links::default().linked(pr, stories);
     assert_eq!(pr.issues, PrIssues::default(), "no window needs them");
     (pr.link, pr.story, pr.also)

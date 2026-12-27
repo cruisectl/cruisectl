@@ -49,14 +49,14 @@ fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), St
 
 /// The stories that there are, to find them by what a pull request names.
 #[derive(Default)]
-pub struct Stories {
+pub struct LinkStories {
     keys: HashSet<StoryKey>,
     /// Those that are issues on GitHub, by their keys in small letters. A repo can be written
     /// in another way than GitHub does.
     issues: HashMap<String, StoryKey>,
 }
 
-impl FromIterator<StoryKey> for Stories {
+impl FromIterator<StoryKey> for LinkStories {
     fn from_iter<T: IntoIterator<Item = StoryKey>>(keys: T) -> Self {
         let keys: HashSet<StoryKey> = keys.into_iter().collect();
         let issues = keys.iter().filter(|key| key.issue().is_some());
@@ -68,7 +68,7 @@ impl FromIterator<StoryKey> for Stories {
     }
 }
 
-impl Stories {
+impl LinkStories {
     /// The story with this key, as its source writes it.
     fn find(&self, key: &StoryKey) -> Option<&StoryKey> {
         let issue = || self.issues.get(&key.0.to_ascii_lowercase());
@@ -83,7 +83,7 @@ impl Stories {
 /// no story.
 pub fn link(
     named: &[(StoryKey, Link)],
-    stories: &Stories,
+    stories: &LinkStories,
     manual: Option<&Option<StoryKey>>,
 ) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
     let known = || {
@@ -146,7 +146,7 @@ impl Links {
 
     /// The pull request with its story. As it comes from GitHub, `also` has the
     /// keys of all its texts.
-    pub fn linked(&self, pr: Pr, stories: &Stories) -> Pr {
+    pub fn linked(&self, pr: Pr, stories: &LinkStories) -> Pr {
         let named = named(&pr.branch, &pr.title, &pr.also);
         let (link, story, also) = self.decide(&pr.id, named, &pr.issues, stories);
         Pr {
@@ -159,7 +159,7 @@ impl Links {
     }
 
     /// The same for one that the board of pull requests may not have.
-    pub fn story_of(&self, pr: &ActivePr, stories: &Stories) -> (Link, Option<StoryKey>) {
+    pub fn story_of(&self, pr: &ActivePr, stories: &LinkStories) -> (Link, Option<StoryKey>) {
         let named = named(&pr.branch, &pr.title, &pr.names);
         let (link, story, _) = self.decide(&pr.id, named, &pr.issues, stories);
         (link, story)
@@ -170,7 +170,7 @@ impl Links {
         pr: &PrId,
         named: Vec<Mention>,
         issues: &PrIssues,
-        stories: &Stories,
+        stories: &LinkStories,
     ) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
         let named = named.into_iter().map(|x| (x.key, reason(x.place)));
         let named: Vec<_> = named.chain(issues.named.iter().cloned()).collect();
