@@ -40,6 +40,14 @@ impl Hold {
     pub fn points(&self) -> Vec<Open> {
         let open = match self {
             Self::Weakened(ids) => return ids.iter().cloned().map(Open::Weakened).collect(),
+            Self::Needs(Need::CheckElsewhere { name, more, .. }) => {
+                let check = |name: &String| Open::Check {
+                    name: name.clone(),
+                    run: None,
+                    job: None,
+                };
+                return [name].into_iter().chain(more).map(check).collect();
+            }
             Self::Needs(
                 Need::RoundsUsed(open)
                 | Need::Disputed(open)
@@ -130,6 +138,15 @@ pub enum Need {
     ConflictUnclear,
     /// A check that no agent can help with.
     CheckNeedsYou(String),
+    /// A check failed that isn't a run of GitHub Actions. There is no log of it, so an agent
+    /// could only guess why.
+    CheckElsewhere {
+        name: String,
+        /// Where it says more.
+        page: Option<String>,
+        /// The names of the others that failed like it.
+        more: Vec<String>,
+    },
     /// Nobody can prove that it is clean.
     Unproven(Vec<Gap>),
     /// The team has the pull request, and these came up since.

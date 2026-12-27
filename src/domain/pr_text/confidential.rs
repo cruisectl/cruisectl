@@ -52,6 +52,11 @@ pub(crate) fn without_secrets(text: &str) -> String {
     without_homes(&without_tokens(&without_keys(text)))
 }
 
+/// The same for code: a path stays as it is, since another one would be another program.
+pub(crate) fn code_without_secrets(code: &str) -> String {
+    without_tokens(&without_keys(code))
+}
+
 /// Also for a text of ours that has foreign parts: it takes nothing but the tokens and
 /// passwords themselves.
 pub(super) fn without_tokens(text: &str) -> String {
@@ -307,6 +312,16 @@ mod tests {
         assert_eq!(without_tokens(&header), "(hidden)");
         let age = format!("AGE-SECRET-KEY-1{}", "QQ7".repeat(19));
         assert_eq!(without_tokens(&age), "(hidden)");
+    }
+
+    #[test]
+    fn code_keeps_its_paths() {
+        let code = |login: &str| format!("COPY {login} /home/node/app /root/app");
+        let key = format!("-----BEGIN {}-----MII-----END KEY-----", "PRIVATE KEY");
+
+        for secret in [made_up("ghp_"), key] {
+            assert_eq!(code_without_secrets(&code(&secret)), code("(hidden)"));
+        }
     }
 
     #[test]

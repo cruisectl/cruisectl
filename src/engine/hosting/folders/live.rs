@@ -8,6 +8,7 @@ use async_trait::async_trait;
 
 use super::beside::Beside;
 use super::failure::without_work;
+use super::prepare::variables;
 use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, tools_of};
 use crate::agent::AgentPlace;
 use crate::clean::clean;
@@ -252,11 +253,13 @@ impl GitFolders {
         let notes = notes.chain(left).chain(old).collect();
         let commit = folders.checked_out(&folder).await.map_err(failed)?;
         let commit = commit.ok_or_else(|| question("Another branch was just checked out here"))?;
+        let variables = variables(&folders, &folder, &repo).await?;
         let temp = self.temps.create().await?;
         Ok(Opening {
             place: AgentPlace {
                 network: repo.network,
                 tools,
+                variables,
                 ..AgentPlace::new(&git, temp)
             },
             commit: sha(&commit),

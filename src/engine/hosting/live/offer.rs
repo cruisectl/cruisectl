@@ -102,7 +102,7 @@ impl Engine {
             Some(live) => self.kept_branch(live, account, &story.key, name).await,
             None => None,
         };
-        let new = branch_of(&repo.branch, story, hides_title);
+        let new = branch_of(name, &repo.branch, story, hides_title);
         // Nobody can tell whether the title is in it: it could be an older one.
         let not_alone = match &kept {
             Some(Ok(kept)) if hides_title && new.as_ref() != Ok(kept) => Some(tells_title(kept)),
@@ -176,6 +176,7 @@ fn offer_of(
             instructions: INSTRUCTIONS.into(),
             task: brief.task(),
             by_itself,
+            local: Vec::new(),
         },
         story,
     })

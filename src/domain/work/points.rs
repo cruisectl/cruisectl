@@ -1,8 +1,12 @@
 //! What is left to do at a pull request.
 
 use super::{Facts, Open, Work, title};
+use crate::clean::clean;
 use crate::domain::checks::Outcome;
 use crate::domain::{Check, CheckState, Cleanliness, Evidence, Flaw, cleanliness, newest};
+
+/// In bytes.
+const LONGEST_PAGE: usize = 300;
 
 /// The points that an agent can do something about, but no conflict.
 pub(super) fn fixable_points(work: &Work, facts: &Facts) -> Vec<Open> {
@@ -87,6 +91,24 @@ pub(super) fn places(e: &Evidence, name: &str, is_wanted: impl Fn(&Check) -> boo
         .collect()
 }
 
+/// Whether an agent can find out what to do about it. Only runs of GitHub Actions have a log,
+/// and no agent starts for another check alone.
+pub(super) fn is_for_agent(point: &Open) -> bool {
+    !matches!(point, Open::Check { run: None, .. })
+}
+
+/// Where a check that isn't a run of GitHub Actions says more. `None` if a user or an agent
+/// couldn't open that, or if it's too long to be shown as a whole. It stands in a question
+/// without quotes, so nothing may follow it there that looks like words of ours.
+pub fn page_of(check: &Check) -> Option<String> {
+    let page = clean(check.url.as_deref()?);
+    let mut starts = ["https://", "http://"].into_iter();
+    let has_place = starts.any(|start| page.strip_prefix(start).is_some_and(|at| !at.is_empty()));
+    let is_address = |sign: char| sign.is_ascii_graphic() && sign != '"';
+    let is_whole = page.len() <= LONGEST_PAGE && page.chars().all(is_address);
+    (check.run.is_none() && has_place && is_whole).then_some(page)
+}
+
 fn as_point(check: &Check) -> Open {
     Open::Check {
         name: check.name.clone(),
@@ -95,7 +117,7 @@ fn as_point(check: &Check) -> Open {
     }
 }
 
-pub(in crate::domain) fn each_once(points: impl Iterator<Item = Open>) -> Vec<Open> {
+pub(in crate::domain) fn each_once<T: PartialEq>(points: impl Iterator<Item = T>) -> Vec<T> {
     points.fold(Vec::new(), |mut all, point| {
         if !all.contains(&point) {
             all.push(point);

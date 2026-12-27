@@ -184,6 +184,22 @@ async fn a_sprint_starts_with_its_dates_and_goal() {
     assert_eq!(now.starts, START.parse().ok());
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_closed_sprint_knows_when_it_was_closed() {
+    let reader = Reader::new(Data::scrum());
+    reader.fake.edit(|data| {
+        data.sprints[0]["state"] = json!("closed");
+        data.sprints[0]["completeDate"] = json!("2027-01-04T10:00:00.000+01:00");
+    });
+
+    let closed = sprint(&reader, 1).await;
+    let open = sprint(&reader, 2).await;
+
+    assert_eq!(closed.closed, "2027-01-04T09:00:00Z".parse().ok());
+    assert!(closed.ends.is_some() && closed.ends != closed.closed);
+    assert_eq!(open.closed, None);
+}
+
 const CHANGED: &str = "Somebody changed Sprint 2 in the meantime. Look at it again.";
 
 #[tokio::test(start_paused = true)]

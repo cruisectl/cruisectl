@@ -13,6 +13,7 @@ fn line(second: i64, what: &str) -> LogEntry {
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     }
 }
 

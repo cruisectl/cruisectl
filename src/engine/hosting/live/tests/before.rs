@@ -1,12 +1,18 @@
 //! What the user sees before an agent starts, and when none starts.
 
+use std::time::Duration;
+
+use tokio::time::timeout;
+
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
-use crate::domain::fixtures::key;
+use crate::ai::local::{LocalError, LocalModel, Warning};
+use crate::config::Config;
+use crate::domain::fixtures::{key, story};
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
+    AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, LocalNote, Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
@@ -147,6 +153,22 @@ async fn the_next_agent_goes_on_with_the_branch_of_the_last_one() {
         why.ends_with("can't be looked at: The disk is away."),
         "{why}"
     );
+}
+
+#[tokio::test]
+async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
+    let stage = Stage::new().await;
+    let home = Some(stage.dir.path());
+    let config = Config::parse(&of_repo("branch = \"{key}\""), home).expect("settings");
+    let cases = [
+        ("shop/billing-api#12", "12"),
+        ("shop/web#12", "shop.web_12"),
+    ];
+    for (issue, expected) in cases {
+        let (story, repo) = (story(issue), &config.repos[0]);
+        let branch = stage.engine.branch_for(None, None, &story, repo, false);
+        assert_eq!(branch.await.name.as_deref(), Ok(expected), "{issue}");
+    }
 }
 
 #[tokio::test]
@@ -671,4 +693,84 @@ async fn nothing_starts_while_the_folder_for_the_story_is_missing() {
     let refused = stage.hand_over("first/PAY-155").await;
     assert_eq!(refused, ActionOutcome::Failed(why.into()));
     stage.stop().await;
+}
+
+const LOCAL: &str = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"opencode: ollama/small\", \"claude: ollama/small\"]
+
+[[repos]]
+path = \"~/api\"
+github = \"shop/api\"
+agents = [\"opencode: ollama/away\", \"claude\"]
+";
+
+/// Before each start, Ollama is asked again. So this only informs.
+#[tokio::test]
+async fn an_offer_says_what_is_known_about_models_on_this_computer() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = LOCAL.into();
+    let small = LocalModel {
+        name: "small".into(),
+        has_tools: true,
+        most_tokens: None,
+        tokens: Some(4_096),
+        own_tokens: None,
+        tokens_now: None,
+    };
+    let away = LocalError::Elsewhere {
+        name: "away".into(),
+        host: "https://ollama.com".into(),
+    };
+    let models = [("small", Ok(small.clone())), ("away", Err(away.clone()))];
+    stage.fake.now().models = models.map(|(name, about)| (name.into(), about)).into();
+
+    let offer = stage.look().await;
+
+    let note = |model: &str, is_here, about: Warning| LocalNote {
+        agent: "opencode".into(),
+        model: model.into(),
+        is_here,
+        warning: Some(about.what),
+        advice: about.advice,
+    };
+    let small = note("ollama/small", true, small.warning().expect("it is weak"));
+    assert!(small.advice.is_some());
+    let away = note("ollama/away", false, away.to_string().into());
+    assert_eq!(offer.local.len(), 2);
+    assert_eq!(offer.local("opencode", Some("ollama/small")), Some(&small));
+    assert_eq!(offer.local("opencode", Some("ollama/away")), Some(&away));
+    // Claude Code never uses Ollama, whatever its model is called.
+    assert_eq!(offer.local("claude", Some("ollama/small")), None);
+    for repo in &offer.repos {
+        assert_eq!(repo.agent("opencode").expect("it is there").why_not, None);
+    }
+
+    // Also if the user has to look at it again.
+    let changed = AgentStart {
+        branch: "main".into(),
+        ..yes_to(&offer)
+    };
+    let AgentAnswer::Changed(now) = stage.begin_with(changed).await else {
+        panic!("it has to be shown again");
+    };
+    assert_eq!(now.local.len(), 2);
+}
+
+/// Then nobody knows where the model runs.
+#[tokio::test]
+async fn the_form_does_not_wait_long_for_ollama() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = LOCAL.into();
+
+    let offer = timeout(Duration::from_secs(20), stage.look()).await;
+
+    let offer = offer.expect("it opens");
+    assert_eq!(offer.local.len(), 2);
+    for note in &offer.local {
+        assert!(!note.is_here);
+        assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
+    }
 }

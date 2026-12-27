@@ -1,10 +1,11 @@
 //! What is only read while somebody looks at it, with every variant.
 
-use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review, to_team};
+use super::{alex, at, key, place, pr_id, report, settling, sha, spent, to_review, to_team};
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
 };
+use crate::domain::report::ReportOf;
 use crate::domain::work::{
     HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
 };
@@ -28,6 +29,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proofs(_)
         | Subject::Proof(..)
         | Subject::ToReview { .. }
+        | Subject::Report(ReportOf::Sprint(_) | ReportOf::Days(_))
         | Subject::ToTeam(_) => {}
     }
     match content {
@@ -45,6 +47,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proofs(_)
         | Content::Proof(_)
         | Content::ToReview(_)
+        | Content::Report(_)
         | Content::ToTeam(_) => {}
     }
     match body {
@@ -155,6 +158,8 @@ pub fn subjects() -> Vec<Subject> {
             story: key(),
             repo: REPO.into(),
         },
+        Subject::Report(ReportOf::Sprint(42)),
+        Subject::Report(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
     ]
 }
@@ -204,6 +209,7 @@ pub fn contents() -> Vec<Content> {
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain(to_review().map(Content::ToReview))
+    .chain([Content::Report(Box::new(report()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
     .collect()
 }
@@ -324,6 +330,7 @@ fn work_pages() -> Vec<WorkPage> {
     });
     let tests = |how| SeenTests {
         command: Some("just test".into()),
+        is_setup: true,
         how,
         output: "1 failed".into(),
         blocked: vec!["example.com".into()],

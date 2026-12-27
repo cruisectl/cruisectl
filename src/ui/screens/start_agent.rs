@@ -2,6 +2,7 @@
 //! it gets besides. It knows what was chosen and says what a key asks for.
 
 mod draw;
+mod local;
 mod reader;
 mod told;
 
@@ -316,6 +317,7 @@ impl AgentSheet {
             reviewer: alone.reviewer,
             words,
             asks_copilot: repo.asks_copilot,
+            only_here: self.is_only_here(),
         })
     }
 

@@ -164,8 +164,9 @@ fn what_stands_at_the_right_does_not_color_the_rest_of_its_row() {
     let mut ui = in_colors(Ui::demo());
     ui.size = (160, 45);
     ui.command(":board");
-    let name = (Some(Color::Reset), Modifier::BOLD);
-    for column in ["To Do", "In Progress", "In Review", "Done"] {
+    // The open one has the color of what is in use.
+    let name = (Some(Color::Reset), Modifier::empty());
+    for column in ["In Progress", "In Review", "Done"] {
         assert_eq!(look_of(&ui, column), name, "{column}");
     }
 

@@ -6,13 +6,13 @@ expression: ui.text()
  My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
  L Card right   / Filter   Enter Open   …   : Type a command   ? All keys
 ────────────────────────────────────────────────────────────────────────────────
- To Do 3    In Progress 3    In Review 3    Done 1
- ━━━━━━━───────────────────────────────────────────────────────────────────────
- ┃ PAY-155  Cache customer lookup                                         3 pts
- ┃ Alex
+ [To Do 3]  In Progress 3   In Review 3   Done 1
 
- │ PAY-157  Improve errors                                                5 pts
- │ Alex · unclear
+ ▌ ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
 
- │ PAY-158  Update API docs                                               2 pts
- │ Unassigned
+   ! PAY-157  Improve errors                                              5 pts
+              unclear
+
+   ○ PAY-158  Update API docs                                             2 pts
+              nobody has it

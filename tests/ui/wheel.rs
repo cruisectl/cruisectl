@@ -102,7 +102,7 @@ fn a_column_of_the_board_scrolls_by_a_card() {
     let mut ui = open(":board", data.clone());
     ui.size = (160, 45);
     let (x, _) = ui.place_of("In Progress");
-    let cursor = ui.place_of("┃");
+    let cursor = ui.place_of("▌");
     assert!(
         x > cursor.0,
         "the cursor is in another column\n{}",
@@ -112,7 +112,7 @@ fn a_column_of_the_board_scrolls_by_a_card() {
     ui.mouse(ScrollDown, (x, 20));
 
     assert!(ui.shows("↑ 1 above"), "{}", ui.text());
-    assert_eq!(ui.place_of("┃"), cursor);
+    assert_eq!(ui.place_of("▌"), cursor);
     ui.mouse(ScrollUp, (x, 20));
     assert!(!ui.shows("above"), "{}", ui.text());
 
@@ -122,13 +122,13 @@ fn a_column_of_the_board_scrolls_by_a_card() {
         ui.mouse(ScrollDown, (x, 20));
     }
     assert!(ui.shows("↑ 5 above"), "{}", ui.text());
-    assert!(ui.shows("┃"), "{}", ui.text());
+    assert!(ui.shows("▌"), "{}", ui.text());
     for _ in 0..9 {
         ui.mouse(ScrollUp, (x, 20));
     }
     assert!(!ui.shows("above"), "{}", ui.text());
     show(&mut ui, data);
-    assert!(ui.shows("┃"));
+    assert!(ui.shows("▌"));
 }
 
 #[test]

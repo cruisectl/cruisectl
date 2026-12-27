@@ -6,6 +6,7 @@ pub(crate) mod fake;
 mod hidden;
 mod isolation;
 mod local;
+mod place;
 mod privacy;
 mod processes;
 mod services;

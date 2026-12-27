@@ -18,6 +18,7 @@ use super::command::key_from;
 use super::service::{Online, Service};
 use crate::agent::Runner;
 use crate::agent::refusal::Refusal;
+use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::pty;
 
@@ -30,6 +31,23 @@ pub(super) const OLLAMA: &str = "ollama";
 const UNTIL_FIRST_WORD: u32 = 15 * 60 * 1000;
 /// Before Ollama is asked again whether it is there.
 const PAUSE: Duration = Duration::from_secs(1);
+
+/// How long an agent may be silent before it counts as stalled. It waits so long for the first
+/// word as said above, and it says nothing before a part of the answer is done.
+const QUIET: Duration = Duration::from_secs(45 * 60);
+
+/// The name that Ollama has for this model of the settings, if the agent uses one on this
+/// computer.
+pub fn local_model<'a>(agent: &str, model: Option<&'a str>) -> Option<&'a str> {
+    let model = model.filter(|_| agent == Program::OpenCode.command())?;
+    let (service, name) = model.split_once('/')?;
+    (service == OLLAMA && !name.is_empty()).then_some(name)
+}
+
+/// How long this agent may be silent, if it needs more patience than one with a service.
+pub fn quiet_here(agent: &str, model: Option<&str>) -> Option<Duration> {
+    local_model(agent, model).map(|_| QUIET)
+}
 
 /// Where the model of one start runs. Only [`Runner::find_source`] makes a local one.
 #[derive(Clone, Debug)]

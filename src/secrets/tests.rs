@@ -1,5 +1,7 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::os::unix::net::UnixListener;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, mpsc};
 
 use super::*;
@@ -317,6 +319,126 @@ async fn an_answer_without_a_token_is_final() {
         assert!(!matches!(answer, Ok(Some(_))));
         assert!(reading.found_nothing());
     }
+}
+
+/// Connections to a made-up keyring, with their numbers.
+#[derive(Default)]
+struct Connections {
+    kept: Mutex<Option<u32>>,
+    made: AtomicU32,
+}
+
+impl Connections {
+    /// Returns the answer and the connections that were asked.
+    fn ask(
+        &self,
+        repeat: Repeat,
+        answer: impl Fn(u32) -> keyring_core::Result<()>,
+    ) -> (keyring_core::Result<()>, Vec<u32>) {
+        let asked = Mutex::new(Vec::new());
+        let connect = || Ok(self.made.fetch_add(1, Ordering::Relaxed) + 1);
+        let answer = ask_over(&self.kept, connect, repeat, |&connection| {
+            asked.lock().expect("lock").push(connection);
+            answer(connection)
+        });
+        (answer, asked.into_inner().expect("lock"))
+    }
+}
+
+fn dead() -> Error {
+    Error::PlatformFailure("no answer".into())
+}
+
+/// A keyring like `KeePassXC` asks its owner anew for each connection.
+#[test]
+fn a_connection_to_the_keyring_is_kept_while_it_works() {
+    let connections = Connections::default();
+
+    for repeat in [Repeat::Once, Repeat::Never] {
+        assert_eq!(connections.ask(repeat, |_| Ok(())).1, [1]);
+        assert_eq!(connections.ask(repeat, |_| Err(Error::NoEntry)).1, [1]);
+        let refused = |_| Err(Error::NoStorageAccess("cancelled".into()));
+        assert_eq!(connections.ask(repeat, refused).1, [1], "asked only once");
+    }
+}
+
+#[test]
+fn a_dead_connection_to_the_keyring_is_replaced() {
+    let connections = Connections::default();
+    assert_eq!(connections.ask(Repeat::Once, |_| Ok(())).1, [1]);
+
+    let first_is_dead = |connection| if connection == 1 { Err(dead()) } else { Ok(()) };
+    let (answer, asked) = connections.ask(Repeat::Once, first_is_dead);
+
+    assert!(answer.is_ok());
+    assert_eq!(asked, [1, 2]);
+    assert_eq!(connections.ask(Repeat::Once, |_| Ok(())).1, [2]);
+}
+
+#[test]
+fn a_new_connection_that_fails_is_not_kept_or_tried_again() {
+    let connections = Connections::default();
+
+    assert_eq!(connections.ask(Repeat::Once, |_| Err(dead())).1, [1]);
+    assert_eq!(connections.ask(Repeat::Once, |_| Ok(())).1, [2]);
+}
+
+/// The first try may have done it, and then the second one would tell something else.
+#[test]
+fn a_change_in_the_keyring_is_never_made_twice() {
+    let connections = Connections::default();
+    assert_eq!(connections.ask(Repeat::Never, |_| Ok(())).1, [1]);
+
+    let (answer, asked) = connections.ask(Repeat::Never, |_| Err(dead()));
+
+    assert!(answer.is_err());
+    assert_eq!(asked, [1]);
+    assert_eq!(connections.ask(Repeat::Never, |_| Ok(())).1, [2]);
+}
+
+#[test]
+#[ignore = "started by the next test, in a process with a keyring of its own"]
+fn two_ask_the_keyring() {
+    let ask = || Keyring::new("made-up").get(Service::Jira);
+    thread::scope(|scope| {
+        for asking in [scope.spawn(ask), scope.spawn(ask)] {
+            let answer = asking.join().expect("no crash");
+            assert_eq!(answer.err(), Some(SecretError::Unreachable));
+        }
+    });
+}
+
+/// So the owner of a locked keyring gets one question at a time, and one that starts
+/// late is found.
+#[test]
+fn each_question_reaches_the_keyring_after_the_one_before() {
+    const PATIENCE: Duration = Duration::from_secs(30);
+    let folder = tempfile::tempdir().expect("a folder");
+    let bus = folder.path().join("bus");
+    let listener = UnixListener::bind(&bus).expect("a socket");
+    let (sender, connections) = mpsc::channel();
+    thread::spawn(move || listener.incoming().try_for_each(|x| sender.send(x)));
+    let mut asking = Command::new(std::env::current_exe().expect("this program"))
+        .args([
+            "--exact",
+            "secrets::tests::two_ask_the_keyring",
+            "--ignored",
+        ])
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}", bus.display()),
+        )
+        .spawn()
+        .expect("should start");
+
+    let first = connections.recv_timeout(PATIENCE).expect("a question");
+    let is_early = connections.recv_timeout(Duration::from_millis(300)).is_ok();
+    drop(first);
+    let has_second = is_early || connections.recv_timeout(PATIENCE).is_ok();
+
+    assert!(asking.wait().expect("should end").success());
+    assert!(!is_early, "both asked at once");
+    assert!(has_second, "only one question arrived");
 }
 
 /// What is left in memory could end up in a crash dump.
