@@ -25,13 +25,46 @@ fn form(number: u32) -> Ui {
     })
 }
 
-/// The form with what Jira says about a story that could move.
+/// The form with what Jira says about a story that could move, and nobody to ask yet.
 fn form_of(data: Snapshot, number: u32, say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
     let trip = trip(&data, number);
     let mut ui = detail(data, pr(number));
     assert_eq!(ui.keys("p"), []);
     tell(&mut ui, now(), say(trip));
+    if number == DRAFT {
+        tell_team(&mut ui, now(), ToTeam::default());
+    }
+    empty(&mut ui);
     ui
+}
+
+/// Takes out the reviewers that are there already.
+fn empty(ui: &mut Ui) {
+    for _ in 0..20 {
+        ui.key(KeyCode::Backspace);
+    }
+}
+
+/// The engine says who else gets a message.
+fn tell_team(ui: &mut Ui, at: Timestamp, team: ToTeam) {
+    let (ask, asked) = ui.looks_for(at).expect("a question");
+    assert_eq!(asked, Subject::ToTeam(pr_id(DRAFT)));
+    let answer = Ok(Box::new(Content::ToTeam(Box::new(team))));
+    ui.app.on_message(ToUi::Look {
+        ask,
+        at: asked,
+        answer,
+    });
+}
+
+fn owned_by(names: &[&str]) -> ToTeam {
+    ToTeam {
+        owners: Owners {
+            names: names.iter().map(ToString::to_string).collect(),
+            unread: None,
+        },
+        work: None,
+    }
 }
 
 fn goes(trip: ReviewTrip) -> ToReview {
@@ -328,8 +361,172 @@ fn nothing_goes_out_before_it_is_known_where_the_story_goes() {
     assert_eq!(ui.ctrl('s'), []);
 
     ui.click("Leave it");
+    tell_team(&mut ui, now(), ToTeam::default());
     let errand = sent(&ui.ctrl('s')).1;
     assert_eq!((errand.deed, errand.story), (ready(), None));
+}
+
+/// The message can't be taken back.
+#[test]
+fn nothing_goes_out_before_it_is_known_who_else_gets_a_message() {
+    let mut ui = detail(snapshot(), pr(DRAFT));
+    ui.keys("p");
+    let trip = trip(&snapshot(), DRAFT);
+    tell(&mut ui, now(), goes(trip));
+    assert!(ui.shows("Loading"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+    let wait = "Wait until it's clear who else gets a message.";
+    assert!(ui.shows(wait), "{}", ui.text());
+
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = Err("The login changed meanwhile.".into());
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert!(ui.shows("The login changed meanwhile."), "{}", ui.text());
+    assert!(ui.shows("Ctrl+r Try again"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+
+    ui.ctrl('r');
+    tell_team(&mut ui, now(), owned_by(&["@shop/payments"]));
+    let errand = sent(&ui.ctrl('s')).1;
+    assert_eq!(errand.team, Some(owned_by(&["@shop/payments"])));
+}
+
+#[test]
+fn the_owners_of_the_code_are_in_the_form_and_in_the_question() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    assert!(!ui.shows("owners"), "{}", ui.text());
+    let later = now() + SignedDuration::from_secs(21);
+    let story = trip(&snapshot(), DRAFT);
+    tell(&mut ui, later, goes(story));
+    tell_team(&mut ui, later, owned_by(&["@shop/payments", "@mia"]));
+    insta::assert_snapshot!(ui.text());
+
+    let errand = sent(&ui.ctrl('s')).1;
+    let Some(Ask::Yes(question)) = question_about(&errand, &snapshot()) else {
+        panic!("no question");
+    };
+    assert!(question.contains("@shop/payments"), "{question}");
+}
+
+/// Nobody gets a message by itself for one that is ready already.
+#[test]
+fn only_a_draft_waits_for_the_owners_of_the_code() {
+    let mut ui = form(READY);
+    assert_eq!(ui.looks_for(now()), None);
+    ui.keys("mia");
+    assert_eq!(sent(&ui.ctrl('s')).1.team, None);
+}
+
+fn reviewed_by(id: &str, name: &str, is_team: bool) -> Review {
+    Review {
+        person: Person {
+            id: id.into(),
+            name: name.into(),
+        },
+        is_team,
+        verdict: Verdict::Approved,
+        asked: None,
+        commit: None,
+        ai: None,
+    }
+}
+
+/// The same people look at most pull requests of a repo.
+#[test]
+fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
+    let data = with(|s| {
+        let last = pr_in(s, 85);
+        // Whoever answers a comment is among them too.
+        let me = last.author.clone();
+        last.reviewers = vec![
+            reviewed_by(&me.id, &me.name, false),
+            reviewed_by("7", "mia", false),
+            reviewed_by("8", "payments", true),
+            reviewed_by("9", "copilot-pull-request-reviewer", false),
+        ];
+    });
+    let open = |data: Snapshot, number| {
+        let mut ui = detail(data, pr(number));
+        ui.keys("p");
+        ui
+    };
+    let mut ui = open(data.clone(), DRAFT);
+    let trip = trip(&data, DRAFT);
+    tell(&mut ui, now(), goes(trip));
+    tell_team(&mut ui, now(), ToTeam::default());
+    assert!(ui.shows("Reviewers > mia, shop/payments,"), "{}", ui.text());
+    assert!(ui.shows("The reviewers are those of #85."), "{}", ui.text());
+    let errand = sent(&ui.ctrl('s')).1;
+    assert_eq!(errand.then, Some(ask(DRAFT, &["mia", "shop/payments"])));
+
+    // What the user writes comes after them.
+    let mut ui = open(data.clone(), DRAFT);
+    ui.keys("lena");
+    assert!(ui.shows("> mia, shop/payments, lena"), "{}", ui.text());
+    assert!(!ui.shows("The reviewers are those"), "{}", ui.text());
+
+    // Somebody is asked already, it was no draft any more, or it isn't theirs.
+    let mut asked = data.clone();
+    pr_in(&mut asked, DRAFT).reviewers = pr_in(&mut asked, 83).reviewers.clone();
+    let mut ready = data.clone();
+    let me = pr_in(&mut ready, DRAFT).author.clone();
+    let its = pr_in(&mut ready, READY);
+    (its.author, its.reviewers) = (me, Vec::new());
+    let mut others = data;
+    pr_in(&mut others, DRAFT).author = person("lena");
+    for (data, number) in [(asked, DRAFT), (ready, READY), (others, DRAFT)] {
+        let ui = open(data, number);
+        assert!(!ui.shows("mia, shop/payments"), "{number}: {}", ui.text());
+    }
+}
+
+/// Another repo has other people, and others choose others.
+#[test]
+fn only_the_last_own_pull_request_of_the_repo_counts() {
+    let data = with(|s| {
+        let last = pr_in(s, 85).clone();
+        pr_in(s, 85).reviewers = vec![reviewed_by("7", "mia", false)];
+        for (repo, author, number) in [
+            ("shop/other", last.author.clone(), 990),
+            (&*last.id.repo, person("lena"), 991),
+        ] {
+            s.prs.push(Pr {
+                id: PrId {
+                    repo: repo.into(),
+                    number,
+                },
+                author,
+                reviewers: vec![reviewed_by("8", "sam", false)],
+                ..last.clone()
+            });
+        }
+    });
+    let mut ui = detail(data, pr(DRAFT));
+    ui.keys("p");
+    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+}
+
+/// The loop asks Copilot before the work is clean, and users answer comments themselves.
+#[test]
+fn whoever_was_not_asked_by_the_user_leaves_the_reviewers_of_the_last_one() {
+    let data = with(|s| {
+        pr_in(s, 85).reviewers = vec![reviewed_by("7", "mia", false)];
+        let its = pr_in(s, DRAFT);
+        let me = its.author.clone();
+        let mut bot = reviewed_by("10", "reviewer[bot]", false);
+        bot.ai = Some(AiReview {
+            effort: None,
+            first_line: "Fine".into(),
+        });
+        its.reviewers = vec![
+            reviewed_by("9", "copilot-pull-request-reviewer", false),
+            reviewed_by(&me.id, &me.name, false),
+            bot,
+        ];
+    });
+    let mut ui = detail(data, pr(DRAFT));
+    ui.keys("p");
+    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
 }
 
 #[test]
@@ -339,6 +536,7 @@ fn the_newest_answer_counts() {
     let to = stays(trip(&snapshot(), DRAFT));
 
     tell(&mut ui, later, to.clone());
+    tell_team(&mut ui, later, ToTeam::default());
 
     assert_eq!(sent(&ui.ctrl('s')).1.story, Some(to));
 }
@@ -410,11 +608,8 @@ fn a_guess_never_moves_a_story() {
         ui.keys("p");
         assert!(ui.shows(text), "{text}\n{}", ui.text());
         assert!(!ui.shows("Leave it"), "{}", ui.text());
-        let asked = ui.looks_for(now()).map(|(_, at)| at);
-        assert!(
-            !matches!(asked, Some(Subject::ToReview { .. })),
-            "{asked:?}"
-        );
+        // Jira isn't asked where it goes.
+        tell_team(&mut ui, now(), ToTeam::default());
         assert_eq!(sent(&ui.ctrl('s')).1.story, None);
     }
 }

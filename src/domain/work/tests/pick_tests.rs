@@ -119,7 +119,7 @@ fn a_picked_comment_answers_a_question() {
 
 #[test]
 fn a_comment_picked_from_what_the_team_has_is_finished_for_them() {
-    let work = wish(&clean_work(), Wish::Sent).work;
+    let work = wish(&clean_work(), Wish::Sent(Told::default())).work;
     assert_eq!(work.phase, Phase::WithTeam);
     let next = pick(&work, "a").work;
     assert_eq!(next.phase, Phase::Doing(Step::Fix));

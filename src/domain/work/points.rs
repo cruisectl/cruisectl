@@ -117,7 +117,7 @@ fn as_point(check: &Check) -> Open {
     }
 }
 
-pub(super) fn each_once<T: PartialEq>(points: impl Iterator<Item = T>) -> Vec<T> {
+pub(in crate::domain) fn each_once<T: PartialEq>(points: impl Iterator<Item = T>) -> Vec<T> {
     points.fold(Vec::new(), |mut all, point| {
         if !all.contains(&point) {
             all.push(point);

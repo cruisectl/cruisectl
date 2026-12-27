@@ -31,6 +31,7 @@ mod merge_plan;
 mod named_issues;
 mod now;
 mod one;
+mod owners;
 mod pages;
 mod patch;
 mod prs;
