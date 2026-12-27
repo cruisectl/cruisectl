@@ -82,7 +82,8 @@ fn kind(message: &str, is_raw: bool) -> Kind {
     } else if has(&[
         "high demand",
         "tream disconnected",
-        "onnection failed",
+        "Connection failed",
+        "connection failed",
         "imeout",
         "status 50",
     ]) {
