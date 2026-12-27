@@ -22,6 +22,9 @@ use crate::secrets::tests::{Locked, MemoryStore};
 use crate::secrets::{Secret, SecretStore};
 use crate::store::Store;
 
+#[path = "account_editing_tests.rs"]
+mod editing;
+
 const MYSELF: &str = "/rest/api/3/myself";
 const TOKEN: &str = "made-up-token";
 const JIRA: &str = "[jira]\nsite = \"example.atlassian.net\"\nemail = \"alex@example.com\"\n";

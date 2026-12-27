@@ -598,7 +598,7 @@ async fn a_review_of_an_older_version_settles_no_text_that_nobody_has_seen() {
 }
 
 async fn after_a_colleague_pushes(stage: &Stage, id: WorkId) -> WorkState {
-    stage.wish(id, Wish::Sent).await;
+    stage.wish(id, Wish::Sent(Told::default())).await;
     sleep(Duration::from_secs(60 * 60)).await;
     assert_eq!(stage.work(id).phase, Phase::WithTeam);
     {

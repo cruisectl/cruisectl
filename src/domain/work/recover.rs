@@ -2,13 +2,14 @@
 
 use jiff::Timestamp;
 
+use super::standing::as_if_sent;
 use super::turn::Turn;
 use super::{Hold, LoopRules, Next, Phase, Step, StepRecord, Work};
 
 /// Looks up what became of the step that was open. It repeats nothing by
 /// itself, and a work that the user holds stays as it is.
 pub fn after_restart(work: &Work) -> Next {
-    let work = work.clone();
+    let work = as_if_sent(work.clone());
     if work.phase.is_over() {
         // The program of the step ended with the engine.
         return Next::rest(Work { step: None, ..work });
@@ -36,7 +37,7 @@ pub fn inspect_anew(work: &Work, rules: &LoopRules, now: Timestamp) -> Option<Ne
         && work.step.is_none();
     let work = Work {
         hold: None,
-        ..work.clone()
+        ..as_if_sent(work.clone())
     };
     is_asking.then(|| Turn { rules, now }.go_to(work, Step::Inspect))
 }
