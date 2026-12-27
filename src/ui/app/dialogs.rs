@@ -19,7 +19,7 @@ use super::questions::{Answer, Question, ToShow};
 use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
-use super::{App, Effect, Engine};
+use super::{App, Effect};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::hits::Hits;
@@ -459,7 +459,7 @@ impl App {
                 self.ask_to_replace(self.sessions_to_lose());
                 Vec::new()
             }
-            Answer::Restart if self.engine == Engine::Connected && !self.is_idle() => {
+            Answer::Restart if self.is_busy() != Some(false) => {
                 self.dialogs.pop_front();
                 self.offer_later();
                 Vec::new()

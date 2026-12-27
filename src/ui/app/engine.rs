@@ -116,8 +116,6 @@ impl App {
         self.engine_version = version.into();
         self.note = self.note.filter(|note| *note != Note::NoEngine);
         self.offer = RestartOffer::Nothing;
-        // That was about the engine before.
-        self.dialogs.retain(|dialog| !dialog.is_restart());
         if protocol != PROTOCOL {
             self.ask_to_replace(Running::Count(busy));
         } else if version != env!("CARGO_PKG_VERSION") {
@@ -125,15 +123,9 @@ impl App {
         }
     }
 
-    /// Whether surely nothing would be interrupted by a restart.
-    pub(super) fn is_idle(&self) -> bool {
-        self.is_busy() == Some(false)
-    }
-
-    fn is_busy(&self) -> Option<bool> {
-        // The data can be of the engine before until this one has sent its own.
-        let snapshot = self.snapshot.as_ref().filter(|_| self.busy.is_none());
-        snapshot.and_then(Snapshot::is_busy)
+    /// Whether a restart would interrupt something, if anybody knows.
+    pub(super) fn is_busy(&self) -> Option<bool> {
+        self.snapshot.as_ref().and_then(Snapshot::is_busy)
     }
 
     /// Asks for the restart once nothing runs in the engine, and says so before.

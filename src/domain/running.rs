@@ -66,8 +66,11 @@ impl Snapshot {
         {
             return Some(true);
         }
-        let works = self.works.as_ref()?;
-        Some(works.iter().any(WorkView::is_working))
+        match &self.works {
+            Some(works) => Some(works.iter().any(WorkView::is_working)),
+            // A demo has none, and never says so.
+            None => self.demo.then_some(false),
+        }
     }
 
     fn stories_of_works(&self, are_meant: impl Fn(&WorkView) -> bool) -> Vec<String> {

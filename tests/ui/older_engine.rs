@@ -190,6 +190,18 @@ fn without_a_snapshot_nothing_counts_as_idle() {
     assert!(ui.shows("The engine is version 0.0.8"), "{}", ui.text());
 }
 
+/// Its engine has no agents that work by themselves, and says nothing about them. Those
+/// that it shows are made up.
+#[test]
+fn a_demo_offers_the_restart_too() {
+    let demo = Snapshot {
+        works: None,
+        ..snapshot()
+    };
+    let ui = after_an_update(&demo);
+    assert!(ui.shows(ASKS), "{}", ui.text());
+}
+
 #[test]
 fn an_agent_that_began_after_the_question_is_not_interrupted() {
     let mut ui = after_an_update(&idle());
@@ -212,22 +224,6 @@ fn an_engine_of_this_version_offers_no_restart() {
     assert_eq!(ui.bottom(), "");
 }
 
-#[test]
-fn a_question_about_an_engine_that_is_gone_goes_too() {
-    for protocol in [PROTOCOL, PROTOCOL + 1] {
-        let mut ui = Ui::fresh();
-        ui.app.on_message(welcome(protocol, "0.0.9", 0));
-        if protocol == PROTOCOL {
-            tell(&mut ui, &idle());
-        }
-        assert!(ui.shows(ASKS), "{}", ui.text());
-        ui.app.on_disconnect();
-        ui.app.on_message(same_version());
-
-        assert!(!ui.shows(ASKS), "{}", ui.text());
-    }
-}
-
 const MAY_WORK: &str = "Agents that work by themselves may be interrupted";
 
 #[test]
@@ -242,6 +238,8 @@ fn with_another_protocol_enter_keeps_the_engine() {
     assert!(ui.shows(MAY_WORK), "{}", ui.text());
     assert!(ui.shows("Enter Keep it and quit"), "{}", ui.text());
 
+    // It may have been for something else.
+    assert_eq!(ui.key_after(100, KeyCode::Enter), []);
     assert_eq!(ui.key(KeyCode::Enter), [Effect::Quit]);
 }
 
