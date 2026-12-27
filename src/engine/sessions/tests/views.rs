@@ -171,7 +171,7 @@ async fn only_a_client_that_has_it_open_can_type() {
     let unknown = Looker::new(&world, Uuid::nil());
     assert_eq!(
         unknown.send(focus()).await,
-        Err("This session is not there any more.")
+        Err("This session is not there any more. Look at :agents.")
     );
 }
 

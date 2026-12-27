@@ -342,7 +342,10 @@ async fn what_the_user_may_not_do_is_not_sent() {
 
     let text = text(w.say(1, &deed, &Consent::None).await);
 
-    assert!(text.contains("It needs write access."), "{text}");
+    assert!(
+        text.contains("It needs write access. Ask an admin of the repo."),
+        "{text}"
+    );
     // A comment needs no such right.
     assert!(matches!(
         w.agree(2, &comment(&w.pr().id)).await,

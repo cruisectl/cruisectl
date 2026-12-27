@@ -32,7 +32,10 @@ async fn only_the_last_look_proves_that_nothing_happened() {
 
     let text = text(w.agree(1, &comment(&w.pr().id)).await);
 
-    assert_eq!(text, "Nothing was changed. GitHub didn't get this.");
+    assert_eq!(
+        text,
+        "Nothing was changed. GitHub didn't get this. Try again."
+    );
     assert_eq!((w.hands.look_count(), w.hands.deeds().len()), (3, 1));
     // The next one is a normal try.
     assert!(

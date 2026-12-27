@@ -102,6 +102,42 @@ fn a_key_goes_on_with_an_agent_and_opens_its_terminal() {
     assert!(!ui.shows("TYPING"), "{}", ui.text());
 }
 
+/// That can take hours, and nothing else shows it.
+#[test]
+fn the_user_hears_how_long_the_setup_can_take() {
+    let mut ui = agents(only(vec![agent(OLD, ended())]));
+    let ask = goes_on(&mut ui);
+    answer(&mut ui, ask, AgentAnswer::SetsUp { minutes: 15 });
+    assert!(
+        ui.shows("The setup may run again first, for up to 15 min."),
+        "{}",
+        ui.text()
+    );
+    assert_eq!(ui.keys("r"), [], "it is on its way");
+    let effects = ui.app.on_tick(now());
+    let sent = effects.iter().filter_map(|effect| match effect {
+        Effect::Send(ToEngine::Agent { ask, request, .. }) => Some((*ask, (**request).clone())),
+        _ => None,
+    });
+    let sent: Vec<_> = sent.collect();
+    let after = AgentRequest::ResumeAfterSetup {
+        session: OLD,
+        minutes: 15,
+    };
+    let [(second, request)] = &sent[..] else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(*request, after);
+    assert_eq!(ui.keys("r"), []);
+
+    show(
+        &mut ui,
+        only(vec![agent(OLD, ended()), agent(NEW, running())]),
+    );
+    answer(&mut ui, *second, AgentAnswer::Started(NEW));
+    assert!(terminal_is_open(&mut ui, NEW), "{}", ui.text());
+}
+
 /// Also with little room, where the last hints don't fit.
 #[test]
 fn a_terminal_that_has_ended_says_how_to_go_on() {

@@ -388,7 +388,7 @@ async fn a_stop_while_the_entry_is_saved_keeps_the_order() {
     t.engine.give_up_running();
 
     unlock.join().expect("unlock");
-    let text = "This wasn't sent to Jira. Nothing was changed.";
+    let text = "This wasn't sent to Jira. Nothing was changed. Try again after the next start.";
     assert_eq!(task.await.expect("act"), failed(text));
     wait_ms(60_000).await;
     assert!(t.fake.changes().is_empty());

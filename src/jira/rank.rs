@@ -131,7 +131,10 @@ impl Writer<'_> {
             return Ok(PortError::Changed { now: now.into() });
         }
         let key = &change.key;
-        let text = format!("Jira's list of {list} doesn't show {key}, so it can't be ranked.");
+        let text = format!(
+            "Jira's list of {list} doesn't show {key}, so it can't be ranked. Look at the \
+             story in Jira."
+        );
         Ok(PortError::Refused(text))
     }
 }
@@ -147,7 +150,7 @@ fn place_now(stories: &[Story], key: &StoryKey, place: &Place) -> Result<Option<
         return Ok(Some(place.clone()));
     }
     if let Place::Before(_) = place {
-        let text = format!("{other} is in another list.");
+        let text = format!("{other} is in another list. Look at the board again.");
         return Err(PortError::Refused(text));
     }
     let last = stories.iter().rfind(|story| story.key != *key);

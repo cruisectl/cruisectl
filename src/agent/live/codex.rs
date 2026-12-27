@@ -2,6 +2,7 @@
 //! home, and what it asks before it starts.
 
 use super::{Adapter, Ask, Command, LiveError};
+use crate::agent::codex::HOSTS;
 
 pub(super) struct Codex;
 
@@ -21,7 +22,7 @@ impl Adapter for Codex {
         Ok(Command {
             arguments,
             environment: vec![("CODEX_HOME", ask.places.home.into())],
-            hosts: &["api.openai.com"],
+            hosts: &HOSTS,
             model: None,
         })
     }

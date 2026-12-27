@@ -132,10 +132,24 @@ pub struct Pipeline {
     /// one commit of a pull request.
     pub what: String,
     pub commit: Sha,
-    pub has_failed: bool,
-    /// When the last one of those that failed has started, because GitHub doesn't say when it
-    /// failed. `None` if nobody knows.
+    /// `None` if it is fine.
+    pub failed: Option<Failures>,
+}
+
+/// What failed there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Failures {
+    pub count: usize,
+    /// When the last one of them has started, because GitHub doesn't say when it failed.
+    /// `None` if nobody knows.
     pub since: Option<Timestamp>,
+}
+
+impl Failures {
+    /// Whether something must have failed that wasn't there before.
+    pub fn has_more_than(&self, before: &Self) -> bool {
+        self.count > before.count || self.since > before.since
+    }
 }
 
 /// What calls the user right now, also if they have heard of it.

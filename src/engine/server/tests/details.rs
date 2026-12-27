@@ -41,7 +41,9 @@ async fn a_client_gets_the_whole_story_it_asked_for() {
     assert_eq!(answer.expect("details").key.0, STORY);
 
     send(&mut client, ask(2, "PAY-999")).await;
-    let missing = Err(Unread::for_now("PAY-999 doesn't exist."));
+    let missing = Err(Unread::for_now(
+        "PAY-999 doesn't exist. Look at the board again.",
+    ));
     assert_eq!(told(&mut client).await, (2, "PAY-999".into(), missing));
 }
 

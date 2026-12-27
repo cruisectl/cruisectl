@@ -283,7 +283,7 @@ async fn until_noted(
             // The answer may have come just before that.
             saved
                 .try_recv()
-                .unwrap_or_else(|_| Err(text::SLOW_DISK.into()))
+                .unwrap_or_else(|_| Err(text::SLOW_DISK_NOW.into()))
         }
     }
 }

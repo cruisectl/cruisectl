@@ -14,13 +14,17 @@ use super::own::Own;
 use super::wire::{issue_id, number};
 use crate::clock::{Clock, Moment};
 use crate::domain::IssueId;
-use crate::ports::PortError;
+use crate::ports::{LOOK_AT_STORY, PortError};
 
 /// How long a comparison with what others did counts.
 const FRESH: Duration = Duration::from_secs(1);
 
 /// How often the stories are read again if they got too old.
 const MOST_ROUNDS: usize = 3;
+
+/// The engine puts the names of the stories before a reason, and cuts a line after 300
+/// characters. A step without its end helps nobody.
+const LONGEST_WITH_ADVICE: usize = 250;
 
 /// Counts how often the stories were read for the same request.
 #[derive(Default)]
@@ -102,7 +106,12 @@ impl Writer<'_> {
         let sent = self
             .client
             .change(turn, (method, path, &[]), body, self.limit);
-        sent.await.map(Some)
+        let sent = sent.await.map(Some);
+        // Without stories, this is about the sprint.
+        if ids.is_empty() {
+            return sent;
+        }
+        sent.map_err(NotDone::with_advice)
     }
 
     /// The stories that Jira left out of a change, and why. A 207 looks like a
@@ -138,12 +147,52 @@ impl Writer<'_> {
         let errors: Vec<&str> = errors.filter_map(Value::as_str).collect();
         let text = self.client.presentable(&errors.join(" "));
         if text.is_empty() {
-            return format!("Jira refused this (error {status}).");
+            return advised(&format!("Jira refused this (error {status})."));
         }
-        text
+        advised(&text)
     }
+}
+
+impl NotDone {
+    /// Only Jira knows more about a rule of its own. The other refusals say
+    /// what to do already.
+    fn with_advice(mut self) -> Self {
+        if let (Some(400 | 409 | 422), PortError::Refused(why)) = (self.status, &mut self.error) {
+            *why = advised(why);
+        }
+        self
+    }
+}
+
+/// Adds what to do to Jira's words, which can end without a full stop.
+fn advised(why: &str) -> String {
+    let is_whole = why.ends_with(['.', '!', '?', '…']);
+    let stop = if is_whole { "" } else { "." };
+    let text = format!("{why}{stop} {LOOK_AT_STORY}");
+    if text.chars().count() > LONGEST_WITH_ADVICE {
+        return why.into();
+    }
+    text
 }
 
 fn issue_id_of(entry: &Value) -> Option<IssueId> {
     issue_id(&serde_json::json!({ "id": entry["issueId"] }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The engine cuts a long line at its end, where the step is.
+    #[test]
+    fn a_step_that_would_be_cut_is_left_out() {
+        let short = "a".repeat(200);
+        assert_eq!(
+            advised(&short),
+            format!("{short}. Look at the story in Jira.")
+        );
+        for long in ["a".repeat(285), format!("{}…", "a".repeat(299))] {
+            assert_eq!(advised(&long), long);
+        }
+    }
 }
