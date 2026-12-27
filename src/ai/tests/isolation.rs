@@ -350,6 +350,11 @@ async fn the_status_says_who_else_could_see_a_text() {
         // It gets nothing that goes to a model of Ollama on this computer.
         let is_here = matches!(kind, Kind::OpenCode1 | Kind::OpenCode2);
         assert_eq!(notes(&fake).await.contains("proxy"), !is_here);
+        // Also if Ollama hands it on.
+        let (name, host) = ("qwen3:8b".into(), "a.example".into());
+        fake.ollama
+            .say(&[Err(LocalError::Elsewhere { name, host })]);
+        assert_eq!(notes(&fake).await.contains("proxy"), !is_here);
         fake.ollama.say(&[Err(LocalError::Slow)]);
 
         let known = notes(&fake).await;

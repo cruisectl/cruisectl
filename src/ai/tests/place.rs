@@ -189,6 +189,14 @@ async fn what_an_organization_sets_for_version_2_counts_too() {
     }
     assert!(fake.ollama.asked().is_empty());
 
+    // One without an address replaces the address of the user.
+    let own = json!({"options": {"baseURL": "http://127.0.0.1:11434/v1"}});
+    put_settings(&fake, &own);
+    say(json!({"canonical": "ollama-cloud"}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.contains("can lead to another place"), "{note}");
+    assert!(fake.ollama.asked().is_empty());
+
     // Beside another address of the user, nobody knows which one counts.
     put_settings(
         &fake,
@@ -330,17 +338,14 @@ fn settings_that_are_not_clear_are_not_called_local() {
     };
     for settings in [
         json!({}),
-        json!({"name": "Mine", "npm": "@ai-sdk/openai-compatible"}),
+        json!({"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": here}}),
+        json!({"canonical": "x", "package": "x", "settings": {"baseURL": here}}),
         models(json!({"id": "a:b", "name": "Mine", "variants": [{"id": "high"}]})),
         models(json!({"modelID": "a:b"})),
     ] {
         assert!(is_clear(&settings, &[here]), "{settings}");
     }
     assert!(is_clear(&json!({"name": "Mine"}), &[]));
-    assert!(is_clear(
-        &json!({"canonical": "x", "package": "x"}),
-        &[here]
-    ));
     assert!(is_clear(&models(json!({"limit": {"context": 1}})), &[]));
     assert!(is_clear(&json!({}), &[here, "http://127.0.0.1:11434"]));
 
@@ -354,8 +359,12 @@ fn settings_that_are_not_clear_are_not_called_local() {
         json!({"nobody": "knows it yet"}),
         models(json!({"canonical": "ollama-cloud"})),
         models(json!({"nobody": "knows it yet"})),
+        json!({"canonical": "x", "settings": {"baseURL": ""}}),
+        json!({"canonical": "x", "models": {"c:d": {"settings": {"baseURL": here}}}}),
     ] {
         assert!(!is_clear(&settings, &[]), "{settings}");
+        // The address is from another place, and nobody knows which one counts.
+        assert!(!is_clear(&settings, &[here]), "{settings}");
     }
     for settings in [
         models(json!({"id": "x:cloud"})),

@@ -155,7 +155,13 @@ pub(super) fn wanted(
     let model = model.split('#').next().unwrap_or(model);
     let server = match *servers {
         _ if settings.iter().any(|one| is_renamed(model, one)) => Server::Unclear(OTHER_NAME),
-        [] if !settings.iter().all(|one| is_harmless(one)) => Server::Unclear(NO_ADDRESS),
+        // The address of one place doesn't help against what another one sets after it.
+        _ if !settings
+            .iter()
+            .all(|one| is_harmless(one) || has_address(one)) =>
+        {
+            Server::Unclear(NO_ADDRESS)
+        }
         [] => Server::Here(OLLAMA_PORT),
         [Some(port)] => Server::Here(port),
         [None] => Server::Elsewhere,
@@ -172,6 +178,14 @@ fn port_here(address: &str) -> Option<u16> {
     let url = Url::parse(&format!("{start}{address}")).ok()?;
     let is_here = matches!(url.host_str(), Some("127.0.0.1" | "localhost"));
     (is_here && url.scheme() == "http").then(|| url.port_or_known_default())?
+}
+
+/// Whether these settings of a provider say themselves where its texts go. The address of a
+/// single model doesn't count, as it says nothing about the others.
+fn has_address(settings: &Value) -> bool {
+    let places = [&settings["options"], &settings["settings"]];
+    let mut found = places.into_iter().map(|place| &place["baseURL"]);
+    found.any(|address| address.as_str().is_some_and(|text| !text.trim().is_empty()))
 }
 
 /// Whether these settings of a provider lead nowhere else, if there is no address in them.
