@@ -158,7 +158,8 @@ fn good() -> Value {
     json!({"checks": {
         "sandbox.helpers": {"details": {"approval policy": "UnlessTrusted"}},
         "config.load": {"details": {
-            "mcp servers": "0", "enabled feature flags": "multi_agent, shell_tool",
+            "mcp servers": "0",
+            "enabled feature flags": "daemon_updates, multi_agent, shell_tool",
         }},
     }})
 }
@@ -225,7 +226,7 @@ async fn the_key_is_nowhere_but_in_its_file() {
     // Also once the user has given another one.
     write(&stage.login(), &login("another-key-0123456789"));
     let runner = &stage.0.runner;
-    let holds = |text: &str| runner.holds_login(Program::Codex, &WORK, &[text], &[]);
+    let holds = |text: &str| runner.holds_login(Program::Codex, false, &WORK, &[text], &[]);
     assert!(holds(&format!("The key is {KEY}.")).expect("can be read"));
 }
 

@@ -8,8 +8,9 @@ use std::fmt::Write;
 use toml::Value;
 
 /// Parts that no agent needs, or that would ask somebody else than the user, start programs
-/// or talk to other servers.
-pub(super) const OFF: [&str; 21] = [
+/// or talk to other servers. `daemon_updates` stays on whatever the settings say, but it only
+/// updates the server in the background, which no agent starts.
+pub(super) const OFF: [&str; 20] = [
     "api_key_model_discovery",
     "apps",
     "browser_use",
@@ -17,7 +18,6 @@ pub(super) const OFF: [&str; 21] = [
     "browser_use_full_cdp_access",
     "computer_use",
     "daemon_auto_start",
-    "daemon_updates",
     "external_agent_memory_import",
     "goals",
     "guardian_approval",
