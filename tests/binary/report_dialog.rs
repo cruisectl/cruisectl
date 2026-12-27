@@ -138,7 +138,9 @@ fn nothing_is_asked_unless_somebody_sees_it_and_can_answer() {
 #[test]
 fn ctrl_c_ends_a_waiting_editor_and_not_the_report() {
     let desk = Desk::new();
-    let mut ui = desk.program("editor", "echo Waits.; sleep 1000").open();
+    // A shell can lose the signal while it starts a program beside itself.
+    let script = "echo Waits.; exec sleep 1000";
+    let mut ui = desk.program("editor", script).open();
     ui.wait_for(&[QUESTION]);
 
     ui.press("e\r");
