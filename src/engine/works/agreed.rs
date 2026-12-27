@@ -237,11 +237,7 @@ impl Words {
                 return Ok(());
             }
         };
-        let settled = list
-            .points()
-            .iter()
-            .filter(|point| point.left() == Left::Nothing);
-        let settled = settled.filter_map(|point| {
+        let settled = list.points().iter().filter_map(|point| {
             let check = told_way(point.way()?);
             Some(json!({ "criterion": point.criterion(), "check": check }))
         });
