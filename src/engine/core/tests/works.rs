@@ -3,8 +3,10 @@
 
 mod handing_over;
 mod judged;
+mod real_board;
 mod sources;
 mod start_and_end;
+mod told;
 mod wishes;
 
 use std::sync::Mutex;
@@ -224,6 +226,7 @@ impl Office {
             },
             words: None,
             asks_copilot: false,
+            only_here: false,
         }
     }
 

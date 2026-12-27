@@ -45,13 +45,13 @@ pub(crate) fn quote(data: &Value, clean: fn(&str) -> String) -> String {
 
 /// How many characters a text takes in what [`quote`] gives, without the quotes around it.
 /// What it cleans away counts too.
-pub(super) fn length(text: &str) -> usize {
+pub(crate) fn length(text: &str) -> usize {
     text.chars().map(length_of).sum()
 }
 
 /// The longest start of the text that takes no more than `most` characters there. `None` if
 /// all of it fits.
-pub(super) fn start(text: &str, most: usize) -> Option<&str> {
+pub(crate) fn start(text: &str, most: usize) -> Option<&str> {
     let mut length = 0;
     let end = text.char_indices().find(|(_, c)| {
         length += length_of(*c);

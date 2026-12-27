@@ -389,7 +389,7 @@ fn of_another_account() -> Snapshot {
         account: Some(JiraAccount {
             site: "other.example".into(),
             email: "alex@example.com".into(),
-            board: 1,
+            board: cruisectl::domain::BoardId::Jira(1),
         }),
         ..snapshot()
     }

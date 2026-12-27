@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod criteria;
 mod folders;
 mod live;
 mod logins;
@@ -33,7 +34,7 @@ use super::state::State;
 use super::trouble::Source;
 use super::works::{Book, Folders, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
-use crate::config::Config;
+use crate::config::{Config, Notifications};
 use crate::store::SavedWork;
 
 /// How often the settings are read again, and the logins are looked at.
@@ -208,9 +209,9 @@ impl Engine {
         Ok(config)
     }
 
-    /// What the settings say about messages on the desktop. `None` if they can't be read,
+    /// What the user wants to hear of on the desktop. `None` if the settings can't be read,
     /// which the works tell the user.
-    pub(super) async fn wants_notifications(&self) -> Option<bool> {
+    pub(super) async fn wanted_notifications(&self) -> Option<Notifications> {
         let (config, _) = self.host()?.settings.read(false).await.ok()?;
         Some(config.notifications)
     }
@@ -223,7 +224,7 @@ impl Engine {
         let works = host.works.states();
         let judged = works.iter().filter_map(WorkState::judged).collect();
         let works = works.into_iter().map(|state| {
-            let asks_copilot = host.works.rules_of(&state.saved.work.repo).copilot;
+            let asks_copilot = host.works.rules_for(&state.saved).copilot;
             view(state, &queue, asks_copilot)
         });
         let works = Some(works.collect());

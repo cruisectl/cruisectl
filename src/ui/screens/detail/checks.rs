@@ -10,7 +10,7 @@ use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::subject::{NoChecks, Subject};
-use super::words::{age, count, duration, run_event, run_mark, step_text};
+use super::words::{NOT_READ, age, count, duration, run_event, run_mark, step_text};
 use crate::domain::{Check, Gap, Job, MergeBlock, MergeState, Pr, Run, RunState};
 use crate::ui::screens::looks::{Looks, Reason, deployments_of, failure_of, missing_jobs, reasons};
 use crate::ui::screens::new_there;
@@ -34,7 +34,7 @@ pub fn draw(doc: &mut Doc, subject: &Subject, pr: &Pr, looks: &Looks, context: &
     }
     if current.is_empty() && others.is_empty() {
         doc.note(match subject.no_checks(pr) {
-            NoChecks::Unread => "Not read yet.",
+            NoChecks::Unread => NOT_READ,
             NoChecks::NoneRan => "No checks ran yet.",
             NoChecks::NoneFound => "None among the newest runs. Look on GitHub.",
         });

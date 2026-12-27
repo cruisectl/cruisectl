@@ -209,6 +209,9 @@ impl Script for World {
     async fn message(&self, saved: &SavedWork) -> Result<String, Failure> {
         let mistake = self.truth().plan.mistake;
         assert_ne!(mistake, Some(saved.work.id), "a mistake");
+        if self.truth().plan.has_slow_messages {
+            sleep(SHORT).await;
+        }
         Ok("Pay by card".into())
     }
 
@@ -216,10 +219,10 @@ impl Script for World {
         Ok(true)
     }
 
-    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
+    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<Written, Failure> {
         let work = &saved.work;
         let pr = || work.pr.clone().expect("a pull request");
-        Ok(match record.step {
+        let deed = match record.step {
             Step::Open => LoopDeed::Open {
                 repo: work.repo.clone(),
                 branch: work.branch.clone(),
@@ -253,7 +256,12 @@ impl Script for World {
                 was: "Pay by card".into(),
             },
             step => panic!("{step:?} is nothing for GitHub"),
-        })
+        };
+        Ok(deed.into())
+    }
+
+    async fn criteria(&self, _: &SavedWork) -> Result<Vec<String>, String> {
+        Err("No page of proofs needs these agents.".into())
     }
 
     async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {
@@ -361,11 +369,13 @@ impl Truth {
             errors: is_red.then_some(error).into_iter().collect(),
             can_retitle: title == "Pay by card",
             title_waits: None,
+            criteria: None,
             title,
             since_push: SignedDuration::from_mins(15),
             pr: match pr.map(|pr| pr.state) {
                 Some(State::Merged(_)) => PrState::Merged,
                 Some(State::Closed(_)) => PrState::Closed,
+                _ if self.plan.is_sent => PrState::Ready,
                 _ => PrState::Draft,
             },
         }

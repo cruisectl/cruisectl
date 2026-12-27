@@ -354,3 +354,78 @@ async fn without_the_texts_nobody_is_asked() {
     assert_eq!(weakened, Some(vec![weak("w2", None)]));
     assert!(stage.world.truth().remote.is_empty(), "it is pushed unseen");
 }
+
+/// Nobody knows then which files the user means.
+#[tokio::test(start_paused = true)]
+async fn a_folder_in_the_middle_of_a_rebase_stays_with_the_user() {
+    let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
+    stage.until_phase(id, Phase::Clean).await;
+    stage.wish(id, Wish::TakeOver).await;
+    let runs = stage.world.truth().runs.clone();
+    stage.world.truth().is_rebasing = true;
+
+    let refused = stage.works.hand_back(id).await;
+
+    let text = "The work folder is in the middle of a rebase. You still have the work. Put that \
+                right, then hand it back again.";
+    assert_eq!(refused, Err(text.into()));
+    sleep(Duration::from_secs(60 * 60)).await;
+    assert_eq!(stage.work(id).hold, Some(Hold::TakenOver));
+    assert_eq!(stage.world.truth().runs, runs);
+
+    stage.world.truth().is_rebasing = false;
+    assert_eq!(stage.works.hand_back(id).await, Ok(()));
+    assert_eq!(stage.work(id).hold, None);
+}
+
+/// The agent can have written half a file by then, and the user has gone on from there.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_has_built_is_tested_and_looked_at_too() {
+    let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
+    stage.until_step(id, Step::Build).await;
+    stage.wish(id, Wish::TakeOver).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    let user = stage.world.enter("feat/pay-1");
+    let mine = |truth: &mut Truth| {
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str("+mine");
+    };
+    mine(&mut stage.world.truth());
+    drop(user);
+    let before = stage.steps(id).len();
+
+    assert_eq!(stage.works.hand_back(id).await, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+
+    let steps = stage.steps(id);
+    let begun = steps[before..].iter().filter_map(|line| match &line.part {
+        StepPart::Began(record) => Some(record.step),
+        StepPart::Ended { .. } => None,
+    });
+    let begun: Vec<Step> = begun.collect();
+    let first = [Step::Test, Step::Commit, Step::Inspect, Step::Push];
+    assert_eq!(begun[..4], first, "{begun:?}");
+    assert!(begun.contains(&Step::Review), "{begun:?}");
+    assert!(!begun.contains(&Step::Build), "{begun:?}");
+    let remote = stage.world.truth().remote["feat/pay-1"].clone();
+    assert!(remote.files.ends_with("+mine"), "{}", remote.files);
+}
+
+/// The agent may still write its last file.
+#[tokio::test(start_paused = true)]
+async fn a_hand_back_right_away_waits_for_the_end_of_the_step() {
+    let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
+    stage.until_step(id, Step::Build).await;
+    stage.wish(id, Wish::TakeOver).await;
+    assert!(stage.state(id).is_busy);
+
+    assert_eq!(stage.works.hand_back(id).await, Ok(()));
+
+    assert_eq!(stage.world.truth().agents, 0);
+    // Nobody has built anything, and the plan doesn't go on by itself.
+    let hold = stage.until_held(id).await;
+    assert_eq!(hold, Hold::Needs(Need::NoChange));
+}

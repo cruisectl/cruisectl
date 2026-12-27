@@ -15,7 +15,8 @@ use super::prs::{
 };
 use super::reader::Reader;
 use crate::domain::{
-    AiRemark, Check, Gap, Person, PrId, RemarkHead, Repeat, Review, UNREAD_PR, UNREAD_REVIEWS,
+    AiRemark, Check, Gap, Person, PrId, RemarkHead, Repeat, Review, UNREAD_CHECKS, UNREAD_PR,
+    UNREAD_REVIEWS,
 };
 use said::{Around, Comment, Said, Thread, Written, lists_of_said, who};
 
@@ -480,7 +481,7 @@ impl Gathered {
             self.without_checks = Some(match () {
                 () if of_checks > 0 => Gap::ChecksNotReadable,
                 () if is_known => Gap::NoCheckRan,
-                () => Gap::SourceFailed("the checks".into()),
+                () => Gap::SourceFailed(UNREAD_CHECKS.into()),
             });
         }
         let (summary, contexts) = rollup.map(|x| (x.state, x.contexts)).unzip();

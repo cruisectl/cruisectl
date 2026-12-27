@@ -173,7 +173,7 @@ fn a_text_kept_for_another_account_says_so() {
         data.account = Some(JiraAccount {
             site: "other.example".into(),
             email: "me@other.example".into(),
-            board: 9,
+            board: cruisectl::domain::BoardId::Jira(9),
         });
         posts::receive(&mut ui, data);
         // The change of the account is news too, and it goes first.
