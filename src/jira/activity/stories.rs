@@ -40,6 +40,12 @@ pub(super) struct Touched {
     pub work: Option<Vec<Value>>,
 }
 
+/// The stories, and why some of the logged time may be missing in them.
+pub(super) struct Stories {
+    pub got: Got<Touched>,
+    pub without_hours: Option<PortError>,
+}
+
 /// All stories that changed since the start, the one that changed last first. Before them
 /// come those where Jira knows that the user did something: in a report about an older
 /// time, the others would push them out.
@@ -49,7 +55,7 @@ pub(super) async fn read(
     asking: &Asking<'_>,
     projects: &BTreeSet<String>,
     recent: &[IssueId],
-) -> Result<Got<Touched>, PortError> {
+) -> Result<Stories, PortError> {
     let Some(days) = Days::of(asking) else {
         let text = "This date is too far away.";
         return Err(PortError::Refused(text.into()));
@@ -69,12 +75,20 @@ pub(super) async fn read(
         ask(days.changed()),
     );
     touched.stories.truncate(MOST_TOUCHED);
+    // Only this search finds time that was logged ahead. A Jira that refuses it does so each
+    // time, and nobody needs to hear that in every report.
+    let is_refused = matches!(worked.problem, Some(PortError::Refused(_)));
+    let without_hours = worked.problem.clone().filter(|_| !is_refused);
     let mut got = Got::new();
+    let mut failure = None;
     for mine in [worked, moved, touched] {
         match mine.problem {
             Some(why @ PortError::Login { .. }) => return Err(why),
-            // Not every Jira can answer these, and the last search finds most of it too.
-            Some(why) => tracing::warn!("could not search for what the user did: {why}"),
+            // The last search finds most of it too, unless there are too many stories.
+            Some(why) => {
+                tracing::warn!("could not search for what the user did: {why}");
+                failure.get_or_insert(why);
+            }
             None => {}
         }
         got.found.extend(mine.stories);
@@ -86,15 +100,16 @@ pub(super) async fn read(
     got.problem = match all.problem {
         Some(why @ PortError::Login { .. }) => return Err(why),
         Some(why) if got.found.is_empty() => return Err(why),
-        None if is_cut => Some(too_many(&days)),
+        None if is_cut => Some(too_many(&days, failure.as_ref())),
         None if all.has_odd => Some(PortError::Other(UNREADABLE.into())),
         problem => problem,
     };
-    Ok(got)
+    Ok(Stories { got, without_hours })
 }
 
-/// The days of a search, with one more at both ends. Jira reads them in the time zone of the
-/// account, which we don't know, and this is enough for all of them.
+/// The days of a search, with one more before them and two after them. Jira reads them in the
+/// time zone of the account, which we don't know, and the last one can end with its first
+/// moment. This is enough for all time zones.
 struct Days {
     first: Date,
     last: Date,
@@ -105,7 +120,7 @@ impl Days {
         let day = |at| TimeZone::UTC.to_datetime(at).date();
         Some(Self {
             first: day(asking.time.start).yesterday().ok()?,
-            last: day(asking.time.end).tomorrow().ok()?,
+            last: day(asking.time.end).tomorrow().ok()?.tomorrow().ok()?,
         })
     }
 
@@ -256,10 +271,18 @@ fn whole(field: &Value, name: &str) -> Option<Vec<Value>> {
     is_whole.then(|| entries.clone())
 }
 
-fn too_many(days: &Days) -> PortError {
-    PortError::Other(format!(
-        "More than {MOST_STORIES} stories changed since {}. Only {MOST_STORIES} of them were \
-         read, first those that you changed.",
-        days.first
-    ))
+/// `failure` is why a search for the user's own changes has not told everything.
+fn too_many(days: &Days, failure: Option<&PortError>) -> PortError {
+    let first = days.first;
+    let start = format!(
+        "More than {MOST_STORIES} stories changed since {first}. Only {MOST_STORIES} of them were \
+         read"
+    );
+    PortError::Other(match failure {
+        None => format!("{start}, first those that you changed."),
+        Some(why) => format!(
+            "{start}. Some that you changed may be missing, because the search for them failed: \
+             {why}"
+        ),
+    })
 }

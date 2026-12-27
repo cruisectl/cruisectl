@@ -109,9 +109,11 @@ impl Data {
             let start = self.activity.zone.to_timestamp(day.at(0, 0, 0, 0));
             start.expect("a day")
         };
+        // A day without a time can mean its first moment, except where it is compared with days.
         let is_in = |entry: &Value, name: &str, who: &str, (from, to): (&str, &str)| {
             let at = entry[name].as_str().and_then(|x| x.parse().ok());
-            let is_then = at.is_some_and(|at| day(from, 0) <= at && at < day(to, 1));
+            let whole_days = i64::from(name == "started");
+            let is_then = at.is_some_and(|at| day(from, 0) <= at && at < day(to, whole_days));
             is_then && entry["author"]["accountId"] == who
         };
         let is_right = |x: &Issue| match given.as_slice() {

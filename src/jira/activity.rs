@@ -13,7 +13,7 @@ use jiff::Timestamp;
 use serde_json::Value;
 use tokio::time::{Instant, timeout_at};
 
-use self::stories::Touched;
+use self::stories::{Stories, Touched};
 use super::client::Client;
 use super::wire::{self, ends_all, text};
 use super::worklog::{TIME_IS_OFF, is_off};
@@ -194,7 +194,9 @@ impl Writer<'_> {
         let recent: Vec<IssueId> = self.own.ids(self.now());
         // If nobody knows it soon, the stories tell.
         let is_off = is_off(self.client, self.memory).await;
-        let Got { found, problem } = stories::read(&asking, &outline.projects, &recent).await?;
+        let Stories { got, without_hours } =
+            stories::read(&asking, &outline.projects, &recent).await?;
+        let Got { found, problem } = got;
         let mut facts = Facts::default();
         facts.unread.extend(problem.map(|why| Unread {
             what: Missing::Stories,
@@ -206,6 +208,12 @@ impl Writer<'_> {
                 what: Missing::Hours,
                 place: None,
                 why: TIME_IS_OFF.into(),
+            });
+        } else if let Some(why) = without_hours {
+            facts.unread.push(Unread {
+                what: Missing::Hours,
+                place: None,
+                why: format!("Some of it may be missing, because a search for it failed: {why}"),
             });
         }
 

@@ -618,7 +618,31 @@ async fn the_search_is_told_what_we_changed_a_moment_ago() {
 
     reader.jira.activity(day()).await.expect("facts");
 
-    assert_eq!(searches(&reader)[0]["reconcileIssues"], json!([10_003]));
+    let seen = reader.fake.seen().into_iter();
+    let seen = seen.filter(|x| x.url.path() == SEARCH);
+    let bodies = seen.map(|x| serde_json::from_slice::<Value>(&x.body).expect("JSON"));
+    let named: Vec<_> = bodies.map(|body| body["reconcileIssues"].clone()).collect();
+    assert_eq!(named, vec![json!([10_003]); 4]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_evening_is_searched_in_every_time_zone() {
+    for hours in [0, 2, 9, 14] {
+        let mut data = long_ago();
+        data.activity.zone = TimeZone::fixed(offset(hours));
+        data.i_write(1, "status", status("Done"));
+        data.issue(1).history[0]["created"] = json!("2026-12-23T23:30:00Z");
+        data.issue(1).updated = at("2026-12-23T23:30:00Z");
+        // The other search that would find it.
+        let refusal = Reply::error(400, "This function does not exist.");
+        data.activity.for_mine = Some(("issuekey", refusal));
+        let reader = Reader::new(data);
+
+        let time = at("2026-12-22T23:50:00Z")..at("2026-12-23T23:54:00Z");
+        let facts = reader.jira.activity(time).await.expect("facts");
+
+        assert_eq!(moves(&facts), ["PAY-1 to Done"], "{hours}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -1104,6 +1128,70 @@ async fn a_jira_that_cannot_search_for_a_person_is_still_read() {
     }
 }
 
+/// What Jira answers to a search that fails, and what the report says about that.
+fn failures() -> [(Reply, &'static str); 3] {
+    [
+        (Reply::error(400, "No."), "No."),
+        (
+            Reply::text(500, "").after(Duration::from_secs(19)),
+            "Jira didn't answer in time.",
+        ),
+        (Reply::text(500, ""), ""),
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cut_list_does_not_promise_what_a_failed_search_has_lost() {
+    for start in ["worklogAuthor", "status", "issuekey"] {
+        for (reply, why) in failures() {
+            let mut data = long_ago();
+            data.activity.for_mine = Some((start, reply));
+
+            let (_reader, facts) = read(data).await;
+
+            let mut unread = facts.unread.iter();
+            let unread = unread.find(|unread| unread.what == Missing::Stories);
+            let unread = unread.expect(start);
+            let text = "More than 200 stories changed since 2026-12-21. Only 200 of them were \
+                        read. Some that you changed may be missing, because the search for them \
+                        failed: ";
+            let told = unread.why.strip_prefix(text).expect(&unread.why);
+            assert!(told.contains(why) && !told.is_empty(), "{told}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_search_for_logged_time_is_named() {
+    let [_, slow, broken] = failures();
+    for (start, reply, is_named) in [
+        ("worklogAuthor", slow.0.clone(), true),
+        ("worklogAuthor", broken.0, true),
+        // The last search finds the same stories.
+        ("status", slow.0.clone(), false),
+        ("issuekey", slow.0, false),
+    ] {
+        let mut data = Data::scrum();
+        data.activity.for_mine = Some((start, reply));
+
+        let (_reader, facts) = read(data.clone()).await;
+
+        let kinds: Vec<_> = facts.unread.iter().map(|unread| unread.what).collect();
+        assert_eq!(kinds, Vec::from_iter(is_named.then_some(Missing::Hours)));
+        let why = facts.unread.iter().all(|unread| {
+            let start = "Some of it may be missing, because a search for it failed: ";
+            unread.why.starts_with(start) && unread.place.is_none()
+        });
+        assert!(why, "{:?}", facts.unread);
+
+        // Without time tracking there is nothing to miss.
+        data.posts.configuration = json!({"timeTrackingEnabled": false});
+        let (_reader, facts) = read(data).await;
+        let hours = facts.unread.iter().filter(|x| x.what == Missing::Hours);
+        assert_eq!(hours.count(), 1);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_slow_search_for_a_person_leaves_time_for_the_stories() {
     for start in ["worklogAuthor", "status", "issuekey"] {
@@ -1116,11 +1204,9 @@ async fn a_slow_search_for_a_person_leaves_time_for_the_stories() {
 
         let (_reader, facts) = read(data).await;
 
-        assert_eq!(
-            (facts.hours.len(), facts.unread),
-            (6 * 25, vec![]),
-            "{start}"
-        );
+        assert_eq!(facts.hours.len(), 6 * 25, "{start}");
+        let lacks_stories = facts.unread.iter().any(|x| x.what == Missing::Stories);
+        assert!(!lacks_stories, "{start}");
     }
 }
 
