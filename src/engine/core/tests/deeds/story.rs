@@ -1,6 +1,6 @@
 //! The story of a pull request that goes to the team.
 
-use super::super::fake::{Reply, after, failing};
+use super::super::fake::{Reply, after, failing, reading_after};
 use super::*;
 use crate::domain::{Choice, Column, Person, ReviewTrip, StatusId, Subject, ToReview};
 use crate::domain::{Content, FieldAsk};
@@ -713,12 +713,12 @@ async fn what_waits_behind_a_story_that_got_there_still_goes() {
     let w = World::new().await;
     let errand = ready(&w.draft());
     w.order(1, &errand, &Consent::None).await;
-    w.t.moved_elsewhere(STORY, "In Progress", "In Review").await;
-    w.t.fake.on_change(after(3));
+    w.t.fake.on_change(reading_after(3));
     let (engine, client, me) = (w.t.engine.clone(), w.t.me, w.login());
     let doing =
         tokio::spawn(async move { engine.do_deed(client, 1, Some(&me), errand, &YES).await });
     wait_ms(1_000).await;
+    w.t.moved_elsewhere(STORY, "In Progress", "In Review").await;
     let newer = w.t.start(move_to(STORY, "Done")).await;
 
     let (text, is_whole) = read(doing.await.expect("no panic"));
