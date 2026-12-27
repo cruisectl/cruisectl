@@ -4,6 +4,7 @@
 //! can change all of it, also settings and hooks. Out here nobody uses it but
 //! `import`, and that only in a sandbox.
 
+use std::collections::HashSet;
 use std::fmt::Write;
 use std::fs;
 use std::io::ErrorKind;
@@ -174,19 +175,20 @@ impl WorkFolders {
         if !git.exists() {
             return Ok(Vec::new());
         }
+        let known = self.store.without_known().await?;
+        let theirs = StandIn::of_agent(&self.store, &git).await?;
+        let mut lost = lost_commits(&theirs, &["--all"], &known, None).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
-        let mut known = self.store.without_known().await?;
-        // The agent doesn't have those that are newer, so each one is named.
         if let Some(tip) = own_tip(&own, &folder.branch).await? {
             let list = own.list(format!("{tip}\n{known}").as_bytes())?;
             let call = own.call(["rev-list", "--stdin"]).long().input(list);
             let ours = own.ask(&call).await?;
-            for commit in String::from_utf8_lossy(&ours).lines() {
-                let _ = writeln!(known, "^{commit}");
-            }
+            let ours = String::from_utf8_lossy(&ours);
+            let ours: HashSet<&str> = ours.lines().collect();
+            // Git of the agent can't leave them out, since it doesn't have the newer ones.
+            lost.retain(|commit| !ours.contains(commit.id.as_str()));
         }
-        let theirs = StandIn::of_agent(&self.store, &git).await?;
-        lost_commits(&theirs, &["--all"], &known, None).await
+        Ok(lost)
     }
 
     /// Takes the Git folder of the last agent away without importing it, after
