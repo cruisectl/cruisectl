@@ -99,6 +99,9 @@ async fn a_model_in_the_cloud_is_not_local() {
         with("remote_host", json!("ollama.com")),
         with("remote_host", json!({"url": "ollama.com"})),
         with("remote_host", json!(false)),
+        with("remote_host", json!(["ollama.com"])),
+        with("remote_host", json!(-1)),
+        with("remote_host", json!(0.5)),
         with("remote_host", json!(" ")),
     ] {
         let error = look(&about).await.expect_err("it runs elsewhere");
