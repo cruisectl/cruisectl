@@ -349,6 +349,21 @@ fn an_ai_gets_only_so_much_and_the_rest_is_named() {
     assert_eq!(sent + none, 20);
 }
 
+/// Without any line, it would look as if there were none.
+#[test]
+fn a_file_without_room_for_one_line_is_left_out() {
+    let file = |at: u32| long(&format!("src/{at}.rs"), 1, &"x".repeat(3_000 + at as usize));
+    let all = changes((0..100).map(file).collect());
+    let data = data(&about(&all, None));
+    let files = data["files"].as_array().expect("files");
+    assert!(files.len() > 50, "{}", files.len());
+    for file in files {
+        let line = file["lines"][1].as_str().expect("a line");
+        assert!(line.starts_with("1 +xxx"), "{line}");
+    }
+    assert_eq!(gaps(all.files).len(), 100 - files.len());
+}
+
 #[test]
 fn thousands_of_names_are_no_long_question() {
     let name = |at: usize| format!("{}/{at}", "folder".repeat(20));
@@ -426,6 +441,17 @@ fn long_texts_are_cut_and_the_user_knows() {
 }
 
 #[test]
+fn a_description_that_jira_cut_counts_as_cut() {
+    let mut story = story(&[]);
+    story
+        .description
+        .push(Block::Label(crate::domain::CUT_NOTE.into()));
+    let all = changes(vec![card()]);
+    let hints = read_hints(&answer(&[], &[]), &about(&all, Some(&story))).expect("hints");
+    assert_eq!(hints.gaps, [HintGap::Story(LeftOut::Description)]);
+}
+
+#[test]
 fn nothing_is_asked_without_a_line() {
     let nothing = [
         vec![],
@@ -489,9 +515,10 @@ fn what_the_ai_says_is_short_and_safe_to_show() {
     answer["summary"] = bad.repeat(50).into();
     let hints = read_hints(&answer, &about(&all, None)).expect("hints");
     assert_eq!(hints.places.len(), 1, "one without words says nothing");
-    for text in [&hints.summary, &hints.places[0].words] {
-        assert!(text.chars().count() <= 800, "{text}");
-        assert!(text.starts_with("Ask anna or x"), "{text}");
+    for (text, most) in [(&hints.summary, 800), (&hints.places[0].words, 400)] {
+        assert_eq!(text.chars().count(), most, "{text}");
+        assert!(text.starts_with("Ask anna or now."), "{text}");
+        assert!(text.ends_with('…'), "{text}");
         for part in ["@", "\u{202e}", "\n", "evil"] {
             assert!(!text.contains(part), "{text}");
         }
