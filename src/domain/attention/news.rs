@@ -8,7 +8,7 @@ use super::agents::reason_of_work;
 use super::calls::{Call, Caller, Reason};
 use super::index::Index;
 use super::is_approved;
-use super::runs::{failed_on_default_branch, is_on_default_branch};
+use super::runs::failed_on_default_branch;
 use super::works::open_works;
 use crate::domain::{Pr, Review, Run, Verdict};
 
@@ -55,7 +55,7 @@ fn commit(run: &Run) -> Caller {
     Caller::Commit(run.repo.clone(), run.head.clone())
 }
 
-/// Whose pipelines go on, of those that the user would hear of if they failed.
+/// Whose pipelines go on. Commits of all branches are among them, which does no harm.
 pub(super) fn pipelines_under_way(s: &Index) -> HashSet<Caller> {
     let own = s
         .prs
@@ -67,7 +67,6 @@ pub(super) fn pipelines_under_way(s: &Index) -> HashSet<Caller> {
     };
     let prs = own.filter(goes_on).map(|pr| Caller::Pr(pr.id.clone()));
     let runs = s.runs.iter().filter(|run| run.state.is_going_on());
-    let runs = runs.filter(|run| is_on_default_branch(s, run));
     prs.chain(runs.map(commit)).collect()
 }
 

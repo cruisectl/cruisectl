@@ -65,7 +65,7 @@ fn has_failed_on_default_branch(s: &Index, run: &Run) -> bool {
     run.state.has_failed() && is_on_default_branch(s, run) && !agent_works_on(s, run)
 }
 
-pub(super) fn is_on_default_branch(s: &Index, run: &Run) -> bool {
+fn is_on_default_branch(s: &Index, run: &Run) -> bool {
     let repo = s.repos.iter().find(|repo| repo.id == run.repo);
     match repo.and_then(|repo| repo.default_branch.as_ref()) {
         Some(branch) => run.branch == *branch,

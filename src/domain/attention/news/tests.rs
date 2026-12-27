@@ -234,6 +234,13 @@ fn a_failed_pipeline_on_the_default_branch_calls() {
     assert!(told(&on("main", RunState::WaitingForApproval)).is_empty());
     assert!(told(&on("feat/other", RunState::Failed)).is_empty());
 
+    let mut fixed = on("main", RunState::Failed);
+    fixed.runs.push(Run {
+        at: at(6),
+        ..run(2, RunState::Passed)
+    });
+    assert!(told(&fixed).is_empty());
+
     // Each push is a call, with however many workflows.
     let mut many = on("main", RunState::Failed);
     for (id, head, second) in [(2, "c0", 7), (3, "c1", 9)] {
