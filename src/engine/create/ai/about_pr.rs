@@ -17,11 +17,15 @@ use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, Choice, Job};
 use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
 use crate::engine::said::KeptSaid;
+use crate::engine::state::State;
 use crate::engine::text::Label;
 use crate::store::{SavedSaid, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone.";
+const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
+const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
+                         again.";
 
 /// Something to ask about a pull request.
 pub(super) trait Wish: Sync {
@@ -43,19 +47,22 @@ pub(super) trait Wish: Sync {
         &self,
         engine: &Engine,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
     ) -> impl Future<Output = Result<Question<Self::Said>, String>> + Send;
 }
 
 /// Whose texts they are. After a logout, the account can still look the same.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Logins {
     jira: u64,
     pub github: u64,
+    /// `gh` can log in somebody else, and only the next sync notices.
+    person: String,
 }
 
 pub(super) struct Question<T> {
-    pub story: Option<StoryKey>,
+    /// All keys that the pull request names, whether they are stories or not.
+    pub keys: Vec<StoryKey>,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -65,7 +72,7 @@ pub(super) struct Question<T> {
 pub(super) struct Asked<T> {
     job: Job,
     read: Read<T>,
-    /// Stands for all that the AI gets.
+    /// See [`print`].
     print: String,
 }
 
@@ -119,15 +126,17 @@ impl Engine {
         agreed: Option<&AiTarget>,
         cancel: &CancellationToken,
     ) -> Result<StoryAnswer, String> {
-        let (pr, logins) = (wish.pr(), self.logins_now());
+        let pr = wish.pr();
+        let logins = self.logins_now(&self.lock()).ok_or(NO_PERSON)?;
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
-        let read = || self.known_or_question(account, logins, wish);
-        let choose = async |story: Option<&StoryKey>| {
-            let project = story.and_then(StoryKey::project);
-            let mut rules = desk.rules_for_code(&pr.repo, project).await?;
+        let read = || self.known_or_question(account, &logins, wish);
+        let choose = async |keys: &[StoryKey]| {
+            let projects = keys.iter().filter_map(StoryKey::project);
+            let projects = projects.map(String::from).collect();
+            let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, pr, story).await?;
+                rules.stays_here = self.promise(account, pr, keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed)
                 .await
@@ -137,8 +146,7 @@ impl Engine {
             First::Ask(question) => question,
         };
         // Whoever has to say yes first doesn't wait for the questions before this one.
-        let choosing = choose(question.story.as_ref());
-        if let Chosen::Ask(first) = unless_stopped(cancel, choosing).await? {
+        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&question.keys)).await? {
             return Ok(needs_yes(first));
         }
         drop(question);
@@ -150,8 +158,7 @@ impl Engine {
             First::Known(answer) => return Ok(answer),
             First::Ask(question) => question,
         };
-        let choosing = choose(question.story.as_ref());
-        let choice = match unless_stopped(cancel, choosing).await? {
+        let choice = match unless_stopped(cancel, choose(&question.keys)).await? {
             Chosen::Go(choice) => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
         };
@@ -172,7 +179,7 @@ impl Engine {
         self.log_wish::<W>(program, pr, "ok");
         let saved = SavedSaid {
             asked: print,
-            whose: self.lock().github_id().map(Into::into),
+            whose: Some(logins.person.clone()),
             told: AboutPr {
                 pr: pr.clone(),
                 head,
@@ -181,35 +188,41 @@ impl Engine {
                 said,
             },
         };
-        self.keep_what_was_said(account, logins, saved)?;
+        self.keep_what_was_said(account, &logins, saved)?;
         Ok(StoryAnswer::Done(wish.done(program)))
     }
 
-    fn logins_now(&self) -> Logins {
-        Logins {
+    /// `None` as long as GitHub hasn't said who is logged in.
+    fn logins_now(&self, state: &State) -> Option<Logins> {
+        Some(Logins {
             jira: *self.logins().borrow(),
             github: *self.github_logins().borrow(),
-        }
+            person: state.github_id()?.into(),
+        })
     }
 
     async fn known_or_question<W: Wish>(
         &self,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
         wish: &W,
     ) -> Result<First<W::Said>, String> {
         let question = wish.question(self, account, logins).await?;
+        if self.logins_now(&self.lock()).as_ref() != Some(logins) {
+            return Err(OTHER_LOGIN.into());
+        }
         let known = self.known_answer(account, logins, wish.pr(), &question);
         Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
     }
 
     /// Why the code of this pull request goes to no AI service, if the user was told so when
-    /// they handed over its story. That stays true, whatever the settings say later.
+    /// they handed over its story, or another one that it names. That stays true, whatever
+    /// the settings say later, for as long as cruisectl knows the work.
     async fn promise(
         &self,
         account: &Account,
         pr: &PrId,
-        story: Option<&StoryKey>,
+        keys: &[StoryKey],
     ) -> Result<Option<String>, String> {
         let branch = {
             let state = self.lock();
@@ -220,7 +233,6 @@ impl Engine {
         let is_its_place = |repo: &str, of: &str| {
             repo.eq_ignore_ascii_case(&pr.repo) && branch.as_deref() == Some(of)
         };
-        let is_its_story = |key: &StoryKey| story == Some(key);
         let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
         let (works, lost) = self.book().call(read).await.map_err(|error| {
             format!(
@@ -230,7 +242,7 @@ impl Engine {
         })?;
         if let Some(lost) = lost
             .iter()
-            .find(|lost| is_its_story(&lost.story) || is_its_place(&lost.repo, &lost.branch))
+            .find(|lost| keys.contains(&lost.story) || is_its_place(&lost.repo, &lost.branch))
         {
             return Ok(Some(format!(
                 "What you agreed to when you handed over {} can't be read any more, so its code \
@@ -241,10 +253,13 @@ impl Engine {
         let is_about_it = |saved: &&SavedWork| {
             let (work, whose) = (&saved.work, &saved.beside.account);
             // Another site can have a story with the same key.
-            let is_same_site = whose.is_none() || whose == account;
+            let is_same_site = whose.as_ref().is_none_or(|whose| {
+                let ours = account.as_ref();
+                ours.is_some_and(|ours| ours.has_same_site(whose))
+            });
             work.pr.as_ref() == Some(pr)
                 || is_its_place(&work.repo, &work.branch)
-                || is_same_site && is_its_story(&work.story)
+                || is_same_site && keys.contains(&work.story)
         };
         let mut promised = works.iter().filter(|saved| saved.beside.only_here);
         Ok(promised.find(is_about_it).map(|saved| {
@@ -261,7 +276,7 @@ impl Engine {
     fn known_answer<T: KeptSaid>(
         &self,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
         pr: &PrId,
         question: &Question<T>,
     ) -> Option<StoryAnswer> {
@@ -282,11 +297,12 @@ impl Engine {
     fn keep_what_was_said<T: KeptSaid>(
         &self,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
         said: SavedSaid<T>,
     ) -> Result<(), String> {
         let mut state = self.lock();
-        if state.whose.account != *account || self.logins_now() != logins {
+        let now = self.logins_now(&state);
+        if state.whose.account != *account || now.as_ref() != Some(logins) {
             return Err(LOGIN_CHANGED.into());
         }
         state.keep_said(said);
@@ -320,10 +336,39 @@ async fn answer_to<T: Send + 'static>(
     in_background(move || (asked.read)(&value)).await?
 }
 
+/// Stands for all that we ask and tell. An update with better instructions asks anew.
+///
+/// The program isn't in it: which one works is only known after asking each, and as long as
+/// the first choice is out of order, the user would pay for both in turn.
 fn print(job: &Job) -> String {
+    let mut all = Sha256::new();
+    all.update(&job.instructions);
+    all.update([0]);
+    all.update(job.data.to_string());
     let mut print = String::new();
-    for byte in Sha256::digest(job.data.to_string()) {
+    for byte in all.finalize() {
         let _ = write!(print, "{byte:02x}");
     }
     print
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::ai::Shape;
+
+    #[test]
+    fn other_words_or_other_data_are_another_question() {
+        let job = |instructions: &str, data: &str| Job {
+            instructions: instructions.into(),
+            data: json!(data),
+            shape: Shape::Flag,
+        };
+        let first = print(&job("Look", "at this"));
+        assert_eq!(first, print(&job("Look", "at this")));
+        assert_ne!(first, print(&job("Look closely", "at this")));
+        assert_ne!(first, print(&job("Look", "at that")));
+    }
 }

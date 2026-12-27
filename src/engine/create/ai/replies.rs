@@ -36,12 +36,12 @@ impl Wish for ForAuthor {
         &self,
         engine: &Engine,
         _: &Account,
-        logins: Logins,
+        logins: &Logins,
     ) -> Result<Question<Replies>, String> {
         let pr = &self.pr;
         // The commit is older than the comments or as old. Too old only means that the user
         // is told once too often that there is a newer one.
-        let (story, head, author) = engine.own_pr(pr)?;
+        let (keys, head, author) = engine.own_pr(pr)?;
         // As the user sees them, with what they said to them here.
         let Content::Talk(talk) = *engine.look_at(Subject::Talk(pr.clone())).await? else {
             return Err(REPORT.into());
@@ -61,7 +61,7 @@ impl Wish for ForAuthor {
         let nothing =
             || format!("No comment of a colleague waits for you in {pr}, so nothing was sent.");
         Ok(Question {
-            story,
+            keys,
             head,
             asked: asked.await?.ok_or_else(nothing)?,
         })
@@ -69,11 +69,11 @@ impl Wish for ForAuthor {
 }
 
 impl Engine {
-    /// Its story, its newest commit and who opened it, if that is the user.
-    fn own_pr(&self, pr: &PrId) -> Result<(Option<StoryKey>, Sha, Person), String> {
+    /// The stories that it names, its newest commit and who opened it, if that is the user.
+    fn own_pr(&self, pr: &PrId) -> Result<(Vec<StoryKey>, Sha, Person), String> {
         let state = self.lock();
         let not_open = || format!("{pr} isn't among the open pull requests.");
-        let story = state.story_of_pr(pr).ok_or_else(not_open)?.key();
+        let keys = state.named_by_pr(pr).ok_or_else(not_open)?.keys;
         let mut prs = state.github.data.prs.iter();
         let known = prs.find(|known| known.id == *pr).ok_or_else(not_open)?;
         if state.github_id() != Some(&known.author.id) {
@@ -81,6 +81,6 @@ impl Engine {
                 "{pr} isn't your pull request, so its comments don't wait for you."
             ));
         }
-        Ok((story, known.head.clone(), known.author.clone()))
+        Ok((keys, known.head.clone(), known.author.clone()))
     }
 }

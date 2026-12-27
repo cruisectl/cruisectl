@@ -9,7 +9,7 @@ use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::ai::{BadHints, ToReviewWithHints, hints_job, read_hints};
 use crate::domain::{Changes, Content, PrId, ReviewHints, Sha, StoryDetails, StoryKey, Subject};
-use crate::engine::linking::StoryOfPr;
+use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::text::REPORT;
 use crate::ports::PrTexts;
 
@@ -26,6 +26,8 @@ pub(super) struct ForReviewer {
 struct Material {
     texts: PrTexts,
     story: Option<StoryDetails>,
+    /// What the pull request names, whether they are stories or not.
+    keys: Vec<StoryKey>,
     changes: Changes,
 }
 
@@ -35,6 +37,11 @@ impl Material {
             title: &self.texts.title,
             text: &self.texts.body,
             story: self.story.as_ref(),
+            perhaps_stories: if self.story.is_some() {
+                &[]
+            } else {
+                &self.keys
+            },
             changes: &self.changes,
         }
     }
@@ -62,15 +69,17 @@ impl Wish for ForReviewer {
         &self,
         engine: &Engine,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
     ) -> Result<Question<ReviewHints>, String> {
         let pr = &self.pr;
-        let story = engine.lock().story_of_pr(pr);
-        let story = story.ok_or_else(|| format!("{pr} isn't among the open pull requests."))?;
+        let named = engine.lock().named_by_pr(pr);
+        let NamedByPr { story, keys } =
+            named.ok_or_else(|| format!("{pr} isn't among the open pull requests."))?;
         let changes = engine.changes_now(logins, self).await?;
         let texts = engine.texts_of_pr(logins, pr).await?;
         let story = match story {
-            StoryOfPr::None => None,
+            StoryOfPr::Unread => return Err(unread(pr, &keys)),
+            StoryOfPr::None | StoryOfPr::Unsure => None,
             StoryOfPr::Known(key) => Some(engine.story_for_hints(account, pr, key, "").await?),
             StoryOfPr::Elsewhere(key) => {
                 let but = " If it isn't its story, link the pull request to another one or to \
@@ -78,10 +87,10 @@ impl Wish for ForReviewer {
                 Some(engine.story_for_hints(account, pr, key, but).await?)
             }
         };
-        let key = story.as_ref().map(|story| story.key.clone());
         let material = Material {
             texts,
             story,
+            keys: keys.clone(),
             changes,
         };
         let asked = in_background(move || {
@@ -92,7 +101,7 @@ impl Wish for ForReviewer {
             Some(Asked::new(job, read))
         });
         Ok(Question {
-            story: key,
+            keys,
             head: self.head.clone(),
             asked: asked.await?.ok_or(NOTHING_TO_SEE)?,
         })
@@ -100,14 +109,14 @@ impl Wish for ForReviewer {
 }
 
 impl Engine {
-    pub(super) async fn texts_of_pr(&self, logins: Logins, pr: &PrId) -> Result<PrTexts, String> {
+    pub(super) async fn texts_of_pr(&self, logins: &Logins, pr: &PrId) -> Result<PrTexts, String> {
         let (github, pr) = (self.ports().github.clone(), pr.clone());
         let texts = async move { github.pr_texts(&pr).await };
         self.ask_github_for_user(logins.github, texts).await
     }
 
     /// The changes, if they still lead to the commit that the user sees.
-    async fn changes_now(&self, logins: Logins, wanted: &ForReviewer) -> Result<Changes, String> {
+    async fn changes_now(&self, logins: &Logins, wanted: &ForReviewer) -> Result<Changes, String> {
         let github = self.ports().github.clone();
         let at = Subject::Changes(wanted.pr.clone());
         let look = async move { github.look(&at).await };
@@ -140,4 +149,13 @@ impl Engine {
             text
         })
     }
+}
+
+fn unread(pr: &PrId, keys: &[StoryKey]) -> String {
+    let keys: Vec<_> = keys.iter().map(StoryKey::to_string).collect();
+    format!(
+        "{pr} names {}, and Jira hasn't said yet what is on your board, so nothing was sent to an \
+         AI. Sync, then ask again.",
+        keys.join(", ")
+    )
 }
