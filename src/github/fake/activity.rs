@@ -32,15 +32,18 @@ pub(crate) fn with_repos(data: Data, repos: &[(&str, Repo)]) -> Data {
         .map(|(name, repo)| (name.to_string(), repo.clone()))
         .collect();
     let same = repos.clone();
-    data.answers("DoneInPrs", move |asked| in_prs(&repos, asked))
-        .answers("DoneInRepo", move |asked| in_repo(&same, asked))
+    data.answers_text("DoneInPrs", move |asked, question| {
+        in_prs(&repos, asked, question)
+    })
+    .answers_text("DoneInRepo", move |asked, question| {
+        in_repo(&same, asked, question)
+    })
 }
 
-fn in_prs(repos: &BTreeMap<String, Repo>, asked: &Value) -> Reply {
+fn in_prs(repos: &BTreeMap<String, Repo>, asked: &Value, question: &str) -> Reply {
     let Some((name, repo)) = find(repos, asked) else {
         return nothing();
     };
-    let question = asked["question"].as_str().expect("a question");
     let search = asked["search"].as_str().expect("a search");
     assert!(search.contains("(involves:@me OR reviewed-by:@me)"));
     let mut prs = search_in(&repo.mine, &name, &asked["search"]);
@@ -71,12 +74,11 @@ fn in_prs(repos: &BTreeMap<String, Repo>, asked: &Value) -> Reply {
     reply("DoneInPrs", repo, data)
 }
 
-fn in_repo(repos: &BTreeMap<String, Repo>, asked: &Value) -> Reply {
+fn in_repo(repos: &BTreeMap<String, Repo>, asked: &Value, question: &str) -> Reply {
     let Some((name, repo)) = find(repos, asked) else {
         return nothing();
     };
     assert_eq!(asked["me"], "U_alex", "GitHub knows no other ID here");
-    let question = asked["question"].as_str().expect("a question");
     let mut answer = json!({});
     let mut data = json!({});
     if asked["with_commits"] == true {

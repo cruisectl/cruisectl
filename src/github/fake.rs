@@ -39,8 +39,8 @@ pub(crate) struct Data {
     pub(crate) time: Option<Timestamp>,
 }
 
-/// Makes the answer to a question from its variables, with its text as `question`.
-type Answer = Box<dyn FnMut(&Value) -> Reply + Send>;
+/// Makes the answer to a question from its variables and its text.
+type Answer = Box<dyn FnMut(&Value, &str) -> Reply + Send>;
 
 impl Default for Data {
     fn default() -> Self {
@@ -100,9 +100,18 @@ impl Data {
 
     /// The same if the answer depends on what is asked for.
     pub(crate) fn answers(
+        self,
+        name: &str,
+        mut answer: impl FnMut(&Value) -> Reply + Send + 'static,
+    ) -> Self {
+        self.answers_text(name, move |asked, _| answer(asked))
+    }
+
+    /// The same if the answer also depends on the text of the question.
+    pub(crate) fn answers_text(
         mut self,
         name: &str,
-        answer: impl FnMut(&Value) -> Reply + Send + 'static,
+        answer: impl FnMut(&Value, &str) -> Reply + Send + 'static,
     ) -> Self {
         self.answers.insert(name.into(), Box::new(answer));
         self
@@ -112,12 +121,12 @@ impl Data {
     pub(crate) fn fail_after(&mut self, name: &str, count: usize) {
         let mut answer = self.answers.remove(name).expect("an answer");
         let mut left = count;
-        let answer = move |asked: &Value| {
+        let answer = move |asked: &Value, question: &str| {
             if left == 0 {
                 return Reply::text(500, "");
             }
             left -= 1;
-            answer(asked)
+            answer(asked, question)
         };
         self.answers.insert(name.into(), Box::new(answer));
     }
@@ -125,14 +134,14 @@ impl Data {
     /// Each answer to the question of this name is changed like this.
     pub(crate) fn change(&mut self, name: &str, change: impl Fn(&mut Value) + Send + 'static) {
         let mut answer = self.answers.remove(name).expect("an answer");
-        let answer = move |asked: &Value| answer(asked).changed(&change);
+        let answer = move |asked: &Value, question: &str| answer(asked, question).changed(&change);
         self.answers.insert(name.into(), Box::new(answer));
     }
 
     /// Each answer to the question of this name takes so long.
     pub(crate) fn slow(&mut self, name: &str, by: Duration) {
         let mut answer = self.answers.remove(name).expect("an answer");
-        let answer = move |asked: &Value| answer(asked).after(by);
+        let answer = move |asked: &Value, question: &str| answer(asked, question).after(by);
         self.answers.insert(name.into(), Box::new(answer));
     }
 
@@ -166,10 +175,9 @@ impl Data {
         }
         let name = seen.operation()?;
         if let Some(answer) = self.answers.get_mut(&name) {
-            let mut body = seen.json();
-            let mut asked = body["variables"].take();
-            asked["question"] = body["query"].take();
-            return Some(answer(&asked));
+            let body = seen.json();
+            let question = body["query"].as_str().expect("a question");
+            return Some(answer(&body["variables"], question));
         }
         let replies = self.queries.get_mut(&name)?;
         if replies.len() > 1 {
