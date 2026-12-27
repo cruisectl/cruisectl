@@ -54,7 +54,7 @@ impl Offers {
 pub(super) fn is_general(cmd: Cmd) -> bool {
     let is_wide = matches!(
         cmd,
-        Cmd::Back | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
+        Cmd::Back | Cmd::AskAi | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
     );
     is_wide || is_for_no_item(cmd)
 }
@@ -71,7 +71,6 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Redraw
             | Cmd::Sync
             | Cmd::NewStory
-            | Cmd::AskAi
             | Cmd::Unsent
             | Cmd::Shell
             | Cmd::Shutdown
@@ -188,6 +187,8 @@ impl App {
         let own = restart.map(|name| (Cmd::Rerun, name)).into_iter();
         let own = own.chain(stop.map(|name| (Cmd::Stop, name)));
         let own = own.chain(in_terminal.iter().copied());
+        let look = self.look_at_work();
+        let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
         let own = own.map(|(cmd, name)| (cmd, name.to_string()));
         let undo = self.name_of_undo().map(|name| (Cmd::Undo, name));
         let comment = self.name_of_comment().map(|name| (Cmd::Comment, name));

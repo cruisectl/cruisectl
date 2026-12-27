@@ -26,8 +26,6 @@ const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
 /// The command that closes the UI.
 const QUIT: &str = ":q";
-/// What belongs to a chosen row or card below its first one.
-const AROUND_CHOSEN: u16 = 4;
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
@@ -135,7 +133,7 @@ impl App {
     /// Where the row or the card with the cursor was drawn. The hidden cursor of the
     /// terminal belongs there, for screen readers.
     pub fn chosen_place(&self) -> Option<Position> {
-        self.hits.chosen()
+        self.hits.chosen().map(Rect::as_position)
     }
 
     pub fn draw(&self, frame: &mut Frame, now: Timestamp) {
@@ -259,7 +257,7 @@ impl App {
             return;
         };
         let buffer = frame.buffer_mut();
-        if let Some(cell) = buffer.cell_mut(chosen)
+        if let Some(cell) = buffer.cell_mut(chosen.as_position())
             && cell.symbol() == signs::CURSOR
         {
             cell.set_symbol(" ");
@@ -268,8 +266,7 @@ impl App {
         if self.has_panes_in_view() && self.panes.count() > 1 {
             return;
         }
-        let last = (chosen.y + AROUND_CHOSEN).min(body.bottom().saturating_sub(1));
-        let hidden = (last + 1).saturating_sub(area.y);
+        let hidden = chosen.bottom().saturating_sub(area.y);
         let most = chosen.y.saturating_sub(body.y);
         let by = hidden.min(most);
         if by == 0 {
