@@ -111,7 +111,7 @@ mod tests {
             Ok(child)
         });
 
-        let error = result.err().expect("should be refused");
+        let error = result.expect_err("should be refused");
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
         let mut output = output.expect("it has started");
         let read = timeout(LONG, output.read_to_end(&mut Vec::new())).await;

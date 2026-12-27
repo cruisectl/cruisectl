@@ -176,7 +176,7 @@ async fn once_the_report_is_done_no_program_starts() {
     let late = sources
         .started
         .start(&mut tokio::process::Command::new("/bin/true"));
-    let error = late.err().expect("should be refused");
+    let error = late.expect_err("should be refused");
     assert_eq!(error.kind(), std::io::ErrorKind::Interrupted);
 }
 
