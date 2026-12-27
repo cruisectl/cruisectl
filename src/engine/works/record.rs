@@ -92,7 +92,8 @@ impl Change<'_> {
     }
 
     /// Whether an agent may have written something, and nobody has heard which model it was.
-    /// That is so after a kill.
+    /// That is so after a kill. A step that we stop is looked at too, but its end was told
+    /// before, and so it is counted already.
     fn has_lost_a_run(&self) -> bool {
         let is_writer = |open: &&StepRecord| open.step.needs_agent() && !open.step.is_apart();
         let Some(open) = self.before.work.step.as_ref().filter(is_writer) else {
@@ -104,7 +105,7 @@ impl Change<'_> {
             _ => false,
         };
         let now = self.after.work.step.as_ref();
-        !has_none && now.is_none_or(|now| now.id != open.id)
+        !has_none && !open.is_counted && now.is_none_or(|now| now.id != open.id || now.is_counted)
     }
 
     fn end(&self) -> Option<End> {
@@ -127,8 +128,10 @@ impl Change<'_> {
             let kind = StopKind::of(hold);
             let is_unread = kind == StopKind::NotReadable;
             let is_noted = |last: &Stop| {
-                // The same can happen again after a yes, and nothing else tells.
-                last.kind == kind && (!is_unread || last.at >= before.since)
+                // The same can happen again after a yes, and nothing else tells. If the clock
+                // was wrong, that doesn't tell either.
+                let is_the_same = last.at >= before.since || before.since > self.now;
+                last.kind == kind && (!is_unread || is_the_same)
             };
             if !stops.last().is_some_and(is_noted) {
                 // It can't be read since this start, whatever it says itself.

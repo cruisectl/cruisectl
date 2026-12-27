@@ -483,6 +483,36 @@ async fn the_model_of_an_agent_that_was_lost_is_not_guessed() {
     }
 }
 
+/// A step that we stop is looked at afterwards too, but its agent has told how it ended.
+#[tokio::test(start_paused = true)]
+async fn a_pause_or_an_orderly_end_leaves_the_model_known() {
+    let plan = Plan {
+        model: Some("opus".into()),
+        ..Plan::default()
+    };
+    for step in [Step::Plan, Step::Build] {
+        for is_closed in [false, true] {
+            let (mut stage, ids) = Stage::with(plan.clone(), settings(), 1).await;
+            stage.until_step(ids[0], step).await;
+            sleep(SHORT).await;
+            if is_closed {
+                stage.works.close().await;
+                stage.restart().await;
+            } else {
+                stage.wish(ids[0], Wish::Pause).await;
+                stage.until(ids[0], "quiet", |state| !state.is_busy).await;
+                stage.wish(ids[0], Wish::Go).await;
+            }
+            stage.until_phase(ids[0], Phase::Clean).await;
+
+            let model = record(&stage, ids[0]).ran.model;
+
+            let expected = Model::Named("opus".into());
+            assert_eq!(model, expected, "{step:?}, closed: {is_closed}");
+        }
+    }
+}
+
 /// A test or a push has no model, and neither has the agent that only reviews.
 #[tokio::test(start_paused = true)]
 async fn a_kill_between_the_agents_leaves_the_model_known() {
@@ -538,8 +568,7 @@ async fn a_step_whose_agent_never_began_leaves_the_model_known() {
     assert_eq!(model(None), Model::Several);
 }
 
-/// It counts among those that need the user as soon as records are kept, and for the time
-/// when it stopped.
+/// The version with records comes long after the question, and the user even later.
 #[tokio::test(start_paused = true)]
 async fn a_stop_from_before_the_record_keeps_its_time() {
     let plan = Plan {
@@ -549,21 +578,13 @@ async fn a_stop_from_before_the_record_keeps_its_time() {
     let (mut stage, ids) = Stage::with(plan, settings(), 1).await;
     let id = ids[0];
     stage.until_held(id).await;
-    let since = stage.work(id).since;
-    stage.works.close().await;
-    stage.damage("DELETE FROM work_records");
+    let at = stage.work(id).since;
+    without_records(&mut stage).await;
     sleep(DAY * 20).await;
-    stage.restart().await;
-    sleep(SHORT).await;
+    stage.wish(id, Wish::Drop).await;
 
     let kind = StopKind::WeakenedChecks;
-    let expected = [Stop { kind, at: since }];
-    assert_eq!(record(&stage, id).stops, expected);
-
-    sleep(DAY * 20).await;
-    stage.restart().await;
-    stage.wish(id, Wish::Drop).await;
-    assert_eq!(record(&stage, id).stops, expected);
+    assert_eq!(record(&stage, id).stops, [Stop { kind, at }]);
 }
 
 /// Or it would count in 1970.
@@ -576,7 +597,7 @@ async fn a_stop_whose_time_is_lost_counts_from_now_on() {
     stage.damage("DELETE FROM work_records");
     let start = stage.world.time();
     stage.restart().await;
-    sleep(SHORT).await;
+    stage.wish(id, Wish::Drop).await;
 
     let record = record(&stage, id);
 
@@ -617,6 +638,47 @@ async fn a_work_that_can_not_be_read_twice_has_stopped_twice() {
     assert!(record.stops[0].at >= clean + DAY, "{record:?}");
     let gap = record.stops[1].at.duration_since(record.stops[0].at);
     assert!(gap >= SignedDuration::from_hours(24), "{gap}");
+}
+
+/// The clock of the computer can have been wrong before, and nobody knows how much.
+#[tokio::test(start_paused = true)]
+async fn a_work_from_the_future_that_can_not_be_read_stops_once() {
+    let (stage, id) = at_step(Step::Plan).await;
+    let mut held = stage.saved(id);
+    held.work.hold = Some(Hold::Needs(Need::NotReadable(vec!["phase".into()])));
+    held.work.since = stage.world.time() + SignedDuration::from_hours(1);
+    let mut known = record(&stage, id);
+    for _ in 0..3 {
+        sleep(SHORT).await;
+        let change = Change {
+            before: &held,
+            after: &held,
+            event: Some(&Event::Time),
+            model: None,
+            now: stage.world.time(),
+        };
+        known = change.record(Some(&known)).expect("a record");
+    }
+
+    assert_eq!(kinds(&known), [StopKind::NotReadable]);
+}
+
+/// What can't be read stays on the disk as it is until the user has a say.
+#[tokio::test(start_paused = true)]
+async fn a_start_changes_nothing_of_a_work_that_can_not_be_read() {
+    let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    stage.until_phase(ids[0], Phase::Clean).await;
+    stage.works.close().await;
+    stage.damage("UPDATE works SET work = json_set(work, '$.phase', 'x')");
+    stage.restart().await;
+    stage.until_held(ids[0]).await;
+    sleep(DAY).await;
+
+    // It fails if the saved phase is another one by now.
+    stage.damage(
+        "CREATE TEMP TABLE kept (phase TEXT CHECK (phase = 'x'));
+         INSERT INTO kept SELECT json_extract(work, '$.phase') FROM works",
+    );
 }
 
 /// The user was needed for each of them, but not for each part of one answer.

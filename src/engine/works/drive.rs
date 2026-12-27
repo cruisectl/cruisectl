@@ -319,8 +319,7 @@ impl Driver {
             now,
         };
         let record = change.record(self.record.as_ref());
-        // A work that waits for the user may not change for weeks, and it counts already.
-        if has_changed || record != self.record {
+        if has_changed {
             let page = Page {
                 saved: saved.clone(),
                 lines,
@@ -329,8 +328,10 @@ impl Driver {
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;
-            self.record = record;
         }
+        // A new record alone waits for the next change. To save it now would also replace what
+        // can't be read of the work, and the user hasn't said yet that this is fine.
+        self.record = record;
         self.price = price;
         if matches!(event, Some(Event::Facts(_))) {
             self.looked_at_github = Some(now);
