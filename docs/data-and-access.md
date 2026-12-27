@@ -36,7 +36,7 @@ An agent in a terminal runs in a sandbox, which needs Linux and bubblewrap. With
 |---|---|
 | **Reads** | The issue with the titles of its subtasks and linked issues and the names of its files, but not the text of its comments. Your name and email address for Git. All files in its work folder, also those that Git ignores. The whole history of the repo with all branches. The programs of your system, some files in `/etc`, and the folders you name under `tools` |
 | **Changes** | Its work folder, a Git folder of its own and its temporary files |
-| **Reaches** | The service of its AI, and the servers you name under `package_servers` |
+| **Reaches** | The service of its AI, or one model of Ollama on your computer, and the servers you name under `package_servers` |
 | **Doesn't see** | The rest of your home folder, your SSH keys, your keyring, your Jira and GitHub tokens, your other programs and your local network |
 
 An agent can read its own login, because it needs it to work. cruisectl keeps its file tools away from it, but a command that the agent runs can still read it.
@@ -45,7 +45,7 @@ Agents ask before they change files or run commands, with [some exceptions](guid
 
 cruisectl doesn't push the commits of these agents.
 
-The programs that write and check issues (`:ai`, `:improve` and `:ready`) don't run in the sandbox. They are started without tools and in an empty folder, and don't get your code. They use the login that you already have for them. Copilot gets a folder of its own to log in, but it can also use the login of `gh`.
+The programs that write and check issues (`:ai`, `:improve` and `:ready`) don't run in the sandbox. They are started without tools and in an empty folder, and don't get your code. They use the login that you already have for them. Copilot gets a folder of its own to log in, but it can also use the login of `gh`. Without a sandbox, cruisectl can't limit what else they contact.
 
 A shell that you open with `:shell` is your normal shell. It can do what you can do.
 
@@ -57,8 +57,9 @@ A shell that you open with `:shell` is your normal shell. It can do what you can
 | `api.github.com`, or the API of your company's `ghe.com` address | The token of `gh` or your own, what cruisectl asks for, and your changes | The same, if a repo is on GitHub |
 | The storage that GitHub names for a log | The request for the log, without a login | When a log is read |
 | The remote of your repo | What Git needs to fetch, with the login that your Git has | When you start an agent, and when cruisectl looks after its folder |
-| The service of the AI, through its own program | For `:ai`, your note, your template, and titles and texts of issues. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments and the names of its files and linked issues. For an agent, whatever it reads | When you use them |
+| The service of the AI, through its own program | For `:ai`, your note, your template, and titles and texts of issues. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments and the names of its files and linked issues. For an agent, whatever it reads. With a [model on your computer](#only-models-on-your-computer), this stays there | When you use them |
 | `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
+| `github.com`, through your browser | A report about a problem | When you choose in `cruisectl bug-report` to open the form for a new issue |
 | Your desktop, on the same computer | A notification such as "PAY-1: claude asks you". Your desktop can show it on the lock screen or keep it | When an agent needs you, unless you turn that off |
 
 The request to `api.anthropic.com` is a check by cruisectl itself. Claude Code can renew its login while it works. Before cruisectl keeps the new one, it asks Anthropic which account it belongs to, so that an agent can't swap your login for another one. The address it asks, `/api/oauth/profile`, isn't in Anthropic's public documentation.
@@ -67,18 +68,19 @@ These are the services that agents reach:
 
 - Claude Code: `api.anthropic.com` and `platform.claude.com`
 - OpenCode: one of `api.anthropic.com`, `api.openai.com`, `opencode.ai` and `openrouter.ai`, depending on the model you choose
+- OpenCode with a model of Ollama: only this model, on your computer
 - Codex: `api.openai.com`
 
 cruisectl adds a hidden mark with a random number to the issues, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost.
 
-`cruisectl bug-report` prints a [report about a problem](reference.md#report-a-problem) and sends nothing.
+`cruisectl bug-report` shows you a [report about a problem](reference.md#report-a-problem) and sends nothing by itself. If you open the form with it, GitHub gets the report as part of the address, even if you don't submit the form. It only becomes public when you submit it.
 
 ## What each login can do
 
 - **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
 - **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, runs and logs, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
-- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode and Codex an API key. Work done with it counts towards your usage there.
+- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode and Codex an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
 
 [Setup](setup.md) names the scopes for tokens.
 
@@ -86,12 +88,32 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 
 In your [settings](reference.md#what-agents-and-tests-can-reach):
 
-- `agents` names the programs that may see the code of a repo. A repo without this entry gets no agent.
+- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code also works without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
 - `programs = []` under `[ai]` turns off the programs that write and check issues.
 - `notifications = false` at the top turns off notifications.
 
 Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If the first program in your settings doesn't work, it asks again each time before it uses another one.
+
+### Only models on your computer
+
+[Ollama](https://ollama.com) is a program that runs models on your computer. cruisectl uses it through OpenCode, so you need both. Let one of its models be the only entry in `programs`, and in `agents` of every repo that has any:
+
+```toml
+[ai]
+programs = ["opencode: ollama/qwen3:8b"] # for :ai, :improve and :ready
+
+[[repos]]
+path = "~/work/web"
+agents = ["opencode: ollama/qwen3:8b"] # who may see the code
+```
+
+- **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. It has to rely on the answer. The servers under `package_servers` can still receive data, so leave that empty. Agents that run already keep their AI until they end.
+- **`:ai`, `:improve` and `:ready`:** cruisectl doesn't ask Ollama here, and Ollama also has models that run on the internet. To turn those off, set `OLLAMA_NO_CLOUD=1` for Ollama and start it again, as [its documentation](https://docs.ollama.com/faq) says. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
+
+cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review a pull request, it reads that too.
+
+[The reference](reference.md#agents-that-work-by-themselves) says what a model for agents has to be able to do.
 
 ## How to delete everything
 
@@ -109,12 +131,11 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 
 ## Known limits
 
-- What an agent reads can go to the service of its AI. cruisectl can't take it back, and the rules of that service apply.
+- What an agent reads can go to the service of its AI, unless its model runs on your computer. cruisectl can't take it back, and the rules of that service apply.
 - Every server that an agent can reach can receive data, also in somebody else's account there. This includes your code and the agent's own login. cruisectl limits the servers, but can't see what is sent to them.
 - If a repo has a `.claude/settings.json`, it can allow Claude Code to do things without asking.
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
 - `:ai`, `:improve` and `:ready` have no sandbox. Hooks that your company sets for these programs can still run and see the texts.
-- Agents that see your code can't use a local model yet. `:ai`, `:improve` and `:ready` can, through OpenCode.
-- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login yet.
+- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login or a real Ollama yet.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).
