@@ -7,15 +7,24 @@ use super::suggest::distance;
 /// the command of something, and what people call that elsewhere.
 const SAME: &[&[&str]] = &[
     &["story", "ticket", "issue", "card", "task"],
-    &["pull request", "pr", "merge request"],
+    &["pull request", "pr", "merge request", "mr"],
     &["run", "workflow", "pipeline", "build", "job", "ci"],
+    &["run again", "rerun", "retry", "restart"],
     &["agent", "session"],
     &["shell", "terminal", "console"],
     &["sprint", "iteration", "plan"],
+    &["log time", "log work", "worklog"],
+    &["open", "show", "view", "go to"],
     &["new", "create", "add"],
-    &["sync", "refresh", "update"],
+    &["edit", "update"],
+    &["answer", "reply"],
+    &["complete", "finish"],
+    &["stop", "cancel", "abort"],
+    &["sync", "refresh", "reload"],
     &["search", "find"],
     &["pane", "window"],
+    &["full screen", "fullscreen", "zoom"],
+    &["key", "shortcut"],
     &["quit", "exit"],
 ];
 
@@ -44,34 +53,44 @@ enum Fit {
     /// It is the whole text, the command or the key.
     Exact,
     Word,
-    Start,
-    Part,
     /// Another word for the same.
     Same,
+    Start,
+    Part,
+    /// Perhaps the user is about to type another word for the same.
+    StartOfSame,
     Typo,
 }
 
 /// The places of all that fits to what was typed, the best first. What fits
 /// equally well keeps its order.
+///
+/// Typos count only if nothing fits without one. So search everything at once and
+/// split what was found, not the other way round.
 pub fn find(typed: &str, among: &[Findable]) -> Vec<usize> {
     if typed.trim().chars().count() > LONGEST {
         return Vec::new();
     }
     let search = Search::new(typed);
-    let found = search.all(among, false);
-    if found.is_empty() {
-        return search.all(among, true);
+    let fits = among.iter().enumerate();
+    let fits = fits.filter_map(|(index, one)| Some((search.fit(one)?, index)));
+    let mut fits: Vec<_> = fits.collect();
+    fits.sort_unstable();
+    if fits
+        .first()
+        .is_some_and(|((worst, _), _)| *worst < Fit::Typo)
+    {
+        fits.retain(|((worst, _), _)| *worst < Fit::Typo);
     }
-    found
+    fits.into_iter().map(|(_, index)| index).collect()
 }
 
 /// What was typed, ready to be compared.
 struct Search {
     text: String,
-    keys: Option<Vec<Key>>,
+    keys: Vec<Key>,
     words: Vec<String>,
-    /// The same words, but a name of two words from [`SAME`] is one part.
-    parts: Vec<Vec<String>>,
+    parts: Vec<Part>,
 }
 
 impl Search {
@@ -80,35 +99,29 @@ impl Search {
         let words = words(text);
         Self {
             text: text.to_string(),
-            keys: parse_sequence(text).ok(),
+            keys: parse_sequence(text).unwrap_or_default(),
             parts: parts(&words),
             words,
         }
     }
 
-    fn all(&self, among: &[Findable], with_typos: bool) -> Vec<usize> {
-        let fits = among.iter().enumerate();
-        let fits = fits.filter_map(|(index, one)| Some((self.fit(one, with_typos)?, index)));
-        let mut fits: Vec<_> = fits.collect();
-        fits.sort_unstable();
-        fits.into_iter().map(|(_, index)| index).collect()
-    }
-
     /// The part that fits worst, and then all of them together.
-    fn fit(&self, one: &Findable, with_typos: bool) -> Option<(Fit, usize)> {
+    fn fit(&self, one: &Findable) -> Option<(Fit, usize)> {
         let texts = one.texts.iter().chain(one.commands);
         let texts: Vec<_> = texts.map(|text| words(text)).collect();
         let is_text = !self.words.is_empty() && texts.contains(&self.words);
         if is_text || self.is_key(one.keys) {
             return Some((Fit::Exact, 0));
         }
+        if self.is_start_of_key(one.keys) {
+            return Some((Fit::Start, 0));
+        }
         if self.words.is_empty() {
             // Signs are no words, so they can only be a key.
             let is_nothing = self.text.trim_start_matches(':').is_empty();
             return is_nothing.then_some((Fit::Word, 0));
         }
-        let fits = self.parts.iter();
-        let fits: Option<Vec<_>> = fits.map(|part| fit(part, &texts, with_typos)).collect();
+        let fits: Option<Vec<_>> = self.parts.iter().map(|part| part.fit(&texts)).collect();
         let fits = fits?;
         let all = fits.iter().map(|fit| *fit as usize).sum();
         Some((fits.into_iter().max()?, all))
@@ -117,7 +130,53 @@ impl Search {
     /// As it is shown, or as it is written in the settings.
     fn is_key(&self, keys: &[Vec<Key>]) -> bool {
         let mut keys = keys.iter();
-        keys.any(|keys| self.keys.as_ref() == Some(keys) || display(keys) == self.text)
+        keys.any(|keys| *keys == self.keys || display(keys) == self.text)
+    }
+
+    /// Without Ctrl or Alt it is rather the start of a word.
+    fn is_start_of_key(&self, keys: &[Vec<Key>]) -> bool {
+        let is_key = self.keys.first().is_some_and(|key| key.has_modifier());
+        is_key && keys.iter().any(|keys| keys.starts_with(&self.keys))
+    }
+}
+
+/// A word that was typed, or a name of two words from [`SAME`].
+struct Part {
+    words: Vec<String>,
+    /// What else it can mean: all names for it, and how sure that is.
+    others: Vec<(Fit, Vec<Vec<String>>)>,
+}
+
+impl Part {
+    fn new(words: Vec<String>) -> Self {
+        let others = SAME.iter().filter_map(|names| {
+            let fit = names.iter().filter_map(|name| fit_of_name(&words, name));
+            Some((
+                fit.min()?,
+                names.iter().map(|name| self::words(name)).collect(),
+            ))
+        });
+        Self {
+            others: others.collect(),
+            words,
+        }
+    }
+
+    /// How well it fits to the best place in the texts.
+    fn fit(&self, texts: &[Vec<String>]) -> Option<Fit> {
+        let all = || texts.iter().flatten();
+        let fits = self.words.iter();
+        let fits: Option<Vec<_>> = fits
+            .map(|typed| all().filter_map(|word| fit_of_word(typed, word)).min())
+            .collect();
+        let as_typed = fits.and_then(|fits| fits.into_iter().max());
+        let is_there = |name: &Vec<String>| {
+            let mut places = texts.iter().flat_map(|text| text.windows(name.len()));
+            places.any(|place| is_same(place, name))
+        };
+        let others = self.others.iter();
+        let others = others.filter(|(_, names)| names.iter().any(is_there));
+        others.map(|(fit, _)| *fit).chain(as_typed).min()
     }
 }
 
@@ -128,7 +187,7 @@ fn words(text: &str) -> Vec<String> {
     words.map(str::to_string).collect()
 }
 
-fn parts(words: &[String]) -> Vec<Vec<String>> {
+fn parts(words: &[String]) -> Vec<Part> {
     let is_article = |word: &&String| ARTICLES.contains(&word.as_str());
     let needed: Vec<_> = words.iter().filter(|word| !is_article(word)).collect();
     // Perhaps the start of another word.
@@ -139,44 +198,18 @@ fn parts(words: &[String]) -> Vec<Vec<String>> {
     };
     let mut parts = Vec::new();
     while !left.is_empty() {
-        let mut names = SAME.iter().copied().flatten().map(|name| self::words(name));
-        let is_next =
-            |name: &Vec<String>| left.len() >= name.len() && is_same(&left[..name.len()], name);
-        let count = names.find(is_next).map_or(1, |name| name.len());
-        parts.push(left.drain(..count).collect());
+        let names = SAME.iter().copied().flatten();
+        let count = names.map(|name| {
+            let count = self::words(name).len().min(left.len());
+            // A typo is too vague for two words: "merge pr" isn't "merge re".
+            let fit = fit_of_name(&left[..count], name);
+            let is_name = fit.is_some_and(|fit| fit < Fit::Typo);
+            if is_name { count } else { 1 }
+        });
+        let count = count.max().unwrap_or(1);
+        parts.push(Part::new(left.drain(..count).collect()));
     }
     parts
-}
-
-/// How well a part fits to the best place in the texts.
-fn fit(part: &[String], texts: &[Vec<String>], with_typos: bool) -> Option<Fit> {
-    let all = || texts.iter().flatten();
-    let fits = part.iter();
-    let fits: Option<Vec<_>> = fits
-        .map(|typed| all().filter_map(|word| fit_of_word(typed, word)).min())
-        .collect();
-    if let Some(fit) = fits.and_then(|fits| fits.into_iter().max()) {
-        return Some(fit);
-    }
-    let is_there = |name: &str| {
-        let name = words(name);
-        let mut places = texts.iter().flat_map(|text| text.windows(name.len()));
-        places.any(|place| is_same(place, &name))
-    };
-    let mut groups = SAME
-        .iter()
-        .filter(|names| names.iter().any(|name| is_there(name)));
-    if groups
-        .clone()
-        .any(|names| names.iter().any(|name| is_name(part, name)))
-    {
-        return Some(Fit::Same);
-    }
-    let [typed] = part else { return None };
-    let has_typo = with_typos
-        && (all().any(|word| is_typo(typed, word))
-            || groups.any(|names| names.iter().any(|name| is_typo(typed, name))));
-    has_typo.then_some(Fit::Typo)
 }
 
 fn fit_of_word(typed: &str, word: &str) -> Option<Fit> {
@@ -186,15 +219,22 @@ fn fit_of_word(typed: &str, word: &str) -> Option<Fit> {
     if word.starts_with(typed) {
         return Some(Fit::Start);
     }
-    (is_long_enough(typed) && word.contains(typed)).then_some(Fit::Part)
+    if is_long_enough(typed) && word.contains(typed) {
+        return Some(Fit::Part);
+    }
+    is_typo(typed, word).then_some(Fit::Typo)
 }
 
-/// Whether this is one of the names in [`SAME`], or the start of one.
-fn is_name(part: &[String], name: &str) -> bool {
-    let is_start = |typed: &String| {
-        is_long_enough(typed) && !name.contains(' ') && name.starts_with(typed.as_str())
-    };
-    is_same(part, &words(name)) || matches!(part, [typed] if is_start(typed))
+/// How well this fits to one of the names in [`SAME`].
+fn fit_of_name(typed: &[String], name: &str) -> Option<Fit> {
+    if is_same(typed, &words(name)) {
+        return Some(Fit::Same);
+    }
+    let typed = typed.join(" ");
+    if is_long_enough(&typed) && name.starts_with(&typed) {
+        return Some(Fit::StartOfSame);
+    }
+    is_typo(&typed, name).then_some(Fit::Typo)
 }
 
 fn is_long_enough(typed: &str) -> bool {
@@ -214,15 +254,23 @@ fn singular(word: &str) -> String {
     word.strip_suffix('s').unwrap_or(word).to_string()
 }
 
-/// Longer words may have more mistakes. The first letter is mostly right.
+/// Longer words may have more mistakes. The first letter is mostly right. The word
+/// may not be finished yet.
 fn is_typo(typed: &str, word: &str) -> bool {
-    let most = match typed.chars().count() {
+    let count = typed.chars().count();
+    let most = match count {
         ..4 => return false,
         4..8 => 1,
         _ => 2,
     };
-    typed.chars().next() == word.chars().next()
-        && (distance(typed, word) <= most || has_swapped(typed, word))
+    if typed.chars().next() != word.chars().next() {
+        return false;
+    }
+    let mut starts = (count - most..=count + most).map(|count| {
+        let start: String = word.chars().take(count).collect();
+        start
+    });
+    starts.any(|start| distance(typed, &start) <= most || has_swapped(typed, &start))
 }
 
 /// Whether two letters beside each other changed places, which [`distance`]

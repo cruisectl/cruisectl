@@ -50,9 +50,9 @@ fn nothing_typed_keeps_the_order() {
 #[test]
 fn the_better_a_word_fits_the_earlier_it_comes() {
     let texts = [
-        "Open its ticket",
         "Rehistory",
         "Storyline",
+        "Open its ticket",
         "Open the story",
         "Story",
         "Undo",
@@ -60,9 +60,9 @@ fn the_better_a_word_fits_the_earlier_it_comes() {
     let best = [
         "Story",
         "Open the story",
+        "Open its ticket",
         "Storyline",
         "Rehistory",
-        "Open its ticket",
     ];
     assert_eq!(among("story", &texts), best);
 }
@@ -71,6 +71,21 @@ fn the_better_a_word_fits_the_earlier_it_comes() {
 fn what_fits_equally_well_keeps_its_order() {
     let texts = ["Open the log", "Close the log", "Read the log"];
     assert_eq!(among("log", &texts), texts);
+}
+
+/// It is a guess, while a whole word says what is meant.
+#[test]
+fn the_beginning_of_another_word_comes_last() {
+    let texts = ["Open the story", "Antics", "Ticking"];
+    let best = ["Ticking", "Antics", "Open the story"];
+    assert_eq!(among("tic", &texts), best);
+}
+
+#[test]
+fn the_best_place_counts() {
+    let texts = ["Read the login", "Open the log of the backlog"];
+    let best = ["Open the log of the backlog", "Read the login"];
+    assert_eq!(among("log", &texts), best);
 }
 
 /// The word that fits worst counts first, and then all of them.
@@ -85,9 +100,9 @@ fn all_words_have_to_match() {
     let best = ["Start a sprinter", "Sprinting starter"];
     assert_eq!(among("start sprint", &texts), best);
 
-    let texts = ["Start a story", "Starting ticketing"];
-    let best = ["Starting ticketing", "Start a story"];
-    assert_eq!(among("start ticket", &texts), best);
+    let texts = ["Start a misprint", "Starting sprinters"];
+    let best = ["Starting sprinters", "Start a misprint"];
+    assert_eq!(among("start sprint", &texts), best);
 }
 
 #[test]
@@ -133,6 +148,56 @@ fn a_small_typo_still_finds_it() {
 }
 
 #[test]
+fn eight_letters_allow_two_typos() {
+    let texts = ["Pipeline", "Comment"];
+    assert_eq!(among("pixelinx", &texts), ["Pipeline"]);
+    assert!(among("cormenx", &texts).is_empty());
+}
+
+/// The menu searches at each letter. Who sees an empty list stops typing.
+#[test]
+fn what_is_found_is_found_while_typing_too() {
+    for (whole, first) in [
+        ("apprvoe", 3),
+        ("boadr", 3),
+        ("pipelnie", 3),
+        ("pippeline", 3),
+        ("workfolw", 3),
+        // Three letters allow no typo.
+        ("aprov", 4),
+        ("tikcet", 4),
+        ("link pull request", 8),
+        ("link the merge request", 12),
+        ("open merge requests", 8),
+        ("go to board", 9),
+    ] {
+        for end in first..=whole.len() {
+            let typed = &whole[..end];
+            assert!(!found(typed).is_empty(), "{typed}");
+        }
+    }
+}
+
+#[test]
+fn the_beginning_of_a_key_finds_all_that_begin_with_it() {
+    let panes = found("ctrl+w");
+    assert!(panes.contains(&Cmd::Pane(crate::ui::PaneCmd::Swap)));
+    assert!(!panes.contains(&Cmd::Comment));
+    assert_eq!(found("Ctrl+W"), panes);
+
+    let keys = ["ctrl+e x", "ctrl+e", "g x"];
+    let keys = keys.map(|keys| [parse_sequence(keys).expect("a key")]);
+    let all = keys.each_ref().map(|keys| Findable {
+        texts: vec!["Undo"],
+        commands: &[],
+        keys,
+    });
+    assert_eq!(find("ctrl+e", &all), [1, 0]);
+    // This is rather the start of a word.
+    assert!(find("g", &all).is_empty());
+}
+
+#[test]
 fn too_many_typos_find_nothing() {
     let texts = ["Open the board", "Open the pipelines"];
     // Two in a short word, three in a long one, one in the first letter, and two
@@ -173,8 +238,15 @@ fn another_word_finds_it_too() {
     let texts = ["Link a PR to a story"];
     assert_eq!(among("pull request", &texts), texts);
     assert_eq!(among("link pull request", &texts), texts);
-    // It needs both words, and next to each other.
-    assert!(among("pull", &texts).is_empty());
+    assert_eq!(among("link pull requ", &texts), texts);
+    let texts = ["Pulling requests", "Merge a pull request"];
+    let best = ["Merge a pull request", "Pulling requests"];
+    assert_eq!(among("pull request", &texts), best);
+    let texts = ["Fullscreening", "Full screen"];
+    let best = ["Full screen", "Fullscreening"];
+    assert_eq!(among("fullscreen", &texts), best);
+    assert_eq!(among("run again", &["Rerun it"]), ["Rerun it"]);
+    // Both words have to be there, and next to each other.
     assert!(among("pr", &["Request a pull", "Pull"]).is_empty());
 }
 
@@ -183,6 +255,38 @@ fn ticket_finds_story() {
     assert!(found("ticket").contains(&Cmd::NewStory));
     assert_eq!(found("create ticket")[0], Cmd::NewStory);
     assert_eq!(found("merge pr")[0], Cmd::Merge);
+    assert_eq!(found("pr")[..3], [Cmd::OpenPr, Cmd::Link, Cmd::Merge]);
+}
+
+/// How other programs call it.
+#[test]
+fn words_that_people_bring_along_find_it() {
+    for (typed, text) in [
+        ("show board", "Open the board"),
+        ("view log", "Open the log"),
+        ("go to board", "Open the board"),
+        ("log work", "Log time on the story"),
+        ("worklog", "Log time on the story"),
+        ("cancel", "Stop or reject"),
+        ("abort", "Stop or reject"),
+        ("rerun", "Run again or go on"),
+        ("retry", "Run again or go on"),
+        ("restart", "Run again or go on"),
+        ("reply", "Answer a comment"),
+        ("reload", "Get the newest data now"),
+        ("update", "Edit"),
+        ("finish sprint", "Complete a sprint"),
+        ("zoom", "Full screen and back"),
+        ("fullscreen", "Full screen and back"),
+        ("shortcuts", "All keys"),
+        ("mr", "Merge a pull request"),
+    ] {
+        let entries = entries(BoardKind::Sprints);
+        let is_it = |entry: &&Entry| [entry.key_text(), entry.command_text()].contains(&Some(text));
+        let cmd = entries.iter().find(is_it).expect(text).cmd;
+        assert!(found(typed).contains(&cmd), "{typed}");
+    }
+    assert!(!found("update").contains(&Cmd::Sync));
 }
 
 /// Otherwise a word of ours was renamed, and the table was forgotten.
