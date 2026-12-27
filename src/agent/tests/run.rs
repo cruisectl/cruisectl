@@ -254,12 +254,6 @@ async fn a_wrong_job_does_not_start() {
         job.choice.allowed = vec![Program::Copilot];
         job
     };
-    let not_yet = {
-        let mut job = job();
-        job.choice.program = Program::Codex;
-        job.choice.allowed = vec![Program::Codex];
-        job
-    };
     let bad_model = {
         let mut job = job();
         job.choice.model = Some("--dangerously".into());
@@ -272,8 +266,10 @@ async fn a_wrong_job_does_not_start() {
     };
     for (job, part) in [
         (not_allowed, "allow"),
-        (other_program, "Copilot"),
-        (not_yet, "Codex can't work on a story by itself yet"),
+        (
+            other_program,
+            "Copilot CLI can't work on a story by itself yet",
+        ),
         (bad_model, "model"),
         (too_large, "10 MB"),
     ] {

@@ -53,7 +53,8 @@ async fn plan(reader: &Reader, stories: Vec<u64>, meanwhile: Duration) {
 
     let (refused, ()) = tokio::join!(reader.jira.set_sprint(&change), someone_else);
 
-    let why = "Someone else moved it from the backlog to Sprint 1.";
+    let why = "Someone else moved it from the backlog to Sprint 1. Look at it before you move it \
+        again.";
     assert_eq!(refused, Ok(vec![refusal(last, why)]));
     assert_eq!(reader.really(Some(1)).last(), Some(&key(last).0));
     assert_eq!(reader.really(Some(2)).len(), count);
@@ -187,7 +188,8 @@ async fn a_change_after_the_first_story_is_noticed() {
     let change = to_sprint(4..7, None, Some(2));
     let refused = reader.jira.set_sprint(&change).await;
 
-    let why = "Someone else moved it from the backlog to Sprint 1.";
+    let why = "Someone else moved it from the backlog to Sprint 1. Look at it before you move it \
+        again.";
     assert_eq!(refused, Ok(vec![refusal(6, why)]));
     assert_eq!(reader.really(Some(2)), ["PAY-4", "PAY-5"]);
 }

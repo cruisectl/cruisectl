@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::OpenCode;
 use super::home::{CONVERSATION, DATABASE, KEY};
 use super::local::Source;
+use crate::agent::answer::ask_for;
 use crate::agent::program::Call;
 use crate::agent::task::task;
 use crate::agent::{Rights, StepJob};
@@ -67,7 +68,8 @@ pub(super) fn command(program: &OpenCode, source: &Source, job: &StepJob, home: 
         program: ai::Program::OpenCode.command(),
         arguments,
         environment: environment(home, &settings(program, source, home)),
-        input: task(job, form(job).as_deref()),
+        // It has no option for the form of an answer.
+        input: task(job, job.shape.as_ref().map(ask_for).as_deref()),
         hosts: source.hosts(),
         model: source.model(),
     }
@@ -76,15 +78,6 @@ pub(super) fn command(program: &OpenCode, source: &Source, job: &StepJob, home: 
 /// The conversation, by the name that it has there.
 pub(in crate::agent) fn session_of(conversation: Conversation) -> String {
     format!("ses_{}", conversation.id.simple())
-}
-
-/// It has no option for the form of an answer.
-fn form(job: &StepJob) -> Option<String> {
-    let shape = job.shape.as_ref()?;
-    Some(format!(
-        "# Answer\n\nYour last message has to be one JSON object that fits this JSON Schema, and \
-         nothing else:\n{shape}"
-    ))
 }
 
 /// For each start in this home, also in a terminal. The key isn't in it, only its place.

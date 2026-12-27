@@ -244,8 +244,9 @@ async fn a_story_with_a_waiting_change_stays_too() {
 /// the next story would not be at the end.
 #[tokio::test(start_paused = true)]
 async fn nothing_goes_to_a_place_that_nobody_could_look_at() {
-    let silent = "The change of PAY-157 wasn't sent, because Jira didn't answer.";
-    let other = "PAY-157: the next change wasn't sent, because the one before it wasn't confirmed.";
+    let silent = "The change of PAY-157 wasn't sent, because Jira didn't answer. Try again later.";
+    let other = "PAY-157: the next change wasn't sent, because the one before it wasn't \
+        confirmed. Look at the board, then try again.";
     let odd = Reply {
         wait: Duration::from_secs(5),
         takes: 1,

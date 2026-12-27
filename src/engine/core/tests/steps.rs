@@ -51,7 +51,8 @@ async fn an_undo_stops_when_someone_took_the_neighbor_away() {
 
     let text = "Only partly undone. Someone else moved a story in the meantime. \
                 Done: PAY-155, PAY-157 to Sprint 42. \
-                Not done: PAY-157 before PAY-158; PAY-155 before PAY-157.";
+                Not done: PAY-157 before PAY-158; PAY-155 before PAY-157. \
+                Look at the board again.";
     assert_eq!(outcome, failed(text));
     assert_eq!(sent(&t), [BOTH_BACK]);
     t.assert_order_as_in_jira("after the undo").await;
@@ -73,7 +74,8 @@ async fn many_steps_are_told_in_short() {
     let outcome = task.await.expect("act");
 
     let text = "Only partly undone. Someone else moved a story in the meantime. \
-                Done: 8 stories to Sprint 42. Not done: the order of 8 stories.";
+                Done: 8 stories to Sprint 42. Not done: the order of 8 stories. \
+                Look at the board again.";
     assert_eq!(outcome, failed(text));
 }
 
@@ -88,7 +90,8 @@ async fn an_undo_stops_when_one_of_its_stories_was_taken_away() {
 
     let text = "Only partly undone. Someone else moved a story in the meantime. \
                 Done: PAY-155, PAY-157 to Sprint 42; PAY-157 before PAY-158. \
-                Not done: PAY-155 before PAY-157.";
+                Not done: PAY-155 before PAY-157. \
+                Look at the board again.";
     assert_eq!(outcome, failed(text));
     assert_eq!(sent(&t), [BOTH_BACK, "rank PAY-157: PAY-158"]);
     t.assert_order_as_in_jira("after the undo").await;
@@ -137,7 +140,8 @@ async fn an_undo_does_not_take_back_what_someone_else_moved() {
 
     let text = "Only partly undone. Someone else moved a story in the meantime. \
                 Done: PAY-161 to the backlog. \
-                Not done: PAY-155 to Sprint 42; PAY-155 before PAY-157.";
+                Not done: PAY-155 to Sprint 42; PAY-155 before PAY-157. \
+                Look at the board again.";
     assert_eq!(outcome, failed(text));
     assert_eq!(sent(&t), ["sprint PAY-161: None"]);
     t.assert_order_as_in_jira("after the undo").await;

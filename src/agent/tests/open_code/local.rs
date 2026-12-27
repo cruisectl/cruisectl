@@ -454,7 +454,10 @@ async fn the_questions_before_each_start_stay_the_same() {
         r#"[{"id":"build","permissions":[MORE,{"action":"*","resource":"*","effect":"allow"}]}]"#,
     );
     let why = stage.open(in_terminal()).await.err().expect("a refusal");
-    assert!(format!("{why:?}").contains("would not ask you"), "{why:?}");
+    assert!(
+        format!("{why:?}").contains("doesn't say that it would ask you"),
+        "{why:?}"
+    );
     assert!(stage.is_clean());
 
     // A step looks at the login and the rights that the conversation has.

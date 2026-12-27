@@ -9,7 +9,7 @@ use crate::ai::Program;
 const SAID: &str = "The total now has the discount.";
 
 /// What nobody may see is nowhere in it.
-fn is_refused(end: &AgentEnd, value: &str) {
+pub(super) fn is_refused(end: &AgentEnd, value: &str) {
     let (why, again) = failure(end);
     assert!(why.contains("your login for agents") && !again, "{why}");
     assert_eq!(end.words, "");
@@ -57,7 +57,7 @@ async fn a_login_that_was_renewed_meanwhile_is_not_shown_either() {
 }
 
 /// As after a new start of the engine, which has forgotten all of them.
-fn new_runner(stage: &Stage) -> Runner {
+pub(super) fn new_runner(stage: &Stage) -> Runner {
     Runner::new(&stage.data, stage.runner.env.clone())
 }
 
@@ -66,7 +66,7 @@ fn refresh_token(name: &str) -> String {
     a_token(name).replace("token", "fresh")
 }
 
-fn knows(runner: &Runner, value: &str) -> bool {
+pub(super) fn knows(runner: &Runner, value: &str) -> bool {
     let logins = runner.logins_of(&WORK).expect("can be read");
     logins.are_in(format!("It is {value}!").as_bytes())
 }

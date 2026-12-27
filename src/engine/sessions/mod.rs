@@ -37,7 +37,7 @@ pub use viewers::Client;
 /// At the same time.
 pub const MAX_SESSIONS: usize = 32;
 
-const TOO_LONG: &str = "Nothing was sent, because it is longer than 64 KiB.";
+const TOO_LONG: &str = "Nothing was sent, because it is longer than 64 KiB. Send it in parts.";
 const BROKEN: &str = "cruisectl couldn't show it any more, so it was stopped. Please report this.";
 
 /// What a session tells the engine about itself.
