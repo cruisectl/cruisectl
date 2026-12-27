@@ -24,4 +24,4 @@ expression: ui.text()
           │     Check if it's ready (:ready)                         │
           │     Call it ready (:ready yes)                           │
           │ 1-9 Choose   j Down   k Up   Esc Close                   │
-          └──────────────────────────────────────────────────────────┘
+          └────────────────────────────────────────────── 1-16 of 17 ┘

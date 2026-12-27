@@ -481,6 +481,88 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "CountChecks": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "of": {
+                  "Selected": [
+                    "PAY-1"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "CountChecks": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "of": {
+                  "Sprint": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "CheckMany": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "stories": [
+                  "PAY-1"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": "StopChecks"
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Improve": {
                 "agreed": {
                   "program": "opencode",
@@ -718,6 +800,21 @@
             "Changes": {
               "number": 12,
               "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Since": {
+              "from": "0ld",
+              "pr": {
+                "number": 12,
+                "repo": "shop/pay"
+              },
+              "to": "a1b2c3"
             }
           }
         }
@@ -2350,6 +2447,32 @@
     ],
     [
       {
+        "Seen": {
+          "head": "a1b2c3",
+          "pr": {
+            "number": 12,
+            "repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "OpenFile": {
+          "ask": 1,
+          "wish": {
+            "head": "a1b2c3",
+            "line": 45,
+            "path": "src/tax.rs",
+            "pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            },
+            "text": "let tax = net * rate;"
+          }
+        }
+      }
+    ],
+    [
+      {
         "OnScreen": {
           "Pr": {
             "number": 12,
@@ -2803,6 +2926,10 @@
             "run": 7
           }
         ],
+        "checks": {
+          "all": 3,
+          "done": 1
+        },
         "columns": [
           {
             "limits": {
@@ -2900,6 +3027,22 @@
           "name": "Alex"
         },
         "is_cut": true,
+        "last_looks": [
+          {
+            "before": {
+              "at": "1970-01-01T00:00:04Z",
+              "commit": "0ld"
+            },
+            "newest": {
+              "at": "1970-01-01T00:00:06Z",
+              "commit": "a1b2c3"
+            },
+            "pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        ],
         "log": [
           {
             "actor": "Me",
@@ -6974,6 +7117,75 @@
               "Ended": "EngineLost"
             },
             "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Limited": {
+                "goes_on": true,
+                "text": "It resets at 3 pm."
+              }
+            },
+            "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Limited": {
+                "goes_on": false,
+                "text": "It resets at 3 pm."
+              }
+            },
+            "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Waiting": {
+                "text": "Press Enter.",
+                "wants": "GoOn"
+              }
+            },
+            "story": "PAY-1"
           }
         ],
         "shells": [
@@ -9805,6 +10017,7 @@
                         }
                       ]
                     },
+                    "has_odd_path": false,
                     "kind": "Modified",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9813,6 +10026,7 @@
                   {
                     "added": 1,
                     "body": "OnlyRenamed",
+                    "has_odd_path": false,
                     "kind": "Renamed",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9821,6 +10035,7 @@
                   {
                     "added": 1,
                     "body": "TooLarge",
+                    "has_odd_path": false,
                     "kind": "Added",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9829,6 +10044,7 @@
                   {
                     "added": 1,
                     "body": "Binary",
+                    "has_odd_path": false,
                     "kind": "Removed",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9837,6 +10053,7 @@
                   {
                     "added": 1,
                     "body": "NoPatch",
+                    "has_odd_path": false,
                     "kind": "Copied",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9845,6 +10062,7 @@
                   {
                     "added": 1,
                     "body": "Unreadable",
+                    "has_odd_path": false,
                     "kind": "Other",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9854,6 +10072,153 @@
                 "head": "a1b2c3",
                 "is_cut": true
               }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Since": {
+                "Added": {
+                  "files": [
+                    {
+                      "added": 1,
+                      "body": {
+                        "Rows": [
+                          {
+                            "header": "@@ -2,3 +3,3 @@",
+                            "lines": [
+                              {
+                                "kind": "Same",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Added",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Removed",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "NoNewline",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Cut",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "has_odd_path": false,
+                      "kind": "Modified",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "OnlyRenamed",
+                      "has_odd_path": false,
+                      "kind": "Renamed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "TooLarge",
+                      "has_odd_path": false,
+                      "kind": "Added",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Binary",
+                      "has_odd_path": false,
+                      "kind": "Removed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "NoPatch",
+                      "has_odd_path": false,
+                      "kind": "Copied",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Unreadable",
+                      "has_odd_path": false,
+                      "kind": "Other",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    }
+                  ],
+                  "head": "a1b2c3",
+                  "is_cut": true
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Since": "Rewritten"
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Since": "Gone"
             }
           },
           "ask": 1,
@@ -12452,6 +12817,28 @@
     ],
     [
       {
+        "File": {
+          "answer": {
+            "Ok": {
+              "copy": "This is a copy.",
+              "line": 45,
+              "path": "/work/src/tax.rs"
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "File": {
+          "answer": {
+            "Err": "You're offline."
+          },
+          "ask": 1
+        }
+      }
+    ],
+    [
+      {
         "Started": {
           "ask": 1,
           "session": {
@@ -13132,6 +13519,26 @@
               "unsaved": [
                 "00000000-0000-0000-0000-000000000001"
               ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "NeedsChecks": {
+              "question": "Check 1 story?",
+              "stories": [
+                "PAY-1"
+              ],
+              "target": {
+                "program": "opencode",
+                "provider": "ollama",
+                "services": [
+                  "https://ai.example.com (from baseURL)"
+                ]
+              }
             }
           },
           "ask": 1

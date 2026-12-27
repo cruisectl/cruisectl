@@ -3,6 +3,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::agent::live::limit;
 use crate::agent::opencode::{FORBIDDEN, Local};
 use crate::ai::local::LocalModel;
 use crate::pty;
@@ -23,6 +24,8 @@ fn claude_begins_a_conversation_with_our_id() {
             "--setting-sources=user,project",
             "--permission-mode=default",
             "--model=opus[1m]",
+            "--settings",
+            &limit::settings(false),
             "--disallowedTools",
             "Read(//**/.credentials.json),Edit(//**/.credentials.json)",
             "--allowedTools",
@@ -47,9 +50,29 @@ fn claude_begins_a_conversation_with_our_id() {
     assert_eq!(start.network.hosts, hosts);
 }
 
+/// It would be shown as going on by itself, and never would.
+#[test]
+fn claude_goes_on_after_a_limit_only_in_a_version_that_can() {
+    let mut job = job(Program::Claude);
+    job.continues_after_limit = true;
+    for (version, can) in [
+        ("2.1.233 (Claude Code)", false),
+        ("2.1.234 (Claude Code)", true),
+        ("3.0.0 (Claude Code)", true),
+        ("", false),
+    ] {
+        let start = start(&job, version);
+        let settings = limit::settings(can);
+        assert!(start.arguments.contains(&settings), "{version}");
+    }
+}
+
 #[test]
 fn claude_goes_on_with_a_conversation() {
-    let start = start(&resumed(Program::Claude), CLAUDE);
+    let mut job = resumed(Program::Claude);
+    job.continues_after_limit = true;
+
+    let start = start(&job, CLAUDE);
 
     assert_eq!(
         start.arguments,
@@ -58,6 +81,8 @@ fn claude_goes_on_with_a_conversation() {
             "--no-chrome",
             "--setting-sources=user,project",
             "--permission-mode=default",
+            "--settings",
+            &limit::settings(true),
             "--disallowedTools",
             "Read(//**/.credentials.json),Edit(//**/.credentials.json)",
             "--resume",

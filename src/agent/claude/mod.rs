@@ -21,6 +21,7 @@ use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{Conversation, Spent, StepEnd};
 pub(super) use command::command;
 pub(super) use company::COMPANY;
+pub(super) use fault::is_usage_limit;
 use fault::{Fault, Limit};
 use refused::Refused;
 use result::Outcome;

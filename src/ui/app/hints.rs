@@ -207,6 +207,10 @@ impl App {
         self.detail.as_ref()?.name_of_open(self.snapshot.as_ref()?)
     }
 
+    fn name_of_new(&self) -> Option<&'static str> {
+        self.detail.as_ref()?.name_of_new(self.snapshot.as_ref()?)
+    }
+
     fn name_in_code(&self, cmd: Cmd) -> Option<&'static str> {
         let (detail, snapshot) = (self.detail.as_ref()?, self.snapshot.as_ref()?);
         detail.name_in_code(cmd, snapshot)
@@ -242,6 +246,8 @@ impl App {
                 Cmd::Approve if self.doubt().is_some() => "Settled",
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
+                Cmd::OnlyNew => self.name_of_new().unwrap_or(binding.action.description),
+                Cmd::Edit if self.code_at_cursor().is_some() => "Open in editor",
                 Cmd::Open => self.name_of_open().unwrap_or(binding.action.description),
                 _ => binding.action.description,
             };

@@ -2,6 +2,8 @@
 
 use std::sync::atomic::AtomicUsize;
 
+use jiff::SignedDuration;
+
 use super::*;
 use crate::story_draft::Draft;
 
@@ -288,16 +290,19 @@ async fn an_unclear_story_says_how_long_the_search_lasts() {
     let w = writer().await;
     w.t.fake.on_create(lost(0));
     let page = w.written(None).await;
+    let until = |w: &Writer| w.unsaved()[0].sought_until.expect("a time");
+    // The real clock counts, and a busy computer can take seconds for this.
+    let end_from_now = |w: &Writer| drafts(&w.t.dir).now() + SignedDuration::from_secs(125);
+    let earliest = end_from_now(&w);
     w.send(&page).await;
-    let left = |w: &Writer| {
-        let until = w.unsaved()[0].sought_until.expect("a time");
-        until.duration_since(drafts(&w.t.dir).now()).as_secs()
-    };
-    assert!((120..=126).contains(&left(&w)), "{}", left(&w));
+    let possible = earliest..=end_from_now(&w);
+    assert!(possible.contains(&until(&w)), "{}", until(&w));
 
     // Another engine starts to look anew.
+    let earliest = end_from_now(&w);
     let w = w.restarted().await;
-    assert!((55..=126).contains(&left(&w)), "{}", left(&w));
+    let possible = earliest..=end_from_now(&w);
+    assert!(possible.contains(&until(&w)), "{}", until(&w));
 
     // Without Jira, nobody knows.
     w.t.fake.on_find(failing(PortError::Offline));

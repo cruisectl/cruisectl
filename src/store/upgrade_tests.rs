@@ -71,6 +71,8 @@ fn links_drafts_and_works_survive_the_migration() {
     store.save_link(&link).expect("link");
     store.save_answer(&answer).expect("answer");
     store.save_draft(&draft).expect("draft");
+    let look = samples::last_look();
+    store.save_last_look(&look).expect("last look");
     let work = saved_works().remove(0);
     let (id, lines) = (work.work.id, step_lines());
     let finding = (NoteKind::Finding, notes().remove(0));
@@ -91,6 +93,7 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(store.links().expect("links").items, [link]);
     assert_eq!(store.answers().expect("answers").items, [answer]);
     assert_eq!(store.drafts().expect("drafts").items, [draft]);
+    assert_eq!(store.last_looks().expect("last looks").items, [look]);
     assert_eq!(store.works().expect("works").items, [work]);
     assert_eq!(store.work_steps(id).expect("steps").items, lines);
     let findings = store.notes(NoteKind::Finding, id).expect("notes");

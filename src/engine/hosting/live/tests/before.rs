@@ -91,6 +91,16 @@ async fn open_code_starts_with_the_model_of_the_settings() {
 }
 
 #[tokio::test]
+async fn an_agent_goes_on_after_a_limit_only_if_the_settings_say_so() {
+    for (line, expected) in [("", false), ("continue_after_limit = true\n", true)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = format!("{line}{}", of_repo(""));
+        stage.start().await;
+        assert_eq!(stage.fake.job().continues_after_limit, expected);
+    }
+}
+
+#[tokio::test]
 async fn an_agent_that_not_every_folder_of_the_repo_allows_can_not_start() {
     let stage = Stage::new().await;
     let more = "\n[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n";
