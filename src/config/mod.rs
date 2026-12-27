@@ -97,8 +97,8 @@ pub struct RepoConfig {
     /// Whether their titles, commits and descriptions may tell everybody about a story.
     /// It only matters for a repo that is public.
     pub public_story: bool,
-    /// The column of the stories that wait for the team. Without it, one is found by
-    /// its name.
+    /// The status or the column of the stories that wait for the team. Without it, one is
+    /// found by its name.
     pub review_column: Option<String>,
     /// The files with the text that new stories start with, by work type in
     /// lowercase. A relative path belongs to this repo.
@@ -148,6 +148,7 @@ pub struct MissingRepo {
     pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
     pub quick_environments: Vec<String>,
+    pub review_column: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

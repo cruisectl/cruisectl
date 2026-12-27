@@ -14,7 +14,7 @@ use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};
-use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Subject};
+use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Subject, in_quotes};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
     AboutRepo, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, PortError, PrTexts, Sent,
@@ -23,6 +23,7 @@ use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Reading, Secret, SecretError, SecretStore, or_variable};
 
 const FOREIGN: &str = "The token in your keyring is for another host.";
+const OTHER_SETTINGS: &str = "Your settings name another login to GitHub by now.";
 
 type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 type Connect = Box<dyn Fn(Wanted) -> Connecting + Send + Sync>;
@@ -98,6 +99,28 @@ fn quick_environments(config: &Config, repo: &str) -> Vec<String> {
         all
     };
     lists.reduce(both).unwrap_or_default()
+}
+
+/// Where the stories of this repo wait for the team, if the settings say it. Two folders
+/// of it can name two places, and then nobody knows which one is meant.
+fn review_column(config: &Config, repo: &str) -> Result<Option<String>, PortError> {
+    let folders = config.repos.iter();
+    let folders = folders.filter_map(|of| Some((of.github.as_ref()?, of.review_column.as_ref()?)));
+    let missing = config.missing_repos.iter();
+    let missing = missing.filter_map(|of| Some((&of.github, of.review_column.as_ref()?)));
+    let mut named = folders
+        .chain(missing)
+        .filter(|(name, _)| name.eq_ignore_ascii_case(repo))
+        .map(|(_, column)| column);
+    let first = named.next();
+    if let Some(other) = named.find(|other| Some(*other) != first) {
+        let first = first.map(|first| in_quotes(first)).unwrap_or_default();
+        return Err(PortError::Refused(format!(
+            "Your settings name two places as review_column of {repo}: {first} and {}. Keep one.",
+            in_quotes(other)
+        )));
+    }
+    Ok(first.cloned())
 }
 
 impl GitHubAccess {
@@ -480,6 +503,16 @@ impl GitHub for GitHubAccount {
             return Vec::new();
         }
         quick_environments(&new, repo)
+    }
+
+    /// Read again for the same reason: whoever corrects it wants the next story to go there.
+    fn review_column(&self, repo: &str) -> Result<Option<String>, PortError> {
+        let login = self.login().clone();
+        let new = self.access.config(Look::Strict).map_err(too_slow)??;
+        if !is_same_login(&new.github, &login.settings()?.github) {
+            return Err(PortError::Refused(OTHER_SETTINGS.into()));
+        }
+        review_column(&new, repo)
     }
 }
 

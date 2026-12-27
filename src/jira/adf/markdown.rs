@@ -29,12 +29,22 @@ pub(super) struct Page {
 
 /// With a shelf, its placeholders are found; without one they are only text.
 pub(super) fn parse(markdown: &str, shelf: Option<&Shelf>) -> Page {
+    parse_with(markdown, LineReader::new(shelf))
+}
+
+/// As GitHub shows issues and comments, where each line break is one. The titles of
+/// links are shown too, as somebody could hide something in them.
+pub(super) fn parse_github(markdown: &str) -> Page {
+    parse_with(markdown, LineReader::of_github())
+}
+
+fn parse_with(markdown: &str, line: LineReader<'_>) -> Page {
     let text = without_definitions(markdown);
     let options = options(&text);
     let mut builder = Builder {
         text: &text,
         plain_tables: PlainTables::new(options),
-        line: LineReader::new(shelf),
+        line,
         ..Builder::default()
     };
     for (event, range) in Parser::new_ext(&text, options).into_offset_iter() {
@@ -103,8 +113,8 @@ impl Builder<'_> {
             Event::Text(text) => self.text(&text, range.start),
             Event::Code(text) => self.line.code(&text),
             Event::Html(text) | Event::InlineHtml(text) => self.line.plain(&text),
-            Event::SoftBreak => self.line.plain(" "),
-            Event::HardBreak => self.line.hard_break(),
+            Event::SoftBreak if !self.line.is_github => self.line.plain(" "),
+            Event::SoftBreak | Event::HardBreak => self.line.hard_break(),
             Event::Rule => self.add(range, Block::Rule),
             Event::TaskListMarker(done) => self.task(done),
             // Only with options that are off. Their text would stay visible.

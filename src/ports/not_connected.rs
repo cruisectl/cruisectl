@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::{
     Agents, Ask, Fetched, Jira, NewSprint, PortError, Ports, RankMove, Refusal, SprintMove,
-    SprintStart, StatusMove, Unplanned,
+    SprintStart, StatusMove, StoryWays, Unplanned,
 };
 use crate::domain::{
     Created, Denied, IssueId, NewStory, Session, SprintContents, SprintFacts, Status, StoryDetails,
@@ -45,6 +45,10 @@ impl Jira for NotConnected {
     }
 
     async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+        Self::refuse("Jira")
+    }
+
+    async fn story_ways(&self, _: &StoryKey) -> Result<StoryWays, PortError> {
         Self::refuse("Jira")
     }
 
