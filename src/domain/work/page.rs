@@ -20,6 +20,8 @@ pub struct WorkPage {
     pub steps: Vec<PastStep>,
     /// How many steps came before these.
     pub earlier: usize,
+    /// What the user told the agent when they handed the story over.
+    pub words: Option<String>,
     /// If it asks for more than a yes to go on.
     pub to_settle: Option<ToSettle>,
     pub plan: Option<SeenPlan>,

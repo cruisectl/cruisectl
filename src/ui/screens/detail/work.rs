@@ -74,6 +74,12 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
     };
     doc.part(format!("{name} steps"));
     draw_steps(doc, page, work, context);
+    if let Some(words) = &page.words {
+        doc.part(format!("{name} words"));
+        doc.gap();
+        doc.heading("You told the agent", "");
+        doc.quoted(0, words);
+    }
     if let Some(plan) = &page.plan {
         doc.part(format!("{name} plan"));
         draw_plan(doc, plan, context);

@@ -76,7 +76,7 @@ impl LiveFolders for GitFolders {
 
     async fn open(&self, work: &WorkPlace) -> Result<Opening, Failure> {
         // Before anything is made for it.
-        let (_, repo) = self.linked.settings_of(&work.repo).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
         let tools = tools_of(&repo).await?;
         let folders = self.linked.folders(&work.repo).await?;
         let found = folders.find(&work.branch).await.map_err(failed)?;
