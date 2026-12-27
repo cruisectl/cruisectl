@@ -470,7 +470,7 @@ fn nothing_is_asked_without_a_line() {
 
 #[test]
 fn each_criterion_has_an_answer_or_is_unsure() {
-    let story = story(&["Visa", "Cash", "Cheque", "Gold", "Shells"]);
+    let story = story(&["Visa", "Cash", "Voucher", "Gold", "Shells"]);
     let said = [
         said("1", "yes", "In `pay`."),
         said("2", "no", "Nothing about cash."),
@@ -489,7 +489,7 @@ fn each_criterion_has_an_answer_or_is_unsure() {
     let wanted = [
         hint("Visa", IsThere::Yes, Some("In `pay`.")),
         hint("Cash", IsThere::No, Some("Nothing about cash.")),
-        hint("Cheque", IsThere::Unsure, None),
+        hint("Voucher", IsThere::Unsure, None),
         hint("Gold", IsThere::Unsure, None),
         hint("Shells", IsThere::Unsure, None),
     ];
