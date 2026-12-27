@@ -20,6 +20,9 @@ use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_boa
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
+
+/// In place of something that can be there or not.
+pub const NOT_READ: &str = "Not read yet.";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 
 /// How long ago something was, in the largest unit: `8m`, `2h` or `3d`.

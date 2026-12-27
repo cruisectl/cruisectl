@@ -139,6 +139,51 @@ fn an_answer_for_another_story_is_ignored() {
     assert!(ui.shows("The right one."), "{}", ui.text());
 }
 
+/// The board of Jira has only the title, so nobody knows yet what else is there.
+#[test]
+fn nothing_is_called_empty_before_the_whole_story_was_read() {
+    let mut board = snapshot();
+    let stories = &mut board.stories;
+    let story_of_board = stories.iter_mut().find(|it| it.key == key(142));
+    let short = story_of_board.expect("the story");
+    short.description.clear();
+    short.criteria.clear();
+    short.comments.clear();
+    let mut ui = detail(board, story(142));
+    ui.keys("2");
+    let unread = |ui: &Ui| {
+        let text = ui.text();
+        assert_eq!(text.matches("Not read yet.").count(), 3, "{text}");
+        for empty in ["None written yet.", "No comments."] {
+            assert!(!text.contains(empty), "{text}");
+        }
+    };
+    unread(&ui);
+    assert_eq!(tick(&mut ui, now()), asks(1, 142));
+    unread(&ui);
+    answer(&mut ui, 1, 142, Err(OFFLINE));
+    unread(&ui);
+
+    let nothing = StoryDetails {
+        description: Vec::new(),
+        criteria: Vec::new(),
+        comments: Vec::new(),
+        older_comments: 0,
+        comment_total: 0,
+        subtasks: Vec::new(),
+        links: Vec::new(),
+        attachments: Vec::new(),
+        ..whole(142)
+    };
+    assert_eq!(tick(&mut ui, at(60)), asks(2, 142));
+    answer(&mut ui, 2, 142, Ok(nothing));
+
+    let text = ui.text();
+    assert!(!text.contains("Not read yet."), "{text}");
+    assert_eq!(text.matches("None written yet.").count(), 2, "{text}");
+    assert!(text.contains("No comments."), "{text}");
+}
+
 #[test]
 fn an_older_answer_that_comes_late_is_ignored() {
     let mut ui = loading(142);

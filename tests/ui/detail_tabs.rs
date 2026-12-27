@@ -3,7 +3,7 @@
 use cruisectl::domain::*;
 
 use super::detail_support::*;
-use super::reading::{paragraph, plain, told, whole};
+use super::reading::{answer, loading, paragraph, plain, told, whole};
 use super::support::*;
 
 #[test]
@@ -24,7 +24,8 @@ fn the_story_tab_shows_text_criteria_and_comments() {
 
 #[test]
 fn the_story_tab_says_what_is_missing() {
-    let ui = tab(snapshot(), story(157), "2");
+    let mut ui = loading(157);
+    answer(&mut ui, 1, 157, Ok(whole(157)));
 
     assert!(ui.shows("! Unclear"), "{}", ui.text());
     assert!(ui.shows("Two imports exist: customers and invoices."));
