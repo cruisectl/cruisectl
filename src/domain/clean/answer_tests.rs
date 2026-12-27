@@ -54,6 +54,7 @@ fn to_the_first(answer: &Answered) -> OwnAnswer {
         answer: answer.clone(),
         at: Timestamp::UNIX_EPOCH,
         edited: None,
+        by_agent: false,
     }
 }
 
@@ -172,6 +173,7 @@ fn a_later_answer_can_open_it_again() {
 #[test]
 fn a_talk_shows_the_answers_to_an_ai() {
     let remark = |name: &str, from_ai, answer| Remark {
+        by_agent: false,
         id: id(name),
         author: alex(),
         from_ai,
@@ -218,6 +220,19 @@ fn a_talk_shows_the_answers_to_an_ai() {
     let answers: Vec<_> = answers.collect();
     assert_eq!(answers, [Some(answer), None, Some(Answered::Resolved)]);
     assert_eq!(open(&answered), [false, true, false]);
+    // Who has said it is known only for what was said here.
+    let by_agent = |talk: &Talk| -> Vec<_> {
+        let remarks = talk.threads[0].remarks.iter();
+        remarks.map(|one| one.by_agent).collect()
+    };
+    assert_eq!(by_agent(&answered), [false; 3]);
+    let own = OwnAnswer {
+        by_agent: true,
+        ..own
+    };
+    let of_agent = talk.clone().with_answers(&Sha(HEAD.into()), |_| Some(&own));
+    assert_eq!(by_agent(&of_agent), [true, false, false]);
+
     let own = to_the_first(&Answered::Seen);
     let seen = talk.with_answers(&Sha(HEAD.into()), |_| Some(&own));
     assert_eq!(
@@ -267,6 +282,7 @@ fn an_answer_is_about_one_text_only() {
 /// One thread with one open remark.
 fn talk_with(from_ai: bool) -> Talk {
     let remark = Remark {
+        by_agent: false,
         id: id("A"),
         author: lena(),
         from_ai,
@@ -298,5 +314,46 @@ fn talk_with(from_ai: bool) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+    }
+}
+
+/// The loop reads the evidence, and must not start an agent for what is settled here.
+#[test]
+fn an_answer_settles_a_remark_in_the_evidence_too() {
+    let remark = |answer| AiRemark {
+        id: id("A"),
+        kind: RemarkKind::Thread,
+        answer,
+    };
+    let head = |edited| RemarkHead {
+        edited,
+        ..head_of("A", true, RemarkKind::Thread)
+    };
+    let read = |own: &Answered, known: Option<Answered>, edited| {
+        let own = to_the_first(own);
+        let evidence = Evidence {
+            head: Sha(HEAD.into()),
+            ai_remarks: vec![remark(known)],
+            ..super::tests::proven()
+        };
+        let ours = [Sha("ours".into())];
+        let read = evidence.with_answers(&[head(edited)], &ours, |asked| {
+            (*asked == id("A")).then_some(&own)
+        });
+        cleanliness(&read)
+    };
+    let rejected = Answered::Rejected("We need it.".into());
+    assert_eq!(read(&rejected, None, None), clean());
+    assert_eq!(read(&rejected, None, Some(at(5))), open("A"));
+    assert_eq!(read(&Answered::Seen, None, None), open("A"));
+    // What GitHub knows stays.
+    let resolved = Some(Answered::Resolved);
+    assert_eq!(read(&Answered::Seen, resolved, None), clean());
+    // Nobody but GitHub can say that.
+    assert_eq!(read(&Answered::Resolved, None, None), open("A"));
+    for (commit, is_known) in [(HEAD, true), ("ours", true), ("theirs", false)] {
+        let now = read(&fixed(commit, None), None, None);
+        let expected = if is_known { clean() } else { unconfirmed("A") };
+        assert_eq!(now, expected, "{commit}");
     }
 }

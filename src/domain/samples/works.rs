@@ -2,7 +2,7 @@
 
 use super::{account, at, key, pr_id, sha};
 use crate::domain::work::*;
-use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey};
+use crate::domain::{FilePlace, Gap, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey};
 use uuid::Uuid;
 
 /// Fails to compile when a variant is added. Then add it to [`work_requests`].
@@ -24,6 +24,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::AskCopilot
         | UserWish::WithoutCopilot
         | UserWish::SendBack(_)
+        | UserWish::Pick(_)
         | UserWish::Drop => {}
     }
 };
@@ -39,6 +40,18 @@ pub fn wish() -> Open {
     Open::Wish {
         id: OrderId(1),
         text: "Also for Visa".into(),
+    }
+}
+
+pub fn picked() -> Picked {
+    Picked {
+        remark: RemarkId("IC_2".into()),
+        text: "Name it after the card.".into(),
+        place: Some(FilePlace {
+            path: "src/pay.rs".into(),
+            line: Some(4),
+        }),
+        is_cut: false,
     }
 }
 
@@ -243,6 +256,11 @@ pub fn work_views() -> Vec<WorkView> {
     std::iter::once(first).chain(rest).collect()
 }
 
+pub fn own_words() -> OwnWords {
+    let words = OwnWords::of("Only Visa for now.\nNo new form.");
+    words.expect("not too long").expect("words")
+}
+
 pub fn work_requests() -> Vec<WorkRequest> {
     let work = WorkId(Uuid::from_u128(1));
     let start = |is_known: bool| {
@@ -259,6 +277,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
                 name: "OpenCode".into(),
                 model: is_known.then(|| "openai/gpt-5".into()),
             },
+            words: is_known.then(own_words),
             asks_copilot: is_known,
         })
     };
@@ -287,6 +306,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::AskCopilot,
         UserWish::WithoutCopilot,
         UserWish::SendBack("Also for Visa".into()),
+        UserWish::Pick(picked()),
         UserWish::Drop,
         UserWish::CheckAgain,
     ];

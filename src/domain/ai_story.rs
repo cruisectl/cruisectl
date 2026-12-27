@@ -61,12 +61,22 @@ pub enum AiRequest {
         story: StoryKey,
         agreed: Option<AiTarget>,
     },
+    /// Rewrites this story. The change waits on this computer until the user has seen it
+    /// and says yes.
+    Improve {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        story: StoryKey,
+        /// What should be different. Without it, the story should only become clearer.
+        note: Option<String>,
+        agreed: Option<AiTarget>,
+    },
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].
     Restore { title: String },
-    /// Stops the AI that writes this draft, or that looks for stories or checks one
-    /// under this ID. The note stays.
+    /// Stops the AI that writes this draft, or that looks for stories, checks one or
+    /// improves one under this ID. The note stays.
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },

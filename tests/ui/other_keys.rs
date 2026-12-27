@@ -128,11 +128,16 @@ fn stopping_needs_something_that_goes_on() {
 }
 
 #[test]
-fn only_a_run_can_run_again() {
-    for screen in everywhere().filter(|screen| ![":work", ":pipelines"].contains(screen)) {
+fn only_a_run_or_an_agent_can_run_again() {
+    let own = [":work", ":pipelines", ":agents"];
+    for screen in everywhere().filter(|screen| !own.contains(screen)) {
         let mut ui = open_any(screen, snapshot());
         assert_eq!(press(&mut ui, "r"), 0);
-        assert_eq!(ui.bottom(), " Use this on a run.", "{screen}");
+        assert_eq!(
+            ui.bottom(),
+            " Use this on a run or on an agent that has ended.",
+            "{screen}"
+        );
     }
 }
 

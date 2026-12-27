@@ -5,9 +5,9 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
 use super::{App, Engine};
+use crate::ui::entries::BOARD_OR_BACKLOG;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::key::display;
-use crate::ui::screens::help::BOARD_OR_BACKLOG;
 use crate::ui::screens::prompt::Kind;
 use crate::ui::text::width;
 use crate::ui::theme::Theme;
@@ -184,7 +184,11 @@ impl App {
                     let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
                     available.insert(at.unwrap_or(available.len()), Cmd::Reload);
                 }
-                if self.story_to_comment().is_some() {
+                if self.can_give_comment() {
+                    // Next to the other keys for a comment.
+                    let at = available.iter().rposition(|cmd| *cmd == Cmd::Comment);
+                    available.insert(at.map_or(1, |at| at + 1), Cmd::StartAgent);
+                } else if self.story_to_comment().is_some() {
                     available.push(Cmd::StartAgent);
                 }
                 self.key_hints(&available)
@@ -228,11 +232,13 @@ impl App {
                 Cmd::Filter => "Filter",
                 Cmd::Browser => "Browser",
                 Cmd::Answer => "Answer",
+                Cmd::StartAgent if self.can_give_comment() => "Give to agent",
                 Cmd::EditComment => "Edit comment",
                 Cmd::Reload => "Reload",
                 Cmd::Shell => "New shell",
                 Cmd::Sprints => "Sprints",
                 Cmd::Stop => "Stop",
+                Cmd::Rerun if self.has_list_of_sessions() => "Go on",
                 Cmd::Approve if self.doubt().is_some() => "Settled",
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,

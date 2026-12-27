@@ -1,9 +1,10 @@
 //! What the user does with the runs of the demo changes them there.
 
 use super::*;
+use crate::domain::review_column::{ReviewFacts, ReviewMove, review_move};
 use crate::domain::{
-    Content, Deed, Made, PrId, RemarkId, RerunWhat, Run, RunState, SeenRemark, Sha, Subject, Talk,
-    ThreadId, ThreadKind,
+    Content, Deed, Link, Made, PrId, RemarkId, RerunWhat, Run, RunState, SeenRemark, Sha, Subject,
+    Talk, ThreadId, ThreadKind,
 };
 use crate::ports::PortError;
 
@@ -391,4 +392,28 @@ mod pulls {
         assert!(!sent.draft);
         assert_eq!(sent.reviewers[0].person.name, "lena");
     }
+}
+
+/// So `p` can show in the demo what it does with a story.
+#[tokio::test]
+async fn a_draft_of_the_demo_can_take_its_story_along() {
+    let ports = ports(now());
+    let s = snapshot(&ports).await;
+    let draft = s.prs.iter().find(|pr| pr.is_open() && pr.draft);
+    let draft = draft.expect("a draft");
+    assert!(!matches!(draft.link, Link::Guess | Link::None));
+    let story = draft.story.clone().expect("a story");
+
+    let ways = ports.jira.story_ways(&story).await.expect("its ways");
+    let facts = ReviewFacts {
+        setting: None,
+        columns: &s.columns,
+        statuses: ways.statuses.as_deref(),
+        now: &ways.now,
+        ways: ways.ways.as_deref(),
+    };
+    let ReviewMove::Go { to, .. } = review_move(&facts) else {
+        panic!("{:?}", review_move(&facts));
+    };
+    assert_eq!((&*ways.now.name, &*to.name), ("In Progress", "In Review"));
 }

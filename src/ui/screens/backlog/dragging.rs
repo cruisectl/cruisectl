@@ -144,7 +144,7 @@ impl Backlog {
                 let (goes, name) = (who.verb("goes", "go"), name_of(list, s));
                 Landing::Sends(action, format!("{} {goes} to {name}.", who.name))
             }
-            Err(landing) => landing,
+            Err(landing) => *landing,
         }
     }
 
@@ -184,7 +184,7 @@ impl Backlog {
             let who = Who::of(&self.taken_along(held)).name;
             let name = name_of(list, s);
             let text = format!("Drop it on the list's name to move {who} to {name}.");
-            return change.err().unwrap_or(Landing::Refused(text));
+            return change.err().map_or(Landing::Refused(text), |why| *why);
         }
         if let Some(why) = denied(s, Right::Rank, std::slice::from_ref(held)) {
             return Landing::Refused(why);
@@ -221,8 +221,8 @@ fn change_of_list(
     keys: Vec<StoryKey>,
     list: List,
     s: &Snapshot,
-) -> Result<Action, Landing> {
-    let refused = |why: &str| Err(Landing::Refused(why.into()));
+) -> Result<Action, Box<Landing>> {
+    let refused = |why: &str| Err(Box::new(Landing::Refused(why.into())));
     if let Some(why) = denied_plan(s, &keys) {
         return refused(&why);
     }
@@ -239,7 +239,7 @@ fn change_of_list(
         let who = Who::of(&keys);
         let (is, name) = (who.verb("is", "are"), name_of(list, s));
         let text = format!("{} {is} in {name} already.", who.name);
-        return Err(Landing::Nothing(text));
+        return Err(Box::new(Landing::Nothing(text)));
     }
     if s.board == BoardKind::BacklogColumn {
         let column = match list {

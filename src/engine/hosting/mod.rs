@@ -1,6 +1,7 @@
 //! Runs the works of agents in the engine: it starts them, tells them the settings,
 //! shows them and passes on what the user wants.
 
+mod answers;
 mod folders;
 mod live;
 mod logins;
@@ -25,7 +26,7 @@ pub use self::settings::ReadSettings;
 use self::settings::Reader;
 use self::shown::view;
 #[cfg(test)]
-pub(super) use self::{shown::view as seen, sources::Now};
+pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;

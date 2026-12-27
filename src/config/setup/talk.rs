@@ -21,6 +21,8 @@ impl Talk<'_> {
         self.output.flush()?;
         let mut answer = String::new();
         if self.input.read_line(&mut answer)? == 0 {
+            // The question has no line end yet.
+            writeln!(self.output)?;
             return Err(SetupError::Cancelled);
         }
         Ok(answer.trim().to_string())

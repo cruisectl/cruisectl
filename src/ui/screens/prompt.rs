@@ -7,6 +7,7 @@ use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
 
+use crate::domain::StoryKey;
 use crate::ui::command::complete;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::text::{fit, width};
@@ -38,6 +39,9 @@ pub struct Prompt {
     pub kind: Kind,
     /// Whether a click wrote a part of the text or runs it.
     pub is_clicked: bool,
+    /// The story under the cursor when the prompt opened. A sync can put another one
+    /// there while the user types.
+    pub story: Option<StoryKey>,
     input: Input,
     completion: Option<Completion>,
     /// Earlier texts of this kind, oldest first, and then the one that is
@@ -60,6 +64,7 @@ impl Prompt {
         Self {
             kind,
             is_clicked: false,
+            story: None,
             input: Input::default(),
             completion: None,
             history: [history, &[String::new()]].concat(),

@@ -3,6 +3,7 @@
 
 mod check;
 mod consent;
+mod improve;
 mod known;
 mod log;
 mod older;

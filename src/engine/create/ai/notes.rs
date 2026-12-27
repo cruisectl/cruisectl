@@ -285,10 +285,11 @@ pub(super) fn check(notes: &[AiNote]) -> Result<(), String> {
             "An AI writes at most {MOST_AI_STORIES} stories at once."
         ));
     }
-    if notes
-        .iter()
-        .any(|note| note.text.chars().count() > LONGEST_NOTE)
-    {
+    notes.iter().try_for_each(|note| check_length(&note.text))
+}
+
+pub(super) fn check_length(note: &str) -> Result<(), String> {
+    if note.chars().count() > LONGEST_NOTE {
         return Err(format!(
             "The note is too long: {LONGEST_NOTE} characters are enough."
         ));

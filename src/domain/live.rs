@@ -37,7 +37,7 @@ pub struct AgentRepo {
     pub branch: Result<String, String>,
     /// Those that the settings name for it. It can be none.
     pub agents: Vec<AgentKind>,
-    /// Whether the settings name a command for its tests.
+    /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
@@ -93,6 +93,25 @@ pub struct AgentStart {
 pub enum AgentRequest {
     Look(StoryKey),
     Start(Box<AgentStart>),
+    /// Goes on with the conversation of this ended session, in a new one. It is about no
+    /// story of the board, so it doesn't matter whose board the user sees by now.
+    Resume(Uuid),
+    /// Asks what a stop of this session would leave unsaved.
+    OpenWork(Uuid),
+}
+
+/// What an agent that runs has not saved yet. A stop deletes none of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenWork {
+    /// New and changed files without a commit. A new folder counts once.
+    pub files: usize,
+    /// Commits that aren't on GitHub, as far as the last look there tells.
+    pub commits: usize,
+    /// Whether there are more commits, on other branches or in a stash.
+    pub has_more: bool,
+    /// Whether there are further worktrees or submodules. Nobody looks into those, and a
+    /// stop deletes them if they are in the temporary folder of the agent.
+    pub has_repos: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +121,7 @@ pub enum AgentAnswer {
     Changed(Box<AgentOffer>),
     /// The ID of its session.
     Started(Uuid),
+    OpenWork(OpenWork),
     /// Nothing has started, because the user has to log in for agents first.
     NeedsLogin {
         why: String,

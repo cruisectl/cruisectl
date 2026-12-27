@@ -4,7 +4,7 @@ mod answers;
 mod losses;
 mod others;
 mod real;
-mod support;
+pub mod support;
 mod sure;
 mod two_people;
 mod undoing;
@@ -22,7 +22,7 @@ use self::support::*;
 const LOST: &str = "Jira's answer got lost, so it's unclear whether the change was saved. \
                     cruisectl looks for it, and your text stays here until then.";
 
-fn lost(takes: usize) -> Reply {
+pub fn lost(takes: usize) -> Reply {
     Reply {
         takes,
         ..failing(PortError::NoAnswer("No answer.".into()))
