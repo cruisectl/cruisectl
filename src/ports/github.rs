@@ -2,13 +2,15 @@
 //! code that only reads can't change anything.
 
 use std::fmt;
+use std::ops::Range;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use crate::domain::report::Facts;
 use crate::domain::{
-    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Sha, Subject,
+    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Sha, StoryKey, Subject,
 };
 
 /// A run by its name, so that it can be asked for without a list.
@@ -99,6 +101,29 @@ impl fmt::Debug for PrTexts {
     }
 }
 
+/// What the user did on GitHub in some time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GitHubActivity {
+    /// Nothing in here has a story: GitHub doesn't know any.
+    pub facts: Facts,
+    /// The pull requests that something in `facts` is about.
+    pub prs: Vec<ActivePr>,
+}
+
+/// What tells to which story and to which agent a pull request belongs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActivePr {
+    pub id: PrId,
+    pub title: String,
+    /// With its owner if it is one of a fork, such as `lena:retry`. This is as GitHub sent
+    /// it, so that it can be compared. Clean it before you show it.
+    pub branch: String,
+    /// Everything in its texts that looks like the key of a story, as in [`Pr::also`].
+    pub names: Vec<StoryKey>,
+    /// Those of its commits that are in the facts.
+    pub commits: Vec<Sha>,
+}
+
 /// What became of a deed whose answer got lost.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Found {
@@ -156,6 +181,15 @@ pub trait GitHub: Send + Sync {
 
     /// Reads the title and the whole description of a pull request as they are now.
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError>;
+
+    /// What the user did in this time, also outside of cruisectl: commits, pull requests,
+    /// reviews, answers and approved deployments. What could not be read is in
+    /// [`Facts::unread`], also a whole repo, and even if that is so for all of them. It is
+    /// an error if the login doesn't work, or if there is no connection, no time or no
+    /// request left before GitHub told about any repo.
+    async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
 
     /// Reads a file as it is in this commit of a pull request.
     async fn file_at(&self, _: &PrId, _commit: &Sha, _path: &str) -> Result<Vec<u8>, PortError> {

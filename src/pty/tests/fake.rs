@@ -298,6 +298,7 @@ impl Fake {
             args: vec!["-c".into(), script.into()],
             folder: self.folder.clone(),
             env: self.env(),
+            more: Vec::new(),
             size: SIZE,
             limits,
         }
@@ -369,6 +370,7 @@ impl Shell {
                 // A language passes our list.
                 ("LC_NAME".into(), self.folder.path().display().to_string()),
             ],
+            more: Vec::new(),
             size: SIZE,
             limits: Limits::CleanUpOnly {
                 in_work_folder: false,

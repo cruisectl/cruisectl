@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use cruisectl::cli::VERSION;
 use reqwest::Url;
 use rustix::process::Signal;
 
@@ -88,7 +89,7 @@ fn in_a_terminal_the_form_on_github_opens_with_the_report() {
     let fields: BTreeMap<_, _> = page.query_pairs().into_owned().collect();
     assert!(fields["more"].starts_with("# Bug report\n"), "{fields:?}");
     assert!(fields["more"].ends_with("- there is no log yet\n"));
-    assert_eq!(fields["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(fields["version"], VERSION);
     assert!(fields["system"].ends_with("xterm-256color"), "{fields:?}");
     let form = Path::new(env!("CARGO_MANIFEST_DIR")).join(".github/ISSUE_TEMPLATE");
     let form = fs::read_to_string(form.join(&fields["template"])).expect("the form");

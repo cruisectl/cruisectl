@@ -144,7 +144,7 @@ struct Nodes<T> {
 pub(super) struct Listing<T> {
     total_count: usize,
     page_info: Option<PageInfo>,
-    nodes: Vec<Option<T>>,
+    pub nodes: Vec<Option<T>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -335,7 +335,7 @@ pub(super) enum Next {
 #[derive(Debug)]
 pub(super) struct Gather<T> {
     pub items: Vec<T>,
-    total: usize,
+    pub total: usize,
     after: Option<String>,
     has_more: bool,
     /// Whether GitHub didn't give it.
@@ -383,6 +383,12 @@ impl<T> Gather<T> {
 
     pub fn is_whole(&self) -> bool {
         !self.is_missing && self.items.len() == self.total
+    }
+
+    /// The same for a list that can shift while its pages are read, so that something
+    /// comes twice.
+    pub fn lacks_some(&self) -> bool {
+        self.is_missing || self.items.len() < self.total
     }
 
     /// What it lacks, under this name.

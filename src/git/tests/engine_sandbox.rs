@@ -24,6 +24,7 @@ async fn run(world: &World, agent: &AgentGit, script: &str) -> (String, Ended) {
         env: env
             .filter_map(|(name, value)| Some((text(name)?, text(value)?)))
             .collect(),
+        more: Vec::new(),
         size: Size {
             rows: 24,
             columns: 80,
