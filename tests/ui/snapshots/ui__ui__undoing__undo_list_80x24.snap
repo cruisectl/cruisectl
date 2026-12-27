@@ -20,8 +20,8 @@ expression: ui.text()
           │     Open a pull request (:pr)                            │
           │     Type a command (:)                                   │
           │     All keys (?)                                         │
+          │     Let an AI improve it (:improve)                      │
           │     Check if it's ready (:ready)                         │
           │     Call it ready (:ready yes)                           │
-          │                                                          │
           │ 1-9 Choose   j Down   k Up   Esc Close                   │
           └──────────────────────────────────────────────────────────┘

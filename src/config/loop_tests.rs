@@ -173,6 +173,6 @@ fn the_column_for_reviews_can_be_named() {
     let text = repo("review_column = \" In Review \"");
     let config = Config::parse(&text, Some(home().path())).expect("should load");
     assert_eq!(config.repos[0].review_column.as_deref(), Some("In Review"));
-    let message = "\"review_column\" must be the name of a column.";
+    let message = "\"review_column\" must be the name of a status or a column of the board.";
     assert_eq!(problems(&repo("review_column = \" \"")), one(3, message));
 }

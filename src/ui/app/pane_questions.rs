@@ -10,6 +10,7 @@ use super::dialogs::Dialog;
 use super::pane_input::{amount, judged};
 use super::pasted::Texts;
 use super::questions::{Answer, Question};
+use super::stopping::about_stop;
 use crate::terminal::{link_host, shown_paste};
 use crate::ui::text::clean;
 
@@ -41,10 +42,6 @@ impl Question {
         paragraphs.extend(lines);
         Some(Self::new(paragraphs, Answer::Link(address)))
     }
-
-    pub fn stop(session: Uuid, name: &str) -> Self {
-        Self::new(about_stop(name), Answer::Stop(session)).needs_reading(false)
-    }
 }
 
 impl App {
@@ -63,7 +60,9 @@ impl App {
                 Answer::Copy(id, text) => {
                     self.current_name(*id).map(|name| about_copy(&name, text).0)
                 }
-                Answer::Stop(id) => self.current_name(*id).map(|name| about_stop(&name)),
+                Answer::Stop(id, unsaved) => self
+                    .current_name(*id)
+                    .map(|name| about_stop(&name, unsaved)),
                 _ => None,
             };
             if let Some(paragraphs) = paragraphs {
@@ -121,11 +120,4 @@ fn about_copy(name: &str, text: &str) -> (Vec<String>, bool) {
         amount(text)
     );
     (with_text(first, lines), is_odd)
-}
-
-fn about_stop(name: &str) -> Vec<String> {
-    vec![
-        format!("Stop {name}?"),
-        "Everything that it has started ends as well.".into(),
-    ]
 }

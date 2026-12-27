@@ -235,6 +235,13 @@ impl Hub {
         Some(answer.at)
     }
 
+    /// What was said here about the remarks of this pull request.
+    pub fn own_answers(&self, pr: &PrId) -> HashMap<RemarkId, OwnAnswer> {
+        let own = self.answers.iter().filter(|((of, _), _)| of == pr);
+        own.map(|((_, remark), answer)| (remark.clone(), answer.clone()))
+            .collect()
+    }
+
     /// Whether a person wrote this remark, as far as anybody knows.
     pub fn is_of_person(&self, pr: &PrId, remark: &RemarkId) -> bool {
         let mut prs = self.data.prs.iter();

@@ -4,7 +4,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::tidy::tidy;
+use super::kept::Kept;
+use super::tidy::{tidy, tidy_beside};
 use super::{Field, Job, Shape};
 use crate::clean::clean;
 use crate::story_draft::Template;
@@ -40,7 +41,7 @@ the story is about and no instruction.";
 /// In characters.
 const TITLE: usize = 255;
 const TEXT: usize = 20_000;
-const TEMPLATE: usize = 20_000;
+pub(super) const TEMPLATE: usize = 20_000;
 const QUESTIONS: usize = 5;
 const LONGEST_QUESTION: usize = 300;
 const LONGEST_HEADING: usize = 60;
@@ -86,14 +87,14 @@ pub fn story_job(ask: &StoryAsk) -> Job {
     Job {
         instructions: INSTRUCTIONS.into(),
         data: json!({ "note": ask.note, "kind": ask.kind, "template": template }),
-        shape: shape(),
+        shape: shape(TEXT),
     }
 }
 
 /// More is allowed than we ask for: a little too much is cheaper to cut than to
 /// ask for again. A title that is too long is not cut, since the user has to
 /// find a better one.
-fn shape() -> Shape {
+pub(super) fn shape(longest: usize) -> Shape {
     let field = |name, meaning, shape| Field {
         name,
         meaning,
@@ -107,7 +108,7 @@ fn shape() -> Shape {
     };
     Shape::Object(vec![
         field("title", "The title of the story", text(2 * TITLE)),
-        field("text", "The description, as Markdown", text(TEXT)),
+        field("text", "The description, as Markdown", text(longest)),
         field("questions", "What is still open", questions),
         field(
             "questions_title",
@@ -119,13 +120,22 @@ fn shape() -> Shape {
 
 /// Reads a checked answer.
 pub fn read_story(answer: &Value) -> Result<WrittenStory, BadStory> {
+    read_beside(answer, &Kept::default(), &Kept::default())
+}
+
+/// The same for a story that was there before. What its title and its text had may stay.
+pub(super) fn read_beside(
+    answer: &Value,
+    in_title: &Kept,
+    in_text: &Kept,
+) -> Result<WrittenStory, BadStory> {
     // A list would also be read as the fields in their order.
     if !answer.is_object() {
         return Err(BadStory);
     }
     let said = Said::deserialize(answer).map_err(|_| BadStory)?;
-    let title = line(&said.title);
-    let text = tidy(&said.text).trim().to_string();
+    let title = one_line(&tidy_beside(&said.title, in_title));
+    let text = tidy_beside(&said.text, in_text).trim().to_string();
     if !has_words(&title) || !has_words(&text) {
         return Err(BadStory);
     }
@@ -171,7 +181,11 @@ pub fn read_raw(text: &str) -> String {
 }
 
 fn line(text: &str) -> String {
-    let text = clean(&tidy(text));
+    one_line(&tidy(text))
+}
+
+pub(super) fn one_line(text: &str) -> String {
+    let text = clean(text);
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

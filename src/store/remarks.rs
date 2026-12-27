@@ -15,6 +15,9 @@ pub struct RemarkAnswer {
     /// When the text that they saw was changed the last time, `None` if it never was.
     #[serde(default)]
     pub edited: Option<Timestamp>,
+    /// Whether it is from an agent and not from the user.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_agent: bool,
 }
 
 impl Store {
@@ -58,6 +61,7 @@ mod tests {
             answer,
             at: at(5),
             edited: None,
+            by_agent: false,
         };
         let rejected = answer("IC_1", Answered::Rejected("We need it.".into()));
         for answer in [

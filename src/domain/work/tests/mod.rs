@@ -10,6 +10,7 @@ mod judge_tests;
 mod ledger;
 mod left_tests;
 mod life;
+mod pick_tests;
 mod progress_tests;
 mod promises;
 mod queue_tests;

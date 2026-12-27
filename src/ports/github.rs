@@ -162,6 +162,12 @@ pub trait GitHub: Send + Sync {
     fn quick_environments(&self, _repo: &str) -> Vec<String> {
         Vec::new()
     }
+
+    /// Where the stories of this repo wait for the team, as the settings say at this
+    /// moment, or `None` if they say nothing. This can block just as long.
+    fn review_column(&self, _repo: &str) -> Result<Option<String>, PortError> {
+        Ok(None)
+    }
 }
 
 /// Acts in the user's name. Never give this to code that runs for an agent.

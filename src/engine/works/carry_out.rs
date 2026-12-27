@@ -372,6 +372,7 @@ async fn let_agent(task: &Task) -> Outcome {
                 tree,
                 answers: Vec::new(),
                 not_told,
+                to_know: None,
             }));
         }
         Err(NoJob::OnlyWords { tree, points }) => {
@@ -494,6 +495,7 @@ impl Task {
                         tree,
                         answers: built.answers,
                         not_told: built.not_told,
+                        to_know: built.to_know,
                     };
                     let mut notes = about_findings(built.notes);
                     notes.extend(script.notes(&self.record, end));
