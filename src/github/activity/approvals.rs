@@ -52,15 +52,34 @@ impl Deployment {
         })
     }
 
-    /// The number of its run, and where people see it.
-    fn run(&self) -> Option<(u64, String)> {
+    /// Whether it can have waited in this time without anybody knowing.
+    fn lacks_steps(&self, asking: &Asking<'_>) -> bool {
+        let is_whole = self.statuses.as_ref().is_some_and(Part::is_whole);
+        !is_whole && self.created_at < asking.time.end
+    }
+
+    /// The number of its run. Whoever may deploy can write any address there, so only one of
+    /// this repo counts.
+    fn run(&self, host: &str, at: &At<'_>) -> Option<u64> {
         let mut statuses = self.statuses.iter().flat_map(|x| x.nodes.iter().flatten());
         statuses.find_map(|status| {
-            let (repo, rest) = status.log_url.as_ref()?.split_once(RUNS)?;
-            let run = rest.split('/').next()?.parse().ok()?;
-            Some((run, format!("{repo}{RUNS}{run}")))
+            let (address, rest) = status.log_url.as_ref()?.split_once(RUNS)?;
+            let repo = address.strip_prefix("https://")?.strip_prefix(host)?;
+            let repo = repo.strip_prefix('/')?;
+            let is_here = [at.repo, at.name]
+                .iter()
+                .any(|x| x.eq_ignore_ascii_case(repo));
+            is_here.then(|| rest.split('/').next()?.parse().ok())?
         })
     }
+}
+
+/// Where deployments are.
+pub(super) struct At<'a> {
+    /// The repo as the settings have it.
+    pub repo: &'a str,
+    /// The repo as GitHub has it today.
+    pub name: &'a str,
 }
 
 /// A run that waited for a yes.
@@ -74,21 +93,33 @@ pub(super) struct Waiting {
     environments: Vec<String>,
 }
 
+/// `is_explained` says whether the user knows already why something is missing.
 pub(super) fn waiting(
     deployments: Vec<Deployment>,
     asking: &Asking<'_>,
-    repo: &str,
-    name: &str,
+    at: &At<'_>,
+    is_explained: bool,
     unread: &mut Vec<Unread>,
 ) -> Vec<Waiting> {
     let mut all: Vec<Waiting> = Vec::new();
+    let At { repo, name } = *at;
+    let host = asking.on.host();
     for deployment in deployments {
-        if !deployment.has_waited(asking) {
+        let has_waited = deployment.has_waited(asking);
+        let lacks_steps = deployment.lacks_steps(asking);
+        let run = deployment.run(host, at);
+        let environment = clean(&deployment.environment.unwrap_or_default());
+        if !has_waited {
+            if lacks_steps && !is_explained {
+                let why = format!(
+                    "Not every step of a deployment to {environment} was read, so an approval \
+                     may be missing."
+                );
+                note(unread, Missing::Deployments, repo, &why);
+            }
             continue;
         }
-        let run = deployment.run();
-        let environment = clean(&deployment.environment.unwrap_or_default());
-        let Some((run, link)) = run else {
+        let Some(run) = run else {
             let why =
                 format!("GitHub doesn't say which run a deployment to {environment} belongs to.");
             note(unread, Missing::Deployments, repo, &why);
@@ -100,7 +131,7 @@ pub(super) fn waiting(
                 repo: repo.into(),
                 name: name.into(),
                 run,
-                link,
+                link: format!("https://{host}/{name}{RUNS}{run}"),
                 environments: vec![environment],
             }),
         }

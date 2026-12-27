@@ -1,14 +1,14 @@
 //! One repo, page by page.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use serde::Deserialize;
 use serde_json::json;
 
-use super::approvals::{Deployment, Waiting, waiting};
+use super::approvals::{At, Deployment, Waiting, waiting};
 use super::commits::OnMain;
 use super::prs::{Basic, MyPr, is_me};
-use super::{Asking, note};
+use super::{Asking, is_explained, note};
 use crate::domain::PrId;
 use crate::domain::report::{Missing as Lacks, Unread};
 use crate::github::error::{Failed, unreadable};
@@ -34,6 +34,7 @@ const DONE_IN_PRS: &str = concat!(
     "query DoneInPrs(
   $owner: String!, $name: String!, $search: String!, $me: String!
   $first: Int!, $after: String
+  $later: String!, $count_later: Boolean!
 ) {
   viewer { id }
   repository(owner: $owner, name: $name) { nameWithOwner }
@@ -41,6 +42,9 @@ const DONE_IN_PRS: &str = concat!(
     totalCount: issueCount
     pageInfo { hasNextPage endCursor }
     nodes { ...on PullRequest { ...Basic ...Inside } }
+  }
+  later: search(type: ISSUE_ADVANCED, query: $later, first: 1) @include(if: $count_later) {
+    issueCount
   }
 }
 ",
@@ -50,12 +54,12 @@ const DONE_IN_PRS: &str = concat!(
     crate::github::one::said::who!()
 );
 
-/// Those that changed last come first, so that nobody has to read all of them.
+/// The newest deployments come first, so that nobody has to read all of them.
 const DONE_IN_REPO: &str = concat!(
     "query DoneInRepo(
   $owner: String!, $name: String!, $me: ID!, $since: GitTimestamp!, $first: Int!
   $commits: String, $with_commits: Boolean!
-  $merged: String, $with_merged: Boolean!
+  $merges: String!, $merged: String, $with_merged: Boolean!
   $deployments: String, $with_deployments: Boolean!
 ) {
   repository(owner: $owner, name: $name) {
@@ -65,18 +69,11 @@ const DONE_IN_REPO: &str = concat!(
         pageInfo { hasNextPage endCursor }
         nodes {
           ...Made
+          parents(first: 1) { totalCount }
           associatedPullRequests(first: 5) { nodes { number repository { nameWithOwner } } }
         }
       }
     } } }
-    merged: pullRequests(
-      states: MERGED, first: $first, after: $merged
-      orderBy: {field: UPDATED_AT, direction: DESC}
-    ) @include(if: $with_merged) {
-      totalCount
-      pageInfo { hasNextPage endCursor }
-      nodes { ...Basic }
-    }
     deployments(
       first: $first, after: $deployments, orderBy: {field: CREATED_AT, direction: DESC}
     ) @include(if: $with_deployments) {
@@ -87,6 +84,13 @@ const DONE_IN_REPO: &str = concat!(
         statuses(first: 50) { totalCount nodes { state createdAt logUrl } }
       }
     }
+  }
+  merged: search(
+    type: ISSUE_ADVANCED, query: $merges, first: $first, after: $merged
+  ) @include(if: $with_merged) {
+    totalCount: issueCount
+    pageInfo { hasNextPage endCursor }
+    nodes { ...on PullRequest { ...Basic } }
   }
 }
 ",
@@ -100,6 +104,13 @@ struct InPrs {
     viewer: Viewer,
     repository: Option<Named>,
     prs: Option<Listing<MyPr>>,
+    later: Option<Count>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Count {
+    issue_count: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,13 +127,13 @@ pub(super) struct Named {
 #[derive(Debug, Deserialize)]
 struct InRepo {
     repository: Option<Others>,
+    merged: Option<Listing<Basic>>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Others {
     default_branch_ref: Option<Branch>,
-    merged: Option<Listing<Basic>>,
     deployments: Option<Listing<Deployment>>,
 }
 
@@ -136,12 +147,10 @@ struct Target {
     commits: Option<Listing<OnMain>>,
 }
 
-/// What to ask about next.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Step {
+enum Question {
     Prs,
     Others,
-    Over,
 }
 
 /// What was read about one repo so far.
@@ -152,12 +161,28 @@ pub(super) struct Repo<'a> {
     name: String,
     /// The ID of the user, of the kind that only GraphQL has.
     me: Option<String>,
-    step: Step,
+    /// They take turns, so that many pull requests leave time for the rest.
+    open: VecDeque<Question>,
+    /// Those that were opened by the end of that time.
     prs: Gather<MyPr>,
+    /// Those that were opened after it. Their commits can be older. `None` if there are
+    /// none, or if nobody asked yet.
+    later: Option<Gather<MyPr>>,
     commits: Gather<OnMain>,
+    /// An empty repo has none, and no commits either.
+    has_branch: bool,
     merged: Gather<Basic>,
     deployments: Gather<Deployment>,
+    lacks_deployments: bool,
     unread: Vec<Unread>,
+}
+
+/// What is known about a pull request whose commits are on the default branch.
+struct Known {
+    /// Whether all of its commits were read and belong to somebody.
+    has_all: bool,
+    /// The commit that its merge made.
+    merge: Option<String>,
 }
 
 impl<'a> Repo<'a> {
@@ -166,11 +191,14 @@ impl<'a> Repo<'a> {
             id,
             name: id.into(),
             me: None,
-            step: Step::Prs,
+            open: [Question::Prs, Question::Others].into(),
             prs: Gather::default(),
+            later: None,
             commits: Gather::default(),
+            has_branch: true,
             merged: Gather::default(),
             deployments: Gather::default(),
+            lacks_deployments: false,
             unread: Vec::new(),
         }
     }
@@ -180,41 +208,60 @@ impl<'a> Repo<'a> {
     }
 
     pub fn is_over(&self) -> bool {
-        self.step == Step::Over
+        self.open.is_empty()
     }
 
     /// The question of now has no answer, and won't be asked again.
     pub fn fail(&mut self, why: &Failed) {
         note(&mut self.unread, Lacks::Something, self.id, why);
-        self.step = match self.step {
-            Step::Prs if self.has_answered() => Step::Others,
-            _ => Step::Over,
-        };
+        self.open.pop_front();
+        if !self.has_answered() {
+            self.open.clear();
+        }
     }
 
     /// Reads one page.
     pub async fn ask(&mut self, asking: &Asking<'_>) -> Result<(), Failed> {
-        match self.step {
-            Step::Prs => self.ask_for_prs(asking).await,
-            Step::Others => self.ask_for_others(asking).await,
-            Step::Over => Ok(()),
+        let Some(question) = self.open.front().copied() else {
+            return Ok(());
+        };
+        let goes_on = match question {
+            Question::Prs => self.ask_for_prs(asking).await?,
+            Question::Others => self.ask_for_others(asking).await?,
+        };
+        // Without an answer yet, it is asked once more under another name.
+        if self.has_answered() {
+            self.open.pop_front();
+            self.open.extend(goes_on.then_some(question));
         }
+        Ok(())
     }
 
-    async fn ask_for_prs(&mut self, asking: &Asking<'_>) -> Result<(), Failed> {
+    /// Returns whether there is more to ask for.
+    async fn ask_for_prs(&mut self, asking: &Asking<'_>) -> Result<bool, Failed> {
         let (owner, name) = owner_and_name(&self.name)?;
         let start = asking.time.start.strftime(TIME);
-        let search = format!(
-            "repo:{} is:pr updated:>={start} (involves:@me OR reviewed-by:@me) sort:created-desc",
+        let end = asking.time.end.strftime(TIME);
+        let all = format!(
+            "repo:{} is:pr updated:>={start} (involves:@me OR reviewed-by:@me)",
             self.name
         );
+        // Much can have been opened since. What is nearest to that time comes first.
+        let by_then = format!("{all} created:<={end} sort:created-desc");
+        let later = format!("{all} created:>{end} sort:created-asc");
+        let (search, after) = match &self.later {
+            Some(list) if self.prs.next() == Next::End => (&later, cursor(list)),
+            _ => (&by_then, cursor(&self.prs)),
+        };
         let variables = json!({
             "owner": owner,
             "name": name,
             "search": search,
             "me": asking.on.me().name,
-            "first": PRS_PER_PAGE,
-            "after": cursor(&self.prs),
+            "first": PRS_PER_PAGE.min(MOST_PRS - self.count_prs()),
+            "after": after,
+            "later": later,
+            "count_later": !self.has_answered(),
         });
         let asked = asking.on.ask::<InPrs>(DONE_IN_PRS, variables).await?;
         let (answer, missing) = asked.split();
@@ -224,28 +271,53 @@ impl<'a> Repo<'a> {
         if !repo.name_with_owner.eq_ignore_ascii_case(&self.name) {
             // It is asked once more, under the name of today.
             self.name = repo.name_with_owner;
-            return Ok(());
+            return Ok(true);
         }
-        self.me = Some(answer.viewer.id);
         self.note_missing(missing.as_ref(), kinds_in_prs);
-        self.prs.add(answer.prs);
-        if self.prs.next() == Next::End || self.prs.items.len() >= MOST_PRS {
-            self.step = Step::Others;
+        match &mut self.later {
+            Some(list) if self.prs.next() == Next::End => list.add(answer.prs),
+            _ => self.prs.add(answer.prs),
         }
-        Ok(())
+        if !self.has_answered() {
+            self.me = Some(answer.viewer.id);
+            let count = answer.later.map(|later| later.issue_count);
+            self.later = (count != Some(0)).then(|| {
+                let mut later = Gather::default();
+                later.total = count.unwrap_or_default();
+                later
+            });
+        }
+        Ok(self.has_more_prs() && self.count_prs() < MOST_PRS)
     }
 
-    async fn ask_for_others(&mut self, asking: &Asking<'_>) -> Result<(), Failed> {
+    fn count_prs(&self) -> usize {
+        self.prs.items.len() + self.later.as_ref().map_or(0, |later| later.items.len())
+    }
+
+    fn has_more_prs(&self) -> bool {
+        let later = self.later.as_ref();
+        self.prs.next() != Next::End || later.is_some_and(|later| later.next() != Next::End)
+    }
+
+    /// Returns whether there is more to ask for.
+    async fn ask_for_others(&mut self, asking: &Asking<'_>) -> Result<bool, Failed> {
         let (owner, name) = owner_and_name(&self.name)?;
         let [commits, merged, deployments] = self.others(asking);
+        let start = asking.time.start.strftime(TIME).to_string();
+        let end = asking.time.end.strftime(TIME);
+        let merges = format!(
+            "repo:{} is:pr is:merged merged:{start}..{end} sort:created-desc",
+            self.name
+        );
         let variables = json!({
             "owner": owner,
             "name": name,
             "me": self.me,
-            "since": asking.time.start.strftime(TIME).to_string(),
+            "since": start,
             "first": PER_PAGE,
             "commits": cursor(&self.commits),
             "with_commits": commits == More::Next,
+            "merges": merges,
             "merged": cursor(&self.merged),
             "with_merged": merged == More::Next,
             "deployments": cursor(&self.deployments),
@@ -253,33 +325,43 @@ impl<'a> Repo<'a> {
         });
         let asked = asking.on.ask::<InRepo>(DONE_IN_REPO, variables).await?;
         let (answer, missing) = asked.split();
-        let Some(answer) = answer.repository else {
+        let Some(repo) = answer.repository else {
             return Err(refusal(missing.as_ref()));
         };
         self.note_missing(missing.as_ref(), kinds_in_repo);
         if commits == More::Next {
-            // An empty repo has no branch, and no commits either.
-            let target = answer.default_branch_ref.and_then(|branch| branch.target);
-            self.commits.add(target.and_then(|target| target.commits));
+            match repo.default_branch_ref {
+                Some(branch) => {
+                    let target = branch.target;
+                    self.commits.add(target.and_then(|target| target.commits));
+                }
+                None => self.has_branch = false,
+            }
         }
         if merged == More::Next {
             self.merged.add(answer.merged);
         }
         if deployments == More::Next {
-            self.deployments.add(answer.deployments);
+            let page = repo.deployments;
+            // The list can stop before its end, so its number says nothing then.
+            let mut nodes = page.iter().flat_map(|page| &page.nodes);
+            self.lacks_deployments |= page.is_none() || nodes.any(Option::is_none);
+            self.deployments.add(page);
         }
-        if !self.others(asking).contains(&More::Next) {
-            self.step = Step::Over;
-        }
-        Ok(())
+        Ok(self.others(asking).contains(&More::Next))
     }
 
     /// Whether to go on with commits, merges and deployments.
     fn others(&self, asking: &Asking<'_>) -> [More; 3] {
         let start = asking.time.start;
+        let commits = more(&self.commits, |_| false);
         [
-            more(&self.commits, |_| false),
-            more(&self.merged, |pr| pr.updated_at < start),
+            if self.has_branch {
+                commits
+            } else {
+                More::Nothing
+            },
+            more(&self.merged, |_| false),
             more(&self.deployments, |deployment| {
                 deployment.created_at < start
             }),
@@ -307,74 +389,105 @@ impl<'a> Repo<'a> {
     /// asked for each by itself.
     pub fn tell(mut self, asking: &Asking<'_>, all: &mut GitHubActivity) -> Vec<Waiting> {
         self.note_ends(asking);
-        let is_explained = !self.unread.is_empty();
-        let mut unread = std::mem::take(&mut self.unread);
+        let of_repo = std::mem::take(&mut self.unread);
+        let mut unread = of_repo.clone();
         let id = |number| PrId {
             repo: self.id.into(),
             number,
         };
-        // The numbers of those whose commits are all known, or whose merge is.
         let mut known = HashMap::new();
-        for pr in &self.prs.items {
+        let later = self.later.iter().flat_map(|later| &later.items);
+        for pr in self.prs.items.iter().chain(later) {
             let id = id(pr.basic.number);
-            let is_new = known.insert(id.number, pr.has_all_commits()).is_none();
             // A list can shift while its pages are read.
-            if is_new {
-                pr.tell(asking, id, is_explained, all, &mut unread);
+            if known.contains_key(&id.number) {
+                continue;
             }
+            let about = Known {
+                has_all: pr.has_all_commits(),
+                merge: pr.basic.merge_commit(),
+            };
+            known.insert(id.number, about);
+            pr.tell(asking, id, &of_repo, all, &mut unread);
         }
         let is_mine = |pr: &&Basic| is_me(pr.merged_by.as_ref(), asking);
         for pr in self.merged.items.iter().filter(is_mine) {
-            if known.insert(pr.number, true).is_none() {
-                let id = id(pr.number);
-                let merge = pr.merge(asking, &id);
-                if merge.is_some() {
-                    all.prs.push(pr.active(id, Vec::new()));
-                }
-                all.facts.items.extend(merge);
+            if known.contains_key(&pr.number) {
+                continue;
             }
+            let id = id(pr.number);
+            let merge = pr.merge(asking, &id);
+            if merge.is_some() {
+                all.prs.push(pr.active(id, Vec::new()));
+            }
+            all.facts.items.extend(merge);
+            // Nobody read its commits, and some can be of the user.
+            let about = Known {
+                has_all: false,
+                merge: pr.merge_commit(),
+            };
+            known.insert(pr.number, about);
         }
         for commit in &self.commits.items {
-            let is_part = commit
-                .came_with(&self.name)
-                .any(|pr| known.get(&pr) == Some(&true));
-            if !is_part {
+            let is_told = commit.came_with(&self.name).any(|pr| {
+                let is_told = |pr: &Known| pr.has_all || commit.is_merge(pr.merge.as_deref());
+                known.get(&pr).is_some_and(is_told)
+            });
+            if !is_told && is_me(commit.made.user(), asking) {
                 let item = commit.made.item(asking, self.id);
                 all.facts.items.extend(item);
             }
         }
+        let is_explained = is_explained(Lacks::Deployments, &of_repo);
+        let place = At {
+            repo: self.id,
+            name: &self.name,
+        };
+        let deployments = self.deployments.items;
+        let waiting = waiting(deployments, asking, &place, is_explained, &mut unread);
         all.facts.unread.extend(unread);
-        waiting(
-            self.deployments.items,
-            asking,
-            self.id,
-            &self.name,
-            &mut all.facts.unread,
-        )
+        waiting
     }
 
     /// Says where a list wasn't read to its end.
     fn note_ends(&mut self, asking: &Asking<'_>) {
         let [commits, merged, deployments] = self.others(asking);
-        let is_explained = !self.unread.is_empty();
-        let mut note = |what, why: &str| note(&mut self.unread, what, self.id, why);
-        let read = self.prs.items.len();
-        if self.prs.next() != Next::End && read >= MOST_PRS {
-            let all = self.prs.total;
-            let why =
-                format!("Of {all} that changed since then, only the newest {read} were read.");
-            note(Lacks::PullRequests, &why);
-        } else if !self.prs.is_whole() && !is_explained {
-            note(Lacks::PullRequests, LEFT_OUT);
+        let start = asking.time.start;
+        let is_cut = self.count_prs() >= MOST_PRS && self.has_more_prs();
+        if is_cut {
+            let all = self.prs.total + self.later.as_ref().map_or(0, |later| later.total);
+            let why = format!(
+                "Of {all} pull requests that changed since the first day of the report, only {} \
+                 were read.",
+                self.count_prs()
+            );
+            note(&mut self.unread, Lacks::PullRequests, self.id, &why);
         }
-        for (what, more) in [
-            (Lacks::Commits, commits),
-            (Lacks::PullRequests, merged),
-            (Lacks::Deployments, deployments),
+        let lacks_prs = self.prs.lacks_some()
+            || self.later.as_ref().is_some_and(Gather::lacks_some)
+            || self.merged.lacks_some();
+        // One that ends although it has more, and not because the rest is too old.
+        let last = self.deployments.items.last();
+        let ends_early = self.deployments.next() == Next::End
+            && self.deployments.lacks_some()
+            && last.is_none_or(|last| last.created_at >= start);
+        for (what, more, lacks) in [
+            (Lacks::Commits, commits, self.commits.lacks_some()),
+            (Lacks::PullRequests, merged, lacks_prs && !is_cut),
+            (
+                Lacks::Deployments,
+                deployments,
+                self.lacks_deployments || ends_early,
+            ),
         ] {
-            if more == More::TooMany {
-                note(what, TOO_MANY);
-            }
+            let why = if more == More::TooMany {
+                TOO_MANY
+            } else if lacks && !is_explained(what, &self.unread) {
+                LEFT_OUT
+            } else {
+                continue;
+            };
+            note(&mut self.unread, what, self.id, why);
         }
     }
 }
@@ -424,7 +537,8 @@ fn kinds_in_prs(path: &str) -> &'static [Lacks] {
 }
 
 fn kinds_in_repo(path: &str) -> &'static [Lacks] {
-    match path.split('.').nth(1) {
+    let path = path.strip_prefix("repository.").unwrap_or(path);
+    match path.split('.').next() {
         Some("defaultBranchRef") => &[Lacks::Commits],
         Some("merged") => &[Lacks::PullRequests],
         Some("deployments") => &[Lacks::Deployments],

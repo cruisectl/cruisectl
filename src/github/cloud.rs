@@ -131,8 +131,8 @@ impl GitHub for GitHubCloud {
     }
 
     async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
-        let repos = self.lists.watched().repos;
-        Ok(activity::read(&self.reader(), &repos, &time).await?)
+        let watched = self.lists.watched();
+        Ok(activity::read(&self.reader(), &watched, &time).await?)
     }
 
     fn try_login_again(&self) {

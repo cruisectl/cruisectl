@@ -64,7 +64,14 @@ impl Made {
 pub(super) struct OnMain {
     #[serde(flatten)]
     pub made: Made,
+    parents: Parents,
     associated_pull_requests: Option<Nodes>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Parents {
+    total_count: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -79,6 +86,12 @@ struct Associated {
 }
 
 impl OnMain {
+    /// Whether it only brings a branch in, as the merge of a pull request that made `merge`.
+    /// After a rebase or a squash, that one is an ordinary commit.
+    pub fn is_merge(&self, merge: Option<&str>) -> bool {
+        self.parents.total_count > 1 && merge == Some(&self.made.oid)
+    }
+
     /// The numbers of the pull requests of this repo that brought it there.
     pub fn came_with(&self, repo: &str) -> impl Iterator<Item = u32> {
         let prs = self.associated_pull_requests.iter();

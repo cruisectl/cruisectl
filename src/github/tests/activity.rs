@@ -18,6 +18,8 @@ use crate::ports::{GitHub, GitHubActivity, LOOK_LIMIT, LoginProblem, PortError};
 const SHOP: &str = "shop/pay";
 const NOON: &str = "2026-12-23T12:00:00Z";
 const BEFORE: &str = "2026-12-20T12:00:00Z";
+const CUT: &str =
+    "Of {all} pull requests that changed since the first day of the report, only 100 were read.";
 const AFTER: &str = "2026-12-25T12:00:00Z";
 
 fn at(time: &str) -> Timestamp {
@@ -60,6 +62,7 @@ fn pr(number: u32, author: Value) -> Value {
         "updatedAt": NOON,
         "mergedAt": null,
         "mergedBy": null,
+        "mergeCommit": null,
         "commits": list(vec![]),
         "reviews": list(vec![]),
         "comments": list(vec![]),
@@ -96,7 +99,8 @@ fn commits(all: Vec<Value>) -> Value {
 }
 
 /// On the default branch, where it came with these pull requests of the repo.
-fn on_main(commit: Value, came_with: &[(&str, u32)]) -> Value {
+fn on_main(mut commit: Value, came_with: &[(&str, u32)]) -> Value {
+    commit["parents"] = json!({"totalCount": 1});
     let prs = came_with
         .iter()
         .map(|(repo, number)| json!({"number": number, "repository": {"nameWithOwner": repo}}));
@@ -105,6 +109,12 @@ fn on_main(commit: Value, came_with: &[(&str, u32)]) -> Value {
         "associatedPullRequests",
         json!({"nodes": prs.collect::<Vec<_>>()}),
     )
+}
+
+/// By me, with the button of GitHub.
+fn merge_made(sha: &str, came_with: &[(&str, u32)]) -> Value {
+    let commit = on_main(made(sha, &me(), NOON), came_with);
+    with(commit, "parents", json!({"totalCount": 2}))
 }
 
 fn review(state: &str, body: &str, at: &str, comments: Vec<Value>) -> Value {
@@ -167,6 +177,7 @@ async fn cloud(data: Data, repos: &[&str]) -> (Fake, GitHubCloud) {
     let repos = repos.iter().map(ToString::to_string).collect();
     let watched = Watched {
         repos,
+        ai_reviewers: vec!["Reviewer-AI".into()],
         ..Watched::default()
     };
     (fake, GitHubCloud::new(client, watched))
@@ -406,6 +417,11 @@ async fn a_comment_answers_only_a_person() {
     assert_eq!(read(me(), own).await, ["5"]);
     assert_eq!(read(lena(), vec![by(1, me())]).await, ["1"], "it is hers");
     assert!(read(bot(), vec![by(1, me())]).await.is_empty());
+    // The settings say that this ordinary account is an AI.
+    let ai = json!({"__typename": "User", "login": "reviewer-ai", "databaseId": 104});
+    let own = vec![by(1, ai.clone()), by(2, me())];
+    assert!(read(me(), own).await.is_empty());
+    assert!(read(ai, vec![by(1, me())]).await.is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -539,13 +555,13 @@ async fn a_merge_for_somebody_else_is_found() {
     let own = merged(pr(6, me()), me(), NOON);
     let repo = Repo {
         merged: vec![
-            closed(9, me(), NOON),
+            with(closed(9, me(), NOON), "mergeCommit", json!({"oid": "m9"})),
             closed(8, lena(), NOON),
             closed(7, me(), BEFORE),
             own.clone(),
         ],
         commits: vec![
-            on_main(made("b1", &me(), NOON), &[(SHOP, 9)]),
+            merge_made("m9", &[(SHOP, 9)]),
             on_main(made("b2", &me(), NOON), &[(SHOP, 8)]),
         ],
         ..mine(vec![own])
@@ -562,16 +578,11 @@ async fn a_merge_for_somebody_else_is_found() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn merges_are_read_down_to_that_day() {
-    let old = |number| {
-        let pr = merged(pr(number, lena()), me(), BEFORE);
-        with(pr, "updatedAt", json!(BEFORE))
-    };
-    let mut all: Vec<Value> = (100..160)
-        .map(|x| merged(pr(x, lena()), lena(), NOON))
-        .collect();
+async fn only_merges_of_that_day_are_read() {
+    let on = |all: Range<u32>, at| all.map(move |x| merged(pr(x, lena()), lena(), at));
+    let mut all: Vec<Value> = on(1000..1600, AFTER).chain(on(100..160, NOON)).collect();
     all.push(merged(pr(9, lena()), me(), NOON));
-    all.extend((200..400).map(old));
+    all.extend(on(2000..2600, BEFORE));
     let repo = Repo {
         merged: all,
         ..Repo::default()
@@ -582,7 +593,7 @@ async fn merges_are_read_down_to_that_day() {
 
     assert_eq!(words(&facts), ["merged shop/pay#9"]);
     assert_eq!(facts.unread, []);
-    assert_eq!(asked(&fake).len(), 3, "older ones say nothing");
+    assert_eq!(asked(&fake).len(), 3, "others say nothing");
 }
 
 #[tokio::test(start_paused = true)]
@@ -854,7 +865,7 @@ async fn all_pages_are_read_up_to_a_hundred_pull_requests() {
     let unread = Unread {
         what: Lacks::PullRequests,
         place: Some(SHOP.into()),
-        why: "Of 120 that changed since then, only the newest 100 were read.".into(),
+        why: CUT.replace("{all}", "120").into(),
     };
     assert_eq!(facts.unread, [unread]);
 }
@@ -955,7 +966,7 @@ async fn a_refused_part_is_named() {
             "repository.defaultBranchRef",
             &[Lacks::Commits],
         ),
-        ("DoneInRepo", "repository.merged", &[Lacks::PullRequests]),
+        ("DoneInRepo", "merged", &[Lacks::PullRequests]),
         (
             "DoneInRepo",
             "repository.deployments",
@@ -1233,4 +1244,371 @@ async fn approvals_that_an_organization_hides_are_named() {
     let facts = done.expect("facts").facts;
     assert_eq!(words(&facts), ["deployed 1 to a"]);
     assert_eq!(gaps(&facts), [(Lacks::Deployments, SHOP)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_older_day_is_read_although_much_was_opened_since() {
+    let since = (100..205).map(|x| {
+        let minutes = jiff::SignedDuration::from_mins(x.into());
+        let created = (at(AFTER) + minutes).to_string();
+        with(pr(x, me()), "createdAt", json!(created))
+    });
+    let mut all: Vec<Value> = since.collect();
+    // Its commits were written before it was opened.
+    let early = commits(vec![made("a1", &me(), NOON)]);
+    all[0] = with(all[0].clone(), "commits", early);
+    let opened = with(pr(7, me()), "createdAt", json!(NOON));
+    let commit = commits(vec![made("a2", &me(), NOON)]);
+    all.push(with(opened, "commits", commit));
+    let yes = list(vec![review("APPROVED", "", NOON, vec![])]);
+    all.push(with(pr(8, lena()), "reviews", yes));
+
+    let facts = read_one(mine(all)).await;
+
+    let mut words = words(&facts);
+    words.sort();
+    let expected = [
+        "Approved shop/pay#8",
+        "commit a1",
+        "commit a2",
+        "opened shop/pay#7",
+    ];
+    assert_eq!(words, expected);
+    let whys: Vec<_> = facts.unread.iter().map(|x| x.why.as_str()).collect();
+    assert_eq!(whys, [CUT.replace("{all}", "107")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn my_commits_stay_if_i_merged_the_pull_request_of_a_colleague() {
+    let mine = |sha: &str| on_main(made(sha, &me(), NOON), &[(SHOP, 9)]);
+    let ways = [
+        // A merge, a rebase whose last commit is mine, and a squash that GitHub gives to me.
+        (vec![merge_made("m", &[(SHOP, 9)]), mine("b1")], vec!["b1"]),
+        (vec![mine("m"), mine("b1")], vec!["m", "b1"]),
+        (vec![mine("m")], vec!["m"]),
+        // It came with this pull request, but it isn't what the button made.
+        (vec![merge_made("b1", &[(SHOP, 9)])], vec!["b1"]),
+    ];
+    for (commits, expected) in ways {
+        let closed = merged(pr(9, lena()), me(), NOON);
+        let repo = Repo {
+            merged: vec![with(closed, "mergeCommit", json!({"oid": "m"}))],
+            commits,
+            ..Repo::default()
+        };
+
+        let facts = read_one(repo).await;
+
+        let commits = expected.iter().map(|sha| format!("commit {sha}"));
+        let merge = ["merged shop/pay#9".to_string()];
+        let expected: Vec<_> = merge.into_iter().chain(commits).collect();
+        assert_eq!(words(&facts), expected);
+        assert_eq!(facts.unread, []);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_squash_of_commits_that_belong_to_nobody_stays() {
+    let all = commits(vec![made("a1", &Value::Null, NOON)]);
+    let own = with(pr(7, me()), "commits", all);
+    let own = merged(own, me(), NOON);
+    let own = with(own, "mergeCommit", json!({"oid": "b1"}));
+    let read = async |commit: Value| {
+        let repo = Repo {
+            commits: vec![commit],
+            ..mine(vec![own.clone()])
+        };
+        words(&read_one(repo).await)
+    };
+
+    let squashed = on_main(made("b1", &me(), NOON), &[(SHOP, 7)]);
+    assert_eq!(read(squashed).await, ["merged shop/pay#7", "commit b1"]);
+    let merge = merge_made("b1", &[(SHOP, 7)]);
+    assert_eq!(read(merge).await, ["merged shop/pay#7"]);
+}
+
+/// GitHub changes its answer about commits, merges and deployments like this.
+async fn with_odd_answer(repo: Repo, change: impl Fn(&mut Value) + Send + 'static) -> Facts {
+    let mut data = with_repos(alex(), &[(SHOP, repo)]);
+    data.change("DoneInRepo", change);
+    let (_fake, cloud) = cloud(data, &[SHOP]).await;
+    cloud.activity(day()).await.expect("facts").facts
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_lacks_in_the_lists_of_a_repo_is_named() {
+    let commit = |sha: &str| on_main(made(sha, &me(), NOON), &[]);
+    let repo = || Repo {
+        commits: vec![commit("b1"), commit("b2")],
+        merged: vec![merged(pr(9, lena()), me(), NOON)],
+        deployments: vec![waited("a", 1, BEFORE, None)],
+        ..Repo::default()
+    };
+    assert_eq!(with_odd_answer(repo(), |_| {}).await.unread, []);
+
+    let left_out = "GitHub left out a part of its answer.";
+    let commits = "/repository/defaultBranchRef/target/commits";
+    let deployments = "/repository/deployments";
+    let cases: [(String, Value, Lacks); 8] = [
+        (format!("{commits}/nodes/1"), Value::Null, Lacks::Commits),
+        (commits.into(), Value::Null, Lacks::Commits),
+        (
+            "/repository/defaultBranchRef/target".into(),
+            Value::Null,
+            Lacks::Commits,
+        ),
+        // It goes on, and nobody says where.
+        (format!("{commits}/totalCount"), json!(80), Lacks::Commits),
+        ("/merged".into(), Value::Null, Lacks::PullRequests),
+        ("/merged/nodes/0".into(), Value::Null, Lacks::PullRequests),
+        (deployments.into(), Value::Null, Lacks::Deployments),
+        (
+            format!("{deployments}/nodes/0"),
+            Value::Null,
+            Lacks::Deployments,
+        ),
+    ];
+    for (path, value, what) in cases {
+        let place = path.clone();
+        let change = move |answer: &mut Value| {
+            *answer
+                .pointer_mut(&format!("/data{place}"))
+                .expect("a place") = value.clone();
+        };
+        let facts = with_odd_answer(repo(), change).await;
+
+        assert_eq!(gaps(&facts), [(what, SHOP)], "{path}");
+        assert_eq!(facts.unread[0].why, left_out);
+    }
+    let ends_early = async |created: &str| {
+        let repo = Repo {
+            deployments: vec![waited("a", 1, created, None)],
+            ..Repo::default()
+        };
+        let change = |answer: &mut Value| {
+            answer["data"]["repository"]["deployments"]["totalCount"] = json!(80);
+        };
+        with_odd_answer(repo, change).await
+    };
+    assert_eq!(gaps(&ends_early(NOON).await), [(Lacks::Deployments, SHOP)]);
+    assert_eq!(gaps(&ends_early(BEFORE).await), [], "the rest is older");
+    let empty = with_odd_answer(Repo::default(), |answer| {
+        answer["data"]["repository"]["defaultBranchRef"] = Value::Null;
+    });
+    assert_eq!(empty.await, Facts::default(), "it has no branch yet");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deployment_that_lacks_before_older_ones_is_named() {
+    let mut all = vec![Value::Null, waited("a", 1, NOON, None)];
+    all.extend((2..80).map(|run| waited("a", run, BEFORE, None)));
+    let repo = Repo {
+        deployments: all,
+        ..Repo::default()
+    };
+
+    let facts = read_one(repo).await;
+
+    assert_eq!(gaps(&facts), [(Lacks::Deployments, SHOP)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deployment_whose_steps_lack_is_named() {
+    let read = async |statuses: Value, created: &str| {
+        let deployment = with(waited("a", 1, created, None), "statuses", statuses);
+        let repo = Repo {
+            deployments: vec![deployment],
+            ..Repo::default()
+        };
+        read_one(repo).await.unread
+    };
+    let step = |_| json!({"state": "IN_PROGRESS", "createdAt": NOON, "logUrl": null});
+    let unread = Unread {
+        what: Lacks::Deployments,
+        place: Some(SHOP.into()),
+        why: "Not every step of a deployment to a was read, so an approval may be missing.".into(),
+    };
+
+    assert_eq!(read(Value::Null, NOON).await, [unread.clone()]);
+    assert_eq!(read(list((0..60).map(step)), NOON).await, [unread.clone()]);
+    let hidden = list([step(0), Value::Null]);
+    assert_eq!(read(hidden, NOON).await, [unread]);
+    assert_eq!(read(list((0..50).map(step)), NOON).await, []);
+    assert_eq!(read(Value::Null, AFTER).await, [], "it came later");
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_reply_on_the_work_of_a_colleague_is_an_answer() {
+    let replies = vec![line(1, Some(me())), line(2, Some(Value::Null))];
+    let review = review("COMMENTED", "", NOON, replies);
+    let pr = with(pr(7, lena()), "reviews", list(vec![review]));
+
+    let facts = read_one(mine(vec![pr])).await;
+
+    let expected = ["answer in shop/pay#7", "answer in shop/pay#7"];
+    assert_eq!(words(&facts), expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_reason_does_not_hide_another_gap() {
+    let repo = |refused| Repo {
+        refused: vec![refused],
+        ..mine(vec![with(pr(7, me()), "reviews", Value::Null), Value::Null])
+    };
+
+    let facts = read_one(repo(("DoneInRepo", "repository.deployments"))).await;
+    let expected = [
+        (Lacks::Deployments, SHOP),
+        (Lacks::PullRequests, SHOP),
+        (Lacks::Reviews, "shop/pay#7"),
+        (Lacks::Answers, "shop/pay#7"),
+    ];
+    assert_eq!(gaps(&facts), expected);
+
+    let facts = read_one(repo(("DoneInPrs", "prs.nodes.0.reviews"))).await;
+    let expected = [
+        (Lacks::Reviews, SHOP),
+        (Lacks::Answers, SHOP),
+        (Lacks::PullRequests, SHOP),
+    ];
+    assert_eq!(gaps(&facts), expected, "that explains the reviews");
+}
+
+#[tokio::test(start_paused = true)]
+async fn many_pull_requests_leave_time_for_the_commits() {
+    let prs = (1..101).map(|x| with(pr(x, me()), "createdAt", json!(NOON)));
+    let repo = Repo {
+        commits: vec![on_main(made("b1", &me(), NOON), &[])],
+        ..mine(prs.collect())
+    };
+    let mut data = with_repos(alex(), &[(SHOP, repo)]);
+    data.slow("DoneInPrs", Duration::from_secs(4));
+    data.slow("DoneInRepo", Duration::from_secs(4));
+    let (_fake, cloud) = cloud(data, &[SHOP]).await;
+
+    let facts = cloud.activity(day()).await.expect("facts").facts;
+
+    let words = words(&facts);
+    assert!(words.contains(&"commit b1".into()), "{words:?}");
+    assert!(words.len() > 40, "{words:?}");
+    assert_eq!(gaps(&facts), [(Lacks::Something, SHOP)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_has_my_old_name_is_not_me() {
+    let other = json!({"__typename": "User", "login": "alex", "databaseId": 999});
+    let seen = with(
+        review("APPROVED", "", NOON, vec![]),
+        "author",
+        other.clone(),
+    );
+    let repo = Repo {
+        commits: vec![on_main(made("b1", &other, NOON), &[])],
+        ..mine(vec![with(pr(7, lena()), "reviews", list(vec![seen]))])
+    };
+
+    assert_eq!(read_one(repo).await, Facts::default());
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_others_did_leaves_room_for_mine() {
+    let of_lena = |_| {
+        let review = review("APPROVED", "", NOON, vec![]);
+        with(review, "author", lena())
+    };
+    let own = review("APPROVED", "", NOON, vec![]);
+    let reviews: Vec<Value> = [own].into_iter().chain((0..60).map(of_lena)).collect();
+    let theirs = |x| on_main(made(&format!("c{x}"), &lena(), NOON), &[]);
+    let own = on_main(made("b1", &me(), NOON), &[]);
+    let repo = Repo {
+        commits: (0..600).map(theirs).chain([own]).collect(),
+        ..mine(vec![with(pr(7, lena()), "reviews", list(reviews))])
+    };
+
+    let facts = read_one(repo).await;
+
+    assert_eq!(words(&facts), ["Approved shop/pay#7", "commit b1"]);
+    assert_eq!(facts.unread, []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_newest_in_a_pull_request_are_read() {
+    let old = |x| made(&format!("a{x}"), &me(), BEFORE);
+    let all = (0..120).map(old).chain([made("b1", &me(), NOON)]);
+    let pr = with(pr(7, lena()), "commits", commits(all.collect()));
+    let old = |_| review("COMMENTED", "Hm", BEFORE, vec![]);
+    let new = review("APPROVED", "", NOON, vec![]);
+    let pr = with(pr, "reviews", list((0..60).map(old).chain([new])));
+    let old = |x| said(x, me(), BEFORE);
+    let pr = with(
+        pr,
+        "comments",
+        list((0..60).map(old).chain([said(99, me(), NOON)])),
+    );
+
+    let facts = read_one(mine(vec![pr])).await;
+
+    let expected = ["commit b1", "Approved shop/pay#7", "answer in shop/pay#7"];
+    assert_eq!(words(&facts), expected);
+    assert_eq!(gaps(&facts), [(Lacks::Commits, "shop/pay#7")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_deployment_is_found_before_all_old_ones() {
+    let mut all: Vec<Value> = (2..300).map(|run| waited("a", run, BEFORE, None)).collect();
+    all.push(waited("a", 1, NOON, Some(NOON)));
+    let repo = Repo {
+        deployments: all,
+        ..Repo::default()
+    };
+    let yes = json!([approval("approved", 101, &["a"])]);
+    let data = with_repos(alex(), &[(SHOP, repo)]).page(&approvals_path(1), yes);
+    let (_fake, cloud) = cloud(data, &[SHOP]).await;
+
+    let facts = cloud.activity(day()).await.expect("facts").facts;
+
+    assert_eq!(words(&facts), ["deployed 1 to a"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_address_of_a_run_is_never_that_of_somebody_else() {
+    let read = async |url: &str| {
+        let mut waiting = waited("a", 9, NOON, Some(NOON));
+        for place in 0..2 {
+            waiting["statuses"]["nodes"][place]["logUrl"] = json!(url);
+        }
+        let repo = Repo {
+            deployments: vec![waiting],
+            renamed: Some("shop/payments".into()),
+            ..Repo::default()
+        };
+        let yes = json!([approval("approved", 101, &["a"])]);
+        let path = "/repos/shop/payments/actions/runs/9/approvals";
+        let data = with_repos(alex(), &[(SHOP, repo)]).page(path, yes);
+        let (_fake, cloud) = cloud(data, &[SHOP]).await;
+        cloud.activity(day()).await.expect("facts").facts
+    };
+
+    for url in [
+        "https://github.com/shop/pay/actions/runs/9/job/5",
+        "https://github.com/Shop/Payments/actions/runs/9",
+    ] {
+        let facts = read(url).await;
+        let link = facts.items[0].link.as_deref();
+        let expected = "https://github.com/shop/payments/actions/runs/9";
+        assert_eq!(link, Some(expected));
+    }
+    for url in [
+        "https://evil.example/\u{202e}x/actions/runs/9/job/1",
+        "https://evil.example/shop/pay/actions/runs/9/job/1",
+        "https://github.com.evil.example/shop/pay/actions/runs/9",
+        "https://github.com/lena/pay/actions/runs/9/job/1",
+        "https://github.com/shop/pay/x/actions/runs/9/job/1",
+        "http://github.com/shop/pay/actions/runs/9/job/1",
+    ] {
+        let facts = read(url).await;
+        assert!(facts.items.is_empty(), "{url}");
+        let why = "GitHub doesn't say which run a deployment to a belongs to.";
+        assert_eq!(facts.unread[0].why, why);
+    }
 }

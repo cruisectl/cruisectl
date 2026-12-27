@@ -14,6 +14,7 @@ use self::repo::Repo;
 use super::error::Failed;
 use super::line::Whose;
 use super::reader::Reader;
+use super::repos::Watched;
 use crate::domain::report::{Done, Item, Missing, Source, Unread, Who};
 use crate::ports::GitHubActivity;
 
@@ -27,6 +28,8 @@ const NO_REPOS: &str = "Your settings have no repo with a name on GitHub. Add on
 /// What all requests share.
 struct Asking<'a> {
     on: Reader,
+    /// Accounts of people that count as an AI.
+    ai_reviewers: &'a [String],
     time: &'a Range<Timestamp>,
 }
 
@@ -45,19 +48,22 @@ impl Asking<'_> {
     }
 }
 
-/// `repos` have their owners, such as `shop/pay`.
 pub(super) async fn read(
     on: &Reader,
-    repos: &[String],
+    watched: &Watched,
     time: &Range<Timestamp>,
 ) -> Result<GitHubActivity, Failed> {
-    if repos.is_empty() {
+    if watched.repos.is_empty() {
         return Err(Failed::NotSent(NO_REPOS.into()));
     }
     let end = Whose::User.end();
     let on = on.for_user().until(end);
-    let asking = Asking { on, time };
-    let mut repos: Vec<Repo> = repos.iter().map(|name| Repo::new(name)).collect();
+    let asking = Asking {
+        on,
+        ai_reviewers: &watched.ai_reviewers,
+        time,
+    };
+    let mut repos: Vec<Repo> = watched.repos.iter().map(|name| Repo::new(name)).collect();
     // The others would only hear the same.
     let mut stopped: Option<Failed> = None;
     // One page of each repo after the other, so that a busy one keeps no other out.
@@ -80,7 +86,7 @@ pub(super) async fn read(
             stopped = Some(why.clone());
         }
         repo.fail(&why);
-        // Its commits don't need the rest of its pull requests.
+        // Its other question can still have an answer.
         if !repo.is_over() {
             open.push_back(repo);
         }
@@ -113,6 +119,12 @@ pub(super) async fn read(
 /// one question.
 fn ends_all(why: &Failed, end: Instant) -> bool {
     matches!(why, Failed::Offline | Failed::Limit { .. }) || Instant::now() >= end
+}
+
+/// Whether the user knows already why a repo lacks something like this.
+fn is_explained(what: Missing, of_repo: &[Unread]) -> bool {
+    let mut known = of_repo.iter().map(|unread| unread.what);
+    known.any(|known| known == what || known == Missing::Something)
 }
 
 /// What the user gets to know once, even if several questions end like this.

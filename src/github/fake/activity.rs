@@ -10,13 +10,13 @@ use super::{Data, Reply};
 /// GitHub gives at most so many at once.
 const MOST: usize = 100;
 
-/// A repo with what was done in it. All lists have the newest first.
+/// A repo with what was done in it.
 #[derive(Clone, Default)]
 pub(crate) struct Repo {
     /// Those that the user has to do with.
     pub(crate) mine: Vec<Value>,
     pub(crate) merged: Vec<Value>,
-    /// Commits of the user on the default branch.
+    /// Commits on the default branch, the newest first.
     pub(crate) commits: Vec<Value>,
     pub(crate) deployments: Vec<Value>,
     /// The name of today, if it had another one before.
@@ -40,48 +40,151 @@ fn in_prs(repos: &BTreeMap<String, Repo>, asked: &Value) -> Reply {
     let Some((name, repo)) = find(repos, asked) else {
         return nothing();
     };
+    let question = asked["question"].as_str().expect("a question");
     let search = asked["search"].as_str().expect("a search");
-    // Only today's name finds something.
-    let is_found = search.contains(&format!("repo:{name} "));
-    let since = search.split("updated:>=").nth(1).expect("a time");
-    let since: Timestamp = since
-        .split(' ')
-        .next()
-        .and_then(|since| since.parse().ok())
-        .expect("a time");
-    assert!(search.contains("is:pr "), "{search}");
     assert!(search.contains("(involves:@me OR reviewed-by:@me)"));
-    // GitHub gives `null` for something that it doesn't want to show.
-    let is_new = |pr: &&Value| is_found && (pr.is_null() || time(&pr["updatedAt"]) >= since);
-    let prs: Vec<Value> = repo.mine.iter().filter(is_new).cloned().collect();
-    let data = json!({
+    let mut prs = search_in(&repo.mine, &name, &asked["search"]);
+    for pr in prs.iter_mut().filter(|pr| !pr.is_null()) {
+        let me = &asked["me"];
+        // The first one is about the comments in a review.
+        cut(&mut pr["commits"], arguments(question, "commits", 0), me);
+        cut(&mut pr["reviews"], arguments(question, "reviews", 0), me);
+        cut(&mut pr["comments"], arguments(question, "comments", 1), me);
+        let reviews = pr["reviews"].get_mut("nodes").and_then(Value::as_array_mut);
+        for review in reviews.into_iter().flatten() {
+            cut(
+                &mut review["comments"],
+                arguments(question, "comments", 0),
+                me,
+            );
+        }
+    }
+    let mut data = json!({
         "viewer": {"id": "U_alex"},
         "repository": {"nameWithOwner": name},
         "prs": page(&prs, asked, "after"),
     });
+    if asked["count_later"] == true {
+        let later = search_in(&repo.mine, &name, &asked["later"]);
+        data["later"] = json!({"issueCount": later.len()});
+    }
     reply("DoneInPrs", repo, data)
 }
 
 fn in_repo(repos: &BTreeMap<String, Repo>, asked: &Value) -> Reply {
-    let Some((_, repo)) = find(repos, asked) else {
+    let Some((name, repo)) = find(repos, asked) else {
         return nothing();
     };
     assert_eq!(asked["me"], "U_alex", "GitHub knows no other ID here");
-    let since = time(&asked["since"]);
-    let is_new = |commit: &&Value| time(&commit["authoredDate"]) >= since;
-    let commits: Vec<Value> = repo.commits.iter().filter(is_new).cloned().collect();
+    let question = asked["question"].as_str().expect("a question");
     let mut answer = json!({});
+    let mut data = json!({});
     if asked["with_commits"] == true {
+        let since = time(&asked["since"]);
+        let is_of_me = question.contains("author: {id: $me}");
+        let is_asked = |commit: &&Value| {
+            commit.is_null()
+                || time(&commit["authoredDate"]) >= since
+                    && (!is_of_me || commit["author"]["user"]["login"] == "alex")
+        };
+        let commits: Vec<Value> = repo.commits.iter().filter(is_asked).cloned().collect();
         let commits = page(&commits, asked, "commits");
         answer["defaultBranchRef"] = json!({"target": {"commits": commits}});
     }
     if asked["with_merged"] == true {
-        answer["merged"] = page(&repo.merged, asked, "merged");
+        let merged = search_in(&repo.merged, &name, &asked["merges"]);
+        data["merged"] = page(&merged, asked, "merged");
     }
     if asked["with_deployments"] == true {
-        answer["deployments"] = page(&repo.deployments, asked, "deployments");
+        let is_new_first = question.contains("orderBy: {field: CREATED_AT, direction: DESC}");
+        let mut all = repo.deployments.clone();
+        sort(&mut all, is_new_first);
+        for deployment in all.iter_mut().filter(|x| !x.is_null()) {
+            let arguments = arguments(question, "statuses", 0);
+            cut(&mut deployment["statuses"], arguments, &Value::Null);
+        }
+        answer["deployments"] = page(&all, asked, "deployments");
     }
-    reply("DoneInRepo", repo, json!({"repository": answer}))
+    data["repository"] = answer;
+    reply("DoneInRepo", repo, data)
+}
+
+/// What a search finds, in the order that it asks for.
+fn search_in(all: &[Value], name: &str, search: &Value) -> Vec<Value> {
+    let search = search.as_str().expect("a search");
+    assert!(search.contains("is:pr "), "{search}");
+    // Only today's name finds something.
+    if !search.contains(&format!("repo:{name} ")) {
+        return Vec::new();
+    }
+    let word = |start: &str| search.split(' ').find_map(|word| word.strip_prefix(start));
+    let limit = |start: &str| word(start).map(|at| at.parse::<Timestamp>().expect("a time"));
+    let (since, by) = (limit("updated:>="), limit("created:<="));
+    let after = limit("created:>");
+    let merged = word("merged:").map(|range| {
+        let (start, end) = range.split_once("..").expect("a range");
+        let at = |at: &str| at.parse::<Timestamp>().expect("a time");
+        // GitHub knows no parts of a second.
+        at(start)..=at(end)
+    });
+    let is_found = |pr: &&Value| {
+        // GitHub gives `null` for something that it doesn't want to show.
+        pr.is_null()
+            || since.is_none_or(|since| time(&pr["updatedAt"]) >= since)
+                && by.is_none_or(|by| time(&pr["createdAt"]) <= by)
+                && after.is_none_or(|after| time(&pr["createdAt"]) > after)
+                && merged
+                    .as_ref()
+                    .is_none_or(|merged| merged.contains(&time(&pr["mergedAt"])))
+    };
+    let mut found: Vec<Value> = all.iter().filter(is_found).cloned().collect();
+    sort(&mut found, search.contains("sort:created-desc"));
+    found
+}
+
+fn sort(all: &mut [Value], is_new_first: bool) {
+    // Nobody knows when something hidden was made, so here it is the newest.
+    let at = |of: &Value| {
+        (
+            of.is_null(),
+            (!of.is_null()).then(|| time(&of["createdAt"])),
+        )
+    };
+    all.sort_by(|one, other| {
+        let order = at(one).cmp(&at(other));
+        if is_new_first { order.reverse() } else { order }
+    });
+}
+
+/// What a question asks of a list, such as `last: 50, author: $me`.
+fn arguments<'a>(question: &'a str, list: &str, place: usize) -> &'a str {
+    let rest = question.split(&format!(" {list}(")).nth(place + 1);
+    let arguments = rest.and_then(|rest| rest.split(')').next());
+    arguments.expect("a list in the question")
+}
+
+/// Leaves what was asked for. The oldest come first, as on GitHub.
+fn cut(list: &mut Value, arguments: &str, me: &Value) {
+    let Some(nodes) = list.get_mut("nodes").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let count = nodes.len();
+    if arguments.contains("author: $me") {
+        nodes.retain(|node| node.is_null() || node["author"]["login"] == *me);
+    }
+    let others = count - nodes.len();
+    let number = |name: &str| {
+        let (_, rest) = arguments.split_once(name)?;
+        rest.split(',').next()?.trim().parse::<usize>().ok()
+    };
+    if let Some(last) = number("last:") {
+        nodes.drain(..nodes.len().saturating_sub(last));
+    }
+    if let Some(first) = number("first:") {
+        nodes.truncate(first);
+    }
+    let total = list["totalCount"].as_u64().expect("a number");
+    list["totalCount"] = json!(total - others as u64);
 }
 
 /// The repo that was asked for, with its name of today.

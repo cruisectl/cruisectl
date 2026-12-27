@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use super::commits::Made;
 use super::repo::LEFT_OUT;
-use super::{Asking, note};
+use super::{Asking, is_explained, note};
 use crate::clean::clean;
 use crate::domain::report::{Done, Item, Missing, Place, Unread};
 use crate::domain::{PrId, Sha, StoryKey};
@@ -21,7 +21,8 @@ macro_rules! basic {
     () => {
         "fragment Basic on PullRequest {
   number title body url headRefName isCrossRepository headRepositoryOwner { login }
-  createdAt updatedAt mergedAt mergedBy { ...Who } author { ...Who }
+  createdAt mergedAt mergedBy { ...Who } mergeCommit { oid }
+  author { ...Who }
 }
 "
     };
@@ -37,7 +38,7 @@ macro_rules! inside {
   reviews(last: 50, author: $me) {
     totalCount
     nodes {
-      url state body submittedAt
+      url state body submittedAt author { ...Who }
       comments(first: 50) { totalCount nodes { url replyTo { author { ...Who } } } }
     }
   }
@@ -59,10 +60,15 @@ pub(super) struct Basic {
     is_cross_repository: bool,
     head_repository_owner: Option<Owner>,
     created_at: Timestamp,
-    pub updated_at: Timestamp,
     merged_at: Option<Timestamp>,
     pub merged_by: Option<Account>,
+    merge_commit: Option<Commit>,
     author: Option<Account>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Commit {
+    oid: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -92,6 +98,7 @@ struct Review {
     body: String,
     /// `None` as long as nobody else can see it.
     submitted_at: Option<Timestamp>,
+    author: Option<Account>,
     comments: Option<Part<Line>>,
 }
 
@@ -147,6 +154,11 @@ impl Basic {
         }
     }
 
+    /// The commit that the merge made. After a rebase it is the last one of many.
+    pub fn merge_commit(&self) -> Option<String> {
+        self.merge_commit.as_ref().map(|commit| commit.oid.clone())
+    }
+
     fn opening(&self, asking: &Asking<'_>, pr: &PrId) -> Option<Item> {
         let (pr, title) = (pr.clone(), clean(&self.title));
         let done = Done::Opened { pr, title };
@@ -163,23 +175,28 @@ impl Basic {
 }
 
 impl MyPr {
+    /// Whether all of its commits were read, and GitHub knows who wrote them.
     pub fn has_all_commits(&self) -> bool {
-        self.commits.as_ref().is_some_and(Part::is_whole)
+        let is_known = |commit: &InPr| commit.commit.user().is_some();
+        let is_whole = |commits: &Part<InPr>| {
+            commits.is_whole() && commits.nodes.iter().flatten().all(is_known)
+        };
+        self.commits.as_ref().is_some_and(is_whole)
     }
 
-    /// `is_explained` says whether somebody was told already that GitHub left something out.
+    /// `of_repo` is what the user knows already about the whole repo.
     pub fn tell(
         &self,
         asking: &Asking<'_>,
         id: PrId,
-        is_explained: bool,
+        of_repo: &[Unread],
         all: &mut GitHubActivity,
         unread: &mut Vec<Unread>,
     ) {
         let place = id.to_string();
         let mut lacks = Lacking {
             place: &place,
-            is_explained,
+            of_repo,
             unread,
         };
         let mut items = Vec::new();
@@ -245,6 +262,10 @@ impl MyPr {
             let Some(at) = review.submitted_at.filter(|at| asking.time.contains(at)) else {
                 continue;
             };
+            // The question asks for a name, and that can belong to somebody else by now.
+            if !is_me(review.author.as_ref(), asking) {
+                continue;
+            }
             let lines = lacks.whole(review.comments.as_ref(), &[Missing::Answers], |_| true);
             // The comments that weren't read can be anything.
             let has_more = !review.comments.as_ref().is_some_and(Part::is_whole);
@@ -260,9 +281,10 @@ impl MyPr {
                 };
                 items.extend(asking.item(Some(at), done, review.url.clone()));
             }
+            // On the work of a colleague, the user can also have begun the conversation.
             let is_answer = |line: &&&Line| {
                 let first = line.reply_to.as_ref();
-                first.is_some_and(|first| !is_me(first.author.as_ref(), asking))
+                first.is_some_and(|first| !is_own || !is_me(first.author.as_ref(), asking))
             };
             for line in lines.iter().filter(is_answer) {
                 items.extend(answer(asking, id, at, &line.url));
@@ -284,7 +306,7 @@ impl MyPr {
         let answers = [Missing::Answers];
         let comments = lacks.whole(self.comments.as_ref(), &answers, is_new);
         let is_somebody = |account: Option<&Account>| {
-            let is_bot = account.is_some_and(|account| is_ai(account, &[]));
+            let is_bot = account.is_some_and(|account| is_ai(account, asking.ai_reviewers));
             !is_bot && !is_me(account, asking)
         };
         let mut has_other = is_somebody(self.basic.author.as_ref());
@@ -309,7 +331,7 @@ fn answer(asking: &Asking<'_>, id: &PrId, at: Timestamp, link: &str) -> Option<I
 /// Tells what a pull request lacks.
 struct Lacking<'a> {
     place: &'a str,
-    is_explained: bool,
+    of_repo: &'a [Unread],
     unread: &'a mut Vec<Unread>,
 }
 
@@ -327,9 +349,12 @@ impl Lacking<'_> {
         let why = match list {
             Some(list) if list.is_whole() || !matters(items.first().copied()) => None,
             Some(_) => Some(TOO_LONG),
-            None => (!self.is_explained).then_some(LEFT_OUT),
+            None => Some(LEFT_OUT),
         };
         for (kind, why) in kinds.iter().filter_map(|kind| Some((kind, why?))) {
+            if list.is_none() && is_explained(*kind, self.of_repo) {
+                continue;
+            }
             note(self.unread, *kind, self.place, why);
         }
         items

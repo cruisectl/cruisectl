@@ -115,7 +115,8 @@ pub struct GitHubActivity {
 pub struct ActivePr {
     pub id: PrId,
     pub title: String,
-    /// With its owner if it is one of a fork, such as `lena:retry`.
+    /// With its owner if it is one of a fork, such as `lena:retry`. This is as GitHub sent
+    /// it, so that it can be compared. Clean it before you show it.
     pub branch: String,
     /// Everything in its texts that looks like the key of a story, as in [`Pr::also`].
     pub names: Vec<StoryKey>,
@@ -177,8 +178,9 @@ pub trait GitHub: Send + Sync {
 
     /// What the user did in this time, also outside of cruisectl: commits, pull requests,
     /// reviews, answers and approved deployments. What could not be read is in
-    /// [`Facts::unread`], also a whole repo. It is an error if GitHub gave no answer about
-    /// any repo, and also if the login stops working in between.
+    /// [`Facts::unread`], also a whole repo, and even if that is so for all of them. It is
+    /// an error if the login doesn't work, or if there is no connection, no time or no
+    /// request left before GitHub told about any repo.
     async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }

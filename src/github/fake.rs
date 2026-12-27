@@ -7,6 +7,7 @@ pub(crate) mod failures;
 pub(crate) mod workflows;
 
 use std::collections::{HashMap, VecDeque};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -38,7 +39,7 @@ pub(crate) struct Data {
     pub(crate) time: Option<Timestamp>,
 }
 
-/// Makes the answer to a question from its variables.
+/// Makes the answer to a question from its variables, with its text as `question`.
 type Answer = Box<dyn FnMut(&Value) -> Reply + Send>;
 
 impl Default for Data {
@@ -121,6 +122,20 @@ impl Data {
         self.answers.insert(name.into(), Box::new(answer));
     }
 
+    /// Each answer to the question of this name is changed like this.
+    pub(crate) fn change(&mut self, name: &str, change: impl Fn(&mut Value) + Send + 'static) {
+        let mut answer = self.answers.remove(name).expect("an answer");
+        let answer = move |asked: &Value| answer(asked).changed(&change);
+        self.answers.insert(name.into(), Box::new(answer));
+    }
+
+    /// Each answer to the question of this name takes so long.
+    pub(crate) fn slow(&mut self, name: &str, by: Duration) {
+        let mut answer = self.answers.remove(name).expect("an answer");
+        let answer = move |asked: &Value| answer(asked).after(by);
+        self.answers.insert(name.into(), Box::new(answer));
+    }
+
     /// GitHub looks for fields in the text of a question, whether the answer would
     /// have one of them or not.
     fn lacks_scope(&self, token: &str, question: &str) -> Option<Reply> {
@@ -151,7 +166,10 @@ impl Data {
         }
         let name = seen.operation()?;
         if let Some(answer) = self.answers.get_mut(&name) {
-            return Some(answer(&seen.json()["variables"]));
+            let mut body = seen.json();
+            let mut asked = body["variables"].take();
+            asked["question"] = body["query"].take();
+            return Some(answer(&asked));
         }
         let replies = self.queries.get_mut(&name)?;
         if replies.len() > 1 {
