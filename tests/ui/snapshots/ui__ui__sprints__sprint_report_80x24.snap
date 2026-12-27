@@ -10,7 +10,7 @@ expression: ui.text()
    run      Nightly e2e  billing-api            Nightly e2e failed on main   6h
    PAY-129┌ Please confirm ──────────────────────────────────────────┐       2h
    PAY-142│ Sprint 42 has 3 stories that are done, and 3 not done.   │      35m
-   run    │                                                          │      25m
+   run    │                                                          │aits  25m
    PAY-139│ Still open:                                              │       8m
    PAY-157│ PAY-129 Pay by invoice                                   │
           │ PAY-142 Refunds                                          │

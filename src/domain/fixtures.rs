@@ -145,6 +145,7 @@ pub fn remark(author: Person, second: i64) -> RemarkHead {
         id: RemarkId(format!("{} {second}", author.id)),
         author,
         from_ai: false,
+        is_bot: false,
         kind: RemarkKind::Thread,
         at: at(second),
         place: None,
@@ -190,6 +191,7 @@ pub fn run(id: u64, state: RunState) -> Run {
         pr: None,
         state,
         jobs: None,
+        waits_for: None,
         at: at(1),
     }
 }

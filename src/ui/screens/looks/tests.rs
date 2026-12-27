@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::fixtures::{at, pr_id};
-use crate::domain::{Finding, Source};
+use crate::domain::{FailedTests, Finding, RunState, Source};
 
 fn talk(number: u32) -> Subject {
     Subject::Talk(pr_id(number))
@@ -18,34 +18,34 @@ fn content(is_cut: bool) -> Box<Content> {
 #[test]
 fn an_open_view_asks_again_after_a_while_and_only_once() {
     let mut looks = Looks::default();
-    assert_eq!(looks.due(vec![talk(1)], at(100)), Some(talk(1)));
+    assert_eq!(looks.due(&[talk(1)], at(100)), Some(talk(1)));
 
-    looks.ask(1, talk(1), at(100));
-    assert_eq!(looks.due(vec![talk(1)], at(500)), None);
+    looks.ask(1, talk(1), &[], at(100));
+    assert_eq!(looks.due(&[talk(1)], at(500)), None);
     // Another view needn't wait for it.
-    assert_eq!(looks.due(vec![talk(2)], at(101)), Some(talk(2)));
+    assert_eq!(looks.due(&[talk(2)], at(101)), Some(talk(2)));
 
     assert!(looks.answer(1, Ok(content(false))));
-    assert_eq!(looks.due(vec![talk(1)], at(119)), None);
-    assert_eq!(looks.due(vec![talk(1)], at(120)), Some(talk(1)));
-    assert_eq!(looks.due(vec![talk(1)], at(99)), Some(talk(1)));
+    assert_eq!(looks.due(&[talk(1)], at(119)), None);
+    assert_eq!(looks.due(&[talk(1)], at(120)), Some(talk(1)));
+    assert_eq!(looks.due(&[talk(1)], at(99)), Some(talk(1)));
 }
 
 #[test]
 fn what_was_changed_is_read_again_at_once() {
     let mut looks = Looks::default();
-    looks.ask(1, talk(1), at(100));
+    looks.ask(1, talk(1), &[], at(100));
     looks.answer(1, Ok(content(false)));
     looks.read_again(&talk(1));
-    assert_eq!(looks.due(vec![talk(1)], at(101)), Some(talk(1)));
+    assert_eq!(looks.due(&[talk(1)], at(101)), Some(talk(1)));
 
     // An answer that was on its way before the change is too old.
-    looks.ask(2, talk(1), at(101));
+    looks.ask(2, talk(1), &[], at(101));
     looks.read_again(&talk(2));
-    assert_eq!(looks.due(vec![talk(1)], at(102)), None);
+    assert_eq!(looks.due(&[talk(1)], at(102)), None);
     looks.read_again(&talk(1));
     assert!(!looks.answer(2, Ok(content(true))));
-    assert_eq!(looks.due(vec![talk(1)], at(102)), Some(talk(1)));
+    assert_eq!(looks.due(&[talk(1)], at(102)), Some(talk(1)));
     assert!(looks.talk(&pr_id(1)).is_some_and(|talk| !talk.is_cut));
 }
 
@@ -57,16 +57,14 @@ fn the_failure_of_an_attempt_is_read_once() {
         attempt: 1,
     };
     let mut looks = Looks::default();
-    looks.ask(1, failure.clone(), at(100));
+    looks.ask(1, failure.clone(), &[], at(100));
     assert!(looks.answer(1, Err("You're offline.".into())));
-    assert_eq!(
-        looks.due(vec![failure.clone()], at(120)),
-        Some(failure.clone())
-    );
+    let wanted = [failure.clone()];
+    assert_eq!(looks.due(&wanted, at(120)), Some(failure.clone()));
 
-    looks.ask(2, failure.clone(), at(120));
+    looks.ask(2, failure, &[], at(120));
     assert!(looks.answer(2, Ok(Box::new(Content::Failure(without_log(NoLog::Gone))))));
-    assert_eq!(looks.due(vec![failure], at(9000)), None);
+    assert_eq!(looks.due(&wanted, at(9000)), None);
 }
 
 /// A failure whose only job has no log for this reason.
@@ -85,8 +83,10 @@ fn without_log(missing: NoLog) -> Failure {
     };
     Failure {
         jobs: vec![job],
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         is_workflow_broken: false,
-        is_running: false,
+        state: RunState::Failed,
         missing: None,
     }
 }
@@ -107,13 +107,13 @@ fn a_log_that_may_still_come_is_read_again() {
             attempt: 1,
         };
         let mut looks = Looks::default();
-        looks.ask(1, at_run.clone(), at(100));
+        looks.ask(1, at_run.clone(), &[], at(100));
         looks.answer(
             1,
             Ok(Box::new(Content::Failure(without_log(missing.clone())))),
         );
 
-        let due = looks.due(vec![at_run], at(120));
+        let due = looks.due(&[at_run], at(120));
 
         assert_eq!(due.is_some(), is_due, "{missing:?}");
     }
@@ -189,7 +189,9 @@ fn a_broken_workflow_file_is_named_as_the_reason() {
     let without_jobs = |is_workflow_broken| Failure {
         jobs: Vec::new(),
         is_workflow_broken,
-        is_running: false,
+        state: RunState::Failed,
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: None,
     };
 
@@ -211,14 +213,14 @@ fn a_log_is_read_again_only_if_it_grows() {
         (Some(NoLog::Failed), true),
     ] {
         let mut looks = Looks::default();
-        looks.ask(1, log(9), at(100));
+        looks.ask(1, log(9), &[], at(100));
         let content = Log {
             missing: missing.clone(),
             ..Log::default()
         };
         looks.answer(1, Ok(Box::new(Content::Log(content))));
 
-        let due = looks.due(vec![log(9)], at(120));
+        let due = looks.due(&[log(9)], at(120));
 
         assert_eq!(due.is_some(), is_due, "{missing:?}");
     }
@@ -228,10 +230,10 @@ fn a_log_is_read_again_only_if_it_grows() {
 #[test]
 fn only_the_newest_logs_are_kept() {
     let mut looks = Looks::default();
-    looks.ask(1, talk(1), at(100));
+    looks.ask(1, talk(1), &[], at(100));
     looks.answer(1, Ok(content(false)));
     for job in 1..=4 {
-        looks.ask(1 + job, log(job), at(100));
+        looks.ask(1 + job, log(job), &[], at(100));
         looks.answer(1 + job, Ok(Box::new(Content::Log(Log::default()))));
     }
 
@@ -253,8 +255,8 @@ fn log(job: u64) -> Subject {
 #[test]
 fn an_answer_to_an_older_question_does_not_count() {
     let mut looks = Looks::default();
-    looks.ask(1, talk(1), at(100));
-    looks.ask(2, talk(2), at(100));
+    looks.ask(1, talk(1), &[], at(100));
+    looks.ask(2, talk(2), &[], at(100));
 
     assert!(!looks.answer(1, Ok(content(false))));
     assert!(looks.answer(2, Ok(content(false))));
@@ -273,17 +275,17 @@ fn the_last_text_stays_after_a_failure_and_says_its_age() {
     };
     assert_eq!(state(&looks).as_deref(), Some("Loading..."));
 
-    looks.ask(1, talk(1), at(100));
+    looks.ask(1, talk(1), &[], at(100));
     looks.answer(1, Err("You're offline.".into()));
     assert_eq!(state(&looks).as_deref(), Some("! You're offline."));
 
-    looks.ask(2, talk(1), at(100));
+    looks.ask(2, talk(1), &[], at(100));
     assert!(looks.answer(2, Ok(content(false))));
     assert_eq!(state(&looks), None);
 
-    looks.ask(3, talk(1), at(130));
+    looks.ask(3, talk(1), &[], at(130));
     assert!(!looks.answer(3, Ok(content(false))), "nothing is new");
-    looks.ask(4, talk(1), at(160));
+    looks.ask(4, talk(1), &[], at(160));
     assert!(looks.answer(4, Err("You're offline.".into())));
     let text = "! This is from 4m ago. You're offline.";
     assert_eq!(state(&looks).as_deref(), Some(text));
@@ -293,11 +295,11 @@ fn the_last_text_stays_after_a_failure_and_says_its_age() {
 #[test]
 fn a_lost_question_is_asked_again() {
     let mut looks = Looks::default();
-    looks.ask(1, talk(1), at(100));
+    looks.ask(1, talk(1), &[], at(100));
 
     looks.forget_question();
 
-    assert_eq!(looks.due(vec![talk(1)], at(101)), Some(talk(1)));
+    assert_eq!(looks.due(&[talk(1)], at(101)), Some(talk(1)));
     assert!(!looks.answer(1, Ok(content(false))));
 }
 
@@ -305,11 +307,51 @@ fn a_lost_question_is_asked_again() {
 fn only_the_last_answers_are_kept() {
     let mut looks = Looks::default();
     for number in 1..=30 {
-        looks.ask(number.into(), talk(number), at(100));
+        looks.ask(number.into(), talk(number), &[], at(100));
         looks.answer(number.into(), Ok(content(false)));
     }
 
     assert_eq!(looks.known.len(), KEPT);
     assert!(looks.talk(&pr_id(30)).is_some());
     assert!(looks.talk(&pr_id(1)).is_none());
+}
+
+/// Each failed run of a pull request is one. Whatever was dropped would be asked for again
+/// and again.
+#[test]
+fn what_the_page_shows_is_kept_however_much_it_is() {
+    let wanted: Vec<_> = (1..=30).map(talk).collect();
+    let mut looks = Looks::default();
+    looks.ask(0, talk(99), &[], at(100));
+    looks.answer(0, Ok(content(false)));
+    for number in 1..=30 {
+        let next = looks.due(&wanted, at(101));
+        assert_eq!(next, Some(talk(number)), "each one once");
+        looks.ask(number.into(), talk(number), &wanted, at(101));
+        looks.answer(number.into(), Ok(content(false)));
+    }
+
+    assert_eq!(looks.due(&wanted, at(102)), None);
+    assert!(looks.talk(&pr_id(99)).is_none(), "nobody looks at it");
+}
+
+/// What is on the page stays there until the next answer.
+#[test]
+fn what_nobody_has_read_goes_before_an_update() {
+    let wanted = || vec![talk(1), talk(2)];
+    let mut looks = Looks::default();
+    looks.ask(1, talk(1), &[], at(100));
+    assert_eq!(looks.due(&wanted(), at(101)), None, "nothing is there yet");
+    looks.answer(1, Ok(content(false)));
+    looks.ask(2, talk(1), &[], at(120));
+    assert_eq!(looks.due(&[talk(1)], at(500)), None);
+
+    assert_eq!(looks.due(&wanted(), at(121)), Some(talk(2)));
+
+    looks.answer(2, Ok(content(false)));
+    looks.ask(3, talk(2), &[], at(121));
+    looks.answer(3, Err("You're offline.".into()));
+    looks.ask(4, talk(1), &[], at(140));
+    let later = looks.due(&wanted(), at(141));
+    assert_eq!(later, None, "the second one was asked for once");
 }

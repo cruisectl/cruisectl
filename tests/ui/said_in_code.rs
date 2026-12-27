@@ -55,6 +55,7 @@ fn remark(id: &str, text: &str) -> Remark {
         id: RemarkId(id.into()),
         author: person("Lena"),
         from_ai: false,
+        is_bot: false,
         kind: RemarkKind::Thread,
         at: ago(120),
         edited: None,

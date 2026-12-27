@@ -72,6 +72,7 @@ pub fn alarming_sprint(name: &str, commenter: &str) -> Snapshot {
                 id: RemarkId("IC_1".into()),
                 author: person(commenter),
                 from_ai: false,
+                is_bot: false,
                 kind: RemarkKind::Thread,
                 at: now(),
                 place: None,

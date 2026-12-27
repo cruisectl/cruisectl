@@ -4,10 +4,11 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::agent::StepLimits;
+use crate::agent::claude::command;
 use crate::agent::program::Call;
 
 fn call(job: &StepJob) -> Call {
-    Claude::new(job).command(job, Path::new("/agents/claude"))
+    command(job, Path::new("/agents/claude"))
 }
 
 /// The value after an option.
@@ -174,7 +175,7 @@ fn no_tool_may_open_the_login() {
         }
     }
     let home = Path::new("/a [b]*/c(d), e");
-    let call = Claude::new(&job()).command(&job(), home);
+    let call = command(&job(), home);
     let denied = after(&call, "--disallowedTools").expect("a list");
     assert!(
         denied.contains(r"Read(//a \[b\]\*/c\(d\), e/**)"),

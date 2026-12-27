@@ -2,11 +2,12 @@
 
 mod actions;
 pub mod app;
-mod browser;
+pub(crate) mod browser;
 pub mod client;
 pub mod command;
 pub mod editor;
 mod entries;
+pub mod find;
 pub mod forms;
 pub mod hits;
 pub mod inbox;

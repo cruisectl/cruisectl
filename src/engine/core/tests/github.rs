@@ -113,6 +113,7 @@ fn with_open_remarks(data: GitHubData) -> GitHubData {
             id: RemarkId(format!("AI_{number}")),
             author: pr.author.clone(),
             from_ai: true,
+            is_bot: true,
             kind: RemarkKind::Thread,
             at: pr.updated,
             place: None,

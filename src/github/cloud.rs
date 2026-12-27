@@ -11,6 +11,7 @@ use super::error::Failed;
 use super::line::{WHOLE_READ_OF_USER, Whose};
 use super::reader::{Hands, Reader};
 use super::repos::{Lists, Watched};
+use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
     changes, deeds, deployments, failure, file, merge_plan, now, repos, talk, texts, workflows,
@@ -31,12 +32,17 @@ const _: () = assert!(WHOLE_READ_OF_USER.as_secs() < LOOK_LIMIT.as_secs());
 pub struct GitHubCloud {
     client: Client,
     lists: Lists,
+    tests: TestHistory,
 }
 
 impl GitHubCloud {
     pub fn new(client: Client, watched: Watched) -> Self {
         let lists = Lists::new(watched);
-        Self { client, lists }
+        Self {
+            client,
+            lists,
+            tests: TestHistory::default(),
+        }
     }
 
     /// The settings changed, and the login is still the same.
@@ -72,7 +78,7 @@ impl GitHubCloud {
                 plan.map(Content::NewPr)
             }
             Subject::Failure { repo, run, attempt } => {
-                let read = failure::read(on, repo, *run, *attempt).await;
+                let read = failure::read(on, &self.tests, repo, *run, *attempt).await;
                 read.map(Content::Failure)
             }
             Subject::Log {
@@ -97,7 +103,9 @@ impl GitHubCloud {
                 let waiting = deployments::read(on, repo, *run).await;
                 waiting.map(Content::Deployments)
             }
-            Subject::Work(_) => Err(Failed::NotSent("GitHub doesn't know works.".into())),
+            Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) => {
+                Err(Failed::NotSent("GitHub doesn't know works.".into()))
+            }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
         }
     }
@@ -205,7 +213,7 @@ impl From<Failed> for PortError {
 
 /// An answer to a change that makes no sense can come after GitHub made it. For
 /// what is read before a change, there is [`Failed::before_change`].
-fn of_change(failed: Failed) -> PortError {
+pub(super) fn of_change(failed: Failed) -> PortError {
     match failed {
         Failed::Unreadable(why) => PortError::NoAnswer(why),
         other => other.into(),

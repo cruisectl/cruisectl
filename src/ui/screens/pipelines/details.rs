@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 
 use super::super::View;
 use super::super::looks::{failure_of, missing_jobs, reasons};
-use super::super::words::{age, duration, run_event, run_mark, run_word};
+use super::super::words::{age, duration, run_event, run_mark, run_word, step_text};
 use super::Row;
 use crate::domain::{Job, Run, RunState};
 use crate::ui::text::{clean, fit, pad, width, wrap};
@@ -159,11 +159,14 @@ fn some_jobs(jobs: &[Job], columns: usize, room: usize, theme: Theme) -> Vec<Lin
     lines
 }
 
-/// The names are as wide as the longest, unless the results need the room.
+/// The names are as wide as the longest, unless the results need the room. The name of
+/// a step gets no more than half of it.
 fn job_lines(jobs: &[&Job], columns: usize, theme: Theme) -> Vec<Line<'static>> {
     let result = |job: &Job| {
         let time = job.seconds.map(duration);
-        time.unwrap_or_else(|| run_word(job.state).into())
+        let step = || Some(fit(&step_text(job)?, columns / 2));
+        let state = || run_word(job.state).into();
+        time.or_else(step).unwrap_or_else(state)
     };
     let longest = |widths: &mut dyn Iterator<Item = usize>| widths.max().unwrap_or(0);
     let results = longest(&mut jobs.iter().map(|job| width(&result(job))));

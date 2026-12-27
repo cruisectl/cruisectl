@@ -60,6 +60,7 @@ fn a_guess_about_another_job_says_so() {
             job.finding.as_mut().expect("a finding").is_sure = is_sure;
             failure.jobs.push(job);
         }
+        failure.tests = FailedTests::default();
     });
 
     let lines = ui.lines();

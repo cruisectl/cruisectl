@@ -13,6 +13,9 @@ expression: ui.text()
      Timed out waiting for #pay-button
        after 30s, checkout.spec.ts:88
 
+   The same tests in the 2 other failed runs that cruisectl has read
+     checkout.spec.ts › pays by card also failed on main, 1d ago
+
    The log around it
      Run npx playwright test
      npx playwright test
@@ -25,9 +28,6 @@ expression: ui.text()
        ok  4 login.spec.ts:9 keeps the session (3.0s)
      1 failed, 22 passed (4.2m)
      Error: Process completed with exit code 1.
-
-
-
 
 
 

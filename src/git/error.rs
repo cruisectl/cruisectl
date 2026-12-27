@@ -4,6 +4,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::branch::NameError;
+use super::not_given::NotGiven;
 use super::push::DroppedBranch;
 use super::refused::Refused;
 use super::repo::Commit;
@@ -145,6 +146,8 @@ pub enum GitError {
     TooBig(#[from] TooBig),
     #[error(transparent)]
     Refused(#[from] Refused),
+    #[error(transparent)]
+    NotGiven(#[from] NotGiven),
     #[error("{} is a link now, but a submodule belongs there. Remove it first.", .0.display())]
     Link(PathBuf),
     #[error("This needs bubblewrap, which is missing or doesn't work here.")]

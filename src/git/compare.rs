@@ -142,7 +142,7 @@ fn sides(change: &Change) -> [Option<FileSide>; 2] {
     [was, now]
 }
 
-fn text_of(blob: Blob) -> Text {
+pub(super) fn text_of(blob: Blob) -> Text {
     match blob {
         Blob::NotRead(_) => Text::NotRead,
         Blob::Whole(bytes) if bytes.contains(&0) => Text::NotText,

@@ -8,8 +8,8 @@ use super::*;
 use crate::domain::review::{Decision, FindingState};
 use crate::domain::samples;
 use crate::domain::{
-    Answered, FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId,
-    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    Answered, FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, LogLine, Remark,
+    RemarkId, RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::hosting::seen;
 use crate::secrets::Secret;
@@ -62,7 +62,9 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
     WhyFailed {
         jobs,
         is_workflow_broken: false,
-        is_running: false,
+        state: crate::domain::RunState::Failed,
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: None,
     }
 }
@@ -76,6 +78,7 @@ pub fn remark(id: &str, text: &str) -> Remark {
             name: "Copilot".into(),
         },
         from_ai: true,
+        is_bot: true,
         kind: RemarkKind::Thread,
         at: fixtures::at(1),
         edited: None,
@@ -1059,6 +1062,8 @@ async fn a_whole_run_without_a_failed_job_is_not_told() {
         ..failure(vec![])
     };
     let unread = WhyFailed {
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: Some(crate::domain::NoJobs::Failed),
         ..failure(vec![])
     };
@@ -1183,6 +1188,7 @@ async fn the_user_hears_of_a_change_although_they_have_answered() {
             name: "alex".into(),
         },
         from_ai: false,
+        is_bot: false,
         ..remark(id, text)
     };
     let (first, last) = (
@@ -1215,6 +1221,7 @@ async fn only_what_was_changed_is_named_if_the_user_has_answered_more() {
             name: "alex".into(),
         },
         from_ai: false,
+        is_bot: false,
         ..remark("r3", "Leave both.")
     };
     thread.remarks.extend([remark("r2", "Forgets yen."), mine]);

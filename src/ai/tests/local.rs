@@ -7,7 +7,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::ai::local::{
-    LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_with, runs_here,
+    LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_for_agent_with, look_with,
+    runs_here,
 };
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
@@ -427,4 +428,63 @@ async fn no_proxy_hears_of_the_question() {
     let web = Web::real_to_this_computer(proxy);
     assert!(look_with(&web, port, NAME).await.is_ok());
     assert!(asked_proxy.try_recv().is_err());
+}
+
+fn named(name: &str) -> LocalModel {
+    LocalModel {
+        name: name.into(),
+        has_tools: true,
+        most_tokens: None,
+        tokens: None,
+        tokens_now: None,
+    }
+}
+
+/// An older Ollama takes `qwen3:local` for the tag `local` of `qwen3`, which can run
+/// anywhere.
+#[test]
+fn a_name_without_a_tag_gets_latest_before_local() {
+    for (name, here) in [
+        ("qwen3:8b", "qwen3:8b:local"),
+        ("Qwen3:8B", "Qwen3:8B:local"),
+        ("qwen3", "qwen3:latest:local"),
+        ("hf.co/some/model", "hf.co/some/model:latest:local"),
+        ("host:5000/some/model", "host:5000/some/model:latest:local"),
+        ("host:5000/some/model:q4", "host:5000/some/model:q4:local"),
+        // As the user can write it as well.
+        ("qwen3:8b:local", "qwen3:8b:local"),
+        ("qwen3:8b:LOCAL", "qwen3:8b:local"),
+        ("qwen3:local", "qwen3:latest:local"),
+    ] {
+        assert_eq!(named(name).name_here(), here, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn an_ollama_that_does_not_know_the_name_for_agents_is_too_old() {
+    let good = Reply::json(200, &with("serving_context_length", json!(8192)));
+    let ask = async |second: Reply| {
+        let fake = server(good.clone());
+        fake.on("POST", "127.0.0.1", "/api/show", second);
+        let found = look_for_agent_with(&Web::to_fake(&fake), OLLAMA_PORT, NAME).await;
+        let asked = fake.seen().into_iter().map(|seen| {
+            let body: Value = serde_json::from_slice(&seen.body).expect("JSON");
+            body["model"].as_str().expect("a name").to_string()
+        });
+        (found, asked.collect::<Vec<_>>())
+    };
+
+    let (found, asked) = ask(good.clone()).await;
+    assert_eq!(found.expect("it is local").name, NAME);
+    assert_eq!(asked, [NAME, "qwen3:8b:local"]);
+
+    let old = LocalError::Old("qwen3:8b:local".into());
+    assert!(old.to_string().contains("Update Ollama"), "{old}");
+    for status in [400, 404] {
+        let refused = Reply::json(status, &json!({"error": "invalid model name"}));
+        assert_eq!(ask(refused).await.0, Err(old.clone()), "{status}");
+    }
+    // Nobody knows what that means.
+    let odd = ask(Reply::text(200, "hello")).await.0;
+    assert_eq!(odd, Err(LocalError::Unclear("qwen3:8b:local".into())));
 }
