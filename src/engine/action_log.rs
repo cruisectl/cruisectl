@@ -68,6 +68,18 @@ impl ActionLog {
         }
     }
 
+    /// The ID of an action that isn't finished. All of them that were sent have it in the log.
+    pub fn id_of(&self, change: u64) -> Option<Uuid> {
+        self.running.get(&change).map(|running| running.id)
+    }
+
+    /// Notes which action this one undoes. Call this before its entry is saved.
+    pub fn takes_back(&mut self, change: u64, undone: Option<Uuid>) {
+        if let Some(running) = self.running.get_mut(&change) {
+            running.entry.undoes = undone;
+        }
+    }
+
     /// Puts the result on the line of its action, which is never cut off.
     fn finish(&mut self, id: Uuid, entry: LogEntry) {
         let is_same = |line: &&mut LogEntry| line.id == Some(id);
@@ -88,6 +100,7 @@ fn entry(label: &Label, site: Option<String>) -> LogEntry {
         id: None,
         stage: Stage::Finished,
         site,
+        undoes: None,
     }
 }
 

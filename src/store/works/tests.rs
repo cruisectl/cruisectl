@@ -11,7 +11,7 @@ use crate::domain::{
     AskedInJira, Fingerprint as StoryPrint, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
 };
 use crate::store::Copies;
-use crate::store::tests::temp_store;
+use crate::store::tests::{entry, temp_store};
 
 pub fn work_id(number: u128) -> WorkId {
     WorkId(Uuid::from_u128(number))
@@ -978,14 +978,49 @@ fn a_forgotten_work_leaves_only_its_steps() {
     let lines = &step_lines()[..2];
     store.save_work(&works[0], lines).expect("save");
 
-    store.forget_work(old).expect("forget");
+    let line = entry("forget");
+    store
+        .forget_work(old, std::slice::from_ref(&line))
+        .expect("forget");
 
+    assert_eq!(store.recent_log(9).expect("read the log").items, [line]);
     assert_eq!(store.works().expect("load").items, works[1..]);
     for kind in kinds {
         assert_eq!(store.notes(kind, old).expect("load").items, []);
         assert_eq!(store.notes(kind, other).expect("load").items, notes());
     }
     assert_eq!(store.work_steps(old).expect("load").items, lines);
+}
+
+/// Or nobody could tell any more what its agent did.
+#[test]
+fn a_work_stays_if_the_log_takes_no_line() {
+    let (_dir, mut store) = temp_store();
+    let saved = saved_works().remove(0);
+    store.save_work(&saved, &[]).expect("save");
+    let full = "CREATE TRIGGER full BEFORE INSERT ON action_log
+        BEGIN SELECT RAISE(ABORT, 'full'); END";
+    store.conn.execute_batch(full).expect("a trigger");
+
+    let forgotten = store.forget_work(saved.work.id, &[entry("forget")]);
+
+    assert!(forgotten.is_err());
+    assert_eq!(store.works().expect("load").items, [saved]);
+}
+
+#[test]
+fn steps_without_a_work_are_found() {
+    let (_dir, mut store) = temp_store();
+    let works = &saved_works()[..2];
+    for saved in works {
+        store.save_work(saved, &step_lines()).expect("save");
+    }
+    assert_eq!(store.works_with_only_steps().expect("load"), []);
+
+    let old = works[0].work.id;
+    store.forget_work(old, &[]).expect("forget");
+
+    assert_eq!(store.works_with_only_steps().expect("load"), [old]);
 }
 
 #[test]

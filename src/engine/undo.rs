@@ -1,5 +1,7 @@
 //! The way back from a change.
 
+use uuid::Uuid;
+
 use super::board::{Step, Target, find, followers};
 use super::change::Change;
 use super::text::{self, OLD_PLACES, missing, moved_between};
@@ -43,6 +45,8 @@ pub struct Undo {
     pub id: u64,
     /// The number that the client gave it.
     pub request: u64,
+    /// The ID of its entry in the log.
+    pub entry: Option<Uuid>,
     /// What it did, for the user.
     pub what: String,
     pub back: Back,
@@ -50,10 +54,11 @@ pub struct Undo {
 
 impl Undo {
     /// `back` is the part of the change that Jira made.
-    pub fn of(change: &Change, back: Back) -> Self {
+    pub fn of(change: &Change, entry: Option<Uuid>, back: Back) -> Self {
         Self {
             id: change.id,
             request: change.request,
+            entry,
             what: text::what_moved(&back.keys(), &change.place),
             back,
         }
