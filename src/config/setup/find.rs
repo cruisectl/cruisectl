@@ -20,7 +20,7 @@ pub struct FoundRepo {
 /// Searches `root` and up to `depth` folders below it, without following links.
 pub fn find_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
     let mut found = Vec::new();
-    let _ = walk(root, depth, &mut |seen| {
+    let _ = walk(root, depth, GITHUB, &mut |seen| {
         if let Seen::Repo(repo) = seen {
             found.push(repo);
         }
@@ -37,14 +37,16 @@ pub(super) enum Seen {
     Unread,
 }
 
-/// The same, but tells each step, by the names of the folders. `see` can end it.
+/// The same for any host, but tells each step, by the names of the folders. `see` can
+/// end it.
 pub(super) fn walk<B>(
     folder: &Path,
     depth: usize,
+    host: &str,
     see: &mut dyn FnMut(Seen) -> ControlFlow<B>,
 ) -> ControlFlow<B> {
     see(Seen::Folder)?;
-    // Not a second working folder of a repo, whose first one is found by itself.
+    // Only the first working folder of a repo counts, no second one and no submodule.
     let git = folder.join(".git");
     let config = match git.symlink_metadata() {
         Ok(git_is) if git_is.is_dir() => fs::read_to_string(git.join("config")),
@@ -53,7 +55,7 @@ pub(super) fn walk<B>(
     };
     match config {
         Ok(config) => {
-            if let Some(github) = remote_of(&config, GITHUB) {
+            if let Some(github) = remote_of(&config, host) {
                 let path = folder.to_path_buf();
                 see(Seen::Repo(FoundRepo { path, github }))?;
             }
@@ -87,7 +89,7 @@ pub(super) fn walk<B>(
     }
     names.sort();
     for name in names {
-        walk(&folder.join(name), depth - 1, see)?;
+        walk(&folder.join(name), depth - 1, host, see)?;
     }
     ControlFlow::Continue(())
 }
@@ -99,13 +101,44 @@ pub fn github_remote(folder: &Path, host: &str) -> Option<String> {
     if git.is_dir() {
         return remote_in(&git, host);
     }
+    remote_in(&data_elsewhere(folder)?, host)
+}
+
+/// Where the data of a second working folder or a submodule is.
+fn data_elsewhere(folder: &Path) -> Option<PathBuf> {
     // A second working folder only names the place of its data, and that names the
     // one that all of them share.
-    let place = fs::read_to_string(&git).ok()?;
+    let place = fs::read_to_string(folder.join(".git")).ok()?;
     let place = folder.join(place.trim().strip_prefix("gitdir:")?.trim());
     let shared = fs::read_to_string(place.join("commondir"));
-    let shared = shared.map_or_else(|_| place.clone(), |shared| place.join(shared.trim()));
-    remote_in(&shared, host)
+    Some(shared.map_or_else(|_| place.clone(), |shared| place.join(shared.trim())))
+}
+
+/// The repos that hold this folder, the nearest first, and whether one may be missing.
+/// A second working folder leads to the first one, a submodule to the repo around it.
+pub(super) fn repos_around(start: &Path) -> (Vec<PathBuf>, bool) {
+    let mut repos = Vec::new();
+    let (mut has_unread, mut is_lost) = (false, false);
+    for folder in start.ancestors() {
+        let repo = match folder.join(".git").symlink_metadata() {
+            Ok(git) if git.is_dir() => Some(folder.to_path_buf()),
+            Ok(_) => first_working_folder(folder),
+            Err(error) => {
+                has_unread |= error.kind() != io::ErrorKind::NotFound;
+                continue;
+            }
+        };
+        is_lost = repo.is_none();
+        repos.extend(repo);
+    }
+    (repos, has_unread || is_lost)
+}
+
+/// `None` for a submodule, and for a repo that has no first one.
+fn first_working_folder(second: &Path) -> Option<PathBuf> {
+    let data = data_elsewhere(second)?.canonicalize().ok()?;
+    let repo = data.parent().filter(|_| data.ends_with(".git"));
+    repo.map(Path::to_path_buf)
 }
 
 fn remote_in(git: &Path, host: &str) -> Option<String> {

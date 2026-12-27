@@ -35,6 +35,7 @@ impl Home {
             started_in: started_in.map(|folder| self.path(folder)),
             home: Some(self.0.path().to_path_buf()),
             known: Vec::new(),
+            host: "github.com".into(),
             latest: Instant::now() + LONG,
         }
     }
@@ -56,6 +57,27 @@ fn make_repo(path: &Path, name: &str) {
     fs::create_dir_all(&git).expect("create");
     let config = format!("[remote \"origin\"]\n\turl = git@github.com:shop/{name}.git\n");
     fs::write(git.join("config"), config).expect("write");
+}
+
+/// What `git worktree` makes: another folder for the same repo.
+fn make_second_folder(repo: &Path, second: &Path) {
+    let data = repo.join(".git/worktrees/second");
+    fs::create_dir_all(&data).expect("create");
+    fs::write(data.join("commondir"), "../..\n").expect("write");
+    fs::create_dir_all(second.join("src")).expect("create");
+    let place = format!("gitdir: {}\n", data.display());
+    fs::write(second.join(".git"), place).expect("write");
+}
+
+fn make_submodule(repo: &Path, folder: &str) {
+    let inside = repo.join(folder);
+    let data = repo.join(".git/modules").join(folder);
+    fs::create_dir_all(&data).expect("create");
+    fs::create_dir_all(inside.join("src")).expect("create");
+    let config = "[remote \"origin\"]\n\turl = git@github.com:shop/part.git\n";
+    fs::write(data.join("config"), config).expect("write");
+    let place = format!("gitdir: ../.git/modules/{folder}\n");
+    fs::write(inside.join(".git"), place).expect("write");
 }
 
 fn folders(suggested: &Suggested) -> Vec<&str> {
@@ -116,6 +138,75 @@ fn the_folder_of_the_start_comes_first() {
 }
 
 #[test]
+fn a_repo_comes_before_the_one_around_it() {
+    let home = Home::new();
+    home.repo("elsewhere/outer");
+    home.repo("elsewhere/outer/vendor/lib");
+
+    let suggested = home.suggest(Some("elsewhere/outer/vendor/lib"));
+
+    let wanted = ["~/elsewhere/outer/vendor/lib", "~/elsewhere/outer"];
+    assert_eq!(folders(&suggested), wanted);
+}
+
+#[test]
+fn a_second_working_folder_leads_to_its_repo() {
+    let home = Home::new();
+    let repo = home.repo("elsewhere/web");
+    make_second_folder(&repo, &home.path("fix"));
+
+    for started_in in ["fix", "fix/src"] {
+        let suggested = home.suggest(Some(started_in));
+        assert_eq!(folders(&suggested), ["~/elsewhere/web"], "{started_in}");
+        assert_eq!(suggested.gap, None, "{started_in}");
+    }
+
+    // Without a first one, nobody knows what to suggest.
+    let bare = home.path("elsewhere/bare.git");
+    fs::create_dir_all(&bare).expect("create");
+    fs::write(bare.join("commondir"), ".\n").expect("write");
+    let place = format!("gitdir: {}\n", bare.display());
+    fs::write(home.path("fix/.git"), place).expect("write");
+    let suggested = home.suggest(Some("fix/src"));
+    assert_eq!(
+        (suggested.repos, suggested.gap),
+        (vec![], Some(Gap::Unread))
+    );
+}
+
+#[test]
+fn a_submodule_leads_to_the_repo_around_it() {
+    let home = Home::new();
+    make_submodule(&home.repo("elsewhere/web"), "part");
+    for started_in in ["elsewhere/web/part", "elsewhere/web/part/src"] {
+        let suggested = home.suggest(Some(started_in));
+        assert_eq!(folders(&suggested), ["~/elsewhere/web"], "{started_in}");
+        assert_eq!(suggested.gap, None, "{started_in}");
+    }
+
+    // On the way through the usual folders, it's nothing to tell about either.
+    make_submodule(&home.repo("work/api"), "part");
+    let suggested = home.suggest(None);
+    assert_eq!(folders(&suggested), ["~/work/api"]);
+    assert_eq!(suggested.gap, None);
+}
+
+#[test]
+fn a_company_gets_the_repos_of_its_own_github() {
+    let home = Home::new();
+    home.repo("work/hobby");
+    let shop = home.repo("work/shop");
+    let config = "[remote \"origin\"]\n\turl = git@example.ghe.com:shop/web.git\n";
+    fs::write(shop.join(".git/config"), config).expect("write");
+    let settings = "[github]\nhost = \"example.ghe.com\"\n";
+    let settings = Config::parse(settings, Some(home.0.path())).expect("valid");
+
+    let suggested = home.suggest_with(None, &settings);
+
+    assert_eq!(folders(&suggested), ["~/work/shop"]);
+}
+
+#[test]
 fn a_start_in_the_home_folder_looks_at_little_more_than_the_usual_ones() {
     let home = Home::new();
     make_repo(home.0.path(), "dotfiles");
@@ -137,6 +228,31 @@ fn a_start_in_the_home_folder_looks_at_little_more_than_the_usual_ones() {
     assert!(roots.contains(&(start, 0)), "{roots:?}");
 }
 
+/// Some systems have `/home` as a link, and give the start without it.
+#[test]
+fn a_home_folder_can_be_a_link() {
+    let home = Home::new();
+    home.repo("pay");
+    home.repo("holidays/photos");
+    let other = TempDir::new().expect("temp dir");
+    let link = other.path().join("alex");
+    symlink(home.0.path(), &link).expect("link");
+    let real_home = real(home.0.path()).expect("a path");
+    let settings = Config::default();
+    let suggest = |started_in: PathBuf| {
+        let environment = Environment::default();
+        let (start, home) = (Some(started_in), Some(link.clone()));
+        suggest_within(LONG, start, home, &settings, environment)
+    };
+
+    let suggested = suggest(real_home.clone());
+    assert_eq!(folders(&suggested), ["~/pay"], "not all of it is searched");
+    assert_eq!(suggested.repos[0].path, link.join("pay"));
+
+    let suggested = suggest(real_home.join("holidays"));
+    assert_eq!(folders(&suggested), ["~/holidays/photos"]);
+}
+
 /// An agent that may see it would see everything of the user.
 #[test]
 fn a_home_folder_in_git_is_not_suggested() {
@@ -144,8 +260,27 @@ fn a_home_folder_in_git_is_not_suggested() {
     make_repo(home.0.path(), "dotfiles");
     fs::create_dir(home.path("notes")).expect("create");
 
-    for started_in in [None, Some(""), Some("notes")] {
-        assert_eq!(home.suggest(started_in).repos, []);
+    make_second_folder(home.0.path(), &home.path("second"));
+    make_submodule(home.0.path(), "part");
+
+    let starts = ["", "notes", "second/src", "part/src"].map(Some);
+    for started_in in starts.into_iter().chain([None]) {
+        assert_eq!(home.suggest(started_in).repos, [], "{started_in:?}");
+    }
+
+    // Nor is a repo that has the home folder in it.
+    let above = Home::new();
+    make_repo(above.0.path(), "homes");
+    fs::create_dir_all(above.path("alex/notes")).expect("create");
+    for started_in in ["", "alex", "alex/notes"] {
+        let search = Search {
+            home: Some(above.path("alex")),
+            ..above.search(Some(started_in))
+        };
+        let (steps, received) = channel();
+        search.run(&steps);
+        let (repos, _) = collect(&received, search.latest);
+        assert_eq!(repos, [], "{started_in:?}");
     }
 }
 
@@ -282,12 +417,24 @@ fn what_can_not_be_read_or_saved_is_a_gap() {
     // Nobody can tell whether this is a repo. Without looking deeper, nothing else says so.
     let home = Home::new();
     fs::write(home.path("file"), "").expect("write");
-    let seen = walk(&home.path("file"), 0, &mut |step| match step {
-        Seen::Folder => ControlFlow::Continue(()),
-        Seen::Repo(_) => ControlFlow::Break("a repo"),
-        Seen::Unread => ControlFlow::Break("unread"),
-    });
+    let seen = walk(
+        &home.path("file"),
+        0,
+        "github.com",
+        &mut |step| match step {
+            Seen::Folder => ControlFlow::Continue(()),
+            Seen::Repo(_) => ControlFlow::Break("a repo"),
+            Seen::Unread => ControlFlow::Break("unread"),
+        },
+    );
     assert_eq!(seen, ControlFlow::Break("unread"));
+
+    // The disk with the code is missing, but a file is no folder with code.
+    let home = Home::new();
+    fs::write(home.path("src"), "").expect("write");
+    assert_eq!(home.suggest(None).gap, None);
+    symlink("/nowhere/code", home.path("code")).expect("link");
+    assert_eq!(home.suggest(None).gap, Some(Gap::Unread));
 
     // Its settings aren't text.
     let home = Home::new();

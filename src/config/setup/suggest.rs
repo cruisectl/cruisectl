@@ -2,13 +2,14 @@
 //! nothing is asked over the network.
 
 use std::collections::HashSet;
+use std::io;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::find::{Seen, walk};
+use super::find::{Seen, repos_around, walk};
 use super::{FoundRepo, SEARCH_DEPTH, name_in_settings};
 use crate::ai::{Environment, Program};
 use crate::config::Config;
@@ -43,7 +44,8 @@ pub struct SuggestedRepo {
 pub enum Gap {
     TooMany,
     TooSlow,
-    /// Something can't be read, or the settings can't hold its name.
+    /// Something can't be read, the settings can't hold its name, or the start is in a
+    /// folder of Git that leads to no repo.
     Unread,
 }
 
@@ -76,6 +78,7 @@ fn suggest_within(
         started_in,
         home,
         known: known.collect(),
+        host: settings.github.host.clone(),
         latest,
     };
     // Nothing can end a thread that hangs. It goes on without us then.
@@ -87,7 +90,7 @@ fn suggest_within(
     Suggested {
         repos,
         gap,
-        installed: installed.recv_timeout(left(latest)).ok(),
+        installed: next(&installed, latest),
     }
 }
 
@@ -98,8 +101,10 @@ fn in_thread<T: Send + 'static>(work: impl FnOnce(&Sender<T>) + Send + 'static) 
     answers
 }
 
-fn left(latest: Instant) -> Duration {
-    latest.saturating_duration_since(Instant::now())
+/// `None` once the time is up, or if no more can come.
+fn next<T>(answers: &Receiver<T>, latest: Instant) -> Option<T> {
+    let left = latest.saturating_duration_since(Instant::now());
+    answers.recv_timeout(left).ok()
 }
 
 fn look_for_programs(environment: &Environment) -> Installed {
@@ -121,10 +126,10 @@ enum Step {
 fn collect(steps: &Receiver<Step>, latest: Instant) -> (Vec<SuggestedRepo>, Option<Gap>) {
     let mut repos = Vec::new();
     loop {
-        match steps.recv_timeout(left(latest)) {
-            Ok(Step::Repo(repo)) => repos.push(repo),
-            Ok(Step::End(gap)) => return (repos, gap),
-            Err(_) => return (repos, Some(Gap::TooSlow)),
+        match next(steps, latest) {
+            Some(Step::Repo(repo)) => repos.push(repo),
+            Some(Step::End(gap)) => return (repos, gap),
+            None => return (repos, Some(Gap::TooSlow)),
         }
     }
 }
@@ -134,6 +139,8 @@ struct Search {
     home: Option<PathBuf>,
     /// The repos of the settings.
     known: Vec<PathBuf>,
+    /// Where GitHub is, as a company can have its own.
+    host: String,
     latest: Instant,
 }
 
@@ -151,9 +158,13 @@ impl Search {
     fn search(&self, steps: &Sender<Step>) -> ControlFlow<Gap, bool> {
         let home = self.home.as_deref().and_then(real);
         let mut seen: HashSet<_> = self.known.iter().filter_map(|path| real(path)).collect();
-        let (mut count, mut has_unread) = (0, false);
-        for (root, depth) in self.roots(home.as_deref()) {
-            walk(&root, depth, &mut |step| {
+        // The start can be somewhere inside of a repo.
+        let around = self.started_in.as_deref().map(repos_around);
+        let (around, mut has_unread) = around.unwrap_or_default();
+        let around = around.into_iter().map(|repo| (repo, 0));
+        let mut count = 0;
+        for (root, depth) in around.chain(self.roots(home.as_deref())) {
+            walk(&root, depth, &self.host, &mut |step| {
                 if Instant::now() >= self.latest {
                     return ControlFlow::Break(Gap::TooSlow);
                 }
@@ -165,6 +176,7 @@ impl Search {
                     }
                     Seen::Repo(repo) => repo,
                 };
+                let path = self.through_home(path, home.as_deref());
                 let folder = name_in_settings(&path, self.home.as_deref());
                 let (Some(real), Some(folder)) = (real(&path), folder) else {
                     has_unread = true;
@@ -191,15 +203,20 @@ impl Search {
         ControlFlow::Continue(has_unread)
     }
 
+    /// The path as the user knows it, if the home folder is a link. The system gives the
+    /// start without links.
+    fn through_home(&self, path: PathBuf, real_home: Option<&Path>) -> PathBuf {
+        let inside = real_home.and_then(|home| path.strip_prefix(home).ok());
+        let home = self.home.as_ref();
+        home.zip(inside)
+            .map_or(path.clone(), |(home, inside)| home.join(inside))
+    }
+
     /// Where to search and how deep. It looks at the usual folders only when it is their
     /// turn, as one on a disk that hangs would hold up the folder of the start.
     fn roots(&self, home: Option<&Path>) -> impl Iterator<Item = (PathBuf, usize)> {
         let mut roots = Vec::new();
         if let Some(start) = &self.started_in {
-            // The start can be somewhere inside of a repo.
-            let mut above = start.ancestors().skip(1);
-            let repo = above.find(|folder| folder.join(".git").symlink_metadata().is_ok());
-            roots.extend(repo.map(|repo| (repo.to_path_buf(), 0)));
             // A whole home folder takes too long, and the usual ones in it come next.
             let start_is = real(start);
             let depth = match home {
@@ -213,10 +230,20 @@ impl Search {
             .home
             .iter()
             .flat_map(|home| USUAL.map(|name| home.join(name)));
-        let usual = usual.filter(|folder| folder.is_dir());
+        let usual = usual.filter(|folder| is_worth_a_look(folder));
         roots
             .into_iter()
             .chain(usual.map(|folder| (folder, SEARCH_DEPTH)))
+    }
+}
+
+/// Not if it isn't there or is a file. A link to a disk that is missing is worth it, as the
+/// search then says that it can't be read.
+fn is_worth_a_look(folder: &Path) -> bool {
+    let is_there = |error: io::Error| error.kind() != io::ErrorKind::NotFound;
+    match folder.metadata() {
+        Ok(metadata) => metadata.is_dir(),
+        Err(_) => folder.symlink_metadata().map_or_else(is_there, |_| true),
     }
 }
 
