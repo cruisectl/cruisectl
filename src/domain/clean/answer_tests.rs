@@ -20,6 +20,7 @@ fn head_of(name: &str, from_ai: bool, kind: RemarkKind) -> RemarkHead {
         is_bot: from_ai,
         kind,
         at: at(1),
+        sent: None,
         place: None,
         open: true,
         edited: None,

@@ -154,10 +154,8 @@ fn the_help_says_which_keys_come_later() {
     let lines = ui.lines();
     let later = lines.iter().position(|line| line.contains("Later"));
     let later = lines[later.expect("a heading")..].join("\n");
-    for text in ["Take over", "Change status"] {
-        assert!(later.contains(text), "{text}\n{}", ui.text());
-    }
-    for text in ["Undo", "Start an agent", "Open in the browser"] {
+    assert!(later.contains("Change status"), "{}", ui.text());
+    for text in ["Undo", "Take over", "Start an agent", "Open in the browser"] {
         assert!(!later.contains(text), "{text}\n{}", ui.text());
     }
 }
