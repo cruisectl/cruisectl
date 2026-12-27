@@ -903,6 +903,23 @@ async fn a_promise_about_something_else_stops_nobody() {
     assert_eq!(a.asks().await, done(LOOKED));
 }
 
+/// Older versions didn't save whose story it is.
+#[tokio::test(start_paused = true)]
+async fn a_promise_without_an_account_counts_for_everybody() {
+    let a = reviewer().await;
+    a.hands_over(STORY, |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    let account = Some(another_account());
+    let engine = &a.w.t.engine;
+    engine.lock().whose.account.clone_from(&account);
+    let why = engine.new_story(account, StoryRequest::Ai(a.hints())).await;
+    let why = failed(why);
+    assert!(why.contains("When you handed over PAY-129"), "{why}");
+}
+
 /// Nobody knows what was promised.
 #[tokio::test(start_paused = true)]
 async fn a_lost_work_counts_as_promised() {
