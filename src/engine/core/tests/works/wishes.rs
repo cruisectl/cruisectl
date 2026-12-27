@@ -270,7 +270,7 @@ async fn asking_for_login() -> (Office, WorkId) {
     office.until_held().await;
     office.t.engine.lock().github.me_now = Some(NEW_LOGIN.into());
     let mut truth = office.world.truth();
-    truth.plan.me = Some(NEW_LOGIN.into());
+    truth.plan.people.me = Some(NEW_LOGIN.into());
     truth.plan.has_other_login = false;
     drop(truth);
     (office, id)

@@ -302,11 +302,11 @@ impl Stage {
             std::fs::create_dir(dir.path().join(name)).expect("folder");
         }
         let folder = dir.path().canonicalize().expect("a path").join("folder");
-        let plan = Plan {
-            me: Some("github-alex".into()),
+        let mut plan = Plan {
             is_endless: true,
             ..Plan::default()
         };
+        plan.people.me = Some("github-alex".into());
         let stage = Self {
             engine: engine(&dir),
             fake: Arc::new(Fake::new(folder)),
