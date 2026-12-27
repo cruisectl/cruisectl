@@ -7,8 +7,8 @@ use super::*;
 use crate::domain::ChangeBody;
 use crate::domain::weakened::{FilePair, Text};
 
-fn whole(text: &str) -> Option<Text> {
-    Some(Text::Whole(text.into()))
+fn whole(text: &str) -> Text {
+    Text::Whole(text.into())
 }
 
 fn file(was: Option<Text>, now: Option<Text>) -> FilePair {
@@ -47,7 +47,7 @@ fn prove(file: FilePair, line: u32) -> ProofState {
 
 #[test]
 fn only_a_line_that_is_new_proves_something() {
-    let change = || file(whole("a\nb\nc\n"), whole("a\nnew\n\nb\nother"));
+    let change = || file(Some(whole("a\nb\nc\n")), Some(whole("a\nnew\n\nb\nother")));
     let holds = ProofState::Holds {
         where_seen: Seen::Change,
     };
@@ -65,8 +65,8 @@ fn only_a_line_that_is_new_proves_something() {
     for (line, state) in lines {
         assert_eq!(prove(change(), line), *state, "line {line}");
     }
-    assert_eq!(prove(file(None, whole("a\n")), 1), holds);
-    assert_eq!(prove(file(whole("a\n"), None), 1), not_there);
+    assert_eq!(prove(file(None, Some(whole("a\n"))), 1), holds);
+    assert_eq!(prove(file(Some(whole("a\n")), None), 1), not_there);
 }
 
 #[test]
@@ -74,8 +74,8 @@ fn a_file_without_lines_that_we_know_proves_nothing() {
     let not_read = ProofState::Missing(Why::NotRead);
     let large = || Some(Text::TooLarge("a1".into()));
     let link = Some(Text::Link("../a".into()));
-    assert_eq!(prove(file(whole("a"), large()), 1), not_read);
-    assert_eq!(prove(file(large(), whole("a")), 1), not_read);
+    assert_eq!(prove(file(Some(whole("a")), large()), 1), not_read);
+    assert_eq!(prove(file(large(), Some(whole("a"))), 1), not_read);
     assert_eq!(prove(file(None, link), 1), not_read);
     let other = Some(Text::NotText("a1".into()));
     assert_eq!(
@@ -87,6 +87,9 @@ fn a_file_without_lines_that_we_know_proves_nothing() {
 /// In a hurry, lines look new that aren't.
 #[test]
 fn a_comparison_without_enough_time_proves_nothing() {
-    let change = change(&file(whole("a\nb\n"), whole("b\na\n")), Duration::ZERO);
+    let change = change(
+        &file(Some(whole("a\nb\n")), Some(whole("b\na\n"))),
+        Duration::ZERO,
+    );
     assert_eq!(change.body, ChangeBody::TooLarge);
 }

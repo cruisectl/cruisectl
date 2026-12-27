@@ -124,7 +124,7 @@ fn python<'a>(written: &'a str, name: &str) -> Option<Around<'a>> {
         None => (written, None),
     };
     let (path, inside) = test.split_once("::")?;
-    let is_it = path.ends_with(".py") && inside.split("::").last() == Some(name);
+    let is_it = Runner::of(path) == Runner::Python && inside.split("::").last() == Some(name);
     let path = Some(path);
     is_it.then_some(Around { path, case })
 }
