@@ -80,12 +80,12 @@ pub enum TidyChange {
     Nothing,
     Small,
     TooLarge,
-    Refused(Refused),
+    Refused(RefusedTidyUp),
 }
 
 /// The first reason against it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Refused {
+pub struct RefusedTidyUp {
     pub why: NoTidyUp,
     /// The file. It comes from the agent, so clean it before you show it.
     pub path: String,
@@ -105,7 +105,7 @@ pub enum NoTidyUp {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AfterChange {
+pub enum AfterTidyUp {
     /// The run is over, without a pull request.
     End,
     GoOn,
@@ -116,12 +116,12 @@ pub enum AfterChange {
 
 impl TidyChange {
     /// `was_asked` says whether the agent was asked for less already.
-    pub fn next(&self, was_asked: bool) -> AfterChange {
+    pub fn next(&self, was_asked: bool) -> AfterTidyUp {
         match self {
-            Self::Nothing => AfterChange::End,
-            Self::Small => AfterChange::GoOn,
-            Self::TooLarge if !was_asked => AfterChange::AskForLess,
-            Self::TooLarge | Self::Refused(_) => AfterChange::Drop,
+            Self::Nothing => AfterTidyUp::End,
+            Self::Small => AfterTidyUp::GoOn,
+            Self::TooLarge if !was_asked => AfterTidyUp::AskForLess,
+            Self::TooLarge | Self::Refused(_) => AfterTidyUp::Drop,
         }
     }
 }
@@ -137,7 +137,7 @@ pub fn judge(files: &[FilePair], judged: &Judged) -> TidyChange {
     }
     if let Some((why, path)) = no_tidy_up(files, &changed, judged) {
         let path = path.into();
-        return TidyChange::Refused(Refused { why, path });
+        return TidyChange::Refused(RefusedTidyUp { why, path });
     }
     let by_hand = changed.into_iter().filter(|file| !is_generated(file));
     let by_hand: Vec<_> = by_hand.collect();

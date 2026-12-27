@@ -1,7 +1,7 @@
 //! Whether a change is small and tidies up.
 
 use crate::domain::tidy_up::{
-    AfterChange, MOST_FILES, MOST_LINES, NoTidyUp, Refused, TidyChange, judge,
+    AfterTidyUp, MOST_FILES, MOST_LINES, NoTidyUp, RefusedTidyUp, TidyChange, judge,
 };
 use crate::domain::weakened::{FilePair, Text, WantedTexts, weakened_from};
 
@@ -35,7 +35,7 @@ fn judged(files: &[FilePair]) -> TidyChange {
 
 fn refused(why: NoTidyUp, path: &str) -> TidyChange {
     let path = path.into();
-    TidyChange::Refused(Refused { why, path })
+    TidyChange::Refused(RefusedTidyUp { why, path })
 }
 
 fn lines(count: u32) -> String {
@@ -48,8 +48,8 @@ fn nothing_worth_it_makes_no_pull_request() {
     for files in [vec![], vec![same]] {
         let change = judged(&files);
         assert_eq!(change, TidyChange::Nothing);
-        assert_eq!(change.next(false), AfterChange::End);
-        assert_eq!(change.next(true), AfterChange::End);
+        assert_eq!(change.next(false), AfterTidyUp::End);
+        assert_eq!(change.next(true), AfterTidyUp::End);
     }
 }
 
@@ -57,8 +57,8 @@ fn nothing_worth_it_makes_no_pull_request() {
 fn a_small_change_goes_on() {
     let change = judged(&[changed("src/pay.rs", "fn a() {}\n", "fn b() {}\n")]);
     assert_eq!(change, TidyChange::Small);
-    assert_eq!(change.next(false), AfterChange::GoOn);
-    assert_eq!(change.next(true), AfterChange::GoOn);
+    assert_eq!(change.next(false), AfterTidyUp::GoOn);
+    assert_eq!(change.next(true), AfterTidyUp::GoOn);
 }
 
 #[test]
@@ -116,15 +116,15 @@ fn generated_files_do_not_count() {
 #[test]
 fn an_agent_is_asked_for_less_only_once() {
     let change = TidyChange::TooLarge;
-    assert_eq!(change.next(false), AfterChange::AskForLess);
-    assert_eq!(change.next(true), AfterChange::Drop);
+    assert_eq!(change.next(false), AfterTidyUp::AskForLess);
+    assert_eq!(change.next(true), AfterTidyUp::Drop);
 }
 
 #[test]
 fn what_is_no_tidying_up_is_dropped_at_once() {
     let change = refused(NoTidyUp::Test, "tests/pay.rs");
-    assert_eq!(change.next(false), AfterChange::Drop);
-    assert_eq!(change.next(true), AfterChange::Drop);
+    assert_eq!(change.next(false), AfterTidyUp::Drop);
+    assert_eq!(change.next(true), AfterTidyUp::Drop);
 }
 
 const TESTED: &str = "fn pay() {}\n

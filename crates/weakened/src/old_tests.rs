@@ -100,7 +100,7 @@ fn changes_test_code(file: &FilePair, new_tests: &[Range]) -> bool {
         return is_all_tests;
     };
     let code = |text: &str| match language {
-        _ if is_all_tests => Some(vec![Piece::all(text)]),
+        _ if is_all_tests => Some(vec![TestPiece::all(text)]),
         Some(Tongue::Rust) => code_for_tests(text),
         _ => Some(Vec::new()),
     };
@@ -142,7 +142,7 @@ fn line_before(text: &str, at: usize) -> Option<usize> {
 
 /// The lines of these pieces that say something, without what is left out. Both are in the
 /// order of the text.
-fn lines(text: &str, pieces: &[Piece], left_out: &[Range]) -> Vec<String> {
+fn lines(text: &str, pieces: &[TestPiece], left_out: &[Range]) -> Vec<String> {
     let mut found = Vec::new();
     let mut left_out = left_out.iter().peekable();
     for piece in pieces {
@@ -180,12 +180,12 @@ fn is_file_of_tests(path: &str) -> bool {
 }
 
 /// Some code that is only built for tests.
-struct Piece {
+struct TestPiece {
     range: Range,
     is_module: bool,
 }
 
-impl Piece {
+impl TestPiece {
     fn all(text: &str) -> Self {
         Self {
             range: (0, text.len()),
@@ -195,7 +195,7 @@ impl Piece {
 }
 
 /// What Rust only builds for tests. `None` if nobody can follow.
-fn code_for_tests(source: &str) -> Option<Vec<Piece>> {
+fn code_for_tests(source: &str) -> Option<Vec<TestPiece>> {
     let scan = Scan::new(source, Tongue::Rust).ok()?;
     let mut found = Vec::new();
     let mut first = None;
@@ -207,7 +207,7 @@ fn code_for_tests(source: &str) -> Option<Vec<Piece>> {
             let is_one = attribute.is_for_tests(&scan);
             // Inside of a module it is rare, so nobody looks for its end.
             if is_inner && is_one {
-                return Some(vec![Piece::all(source)]);
+                return Some(vec![TestPiece::all(source)]);
             }
             if !is_inner {
                 first.get_or_insert(i);
@@ -222,7 +222,7 @@ fn code_for_tests(source: &str) -> Option<Vec<Piece>> {
         let end = if is_for_tests || is_named {
             let end = end_of(&scan, i);
             let range = (scan.tokens[from].start, scan.tokens[end - 1].end);
-            found.push(Piece { range, is_module });
+            found.push(TestPiece { range, is_module });
             end
         } else {
             i + 1
