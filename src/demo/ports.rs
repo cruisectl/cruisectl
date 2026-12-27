@@ -14,9 +14,9 @@ use super::posts::Posts;
 use super::sprints::Sprints;
 use super::{create, data, github};
 use crate::domain::{
-    Changed, Choice, Content, Created, Deed, FieldAsk, IssueId, Landed, Made, NewStory, OpenStory,
-    PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts, Status, Story,
-    StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
+    Changed, Choice, Content, Created, Deed, Denied, FieldAsk, HistoryMark, IssueId, Landed, Made,
+    NewStory, OpenStory, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts,
+    Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, Jira,
@@ -265,6 +265,11 @@ impl Jira for Demo {
         self.issues().edit(&mut data, change)
     }
 
+    /// Nobody else writes in the demo.
+    async fn history_mark(&self, _: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
+        Ok(None)
+    }
+
     async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
         let data = self.lock();
         self.issues().find(&data, change)
@@ -283,6 +288,10 @@ impl Jira for Demo {
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         let board = self.lock();
         self.sprints().contents(&board, id)
+    }
+
+    async fn denied(&self, _: &[String]) -> Result<Vec<Denied>, PortError> {
+        Ok(Vec::new())
     }
 
     async fn create_sprint(&self, sprint: &NewSprint) -> Result<(), PortError> {

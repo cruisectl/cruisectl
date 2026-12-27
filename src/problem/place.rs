@@ -58,7 +58,7 @@ fn short(file: &str) -> Option<&str> {
         // What comes next is a mark of the registry or of the compiler.
         rest.split_once('/').map(|(_, rest)| rest)
     };
-    let short = if file.starts_with("src/") || file.starts_with("tests/") {
+    let short = if is_ours(file) {
         file
     } else {
         let library = after("/registry/src/").map(|file| in_our_package(file).unwrap_or(file));
@@ -70,13 +70,16 @@ fn short(file: &str) -> Option<&str> {
 /// Whether [`short`] can have made this: a path in our code, in that of Rust or in a
 /// package with its version.
 fn is_short(file: &str) -> bool {
-    let is_known = file.split_once('/').is_some_and(|(folder, _)| {
-        ["src", "tests", "library"].contains(&folder)
-            || folder
-                .match_indices('-')
-                .any(|(at, _)| at > 0 && is_version(&folder[at + 1..]))
+    let has_version = file.split_once('/').is_some_and(|(folder, _)| {
+        let mut parts = folder.match_indices('-');
+        parts.any(|(at, _)| at > 0 && is_version(&folder[at + 1..]))
     });
-    is_known && has_usual_signs(file)
+    (is_ours(file) || file.starts_with("library/") || has_version) && has_usual_signs(file)
+}
+
+fn is_ours(file: &str) -> bool {
+    let folders = ["src/", "tests/", "crates/"];
+    folders.iter().any(|folder| file.starts_with(folder))
 }
 
 fn has_usual_signs(file: &str) -> bool {
@@ -116,6 +119,7 @@ mod tests {
         let cases = [
             ("src/engine/sync.rs:81", "src/engine/sync.rs:81"),
             ("src/engine/sync.rs:81:9", "src/engine/sync.rs:81"),
+            ("crates/part/src/scan.rs:7:5", "crates/part/src/scan.rs:7"),
             (
                 "/home/alex/.cargo/registry/src/index.crates.io-1949cf/reqwest-0.13.1/src/a_b.rs:5",
                 "reqwest-0.13.1/src/a_b.rs:5",
@@ -177,6 +181,7 @@ mod tests {
         for text in [
             "src/engine/sync.rs:81",
             "tests/binary/crash.rs:5",
+            "crates/part/src/scan.rs:7",
             "library/core/src/option.rs:7",
             "c-1.0.0+4/src/lib.rs:5",
             "a-b-1.0.0-rc.1/build.rs:5",

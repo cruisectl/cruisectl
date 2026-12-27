@@ -5,7 +5,8 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
 use cruisectl::domain::{
-    AgentAnswer, AgentOffer, Alone, ByItself, JiraAccount, LocalNote, Reviewer, Snapshot, StoryKey,
+    AgentAnswer, AgentOffer, Alone, BoardId, ByItself, JiraAccount, LocalNote, Reviewer, Snapshot,
+    StoryKey,
 };
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
@@ -604,7 +605,7 @@ fn no_agent_is_offered_for_a_story_that_one_builds_already() {
         works[0].account = Some(JiraAccount {
             site: "other.example.com".into(),
             email: "alex@example.com".into(),
-            board: 1,
+            board: BoardId::Jira(1),
         });
     });
     assert!(offers_agent(&ui), "{}", ui.text());
