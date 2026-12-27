@@ -24,6 +24,7 @@ use crate::domain::report::{Detail, Page, Report, ReportOf, Span, csv, markdown}
 use crate::domain::{Action, ItemRef, Snapshot, Subject, work_time};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
+use crate::ui::command::ReportCmd;
 use crate::ui::hits::{Pane, RowId, Spot};
 use crate::ui::saving::Format;
 use crate::ui::signs::LOOK;
@@ -130,6 +131,37 @@ impl ReportScreen {
             Detail::All => Detail::ForClient,
             Detail::ForClient => Detail::All,
         };
+    }
+
+    /// What a key does here, if that isn't what it does elsewhere.
+    pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        let is_all = self.with_page(|_, page| matches!(page.span, Span::Whole { .. }));
+        let is_all = is_all.unwrap_or(false);
+        Some(match cmd {
+            Cmd::MoveLeft if is_all => "To the newest day",
+            Cmd::MoveLeft => "Earlier day",
+            // Behind the newest day come all of them.
+            Cmd::MoveRight if self.is_newest() => "On to all days",
+            Cmd::MoveRight => "Later day",
+            Cmd::NextTab if is_all => "Only one day",
+            Cmd::NextTab => "All days",
+            Cmd::Copy => "Copy the page",
+            Cmd::Reload => "Read it again",
+            Cmd::Report(ReportCmd::Client) if self.detail == Detail::ForClient => {
+                "Report for yourself"
+            }
+            _ => return None,
+        })
+    }
+
+    fn is_newest(&self) -> bool {
+        self.with_page(|seen, _| seen.index(self.chosen) == 1)
+            .unwrap_or(false)
+    }
+
+    pub fn has_later(&self) -> bool {
+        let later = self.with_page(|seen, _| seen.later(seen.index(self.chosen)));
+        later.flatten().is_some()
     }
 
     /// The page of what the cursor is on. It comes from outside.
@@ -395,7 +427,9 @@ impl Screen for ReportScreen {
         let days = self.with_page(|seen, _| {
             let index = seen.index(self.chosen);
             let earlier = seen.earlier(index).map(|_| Cmd::MoveLeft);
-            let later = seen.later(index).map(|_| Cmd::MoveRight);
+            // From the newest day, the key for all days says it better.
+            let later = seen.later(index).filter(|later| *later > 0);
+            let later = later.map(|_| Cmd::MoveRight);
             let all = seen.has_several_days().then_some(Cmd::NextTab);
             let days = [earlier, later, all].into_iter().flatten();
             days.chain([Cmd::Copy]).collect::<Vec<_>>()

@@ -68,7 +68,7 @@ fn unread(what: Missing, place: Option<&str>, why: &str) -> Unread {
 }
 
 /// The last three days before [`now`], with nothing on the one in the middle.
-fn facts() -> Facts {
+pub fn facts() -> Facts {
     let merged = Done::Merged {
         pr: pr(93),
         title: "Retry failed webhooks".into(),
@@ -182,7 +182,7 @@ fn answer(ui: &mut Ui, answer: Result<Report, &str>) {
     ui.app.on_message(ToUi::Look { ask, at, answer });
 }
 
-fn showing(facts: Facts) -> Ui {
+pub fn showing(facts: Facts) -> Ui {
     let mut ui = open(":report", real_snapshot());
     answer(&mut ui, Ok(report(facts)));
     ui

@@ -348,6 +348,11 @@ const PLACES: &[Place] = &[
     ("an engine that starts", starting),
     ("a late engine", with_a_late_engine),
     ("an agent in the list", on_running_agent),
+    (
+        "a report",
+        || super::report::showing(super::report::facts()),
+    ),
+    ("a report that isn't here yet", || at(":report", data())),
 ];
 
 /// The hidden parts of the window don't matter for what is possible.
@@ -479,7 +484,7 @@ fn every_entry_does_what_its_key_does() {
 
 #[test]
 fn every_possible_entry_does_what_its_key_does_in_lists() {
-    for place in [1, 4, 6, 7, 8, 10] {
+    for place in [1, 4, 6, 7, 8, 10, PLACES.len() - 2] {
         check_like_the_key(&PLACES[place], false);
     }
 }
@@ -1378,7 +1383,7 @@ fn what_does_nothing_yet_is_left_out() {
     for text in ["Change status", "Take over"] {
         assert!(!texts(&all).contains(&text), "{text}");
     }
-    for keys in ["m", "t", ":report", ":demo"] {
+    for keys in ["m", "t", ":demo"] {
         assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
     }
     // It is open already.

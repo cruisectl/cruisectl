@@ -41,11 +41,17 @@ impl App {
     }
 
     /// The report, if nothing lies on top of it.
-    fn open_report(&self) -> Option<&ReportScreen> {
+    pub(super) fn open_report(&self) -> Option<&ReportScreen> {
         if self.detail.is_some() || self.help.is_some() {
             return None;
         }
         self.pages.get(self.open)?.screen.report()
+    }
+
+    /// Whether it is open, and there to be saved.
+    pub(super) fn has_report(&self) -> bool {
+        self.open_report()
+            .is_some_and(|report| report.name_of_file().is_some())
     }
 
     pub(super) fn run_report(&mut self, cmd: ReportCmd) {
