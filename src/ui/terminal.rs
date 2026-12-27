@@ -162,14 +162,19 @@ fn event_loop(
     let mut pace = Pace::default();
     loop {
         let mut tick = |app: &mut App| {
-            let effects = app.on_tick(Timestamp::now());
-            effects.into_iter().for_each(&mut on_effect);
+            for effect in app.on_tick(Timestamp::now()) {
+                match lend(app, effect, &mut edit)? {
+                    Lent::Over(when) => away = Some(when),
+                    Lent::Not(effect) => on_effect(effect),
+                }
+            }
+            io::Result::Ok(())
         };
-        tick(app);
+        tick(app)?;
         draw(app)?;
         pace.has_drawn(Instant::now());
         // Only the drawing knows how much room there is for a program.
-        tick(app);
+        tick(app)?;
         let mut first = match next(app, inputs) {
             Ok(input) => input,
             Err(RecvTimeoutError::Timeout) => continue,
@@ -183,20 +188,10 @@ fn event_loop(
                 }
                 pace.note(&input);
                 for effect in handle(app, input)? {
-                    match effect {
-                        Effect::Quit => return Ok(()),
-                        Effect::Edit(about) => {
-                            away = Some(lend(app, What::Story(&about), &mut edit)?);
-                        }
-                        Effect::EditPost(about) => {
-                            away = Some(lend(app, What::Post(&about), &mut edit)?);
-                        }
-                        Effect::EditText(text) => {
-                            let start = Timestamp::now();
-                            app.on_edited_text(edit(What::Text(&text))?);
-                            away = Some(start..=Timestamp::now());
-                        }
-                        effect => on_effect(effect),
+                    match lend(app, effect, &mut edit)? {
+                        Lent::Over(when) => away = Some(when),
+                        Lent::Not(Effect::Quit) => return Ok(()),
+                        Lent::Not(effect) => on_effect(effect),
                     }
                 }
             }
@@ -210,15 +205,28 @@ fn event_loop(
     }
 }
 
-/// Returns when the editor had the keys.
+enum Lent {
+    /// When the editor had the keys.
+    Over(RangeInclusive<Timestamp>),
+    /// The effect is for somebody else.
+    Not(Effect),
+}
+
+/// Runs the editor if the effect is for it, and tells the app what became of it.
 fn lend(
     app: &mut App,
-    what: What,
+    effect: Effect,
     edit: &mut impl FnMut(What) -> io::Result<Edited>,
-) -> io::Result<RangeInclusive<Timestamp>> {
+) -> io::Result<Lent> {
     let start = Timestamp::now();
-    app.on_edited(edit(what)?);
-    Ok(start..=Timestamp::now())
+    match effect {
+        Effect::Edit(about) => app.on_edited(edit(What::Story(&about))?),
+        Effect::EditPost(about) => app.on_edited(edit(What::Post(&about))?),
+        Effect::EditText(text) => app.on_edited_text(edit(What::Text(&text))?),
+        Effect::View(file) => app.on_viewed(&file, &edit(What::File(&file))?),
+        effect => return Ok(Lent::Not(effect)),
+    }
+    Ok(Lent::Over(start..=Timestamp::now()))
 }
 
 fn is_for_editor(input: &Input, away: Option<&RangeInclusive<Timestamp>>) -> bool {
