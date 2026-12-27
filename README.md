@@ -61,6 +61,7 @@ nix run github:cruisectl/cruisectl -- --demo
 - [Setup](docs/setup.md): connect Jira and GitHub
 - [Guide](docs/guide.md): issues, sprints, pull requests and terminals
 - [Reference](docs/reference.md): keys, commands, settings and files
+- [Data and access](docs/data-and-access.md): what is stored, what agents can reach and what is sent
 
 ## Roadmap
 

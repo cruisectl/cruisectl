@@ -1,4 +1,5 @@
-//! `OpenCode` 2 in a terminal, with a key of the user for one service. Its version is
+//! `OpenCode` 2 in a terminal, with a key of the user for one service or with a model on
+//! this computer. Its version is
 //! checked before it gets a home.
 
 use std::path::Path;
@@ -6,7 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{Adapter, Ask, Command, LiveError, Names};
-use crate::agent::opencode::{KEY, Service, environment, key_from, session_of};
+use crate::agent::opencode::{KEY, Service, Source, environment, session_of};
 use crate::ai::Program;
 
 pub(super) struct OpenCode;
@@ -14,7 +15,10 @@ pub(super) struct OpenCode;
 impl Adapter for OpenCode {
     fn command(&self, ask: Ask) -> Result<Command, LiveError> {
         let model = ask.model.ok_or(LiveError::NoModel(Program::OpenCode))?;
-        let service = Service::of(model).map_err(LiveError::Model)?;
+        let source = match Service::of(model).map_err(LiveError::Model)? {
+            Service::Online(service) => Source::Online(service),
+            Service::Local(_) => Source::Local(ask.local.cloned().ok_or(LiveError::UnknownPlace)?),
+        };
         let mut arguments = vec![
             // Otherwise a server that already runs is used, with its settings. The model
             // has no option here, only a setting.
@@ -23,7 +27,7 @@ impl Adapter for OpenCode {
             format!("--session={}", session_of(ask.conversation)),
         ];
         arguments.extend(ask.words.map(|words| format!("--prompt={words}")));
-        let settings = settings(model, service, &ask.places);
+        let settings = settings(model, &source, &ask.places);
         let mut environment = environment(Path::new(&ask.places.home), &settings);
         // The user could switch the questions off in the window, and by accident.
         let window = json!({ "session": { "permissions": "prompt" } });
@@ -31,19 +35,20 @@ impl Adapter for OpenCode {
         Ok(Command {
             arguments,
             environment,
-            hosts: service.hosts,
+            hosts: source.hosts(),
+            model: source.model(),
         })
     }
 }
 
 /// A rule with a mistake is left out without a word, and then `OpenCode` asks for
 /// nothing. So it is asked before each start whether it has them all.
-fn settings(model: &str, service: Service, places: &Names) -> Value {
+fn settings(model: &str, source: &Source, places: &Names) -> Value {
     let Names { folder, home, temp } = places;
     let rule = |action, resource: &str, effect| json!({ "action": action, "resource": resource, "effect": effect });
     // A command of the agent can still read it.
     let key = format!("{home}/{KEY}");
-    json!({
+    let settings = json!({
         "share": "disabled",
         "update": "disable",
         // They run commands without a question, later or after each change.
@@ -57,13 +62,12 @@ fn settings(model: &str, service: Service, places: &Names) -> Value {
         "policies": [
             // Without the model, it would take one of another provider.
             rule("provider.use", "*", "deny"),
-            rule("provider.use", service.name, "allow"),
+            rule("provider.use", source.name(), "allow"),
             rule("mcp.use", "*", "deny"),
             rule("plugin.use", "*", "deny"),
             rule("skill.use", "*", "deny"),
             rule("websearch.use", "*", "deny"),
         ],
-        "providers": { service.name: { "settings": key_from(Path::new(home)) } },
         // The last one that fits counts. So all that isn't named here is asked for, also
         // what a later version adds.
         "permissions": [
@@ -96,5 +100,6 @@ fn settings(model: &str, service: Service, places: &Names) -> Value {
                 rule("subagent", "general", "deny"),
             ]},
         },
-    })
+    });
+    source.add_to(settings, Path::new(home))
 }

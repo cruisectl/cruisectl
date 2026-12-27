@@ -1,0 +1,63 @@
+---
+source: tests/ui/proofs.rs
+expression: ui.text()
+---
+ Sprint 42   4 days left                     5 need you   1 working   1 waiting
+ My work  Board                                                  synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ ✓ Part of a payment can be refunded
+ src/refund.rs:4   as of 1a2b3c4
+
+   1 use super::*;
+   2
+   3 #[test]
+▌> 4 fn refunds_a_part() {
+   5     assert_eq!(refund(half()), Ok(()));
+   6 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ / Search   Esc Close

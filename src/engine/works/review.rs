@@ -12,9 +12,11 @@ use similar::TextDiff;
 use tokio::task::spawn_blocking;
 
 use super::answers::{Texts, older_fixes};
+use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
 use super::outside::{Assignment, Failure, NoJob, Reading};
+use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
 use crate::agent::live::story_data;
@@ -27,7 +29,7 @@ use crate::domain::review::{
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
-use crate::domain::{PrId, RemarkId, Sha, Thread};
+use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
 use crate::engine::log::Hidden;
 use crate::store::{NoteKind, SavedWork};
 
@@ -124,19 +126,20 @@ impl Words {
             .pr_texts(pr)
             .await
             .map_err(|error| no_job(&error))?;
-        let comments = self.comments_for(work, pr, &commit).await?;
-        let read = comments.iter();
-        let seen = read.filter_map(|one| one.seen.clone());
-        let of_comments: Texts = seen.map(|seen| (seen.id, seen.edited)).collect();
         let story = self.sources.story(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
-        // The story can take minutes. What the user has changed meanwhile counts.
+        // The story can take minutes, and what somebody has written meanwhile counts.
+        let (comments, echoes) = self.comments_for(saved, pr, &commit).await?;
+        let read = comments.iter();
+        let seen = read.filter_map(|one| one.seen.clone());
+        let of_comments: Texts = seen.map(|seen| (seen.id, seen.edited)).collect();
         let notes = self.book.notes(NoteKind::Finding, work.id).await;
         let notes = notes.map_err(|error| unread(&error))?;
         let fixes = older_fixes(&self.answers.of(pr).await?, &commit);
-        let known =
-            Findings::with_texts(&notes, work, &of_comments).with_fixes(&fixes, &of_comments);
+        let known = Findings::with_texts(&notes, work, &of_comments)
+            .with_fixes(&fixes, &of_comments)
+            .without(&echoes.iter().collect());
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
 
@@ -184,6 +187,10 @@ impl Words {
             let earlier = numbered(&given.earlier, |it| earlier(it, &given.criteria));
             briefing.explain("earlier", earlier, EARLIER);
         }
+        if !echoes.is_empty() {
+            let what = "comments of other AIs that the user has to read first";
+            briefing.left_out.push(what.into());
+        }
         if !known.is_complete {
             let what = "some of what earlier reviews have found, which can't be read any more";
             briefing.left_out.push(what.into());
@@ -216,13 +223,15 @@ impl Words {
         Ok(Findings::of(&notes.map_err(|error| unread(&error))?, work))
     }
 
-    /// The comments of other AIs that a review of this commit has to know.
+    /// The comments of other AIs that a review of this commit has to know, and those that it
+    /// must not get, since they can hold the words of a stranger and the user hasn't read them.
     async fn comments_for(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         pr: &PrId,
         commit: &Sha,
-    ) -> Result<Vec<Comment>, NoJob> {
+    ) -> Result<(Vec<Comment>, Vec<RemarkId>), NoJob> {
+        let work = &saved.work;
         let known = self.findings(work).await?;
         let fixes = older_fixes(&self.answers.of(pr).await?, commit);
         let mut asked = [known.for_review(work, commit), known.reviewed_comments()].concat();
@@ -230,34 +239,38 @@ impl Words {
         let fixes = fixes.into_keys().filter(|id| !asked.contains(id));
         let fixes: Vec<RemarkId> = fixes.collect();
         asked.extend(fixes);
-        self.comments(pr, &asked).await
-    }
-
-    /// The words of these comments of other AIs. Without them nobody can judge what the
-    /// writer says about them.
-    async fn comments(&self, pr: &PrId, ids: &[RemarkId]) -> Result<Vec<Comment>, NoJob> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
+        if asked.is_empty() {
+            return Ok((Vec::new(), Vec::new()));
         }
         let talk = self.talk(pr).await.map_err(|error| no_job(&error))?;
-        let comments = ids.iter().map(|id| {
-            let mut threads = talk.threads.iter();
-            let found = threads.find_map(|thread| {
-                let mut remarks = thread.remarks.iter();
-                remarks.find(|one| one.id == *id).map(|one| (thread, one))
-            });
-            let words = found.and_then(|(_, one)| Said::of(&self.hidden.redact(&one.text)));
-            let place = found.and_then(|(thread, _)| place_of(thread, &self.hidden));
-            let id = id.clone();
-            let seen = found.map(|(_, one)| one.as_seen());
-            Comment {
-                id,
-                place,
-                words,
-                seen,
-            }
+        let below = Below {
+            heads: &talk.heads(),
+            same: &Same::of(&talk.repeats()),
+            me: saved.beside.me.as_deref(),
+        };
+        let read = known.read_by_user();
+        let echoes = self.unread_echoes(&*self.github, &work.repo, &below, &asked, read);
+        let echoes = echoes.await.map_err(NotKnown::into_no_job)?;
+        asked.retain(|id| !echoes.contains(id));
+        let comments = asked.into_iter().map(|id| self.comment(&talk, id));
+        Ok((comments.collect(), echoes))
+    }
+
+    /// The words of this comment of another AI. Without them nobody can judge what the writer
+    /// says about it.
+    fn comment(&self, talk: &Talk, id: RemarkId) -> Comment {
+        let mut threads = talk.threads.iter();
+        let found = threads.find_map(|thread| {
+            let mut remarks = thread.remarks.iter();
+            remarks.find(|one| one.id == id).map(|one| (thread, one))
         });
-        Ok(comments.collect())
+        let words = |one: &Remark| Said::of_comment(&self.hidden.redact(&one.text), one.is_cut);
+        Comment {
+            id,
+            place: found.and_then(|(thread, _)| place_of(thread, &self.hidden)),
+            words: found.and_then(|(_, one)| words(one)),
+            seen: found.map(|(_, one)| one.as_seen()),
+        }
     }
 }
 

@@ -4,12 +4,12 @@ use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
 use crate::domain::proof::CriterionId;
-use crate::domain::review::{AiFinding, Decision, Found, ReviewAnswer};
+use crate::domain::review::{AiFinding, Decision, Found, LONGEST_COMMENT, ReviewAnswer};
 use crate::domain::work::{FindingId, Open, Picked};
 use crate::domain::{Remark, RemarkId, TalkAnswers};
 
 /// In characters. A longer one is hardly about one thing.
-const LONGEST: usize = 4_000;
+const LONGEST: usize = LONGEST_COMMENT;
 /// The newest ones say how it stands.
 const MOST_REPLIES: usize = 5;
 /// In characters.

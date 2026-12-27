@@ -1,0 +1,43 @@
+---
+source: tests/ui/proofs.rs
+expression: ui.text()
+---
+ Sprint 42   4 days left                     5 need you   1 working   1 waiting
+ My work  Board                                                  synced 20s ago
+ Esc Back   e Edit   c Comment   o Browser   …   : Type a command   ? All keys
+────────────────────────────────────────────────────────────────────────────────
+ PAY-155  Cache customer lookup                                           To Do
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+▌Waiting for
+ claude        building the story   now
+
+ Status        To Do
+ Person        Alex (you)
+ Points        3
+ Sprint        Sprint 42
+ Readiness     ✓ Ready
+ Agent         claude   ● working   now   shop/billing-api
+ Pull request  None yet
+
+ Proof  3 of 5 criteria have a proof at 1a2b3c4
+ ✗ Nobody can refund twice
+   The reviewing agent says that it isn't met, and names the test
+   "refunds_a_part" in src/refund.rs.
+
+ ? The customer gets a mail
+   The reviewing agent says that it is met, but names nothing that shows it.
+   Nothing to open.
+
+ ! Refunds work in every currency
+   The test "refunds_a_part" in src/refund.rs:3 passed on this computer.
+   Disputed:
+   │ It forgets yen
+   It is still open.
+
+ ✓ Part of a payment can be refunded
+   The test "refunds_a_part" in src/refund.rs:3 passed on this computer.
+   │ The test asks for half of it
+
+ ✓ All pages still load
+   The check "unit tests" passed.

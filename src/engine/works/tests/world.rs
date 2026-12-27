@@ -136,6 +136,8 @@ pub struct Plan {
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
+    /// How long it takes to look for tests in a commit, if not a moment.
+    pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
     pub bad_look: Option<PortError>,
     /// The next look at a pull request gets this answer.
@@ -201,6 +203,8 @@ pub struct Plan {
     pub is_check_whole_run: bool,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
+    /// What stands in the file of the work, if it matters.
+    pub code: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -253,6 +257,10 @@ pub struct Truth {
     pub agents: usize,
     pub most_agents: usize,
     pub looks: usize,
+    /// How often somebody looked for tests in the files of a commit.
+    pub test_looks: usize,
+    /// How often somebody asked which commit came first.
+    pub history_looks: usize,
     pub most_looks: usize,
 }
 

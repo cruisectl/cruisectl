@@ -24,7 +24,7 @@ use crate::domain::review::{
     About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
 };
 use crate::domain::work::{
-    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
+    Answer, AskedPoint, Dispute, Echo, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
     Rejection, Settled, Work, settle_findings,
 };
 use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
@@ -161,8 +161,8 @@ pub(super) struct Findings {
     written: Option<BTreeMap<RemarkId, String>>,
     /// What the user is asked about comments that a colleague has answered.
     questions: Questions,
-    /// The answers that the user has read below the comments that they want fixed.
-    heard: HashMap<RemarkId, Heard>,
+    /// What the user has read of each comment that they have decided about, and below it.
+    read: HashMap<RemarkId, Heard>,
     /// Whether everything could be read.
     pub is_complete: bool,
 }
@@ -192,13 +192,17 @@ impl Findings {
         decisions.retain(|(_, decided)| decided.counts(texts));
         for (id, decided) in &decisions {
             found.answered.push(id.clone());
-            match (&decided.decision, point_of(id)) {
+            let point = point_of(id);
+            if let Open::Remark(remark) = &point {
+                let heard = Heard {
+                    comment: decided.seen.clone(),
+                    ..decided.heard.clone()
+                };
+                found.read.insert(remark.clone(), heard);
+            }
+            match (&decided.decision, point) {
                 (Decision::Rejects(_), _) => found.left.push(id.clone()),
-                (Decision::Wants, Open::Remark(remark)) => {
-                    let heard = decided.heard.clone();
-                    found.heard.insert(remark.clone(), heard);
-                    found.wanted.push(remark);
-                }
+                (Decision::Wants, Open::Remark(remark)) => found.wanted.push(remark),
                 (Decision::Wants, _) => {}
             }
         }
@@ -227,7 +231,7 @@ impl Findings {
             settled: Vec::new(),
             written: notes.problems.is_empty().then(BTreeMap::new),
             questions: Questions::new(),
-            heard: HashMap::new(),
+            read: HashMap::new(),
             is_complete: notes.problems.is_empty(),
         };
         let mut decisions = Vec::new();
@@ -409,11 +413,12 @@ impl Findings {
         self.written.as_ref()
     }
 
-    /// Without the comments that an answer has settled.
+    /// Without comments that no reviewer has to judge: an answer has settled them, or the user
+    /// has to read them first.
     #[must_use]
-    pub fn without(mut self, settled: &HashSet<&RemarkId>) -> Self {
-        let is_open = |point: &Open| !matches!(point, Open::Remark(id) if settled.contains(id));
-        self.unseen.retain(|id| !settled.contains(id));
+    pub fn without(mut self, comments: &HashSet<&RemarkId>) -> Self {
+        let is_open = |point: &Open| !matches!(point, Open::Remark(id) if comments.contains(id));
+        self.unseen.retain(|id| !comments.contains(id));
         self.lost.retain(|id| is_open(&point_of(id)));
         if let Some(review) = &mut self.review {
             (review.findings).retain(|finding| is_open(&point_of(&finding.id)));
@@ -446,9 +451,17 @@ impl Findings {
         &self.questions
     }
 
-    /// See [`Decided::heard`].
-    pub fn heard(&self) -> &HashMap<RemarkId, Heard> {
-        &self.heard
+    /// What the user has read of the comments that they want fixed. To leave one is no wish:
+    /// once they take that back, they have to be asked before an agent starts for it.
+    pub fn heard(&self) -> HashMap<RemarkId, Heard> {
+        let mut heard = self.read.clone();
+        heard.retain(|comment, _| self.wanted.contains(comment));
+        heard
+    }
+
+    /// Also of those that they have left. A reviewer may know them all.
+    pub fn read_by_user(&self) -> &HashMap<RemarkId, Heard> {
+        &self.read
     }
 
     /// The newest review with all that was said since, if it is about this commit. `None` too
@@ -652,19 +665,30 @@ impl Findings {
             let id = id_of(point);
             let mut known = known.clone();
             let rejection = work.rejected.iter().find(|old| old.point == *point);
-            let finding = known.find(|one| Some(&one.id) == id.as_ref());
+            let question = match point {
+                Open::Remark(remark) => self.questions.get(remark),
+                _ => None,
+            };
+            // The reviewer can have read an older text of the comment than the user is asked
+            // about.
+            let read = self.seen(point);
+            let is_same = question.is_none_or(|it| read.as_ref() == Some(&it.seen));
+            // Nobody keeps which text the writer has rejected. If no reviewer has read this
+            // one and it was changed at some time, the reason can be about an older one.
+            let is_first = read.is_none() && question.is_some_and(|it| it.seen.edited.is_none());
+            let reason = rejection.filter(|_| is_same || is_first);
+            let finding = known.find(|one| is_same && Some(&one.id) == id.as_ref());
             let criterion = finding.and_then(|one| one.criterion.as_ref());
             let mut asked = AskedPoint {
                 point: point.clone(),
                 finding: finding.cloned(),
                 criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
-                reason: rejection.map(|old| old.reason.clone()),
+                reason: reason.map(|old| old.reason.clone()),
                 is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
                 answers: PersonsAnswers::default(),
+                echo: Echo::default(),
             };
-            if let (Open::Remark(remark), Some(id)) = (point, id)
-                && let Some(question) = self.questions.get(remark)
-            {
+            if let (Some(question), Some(id)) = (question, id) {
                 question.add_to(&mut asked, id);
             }
             asked
