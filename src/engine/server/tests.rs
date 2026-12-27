@@ -7,6 +7,7 @@ mod details;
 mod login;
 mod look;
 mod new_stories;
+mod news;
 mod pace;
 mod replaced;
 mod slow_disk;

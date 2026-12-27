@@ -5,6 +5,7 @@
 use std::fmt;
 
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::agents::agent_calls;
@@ -15,7 +16,7 @@ use crate::domain::work::WorkId;
 use crate::domain::{PrId, Sha, Snapshot};
 
 /// Who or what calls the user.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Caller {
     Session(Uuid),
     Work(WorkId),

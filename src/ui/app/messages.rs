@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 
 use jiff::{SignedDuration, Timestamp};
 
+use super::news::News;
 use crate::domain::StoryKey;
 use crate::ui::hits::Target;
 use crate::ui::text::clean;
@@ -19,6 +20,8 @@ const NO_REASON: &str = "That didn't work, and there is no reason given.";
 pub(super) struct Messages {
     failures: VecDeque<Message>,
     news: Option<Message>,
+    /// What the engine tells by itself. It covers nothing that the user did.
+    pub engine: News,
     programs: Programs,
     /// Whether the first failure was drawn.
     failure_seen: Cell<bool>,
@@ -58,7 +61,7 @@ struct Message {
 pub(super) struct Shown<'a> {
     pub text: &'a str,
     pub failed: bool,
-    /// How many failures wait behind it.
+    /// How many of its kind wait behind it.
     pub more: usize,
     pub offer: Option<&'a Target>,
     /// Whether this is about what the user did, and not about a program. One of
@@ -121,6 +124,16 @@ impl Messages {
             name: clean(name),
             must_be_seen: true,
         });
+    }
+
+    /// Drops what this program has said about itself.
+    pub fn drop_words_of(&mut self, name: &str) {
+        let start = format!("{}: ", clean(name));
+        let programs = &mut self.programs;
+        programs.next.take_if(|note| note.text.starts_with(&start));
+        programs
+            .shown
+            .take_if(|message| message.text.starts_with(&start));
     }
 
     pub fn on_tick(&mut self, now: Timestamp) {
@@ -202,7 +215,20 @@ impl Messages {
     }
 
     /// Failures first, and programs last. Call this only to draw it, because it counts as seen.
-    pub fn show(&self) -> Option<Shown<'_>> {
+    pub fn show(&self, now: Timestamp) -> Option<Shown<'_>> {
+        if !self.failures.is_empty() || self.news.is_some() {
+            self.engine.is_covered();
+        } else if let Some((news, more)) = self.engine.show(now) {
+            return Some(Shown {
+                text: &news.text,
+                failed: false,
+                more,
+                offer: Some(&news.offer),
+                agent_for: None,
+                is_ours: true,
+                name: None,
+            });
+        }
         if let Some(Message { text, offer, .. }) = self.failures.front() {
             self.failure_seen.set(true);
             return Some(Shown {

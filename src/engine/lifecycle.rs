@@ -169,6 +169,8 @@ async fn serve(
         let speaker = Speaker::of_system(|name| std::env::var_os(name));
         let notifying = engine.clone();
         tokio::spawn(async move { notifying.tell_desktop(&desktop, &speaker).await });
+        let telling = engine.clone();
+        tokio::spawn(async move { telling.tell_windows().await });
         let engine = engine.clone();
         // It ends with the works when the server closes.
         tokio::spawn(async move { engine.run_works().await });

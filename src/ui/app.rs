@@ -30,6 +30,7 @@ mod mouse;
 mod muting;
 mod names;
 mod new_story;
+mod news;
 mod on_screen;
 mod pane_frame;
 mod pane_input;
@@ -493,6 +494,7 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::News { text, from } => self.on_news(&text, from),
             ToUi::Bye => self.on_disconnect(),
             message => self.on_session(message),
         }

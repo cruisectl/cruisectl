@@ -564,6 +564,20 @@ fn undo_offers() -> [ToUi; 2] {
     [Some(offer), None].map(ToUi::CanUndo)
 }
 
+fn news() -> impl Iterator<Item = ToUi> {
+    let callers = [
+        Caller::Session(Uuid::from_u128(5)),
+        Caller::Work(work::WorkId(Uuid::from_u128(6))),
+        Caller::Pr(pr_id()),
+        Caller::DefaultBranch("shop/billing-api".into()),
+    ];
+    let callers = callers.into_iter().map(Some).chain([None]);
+    callers.map(|from| ToUi::News {
+        text: "PAY-1: claude asks you".into(),
+        from,
+    })
+}
+
 fn outcomes() -> Vec<ToUi> {
     let option = Choice {
         via: "31".into(),
@@ -787,6 +801,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(ToUi::Synced(snapshot().ages())),
             json!(outcomes()),
             json!(undo_offers()),
+            json!(news().collect::<Vec<_>>()),
             json!(answers),
             json!(seen),
             json!(drafted),

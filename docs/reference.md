@@ -37,6 +37,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `r` | Run again or go on |
 | `u` | Undo the last change |
 | `Q` | Mute notifications |
+| `gm` | Open the last news |
 | `Space` | Menu to search in |
 | `:` | Type a command |
 | `?` | Show all keys |

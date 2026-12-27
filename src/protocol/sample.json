@@ -10066,6 +10066,49 @@
     ],
     [
       {
+        "News": {
+          "from": {
+            "Session": "00000000-0000-0000-0000-000000000005"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "from": {
+            "Work": "00000000-0000-0000-0000-000000000006"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "from": {
+            "Pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "from": {
+            "DefaultBranch": "shop/billing-api"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "from": null,
+          "text": "PAY-1: claude asks you"
+        }
+      }
+    ],
+    [
+      {
         "Details": {
           "answer": {
             "Ok": {

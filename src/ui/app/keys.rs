@@ -51,6 +51,9 @@ impl App {
         }
         self.unseen = Unseen::default();
         self.messages.drop_seen();
+        // What takes the keys may have been opened to get to the news.
+        let goes_on = !self.pending.is_empty() || self.prompt.is_some() || self.dialog().is_some();
+        self.messages.engine.on_input(goes_on, now);
         if self.is_typing() {
             return self.type_key(event, now);
         }

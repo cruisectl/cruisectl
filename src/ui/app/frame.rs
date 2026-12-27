@@ -500,7 +500,7 @@ impl App {
             let message = Message::new(self.note_text(note), style);
             return Some(Message { offer, ..message });
         }
-        if let Some(shown) = self.messages.show() {
+        if let Some(shown) = self.messages.show(self.drawn_at.get()) {
             let style = if shown.failed {
                 self.theme.danger()
             } else {

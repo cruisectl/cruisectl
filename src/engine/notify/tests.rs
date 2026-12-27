@@ -874,3 +874,24 @@ fn an_agent_that_needs_the_user_again_is_heard_again() {
 
     assert_eq!(heard(&mut calls, now + SETTLES), [[Kind::NeedsMe]]);
 }
+
+#[test]
+fn a_message_about_one_says_who_calls_and_one_about_many_does_not() {
+    let start = Instant::now();
+    let stalled = |keys: &[&'static str]| {
+        let all: Vec<_> = keys.iter().map(|key| (*key, Stalled, 1)).collect();
+        with(&all)
+    };
+    for (keys, expected) in [
+        (
+            &["PAY-1"][..],
+            Some(Caller::Session(uuid::Uuid::from_u128(1))),
+        ),
+        (&["PAY-1", "PAY-2", "PAY-3", "PAY-4"], None),
+    ] {
+        let mut calls = Calls::new(&with(&[]), at(BEGIN));
+        calls.look(&stalled(keys), start, at(BEGIN + 1));
+        let told = calls.take(start + SETTLES, |_| false).expect("a message");
+        assert_eq!(told.from, expected, "{}", told.text);
+    }
+}

@@ -21,6 +21,7 @@ use crate::domain::{
     Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
     StoryRequest,
 };
+use crate::engine::notify::WindowNews;
 use crate::engine::sessions::Desk;
 use crate::engine::sync::Feed;
 use crate::protocol::{
@@ -378,6 +379,7 @@ impl Server {
     ) -> Result<(), ConnectionError> {
         let mut updates = self.engine.subscribe();
         let mut ages = self.engine.subscribe_ages();
+        let mut news = self.engine.news().subscribe();
         write_snapshot(&mut writer, newest(&mut updates)).await?;
         let mut offered = None;
         let mut more_outcomes = true;
@@ -403,6 +405,8 @@ impl Server {
                     write_details(&mut writer, details).await?;
                     None
                 }
+                // A slow client misses the older ones.
+                heard = news.recv() => heard.ok().map(|WindowNews { text, from }| ToUi::News { text, from }),
                 () = self.farewell.cancelled(), if !more_outcomes => break,
                 news = desk.next() => Some(news),
             };
