@@ -1,6 +1,6 @@
 //! Codex, with a key of the user for `OpenAI`.
 
-mod company;
+pub(crate) mod company;
 mod fault;
 mod files;
 mod home;

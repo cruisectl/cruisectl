@@ -1,7 +1,7 @@
 //! What can go wrong before an agent starts, and what the user has written meanwhile.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use cruisectl::domain::{AgentAnswer, AgentKind, JiraAccount, Snapshot};
+use cruisectl::domain::{AgentAnswer, AgentKind, BoardId, JiraAccount, Snapshot};
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
@@ -344,7 +344,7 @@ fn another_account_closes_the_form_and_moves_nothing() {
     let account = JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     };
     let other = Snapshot {
         account: Some(account),
@@ -366,7 +366,7 @@ fn the_words_are_there_again_with_the_account_they_were_written_for() {
         account: Some(JiraAccount {
             site: "other.example.com".into(),
             email: "somebody@example.com".into(),
-            board: 1,
+            board: BoardId::Jira(1),
         }),
         ..snapshot()
     };

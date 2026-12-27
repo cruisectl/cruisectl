@@ -102,6 +102,7 @@ pub fn story(name: &str) -> Story {
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }
 
@@ -146,8 +147,10 @@ pub fn remark(author: Person, second: i64) -> RemarkHead {
         author,
         from_ai: false,
         is_bot: false,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at: at(second),
+        sent: None,
         place: None,
         open: true,
         edited: None,
@@ -236,5 +239,6 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         has_begun: phase != Phase::Queued,
         wrong_words: Vec::new(),
         left: None,
+        conflict: Vec::new(),
     }
 }

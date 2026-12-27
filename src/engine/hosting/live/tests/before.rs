@@ -12,7 +12,8 @@ use crate::config::Config;
 use crate::domain::fixtures::{key, story};
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, LocalNote, Reviewer,
+    AgentAnswer, AgentRequest, AgentStart, Alone, BoardId, ByItself, JiraAccount, LocalNote,
+    Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
@@ -29,7 +30,7 @@ fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     }
 }
 

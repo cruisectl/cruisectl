@@ -149,7 +149,12 @@ pub struct RemarkHead {
     #[serde(default)]
     pub is_bot: bool,
     pub kind: RemarkKind,
+    /// When it was written, which can be long before others could see it.
     pub at: Timestamp,
+    /// When others could see it for the first time. `None` if nobody knows. Only whoever
+    /// reads GitHub needs it, so it is neither saved nor sent.
+    #[serde(skip)]
+    pub sent: Option<Timestamp>,
     /// `None` if it is about the whole pull request.
     pub place: Option<FilePlace>,
     /// Whether it still waits for an answer.
@@ -157,6 +162,9 @@ pub struct RemarkHead {
     /// When its text was changed the last time, `None` if it never was.
     #[serde(default)]
     pub edited: Option<Timestamp>,
+    /// See [`Remark::edited_by`](super::Remark::edited_by).
+    #[serde(default)]
+    pub edited_by: Option<Person>,
     /// Only of a remark about lines.
     #[serde(default)]
     pub thread: Option<ThreadHead>,

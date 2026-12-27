@@ -95,7 +95,7 @@ async fn whoever_looks_at_something_else_hears_it() {
 }
 
 #[tokio::test]
-async fn one_setting_turns_the_messages_off_and_on() {
+async fn the_settings_turn_messages_off_and_on() {
     let stage = Stage::new().await;
     let on = stage.settings.lock().expect("no panic").clone();
     let set = |text: String| *stage.settings.lock().expect("no panic") = text;
@@ -106,6 +106,7 @@ async fn one_setting_turns_the_messages_off_and_on() {
     for quiet in [
         format!("{on}\nbroken"),
         format!("notifications = false\n{on}"),
+        format!("{on}\n[notifications]\nfinished = false"),
     ] {
         set(on.clone());
         let offer = stage.seen().await;
@@ -114,7 +115,7 @@ async fn one_setting_turns_the_messages_off_and_on() {
         set(quiet);
         assert!(stays_quiet(&mut messages).await);
     }
-    set(on);
+    set(format!("{on}\n[notifications]\nfailed = false"));
     stage.start().await;
     let text = next(&mut messages).await;
     assert_eq!(text.as_deref(), Some("PAY-155: claude has finished"));
