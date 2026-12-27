@@ -168,6 +168,7 @@ pub fn new_work(number: usize) -> NewWork {
         story: fixtures::key(&format!("PAY-{number}")),
         repo: "shop/pay".into(),
         branch: format!("feat/pay-{number}"),
+        up_to_key: format!("feat/pay-{number}"),
         beside: Beside {
             me: Some(ME.into()),
             ..Beside::default()

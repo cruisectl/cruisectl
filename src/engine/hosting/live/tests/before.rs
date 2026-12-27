@@ -155,7 +155,10 @@ async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
     let stage = Stage::new().await;
     let home = Some(stage.dir.path());
     let config = Config::parse(&of_repo("branch = \"{key}\""), home).expect("settings");
-    let cases = [("shop/billing-api#12", "12"), ("shop/web#12", "web-12")];
+    let cases = [
+        ("shop/billing-api#12", "12"),
+        ("shop/web#12", "shop.web_12"),
+    ];
     for (issue, expected) in cases {
         let (story, repo) = (story(issue), &config.repos[0]);
         let branch = stage.engine.branch_for(None, None, &story, repo, false);

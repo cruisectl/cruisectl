@@ -20,7 +20,7 @@ use crate::domain::{Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
-use crate::git::branch_name;
+use crate::git::{branch_name, up_to_key};
 use crate::protocol::ActionOutcome;
 use crate::store::Beside;
 
@@ -93,6 +93,8 @@ impl Engine {
         if let Some(why) = found.not_alone {
             return Err(why);
         }
+        let start = up_to_key(&repo.branch);
+        let up_to_key = branch_of(&name, start, &story, hides)?;
         let is_as_seen = branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
@@ -104,6 +106,7 @@ impl Engine {
             story: story.key,
             repo: name,
             branch,
+            up_to_key,
             beside: Beside {
                 account: order.account,
                 agent: Some(agent.clone()),
