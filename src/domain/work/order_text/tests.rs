@@ -273,6 +273,7 @@ fn remark(id: &str, text: &str) -> Remark {
         edited_by: None,
         kind: RemarkKind::Thread,
         at: at(1),
+        sent: None,
         edited: None,
         text: text.into(),
         is_cut: false,
