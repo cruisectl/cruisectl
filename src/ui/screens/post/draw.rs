@@ -187,7 +187,10 @@ impl PostSheet {
         let to_u16 = |number: usize| u16::try_from(number).unwrap_or(0);
         let y = area.y + to_u16(place.row.saturating_sub(visible.start));
         let x = (area.x + to_u16(place.column)).min(area.right().saturating_sub(1));
-        frame.set_cursor_position(Position::new(x, y));
+        // After an arrow, the user reads the names.
+        if self.offered.is_none() || self.names().is_none() {
+            frame.set_cursor_position(Position::new(x, y));
+        }
         self.draw_names(frame, area, (x, y), theme, hits);
     }
 
@@ -232,6 +235,9 @@ impl PostSheet {
             let line = vec![Span::styled(sign, theme.key()), Span::styled(name, style)];
             frame.render_widget(Line::from(line), row);
             hits.add(row, Target::Choice(person.id.clone()));
+            if is_here {
+                hits.choose(row);
+            }
         }
     }
 

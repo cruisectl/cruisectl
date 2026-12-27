@@ -39,6 +39,11 @@ pub(super) fn is_known(text: &str) -> bool {
     explain(None, text, None).is_some()
 }
 
+/// Whether a request failed with this because a limit is reached.
+pub(in crate::agent) fn is_usage_limit(kind: &str, text: &str) -> bool {
+    reached(Some(kind), &text.to_lowercase(), None).is_some()
+}
+
 fn is_login(kind: Option<&str>, text: &str) -> bool {
     const LOGIN: [&str; 5] = [
         "not logged in",

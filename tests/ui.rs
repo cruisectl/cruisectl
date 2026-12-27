@@ -13,6 +13,7 @@ mod ui {
     mod choosing;
     mod choosing_looks;
     mod choosing_sprints;
+    mod chosen_row;
     mod clicks;
     mod clicks_dialogs;
     mod clicks_early;
@@ -85,6 +86,7 @@ mod ui {
     mod reviewing_team;
     mod runs;
     mod said_in_code;
+    mod sending;
     mod services;
     mod session_notes;
     mod settling;

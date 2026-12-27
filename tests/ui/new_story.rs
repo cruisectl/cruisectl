@@ -12,7 +12,7 @@ use super::new_story_support::*;
 use super::support::*;
 
 /// Fills in what is required.
-fn filled() -> Ui {
+pub fn filled() -> Ui {
     let mut ui = form();
     ui.keys("Pay by card");
     for _ in 0..3 {

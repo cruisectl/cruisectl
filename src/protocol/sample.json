@@ -2860,6 +2860,7 @@
             "Start": {
               "agent": "claude",
               "branch": "feat/PAY-1-pay-by-card",
+              "fresh": "The agent before has a commit.",
               "instructions": "Build it.",
               "model": "opus",
               "repo": "shop/pay",
@@ -7116,6 +7117,75 @@
             "since": "1970-01-01T00:00:05Z",
             "state": {
               "Ended": "EngineLost"
+            },
+            "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Limited": {
+                "goes_on": true,
+                "text": "It resets at 3 pm."
+              }
+            },
+            "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Limited": {
+                "goes_on": false,
+                "text": "It resets at 3 pm."
+              }
+            },
+            "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Waiting": {
+                "text": "Press Enter.",
+                "wants": "GoOn"
+              }
             },
             "story": "PAY-1"
           }
@@ -14296,6 +14366,17 @@
                 "The branch was there already."
               ],
               "why": "There is no login."
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "NeedsFresh": {
+              "instead": "Merge it.",
+              "why": "The agent before has a commit."
             }
           },
           "ask": 1

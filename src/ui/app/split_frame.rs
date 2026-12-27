@@ -59,6 +59,8 @@ impl App {
         let (last, others): (Vec<_>, Vec<_>) =
             layout.panes.into_iter().partition(|x| x.pane == focused);
         for placed in others.into_iter().chain(last) {
+            // What is chosen in another pane isn't what the keys move.
+            self.hits.forget_chosen();
             self.draw_placed(frame, &placed, view);
         }
         self.draw_landing(frame);

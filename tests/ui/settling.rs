@@ -72,7 +72,7 @@ fn line(is_new: bool, number: u32, text: &str) -> ChangedLine {
     }
 }
 
-fn workflow(lines: usize) -> WeakChange {
+pub fn workflow(lines: usize) -> WeakChange {
     let lines = (1..).take(lines);
     let lines = lines.map(|number| line(true, number, &format!("    - run: step {number}")));
     WeakChange::Controls(Controls {
@@ -112,7 +112,7 @@ fn changes(minutes: i64, changes: Vec<WeakChange>) -> WorkPage {
 }
 
 /// A work that asks about these checks, with the page open that shows the first of them.
-fn weakened_page(all: Vec<WeakChange>) -> Ui {
+pub fn weakened_page(all: Vec<WeakChange>) -> Ui {
     let ids = all.iter().map(|change| change.id().clone()).collect();
     settling(asking(Hold::Weakened(ids)), changes(9, all))
 }

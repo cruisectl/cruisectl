@@ -572,6 +572,8 @@ impl Form for SettleForm {
         let inside = page.draw(frame, area, view);
         let rows = [Constraint::Fill(1), Constraint::Length(for_reason)];
         let [text, below] = Layout::vertical(rows).areas(inside);
+        // The arrows scroll it, and the first row is where one reads on.
+        view.hits.choose(text);
         for (row, line) in visible.into_iter().zip(text.rows()) {
             frame.render_widget(Line::raw(row), line);
         }

@@ -411,6 +411,23 @@ fn the_mouse_can_be_turned_off() {
     );
 }
 
+#[test]
+fn notifications_are_on_and_going_on_after_a_limit_is_off_unless_the_user_says_so() {
+    let both = |text: &str| {
+        let config = parse(text).expect("valid");
+        (config.notifications, config.continue_after_limit)
+    };
+    assert_eq!(both(""), (true, false));
+    assert_eq!(both("notifications = false"), (false, false));
+    assert_eq!(both("continue_after_limit = true"), (true, true));
+    for name in ["notifications", "continue_after_limit"] {
+        assert_eq!(
+            problems(&format!("{name} = 1")),
+            one(1, &format!("\"{name}\" must be true or false."))
+        );
+    }
+}
+
 /// A wrong one is explained later, and doesn't keep the program from starting.
 #[test]
 fn the_way_out_of_terminals_is_taken_as_written() {

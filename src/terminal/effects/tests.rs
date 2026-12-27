@@ -72,3 +72,28 @@ fn a_report_that_clears_something_is_never_dropped() {
     assert_eq!(effects.reports.len(), 101 + MAX_REPORTS);
     assert_eq!(effects.reports[0], report("first", Status::Clear));
 }
+
+/// One of them can take back what another one said.
+#[test]
+fn what_an_agent_tells_at_once_comes_whole_and_in_order() {
+    let mut effects = Effects::default();
+    effects.agent_news("limit-waits".into());
+    effects.agent_news("limit-stays".into());
+
+    let expected = ["limit-waits", "limit-stays"];
+    let expected = expected.map(|news| Effect::AgentNews(news.into()));
+    assert_eq!(effects.into_list(), expected);
+}
+
+#[test]
+fn a_flood_of_what_an_agent_tells_leaves_the_newest() {
+    let mut effects = Effects::default();
+    for index in 0..1_000 {
+        effects.agent_news(index.to_string());
+    }
+
+    let list = effects.into_list();
+
+    assert_eq!(list.len(), MAX_NEWS);
+    assert_eq!(list.last(), Some(&Effect::AgentNews("999".into())));
+}
