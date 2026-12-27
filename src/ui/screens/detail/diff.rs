@@ -4,6 +4,7 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::doc::{About, Doc, code, removed};
+use super::said::{self, Said};
 use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind};
 use crate::ui::text::width;
 
@@ -12,8 +13,16 @@ const NUMBER: usize = 4;
 const INDENT: &str = "    ";
 const YOURS: &str = "Your note: ";
 
-/// Draws the file with this place in the list, and the user's notes below their lines.
-pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, notes: &[LineRemark]) {
+/// What stands below the lines that it is about.
+pub struct Below<'a> {
+    /// The user's own.
+    pub notes: &'a [LineRemark],
+    pub said: Said<'a>,
+    pub reader: said::Reader<'a>,
+}
+
+/// Draws the file with this place in the list.
+pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
     let hunks = match &file.body {
         ChangeBody::Rows(hunks) if !hunks.is_empty() => hunks,
         body => return doc.prose_note(why_no_lines(file.kind, body)),
@@ -34,12 +43,14 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, notes: &[LineRemark]
                 drawn.starts_change = is_change && !was_change;
                 drawn.about = is_code(row).then_some(about);
             }
-            for note in notes.iter().filter(|note| note.ends_at(&file.path, row)) {
-                let first = doc.rows.len();
+            let first = doc.rows.len();
+            below.said.draw_below(doc, at, line, below.reader);
+            let notes = below.notes.iter();
+            for note in notes.filter(|note| note.ends_at(&file.path, row)) {
                 draw_note(doc, YOURS, &note.body);
-                for drawn in &mut doc.rows[first..] {
-                    drawn.about = Some(about);
-                }
+            }
+            for drawn in &mut doc.rows[first..] {
+                drawn.about = Some(about);
             }
             was_change = is_change;
         }

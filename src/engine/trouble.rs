@@ -31,6 +31,8 @@ pub enum Source {
     SavedDeeds,
     /// The notes of reviews that aren't sent yet.
     SavedReviews,
+    /// Which commits the user has seen.
+    SavedLooks,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,

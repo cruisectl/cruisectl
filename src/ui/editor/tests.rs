@@ -245,3 +245,77 @@ fn a_text_stays_if_its_editor_fails() {
     // The next form for a story must not offer it.
     assert_eq!(editor.files.left().unreadable, [] as [PathBuf; 0]);
 }
+
+fn file(line: u32) -> FoundFile {
+    FoundFile {
+        path: "/work/two words.rs".into(),
+        line,
+        copy: None,
+    }
+}
+
+#[test]
+fn each_editor_opens_a_file_at_its_line_in_its_own_way() {
+    let words = |program: &str| {
+        let words = at_line(program, &file(45))?;
+        let words = words.into_iter().map(|x| x.into_string().expect("text"));
+        Some(words.collect::<Vec<_>>().join("|"))
+    };
+    for program in ["vi", "nvim", "nano", "micro", "emacs", "kak"] {
+        let expected = Some("+45|/work/two words.rs".into());
+        assert_eq!(words(program), expected, "{program}");
+    }
+    for program in ["hx", "zed", "subl"] {
+        assert_eq!(words(program), Some("/work/two words.rs:45".into()));
+    }
+    for program in ["code", "codium", "cursor"] {
+        assert_eq!(words(program), Some("--goto|/work/two words.rs:45".into()));
+    }
+    assert_eq!(words("sh"), None);
+}
+
+/// The name comes from the pull request, and `a.rs:3:45` would be another file.
+#[test]
+fn a_name_that_ends_like_a_line_is_not_followed_by_one() {
+    let file = FoundFile {
+        path: "/work/a.rs:3".into(),
+        ..file(45)
+    };
+    for program in ["hx", "zed", "subl", "code", "cursor"] {
+        assert_eq!(at_line(program, &file), None, "{program}");
+    }
+    let words = at_line("vim", &file).expect("words");
+    assert_eq!(words, ["+45", "/work/a.rs:3"]);
+}
+
+/// The script notes what it was started with.
+#[test]
+fn an_editor_that_nobody_knows_opens_the_file_without_a_line() {
+    let home = Home::new();
+    let note = home.0.path().join("note");
+    let editor = home.editor(&format!("printf %s \"$1\" > '{}'", note.display()));
+
+    let edited = editor.edit(What::File(&file(45)));
+
+    let why = "cruisectl doesn't know how to tell your editor a line. It's line 45.";
+    assert_eq!((edited.text, edited.why.as_deref()), (None, Some(why)));
+    assert_eq!(
+        fs::read_to_string(note).expect("note"),
+        "/work/two words.rs"
+    );
+    assert_eq!(editor.edit(What::File(&file(1))).why, None);
+}
+
+/// No text was at stake, so nothing is said about one.
+#[test]
+fn an_editor_that_fails_with_a_file_says_only_that() {
+    let home = Home::new();
+    let failed = home.editor("exit 1").edit(What::File(&file(1)));
+    assert_eq!(failed.why.as_deref(), Some("sh ended with an error."));
+
+    let mut editor = home.editor("");
+    editor.commands = vec![vec![home.0.path().into()]];
+    let why = editor.edit(What::File(&file(1))).why.expect("a reason");
+    assert!(why.starts_with("Could not start "), "{why}");
+    assert!(!why.contains("the text"), "{why}");
+}
