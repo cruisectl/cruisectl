@@ -4,6 +4,7 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
+use cruisectl::domain::work::{Hold, Phase};
 use cruisectl::domain::{
     Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, PostStage, Right,
     SessionState, Snapshot, StoryAnswer, StoryKey, StoryRequest,
@@ -27,7 +28,7 @@ use super::split_kept::with_pane_of;
 use super::split_support::Split;
 use super::support::*;
 use super::terminal_support::{ID as SHELL, Running, with_shell};
-use super::works_support::queue;
+use super::works_support::{one, open_work, queue, red_page};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
 /// Room for every entry at once.
@@ -244,6 +245,18 @@ fn a_story_that_can_not_be_undone() -> Ui {
     ui
 }
 
+/// The page of a work, which waits for this.
+fn work_held(hold: Hold) -> Ui {
+    let mut ui = open_work(one(|work| work.hold = Some(hold)), red_page());
+    ui.size = (80, 24);
+    ui
+}
+
+/// The list of works with the only one, in this phase.
+fn work_in(phase: Phase) -> Ui {
+    at(":queue", one(|work| work.phase = phase))
+}
+
 /// An AI has just made PAY-201, which `u` takes back.
 fn with_a_made_story() -> Ui {
     let mut ui = at(":board", data());
@@ -317,6 +330,8 @@ const PLACES: &[Place] = &[
         go_to(&mut ui, "PAY-157");
         ui
     }),
+    ("a paused work", || work_held(Hold::Paused)),
+    ("a work in the user's hands", || work_held(Hold::TakenOver)),
     ("the log", settled),
     ("a story", || detail(data(), story(142))),
     ("a story with two pull requests", || {
@@ -638,6 +653,52 @@ fn check_reasons(cases: &[Reasons]) {
 const NOT_THIS: &str = "not for what is chosen";
 const NO_STORY: &str = "go to a story first";
 const ON_AGENTS: &str = "only on the agents screen";
+
+#[test]
+fn each_impossible_entry_says_why_for_works() {
+    let none: Reasons = (
+        "no work",
+        || at(":backlog", data()),
+        &[
+            ("P", Some("only for the work of agents")),
+            ("t", Some("only for the work of agents")),
+        ],
+    );
+    let doing: Reasons = (
+        "a work that goes on",
+        || work_in(Phase::Checking),
+        &[("P", None), ("t", None)],
+    );
+    let queued: Reasons = (
+        "a work that hasn't begun",
+        || work_in(Phase::Queued),
+        &[("P", None), ("t", Some("no work folder is there yet"))],
+    );
+    let clean: Reasons = (
+        "a work with nothing to do",
+        || work_in(Phase::Clean),
+        &[("P", Some("nothing runs that could wait")), ("t", None)],
+    );
+    let over: Reasons = (
+        "a work that is over",
+        || work_in(Phase::Merged),
+        &[
+            ("P", Some("this work is over")),
+            ("t", Some("this work is over")),
+        ],
+    );
+    let paused: Reasons = (
+        "a paused work",
+        || work_held(Hold::Paused),
+        &[("P", Some("it waits already")), ("t", None)],
+    );
+    let taken: Reasons = (
+        "a work in the user's hands",
+        || work_held(Hold::TakenOver),
+        &[("P", Some("it waits already")), ("t", None), ("S", None)],
+    );
+    check_reasons(&[none, doing, queued, clean, over, paused, taken]);
+}
 
 #[test]
 fn each_impossible_entry_says_why_in_lists() {
@@ -1435,10 +1496,8 @@ fn your_own_keys_are_shown() {
 #[test]
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    for text in ["Change status", "Take over"] {
-        assert!(!texts(&all).contains(&text), "{text}");
-    }
-    for keys in ["m", "t", ":report", ":demo"] {
+    assert!(!texts(&all).contains(&"Change status"));
+    for keys in ["m", ":report", ":demo"] {
         assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
     }
     // It is open already.
@@ -1715,7 +1774,10 @@ fn how_it_looks() {
     ui.key(SPACE);
     insta::assert_snapshot!("all_actions_small", ui.text());
     ui.keys("co");
-    insta::assert_snapshot!("all_actions_search", ui.text());
+    // Each new action changes how many there are.
+    let all = format!(" of {}", listed(open(":backlog", snapshot())).len());
+    assert!(ui.shows(&all), "{all}\n{}", ui.text());
+    insta::assert_snapshot!("all_actions_search", ui.text().replace(&all, " of all"));
     let mut ui = open(":backlog", snapshot());
     ui.size = (160, 45);
     ui.key(SPACE);
@@ -1746,6 +1808,16 @@ fn check_names(all: &[Names]) {
 #[test]
 fn an_entry_says_what_it_does_here() {
     check_names(&[
+        (
+            "a paused work",
+            || work_held(Hold::Paused),
+            &[("t", "Take over"), ("S", "Open a shell")],
+        ),
+        (
+            "a work in the user's hands",
+            || work_held(Hold::TakenOver),
+            &[("t", "Hand back"), ("S", "Open a shell in the work folder")],
+        ),
         (
             "the changes of somebody else",
             || of_lena("4"),
@@ -1985,6 +2057,48 @@ fn what_is_for_no_item_works_whatever_changes() {
             assert!(is_done(&ui), "{typed}\n{}", ui.text());
         }
     }
+}
+
+/// A shell is for the work there if the user has it, or else for none.
+#[test]
+fn a_shell_never_opens_for_another_work() {
+    let shell = |held: Hold, then: Hold| {
+        let mut ui = work_held(held);
+        ui.key(SPACE);
+        ui.keys("shell");
+        let text = chosen(&ui).expect("a row");
+        show(&mut ui, one(|work| work.hold = Some(then)));
+        let effects = ui.key(ENTER);
+        (text, effects.len(), ui.shows(CHANGED))
+    };
+    let (there, any) = ("Open a shell in the work folder", "Open a shell");
+    let (paused, taken) = (Hold::Paused, Hold::TakenOver);
+    assert_eq!(
+        shell(taken.clone(), taken.clone()),
+        (there.into(), 1, false)
+    );
+    assert_eq!(
+        shell(paused.clone(), paused.clone()),
+        (any.into(), 1, false)
+    );
+    assert_eq!(
+        shell(taken.clone(), paused.clone()),
+        (there.into(), 0, true)
+    );
+    assert_eq!(shell(paused, taken), (any.into(), 0, true));
+}
+
+#[test]
+fn a_shell_for_no_work_opens_whatever_changes() {
+    let mut ui = at(":backlog", data());
+    go_to(&mut ui, "PAY-151");
+    ui.key(SPACE);
+    ui.keys("open a shell");
+    let mut gone = data();
+    gone.stories.retain(|story| story.key.0 != "PAY-151");
+    show(&mut ui, gone);
+    assert_eq!(ui.key(ENTER).len(), 1, "{}", ui.text());
+    assert!(!ui.shows(CHANGED), "{}", ui.text());
 }
 
 #[test]
