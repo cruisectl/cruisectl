@@ -26,6 +26,11 @@ enum Kind {
     },
 }
 
+const TOO_LONG: Kind = Kind::Other {
+    why: "stopped, because the conversation got too long for the model",
+    again: false,
+};
+
 impl Fault {
     pub fn read(message: &str) -> Self {
         // It hands on some errors of the service as they came.
@@ -37,6 +42,10 @@ impl Fault {
             kind: kind(words, is_raw),
             words: Words::of(words).text(),
         }
+    }
+
+    pub fn is_too_long(&self) -> bool {
+        self.kind == TOO_LONG
     }
 
     pub fn sign(&self) -> Sign {
@@ -71,10 +80,7 @@ fn kind(message: &str, is_raw: bool) -> Kind {
     } else if has(&["does not exist or you do not have access"]) {
         ("can't use the model in your settings", false)
     } else if has(&["ran out of room in the model's context window"]) {
-        (
-            "stopped, because the conversation got too long for the model",
-            false,
-        )
+        return TOO_LONG;
     } else if has(&["Invalid prompt", "flagged"]) {
         ("got no answer, because the model refused this task", false)
     } else if is_raw || has(&["400 Bad Request", "403 Forbidden"]) {

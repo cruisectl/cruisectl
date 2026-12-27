@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::Codex;
 use super::home::{StepHome, Use};
+use super::meter::Meter;
 use super::settings::Questions;
 use super::thread::Thread;
 use crate::agent::answer::ask_for;
@@ -30,13 +31,14 @@ impl Runner {
         job: &StepJob,
         program: &Codex,
         stop: &CancellationToken,
-    ) -> Result<(Piped, StepHome), Refusal> {
+    ) -> Result<(Piped, StepHome, Option<Meter>), Refusal> {
         let place = &self.place_for(ai::Program::Codex, place).await?;
         let how = Use::Step(*work, job.conversation);
         let (home, step) = self.codex_home(place, how, stop).await?;
+        let meter = step.meter(job.limits.turns);
         let starting = self.start_codex_in(home, &step, place, job, program, stop);
         match starting.await {
-            Ok(piped) => Ok((piped, step)),
+            Ok(piped) => Ok((piped, step, meter)),
             Err(refusal) => {
                 // Whether there is another key by now doesn't matter here.
                 let _ = spawn_blocking(move || step.close()).await;

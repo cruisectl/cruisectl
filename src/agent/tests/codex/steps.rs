@@ -3,7 +3,7 @@
 use std::os::unix::fs::symlink;
 
 use super::*;
-use crate::domain::work::LimitKind;
+use crate::domain::work::{LimitKind, Yield};
 
 const BUILD: &str = include_str!("../../codex/tests/lines/build.jsonl");
 const THREAD: &str = "01a2b7a9-a1b1-7242-b9ff-e957cff4fb96";
@@ -73,6 +73,9 @@ async fn codex_does_a_step() {
     let settings: toml::Table = stage.0.note("settings").parse().expect("TOML");
     assert_eq!(settings["approval_policy"].as_str(), Some("never"));
     assert_eq!(settings["agents"]["enabled"].as_bool(), Some(false));
+    // Otherwise it would wait for a connection until its time is over.
+    let retries = &settings["features"]["unbounded_connection_retries"];
+    assert_eq!(retries.as_bool(), Some(false));
     let folder = stage.0.fake.folder.to_str().expect("a name");
     let trust = &settings["projects"][folder]["trust_level"];
     assert_eq!(trust.as_str(), Some("untrusted"));
@@ -97,7 +100,16 @@ async fn a_reading_step_can_change_nothing() {
     let end = stage.0.run(job).await;
 
     assert!(!stage.0.fake.folder.join("made").exists());
-    // The recorded lines say that it has changed a file.
+    assert!(!stage.0.fake.folder.join(".git/bad").exists());
+    assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
+
+    let file = stage.0.fake.folder.join("total.rs");
+    let body = BUILD.replace("/work/total.rs", file.to_str().expect("a name"));
+    let said = format!("cat >/dev/null; cat <<'LINES'\n{body}\nLINES");
+    stage.answering("codex-cli 0.180.0", &said);
+    let mut job = step();
+    job.rights = Rights::Read;
+    let end = stage.0.run(job).await;
     assert_eq!(failure(&end), ("Codex used the tool \"edit\"", false));
 }
 
@@ -219,6 +231,15 @@ async fn a_step_starts_only_if_nothing_is_asked() {
             );
         }
     }
+
+    // Without a connection, it would then try again until its time is over.
+    let parts = "/checks/config.load/details/enabled feature flags";
+    *answer.pointer_mut(parts).expect("a value") =
+        json!("shell_tool, unbounded_connection_retries");
+    let check = format!("cat <<'END'\n{answer}\nEND\nexit 1");
+    stage.checking("codex-cli 0.180.0", &check, "touch \"$TMPDIR/again\"");
+    assert!(!is_done(&stage.0.run(step()).await));
+    assert!(!stage.0.fake.temp.join("again").exists());
 }
 
 #[tokio::test]
@@ -281,4 +302,86 @@ async fn a_step_that_is_cut_keeps_its_conversation() {
     assert!(is_done(&end), "{:?}: {}", end.end, end.words);
     // Nobody knows what the first one used up, so this isn't told as if it was all new.
     assert_eq!(end.spent.tokens, None);
+}
+
+/// Codex writes this into the file of the conversation after each answer of the model.
+fn answered(tokens: u64) -> String {
+    let total = json!({"input_tokens": tokens, "cached_input_tokens": 0, "output_tokens": 5});
+    let about = json!({"type": "token_count", "info": {"total_token_usage": total}});
+    json!({"timestamp": "2026-12-27T13:19:03Z", "type": "event_msg", "payload": about}).to_string()
+}
+
+/// Writes these into the file of the conversation.
+fn keeping(lines: &[String]) -> String {
+    let lines = lines.join("\n");
+    format!(
+        "cat >>\"$CODEX_HOME/sessions/2026/12/27/rollout-2026-12-27T13-19-03-{THREAD}.jsonl\" \
+         <<'KEPT'\n{lines}\nKEPT"
+    )
+}
+
+/// Such as while it waits for a command, which it doesn't tell.
+#[tokio::test]
+async fn a_step_that_only_asks_the_model_ends_at_its_limit() {
+    if !has_sandbox() {
+        return;
+    }
+    let asks: Vec<_> = (1..=4).map(|n| answered(n * 10)).collect();
+    let first = BUILD.lines().next().expect("a line");
+    let stage = playing(&format!("echo '{first}'\n{}\nsleep 60", keeping(&asks)));
+    let mut job = step();
+    job.limits.turns = 3;
+    job.limits.time = Duration::from_secs(40);
+
+    let end = stage.0.run(job.clone()).await;
+
+    assert_eq!(end.end, StepEnd::Limit(LimitKind::Turns), "{}", end.words);
+    assert_eq!((end.spent.turns, end.spent.tokens), (Some(4), Some(45)));
+    assert_eq!((stage.steps(), stage.0.running()), (0, 0));
+
+    // What it asked before doesn't count for the next step.
+    play(&stage, &format!("{}\nsleep 3", keeping(&asks[..1])));
+    job.conversation.is_started = true;
+    let end = stage.0.run(job).await;
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    assert_eq!(end.spent.turns, Some(2));
+}
+
+/// An agent can write the file, and a full disk can leave half of it.
+#[tokio::test]
+async fn a_conversation_that_codex_can_not_read_begins_anew() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = playing("true");
+    assert!(is_done(&stage.0.run(step()).await));
+    let fails = "cat >/dev/null; echo 'failed to read session metadata' >&2; exit 1";
+    stage.answering("codex-cli 0.180.0", fails);
+
+    let end = stage.0.run(going_on()).await;
+
+    assert!(end.is_conversation_lost, "{:?}: {}", end.end, end.words);
+    assert!(stage.0.run(going_on()).await.is_conversation_lost);
+    play(&stage, "true");
+    assert!(is_done(&stage.0.run(step()).await));
+}
+
+/// Going on with it would only fail again.
+#[tokio::test]
+async fn a_conversation_that_got_too_long_is_not_gone_on_with() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Codex::new();
+    let first = BUILD.lines().next().expect("a line");
+    let error = json!({"message": "Codex ran out of room in the model's context window."});
+    let failed = json!({"type": "turn.failed", "error": error});
+    let said = format!("cat >/dev/null; {KEEPS}\necho '{first}'; cat <<'E'\n{failed}\nE\nexit 1");
+    stage.answering("codex-cli 0.180.0", &said);
+
+    let end = stage.0.run(step()).await;
+
+    assert!(!failure(&end).1 && !end.is_conversation_lost);
+    play(&stage, "true");
+    assert!(stage.0.run(going_on()).await.is_conversation_lost);
 }

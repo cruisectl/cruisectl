@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::files::HIDDEN;
 use super::home::{self, StepHome, Use};
-use super::settings::{ALWAYS, OFF, Questions};
+use super::settings::{ALWAYS, ENDLESS, OFF, Questions};
 use crate::agent::home::HomeError;
 use crate::agent::refusal::Refusal;
 use crate::agent::start::crashed;
@@ -102,11 +102,11 @@ impl Runner {
         // It ends with an error, because it looks for the network too.
         let answer = asked.await?.text;
         let about: Value = serde_json::from_str(&answer).map_err(|_| Refusal::Silent)?;
-        let (policy, why) = match questions {
-            Questions::User => ("UnlessTrusted", ASKS_NOTHING),
-            Questions::Never => ("Never", REFUSES_ALL),
+        let why = match questions {
+            Questions::User => ASKS_NOTHING,
+            Questions::Never => REFUSES_ALL,
         };
-        if keeps_to(&about["checks"], policy) {
+        if keeps_to(&about["checks"], questions) {
             Ok(())
         } else {
             Err(unusable(why))
@@ -120,7 +120,11 @@ pub(super) fn unusable(why: &str) -> Refusal {
 
 /// Its own verdict is "ok" also if a company has changed how it asks, so only the values
 /// count. One that is missing is no yes.
-fn keeps_to(checks: &Value, wanted: &str) -> bool {
+fn keeps_to(checks: &Value, questions: Questions) -> bool {
+    let (wanted, off) = match questions {
+        Questions::User => ("UnlessTrusted", None),
+        Questions::Never => ("Never", Some(ENDLESS)),
+    };
     let policy = &checks["sandbox.helpers"]["details"]["approval policy"];
     let settings = &checks["config.load"]["details"];
     let Some(parts) = settings["enabled feature flags"].as_str() else {
@@ -130,7 +134,7 @@ fn keeps_to(checks: &Value, wanted: &str) -> bool {
     policy == wanted
         && settings["mcp servers"] == "0"
         && parts.contains(&ALWAYS)
-        && !OFF.iter().any(|part| parts.contains(part))
+        && !OFF.iter().chain(&off).any(|part| parts.contains(part))
 }
 
 /// Refuses versions that nobody has looked at, since they may not keep to our settings.

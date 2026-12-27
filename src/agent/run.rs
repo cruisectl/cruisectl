@@ -225,7 +225,7 @@ impl StepRunner for Runner {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
         }
-        let mut agent = match agent_for(&job) {
+        let mut agent = match agent_for(&job, place) {
             Ok(agent) => agent,
             Err(why) => return AgentEnd::only(StepEnd::Failed { why, again: false }),
         };
@@ -267,14 +267,19 @@ impl StepRunner for Runner {
             care.watch(&over).await;
             stop_all.cancel();
         };
-        let ((followed, took), ()) = tokio::join!(following, watching);
+        let ((mut followed, took), ()) = tokio::join!(following, watching);
         if let Some(line) = lines.last() {
             let signs = program.read(&line);
             is_over |= signs
                 .iter()
                 .any(|sign| matches!(sign, Sign::Strange(_) | Sign::Over));
         }
-        self.count(&mut agent, &care, place, &followed, &stop).await;
+        if care.is_over() && !stop.is_cancelled() {
+            // Nobody wanted it but we, and the program tells the limit.
+            followed.cut = None;
+        }
+        self.count(&mut agent, &mut care, place, &followed, &stop)
+            .await;
         let login = care.finish().await;
         let program = agent.program();
         let end = program.end(followed.code, took);
@@ -365,7 +370,7 @@ pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> O
 
 /// Checks what can be known before a start. The reason has the form of the one in
 /// [`StepEnd::Failed`].
-fn agent_for(job: &StepJob) -> Result<Agent, String> {
+fn agent_for(job: &StepJob, place: &AgentPlace) -> Result<Agent, String> {
     let choice = &job.choice;
     let name = choice.program.name();
     if !choice.allowed.contains(&choice.program) {
@@ -381,7 +386,7 @@ fn agent_for(job: &StepJob) -> Result<Agent, String> {
     match choice.program {
         ai::Program::Claude => Ok(Agent::Claude(Box::new(Claude::new(job)))),
         ai::Program::OpenCode => Ok(Agent::OpenCode(Box::new(OpenCode::new(job)?))),
-        ai::Program::Codex => Ok(Agent::Codex(Box::new(Codex::new(job)))),
+        ai::Program::Codex => Ok(Agent::Codex(Box::new(Codex::new(job, place)))),
         ai::Program::Copilot => Err(format!("{name} can't work on a story by itself yet")),
     }
 }

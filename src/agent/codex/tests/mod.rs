@@ -12,9 +12,10 @@ use super::thread::Thread;
 use crate::agent::lines::Lines;
 use crate::agent::program::Program as _;
 use crate::agent::samples::job;
-use crate::agent::{AgentEnd, Rights, Sign, StepJob};
+use crate::agent::{AgentEnd, AgentPlace, Rights, Sign, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::git::{AgentGit, LeftBehind};
 use crate::pty::AgentHome;
 
 const TOOK: Duration = Duration::from_millis(95_900);
@@ -41,9 +42,21 @@ fn reader() -> StepJob {
     }
 }
 
+/// Where the recorded steps worked.
+fn place() -> AgentPlace {
+    let git = AgentGit {
+        folder: "/work".into(),
+        git: "/git".into(),
+        submodules: Vec::new(),
+        reads: Vec::new(),
+        left_behind: LeftBehind::default(),
+    };
+    AgentPlace::new(&git, "/temp".into())
+}
+
 /// Reads the output and returns all signs, and the end with this exit code.
 fn read(job: &StepJob, output: &str, code: Option<i32>) -> (Vec<Sign>, AgentEnd) {
-    let mut program = Codex::new(job);
+    let mut program = Codex::new(job, &place());
     let signs = feed(&mut program, output);
     program.count_from(Some(0));
     (signs, program.end(code, TOOK))
@@ -120,7 +133,7 @@ fn a_missing_price_is_unknown_and_not_zero() {
 #[test]
 fn what_earlier_steps_used_up_does_not_count_again() {
     let spent = |before| {
-        let mut program = Codex::new(&writer());
+        let mut program = Codex::new(&writer(), &place());
         feed(&mut program, BUILD);
         program.count_from(before);
         program.end(Some(0), TOOK).spent.tokens
@@ -134,7 +147,7 @@ fn what_earlier_steps_used_up_does_not_count_again() {
 #[test]
 fn the_conversation_is_known_for_the_next_step() {
     let thread = |output: &str| {
-        let mut program = Codex::new(&writer());
+        let mut program = Codex::new(&writer(), &place());
         feed(&mut program, output);
         program.thread()
     };
@@ -230,6 +243,28 @@ fn a_reading_step_that_changed_a_file_is_stopped() {
 }
 
 #[test]
+fn a_reading_step_may_make_notes_for_itself() {
+    let is_strange = |changes: Value| {
+        let item = json!({"type": "file_change", "changes": changes, "status": "completed"});
+        let event = json!({"type": "item.completed", "item": item});
+        let (signs, _) = read(&reader(), &format!("{}{event}\n", begun(4)), None);
+        signs.iter().any(|sign| matches!(sign, Sign::Strange(_)))
+    };
+    let at = |path: &str| json!({"path": path, "kind": "add"});
+    assert!(!is_strange(json!([at("/temp/notes.md"), at("/worker/x")])));
+    for changes in [
+        json!([at("/temp/notes.md"), at("/work/total.rs")]),
+        json!([at("/git/config")]),
+        json!([at("/temp/../work/total.rs")]),
+        json!([at("total.rs")]),
+        json!([{"kind": "add"}]),
+        json!(null),
+    ] {
+        assert!(is_strange(changes.clone()), "{changes}");
+    }
+}
+
+#[test]
 fn a_tool_that_should_not_be_there_stops_it() {
     for (item, name) in [
         (
@@ -255,7 +290,8 @@ fn a_tool_that_should_not_be_there_stops_it() {
     }
 }
 
-/// With a company that wants questions, it refuses all and still says that it is done.
+/// Codex 0.180.0 has this word, but no step was seen in which it wrote it: it tells nothing
+/// about a command that a company forbids.
 #[test]
 fn what_was_refused_is_named() {
     let refused = BUILD
@@ -267,6 +303,58 @@ fn what_was_refused_is_named() {
         "edit: /work/total.rs",
     ];
     assert_eq!(end(&refused).refused, expected);
+
+    // An agent chooses the words of a command.
+    let declined = |id: usize, command: &str| {
+        let item = json!({
+            "id": format!("item_{id}"), "type": "command_execution", "command": command,
+            "exit_code": null, "status": "declined",
+        });
+        format!("{}\n", json!({"type": "item.completed", "item": item}))
+    };
+    let same = declined(1, "a\u{1b}[31m\nb") + &declined(2, "a\u{1b}[31m\nb");
+    let refused = end(&same).refused;
+    assert_eq!(refused.len(), 1);
+    assert!(!refused[0].contains(['\u{1b}', '\n']), "{refused:?}");
+    let many: String = (0..60).map(|id| declined(id, &id.to_string())).collect();
+    assert_eq!(end(&many).refused.len(), 50);
+}
+
+/// Otherwise an older answer would count as the last one.
+#[test]
+fn an_answer_that_nobody_can_read_is_no_answer() {
+    let old = saying("{\"steps\": [\"old\"]}");
+    let (old, last) = old.trim_end().rsplit_once('\n').expect("an end");
+    let long = json!({
+        "type": "item.completed",
+        "item": {"id": "x", "type": "agent_message", "text": "a".repeat(1024 * 1024)},
+    });
+    // What is kept of this one looks like a whole one.
+    let said = saying("{\"steps\": [\"cut\"]}");
+    let said = said.lines().rev().nth(1).expect("what it said");
+    let cut = format!("{said}{}x", " ".repeat(1024 * 1024));
+    for lost in ["oops", &long.to_string(), &cut] {
+        let (_, end) = read(&reader(), &format!("{old}\n{lost}\n{last}\n"), Some(0));
+
+        let expected = "The agent gave no answer in the form that it was asked for";
+        assert_eq!(failure(&end), (true, expected));
+    }
+}
+
+#[test]
+fn an_answer_counts_only_if_the_step_is_done() {
+    let (_, end) = read(&reader(), &saying("{\"steps\": [\"a\"]}"), Some(1));
+
+    assert!(failure(&end).0);
+    assert_eq!(end.answer, None);
+}
+
+#[test]
+fn a_command_that_is_told_twice_is_one_turn() {
+    let command = BUILD.lines().nth(2).expect("a command");
+    let output = BUILD.replace(command, &format!("{command}\n{command}"));
+
+    assert_eq!(end(&output).spent.turns, Some(2));
 }
 
 #[test]
@@ -275,6 +363,7 @@ fn a_run_without_its_end_is_a_failure() {
     let nothing_done = format!("{}{last}\n", begun(2));
     let went_on = format!("{BUILD}{}\n", BUILD.lines().nth(2).expect("a command"));
     let odd = format!("{BUILD}oops\n");
+    let again = format!("{BUILD}{{\"type\":\"turn.started\"}}\n");
     for output in [
         &begun(7),
         "",
@@ -283,6 +372,7 @@ fn a_run_without_its_end_is_a_failure() {
         &nothing_done,
         &went_on,
         &odd,
+        &again,
     ] {
         for code in [Some(0), Some(1), None] {
             let (_, end) = read(&writer(), output, code);
@@ -314,7 +404,7 @@ fn a_step_reaches_only_the_service_of_openai() {
     let job = writer();
     let home = AgentHome::new("/h".into());
 
-    let call = command(&Codex::new(&job), None, &job, &home);
+    let call = command(&Codex::new(&job, &place()), None, &job, &home);
 
     assert_eq!(call.hosts, ["api.openai.com"]);
     assert_eq!(call.model, None);
@@ -375,6 +465,36 @@ fn other_errors_say_what_helps() {
             "Codex got no answer, because its service has a problem",
             true,
         ),
+        (
+            "unexpected status 400 Bad Request: x",
+            "Codex sent a request that was refused",
+            false,
+        ),
+        (
+            "unexpected status 403 Forbidden: x",
+            "Codex sent a request that was refused",
+            false,
+        ),
+        (
+            "stream disconnected before completion: x",
+            "Codex got no answer, because its service has a problem",
+            true,
+        ),
+        (
+            "Connection failed: error sending request",
+            "Codex got no answer, because its service has a problem",
+            true,
+        ),
+        (
+            "request timeout",
+            "Codex got no answer, because its service has a problem",
+            true,
+        ),
+        (
+            "unexpected status 503 Service Unavailable: x",
+            "Codex got no answer, because its service has a problem",
+            true,
+        ),
         ("Something new", "Codex stopped with an error", true),
         ("", "Codex stopped with an error", true),
     ] {
@@ -401,6 +521,10 @@ fn another_try_is_no_failure() {
     // If it was the last one, it says why.
     let (_, end) = read(&writer(), &format!("{first}{again}\n"), None);
     assert_eq!(end.end, StepEnd::Login("codex login".into()));
+    assert_eq!(end.words, "unexpected status 401 Unauthorized: x");
+    let bare = json!({"type": "error", "message": "Reconnecting... 2/5"});
+    let (_, end) = read(&writer(), &format!("{first}{bare}\n"), None);
+    assert_eq!(end.words, "Reconnecting... 2/5");
     // A warning comes as something that it has done.
     let warning = r#"{"type":"item.completed","item":{"id":"x","type":"error","message":"m"}}"#;
     let (_, end) = read(&writer(), &format!("{first}{warning}\n{rest}"), Some(0));
@@ -430,29 +554,50 @@ fn only_its_own_conversation_is_gone_on_with() {
     thread.save(folder.path()).expect("save");
     assert_eq!(Thread::read(folder.path()), Some(thread));
 
-    assert!(!thread.is_in(&sessions));
+    assert!(thread.file_in(&sessions).is_none());
     let write = |name: String| std::fs::write(day.join(name), "x").expect("write");
     write(format!(
         "rollout-2026-12-27T13-19-03-{}.jsonl",
         Uuid::from_u128(8)
     ));
-    assert!(!thread.is_in(&sessions));
+    assert!(thread.file_in(&sessions).is_none());
     write(format!("rollout-2026-12-27T13-19-03-{id}.jsonl"));
-    assert!(thread.is_in(&sessions));
+    assert!(thread.file_in(&sessions).is_some());
 
     let file = day.join(format!("rollout-2026-12-27T13-19-03-{id}.jsonl"));
     std::fs::rename(&file, folder.path().join("other")).expect("move");
     std::os::unix::fs::symlink(folder.path().join("other"), &file).expect("link");
-    assert!(!thread.is_in(&sessions));
+    assert!(thread.file_in(&sessions).is_none());
     std::fs::rename(folder.path().join("other"), &file).expect("move");
-    assert!(thread.is_in(&sessions));
+    assert!(thread.file_in(&sessions).is_some());
 
     // Nothing is looked for behind a link.
     std::fs::rename(&sessions, folder.path().join("away")).expect("move");
     std::fs::create_dir(&sessions).expect("create");
     std::os::unix::fs::symlink(folder.path().join("away/2026"), sessions.join("2026"))
         .expect("link");
-    assert!(!thread.is_in(&sessions));
+    assert!(thread.file_in(&sessions).is_none());
+}
+
+/// So that the next step begins a new one.
+#[test]
+fn a_conversation_that_can_not_go_on_is_forgotten() {
+    let mut going_on = writer();
+    going_on.conversation.is_started = true;
+    let is_stuck = |job: &StepJob, output: &str, code| {
+        let mut program = Codex::new(job, &place());
+        feed(&mut program, output);
+        (program.is_stuck(code), program.has_lost(""))
+    };
+    assert_eq!(is_stuck(&going_on, "", Some(1)), (true, true));
+    // It has begun one, or we have ended it.
+    assert_eq!(is_stuck(&going_on, &begun(1), Some(1)), (false, false));
+    assert!(!is_stuck(&going_on, "", None).0);
+    assert_eq!(is_stuck(&writer(), "", Some(1)), (false, false));
+    let too_long = failing("Codex ran out of room in the model's context window. Start anew.");
+    // This one has cost something, so it isn't lost before the next step.
+    assert_eq!(is_stuck(&writer(), &too_long, Some(1)), (true, false));
+    assert!(!is_stuck(&writer(), &failing("Something new"), Some(1)).0);
 }
 
 #[test]
@@ -487,7 +632,7 @@ fn odd_events_are_no_end() {
             for field in ["thread_id", "usage", "error", "message", "item"] {
                 event[field] = value.clone();
             }
-            let mut program = Codex::new(&writer());
+            let mut program = Codex::new(&writer(), &place());
             feed(&mut program, &format!("{event}\n"));
             let end = program.end(Some(0), TOOK);
             assert!(!matches!(end.end, StepEnd::Done(_)), "{event}");

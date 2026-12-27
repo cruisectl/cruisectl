@@ -9,8 +9,10 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
+use uuid::Uuid;
 
 use super::key;
+use super::meter::Meter;
 use super::settings::{Questions, settings};
 use super::thread::Thread;
 use crate::agent::copy::{delete, digest};
@@ -82,18 +84,28 @@ impl StepHome {
         self.thread
     }
 
+    /// Counts what a step does here from now on.
+    pub(super) fn meter(&self, most: u32) -> Option<Meter> {
+        let own = self.own.as_ref()?;
+        Some(Meter::new(own.join(SESSIONS), self.thread, most))
+    }
+
     /// What the conversation had used up before this step. `None` if nobody knows.
     pub fn tokens_before(&self) -> Option<u64> {
         self.thread.map_or(Some(0), |thread| thread.tokens)
     }
 
-    /// Keeps the name of the conversation for the next step. If that fails, the next one
-    /// begins a new conversation.
-    pub fn remember(&self, thread: Thread) {
+    /// Keeps the name of the conversation for the next step. Without one, or if that fails,
+    /// the next step begins a new conversation.
+    pub fn remember(&self, thread: Option<Thread>) {
         let Some(own) = &self.own else {
             return;
         };
-        if let Err(error) = thread.save(own) {
+        let kept = match thread {
+            Some(thread) => thread.save(own),
+            None => Thread::forget(own),
+        };
+        if let Err(error) = kept {
             tracing::warn!("could not keep a conversation of Codex: {}", error.kind());
         }
     }
@@ -161,7 +173,7 @@ pub(super) fn open(
 fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<Option<Thread>, HomeError> {
     let sessions = own.join(SESSIONS);
     if conversation.is_started {
-        let thread = Thread::read(own).filter(|thread| thread.is_in(&sessions));
+        let thread = Thread::read(own).filter(|thread| thread.file_in(&sessions).is_some());
         return thread.map(Some).ok_or(HomeError::Lost);
     }
     if own.symlink_metadata().is_ok() {
@@ -169,6 +181,11 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<Option<Threa
     }
     create_private_dir(&sessions)?;
     Ok(None)
+}
+
+/// Whether the next step in this conversation begins a new one.
+pub(in crate::agent) fn has_forgotten(folders: &Folders, work: &WorkId, id: Uuid) -> bool {
+    Thread::read(&folders.own(work, id)).is_none()
 }
 
 /// `own` is there for a step.

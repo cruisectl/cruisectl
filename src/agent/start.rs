@@ -63,8 +63,8 @@ pub(super) enum Care {
     Login(Keeper),
     /// It stays as it is. A model on this computer needs none.
     Key(OpenStep),
-    /// So does this one.
-    Codex(codex::StepHome),
+    /// So does this one. Only a step counts how often it asks the model.
+    Codex(codex::StepHome, Option<codex::Meter>),
 }
 
 impl Care {
@@ -72,8 +72,14 @@ impl Care {
     pub async fn watch(&mut self, over: &CancellationToken) {
         match self {
             Self::Login(keeper) => keeper.watch(over).await,
-            Self::Key(_) | Self::Codex(_) => over.cancelled().await,
+            Self::Codex(_, Some(meter)) => meter.watch(over).await,
+            Self::Key(_) | Self::Codex(_, None) => over.cancelled().await,
         }
+    }
+
+    /// Whether the step was ended for a limit that we count while it runs.
+    pub fn is_over(&self) -> bool {
+        matches!(self, Self::Codex(_, Some(meter)) if meter.is_over())
     }
 
     /// Nothing of the step may run any more.
@@ -81,7 +87,7 @@ impl Care {
         let closing = match self {
             Self::Login(keeper) => return keeper.finish().await,
             Self::Key(step) => spawn_blocking(move || step.close()),
-            Self::Codex(step) => spawn_blocking(move || step.close()),
+            Self::Codex(step, _) => spawn_blocking(move || step.close()),
         };
         let is_outdated = closing.await;
         Finished {
@@ -101,7 +107,7 @@ impl Runner {
     pub(super) async fn count(
         &self,
         agent: &mut Agent,
-        care: &Care,
+        care: &mut Care,
         place: &AgentPlace,
         followed: &Followed,
         stop: &CancellationToken,
@@ -115,10 +121,14 @@ impl Runner {
                     None => Count::Unknown,
                 });
             }
-            (Agent::Codex(program), Care::Codex(step)) => {
+            (Agent::Codex(program), Care::Codex(step, Some(meter))) => {
                 program.count_from(step.tokens_before());
-                if let Some(thread) = program.thread() {
-                    step.remember(thread);
+                meter.look().await;
+                program.measure(meter);
+                if program.is_stuck(followed.code.filter(|_| followed.cut.is_none())) {
+                    step.remember(None);
+                } else if let Some(thread) = program.thread() {
+                    step.remember(Some(thread));
                 }
             }
             _ => {}
@@ -145,7 +155,7 @@ impl Runner {
             }
             Agent::Codex(program) => {
                 let started = self.start_codex(work, place, job, program, stop).await;
-                started.map(|(piped, step)| (piped, Care::Codex(step)))
+                started.map(|(piped, step, meter)| (piped, Care::Codex(step, meter)))
             }
         }
     }

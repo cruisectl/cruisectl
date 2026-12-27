@@ -33,6 +33,9 @@ pub(super) const OFF: [&str; 20] = [
     "statsig_gates",
     "tool_suggest",
 ];
+/// Without a connection, it would try again for ever, and a step would only end with its time.
+/// In a terminal, the user sees it and can stop.
+pub(super) const ENDLESS: &str = "unbounded_connection_retries";
 /// Every agent has this one. Where it is missing, the answer isn't the list that we know, and
 /// says nothing about the others.
 pub(super) const ALWAYS: &str = "shell_tool";
@@ -104,6 +107,9 @@ pub(super) fn settings(folder: &str, questions: Questions) -> String {
     text += "\n[features]\n";
     for part in OFF {
         let _ = writeln!(text, "{part} = false");
+    }
+    if questions == Questions::Never {
+        let _ = writeln!(text, "{ENDLESS} = false");
     }
     text += "\n[notice.model_migrations]\n";
     for (old, new) in NEWER {
