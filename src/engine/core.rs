@@ -120,9 +120,7 @@ impl Engine {
         self.shared.ages.subscribe()
     }
 
-    /// Shows the action at once and returns when Jira has answered. It goes on
-    /// even if the caller stops waiting. A client answers a question with the
-    /// same `request` number and `confirmed`. Needs a Tokio runtime.
+    /// Like [`Engine::act_for`], for whichever account counts now.
     #[cfg(test)]
     pub async fn act(
         &self,
@@ -141,8 +139,12 @@ impl Engine {
         self.end(client, begun).await
     }
 
-    /// The same for an action that is only meant for this account. If another one
-    /// counts by now, nothing happens.
+    /// Shows the action at once and returns when Jira has answered. It goes on
+    /// even if the caller stops waiting. A client answers a question with the
+    /// same `request` number and `confirmed`. Needs a Tokio runtime.
+    ///
+    /// The action is only meant for this account. If another one counts by now,
+    /// nothing happens.
     pub async fn act_for(
         &self,
         account: Option<&JiraAccount>,

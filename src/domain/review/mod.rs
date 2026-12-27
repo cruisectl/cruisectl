@@ -295,7 +295,8 @@ impl AiFinding {
 impl ReviewAnswer {
     /// The findings that the writer has to do something about, or `None` if this
     /// is no review of `head`. That there are none doesn't mean that all is
-    /// settled: see [`is_settled`](Self::is_settled).
+    /// settled: there can still be [`disputes`](Self::disputes), some that are
+    /// [`unanswered`](Self::unanswered), and important ones that were left out.
     pub fn open_for(&self, head: &Sha) -> Option<Vec<FindingId>> {
         let open = self.findings.iter().filter(|one| one.starts_round());
         let ids = open.map(|one| one.id.clone());
@@ -316,8 +317,7 @@ impl ReviewAnswer {
         all.filter(|one| one.is_rejected(Reply::NotYet)).collect()
     }
 
-    /// Whether no finding stands in the way of `head`: none is open, disputed or
-    /// unanswered, and no important one was left out. It says nothing about the
+    /// Whether no finding stands in the way of `head`. It says nothing about the
     /// criteria.
     #[cfg(test)]
     pub fn is_settled(&self, head: &Sha) -> bool {
