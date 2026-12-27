@@ -493,11 +493,11 @@ impl Script for Words {
         let has_begun = self
             .add_course(&mut briefing, saved, record, &wanted, told.changed)
             .await?;
-        let to_check = self
-            .add_criteria(&mut briefing, saved.work.id, step, &story.criteria)
+        let (checks, to_check) = self
+            .add_criteria(&mut briefing, saved, record, &story.criteria)
             .await?;
         let (mut task, shape) = match &fix {
-            _ if step == Step::Plan => plan::order(to_check.is_some()),
+            _ if step == Step::Plan => plan::order(checks),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
                 briefing.add_order(&fix.text);

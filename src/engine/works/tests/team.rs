@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 
 use super::folders::COPY;
+use super::form_tests::find;
 use super::*;
 use crate::agent::PriceOf;
 use crate::ai::Program;
@@ -29,6 +30,8 @@ pub struct Turn {
     pub is_unpriced: bool,
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
+    /// Its program refuses an answer in another form than the one of the job.
+    pub has_checked_form: bool,
 }
 
 impl Turn {
@@ -42,6 +45,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            has_checked_form: false,
         }
     }
 
@@ -59,6 +63,28 @@ impl Turn {
         let mut turn = Self::plans();
         turn.answer.as_mut().expect("an answer")["checks"] = checks;
         turn
+    }
+
+    pub fn with_checked_form(self) -> Self {
+        Self {
+            has_checked_form: true,
+            ..self
+        }
+    }
+
+    /// What is left of it if the answer doesn't have the form of this job.
+    fn for_job(mut self, job: &StepJob) -> Self {
+        let shape = job.shape.as_ref().filter(|_| self.has_checked_form);
+        if let (Some(shape), Some(answer)) = (shape, &self.answer) {
+            self.answer = find(answer, shape);
+            if self.answer.is_none() {
+                self.end = StepEnd::Failed {
+                    why: "The agent gave no answer in the form that it was asked for".into(),
+                    again: true,
+                };
+            }
+        }
+        self
     }
 
     /// Whether the story is ready.
@@ -97,6 +123,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            has_checked_form: false,
         }
     }
 }
@@ -344,6 +371,7 @@ impl StepRunner for Crew {
             let turn = team.turns.lock().expect("turns").pop_front();
             turn.expect("nobody should ask an agent any more")
         };
+        let turn = turn.for_job(&job);
         let is_reading = turn.adds.is_empty() && turn.removes.is_empty();
         assert!(is_reading || job.rights == Rights::Write);
         let jobs = if is_check {

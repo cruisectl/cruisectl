@@ -5,21 +5,24 @@
 //! cruisectl has planned it. One that is there but can't be read is something else, since it
 //! can hold what the user has decided. So nothing writes over it.
 
+use std::cmp::Ordering;
+
 use serde_json::{Value, json};
 
 use super::outside::{Failure, Reading};
-use super::plan;
+use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
 use crate::domain::agreed::{Agreed, Left, read_checks, unanswered};
-use crate::domain::work::{Step, WorkId};
-use crate::store::{Loaded, Note, NoteKind};
+use crate::domain::work::{Step, StepRecord, WorkId};
+use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
 /// There is only one for each work.
 const ID: &str = "agreed-checks";
 const VERSION: u32 = 1;
 /// A story with fewer criteria is small enough to see without a list when it is done.
 const FEWEST: usize = 2;
-/// How often an agent may answer. The plan counts without its checks then.
+/// How often an agent is asked for checks. The plan counts without them then, whatever was wrong
+/// with them.
 const TRIES: u8 = 2;
 
 const CRITERIA: &str = "- `criteria`: the criteria of the story that need a check, each with its \
@@ -55,32 +58,40 @@ impl Kept {
 
 impl Words {
     /// Asks the agent that plans for the checks that are missing. The list is the one that its
-    /// answer has to be read with, and `None` if there is nothing to ask.
+    /// answer has to be read with, and `None` if nothing is missing.
     pub(super) async fn add_criteria(
         &self,
         briefing: &mut Briefing,
-        work: WorkId,
-        step: Step,
+        saved: &SavedWork,
+        record: &StepRecord,
         criteria: &[String],
-    ) -> Result<Option<Agreed>, Failure> {
-        if step != Step::Plan {
-            return Ok(None);
+    ) -> Result<(Checks, Option<Agreed>), Failure> {
+        let nothing = (Checks::NotAsked, None);
+        if record.step != Step::Plan {
+            return Ok(nothing);
         }
-        let Some(list) = self.kept_checks(work).await?.list() else {
-            return Ok(None);
+        let Some(list) = self.kept_checks(saved.work.id).await?.list() else {
+            return Ok(nothing);
         };
         let list = list.for_story(criteria);
         if list.points().len() < FEWEST || list.left() != Left::Check {
-            return Ok(None);
+            return Ok(nothing);
         }
+        let checks = match record.attempt.cmp(&TRIES) {
+            Ordering::Less => Checks::Whole,
+            Ordering::Equal => Checks::Any,
+            // The answers can have been without an end because of them. The list still says
+            // that they are missing.
+            Ordering::Greater => return Ok((Checks::NotAsked, Some(list))),
+        };
         let open = list.waiting_for(Left::Check).into_iter();
         let open =
             open.map(|(number, point)| json!({ "number": number, "text": point.criterion() }));
         briefing.explain("criteria", open.collect(), CRITERIA);
-        Ok(Some(list))
+        Ok((checks, Some(list)))
     }
 
-    /// `asked` is the list that the agent got, if it was asked for checks.
+    /// `asked` is the list from [`Words::add_criteria`].
     pub(super) async fn read_plan(
         &self,
         work: WorkId,
@@ -97,7 +108,9 @@ impl Words {
             Err(why) if attempt < TRIES => return no_answer(&why.to_string()),
             Err(_) => unanswered(asked, Left::Check),
         };
-        // The user can have decided something while the agent was at work.
+        // What the user has decided while the agent was at work stays. That isn't so for what
+        // they decide from here until the step is saved: this list would replace it. Whoever
+        // lets them decide has to put both together where the step is saved.
         let newest = match self.kept_checks(work).await {
             Ok(kept) => kept.list(),
             Err(failure) => return Reading::Failed(failure),

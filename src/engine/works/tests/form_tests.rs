@@ -9,17 +9,18 @@ use crate::domain::agreed::{Agreed, read_checks};
 use crate::domain::review::{Asked, read_review, shape as review_shape};
 use crate::domain::work::{FindingId, Open, read_answers};
 use crate::engine::works::outside::Reading;
+use crate::engine::works::plan::Checks;
 use crate::engine::works::tests::team::story;
 use crate::engine::works::{build, fix, plan};
 use crate::ready::{read_answer, ready_job};
 
-fn find(answer: &Value, shape: &Value) -> Option<Value> {
+pub(super) fn find(answer: &Value, shape: &Value) -> Option<Value> {
     opencode_answer(&format!("Done.\n```json\n{answer:#}\n```"), shape)
 }
 
 #[test]
 fn a_plan_of_opencode_is_read() {
-    let shape = plan::shape(false);
+    let shape = plan::shape(Checks::NotAsked);
     let good = json!({"steps": ["a"], "tests": ["b"], "risks": [], "cannot": null});
     let stuck = json!({"steps": [], "tests": [], "risks": [], "cannot": "No."});
     for answer in [&good, &stuck] {
@@ -42,7 +43,7 @@ fn a_plan_of_opencode_is_read() {
 
 #[test]
 fn a_plan_of_opencode_with_checks_is_read() {
-    let shape = plan::shape(true);
+    let shape = plan::shape(Checks::Whole);
     let check = |kind: &str, path: Value| json!({ "kind": kind, "what": "a", "path": path });
     let with = |checks: Value| json!({"steps": ["a"], "tests": [], "risks": [], "checks": checks, "cannot": null});
     let good = with(json!([

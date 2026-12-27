@@ -25,23 +25,35 @@ const CHECKS: &str = "- `checks`: how somebody can see later that each criterion
     \u{20} - `what`: what the test shows, the name of the run, or where to look and what has to be \
     there. One or two short sentences.\n\
     \u{20} - `path`: the file that the test will be in, from the root of the repo. `null` if it isn't \
-    a test.";
+    a test.\n\
+    \u{20} Name a check also for a criterion that the user doesn't want or has changed. It is \
+    about the criterion as it is in the story, and you don't have to build it for that.";
 
-/// What to do, and the form of the answer. With `has_criteria`, some need a check.
-pub(super) fn order(has_criteria: bool) -> (String, Value) {
-    (task(has_criteria), shape(has_criteria))
+/// Whether the answer has to name checks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Checks {
+    NotAsked,
+    /// An answer without them, or with others than we asked for, is none.
+    Whole,
+    /// They are asked for, but an answer counts whatever it has there. The programs of the
+    /// agents refuse one as a whole if a part has another form, and the plan would be lost.
+    Any,
 }
 
-fn task(has_criteria: bool) -> String {
-    let checks = if has_criteria {
-        format!("\n{CHECKS}")
-    } else {
-        String::new()
+/// What to do, and the form of the answer.
+pub(super) fn order(checks: Checks) -> (String, Value) {
+    (task(checks), shape(checks))
+}
+
+fn task(checks: Checks) -> String {
+    let checks = match checks {
+        Checks::NotAsked => String::new(),
+        Checks::Whole | Checks::Any => format!("\n{CHECKS}"),
     };
     format!("{TASK}{checks}\n- {CANNOT}")
 }
 
-pub(super) fn shape(has_criteria: bool) -> Value {
+pub(super) fn shape(checks: Checks) -> Value {
     let list = json!({ "type": "array", "items": { "type": "string" } });
     let mut shape = json!({
         "type": "object",
@@ -54,9 +66,13 @@ pub(super) fn shape(has_criteria: bool) -> Value {
         "required": ["steps", "tests", "risks", "cannot"],
         "additionalProperties": false,
     });
-    if has_criteria {
-        shape["properties"]["checks"] = checks_shape();
-        shape["required"] = json!(["steps", "tests", "risks", "checks", "cannot"]);
+    match checks {
+        Checks::NotAsked => {}
+        Checks::Whole => {
+            shape["properties"]["checks"] = checks_shape();
+            shape["required"] = json!(["steps", "tests", "risks", "checks", "cannot"]);
+        }
+        Checks::Any => shape["properties"]["checks"] = json!({}),
     }
     shape
 }

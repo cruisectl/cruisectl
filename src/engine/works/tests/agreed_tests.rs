@@ -94,10 +94,6 @@ fn is_asked(job: &StepJob) -> bool {
         job.instructions.contains("- `checks`: "),
         job.instructions.contains("- `criteria`: "),
         shape["properties"].get("checks").is_some(),
-        shape["required"]
-            .as_array()
-            .expect("names")
-            .contains(&json!("checks")),
     ];
     assert!(
         is_in.iter().all(|is| *is == is_in[0]),
@@ -129,6 +125,9 @@ async fn the_plan_names_a_check_for_each_criterion() {
     let expected = json!([{ "number": 1, "text": VISA }, { "number": 2, "text": AMEX }]);
     assert_eq!(asked(&jobs[0]), expected);
     assert!(!is_asked(&jobs[1]));
+    // The user can have told the agent to leave one out, and its answer needs that one too.
+    let also = "also for a criterion that the user doesn't want";
+    assert!(jobs[0].instructions.contains(also));
     let test = Way::test("The form takes a Visa card", Some("tests/pay.rs"));
     let run = Way::run("Payments");
     let proposed = |way: Result<Way, _>| State::Proposed(way.expect("a check"));
@@ -146,9 +145,9 @@ async fn an_agent_that_builds_is_asked_for_no_checks() {
     let (stage, team, id) = office(&[VISA, AMEX], turns).await;
     stage.until_held(id).await;
     let writer = team.clone();
-    stage.world.truth().at_place = Some(Box::new(move |_| {
+    meanwhile(&stage, move || {
         writer.change_story(|story| story.criteria = texts(&[YEN, VISA, AMEX]));
-    }));
+    });
     stage.wish(id, Wish::SendBack("Only Visa".into())).await;
     until_built(&stage, id).await;
 
@@ -225,6 +224,74 @@ async fn after_the_second_bad_answer_the_plan_counts_without_its_checks() {
             ]
         );
     }
+}
+
+/// The program of the agent refuses such an answer as a whole, with a plan that is fine.
+#[tokio::test(start_paused = true)]
+async fn checks_in_a_wrong_form_cost_one_more_try_at_most() {
+    let without_path =
+        |number: u64| json!({ "number": number, "check": { "kind": "look", "what": "The form" } });
+    let not_proposed = [State::NotProposed, State::NotProposed];
+    for (bad, states) in [
+        (
+            json!([without_path(1), without_path(2)]),
+            [proposed("The form"), proposed("The form")],
+        ),
+        (json!("I look at it"), not_proposed.clone()),
+        (json!([{ "criterion": 1 }]), not_proposed),
+    ] {
+        let turn = || Turn::plans_with(bad.clone()).with_checked_form();
+        let turns = [turn(), turn(), Turn::builds("+form")];
+        let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+        until_built(&stage, id).await;
+
+        let jobs = team.jobs();
+        assert_eq!(jobs.len(), 3, "{bad}");
+        assert!(is_asked(&jobs[0]) && is_asked(&jobs[1]));
+        let states = [VISA, AMEX].map(String::from).into_iter().zip(states);
+        assert_eq!(list(&stage, id), states.collect::<Vec<_>>(), "{bad}");
+    }
+}
+
+/// With very many criteria, an answer can be too long to come to its end.
+#[tokio::test(start_paused = true)]
+async fn a_third_try_is_only_about_the_plan() {
+    let cut = || {
+        Turn::ends(StepEnd::Failed {
+            why: "The answer has no end".into(),
+            again: true,
+        })
+    };
+    let plans = Turn::plans().with_checked_form();
+    let turns = [cut(), cut(), plans, Turn::builds("+form")];
+    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 4);
+    assert!(is_asked(&jobs[1]) && !is_asked(&jobs[2]));
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), State::NotProposed),
+            (AMEX.into(), State::NotProposed)
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_gets_through_whatever_the_checks_are() {
+    let turn = || {
+        let mut turn = asks().with_checked_form();
+        turn.answer.as_mut().expect("an answer")["checks"] = json!("none");
+        turn
+    };
+    let (stage, team, id) = office(&[VISA, AMEX], [turn(), turn()]).await;
+
+    let hold = stage.until_held(id).await;
+
+    assert_eq!(hold, Hold::Needs(Need::GaveUp("Which cards?".into())));
+    assert_eq!(team.jobs().len(), 2);
 }
 
 /// The user knows without a list when such a story is done.
@@ -335,18 +402,24 @@ async fn a_list_that_nobody_can_read_is_never_written_over() {
     }
 }
 
-/// Saves this note once the agent with the job has its folder, so after it was asked.
-fn save_meanwhile(stage: &Stage, id: WorkId, note: Note) {
-    let store = stage.store.clone();
-    let mut note = Some(note);
+/// The next agent that gets a folder has its job by then, so this happens while it is at work.
+fn meanwhile(stage: &Stage, happens: impl FnOnce() + Send + 'static) {
+    let mut happens = Some(happens);
     stage.world.truth().at_place = Some(Box::new(move |_| {
-        if let Some(note) = note.take() {
-            let mut store = store.lock().expect("the store");
-            store
-                .save_notes(NoteKind::Proof, id, &[note])
-                .expect("save");
+        if let Some(happens) = happens.take() {
+            happens();
         }
     }));
+}
+
+fn save_meanwhile(stage: &Stage, id: WorkId, note: Note) {
+    let store = stage.store.clone();
+    meanwhile(stage, move || {
+        let mut store = store.lock().expect("the store");
+        store
+            .save_notes(NoteKind::Proof, id, &[note])
+            .expect("save");
+    });
 }
 
 /// A work whose next agent is asked about both criteria, and has this note by its answer.
@@ -391,18 +464,25 @@ async fn a_list_that_nobody_can_read_by_the_answer_stays_too() {
 #[tokio::test(start_paused = true)]
 async fn a_new_try_gets_the_criteria_as_they_are_now() {
     let turns = [
+        asks(),
         Turn::plans_with(json!([])),
         Turn::plans_with(json!([look(1, "The yen"), look(2, "The form")])),
         Turn::builds("+form"),
     ];
     let (stage, team, id) = office(&[VISA, AMEX], turns).await;
-    let has_failed = |state: &WorkState| state.saved.work.counts.failed == 1;
-    stage.until(id, "failed once", has_failed).await;
-    team.change_story(|story| story.criteria = texts(&[YEN, VISA]));
+    stage.until_held(id).await;
+    let writer = team.clone();
+    meanwhile(&stage, move || {
+        writer.change_story(|story| story.criteria = texts(&[YEN, VISA]));
+    });
+    stage.wish(id, Wish::SendBack("Only Visa".into())).await;
     until_built(&stage, id).await;
 
-    let expected = json!([{ "number": 1, "text": YEN }, { "number": 2, "text": VISA }]);
-    assert_eq!(asked(&team.jobs()[1]), expected);
+    let first = json!([{ "number": 1, "text": VISA }, { "number": 2, "text": AMEX }]);
+    let second = json!([{ "number": 1, "text": YEN }, { "number": 2, "text": VISA }]);
+    let jobs = team.jobs();
+    assert_eq!(asked(&jobs[1]), first);
+    assert_eq!(asked(&jobs[2]), second);
     assert_eq!(
         list(&stage, id),
         [
@@ -433,4 +513,30 @@ async fn no_agent_plans_while_the_list_can_not_be_looked_up() {
     assert_eq!(team.jobs().len(), 1);
     stage.damage("ALTER TABLE away RENAME TO proofs");
     assert_eq!(note(&stage, id), Some(note_of(&decided())));
+}
+
+/// Otherwise it would look later as if nobody had been asked.
+#[tokio::test(start_paused = true)]
+async fn a_plan_does_not_count_if_the_list_can_not_be_looked_up_by_then() {
+    let checks = json!([look(1, "The form"), look(2, "The list")]);
+    let (stage, team, id) = office(&[VISA, AMEX], [asks(), Turn::plans_with(checks)]).await;
+    stage.until_held(id).await;
+    let path = stage.store.lock().expect("the store").path().to_path_buf();
+    meanwhile(&stage, move || {
+        let store = rusqlite::Connection::open(path).expect("open");
+        let away = "ALTER TABLE proofs RENAME TO away";
+        store.execute_batch(away).expect("damage");
+    });
+    stage.wish(id, Wish::SendBack("Only Visa".into())).await;
+    let has_failed = |state: &WorkState| state.saved.work.counts.failed > 0;
+    stage.until(id, "failed", has_failed).await;
+
+    let hold = stage.until_held(id).await;
+
+    let is_plan = |step: &Step| *step == Step::Plan;
+    assert!(
+        matches!(&hold, Hold::Needs(Need::StepFailed { step, .. }) if is_plan(step)),
+        "{hold:?}"
+    );
+    assert_eq!(team.jobs().len(), 2);
 }
