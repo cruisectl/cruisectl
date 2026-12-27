@@ -1,0 +1,637 @@
+//! What a reviewer should look at: only for the commit that they see, only by a program that
+//! may see the code, and never paid for twice.
+
+use serde_json::{Value, json};
+
+use super::consent::consent;
+use super::*;
+use crate::ai::Place;
+use crate::cli::Service;
+use crate::domain::{
+    Changes, Content, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId, PrState, Sha,
+    StoryKey, Subject,
+};
+use crate::engine::core::tests::github::{of_demo, tell};
+use crate::ports::PrTexts;
+
+const RUN: Uuid = Uuid::from_u128(11);
+const REPO: &str = "shop/billing-api";
+/// Of a colleague, who asks the user for a review.
+const NUMBER: u32 = 91;
+const STORY: &str = "PAY-129";
+const FILE: &str = "src/auth/token.rs";
+const TEXT: &str = "Saves the new token, so a restart keeps it.";
+const SUMMARY: &str = "A new token is saved after each refresh.";
+
+fn repo(folder: &str, agents: &str) -> String {
+    format!("[[repos]]\npath = \"{folder}\"\ngithub = \"{REPO}\"\nagents = [{agents}]\n")
+}
+
+fn pr() -> PrId {
+    PrId {
+        repo: REPO.into(),
+        number: NUMBER,
+    }
+}
+
+fn answer() -> Answer {
+    said(&json!([{"path": FILE, "line": "65", "words": "Nobody hears when it can't be saved."}]))
+}
+
+fn said(places: &Value) -> Answer {
+    Answer::Checked(json!({"summary": SUMMARY, "criteria": [], "places": places}))
+}
+
+fn done(text: &str) -> StoryAnswer {
+    StoryAnswer::Done(text.into())
+}
+
+fn failed(answer: StoryAnswer) -> String {
+    match answer {
+        StoryAnswer::Failed(text) => text,
+        other => panic!("a failure, not {other:?}"),
+    }
+}
+
+const LOOKED: &str = "Claude Code has looked at shop/billing-api#91.";
+const KNOWN: &str = "Nothing has changed since Claude Code looked at shop/billing-api#91.";
+
+async fn reviewer_with(settings: &str) -> Author {
+    let a = author_with(settings).await;
+    a.has_text(TEXT);
+    a
+}
+
+/// The repo and the user have allowed Claude.
+async fn reviewer() -> Author {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    a.agree_to("Hints");
+    a
+}
+
+impl Author {
+    fn agree_to(&self, purpose: &str) {
+        let consents = json!([
+            {"account": null, "target": target(Program::Claude), "purpose": purpose}
+        ]);
+        let file = self.w.t.dir.path().join("consents.json");
+        std::fs::write(file, consents.to_string()).expect("write");
+    }
+
+    fn has_text(&self, body: &str) {
+        self.w.t.fake.tell_pr_texts(Ok(PrTexts {
+            title: "Token refresh".into(),
+            body: body.into(),
+        }));
+    }
+
+    /// The commit that the user sees.
+    fn head(&self) -> Sha {
+        let now = self.w.t.now();
+        let shown = now.prs.iter().find(|known| known.id == pr());
+        shown.expect("the pull request").head.clone()
+    }
+
+    fn hints(&self) -> AiRequest {
+        AiRequest::Hints {
+            id: RUN,
+            pr: pr(),
+            head: self.head(),
+            agreed: None,
+        }
+    }
+
+    async fn asks(&self) -> StoryAnswer {
+        self.ask(self.hints()).await
+    }
+
+    async fn known(&self) -> Option<KnownHints> {
+        let content = self.w.t.engine.look_at(Subject::Hints(pr())).await;
+        match *content.expect("hints") {
+            Content::Hints(known) => known.map(|known| *known),
+            other => panic!("hints, not {other:?}"),
+        }
+    }
+
+    async fn changes(&self) -> Changes {
+        let at = Subject::Changes(pr());
+        let content = self.w.t.fake.world.github.look(&at).await;
+        match content.expect("changes") {
+            Content::Changes(changes) => changes,
+            other => panic!("changes, not {other:?}"),
+        }
+    }
+
+    /// The pull request is another one from now on.
+    async fn turns(&self, change: impl FnOnce(&mut crate::domain::Pr)) {
+        let mut data = of_demo(&self.w.t).await;
+        let mut prs = data.prs.iter_mut();
+        change(prs.find(|known| known.id == pr()).expect("it"));
+        tell(&self.w.t, data);
+        self.w.t.engine.sync().await;
+    }
+
+    fn sent(&self) -> Vec<Value> {
+        self.ai.runs().into_iter().map(|(_, data)| data).collect()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reviewer_gets_hints_about_the_commit_that_they_see() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.known().await, None);
+
+    assert_eq!(a.asks().await, done(LOOKED));
+
+    let known = a.known().await.expect("hints");
+    assert_eq!((&known.pr, &known.head), (&pr(), &a.head()));
+    assert_eq!(
+        (&*known.by, &*known.hints.summary),
+        ("Claude Code", SUMMARY)
+    );
+    let [place] = &known.hints.places[..] else {
+        panic!("one place")
+    };
+    assert!(matches!(&place.at, HintPlace::Line(path, _) if path == FILE));
+    let [sent] = &a.sent()[..] else {
+        panic!("one question")
+    };
+    let sent = sent.to_string();
+    for part in ["Token refresh", TEXT, FILE, "self.save(&new)"] {
+        assert!(sent.contains(part), "{part} in {sent}");
+    }
+    let story = a.w.t.engine.details(StoryKey(STORY.into()), None).await;
+    let story = story.expect("the story");
+    assert!(sent.contains(&story.title), "{sent}");
+    assert_eq!(known.hints.criteria.len(), story.criteria.len());
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_before_the_yes() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    a.ai.say(Ok(answer()));
+
+    let (question, asked) = consent(a.asks().await);
+
+    let begins = format!("May Claude Code look at pull requests of {REPO} for you?");
+    assert!(question.starts_with(&begins), "{question}");
+    for part in ["its changed lines", "without the comments", "all repos"] {
+        assert!(question.contains(part), "{part} in {question}");
+    }
+    assert!(a.sent().is_empty());
+    assert_eq!(a.known().await, None);
+
+    let request = AiRequest::Hints {
+        id: RUN,
+        pr: pr(),
+        head: a.head(),
+        agreed: Some(asked),
+    };
+    assert_eq!(a.ask(request).await, done(LOOKED));
+    // The next one goes without a question.
+    a.has_text("Another text");
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+}
+
+/// A story is something else than code.
+#[tokio::test(start_paused = true)]
+async fn a_yes_for_stories_is_none_for_code() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    for purpose in ["Write", "Check", "Improve"] {
+        a.agree_to(purpose);
+        consent(a.asks().await);
+    }
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repo_that_allows_no_agent_sends_nothing() {
+    let claude = repo("/nowhere", "\"claude\"");
+    let not_for_stories =
+        "[[repos]]\npath = \"/stories\"\njira_projects = [\"PAY\"]\nagents = [\"codex\"]\n";
+    for settings in [
+        // The settings don't know the repo.
+        String::new(),
+        repo("/nowhere", ""),
+        repo("/nowhere", "\"codex\""),
+        repo("/nowhere", "\"claude: opus\""),
+        // One of its folders says no.
+        claude.clone() + &repo("/elsewhere", ""),
+        claude.clone() + &repo("/elsewhere", "\"codex\""),
+        // The code may go there, the story may not.
+        claude.clone() + not_for_stories,
+        format!("[ai]\nprograms = [\"codex\"]\n{claude}"),
+    ] {
+        let a = reviewer_with(&settings).await;
+        a.agree_to("Hints");
+        let why = failed(a.asks().await);
+        let begins = format!("Your settings let no AI program see the code of {REPO}");
+        assert!(why.starts_with(&begins), "{why} with {settings}");
+        assert!(a.sent().is_empty(), "{settings}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mistake_in_the_settings_allows_nobody() {
+    let a = reviewer_with("[[repos]]\npath = 1\n").await;
+    a.agree_to("Hints");
+    let why = failed(a.asks().await);
+    assert!(why.starts_with("Your settings have a mistake"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn code_that_has_to_stay_here_goes_to_no_service() {
+    let local = "\"opencode: ollama/qwen3:8b\"";
+    let programs = "[ai]\nprograms = [\"opencode: ollama/qwen3:8b\"]\n";
+    let is_at = |a: &Author, place| {
+        a.ai.statuses.lock().expect("lock").clear();
+        a.ai.is(crate::ai::Status {
+            place: Some(place),
+            ..ready(Program::OpenCode)
+        });
+    };
+    let model = || "qwen3:8b".to_string();
+    // It's enough that one folder wants it so.
+    let mixed = format!("{local}, \"claude\"");
+    let two = repo("/nowhere", &mixed) + &repo("/elsewhere", local);
+    for repos in [repo("/nowhere", local), two] {
+        let a = reviewer_with(&format!("{programs}{repos}")).await;
+        is_at(
+            &a,
+            Place::Elsewhere {
+                model: model(),
+                host: "https://ollama.com:443".into(),
+            },
+        );
+        let why = failed(a.asks().await);
+        let only = format!("Your settings allow only models on this computer for {REPO}");
+        assert!(why.contains(&only), "{why}");
+
+        is_at(&a, Place::Here { model: model() });
+        consent(a.asks().await);
+        assert!(a.sent().is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_same_commit_is_paid_for_once() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+    let first = a.known().await;
+
+    assert_eq!(a.asks().await, done(KNOWN));
+    let a = a.restarted().await;
+    a.has_text(TEXT);
+    assert_eq!(a.known().await, first);
+    assert_eq!(a.asks().await, done(KNOWN));
+    assert_eq!(a.sent().len(), 1);
+
+    // Another text can make another answer.
+    a.has_text("Saves nothing any more.");
+    a.ai.say(Ok(said(&json!([]))));
+    assert_eq!(a.asks().await, done(LOOKED));
+    assert_eq!(a.sent().len(), 2);
+    assert_eq!(a.known().await.expect("hints").hints.places, []);
+}
+
+/// Two windows can ask at the same time.
+#[tokio::test(start_paused = true)]
+async fn whoever_waited_for_the_same_question_pays_nothing() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.ai.take(60);
+    let first = a.start(a.hints()).await;
+    let second = a.begin(a.hints());
+
+    assert_eq!(first.await.expect("no panic"), done(LOOKED));
+    assert_eq!(second.await.expect("no panic"), done(KNOWN));
+    assert_eq!(a.sent().len(), 1);
+}
+
+/// Such as after a rebase.
+#[tokio::test(start_paused = true)]
+async fn a_new_commit_with_the_same_lines_keeps_its_hints() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let new = Sha("beef".into());
+    let changes = Changes {
+        head: new.clone(),
+        ..a.changes().await
+    };
+    a.w.t.fake.tell_changes(changes);
+    a.turns(|pr| pr.head = new.clone()).await;
+
+    assert_eq!(a.asks().await, done(KNOWN));
+
+    assert_eq!(a.known().await.expect("hints").head, new);
+    assert_eq!(a.sent().len(), 1);
+    let a = a.restarted().await;
+    assert_eq!(a.known().await.expect("hints").head, new);
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_commits_stop_the_question() {
+    let a = reviewer().await;
+    let changes = Changes {
+        head: Sha("beef".into()),
+        ..a.changes().await
+    };
+    let why = "shop/billing-api#91 has new commits, so nothing was sent. Look at them first, \
+               then ask again.";
+
+    // They come while another question is under way.
+    a.ai.take(60);
+    let other = author_story(&a).await;
+    let task = a.begin(a.hints());
+    wait_ms(1_000).await;
+    a.w.t.fake.tell_changes(changes);
+    assert_eq!(failed(task.await.expect("no panic")), why);
+    other.await.expect("no panic");
+
+    // They were there before.
+    assert_eq!(failed(a.asks().await), why);
+    assert_eq!(a.sent().len(), 1, "only the other question");
+    assert_eq!(a.known().await, None);
+}
+
+/// Another question that takes a while.
+async fn author_story(a: &Author) -> JoinHandle<StoryAnswer> {
+    let consents = json!([
+        {"account": null, "target": target(Program::Claude), "purpose": "Hints"},
+        {"account": null, "target": target(Program::Claude)},
+    ]);
+    let file = a.w.t.dir.path().join("consents.json");
+    std::fs::write(file, consents.to_string()).expect("write");
+    a.start(write(NOTE)).await
+}
+
+/// The settings can change while another question is under way.
+#[tokio::test(start_paused = true)]
+async fn a_repo_that_says_no_meanwhile_sends_nothing() {
+    let a = reviewer().await;
+    a.ai.take(60);
+    let other = author_story(&a).await;
+    let task = a.begin(a.hints());
+    wait_ms(1_000).await;
+    let settings = a.w.t.dir.path().join("settings.toml");
+    std::fs::write(settings, repo("/nowhere", "")).expect("write");
+
+    let why = failed(task.await.expect("no panic"));
+
+    assert!(why.starts_with("Your settings let no AI"), "{why}");
+    other.await.expect("no panic");
+    assert_eq!(a.sent().len(), 1, "only the other question");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_story_that_could_not_be_read_is_not_called_missing() {
+    let a = reviewer().await;
+    a.w.t.fake.on_story(failing(PortError::Offline));
+
+    let why = failed(a.asks().await);
+
+    let begins = "PAY-129, the story of shop/billing-api#91, couldn't be read, so nothing was \
+                  sent to an AI: ";
+    assert!(why.starts_with(begins), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// Its project is on the board, so the key means a story.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_the_board_lacks_is_not_called_missing() {
+    let a = reviewer().await;
+    a.turns(|pr| pr.branch = "lena:PAY-9999-token".into()).await;
+
+    let why = failed(a.asks().await);
+
+    assert!(why.starts_with("PAY-9999, the story of"), "{why}");
+    assert!(why.ends_with("link the pull request to another one or to none."));
+    assert!(a.sent().is_empty());
+
+    // Only the text of the pull request names it.
+    a.turns(|pr| {
+        pr.branch = "token".into();
+        pr.also = vec![StoryKey("PAY-9999".into())];
+    })
+    .await;
+    let why = failed(a.asks().await);
+    assert!(why.starts_with("PAY-9999, the story of"), "{why}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_without_a_story_is_looked_at_too() {
+    let a = reviewer().await;
+    // It looks like a key, but there is no such project.
+    let without = |pr: &mut crate::domain::Pr| {
+        pr.branch = "utf-8".into();
+        pr.title = "Read UTF-8".into();
+    };
+    a.turns(without).await;
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+    assert_eq!(a.sent()[0]["story"], Value::Null);
+}
+
+/// Whatever its branch says.
+#[tokio::test(start_paused = true)]
+async fn the_user_says_that_there_is_no_story() {
+    let a = reviewer().await;
+    a.turns(|pr| pr.branch = "PAY-9999-token".into()).await;
+    let link = crate::domain::Deed::Link {
+        pr: pr(),
+        story: None,
+    };
+    a.w.t.engine.change(|state| {
+        let kept = crate::engine::linking::keep_link(state, &link);
+        kept.map(drop).expect("linked");
+    });
+    let shown =
+        a.w.t
+            .now()
+            .prs
+            .iter()
+            .find(|known| known.id == pr())
+            .cloned();
+    assert_eq!(shown.expect("it").link, Link::Manual);
+
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+    assert_eq!(a.sent()[0]["story"], Value::Null);
+}
+
+#[tokio::test(start_paused = true)]
+async fn texts_that_could_not_be_read_stop_the_question() {
+    let a = reviewer().await;
+    a.w.t.fake.tell_pr_texts(Err(PortError::Offline));
+    failed(a.asks().await);
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn nobody_pays_for_changes_without_a_line() {
+    let a = reviewer().await;
+    let changes = Changes {
+        files: Vec::new(),
+        ..a.changes().await
+    };
+    a.w.t.fake.tell_changes(changes);
+    let why = "This pull request has no changed line that an AI may see, so nothing was sent.";
+    assert_eq!(failed(a.asks().await), why);
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn hints_go_with_the_closed_pull_request() {
+    let at = crate::domain::samples::at(5);
+    for state in [PrState::Merged(at), PrState::Closed(at)] {
+        let a = reviewer().await;
+        a.ai.say(Ok(answer()));
+        a.asks().await;
+        a.turns(|_| {}).await;
+        assert!(a.known().await.is_some(), "it is still open");
+        let request = a.hints();
+
+        a.turns(|pr| pr.state = state).await;
+
+        assert_eq!(a.known().await, None);
+        let why = "shop/billing-api#91 isn't among the open pull requests.";
+        assert_eq!(failed(a.ask(request).await), why);
+        assert_eq!(a.sent().len(), 1);
+        a.w.t.engine.saved().await;
+        assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_answer_leaves_the_older_hints() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let first = a.known().await;
+    a.has_text("Another text");
+
+    a.ai.say(Err(AiError::TooSlow(Program::Claude)));
+    failed(a.asks().await);
+    a.ai.say(Ok(Answer::Checked(json!({"verdict": "approve"}))));
+    let why = "The AI didn't answer as asked, so there are no hints. Try again.";
+    assert_eq!(failed(a.asks().await), why);
+
+    assert_eq!(a.known().await, first);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stopped_look_says_and_keeps_nothing() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.ai.take(60);
+    let task = a.start(a.hints()).await;
+
+    assert_eq!(a.ask(AiRequest::Stop { id: RUN }).await, done(""));
+
+    assert_eq!(failed(task.await.expect("no panic")), "You stopped the AI.");
+    assert_eq!(a.known().await, None);
+    let log = a.w.t.now().log.clone();
+    assert_eq!(log[0].result, "stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_names_the_program_and_no_text() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let log = a.w.t.now().log.clone();
+    assert_eq!(log[0].what, "look at a pull request with Claude Code");
+    let target = log[0].target.as_deref();
+    assert_eq!(
+        (target, &*log[0].result),
+        (Some("shop/billing-api#91"), "ok")
+    );
+    let text = format!("{log:?}").to_lowercase();
+    for word in ["token refresh", "restart", "refresh."] {
+        assert!(!text.contains(word), "the log has {word}");
+    }
+}
+
+/// They have words of both.
+#[tokio::test(start_paused = true)]
+async fn hints_go_with_the_login() {
+    for service in [Service::Jira, Service::Github] {
+        let a = reviewer().await;
+        a.ai.say(Ok(answer()));
+        a.asks().await;
+        a.w.t.engine.saved().await;
+
+        a.w.t.engine.logged_out(service);
+
+        assert_eq!(a.known().await, None);
+        a.w.t.engine.saved().await;
+        assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_an_ai_says_after_a_logout_is_gone() {
+    for service in [Service::Jira, Service::Github] {
+        let a = reviewer().await;
+        a.ai.say(Ok(answer()));
+        a.ai.take(60);
+        let task = a.start(a.hints()).await;
+
+        a.w.t.engine.logged_out(service);
+
+        let why = failed(task.await.expect("no panic"));
+        assert!(why.starts_with("The login changed meanwhile"), "{why}");
+        assert_eq!(a.known().await, None);
+    }
+}
+
+/// The same for another account on the same computer.
+#[tokio::test(start_paused = true)]
+async fn another_account_gets_no_hints_of_the_first() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let other = JiraAccount {
+        site: "other.example".into(),
+        email: "x@example.com".into(),
+        board: 1,
+    };
+    let engine = &a.w.t.engine;
+    engine.change(|state| state.change_account(Some(other), false));
+    assert_eq!(a.known().await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_the_newest_hints_are_kept() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let first = a.w.t.engine.lock().hints.of(&pr()).cloned().expect("hints");
+    let of = |number| PrId { number, ..pr() };
+    for number in 1_000..1_100 {
+        let mut hints = first.clone();
+        hints.told.pr = of(number);
+        hints.told.at = jiff::Timestamp::now();
+        a.w.t.engine.change(|state| state.keep_hints(hints));
+        assert_eq!(a.known().await.is_some(), number < 1_099);
+    }
+    a.w.t.engine.saved().await;
+    let saved = open_store(&a.w.t.dir).hints().expect("hints").items;
+    assert_eq!(saved.len(), 100);
+    assert!(saved.iter().all(|hints| hints.told.pr != pr()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unsure_ai_is_shown_as_unsure() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let known = a.known().await.expect("hints");
+    let criteria = &known.hints.criteria;
+    assert!(criteria.iter().all(|one| one.is_there == IsThere::Unsure));
+}

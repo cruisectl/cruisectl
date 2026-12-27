@@ -34,6 +34,8 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
+    /// What a reviewer should look at. Only this one gets code.
+    Hints,
 }
 
 impl Purpose {
@@ -42,7 +44,7 @@ impl Purpose {
         *self == Self::Write
     }
 
-    /// The start of the question, for a program and a project.
+    /// The start of the question, for a program and a project, or a repo for its code.
     fn question(self, name: &str, project: &str) -> String {
         match self {
             Self::Write => format!(
@@ -59,7 +61,30 @@ impl Purpose {
                  improve: its title and its description from Jira. It also gets your note and \
                  your template. You see each change before Jira gets it."
             ),
+            Self::Hints => format!(
+                "May {name} look at pull requests of {project} for you? It gets each one that you \
+                 ask about: its title, its text and its changed lines from GitHub, and the title, \
+                 the description and the criteria of its story from Jira, without the comments. \
+                 cruisectl leaves out tokens and files that look like a key or a login, but it \
+                 doesn't recognize every password. A yes counts for all repos that let {name} \
+                 see their code. Each look counts towards your usage."
+            ),
         }
+    }
+
+    /// Why no program of the settings may do it.
+    fn refusal(self, project: &str) -> String {
+        if self == Self::Hints {
+            return format!(
+                "Your settings let no AI program see the code of {project}, so nothing was sent. \
+                 Name one under \"agents\" of each folder of this repo. If you name its model there, \
+                 or have \"programs\" under [ai], add it to those too, with the same model."
+            );
+        }
+        format!(
+            "Your settings allow no AI program for {project}. Look at \"programs\" under [ai], and \
+             at \"agents\" of its repos."
+        )
     }
 }
 
@@ -139,10 +164,7 @@ impl AiDesk {
             }));
         }
         if problems.is_empty() {
-            return Err(format!(
-                "Your settings allow no AI program for {project}. Look at \"programs\" under \
-                 [ai], and at \"agents\" of its repos."
-            ));
+            return Err(purpose.refusal(project));
         }
         Err(problems.join(" "))
     }

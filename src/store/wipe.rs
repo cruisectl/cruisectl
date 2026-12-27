@@ -9,6 +9,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND};
 use super::go_back::names_of_copies;
+use super::hints::{DELETE_HINTS, HINTS};
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
@@ -107,6 +108,7 @@ impl Store {
             tracing::warn!("could not note that a board has to go: {}", error.kind());
         }
         self.conn.execute(DELETE, BOARD)?;
+        self.forget_all_hints()?;
         self.wipe_rest()
     }
 
@@ -132,6 +134,7 @@ impl Store {
         };
         if old == OldGitHub::All {
             self.conn.execute(DELETE, GITHUB)?;
+            self.forget_all_hints()?;
             self.old_github_is_replaced()?;
         }
         // First, since a copy can fail.
@@ -277,5 +280,9 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     conn.busy_timeout(BUSY_LIMIT)?;
     conn.execute_batch("PRAGMA secure_delete = ON")?;
     conn.execute(DELETE, kinds)?;
+    // Older copies don't have it.
+    if conn.table_exists(None, HINTS)? {
+        conn.execute(DELETE_HINTS, [])?;
+    }
     empty_wal(&conn)
 }

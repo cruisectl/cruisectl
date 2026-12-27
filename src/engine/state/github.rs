@@ -26,6 +26,8 @@ impl State {
                 prs: self.loaded(Source::SavedPrs, self.store.load()),
                 runs: self.loaded(Source::SavedPrs, self.store.load()),
             });
+        } else {
+            self.empty_hints();
         }
         let answers = self.loaded(Source::SavedAnswers, self.store.answers());
         let own = |saved: RemarkAnswer| {
@@ -44,7 +46,7 @@ impl State {
 
     /// The pull requests with the user's own answers and with their stories, which
     /// can change with the news of either side.
-    pub(super) fn linked_prs(&self, stories: &[Story]) -> Vec<Pr> {
+    pub(in crate::engine) fn linked_prs(&self, stories: &[Story]) -> Vec<Pr> {
         let keys = stories.iter().map(|story| story.key.clone()).collect();
         let prs = self.github.shown_prs().into_iter();
         prs.map(|pr| self.links.linked(pr, &keys)).collect()
@@ -80,6 +82,7 @@ impl State {
         if self.trouble.is_in(Source::OldGitHub) {
             self.finish_github_logout();
         }
+        self.drop_old_hints();
         let is_new = old != without_ages(&self.github.data);
         if is_new || self.trouble.is_in(Source::SavedPrs) {
             self.save_github();
@@ -99,6 +102,7 @@ impl State {
     /// database and in the copies of it from before an upgrade.
     pub fn empty_github(&mut self) {
         self.github.empty();
+        self.empty_hints();
         self.trouble.forget(Source::GitHub);
         self.delete_old_github(Store::forget_github);
         // Otherwise a save that still waits would bring it back.

@@ -5,6 +5,7 @@ use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use super::sample_tests::saved_hints;
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
 use crate::domain::{Person, Pr, Repo, Run, Story, samples};
@@ -521,4 +522,37 @@ fn going_back_to_a_copy_that_a_logout_did_not_get_to_goes_on_with_the_logout() {
     store.finish_github_logout().expect("goes on");
     assert_eq!(store.load::<Pr>().expect("load").items, []);
     assert!(!files_hold(dir.path(), TITLE));
+}
+
+/// They have words of GitHub and of Jira.
+#[test]
+fn hints_about_pull_requests_go_with_either_logout() {
+    let hints = || {
+        let mut hints = saved_hints();
+        hints.told.hints.summary = TITLE.into();
+        hints
+    };
+    let logouts: [fn(&mut Store) -> Result<(), StoreError>; 3] = [
+        |store| store.forget_board(Copies::Delete),
+        |store| store.forget_board(Copies::KeepLog),
+        Store::forget_github,
+    ];
+    for logout in logouts {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.db");
+        let mut store = Store::open(&path).expect("open");
+        store.save_hints(&hints()).expect("save");
+        drop(store);
+        let mut store = open_next(&path);
+        store.save_hints(&hints()).expect("save");
+        assert_eq!(store.hints().expect("load").items, [hints()]);
+        assert!(copy_of(&path).exists());
+
+        logout(&mut store).expect("log out");
+
+        assert_eq!(store.hints().expect("load").items, []);
+        assert!(!files_hold(dir.path(), TITLE), "while the store is open");
+        drop(store);
+        assert!(!files_hold(dir.path(), TITLE));
+    }
 }

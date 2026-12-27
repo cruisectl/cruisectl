@@ -97,7 +97,8 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, KnownHints, NoLines, ReviewHints,
+    RiskyPlace,
 };
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;

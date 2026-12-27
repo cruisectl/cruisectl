@@ -70,6 +70,7 @@ impl Request {
                 | AiRequest::CountChecks { .. }
                 | AiRequest::CheckMany { .. }
                 | AiRequest::Improve { .. }
+                | AiRequest::Hints { .. }
         )
     }
 }
@@ -580,6 +581,12 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             id,
             story,
             note,
+            agreed: Some(target),
+        },
+        AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {
+            id,
+            pr,
+            head,
             agreed: Some(target),
         },
         other => other,

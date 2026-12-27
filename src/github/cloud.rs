@@ -108,6 +108,7 @@ impl GitHubCloud {
                 Err(Failed::NotSent("GitHub doesn't know works.".into()))
             }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
+            Subject::Hints(_) => Err(Failed::NotSent("GitHub doesn't know hints.".into())),
         }
     }
 }

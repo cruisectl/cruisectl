@@ -35,6 +35,8 @@ pub enum Source {
     SavedReviews,
     /// Which commits the user has seen.
     SavedLooks,
+    /// What an AI said about pull requests.
+    SavedHints,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,

@@ -1,6 +1,6 @@
 //! What is only read while somebody looks at it, with every variant.
 
-use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review};
+use super::{alex, at, key, known_hints, place, pr_id, settling, sha, spent, to_review};
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
@@ -27,6 +27,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Work(_)
         | Subject::Proofs(_)
         | Subject::Proof(..)
+        | Subject::Hints(_)
         | Subject::ToReview { .. } => {}
     }
     match content {
@@ -43,6 +44,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Work(_)
         | Content::Proofs(_)
         | Content::Proof(_)
+        | Content::Hints(_)
         | Content::ToReview(_) => {}
     }
     match body {
@@ -149,6 +151,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Work(WorkId(Uuid::from_u128(1))),
         Subject::Proofs(WorkId(Uuid::from_u128(1))),
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
+        Subject::Hints(pr_id()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -200,6 +203,7 @@ pub fn contents() -> Vec<Content> {
             .map(|page| Content::Work(Box::new(page))),
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
+    .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
     .chain(to_review().map(Content::ToReview))
     .collect()
 }

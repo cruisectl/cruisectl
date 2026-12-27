@@ -114,9 +114,7 @@ impl Links {
     /// The pull request with its story. As it comes from GitHub, `also` has the
     /// keys of all its texts.
     pub fn linked(&self, pr: Pr, stories: &HashSet<StoryKey>) -> Pr {
-        // The branch of a fork comes with its owner, whose name can look like a key.
-        let branch = pr.branch.rsplit(':').next().unwrap_or_default();
-        let mut named = mentions(branch, &pr.title, "");
+        let mut named = mentions(branch_name(&pr), &pr.title, "");
         for key in &pr.also {
             if !named.iter().any(|known| known.key == *key) {
                 let (key, place) = (key.clone(), Place::Body);
@@ -131,6 +129,46 @@ impl Links {
             ..pr
         }
     }
+}
+
+/// The story of a pull request, for somebody who has to know it for sure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoryOfPr {
+    None,
+    Known(StoryKey),
+    /// The board doesn't have it, but one of its projects has such keys.
+    Elsewhere(StoryKey),
+}
+
+impl State {
+    /// `None` if we know no such open pull request.
+    pub fn story_of_pr(&self, id: &PrId) -> Option<StoryOfPr> {
+        let stories = self.shown_stories();
+        let mut prs = self.github.shown_prs().into_iter();
+        let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
+        let keys = stories.iter().map(|story| story.key.clone()).collect();
+        let linked = self.links.linked(pr.clone(), &keys);
+        if let Some(key) = linked.story {
+            return Some(StoryOfPr::Known(key));
+        }
+        if linked.link == Link::Manual {
+            return Some(StoryOfPr::None);
+        }
+        let is_like_one = |key: &StoryKey| {
+            let project = key.project();
+            stories.iter().any(|story| story.key.project() == project)
+        };
+        let named = mentions(branch_name(&pr), &pr.title, "").into_iter();
+        let named = named.map(|mention| mention.key).chain(pr.also.clone());
+        let likely = named.filter(is_like_one).collect();
+        let story = self.links.linked(pr, &likely).story;
+        Some(story.map_or(StoryOfPr::None, StoryOfPr::Elsewhere))
+    }
+}
+
+/// The branch of a fork comes with its owner, whose name can look like a key.
+fn branch_name(pr: &Pr) -> &str {
+    pr.branch.rsplit(':').next().unwrap_or_default()
 }
 
 #[cfg(test)]
