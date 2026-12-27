@@ -276,10 +276,10 @@ async fn a_script_that_only_the_setup_runs_is_a_check() {
 /// Nothing lies in the work folder, but the agent has read what the tests printed.
 #[tokio::test]
 async fn what_the_tests_had_never_gets_into_a_commit_or_a_push() {
-    let more = "test = \"cat values.log\"\ncopy_files = [\"values.log\"]";
-    let Some(site) = site(more).await else { return };
     // Nothing about this name looks like a login, so nothing else would leave it out.
     const FILE: &str = "values.log";
+    let more = "test = \"cat values.log\"\ncopy_files = [\"values.log\"]";
+    let Some(site) = site(more).await else { return };
     let text = "VALUE=made up 4711 4711\n";
     site.world.write(&format!("repo/{FILE}"), text);
     let base = site.folders.newest(&place()).await.expect("newest").commit;

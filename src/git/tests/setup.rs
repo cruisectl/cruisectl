@@ -214,7 +214,7 @@ async fn thousands_of_files_are_no_way_into_a_dead_end() {
     let fill = |folder: &str| {
         for number in 0..MANY {
             let name = format!("{folder}/some-long-name-of-a-package-{number}/index.js");
-            story.write(&name, &format!("{number}\n"));
+            story.write(&name, format!("{number}\n"));
         }
     };
     fill("of-the-agent");
