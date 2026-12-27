@@ -9,8 +9,8 @@ use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::questions::Question;
 use super::{App, Effect, Engine, NewFile, Note, Saved};
-use crate::domain::Subject;
-use crate::domain::report::{Period, ReportOf};
+use crate::domain::report::{Detail, Period, ReportOf, Zone};
+use crate::domain::{Person, Subject};
 use crate::ui::browser;
 use crate::ui::command::{ReportCmd, ReportCommand};
 use crate::ui::hits::Target;
@@ -61,12 +61,16 @@ impl App {
                 self.read_report(of, false);
             }
             ReportCmd::Save => self.offer_files(),
-            ReportCmd::Client if self.open_report().is_none() => self.say_not_open(),
-            ReportCmd::Client => {
-                if let Some(screen) = self.report_screen() {
-                    screen.turn_for_client();
-                }
-            }
+            ReportCmd::Client => self.show_report(Detail::ForClient),
+            ReportCmd::Full => self.show_report(Detail::All),
+        }
+    }
+
+    fn show_report(&mut self, detail: Detail) {
+        if self.open_report().is_none() {
+            self.say_not_open();
+        } else if let Some(screen) = self.report_screen() {
+            screen.show(detail);
         }
     }
 
@@ -96,7 +100,8 @@ impl App {
         let snapshot = self.snapshot.as_ref()?;
         let sprint = snapshot.sprints.iter().find(|sprint| sprint.active);
         if let Some(sprint) = sprint {
-            return Some(ReportOf::Sprint(sprint.id));
+            let zone = Zone::of(&self.time_zone);
+            return Some(ReportOf::Sprint(sprint.id, zone));
         }
         let today = self.today();
         let first = today.checked_sub(DAYS_BEFORE.days()).ok()?;
@@ -116,7 +121,7 @@ impl App {
             return;
         };
         if let Some(screen) = self.report_screen() {
-            screen.open(of, has_all);
+            screen.open(of.clone(), has_all);
         }
         let at = Subject::Report(of);
         if self.looks.awaited() != Some(&at) {
@@ -136,8 +141,21 @@ impl App {
         }
     }
 
+    /// Somebody else can be logged in on GitHub now, also after a time without anybody. An
+    /// engine that has just started doesn't know the login yet.
+    pub(super) fn follow_report_owner(&mut self, me: Option<&Person>) {
+        let Some(me) = me else {
+            return;
+        };
+        let before = self.report_owner.replace(me.id.clone());
+        if before.is_some_and(|before| before != me.id) {
+            self.forget_reports();
+        }
+    }
+
     /// It was about somebody else.
     pub(super) fn forget_reports(&mut self) {
+        self.dialogs.retain(|dialog| !dialog.is_about_report());
         self.looks.forget_reports();
         if let Some(screen) = self.report_screen() {
             screen.forget();
@@ -153,7 +171,7 @@ impl App {
                 Some(self.open_deed(link))
             }
             Cmd::Reload => {
-                let at = Subject::Report(screen.of()?);
+                let at = Subject::Report(screen.of()?.clone());
                 self.read_report_again(&at);
                 Some(Vec::new())
             }
@@ -241,6 +259,7 @@ impl App {
             self.say_not_open();
             return Vec::new();
         };
+        let for_client = screen.is_for_client();
         let Some(text) = screen.text(format) else {
             self.messages.inform(NOT_HERE);
             return Vec::new();
@@ -248,6 +267,7 @@ impl App {
         self.write(NewFile {
             path,
             text,
+            for_client,
             replaces: false,
         })
     }
@@ -263,9 +283,16 @@ impl App {
         match saved {
             Ok(Saved::Done) => {
                 let path = file.path.to_string_lossy();
-                self.messages.inform(&format!("Saved {path}"));
+                self.messages.inform(&if file.for_client {
+                    format!("Saved for a client: {path}")
+                } else {
+                    format!("Saved {path}")
+                });
             }
-            Ok(Saved::IsThere) => self.dialogs.push_back(Question::replace(file).into()),
+            Ok(Saved::IsThere(behind)) => {
+                let question = Question::replace(file, behind);
+                self.dialogs.push_back(question.into());
+            }
             Err(why) => self.messages.fail(&why),
         }
     }

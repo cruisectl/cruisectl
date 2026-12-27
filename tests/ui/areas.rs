@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{Content, Snapshot, Subject, work_list};
 use cruisectl::ui::hits::{Hits, Pane, Spot, Target};
 use cruisectl::ui::screens::looks::Looks;
@@ -15,25 +14,23 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Position;
 
 use super::lists::with_log;
-use super::report::{facts, report};
+use super::report::{facts, report, sprint};
 use super::support::*;
 use super::works_support::queue;
-
-const REPORT: ReportOf = ReportOf::Sprint(42);
 
 /// All screens. A report has to be about something first.
 fn screens() -> Vec<Page> {
     let mut pages = screens::all();
     for page in &mut pages {
         if let Some(report) = page.screen.report_mut() {
-            report.open(REPORT, true);
+            report.open(sprint(42), true);
         }
     }
     pages
 }
 
 fn looks() -> Looks {
-    let at = Subject::Report(REPORT);
+    let at = Subject::Report(sprint(42));
     let mut looks = Looks::default();
     looks.ask(1, at.clone(), &[at], now());
     let content = Content::Report(Box::new(report(facts())));

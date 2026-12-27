@@ -1,6 +1,7 @@
 //! Questions that need a yes or a no.
 
 use std::cell::{Cell, OnceCell};
+use std::path::PathBuf;
 
 use crossterm::event::KeyCode;
 use jiff::Timestamp;
@@ -173,11 +174,21 @@ impl Question {
     }
 
     /// A file with this name is there already.
-    pub fn replace(file: NewFile) -> Self {
+    /// `behind` is the file that a link of this name leads to. That one gets the text, and
+    /// the link stays.
+    pub fn replace(file: NewFile, behind: Option<PathBuf>) -> Self {
         let path = file.path.to_string_lossy();
-        let paragraphs = vec![format!("{path} is there already."), "Replace it?".into()];
+        let paragraphs = match &behind {
+            None => vec![format!("{path} is there already."), "Replace it?".into()],
+            Some(behind) => {
+                let behind = behind.to_string_lossy();
+                let is_link = format!("{path} is a link to {behind}.");
+                vec![is_link, "Replace that file?".into()]
+            }
+        };
         let yes = Answer::Replace(Box::new(NewFile {
             replaces: true,
+            path: behind.unwrap_or(file.path),
             ..file
         }));
         Self::new(paragraphs, yes).after_no("The file stays as it was.")

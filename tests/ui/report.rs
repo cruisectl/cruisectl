@@ -4,12 +4,13 @@ use std::path::PathBuf;
 
 use cruisectl::domain::report::{
     AgentTime, Day, Done, Facts, Hours, HoursSource, Item, Missing, Period, Place, Report,
-    ReportOf, Source, StoryLine, To, Unread, Who,
+    ReportOf, Source, StoryLine, To, Unread, Who, Zone,
 };
 use cruisectl::domain::{Content, PrId, Sha, Snapshot, Subject};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect, NewFile, Saved};
 use cruisectl::ui::keymap::KeyMap;
+use cruisectl::ui::screens::looks::Looks;
 use jiff::civil::Date;
 use jiff::tz::{Offset, TimeZone};
 use jiff::{SignedDuration, Timestamp};
@@ -31,6 +32,11 @@ fn at(text: &str) -> Timestamp {
 
 fn days(first: &str, last: &str) -> Period {
     Period::of_days(date(first), date(last), &TimeZone::UTC).expect("a period")
+}
+
+/// As the window asks, which is in UTC here.
+pub fn sprint(id: u64) -> ReportOf {
+    ReportOf::Sprint(id, Zone::of(&TimeZone::UTC))
 }
 
 fn pr(number: u32) -> PrId {
@@ -235,7 +241,7 @@ fn it_opens_the_sprint_on_the_page_of_today() {
 #[test]
 fn the_question_is_about_the_active_sprint() {
     let mut ui = open(":report", real_snapshot());
-    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+    assert_eq!(asked(&mut ui), Some(sprint(42)));
     assert!(ui.shows("Putting the report together"), "{}", ui.text());
 }
 
@@ -300,7 +306,7 @@ fn a_report_isnt_read_again_by_itself() {
     ui.keys("R");
     assert_shows(&ui, &["Putting the report together again."]);
     assert!(ui.shows("Merged"), "the old one stays:\n{}", ui.text());
-    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+    assert_eq!(asked(&mut ui), Some(sprint(42)));
     // Once is enough.
     ui.keys("R");
     assert_eq!(asked(&mut ui), None);
@@ -351,7 +357,30 @@ fn each_opening_reads_it_anew() {
     let mut ui = showing(facts());
     ui.command(":log");
     ui.command(":report");
-    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+    assert_eq!(asked(&mut ui), Some(sprint(42)));
+}
+
+/// It would be read again, which takes long and asks for much.
+#[test]
+fn many_other_pages_dont_push_the_report_out() {
+    let mut looks = Looks::default();
+    let ask = |looks: &mut Looks, number: u64, at: Subject| {
+        looks.ask(number, at.clone(), std::slice::from_ref(&at), now());
+        let content = Content::Report(Box::new(report(facts())));
+        looks.answer(number, Ok(Box::new(content)));
+    };
+    let day = |day: &str| Subject::Report(ReportOf::Days(days(day, day)));
+    let (old, open) = (day("2026-03-09"), day("2026-03-10"));
+    ask(&mut looks, 1, old.clone());
+    ask(&mut looks, 2, open.clone());
+    for number in 3..=60 {
+        ask(&mut looks, number, Subject::Changes(pr(100)));
+        let run = u32::try_from(number).expect("small");
+        ask(&mut looks, number + 100, Subject::Changes(pr(run)));
+    }
+    assert!(looks.report(&open).is_some());
+    // Of all that were typed, only that one stays.
+    assert!(looks.report(&old).is_none());
 }
 
 /// The engine answers only the last question, and a story asks too.
@@ -381,7 +410,7 @@ fn a_story_in_between_doesnt_lose_the_report() {
     other(&mut ui);
     ui.key(ESC);
     assert_shows(&ui, &["Today", "Merged"]);
-    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+    assert_eq!(asked(&mut ui), Some(sprint(42)));
 }
 
 #[test]
@@ -411,7 +440,7 @@ fn a_sprint_that_hasnt_started_isnt_taken() {
     data.sprints.sort_by_key(|sprint| sprint.active);
     assert!(!data.sprints[0].active);
     let mut ui = open(":report", data);
-    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+    assert_eq!(asked(&mut ui), Some(sprint(42)));
 }
 
 #[test]
@@ -424,7 +453,9 @@ fn a_new_day_comes_by_itself() {
         facts: facts(),
     };
     answer(&mut ui, Ok(longer.clone()));
-    assert_shows(&ui, &["Wed 11 March"]);
+    let tomorrow = now() + SignedDuration::from_hours(24);
+    let text = lines(&ui.buffer_at(tomorrow)).join("\n");
+    assert!(text.contains("Today  Wed 11 March"), "{text}");
 
     // Who looks at a certain day stays there.
     let mut ui = showing(facts());
@@ -595,7 +626,7 @@ fn an_answer_for_another_login_is_dropped() {
         me.id = "U_somebody".into();
         other.sprints[0].id = sprint;
         receive(&mut ui, other);
-        assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(sprint)));
+        assert_eq!(asked(&mut ui), Some(self::sprint(sprint)));
 
         let content = Content::Report(Box::new(report(facts())));
         let late = ToUi::Look {
@@ -606,6 +637,39 @@ fn an_answer_for_another_login_is_dropped() {
         ui.app.on_message(late);
         assert!(!ui.shows("Merged"), "{}", ui.text());
     }
+}
+
+/// In between, nobody is logged in.
+#[test]
+fn a_report_doesnt_outlive_a_logout_and_another_login() {
+    let with_login = |name: Option<&str>| {
+        let mut data = real_snapshot();
+        let me = data.github_me.take();
+        data.github_me = name.and_then(|name| {
+            Some(cruisectl::domain::Person {
+                id: name.into(),
+                ..me?
+            })
+        });
+        data
+    };
+    let mut ui = open(":report", with_login(Some("U_first")));
+    answer(&mut ui, Ok(report(facts())));
+    let mut ui = in_folder(ui);
+    let file = written(&ui.command(":report save week.md"));
+    ui.app.on_saved(file, Ok(Saved::IsThere(None)));
+
+    // After a start of the engine, the login comes a little later.
+    receive(&mut ui, with_login(None));
+    receive(&mut ui, with_login(Some("U_first")));
+    assert_shows(&ui, &["Merged", "Replace it?"]);
+
+    receive(&mut ui, with_login(None));
+    receive(&mut ui, with_login(Some("U_second")));
+    assert!(!ui.shows("Merged"), "{}", ui.text());
+    assert!(!ui.shows("Replace it?"), "{}", ui.text());
+    assert_eq!(ui.command(":report save week.md"), []);
+    assert_eq!(asked(&mut ui), Some(sprint(42)));
 }
 
 #[test]
@@ -633,6 +697,116 @@ fn keys_and_clicks_go_from_day_to_day() {
     assert_shows(&ui, &["Today"]);
     ui.key(TAB);
     assert_shows(&ui, &["All 3 days"]);
+}
+
+#[test]
+fn a_report_with_days_to_come_starts_today() {
+    let mut ui = open(":report 2026-03-09 2026-03-12", real_snapshot());
+    let period = days("2026-03-09", "2026-03-12");
+    let mut data = facts();
+    data.hours[0].day = Day::On(date("2026-03-12"));
+    answer(
+        &mut ui,
+        Ok(Report {
+            period,
+            facts: data,
+        }),
+    );
+    assert_shows(&ui, &["All 4 days"]);
+    ui.keys("h");
+    assert_shows(&ui, &["Today", "Merged"]);
+    ui.key(TAB);
+    ui.key(TAB);
+    assert_shows(&ui, &["Today", "Merged"]);
+
+    ui.keys("l");
+    let not_yet = "This day hadn't come yet when the report was made.";
+    assert_shows(&ui, &["Wed 11 March", not_yet]);
+    assert!(!ui.shows("Nothing was found"), "{}", ui.text());
+    let text = copied(&mut ui);
+    assert!(
+        text.contains(not_yet) && !text.contains("Nothing"),
+        "{text}"
+    );
+    // Time can be logged ahead.
+    ui.keys("l");
+    assert_shows(&ui, &["Thu 12 March", "Logged 1h"]);
+    assert!(!ui.shows("hadn't come"), "{}", ui.text());
+    ui.keys("l");
+    assert_shows(&ui, &["All 4 days"]);
+    ui.keys("hhh");
+    assert_shows(&ui, &["Yesterday", "Nothing was found."]);
+}
+
+/// The report was made before, so it can't know.
+#[test]
+fn a_day_that_has_come_since_doesnt_look_empty() {
+    let mut ui = open(":report 2026-03-10 2026-03-11", real_snapshot());
+    let period = days("2026-03-10", "2026-03-11");
+    let report = Report {
+        period,
+        facts: facts(),
+    };
+    answer(&mut ui, Ok(report));
+    ui.key(TAB);
+    let tomorrow = now() + SignedDuration::from_hours(24);
+    let text = lines(&ui.buffer_at(tomorrow)).join("\n");
+    assert!(text.contains("Today  Wed 11 March"), "{text}");
+    assert!(
+        text.contains("hadn't come yet when the report was made"),
+        "{text}"
+    );
+}
+
+/// Even if it brings the same.
+#[test]
+fn reading_it_again_on_that_day_says_what_was_found() {
+    let period = days("2026-03-10", "2026-03-11");
+    let report = Report {
+        period,
+        facts: facts(),
+    };
+    let mut ui = open(":report 2026-03-10 2026-03-11", real_snapshot());
+    answer(&mut ui, Ok(report.clone()));
+    ui.key(TAB);
+    let tomorrow = now() + SignedDuration::from_hours(24);
+    ui.buffer_at(tomorrow);
+    ui.keys("R");
+    let (ask, at) = ui.looks_for(tomorrow).expect("a question");
+    let answer = Ok(Box::new(Content::Report(Box::new(report))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    let text = lines(&ui.buffer_at(tomorrow)).join("\n");
+    assert!(text.contains("Today  Wed 11 March"), "{text}");
+    assert!(text.contains("Nothing was found."), "{text}");
+}
+
+#[test]
+fn days_that_are_all_to_come_begin_with_the_first() {
+    let mut ui = open(":report 2026-03-20 2026-03-22", real_snapshot());
+    let period = days("2026-03-20", "2026-03-22");
+    let report = Report {
+        period,
+        facts: Facts::default(),
+    };
+    answer(&mut ui, Ok(report));
+    ui.key(TAB);
+    assert_shows(&ui, &["Fri 20 March", "hadn't come yet"]);
+}
+
+/// The engine of an older start can count in the zone from before a journey.
+#[test]
+fn days_of_another_time_zone_are_not_shown_as_whole() {
+    let mut ui = open(":report", real_snapshot());
+    let zone = TimeZone::fixed(Offset::constant(-5));
+    let period = Period::of_days(date("2026-03-08"), date("2026-03-10"), &zone);
+    let report = Report {
+        period: period.expect("a period"),
+        facts: facts(),
+    };
+    answer(&mut ui, Ok(report));
+    assert_shows(&ui, &["Today", "Merged", "! Not everything could be read."]);
+    let text = copied(&mut ui);
+    assert!(text.contains("another time zone"), "{text}");
 }
 
 #[test]
@@ -822,9 +996,51 @@ fn copying_keeps_the_choice_for_a_client() {
     answer(&mut ui, Ok(report(facts())));
     assert_shows(&ui, &["For a client"]);
 
+    // Whoever types it each week gets the same each week.
     ui.command(":report client");
+    assert_shows(&ui, &["For a client"]);
+    assert!(!copied(&mut ui).contains("4f2a9c1"));
+
+    ui.command(":report full");
     assert!(!ui.shows("For a client"), "{}", ui.text());
     assert!(copied(&mut ui).contains("4f2a9c1"));
+    ui.command(":report full");
+    assert!(copied(&mut ui).contains("4f2a9c1"));
+}
+
+#[test]
+fn copying_and_saving_say_that_it_is_for_a_client() {
+    let mut ui = in_folder(showing(facts()));
+    copied(&mut ui);
+    assert!(!ui.shows("for a client"), "{}", ui.text());
+    let file = written(&ui.command(":report save week.md"));
+    ui.app.on_saved(file, Ok(Saved::Done));
+    assert_shows(&ui, &["Saved /home/alex/work/week.md"]);
+    assert!(!ui.shows("for a client"), "{}", ui.text());
+
+    ui.command(":report client");
+    copied(&mut ui);
+    assert_shows(&ui, &["Copied 2026-03-10 as Markdown, for a client."]);
+    let file = written(&ui.command(":report save week.md"));
+    // What is on the screen meanwhile says nothing about the file.
+    ui.command(":report full");
+    ui.app.on_saved(file.clone(), Ok(Saved::Done));
+    assert_shows(&ui, &["Saved for a client: /home/alex/work/week.md"]);
+
+    ui.app.on_saved(file, Ok(Saved::IsThere(None)));
+    let again = written(&ui.keys("y"));
+    ui.app.on_saved(again, Ok(Saved::Done));
+    assert_shows(&ui, &["Saved for a client: /home/alex/work/week.md"]);
+}
+
+#[test]
+fn a_client_hears_nothing_of_gaps_about_agents() {
+    let mut data = facts();
+    data.unread = vec![unread(Missing::WhoDidIt, None, "The log is damaged.")];
+    let mut ui = showing(data);
+    assert_shows(&ui, &["Not everything could be read."]);
+    ui.command(":report client");
+    assert!(!ui.shows("could be read"), "{}", ui.text());
 }
 
 #[test]
@@ -911,7 +1127,7 @@ fn a_name_is_offered_for_keys_and_the_mouse() {
 fn an_existing_file_is_asked_about() {
     let mut ui = in_folder(showing(facts()));
     let file = written(&ui.command(":report save week.md"));
-    ui.app.on_saved(file.clone(), Ok(Saved::IsThere));
+    ui.app.on_saved(file.clone(), Ok(Saved::IsThere(None)));
     assert_shows(
         &ui,
         &["/home/alex/work/week.md is there already.", "Replace it?"],
@@ -919,7 +1135,7 @@ fn an_existing_file_is_asked_about() {
     assert_eq!(ui.keys("n"), []);
     assert_shows(&ui, &["The file stays as it was."]);
 
-    ui.app.on_saved(file.clone(), Ok(Saved::IsThere));
+    ui.app.on_saved(file.clone(), Ok(Saved::IsThere(None)));
     let again = written(&ui.keys("y"));
     assert_eq!(
         again,
@@ -937,6 +1153,26 @@ fn a_folder_that_isnt_there_is_named() {
     let why = "The folder /home/alex/work/old isn't there.";
     ui.app.on_saved(file, Err(why.into()));
     assert_shows(&ui, &[why]);
+}
+
+/// The user has to know which file gets the new text.
+#[test]
+fn the_question_names_the_file_behind_a_link() {
+    let mut ui = in_folder(showing(facts()));
+    let file = written(&ui.command(":report save week.md"));
+    let behind = PathBuf::from("/srv/shared/week.md");
+    ui.app
+        .on_saved(file, Ok(Saved::IsThere(Some(behind.clone()))));
+    assert_shows(
+        &ui,
+        &[
+            "/home/alex/work/week.md is a link to",
+            "/srv/shared/week.md.",
+            "Replace that file?",
+        ],
+    );
+    let again = written(&ui.keys("y"));
+    assert_eq!((again.path, again.replaces), (behind, true));
 }
 
 /// Half a second is enough to lose it.
@@ -964,13 +1200,18 @@ fn nothing_is_saved_or_copied_before_the_report_is_there() {
 
 #[test]
 fn elsewhere_the_commands_lead_to_the_report() {
-    for typed in [":report save", ":report save week.md", ":report client"] {
+    for typed in [
+        ":report save",
+        ":report save week.md",
+        ":report client",
+        ":report full",
+    ] {
         let mut ui = in_folder(Ui::real());
         assert_eq!(ui.command(typed), [], "{typed}");
         assert_shows(&ui, &["Open the report first, with :report."]);
         ui.click(":report");
         assert_shows(&ui, &["The report isn't here yet."]);
-        assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+        assert_eq!(asked(&mut ui), Some(sprint(42)));
     }
 }
 

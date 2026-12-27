@@ -34,6 +34,8 @@ impl Format {
 pub struct NewFile {
     pub path: PathBuf,
     pub text: String,
+    /// Whether it lacks what a client needn't see.
+    pub for_client: bool,
     /// Whether the user wants it in the place of the one that is there.
     pub replaces: bool,
 }
@@ -44,16 +46,18 @@ impl fmt::Debug for NewFile {
         f.debug_struct("NewFile")
             .field("path", &self.path)
             .field("length", &self.text.len())
+            .field("for_client", &self.for_client)
             .field("replaces", &self.replaces)
             .finish()
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Saved {
     Done,
     /// There is another one, which stays as it is.
-    IsThere,
+    /// If its name is a link, this is the file that it leads to.
+    IsThere(Option<PathBuf>),
 }
 
 /// Only the user can read it, and it is never there in half. The error is for the user.
@@ -62,13 +66,14 @@ pub fn save(file: &NewFile) -> Result<Saved, String> {
         path,
         text,
         replaces,
+        ..
     } = file;
     let shown = clean(&path.to_string_lossy());
     if path.is_dir() {
         return Err(format!("{shown} is a folder. Choose another name."));
     }
     if !replaces && !is_missing(path) {
-        return Ok(Saved::IsThere);
+        return Ok(Saved::IsThere(behind(path)));
     }
     let written = if *replaces {
         replace(path, text).map(|()| true)
@@ -80,7 +85,7 @@ pub fn save(file: &NewFile) -> Result<Saved, String> {
     let folder = clean(&folder.to_string_lossy());
     match written {
         Ok(true) => Ok(Saved::Done),
-        Ok(false) => Ok(Saved::IsThere),
+        Ok(false) => Ok(Saved::IsThere(behind(path))),
         Err(error) => Err(match error.kind() {
             ErrorKind::NotFound => {
                 format!("The folder {folder} isn't there. Create it or choose another one.")
@@ -91,6 +96,11 @@ pub fn save(file: &NewFile) -> Result<Saved, String> {
             kind => format!("{shown} could not be saved: {kind}."),
         }),
     }
+}
+
+/// A link that leads nowhere has nothing behind it, so it is a file like others.
+fn behind(path: &Path) -> Option<PathBuf> {
+    path.is_symlink().then(|| path.canonicalize().ok())?
 }
 
 #[cfg(test)]
@@ -106,6 +116,7 @@ mod tests {
         NewFile {
             path: folder.path().join(name),
             text: "# 2026-12-01\n".into(),
+            for_client: false,
             replaces: false,
         }
     }
@@ -129,7 +140,7 @@ mod tests {
         let new = file(&folder, "week.md");
         fs::write(&new.path, "mine").expect("write");
 
-        assert_eq!(save(&new), Ok(Saved::IsThere));
+        assert_eq!(save(&new), Ok(Saved::IsThere(None)));
         assert_eq!(fs::read_to_string(&new.path).expect("read"), "mine");
 
         let wanted = NewFile {
@@ -146,7 +157,21 @@ mod tests {
         let new = file(&folder, "week.md");
         std::os::unix::fs::symlink("nowhere", &new.path).expect("link");
 
-        assert_eq!(save(&new), Ok(Saved::IsThere));
+        assert_eq!(save(&new), Ok(Saved::IsThere(None)));
+    }
+
+    #[test]
+    fn a_link_to_a_file_says_where_it_leads() {
+        let folder = TempDir::new().expect("a folder");
+        let shared = folder.path().canonicalize().expect("a path").join("shared");
+        fs::create_dir(&shared).expect("a folder");
+        let behind = shared.join("week.md");
+        fs::write(&behind, "mine").expect("write");
+        let new = file(&folder, "week.md");
+        std::os::unix::fs::symlink("shared/week.md", &new.path).expect("link");
+
+        assert_eq!(save(&new), Ok(Saved::IsThere(Some(behind.clone()))));
+        assert_eq!(fs::read_to_string(&behind).expect("read"), "mine");
     }
 
     #[test]

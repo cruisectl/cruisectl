@@ -17,7 +17,6 @@ use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width};
 use crate::ui::theme::Theme;
 
-const NOTHING_READ: &str = "Nothing was found in what could be read.";
 /// Between the key of a story, its title and its time.
 const GAP: usize = 2;
 
@@ -102,7 +101,7 @@ pub(super) fn groups(page: &Page, detail: Detail, zone: &TimeZone, room: usize) 
                 name: "What was done".into(),
                 note: String::new(),
                 entries: Vec::new(),
-                empty: NOTHING_READ,
+                empty: page.nothing(detail),
             });
         }
         let missing = Group {

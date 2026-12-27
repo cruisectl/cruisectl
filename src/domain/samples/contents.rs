@@ -5,11 +5,12 @@ use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
 };
-use crate::domain::report::ReportOf;
+use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
     HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
 };
 use crate::domain::*;
+use jiff::tz::TimeZone;
 use uuid::Uuid;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -29,7 +30,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proofs(_)
         | Subject::Proof(..)
         | Subject::ToReview { .. }
-        | Subject::Report(ReportOf::Sprint(_) | ReportOf::Days(_)) => {}
+        | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_)) => {}
     }
     match content {
         Content::Changes(_)
@@ -156,7 +157,7 @@ pub fn subjects() -> Vec<Subject> {
             story: key(),
             repo: REPO.into(),
         },
-        Subject::Report(ReportOf::Sprint(42)),
+        Subject::Report(ReportOf::Sprint(42, Zone::of(&TimeZone::UTC))),
         Subject::Report(ReportOf::Days(report().period)),
     ]
 }

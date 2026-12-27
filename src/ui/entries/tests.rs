@@ -123,7 +123,7 @@ fn every_cmd() -> Vec<Cmd> {
         Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log, Report })),
         Sprint(every!(SprintCmd { Create, Start, Close })),
         Ready(every!(ReadyCmd { Check, Ask, Yes, No, Sprint, Stop })),
-        Report(every!(ReportCmd { Open, Save, Client })),
+        Report(every!(ReportCmd { Open, Save, Client, Full })),
         NotReady(["demo"]),
     )
 }

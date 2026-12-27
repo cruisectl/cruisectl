@@ -72,8 +72,10 @@ pub enum ReportCmd {
     Open,
     /// Lets the user choose the kind of file.
     Save,
-    /// Leaves out what a client needn't see, or shows everything again.
+    /// Leaves out what a client needn't see.
     Client,
+    /// Shows everything again.
+    Full,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -289,6 +291,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Open), &["report"], "Show what was done"),
     command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
     command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
+    command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
@@ -460,6 +463,7 @@ mod tests {
             (":report", Cmd::Report(ReportCmd::Open)),
             (":report save", Cmd::Report(ReportCmd::Save)),
             (":report client", Cmd::Report(ReportCmd::Client)),
+            (":report full", Cmd::Report(ReportCmd::Full)),
             (":q", Cmd::Quit),
             (":quit", Cmd::Quit),
             (":shell", Cmd::Shell),

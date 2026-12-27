@@ -131,9 +131,10 @@ impl Engine {
         jira: &Arc<dyn Jira>,
         login: u64,
     ) -> Result<(Period, bool), String> {
-        let id = match of {
+        let (id, zone) = match of {
             ReportOf::Days(period) => return Ok((period, false)),
-            ReportOf::Sprint(id) => id,
+            // If it isn't known here, the pages say that the days don't fit.
+            ReportOf::Sprint(id, zone) => (id, zone.find().unwrap_or_else(TimeZone::system)),
         };
         let jira = jira.clone();
         let sprint = self.read_jira(login, async move { jira.sprint(id).await });
@@ -146,7 +147,7 @@ impl Engine {
             // Jira doesn't have the day for every old one.
             SprintState::Closed => sprint.closed.or(sprint.ends).ok_or(NO_END)?.min(now),
         };
-        let period = Period::end_of(starts.ok_or(NOT_STARTED)?, ends, &TimeZone::system());
+        let period = Period::end_of(starts.ok_or(NOT_STARTED)?, ends, &zone);
         period.map_err(|why| why.to_string())
     }
 

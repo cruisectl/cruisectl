@@ -175,6 +175,11 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
+    /// Whether it has a report in it.
+    pub fn is_about_report(&self) -> bool {
+        matches!(self, Self::Question(question) if matches!(question.yes, Answer::Replace(_)))
+    }
+
     pub fn is_about_story(&self) -> bool {
         match self {
             Self::Question(question) => {

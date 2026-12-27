@@ -266,6 +266,8 @@ pub struct App {
     site: Option<String>,
     /// Where the program was started, for the files that the user names.
     folder: PathBuf,
+    /// The ID of who was last logged in on GitHub, while a report can be here.
+    report_owner: Option<String>,
     /// How many files are being written.
     saving: usize,
     /// How often the user asked to draw everything anew.
@@ -292,12 +294,6 @@ pub struct App {
     carry: Option<dragging::Carry>,
     /// The last command that a click ran and that should not run twice.
     last_run: Option<(Cmd, Timestamp)>,
-}
-
-/// Whether somebody else is logged in on GitHub now. Without an answer nobody knows.
-fn has_other_github(before: &Snapshot, now: &Snapshot) -> bool {
-    let both = before.github_me.as_ref().zip(now.github_me.as_ref());
-    both.is_some_and(|(before, now)| before.id != now.id)
 }
 
 impl App {
@@ -360,6 +356,7 @@ impl App {
             posts: posts::Posts::default(),
             site: None,
             folder: PathBuf::from("/"),
+            report_owner: None,
             saving: 0,
             redraws: 0,
             too_small: Cell::new(false),
@@ -450,9 +447,8 @@ impl App {
                     self.put_story_back();
                     self.forget_account();
                     self.elsewhere = 0;
-                } else if before.is_some_and(|before| has_other_github(before, &snapshot)) {
-                    self.forget_reports();
                 }
+                self.follow_report_owner(snapshot.github_me.as_ref());
                 let snapshot = among_others(*snapshot);
                 self.names.follow(&snapshot);
                 self.snapshot = Some(snapshot);
