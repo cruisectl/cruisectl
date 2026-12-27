@@ -125,6 +125,28 @@ pub(super) mod tests {
         assert_eq!(store.work_records().expect("load").items, [second]);
     }
 
+    /// Or a kill between the two would leave a work whose record is wrong for good.
+    #[test]
+    fn a_work_is_not_saved_without_its_record() {
+        let (_dir, mut store) = temp_store();
+        let saved = saved_works().remove(0);
+        let record = work_records().remove(0);
+        store
+            .save_work_with(&saved, &[], &[], Some(&record))
+            .expect("save");
+        let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON work_records
+            BEGIN SELECT RAISE(ABORT, 'refused'); END";
+        store.conn.execute_batch(refuse).expect("a trigger");
+        let mut later = saved.clone();
+        later.work.round += 1;
+
+        let result = store.save_work_with(&later, &[], &[], Some(&record));
+
+        assert!(result.is_err());
+        let works = store.works().expect("load").items;
+        assert_eq!(works, [saved]);
+    }
+
     /// Whoever shows the figures has to say that some are missing.
     #[test]
     fn a_record_that_can_not_be_read_is_a_problem() {
