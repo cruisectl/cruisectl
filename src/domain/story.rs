@@ -6,6 +6,11 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::StoryMark;
+use super::account::is_github_repo;
+
+#[cfg(test)]
+#[path = "story_tests.rs"]
+mod tests;
 
 /// Jira's own ID of a story. It stays when the story gets another key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -17,13 +22,38 @@ impl fmt::Display for IssueId {
     }
 }
 
-/// The Jira key, such as `PAY-129`.
+/// The Jira key, such as `PAY-129`, or an issue on GitHub, such as `shop/pay#12`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct StoryKey(pub String);
 
 impl StoryKey {
+    /// For an issue on GitHub, that is its repo.
     pub fn project(&self) -> Option<&str> {
-        self.0.rsplit_once('-').map(|(project, _)| project)
+        let issue = self.issue().map(|(repo, _)| repo);
+        issue.or_else(|| self.0.rsplit_once('-').map(|(project, _)| project))
+    }
+
+    /// The repo and the number, if it is an issue on GitHub.
+    pub fn issue(&self) -> Option<(&str, u32)> {
+        let (repo, number) = self.0.split_once('#')?;
+        let is_number = number.chars().all(|c| c.is_ascii_digit());
+        let is_issue = is_number && is_github_repo(repo);
+        Some((repo, number.parse().ok().filter(|_| is_issue)?))
+    }
+
+    /// What names the story in a branch of this repo. An issue of the repo itself has only
+    /// its number there, and one of another repo also the name of that.
+    pub fn in_branch(&self, repo: &str) -> String {
+        let Some((home, number)) = self.issue() else {
+            return self.0.clone();
+        };
+        if home.eq_ignore_ascii_case(repo) {
+            return number.to_string();
+        }
+        let name = home.rsplit('/').next().unwrap_or_default();
+        let name = name.replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "-");
+        let name = name.trim_start_matches(['-', '_']);
+        format!("{name}-{number}")
     }
 }
 

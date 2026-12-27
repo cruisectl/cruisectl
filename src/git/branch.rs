@@ -28,21 +28,23 @@ pub enum NameError {
     Invalid(String),
 }
 
-/// The branch for a story, such as `feat/PAY-142-round-totals`. The title is
-/// cut at a word if the name would get too long.
+/// The branch for a story in this repo, such as `feat/PAY-142-round-totals`. The
+/// title is cut at a word if the name would get too long.
 pub fn branch_name(
+    repo: &str,
     pattern: &str,
     key: &StoryKey,
     title: &str,
     issue_type: &str,
 ) -> Result<String, NameError> {
-    if !is_plain(&key.0) || !key.0.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+    let name = key.in_branch(repo);
+    if !is_plain(&name) || !name.starts_with(|c: char| c.is_ascii_alphanumeric()) {
         return Err(NameError::Key(key.0.clone()));
     }
     let pattern = pattern
         .replace(TYPE, branch_type(issue_type))
-        .replace(LOWER_KEY, &key.0.to_ascii_lowercase())
-        .replace(KEY, &key.0);
+        .replace(LOWER_KEY, &name.to_ascii_lowercase())
+        .replace(KEY, &name);
     if pattern.replace(TITLE, "").contains(['{', '}']) {
         return Err(NameError::Pattern(pattern));
     }

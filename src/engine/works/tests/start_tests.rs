@@ -115,17 +115,27 @@ async fn a_work_that_can_not_be_read_keeps_its_branch() {
 /// The name of its branch depends on whether GitHub said that the repo is public.
 #[tokio::test(start_paused = true)]
 async fn a_work_that_can_not_be_read_keeps_its_story() {
-    let with = |branch: &str| NewWork {
-        branch: branch.into(),
-        ..new_work(1)
-    };
-    for (old, new, is_kept) in [
-        ("feat/PAY-1-pay-by-card", "feat/PAY-1", true),
-        ("feat/PAY-1", "feat/PAY-1-pay-by-card", true),
+    let cases = [
+        ("PAY-1", "feat/PAY-1-pay-by-card", "feat/PAY-1", true),
+        ("PAY-1", "feat/PAY-1", "feat/PAY-1-pay-by-card", true),
         // As the text says it.
-        ("feat/PAY-1-pay-by-card", "again/PAY-1", false),
-        ("PAY-1", "again/PAY-1", false),
-    ] {
+        ("PAY-1", "feat/PAY-1-pay-by-card", "again/PAY-1", false),
+        ("PAY-1", "PAY-1", "again/PAY-1", false),
+        ("shop/pay#12", "feat/12-pay-by-card", "feat/12", true),
+        ("shop/pay#12", "feat/12-pay-by-card", "again/12", false),
+        (
+            "shop/Web#12",
+            "feat/Web-12-pay-by-card",
+            "feat/Web-12",
+            true,
+        ),
+    ];
+    for (story, old, new, is_kept) in cases {
+        let with = |branch: &str| NewWork {
+            story: StoryKey(story.into()),
+            branch: branch.into(),
+            ..new_work(1)
+        };
         let mut stage = Stage::new(Plan::default(), settings());
         stage.start().await;
         let id = stage.works.add(with(old)).await.expect("add");
@@ -139,6 +149,6 @@ async fn a_work_that_can_not_be_read_keeps_its_story() {
 
         let text = format!("An earlier work on the branch {old} of shop/pay can't be read");
         let refused = answer.is_err_and(|why| why.starts_with(&text));
-        assert_eq!(refused, is_kept, "{old} and {new}");
+        assert_eq!(refused, is_kept, "{story}: {old} and {new}");
     }
 }

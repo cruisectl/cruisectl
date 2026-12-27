@@ -3,7 +3,8 @@
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
-use crate::domain::fixtures::key;
+use crate::config::Config;
+use crate::domain::fixtures::{key, story};
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
@@ -147,6 +148,19 @@ async fn the_next_agent_goes_on_with_the_branch_of_the_last_one() {
         why.ends_with("can't be looked at: The disk is away."),
         "{why}"
     );
+}
+
+#[tokio::test]
+async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
+    let stage = Stage::new().await;
+    let home = Some(stage.dir.path());
+    let config = Config::parse(&of_repo("branch = \"{key}\""), home).expect("settings");
+    let cases = [("shop/billing-api#12", "12"), ("shop/web#12", "web-12")];
+    for (issue, expected) in cases {
+        let (story, repo) = (story(issue), &config.repos[0]);
+        let branch = stage.engine.branch_for(None, None, &story, repo, false);
+        assert_eq!(branch.await.name.as_deref(), Ok(expected), "{issue}");
+    }
 }
 
 #[tokio::test]

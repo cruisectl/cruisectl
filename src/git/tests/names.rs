@@ -5,12 +5,20 @@ use crate::config::DEFAULT_BRANCH;
 use crate::domain::StoryKey;
 use crate::git::{GitError, NameError, Taken, branch_name, check_branch};
 
+const REPO: &str = "shop/pay";
+
 fn name(title: &str) -> String {
     named(DEFAULT_BRANCH, title).expect("should name")
 }
 
 fn named(pattern: &str, title: &str) -> Result<String, NameError> {
-    branch_name(pattern, &StoryKey("PAY-142".to_string()), title, "Story")
+    branch_name(
+        REPO,
+        pattern,
+        &StoryKey("PAY-142".to_string()),
+        title,
+        "Story",
+    )
 }
 
 #[test]
@@ -120,15 +128,47 @@ fn the_type_comes_from_the_issue_type() {
     ];
     for (issue_type, expected) in cases {
         let key = StoryKey("PAY-142".to_string());
-        let name = branch_name("{type}/{key}", &key, "x", issue_type);
+        let name = branch_name(REPO, "{type}/{key}", &key, "x", issue_type);
         assert_eq!(name.as_deref(), Ok(expected));
     }
 }
 
 #[test]
+fn an_issue_is_named_by_its_number_and_that_of_another_repo_also_by_the_repo() {
+    let of = |key: &str, pattern| branch_name(REPO, pattern, &StoryKey(key.into()), "Tax", "Bug");
+    let cases = [
+        ("shop/pay#12", "fix/12-tax"),
+        ("Shop/Pay#12", "fix/12-tax"),
+        ("shop/web#12", "fix/web-12-tax"),
+        ("other/pay#12", "fix/pay-12-tax"),
+        ("shop/Pay.js#12", "fix/Pay-js-12-tax"),
+        ("shop/.github#12", "fix/github-12-tax"),
+        ("shop/_docs#12", "fix/docs-12-tax"),
+        ("shop/a..b#12", "fix/a--b-12-tax"),
+    ];
+    for (key, expected) in cases {
+        assert_eq!(of(key, DEFAULT_BRANCH).as_deref(), Ok(expected), "{key}");
+    }
+    let lower = of("shop/Web#12", "{key:lower}");
+    assert_eq!(lower.as_deref(), Ok("web-12"));
+}
+
+#[test]
 fn a_key_that_is_no_key_is_refused() {
-    for key in ["", "../x", "-x", "PAY 1", "PAY/1", "{title}"] {
-        let error = branch_name(DEFAULT_BRANCH, &StoryKey(key.to_string()), "x", "Bug");
+    let keys = [
+        "",
+        "../x",
+        "-x",
+        "PAY 1",
+        "PAY/1",
+        "{title}",
+        "shop/pay#x",
+        "shop/pay/x#1",
+        // Without a letter or a digit, nothing would tell whose number it is.
+        "shop/_#1",
+    ];
+    for key in keys {
+        let error = branch_name(REPO, DEFAULT_BRANCH, &StoryKey(key.to_string()), "x", "Bug");
         assert_eq!(error, Err(NameError::Key(key.to_string())));
     }
 }

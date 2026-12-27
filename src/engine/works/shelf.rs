@@ -250,7 +250,7 @@ impl Hub {
 /// Whether it had this story, and the setting for branches is still the same up to the key.
 /// What comes after the key can be the title, which only a repo that isn't public has there.
 fn is_branch_of_same_story(lost: &LostWork, place: &WorkPlace) -> bool {
-    let key = place.story.0.to_ascii_lowercase();
+    let key = place.story.in_branch(&place.repo).to_ascii_lowercase();
     let start = |branch: &str| {
         let branch = branch.to_ascii_lowercase();
         branch.split_once(&key).map(|(start, _)| start.to_string())

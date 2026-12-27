@@ -157,8 +157,13 @@ impl Engine {
 }
 
 /// The key is no secret, and without it nobody would find the story again.
-pub(super) fn branch_of(pattern: &str, story: &Story, hides_title: bool) -> Result<String, String> {
-    let name = |pattern, title| branch_name(pattern, &story.key, title, &story.kind);
+pub(super) fn branch_of(
+    repo: &str,
+    pattern: &str,
+    story: &Story,
+    hides_title: bool,
+) -> Result<String, String> {
+    let name = |pattern, title| branch_name(repo, pattern, &story.key, title, &story.kind);
     let branch = if hides_title {
         // The pattern can have nothing but the title.
         name(pattern, "").or_else(|_| name(DEFAULT_BRANCH, ""))
