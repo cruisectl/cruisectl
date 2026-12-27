@@ -68,6 +68,7 @@ impl Talk {
                 id: remark.id.clone(),
                 author: remark.author.clone(),
                 from_ai: remark.from_ai,
+                is_bot: remark.is_bot,
                 kind: remark.kind,
                 at: remark.at,
                 place: thread.place.clone(),
@@ -153,6 +154,10 @@ pub struct Remark {
     pub id: RemarkId,
     pub author: Person,
     pub from_ai: bool,
+    /// Whether GitHub calls its author a bot. A person can have the name of one, and an older
+    /// copy doesn't tell.
+    #[serde(default)]
+    pub is_bot: bool,
     pub kind: RemarkKind,
     pub at: Timestamp,
     /// When its text was changed the last time, `None` if it never was.

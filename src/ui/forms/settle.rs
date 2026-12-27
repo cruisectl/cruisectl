@@ -434,7 +434,7 @@ impl SettleForm {
     fn title(&self) -> String {
         let what = match self.point() {
             Point::Check(_) => "Weakened check",
-            // Nobody has disagreed with it, but a colleague has answered it.
+            // Nobody has disagreed with it, but others have a say in it or in its words.
             Point::Dispute(_) if matches!(self.known(), Known::Dispute(point, _) if is_answered(point)) => {
                 "Comment of an AI"
             }

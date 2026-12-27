@@ -57,7 +57,7 @@ cruisectl looks at the repos in your settings that are on GitHub. `cruisectl set
 [github]
 user = "alex" # refuse every other login
 login = "own" # only your token, or "gh" for only the login of gh
-ai_reviewers = ["review-helper"] # accounts that are an AI, beside all bots
+ai_reviewers = ["review-helper"] # accounts that are an AI, beside all bots, and bots that you trust
 
 [[repos]]
 path = "~/work/pay"

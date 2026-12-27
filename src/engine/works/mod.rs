@@ -7,6 +7,7 @@
 
 mod answers;
 mod book;
+mod bots;
 mod build;
 mod carry_out;
 mod deeds;
