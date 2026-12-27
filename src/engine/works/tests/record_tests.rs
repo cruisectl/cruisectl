@@ -756,4 +756,22 @@ async fn another_question_of_the_same_kind_is_another_stop() {
     let both = Hold::Weakened(vec![one.clone(), two.clone()]);
     let accept = Event::User(Wish::Accept(vec![one]));
     assert_eq!(stops(&both, &Hold::Weakened(vec![two]), accept), 1);
+    // The team has it, and the user knew only some of the points when they sent it.
+    let order = |id| Open::Wish {
+        id: OrderId(id),
+        text: "Shorter".into(),
+    };
+    let points = |points: &[Open]| Hold::Needs(Need::NotCleanWithTeam(points.to_vec()));
+    let sent = || Event::User(Wish::Sent(Told::default()));
+    let both = points(&[order(1), order(2)]);
+    assert_eq!(stops(&both, &points(&[order(2)]), sent()), 1);
+    // Something new came up before they sent it.
+    let unfinished = |points: &[Open]| {
+        Hold::Needs(Need::NotFinished {
+            left: LeftOver::default(),
+            points: points.to_vec(),
+        })
+    };
+    let first = unfinished(&[order(1)]);
+    assert_eq!(stops(&first, &unfinished(&[order(1), order(2)]), sent()), 2);
 }

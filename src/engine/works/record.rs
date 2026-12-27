@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 
 use crate::domain::numbers::{Corrected, End, Ending, Model, Ran, Stop, StopKind, WorkRecord};
-use crate::domain::work::{Event, Hold, Phase, Spent, StepRecord, Wish};
+use crate::domain::work::{Event, Hold, Need, Phase, Spent, StepRecord, Wish};
 use crate::store::SavedWork;
 
 /// A change of a work.
@@ -154,11 +154,18 @@ impl Change<'_> {
         let Some(before) = &self.before.work.hold else {
             return true;
         };
-        // These two answer one part of a question after the other.
-        let has_answered = matches!(self.event,
-            Some(Event::User(wish)) if !matches!(wish, Wish::Accept(_) | Wish::Decide { .. }));
         let is_other_kind = StopKind::of(before) != StopKind::of(hold);
-        is_other_kind || has_answered && before != hold
+        let Some(Event::User(wish)) = self.event else {
+            return is_other_kind;
+        };
+        // Whoever sends it to the team hears only of the points that they didn't know.
+        let is_with_team = matches!(before, Hold::Needs(Need::NotCleanWithTeam(_)));
+        let is_part = match wish {
+            Wish::Accept(_) | Wish::Decide { .. } => true,
+            Wish::Sent(_) => is_with_team,
+            _ => false,
+        };
+        is_other_kind || !is_part && before != hold
     }
 }
 
