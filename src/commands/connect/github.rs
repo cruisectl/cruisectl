@@ -8,7 +8,7 @@ use tokio::runtime::Runtime;
 
 use super::super::background::{runtime, tell_of_login};
 use super::super::{Context, is_missing, say};
-use super::{current, load, nothing_saved, token};
+use super::{Reached, load, nothing_saved, saved_so_far, token};
 use crate::cli::Service;
 use crate::config::setup::{SetupError, Wait, wait_for};
 use crate::config::{GitHubConfig, TokenFrom};
@@ -76,16 +76,19 @@ fn has_table(settings: &Path) -> bool {
 
 /// Shows as whom GitHub is used and which repos can't be read. Jira works without
 /// it, so nothing here is a failure.
-pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
-    let config = current(context)?;
+pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), String> {
+    if !reached.has_settings && is_missing(&context.paths.config_file) {
+        return Ok(());
+    }
+    let config = load(context)?;
     let repos = repos_on_github(&config);
     if repos.is_empty() {
         return Ok(());
     }
     let runtime = runtime()?;
     let connected = match connect(context, &runtime, &config.github) {
-        Err(SetupError::Skipped) => return Ok(()),
-        Err(error) => return Err(not_checked(&error, &context.flags)),
+        Err(SetupError::Skipped) => return say_unchecked(context, "GitHub"),
+        Err(error) => return Err(stopped(context, &error, reached)),
         Ok(Ok(connected)) => connected,
         Ok(Err(error)) => {
             let why = match error.in_profile(&context.flags) {
@@ -110,20 +113,25 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
         let reading = try_to_read(&reader, &repo);
         let read = context.talk(|talk| wait_for(talk, &runtime, Wait::GitHubRepo, reading));
         match read {
-            Ok(Ok(())) | Err(SetupError::Skipped) => {}
+            Ok(Ok(())) => {}
+            Err(SetupError::Skipped) => say_unchecked(context, &repo)?,
             Ok(Err(error)) => say(context, &format!("{repo} can't be read: {error}"))?,
-            Err(error) => return Err(not_checked(&error, &context.flags)),
+            Err(error) => return Err(stopped(context, &error, reached)),
         }
     }
     Ok(())
 }
 
-/// The steps before it have saved their answers.
-fn not_checked(error: &SetupError, flags: &str) -> String {
-    format!(
-        "{error} Your answers are saved, but GitHub isn't checked yet. \
-         To check it, run: cruisectl setup{flags}"
-    )
+fn say_unchecked(context: &mut Context, what: &str) -> Result<(), String> {
+    let flags = &context.flags;
+    let next = format!("To check it, run: cruisectl setup{flags}");
+    say(context, &format!("{what} isn't checked yet. {next}"))
+}
+
+fn stopped(context: &Context, error: &SetupError, reached: &Reached) -> String {
+    let saved = saved_so_far(context, reached.account.as_ref(), reached.token);
+    let flags = &context.flags;
+    format!("{error} {saved} GitHub isn't checked yet. To go on, run: cruisectl setup{flags}")
 }
 
 async fn try_to_read(reader: &Reader, repo: &str) -> Result<(), Failed> {

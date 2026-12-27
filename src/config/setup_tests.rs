@@ -124,7 +124,7 @@ impl Home {
             complete(target.file, target.home, &jira)?;
             let settings = fs::read_to_string(target.file).expect("written");
             let settings = Config::parse(&settings, target.home).expect("loads");
-            add_repos(&target, &settings, &mut talk)
+            add_repos(&target, &settings, &mut talk).map(drop)
         });
         (result, String::from_utf8(output).expect("utf-8"))
     }

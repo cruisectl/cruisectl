@@ -105,6 +105,15 @@ fn every_question_can_be_skipped() {
         let has_github = count(&script.steps, "GitHubLogin") == 1;
         assert_eq!(has_github, repos > 0, "{start}: {shown}");
 
+        let said = |text: &str| script.said.iter().any(|said| said == text);
+        assert_eq!(said("Saved your board."), has_board, "{start}: {shown}");
+        let check = "To check it, run: cruisectl setup";
+        let github = format!("GitHub isn't checked yet. {check}");
+        assert_eq!(said(&github), start == "GitHubLogin", "{shown}");
+        let repo = if at == 12 { "shop/api" } else { "shop/pay" };
+        let repo = format!("{repo} isn't checked yet. {check}");
+        assert_eq!(said(&repo), start == "GitHubRepo", "{shown}");
+
         let end = match missing {
             Missing::Jira => NO_JIRA,
             Missing::Board => NO_BOARD,
@@ -156,13 +165,48 @@ fn a_setup_that_saves_nothing_comes_to_its_end() {
     assert_eq!(script.said.last().map(String::as_str), Some(NO_JIRA));
 }
 
+/// Nobody can say then what is saved.
+#[test]
+fn settings_that_are_gone_at_the_end_do_not_look_fine() {
+    let keys = "[keys]\nundo = [\"U\"]\n";
+    let with_board = format!("{JIRA}board = 7\n");
+    let (folder, last_repo) = ("Folder to search", "Jira projects for ~/work/pay");
+    for (settings, skipped, deleted_at) in [
+        // The account and the board were saved.
+        ("", None, folder),
+        // They were there before.
+        (&*with_board, None, folder),
+        // Jira is skipped, but there were other settings.
+        (keys, Some((0, Instead::Skip)), folder),
+        // Jira is skipped, but a repo was saved.
+        ("", Some((0, Instead::Skip)), last_repo),
+    ] {
+        let world = new_user();
+        if !settings.is_empty() {
+            world.write(settings);
+        }
+        world.save("typed-token");
+        let mut script = Script {
+            then: Some((deleted_at, Instead::Skip)),
+            delete: Some((deleted_at, world.paths().config_file)),
+            ..Script::with(skipped)
+        };
+
+        let error = failure(set_up_by(&world, &mut script));
+
+        let shown = script.shown();
+        assert!(error.starts_with("Could not read "), "{error}: {shown}");
+        assert!(!shown.contains("is connected. To see"), "{shown}");
+    }
+}
+
 /// Whoever cancels a later step has to know that Jira is missing.
 #[test]
 fn a_cancelled_step_says_what_was_skipped_before() {
     let world = new_user();
     let cancel_after_skip = |skipped: usize, start: &'static str| {
         let mut script = Script {
-            cancel_at: Some(start),
+            then: Some((start, Instead::Cancel)),
             ..Script::with(Some((skipped, Instead::Skip)))
         };
         failure(set_up_by(&world, &mut script))
@@ -183,6 +227,20 @@ fn a_cancelled_step_says_what_was_skipped_before() {
         format!("Setup was cancelled. {missing} {next}")
     );
 
+    // Also at the very end.
+    for wait in ["GitHubLogin", "GitHubRepo"] {
+        for (skipped, missing) in [
+            (2, "Jira isn't connected yet, but 2 repos are saved."),
+            (4, missing),
+        ] {
+            world.write("");
+            offer_boards(&world, &["Payments", "Web"]);
+            let error = cancel_after_skip(skipped, wait);
+            let end = format!("{missing} GitHub isn't checked yet. {next}");
+            assert_eq!(error, format!("Setup was cancelled. {end}"));
+        }
+    }
+
     // The account was there before, but its token wasn't given.
     world.write(JIRA);
     let error = cancel_after_skip(0, "Folder");
@@ -202,6 +260,11 @@ fn every_question_can_be_cancelled() {
 
         assert_eq!(script.steps.len(), at + 1, "{start}: {}", script.shown());
         assert!(error.starts_with("Setup was cancelled. "), "{error}");
+        if missing == Missing::Nothing {
+            let all = "Your Jira account, your board and 2 repos are saved. \
+                       GitHub isn't checked yet.";
+            assert!(error.contains(all), "{error}");
+        }
         if missing == Missing::Jira {
             assert!(error.ends_with("Nothing was written."), "{error}");
             assert_eq!(world.settings(), "");
@@ -304,4 +367,24 @@ fn a_skipped_token_replaces_none() {
 
     assert_eq!(failure(outcome), super::super::token::NONE);
     assert_eq!(world.token(Service::Jira).as_deref(), Some("old-token"));
+}
+
+#[test]
+fn a_login_that_is_left_while_jira_is_asked_saves_nothing() {
+    for (instead, why) in [
+        (Instead::Skip, "This step was left out."),
+        (Instead::Cancel, "Setup was cancelled."),
+    ] {
+        let world = with_settings(JIRA);
+        world.save("old-token");
+        let mut script = Script::with(Some((1, instead)));
+
+        let outcome = world.with_talk(Some(&mut script), String::new(), "", |context| {
+            login(context, Service::Jira, false)
+        });
+
+        assert_eq!(script.steps, ["Jira API token", "JiraLogin"]);
+        assert_eq!(failure(outcome), format!("{why} Nothing was saved."));
+        assert_eq!(world.token(Service::Jira).as_deref(), Some("old-token"));
+    }
 }

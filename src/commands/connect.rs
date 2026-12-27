@@ -100,28 +100,28 @@ enum TokenIs {
     Lost,
     /// The keyring doesn't say.
     Unread,
-    /// The user left out this step. There may be one, but it wasn't accepted.
+    /// There is none, or the user left out this step.
     Skipped,
 }
 
-/// What a setup that came to its end has reached for Jira.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Reached {
-    Board,
-    Account,
-    Nothing,
+/// What there is once Jira and the repos were asked for.
+struct Reached {
+    /// None if the user left it out.
+    account: Option<JiraConfig>,
+    token: TokenIs,
+    /// Whether there were settings before, or some were saved.
+    has_settings: bool,
 }
 
 impl Reached {
-    fn text(self, flags: &str) -> String {
-        match self {
-            Self::Board => format!("Jira is connected. To see your board, run: cruisectl{flags}"),
-            Self::Account => {
-                format!("There is no board yet. To choose your board, run: cruisectl setup{flags}")
-            }
-            Self::Nothing => {
-                format!("{NOT_CONNECTED} yet. To connect it, run: cruisectl setup{flags}")
-            }
+    fn text(&self, flags: &str) -> String {
+        let has_board = |jira: &JiraConfig| jira.board.is_some();
+        if self.token == TokenIs::Skipped {
+            format!("{NOT_CONNECTED} yet. To connect it, run: cruisectl setup{flags}")
+        } else if self.account.as_ref().is_some_and(has_board) {
+            format!("Jira is connected. To see your board, run: cruisectl{flags}")
+        } else {
+            format!("There is no board yet. To choose your board, run: cruisectl setup{flags}")
         }
     }
 }
@@ -159,7 +159,7 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
                 return add_more(context, jira, TokenIs::Unread);
             }
             Ok(_) if !context.interactive => {
-                github::set_up(context)?;
+                github::set_up(context, &with_settings(jira, TokenIs::Skipped))?;
                 let flags = &context.flags;
                 let next = format!("Run: cruisectl login jira{flags}");
                 return Err(format!("{} {next}", token::NONE_YET));
@@ -168,7 +168,7 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
         }
     }
     let reached = add_jira(context, &runtime, &now, found, true)?;
-    github::set_up(context)?;
+    github::set_up(context, &reached)?;
     say(context, &reached.text(&context.flags))
 }
 
@@ -180,8 +180,16 @@ fn add_more(context: &mut Context, jira: &JiraConfig, token: TokenIs) -> Result<
     if context.interactive {
         ask_repos(context, Some(jira), token)?;
     }
-    github::set_up(context)?;
+    github::set_up(context, &with_settings(jira, token))?;
     token.result(&context.flags)
+}
+
+fn with_settings(jira: &JiraConfig, token: TokenIs) -> Reached {
+    Reached {
+        account: Some(jira.clone()),
+        token,
+        has_settings: true,
+    }
 }
 
 /// Asks for the token, the account and the board as far as they are missing, tests them,
@@ -203,10 +211,13 @@ fn add_jira(
     let accepted = match connect(context, runtime, known, found) {
         Ok(accepted) => accepted,
         Err(Stop::Skipped) => {
-            if wants_repos {
-                ask_repos(context, known, TokenIs::Skipped)?;
-            }
-            return Ok(Reached::Nothing);
+            let token = TokenIs::Skipped;
+            let has_saved = wants_repos && ask_repos(context, known, token)?;
+            return Ok(Reached {
+                account: known.cloned(),
+                token,
+                has_settings: has_saved || !now.is_new,
+            });
         }
         Err(Stop::Failed(why)) => return Err(why),
     };
@@ -240,11 +251,7 @@ fn add_jira(
         ask_repos(context, Some(&jira), token)?;
     }
     token.result(&context.flags)?;
-    Ok(if jira.board.is_some() {
-        Reached::Board
-    } else {
-        Reached::Account
-    })
+    Ok(with_settings(&jira, token))
 }
 
 /// Saves what was just typed. Without a keyring the setup goes on, as the user can set
@@ -348,12 +355,12 @@ fn saved_so_far(context: &Context, account: Option<&JiraConfig>, token: TokenIs)
     format!("Your Jira account{repos} are saved.{token}")
 }
 
-/// Asks for repos, and saves each one at once.
+/// Asks for repos, and saves each one at once. Returns whether one was saved.
 fn ask_repos(
     context: &mut Context,
     jira: Option<&JiraConfig>,
     token: TokenIs,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let settings = current(context)?;
     let target = Target {
         file: &context.paths.config_file,
@@ -364,8 +371,9 @@ fn ask_repos(
     if current(context).is_ok_and(|now| now.repos.len() > settings.repos.len()) {
         tell_of_repos(context)?;
     }
-    let Err(error) = asked else {
-        return Ok(());
+    let error = match asked {
+        Ok(has_saved) => return Ok(has_saved),
+        Err(error) => error,
     };
     let (saved, flags) = (saved_so_far(context, jira, token), &context.flags);
     Err(match error {

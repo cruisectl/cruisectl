@@ -36,12 +36,12 @@ pub struct Target<'a> {
 }
 
 /// Asks for a folder and saves each of its repos as soon as its projects are known.
-/// `settings` are those of now, whose repos are left out.
+/// `settings` are those of now, whose repos are left out. Returns whether one was saved.
 pub fn add_repos(
     target: &Target,
     settings: &Config,
     talk: &mut dyn Talk,
-) -> Result<(), SetupError> {
+) -> Result<bool, SetupError> {
     let found = ask_repos(talk, target.home, !settings.repos.is_empty())?;
     add_found(target, settings, &found, talk)
 }
@@ -51,7 +51,7 @@ fn add_found(
     settings: &Config,
     found: &[FoundRepo],
     talk: &mut dyn Talk,
-) -> Result<(), SetupError> {
+) -> Result<bool, SetupError> {
     let is_new = |repo: &&FoundRepo| !has_repo(settings, &repo.path);
     let new: Vec<_> = found.iter().filter(is_new).collect();
     if new.is_empty() && !found.is_empty() {
@@ -99,7 +99,7 @@ fn add_found(
     if has_added {
         talk.say("No agent may see their code yet. List agents for a repo to allow them.")?;
     }
-    Ok(())
+    Ok(has_added)
 }
 
 /// Those of the repos that the user wants.

@@ -1,6 +1,7 @@
 //! Another way to talk than lines of text. It writes down all that it is given, knows an
 //! answer to every question, and can leave out or cancel any of them.
 
+use std::path::PathBuf;
 use std::pin::Pin;
 
 use super::*;
@@ -17,8 +18,10 @@ pub enum Instead {
 pub struct Script {
     /// The place of a step, and what happens there.
     pub instead: Option<(usize, Instead)>,
-    /// Cancels the first step that starts like this.
-    pub cancel_at: Option<&'static str>,
+    /// A later step by how it starts, and what happens there.
+    pub then: Option<(&'static str, Instead)>,
+    /// A step by how it starts, and a file that somebody deletes meanwhile.
+    pub delete: Option<(&'static str, PathBuf)>,
     /// Stays without a tick, although it has one at first.
     pub unticked: Option<&'static str>,
     /// Every question, and everything that was waited for.
@@ -40,17 +43,18 @@ impl Script {
     }
 
     fn step(&mut self, what: String) -> Result<(), SetupError> {
-        let is_end = self.cancel_at.is_some_and(|start| what.starts_with(start));
-        self.steps.push(what);
-        if is_end {
-            return Err(SetupError::Cancelled);
+        if let Some((start, file)) = &self.delete
+            && what.starts_with(start)
+        {
+            std::fs::remove_file(file).expect("delete");
         }
-        match self.instead {
-            Some((at, instead)) if at + 1 == self.steps.len() => Err(match instead {
-                Instead::Skip => SetupError::Skipped,
-                Instead::Cancel => SetupError::Cancelled,
-            }),
-            _ => Ok(()),
+        let then = self.then.filter(|(start, _)| what.starts_with(start));
+        let instead = self.instead.filter(|(at, _)| *at == self.steps.len());
+        self.steps.push(what);
+        match then.map(|it| it.1).or(instead.map(|it| it.1)) {
+            Some(Instead::Skip) => Err(SetupError::Skipped),
+            Some(Instead::Cancel) => Err(SetupError::Cancelled),
+            None => Ok(()),
         }
     }
 }
