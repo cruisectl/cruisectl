@@ -219,11 +219,11 @@ fn if_nobody_can_see_the_agents_it_says_how_to_restart() {
 /// What the user has just done is more important.
 #[test]
 fn the_line_hides_no_other_news() {
-    let mut ui = Ui::fresh();
+    let mut ui = on_backlog(idle(), "PAY-155");
     ui.app.on_message(welcome(PROTOCOL, "0.0.9", 0));
-    ui.command(":shell x");
+    asked(&ui.command(":ready"));
     let news = ui.bottom();
-    assert_ne!(news, "");
+    assert!(news.contains(":ready"), "{news}");
     tell(&mut ui, &at_work());
     assert_eq!(ui.bottom(), news);
 

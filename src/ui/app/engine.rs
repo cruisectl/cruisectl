@@ -126,7 +126,7 @@ impl App {
         self.note = self.note.filter(|note| *note != Note::NoEngine);
         self.offer = RestartOffer::Nothing;
         if protocol != PROTOCOL {
-            self.ask_to_replace(Running::Count(busy));
+            self.ask_to_replace(&Running::Count(busy));
         } else if version != env!("CARGO_PKG_VERSION") {
             self.offer = RestartOffer::Later { told: None };
         }
@@ -222,9 +222,9 @@ impl App {
     }
 
     /// After a no, the message line says what to do.
-    pub(super) fn ask_to_replace(&mut self, running: Running) {
-        let works = self.works_at_stop(&running);
-        let question = Question::replace(&self.engine_version, &running, works);
+    pub(super) fn ask_to_replace(&mut self, running: &Running) {
+        let works = self.works_at_stop(running);
+        let question = Question::replace(&self.engine_version, running, works);
         self.dialogs.push_back(question.into());
     }
 
@@ -235,7 +235,7 @@ impl App {
         if self.engine == Engine::OtherVersion && may_end {
             // Once, and before what is open.
             self.dialogs.retain(|dialog| !dialog.is_restart());
-            self.ask_to_replace(running);
+            self.ask_to_replace(&running);
             self.dialogs.rotate_right(1);
             return Vec::new();
         }
