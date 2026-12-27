@@ -11,13 +11,15 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::Offset;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
-use self::fields::{Choice, Field, Fields, Iteration, Used};
+use self::fields::{Choice, Chosen, Field, Fields, Iteration, Unread, Used};
 use super::list::{Issue, Node, Nodes, SHOWN_AFTER_CLOSE, key};
-use super::look::{Gaps, Look, NEARLY_USED_UP, about, as_they_were, in_time, pause};
+use super::look::{Gaps, Look, NEARLY_USED_UP, TOO_SLOW, about, as_they_were, in_time, pause};
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
-use super::{reason, why};
+use super::{refused, why};
 use crate::domain::{BoardKind, Column, Person, Sprint, Status, StatusId, Story};
 use crate::github::budget::{Api, Pace};
 use crate::github::error::Failed;
@@ -36,6 +38,7 @@ const NO_ADDRESS: &str = "The settings need the Project as owner and number, suc
 const FIELDS_CHANGED: &str = "The fields of the Project changed while they were read. They are \
                               read again soon.";
 const LACKS_FIELDS: &str = "GitHub didn't give all fields of the Project.";
+const LACKS_SPRINTS: &str = "GitHub didn't give all sprints of the Project.";
 /// Reading needs less, but changes come with the same words.
 const NO_RIGHT: &str = "it has no right to read Projects. Run `gh auth refresh -s project`, or \
                         give your token that right.";
@@ -46,10 +49,10 @@ macro_rules! fields {
         concat!(
             "query ProjectFields($owner: String!, $number: Int!) {
   repositoryOwner(login: $owner) {
-    ...on Organization { login ",
+    ...on Organization { __typename ",
             $of_owner,
             " }
-    ...on User { login ",
+    ...on User { __typename ",
             $of_owner,
             " }
     ...on ProjectV2Owner { projectV2(number: $number) {
@@ -89,9 +92,10 @@ macro_rules! items {
       ...on ProjectV2FieldCommon { id }
     }
     items(first: $first, after: $after, orderBy: {field: POSITION, direction: ASC}) {
+      totalCount
       pageInfo { hasNextPage endCursor }
       nodes {
-        type
+        id type
         status: fieldValueByName(name: $status) @include(if: $hasStatus) {
           ...on ProjectV2ItemFieldSingleSelectValue { optionId name }
           ...on ProjectV2ItemIssueFieldValue { issueFieldValue {
@@ -152,7 +156,7 @@ struct WithItems {
     status: Option<Known>,
     sprint: Option<Known>,
     estimate: Option<Known>,
-    items: Page,
+    items: Items,
 }
 
 #[derive(Debug, Deserialize)]
@@ -162,13 +166,15 @@ struct Known {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Page {
+struct Items {
+    total_count: usize,
     page_info: PageInfo,
     nodes: Vec<Option<Item>>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Item {
+    id: String,
     #[serde(rename = "type")]
     kind: String,
     status: Option<Value>,
@@ -202,6 +208,8 @@ pub(super) struct Plan {
     /// Of the owner and the issues, `None` without the preview.
     statuses: Option<Vec<Planning>>,
     cards: Vec<Card>,
+    /// Why an older board says more than this one, if it was read as a whole.
+    lacks: Option<Failed>,
     is_cut: bool,
     problems: Vec<String>,
 }
@@ -246,11 +254,20 @@ impl Project<'_> {
         });
         if is_due {
             let mut pages = 0;
-            let read = in_time(self.on, async |on| self.read(&on, &mut pages).await);
-            match read.await {
+            let read = in_time(self.on, async |on, ends| {
+                self.read(&on, ends, &mut pages).await
+            });
+            let old = known.as_ref().and_then(|look| look.list.as_ref());
+            let has_whole = old.is_some_and(|plan| plan.lacks.is_none());
+            let read = match read.await {
                 Err(error) if concerns_all(&error) => return Err(error),
-                read => *known = Some(Look::after(known.take(), pages, read)),
-            }
+                Err(error) => Err(in_our_words(error)),
+                Ok(plan) => match &plan.lacks {
+                    Some(error) if has_whole => Err(error.clone()),
+                    _ => Ok(plan),
+                },
+            };
+            *known = Some(Look::after(known.take(), pages, read));
         }
         let Some(look) = known else {
             return Err(Failed::NotSent(NEARLY_USED_UP.into()));
@@ -271,7 +288,7 @@ impl Project<'_> {
         Ok(fetched)
     }
 
-    async fn read(&self, on: &Reader, pages: &mut u32) -> Result<Plan, Failed> {
+    async fn read(&self, on: &Reader, ends: Instant, pages: &mut u32) -> Result<Plan, Failed> {
         let address = self.name.split_once('/').and_then(|(owner, number)| {
             let number = number.parse::<i32>().ok().filter(|number| *number > 0)?;
             (!owner.is_empty()).then_some((owner, number))
@@ -279,7 +296,9 @@ impl Project<'_> {
         let (owner, number) = address.ok_or_else(|| Failed::Refused(NO_ADDRESS.into()))?;
         *pages += 1;
         let (fields, statuses) = self.fields(on, owner, number).await?;
-        let read = self.items(on, (owner, number), &fields, pages).await?;
+        let read = self
+            .items((on, ends), (owner, number), &fields, pages)
+            .await?;
         let now = self.on.now().await.unwrap_or_else(Timestamp::now);
         Ok(Plan::of(self.name, now, fields, statuses, read))
     }
@@ -297,9 +316,10 @@ impl Project<'_> {
             .ask::<Answer<WithFields>>(on, FIELDS, variables);
         let (answer, missing) = asked.await?.split();
         let (project, statuses) = project(answer, missing.as_ref())?;
-        // Items that a company hides are no fields.
-        let missing = missing.filter(|missing| matches!(missing, Missing::Denied(_)));
-        let lacks = |path: &str| why(missing.as_ref(), &format!("repositoryOwner.{path}"));
+        let lacks = |path: &str| {
+            let why = refused(missing.as_ref(), &format!("repositoryOwner.{path}"));
+            why.map(|why| lacking(LACKS_FIELDS, &why))
+        };
         // Without all of them, a Project with a status would look like one without.
         if let Some(why) = lacks("projectV2.fields") {
             return Err(why);
@@ -323,7 +343,7 @@ impl Project<'_> {
 
     async fn items(
         &self,
-        on: &Reader,
+        (on, ends): (&Reader, Instant),
         (owner, number): (&str, i32),
         fields: &Fields,
         pages: &mut u32,
@@ -333,8 +353,12 @@ impl Project<'_> {
         let mut read = Read::default();
         let mut after: Option<String> = None;
         let mut count = 0;
+        let mut seen = HashSet::new();
+        let mut nulls = 0;
+        let mut pages_read = 0;
         loop {
             *pages += 1;
+            pages_read += 1;
             let variables = json!({
                 "owner": owner,
                 "number": number,
@@ -348,7 +372,15 @@ impl Project<'_> {
                 "hasEstimate": fields.estimate.is_some(),
             });
             let asked = self.preview.ask::<Answer<WithItems>>(on, ITEMS, variables);
-            let (answer, missing) = asked.await?.split();
+            let (answer, missing) = match asked.await {
+                Ok(found) => found.split(),
+                // The next look would begin with the first page again and get no further.
+                Err(Failed::NoAnswer(_) | Failed::NotSent(_)) if Instant::now() >= ends => {
+                    read.is_slow = true;
+                    return Ok(read);
+                }
+                Err(error) => return Err(error),
+            };
             let missing = missing.as_ref();
             let (page, _) = project(answer, missing)?;
             let is_same = |used: &Option<Used>, now: Option<Known>| {
@@ -361,7 +393,15 @@ impl Project<'_> {
                 && is_same(&fields.sprint, page.sprint)
                 && is_same(&fields.estimate, page.estimate))
             {
-                return Err(Failed::NoAnswer(FIELDS_CHANGED.into()));
+                let names = ["status", "sprint", "estimate"];
+                let mut why = names.iter().filter_map(|name| {
+                    let path = format!("{PROJECT}.{name}");
+                    refused(missing, &path)
+                });
+                return Err(why.next().map_or_else(
+                    || Failed::NoAnswer(FIELDS_CHANGED.into()),
+                    |why| lacking(LACKS_FIELDS, &why),
+                ));
             }
             read.gaps.note(missing, None);
             let list = page.items;
@@ -371,12 +411,20 @@ impl Project<'_> {
                 match item {
                     Some(item) => {
                         let path = format!("{PROJECT}.items.nodes.{index}");
-                        read.add(item, missing, &path)?;
+                        seen.insert(item.id.clone());
+                        read.add(item, fields, missing, &path);
                     }
-                    None => read.gaps.add(None),
+                    None => {
+                        nulls += 1;
+                        read.gaps.add(None);
+                    }
                 }
             }
             if !list.page_info.has_next_page {
+                // One that somebody moves up between two pages is on neither.
+                if pages_read > 1 && seen.len() + nulls < list.total_count {
+                    read.gaps.add(Some(MOVED.into()));
+                }
                 return Ok(read);
             }
             if count >= MOST {
@@ -396,6 +444,7 @@ impl Project<'_> {
 }
 
 const PROJECT: &str = "repositoryOwner.projectV2";
+const MOVED: &str = "Somebody may have changed the order meanwhile. It is read again soon.";
 
 /// The Project of an answer. GitHub also says nothing at all if the login may not see it.
 fn project<P>(
@@ -405,12 +454,29 @@ fn project<P>(
     let found = answer
         .repository_owner
         .and_then(|owner| Some((owner.project?, owner.planning_statuses)));
-    found.ok_or_else(|| match why(missing, PROJECT) {
-        Some(Failed::MissingRight { needs }) if needs.contains("scope") => Failed::MissingRight {
+    found.ok_or_else(|| why(missing, PROJECT).unwrap_or(Failed::NotFound))
+}
+
+/// Says what to do if the login lacks the right for Projects. GitHub names the rights that
+/// would do, and then those that are there.
+fn in_our_words(error: Failed) -> Failed {
+    let is_about_projects = |needs: &str| {
+        let (_, scopes) = needs.split_once("following scopes:").unwrap_or_default();
+        let (needed, _) = scopes.split_once(']').unwrap_or((scopes, ""));
+        needed.contains("project")
+    };
+    match error {
+        Failed::MissingRight { needs } if is_about_projects(&needs) => Failed::MissingRight {
             needs: NO_RIGHT.into(),
         },
-        why => why.unwrap_or(Failed::NotFound),
-    })
+        error => error,
+    }
+}
+
+/// An answer that is there, but lacks something that all the others depend on. That says
+/// nothing about the right to read the Project.
+fn lacking(what: &str, why: &Failed) -> Failed {
+    Failed::NoAnswer(format!("{what} {why}"))
 }
 
 /// The items of a Project, as far as they go.
@@ -422,44 +488,64 @@ struct Read {
     /// GitHub says only that they are there.
     hidden: usize,
     has_more: bool,
+    /// The time was over before the last page.
+    is_slow: bool,
     gaps: Gaps,
+    /// Why some sprints are unknown.
+    lacks_sprints: Option<Failed>,
 }
 
 impl Read {
-    fn add(&mut self, item: Item, missing: Option<&Missing>, path: &str) -> Result<(), Failed> {
+    fn add(&mut self, item: Item, fields: &Fields, missing: Option<&Missing>, path: &str) {
         let issue = match (item.content, &*item.kind) {
             (Some(Content::Issue(issue)), _) => issue,
             // The board shows those of its stories.
-            (_, "PULL_REQUEST") => return Ok(()),
+            (_, "PULL_REQUEST") => return,
             (_, "DRAFT_ISSUE") => {
                 self.drafts += 1;
-                return Ok(());
+                return;
             }
             _ => {
                 // Otherwise GitHub gives another reason, which the gaps have.
-                let is_hidden = reason(missing, &format!("{path}.content")).is_none();
+                let is_hidden = refused(missing, &format!("{path}.content")).is_none();
                 self.hidden += usize::from(is_hidden);
-                return Ok(());
+                return;
             }
         };
-        let is_unread = |name: &str| reason(missing, &format!("{path}.{name}")).is_some();
-        let own = "content.status";
-        let without = if is_unread("status") || (issue.node.status.is_none() && is_unread(own)) {
+        let refused = |name: &str| refused(missing, &format!("{path}.{name}"));
+        let choice = value::<Chosen>(item.status).and_then(|chosen| match chosen {
+            Some(chosen) => chosen.choice(&fields.choices),
+            None => Ok(None),
+        });
+        let iteration = value(item.sprint);
+        let points = value::<Number>(item.estimate);
+        let is_unread = choice.is_err()
+            || refused("status").is_some()
+            || (issue.node.status.is_none() && refused("content.status").is_some());
+        let without = if is_unread {
             Without::Answer
         } else {
             Without::Status
         };
+        let lacks_sprint = match &iteration {
+            Ok(Some(_)) => None,
+            Ok(None) => refused("sprint").map(|why| lacking(LACKS_SPRINTS, &why)),
+            Err(Unread) => Some(Failed::NoAnswer(LACKS_SPRINTS.into())),
+        };
+        self.lacks_sprints = self.lacks_sprints.take().or(lacks_sprint);
+        if choice.is_err() || iteration.is_err() || points.is_err() {
+            self.gaps.add(None);
+        }
         self.cards.push(Card {
-            choice: value(item.status)?,
-            iteration: value(item.sprint)?,
-            points: value::<Number>(item.estimate)?.map(|it| it.number),
+            choice: choice.unwrap_or_default(),
+            iteration: iteration.unwrap_or_default(),
+            points: points.unwrap_or_default().and_then(|it| it.number),
             issue: Issue {
                 key: key(&issue.repository.name_with_owner, issue.node.number),
                 node: issue.node,
                 without,
             },
         });
-        Ok(())
     }
 }
 
@@ -467,12 +553,12 @@ impl Read {
 struct Number {
     /// A field of the issue itself names it differently from one of the Project.
     #[serde(alias = "value")]
-    number: f32,
+    number: Option<f32>,
 }
 
 /// The value of a field, which is one of the Project or of the issue itself. It's empty if
 /// the field got another kind meanwhile.
-fn value<T: serde::de::DeserializeOwned>(value: Option<Value>) -> Result<Option<T>, Failed> {
+fn value<T: DeserializeOwned>(value: Option<Value>) -> Result<Option<T>, Unread> {
     let value = value.map(|mut value| match value.get_mut("issueFieldValue") {
         Some(inner) => inner.take(),
         None => value,
@@ -481,8 +567,7 @@ fn value<T: serde::de::DeserializeOwned>(value: Option<Value>) -> Result<Option<
     let Some(value) = value.filter(is_there) else {
         return Ok(None);
     };
-    let read = serde_json::from_value(value);
-    read.map_err(|_| Failed::Unreadable("GitHub gave a field that cruisectl can't read.".into()))
+    serde_json::from_value(value).map_err(|_| Unread)
 }
 
 impl Plan {
@@ -498,6 +583,11 @@ impl Plan {
             problems.push(format!(
                 "{name} has more than {MOST} items. Only the first {MOST} are read. Archive those \
                  on GitHub that are done."
+            ));
+        }
+        if read.is_slow {
+            problems.push(format!(
+                "{name}: {TOO_SLOW} The board has only what came until then."
             ));
         }
         if read.gaps.are_there {
@@ -534,8 +624,13 @@ impl Plan {
         cards.reverse();
         cards.retain(|card| seen.insert(card.issue.node.id.clone()));
         cards.reverse();
+        let today = Offset::UTC.to_datetime(at).date();
         let since = at - SHOWN_AFTER_CLOSE;
-        cards.retain(|card| card.issue.node.closed_at.is_none_or(|at| at >= since));
+        // A sprint shows all that was done in it, however long it takes.
+        cards.retain(|card| {
+            let closed = card.issue.node.closed_at;
+            closed.is_none_or(|at| at >= since) || card.sprint(today).is_some()
+        });
 
         let of_issues = cards
             .iter()
@@ -561,8 +656,13 @@ impl Plan {
         }
         Self {
             at,
-            today: Offset::UTC.to_datetime(at).date(),
-            is_cut: read.has_more || read.gaps.are_there || read.hidden > 0,
+            today,
+            is_cut: read.has_more || read.is_slow || read.gaps.are_there || read.hidden > 0,
+            lacks: if read.is_slow {
+                Some(Failed::NoAnswer(TOO_SLOW.into()))
+            } else {
+                read.lacks_sprints
+            },
             fields,
             statuses,
             cards,
@@ -606,10 +706,11 @@ impl Plan {
         }
     }
 
-    /// Those that aren't over, the earliest first. None at all if no open issue is in one:
-    /// a field that nobody uses would leave the board empty.
+    /// Those that aren't over, the earliest first. None at all if no issue is in one: a
+    /// field that nobody uses would leave the board empty.
     fn sprints(&self) -> Vec<Sprint> {
-        let is_used = |card: &Card| card.is_open() && card.sprint(self.today).is_some();
+        // Also a closed one counts, or the sprint would vanish with its last issue.
+        let is_used = |card: &Card| card.sprint(self.today).is_some();
         if !self.cards.iter().any(is_used) {
             return Vec::new();
         }
@@ -640,7 +741,9 @@ impl Plan {
         let of_cards = self.cards.iter().filter_map(|card| card.choice.as_ref());
         for new in of_cards.map(Choice::shown) {
             if !choices.iter().any(|known| known.id == new.id) {
-                choices.insert(choices.len().saturating_sub(1), new);
+                // Before the last one, which is for what is done, but never before the backlog.
+                let last = choices.len().saturating_sub(1);
+                choices.insert(last.max(usize::from(self.has_backlog_column())), new);
             }
         }
         let columns = choices

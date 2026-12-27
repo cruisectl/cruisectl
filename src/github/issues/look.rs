@@ -19,7 +19,7 @@ const PAUSE_PER_PAGE: Duration = Duration::from_secs(4);
 /// For all pages of one repo or Project. The engine gives up after five minutes, and then
 /// it would ask for the same one first again.
 const LIMIT: Duration = Duration::from_secs(120);
-const TOO_SLOW: &str = "GitHub took too long for all its issues.";
+pub(super) const TOO_SLOW: &str = "GitHub took too long for all its issues.";
 pub(super) const NEARLY_USED_UP: &str = "Most of what GitHub allows per hour is used up. \
     The issues are read again later.";
 
@@ -75,18 +75,21 @@ pub(super) fn pause(pace: Pace, pages: u32) -> Option<Duration> {
     }
 }
 
-/// Reads with `read`, but not for longer than one repo or Project may take.
+/// Reads with `read`, but not for longer than one repo or Project may take. It gets to know
+/// when that ends.
 pub(super) async fn in_time<T>(
     on: &Reader,
-    read: impl AsyncFnOnce(Reader) -> Result<T, Failed>,
+    read: impl AsyncFnOnce(Reader, Instant) -> Result<T, Failed>,
 ) -> Result<T, Failed> {
     let ends = Instant::now() + LIMIT;
-    read(on.until(ends)).await.map_err(|error| match error {
-        // It waited behind other requests at the end. That would sound as if nothing could be
-        // read, and then this one would always be the first again.
-        Failed::NotSent(_) if Instant::now() >= ends => Failed::NoAnswer(TOO_SLOW.into()),
-        error => error,
-    })
+    read(on.until(ends), ends)
+        .await
+        .map_err(|error| match error {
+            // It waited behind other requests at the end. That would sound as if nothing could be
+            // read, and then this one would always be the first again.
+            Failed::NotSent(_) if Instant::now() >= ends => Failed::NoAnswer(TOO_SLOW.into()),
+            error => error,
+        })
 }
 
 /// Whether the login can't see any issues there. Every other error says nothing about

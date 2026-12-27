@@ -13,8 +13,8 @@ use tokio::time::Instant;
 use super::look::{
     Gaps, Look, NEARLY_USED_UP, about, as_they_were, in_time, may_work_later, pause,
 };
-use super::reason;
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
+use super::{reason, refused};
 use crate::clean::clean;
 use crate::domain::{IssueId, Person, Readiness, Story, StoryKey};
 use crate::github::budget::{Api, Pace};
@@ -278,7 +278,9 @@ impl All<'_> {
                 break;
             }
             let mut pages = 0;
-            let read = in_time(self.on, async |on| self.read(&on, repo, &mut pages).await);
+            let read = in_time(self.on, async |on, _| {
+                self.read(&on, repo, &mut pages).await
+            });
             match read.await {
                 Err(error) if concerns_all(&error) => return Err(error),
                 read => lists.take(repo, pages, read),
@@ -371,7 +373,7 @@ impl All<'_> {
                     continue;
                 };
                 let path = format!("repository.issues.nodes.{index}.status");
-                let is_unread = node.status.is_none() && reason(missing, &path).is_some();
+                let is_unread = node.status.is_none() && refused(missing, &path).is_some();
                 read.nodes.push((node, is_unread));
             }
             if !repo.issues.page_info.has_next_page {

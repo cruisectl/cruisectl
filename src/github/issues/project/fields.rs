@@ -11,6 +11,8 @@ use crate::clean::clean;
 use crate::domain::{Sprint, Status, StatusId};
 
 const STATUS: &str = "status";
+/// Of several iteration fields, these come first. Another one can stand for a quarter.
+const SPRINTS: [&str; 2] = ["sprint", "iteration"];
 /// The first of these that is there.
 const ESTIMATES: [&str; 3] = ["estimate", "story points", "points"];
 
@@ -29,11 +31,35 @@ pub(super) struct Field {
 /// One that somebody can choose as the status.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(super) struct Choice {
-    /// An issue names it differently from its field.
-    #[serde(alias = "optionId")]
     id: String,
     name: String,
 }
+
+/// The one that an issue has. GitHub's schema doesn't promise any of it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Chosen {
+    option_id: Option<String>,
+    name: Option<String>,
+}
+
+impl Chosen {
+    /// The name can also come from the field. Without one there, nobody knows what it is.
+    pub fn choice(self, all: &[Choice]) -> Result<Option<Choice>, Unread> {
+        let Some(id) = self.option_id else {
+            return Ok(None);
+        };
+        if let Some(name) = self.name {
+            return Ok(Some(Choice { id, name }));
+        }
+        let known = all.iter().find(|choice| choice.id == id);
+        known.cloned().map(Some).ok_or(Unread)
+    }
+}
+
+/// GitHub gave a value that says nothing to us.
+#[derive(Debug)]
+pub(super) struct Unread;
 
 impl Choice {
     pub fn shown(&self) -> Status {
@@ -119,6 +145,7 @@ impl Fields {
     pub fn of(all: Vec<Field>) -> Self {
         let mut fields = Self::default();
         let mut best = ESTIMATES.len();
+        let mut best_sprint = SPRINTS.len() + 1;
         for field in all {
             let name = field.name.trim().to_lowercase();
             let used = Used {
@@ -131,8 +158,13 @@ impl Fields {
                     fields.status = Some(used);
                     fields.choices = field.options;
                 }
-                // Its name is up to each team, and hardly any has two.
-                "ITERATION" if fields.sprint.is_none() => {
+                "ITERATION" => {
+                    let known = SPRINTS.iter().position(|known| *known == name);
+                    let place = known.unwrap_or(SPRINTS.len());
+                    if place >= best_sprint {
+                        continue;
+                    }
+                    best_sprint = place;
                     fields.sprint = Some(used);
                     fields.iterations = field
                         .configuration

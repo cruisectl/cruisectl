@@ -105,7 +105,11 @@ impl Jira for Issues {
             preview: &self.preview,
             repos: &self.repos,
         };
-        let mut fetched = all.fetch(ask, is_urgent, &mut kept.lists).await?;
+        let fetched = all.fetch(ask, is_urgent, &mut kept.lists).await;
+        let mut fetched = fetched.map_err(|error| match &problem {
+            Some(problem) => error.after(problem),
+            None => error,
+        })?;
         let instead = "Until that works, the board shows the issues of your repos.";
         fetched
             .problems
@@ -141,6 +145,20 @@ impl Jira for Issues {
     }
 }
 
+impl Failed {
+    /// Says this problem first. What concerns the whole login says enough by itself.
+    fn after(self, problem: &str) -> Self {
+        let both = |text: &dyn std::fmt::Display| format!("{problem} {text}");
+        match self {
+            Self::NoAnswer(text) => Self::NoAnswer(both(&text)),
+            Self::NotFound | Self::MissingRight { .. } | Self::Refused(_) | Self::Unreadable(_) => {
+                Self::Refused(both(&self))
+            }
+            other => other,
+        }
+    }
+}
+
 /// Whether this login surely can't read the Project. After every other error it can work
 /// the next time, and until then the board stays as it is.
 fn is_closed_to_us(error: &Failed) -> bool {
@@ -151,23 +169,29 @@ fn is_closed_to_us(error: &Failed) -> bool {
 }
 
 /// Why this part of an answer can be wrong, if anything that GitHub says can be about it.
-/// An error without a place, or with one above this, can be about all that is in there.
 fn why(missing: Option<&Missing>, path: &str) -> Option<Failed> {
+    match missing? {
+        Missing::Items => Some(Failed::Sso { link: None }),
+        Missing::Denied(_) => refused(missing, path),
+    }
+}
+
+/// Why something that is there lacks this part. That whole items are left out is no reason.
+/// An error without a place, or with one above this, can be about all that is in there.
+fn refused(missing: Option<&Missing>, path: &str) -> Option<Failed> {
     let is_in = |one: &str, other: &str| {
         let rest = one.strip_prefix(other);
         rest.is_some_and(|rest| other.is_empty() || rest.is_empty() || rest.starts_with('.'))
     };
-    match missing? {
-        Missing::Items => Some(Failed::Sso { link: None }),
-        Missing::Denied(all) => {
-            let mut all = all.iter();
-            let found = all.find(|it| is_in(path, &it.path) || is_in(&it.path, path));
-            found.map(|denied| denied.why.clone())
-        }
-    }
+    let Missing::Denied(all) = missing? else {
+        return None;
+    };
+    let mut all = all.iter();
+    let found = all.find(|it| is_in(path, &it.path) || is_in(&it.path, path));
+    found.map(|denied| denied.why.clone())
 }
 
-/// The same in words.
+/// The same as [`why`] in words.
 fn reason(missing: Option<&Missing>, path: &str) -> Option<String> {
     why(missing, path).map(|why| why.to_string())
 }
