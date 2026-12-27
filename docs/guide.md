@@ -301,6 +301,20 @@ This needs the program `notify-send`, which is in the package `libnotify-bin` or
 notifications = false
 ```
 
+Or choose what you want to hear of, with this table in place of that line. What you leave out stays on. Like every `[table]`, it has to come after the settings that belong to none, such as `mouse`:
+
+```toml
+[notifications]
+needs_me = true    # An agent asks, is done with its turn, has stalled or is at its limit
+finished = true    # An agent has finished
+failed = true      # An agent failed
+reviews = true     # A review is wanted, or your pull request got a yes or a wish for changes
+comments = false   # A colleague commented on your pull request
+pipelines = false  # A pipeline failed
+```
+
+What a colleague writes together with a yes or a wish for changes belongs to `reviews`, not to `comments`.
+
 The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 
 ### Usage limits
