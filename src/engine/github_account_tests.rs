@@ -1017,12 +1017,12 @@ async fn the_size_that_is_too_big_is_read_anew() {
     let account = world.account();
     let most = |repo: &str| account.most_lines(repo);
 
-    assert_eq!(most("Shop/Pay"), Ok(50));
-    assert_eq!(most("shop/web"), Ok(USUAL_MOST));
-    assert_eq!(most("shop/other"), Ok(USUAL_MOST));
+    assert_eq!(most("Shop/Pay"), Ok(Some(50)));
+    assert_eq!(most("shop/web"), Ok(None));
+    assert_eq!(most("shop/other"), Ok(None));
 
     world.write("", &["shop/pay"]);
-    assert_eq!(most("shop/pay"), Ok(USUAL_MOST), "removed");
+    assert_eq!(most("shop/pay"), Ok(None), "removed");
 
     world.add("most_lines = \"many\"");
     assert!(most("shop/pay").is_err(), "settings that can't be read");
@@ -1038,12 +1038,12 @@ fn of_two_folders_of_a_repo_the_smaller_size_counts() {
     fs::create_dir(folders.path().join("second")).expect("create");
     for other in ["second", "missing"] {
         for (lists, expected) in [
-            (["", ""], USUAL_MOST),
-            (["most_lines = 900", ""], 900),
-            (["", "most_lines = 900"], 900),
-            (["most_lines = 900", "most_lines = 70"], 70),
-            (["most_lines = 0", ""], 0),
-            (["most_lines = 0", "most_lines = 900"], 900),
+            (["", ""], None),
+            (["most_lines = 900", ""], Some(900)),
+            (["", "most_lines = 900"], Some(900)),
+            (["most_lines = 900", "most_lines = 70"], Some(70)),
+            (["most_lines = 0", ""], Some(0)),
+            (["most_lines = 0", "most_lines = 900"], Some(900)),
         ] {
             let config = in_two(&folders, other, lists);
             assert_eq!(most_lines(&config, "shop/pay"), expected, "{lists:?}");

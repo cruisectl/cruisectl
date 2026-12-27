@@ -110,8 +110,12 @@ pub fn to_team() -> ToTeam {
                 files: 31,
                 is_cut: true,
                 largest: vec![("src/pay.rs".into(), 700)],
+                generated: Generated {
+                    lines: 7_800,
+                    files: 3,
+                },
             },
-            most: Some(USUAL_MOST),
+            most: Most::Set(300),
         },
         work: Some(AboutWork {
             accepted: vec![left(check, "tests/pay.rs, line 12", Some(wrong))],

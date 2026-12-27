@@ -111,6 +111,17 @@ pub(super) struct Question {
     shown: Shown,
 }
 
+/// A paragraph in rows that fit into the box. An empty one is a blank row.
+pub(super) fn rows_of(paragraph: &str) -> Vec<String> {
+    let rows = wrap_changed(paragraph, INNER);
+    let rows = rows.unwrap_or_else(|| wrap_quoted(paragraph, INNER));
+    if rows.is_empty() {
+        vec![String::new()]
+    } else {
+        rows
+    }
+}
+
 impl Question {
     pub fn new(paragraphs: Vec<String>, yes: Answer) -> Self {
         Self {
@@ -362,16 +373,7 @@ impl Question {
 
     /// With the blank lines.
     fn wrapped(&self) -> Vec<String> {
-        let rows = self.paragraphs.iter().flat_map(|paragraph| {
-            let rows = wrap_changed(paragraph, INNER);
-            let rows = rows.unwrap_or_else(|| wrap_quoted(paragraph, INNER));
-            if rows.is_empty() {
-                vec![String::new()]
-            } else {
-                rows
-            }
-        });
-        rows.collect()
+        self.paragraphs.iter().flat_map(|it| rows_of(it)).collect()
     }
 
     /// The keys that work now.

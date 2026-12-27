@@ -1957,9 +1957,15 @@
               },
               "size": {
                 "Known": {
-                  "most": 400,
+                  "most": {
+                    "Set": 300
+                  },
                   "size": {
                     "files": 31,
+                    "generated": {
+                      "files": 3,
+                      "lines": 7800
+                    },
                     "is_cut": true,
                     "largest": [
                       [
@@ -14486,9 +14492,15 @@
                 },
                 "size": {
                   "Known": {
-                    "most": 400,
+                    "most": {
+                      "Set": 300
+                    },
                     "size": {
                       "files": 31,
+                      "generated": {
+                        "files": 3,
+                        "lines": 7800
+                      },
                       "is_cut": true,
                       "largest": [
                         [

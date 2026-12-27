@@ -1,6 +1,7 @@
 //! A pull request goes to the team: no draft any more, and with reviewers.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use cruisectl::domain::work::Phase;
 use cruisectl::domain::*;
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -375,7 +376,7 @@ fn nothing_goes_out_before_it_is_known_who_else_gets_a_message() {
     tell(&mut ui, now(), goes(trip));
     assert!(ui.shows("Loading"), "{}", ui.text());
     assert_eq!(ui.ctrl('s'), []);
-    let wait = "Wait until it's clear who else gets a message.";
+    let wait = "Wait until it's clear who gets a message and how big the change is.";
     assert!(ui.shows(wait), "{}", ui.text());
 
     let (ask, at) = ui.looks_for(now()).expect("a question");
@@ -670,4 +671,60 @@ fn a_key_before_the_place_was_on_the_screen_moves_nothing() {
     ui.buffer();
     tell(&mut ui, later, goes(trip.clone()));
     assert_eq!(ui.app.on_key(send, later), [act(1, trip.action(), false)]);
+}
+
+/// Otherwise, a list becomes one paragraph that nobody can read.
+#[test]
+fn a_question_with_a_word_keeps_its_lines() {
+    let deep = "services/billing/src/main/java/com/example/shop/payments";
+    let size = ChangeSize {
+        lines: 5_600,
+        files: 131,
+        is_cut: false,
+        largest: vec![
+            (format!("{deep}/CardProvider.java"), 4_000),
+            ("src/pay.rs".into(), 700),
+        ],
+        generated: Generated {
+            lines: 7_800,
+            files: 3,
+        },
+    };
+    let most = Most::Usual;
+    let team = ToTeam {
+        size: HowBig::Known { size, most },
+        work: Some(AboutWork::default()),
+        ..owned_by(&["@shop/payments"])
+    };
+    let mut ui = detail(snapshot(), pr(DRAFT));
+    ui.keys("p");
+    tell(&mut ui, now(), goes(trip(&snapshot(), DRAFT)));
+    tell_team(&mut ui, now(), team);
+    let (id, errand) = sent(&ui.ctrl('s'));
+    let works = super::works_support::one(|work| {
+        work.phase = Phase::Clean;
+        work.pr = Some(pr_id(DRAFT));
+    });
+    let data = with(|s| s.works = works.works);
+    let Some(Ask::Word { question, word }) = question_about(&errand, &data) else {
+        panic!("no word");
+    };
+    let question =
+        format!("{question}\n│ The words of somebody, which are longer than one row of it");
+    ui.app
+        .on_message(outcome(id, ActionOutcome::NeedsTyped { question, word }));
+    let mut all = ui.text();
+    for _ in 0..30 {
+        ui.key(KeyCode::Down);
+        all += &ui.text();
+    }
+    for row in [
+        "│ - \"…/shop/payments/CardProvider.java\": 4000 lines",
+        "│ - \"src/pay.rs\": 700 lines",
+        "│ Type override to send it all the same.",
+        "│ │ The words of somebody",
+        "│ │ of it",
+    ] {
+        assert!(all.contains(row), "{row}\n{all}");
+    }
 }

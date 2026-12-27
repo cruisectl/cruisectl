@@ -132,7 +132,7 @@ pub use rich::{
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::RunIndex;
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
-pub use size::{ChangeSize, HowBig, USUAL_MOST};
+pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
     Sprint, Stage, list_name,

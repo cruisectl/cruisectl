@@ -3,7 +3,7 @@
 use super::words::End;
 use super::{Order, is_sure};
 use crate::domain::work::{Told, Wish, WorkId};
-use crate::domain::{Content, HowBig, Owners, PrId, Subject, ToTeam, told_to};
+use crate::domain::{Content, HowBig, Most, Owners, PrId, Subject, ToTeam, told_to};
 use crate::engine::Engine;
 use crate::engine::look::LOGIN_CHANGED;
 use crate::engine::review_story::in_time;
@@ -58,7 +58,8 @@ impl Engine {
             Err(why) if why == LOGIN_CHANGED => return Err(why),
             Err(why) => unread(&why),
         };
-        let size = known.size.with_most(most.ok());
+        let most = most.map_or(Most::Unread, |most| most.map_or(Most::Usual, Most::Set));
+        let size = known.size.with_most(most);
         Ok(ToTeam {
             size,
             work,

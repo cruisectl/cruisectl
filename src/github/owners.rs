@@ -2,14 +2,16 @@
 
 use serde::Deserialize;
 use serde_json::json;
+use tokio::time::Instant;
 
 use super::changes;
 use super::error::Failed;
+use super::line::WHOLE_READ_OF_USER;
 use super::prs::{Account, person};
 use super::reader::Reader;
 use super::workflows::{owner_and_name, whole};
 use crate::domain::code_owners::{CodeOwners, MOST_BYTES, PLACES};
-use crate::domain::{ChangeSize, Changes, HowBig, Owners, PrId, ToTeam};
+use crate::domain::{ChangeSize, Changes, HowBig, Most, Owners, PrId, ToTeam};
 use crate::http::aside::aside;
 
 /// GitHub takes the file from the branch that the pull request goes into.
@@ -33,7 +35,7 @@ fragment Text on TreeEntry { mode object { ...on Blob { text isTruncated } } }";
 /// What Git calls a link to another file.
 const LINK: u32 = 0o120_000;
 
-const CUT: &str = "GitHub doesn't list all changed files.";
+const CUT: &str = "Not all changed files could be read.";
 const UNCLEAR: &str = "CODEOWNERS has a line that GitHub doesn't support.";
 const ODD_NAME: &str = "A changed file has a name that can't be shown.";
 const TOO_MUCH: &str = "There are too many files and owners to compare them.";
@@ -88,24 +90,69 @@ impl File {
     }
 }
 
-/// What GitHub knows of what the user reads before the team gets the pull request.
+/// What GitHub knows of what the user reads before the team gets the pull request. Each of
+/// the two is worth showing without the other.
 pub(super) async fn for_team(on: &Reader, pr: &PrId) -> Result<ToTeam, Failed> {
-    let owners = read(on, pr).await?;
-    // The names are worth showing without the size too.
-    let size = changes::read(on, pr)
-        .await
-        .map_or(HowBig::Unread, |changes| {
-            let size = ChangeSize::of(&changes);
-            HowBig::Known { size, most: None }
-        });
+    let (owners, size) = match read(on, pr).await {
+        (Err(why), Err(_)) => return Err(why),
+        both => both,
+    };
+    let most = Most::Unread;
     Ok(ToTeam {
-        owners,
-        size,
+        owners: owners.unwrap_or_else(|why| Owners {
+            names: Vec::new(),
+            unread: Some(why.to_string()),
+        }),
+        size: size.map_or(HowBig::Unread, |size| HowBig::Known { size, most }),
         work: None,
     })
 }
 
-async fn read(on: &Reader, pr: &PrId) -> Result<Owners, Failed> {
+/// Both at once, so that a slow one doesn't cost the other: nobody waits longer than for
+/// one of them.
+async fn read(on: &Reader, pr: &PrId) -> (Result<Owners, Failed>, Result<ChangeSize, Failed>) {
+    let on = on.until(Instant::now() + WHOLE_READ_OF_USER);
+    let (file, changes) = tokio::join!(file_of_owners(&on, pr), changes::read(&on, pr));
+    let size = changes.as_ref().map(ChangeSize::of).map_err(Clone::clone);
+    let owners = match file {
+        Ok(Some(file)) => file.owners(changes).await,
+        Ok(None) => Ok(Owners::default()),
+        Err(why) => Err(why),
+    };
+    (owners, size)
+}
+
+/// The one that counts, if there is one.
+struct OwnersFile {
+    place: &'static str,
+    /// `None` if GitHub doesn't show it.
+    text: Option<String>,
+    /// Nobody asks the author.
+    author: Option<String>,
+}
+
+impl OwnersFile {
+    async fn owners(self, changes: Result<Changes, Failed>) -> Result<Owners, Failed> {
+        let Some(text) = self.text else {
+            return Ok(Owners {
+                names: Vec::new(),
+                unread: Some(format!("GitHub doesn't show the text of {}.", self.place)),
+            });
+        };
+        // GitHub does as if it weren't there.
+        if text.len() >= MOST_BYTES {
+            return Ok(Owners::default());
+        }
+        let changes = changes?;
+        let stopping = || Failed::NoAnswer("cruisectl is stopping.".into());
+        // Many short lines are much work too.
+        let size = text.len().saturating_mul(changes.files.len());
+        let work = move || owners(&text, &changes, self.author.as_deref());
+        aside(size, work).await.ok_or_else(stopping)
+    }
+}
+
+async fn file_of_owners(on: &Reader, pr: &PrId) -> Result<Option<OwnersFile>, Failed> {
     let (owner, name) = owner_and_name(&pr.repo)?;
     let [github, root, docs] = PLACES;
     let variables = json!({
@@ -124,27 +171,13 @@ async fn read(on: &Reader, pr: &PrId) -> Result<Owners, Failed> {
     let files = [files.github, files.root, files.docs];
     let mut files = PLACES.into_iter().zip(files);
     let first = files.find_map(|(place, file)| Some((place, file?)));
-    let Some((place, file)) = first else {
-        return Ok(Owners::default());
-    };
-    let Some(text) = file.text() else {
-        return Ok(Owners {
-            names: Vec::new(),
-            unread: Some(format!("GitHub doesn't show the text of {place}.")),
-        });
-    };
-    // GitHub does as if it weren't there.
-    if text.len() >= MOST_BYTES {
-        return Ok(Owners::default());
-    }
     let author = pull.author.as_ref();
     let author = author.map(|author| person(Some(author)).name);
-    let changes = changes::read(on, pr).await?;
-    let stopping = || Failed::NoAnswer("cruisectl is stopping.".into());
-    // Many short lines are much work too.
-    let size = text.len().saturating_mul(changes.files.len());
-    let work = move || owners(&text, &changes, author.as_deref());
-    aside(size, work).await.ok_or_else(stopping)
+    Ok(first.map(|(place, file)| OwnersFile {
+        place,
+        text: file.text(),
+        author,
+    }))
 }
 
 fn owners(text: &str, changes: &Changes, author: Option<&str>) -> Owners {

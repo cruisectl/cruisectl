@@ -6,7 +6,7 @@ use super::*;
 use crate::domain::fixtures::pr;
 use crate::domain::work::{Need, Open, Step};
 use crate::domain::{
-    AboutWork, Cleanliness, Consent, Content, Deed, Errand, Flaw, HowBig, Made, Pr, Repo,
+    AboutWork, Cleanliness, Consent, Content, Deed, Errand, Flaw, HowBig, Made, Most, Pr, Repo,
     RepoRight, Sha, Subject, ToTeam,
 };
 use crate::engine::works::Book as _;
@@ -203,7 +203,7 @@ async fn a_look_at_a_pull_request_without_a_work_has_its_owners() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_look_says_whether_the_change_is_too_big() {
+async fn a_look_says_from_which_size_on_a_change_is_too_big() {
     let office = Office::open(Plan::default()).await;
     let pr = office.t.now().prs[0].id.clone();
     let set = |most| *office.t.fake.most_lines.lock().expect("lock") = most;
@@ -214,17 +214,21 @@ async fn a_look_says_whether_the_change_is_too_big() {
         };
         team.size
     };
-    set(Ok(1));
-    let size = look().await;
-    assert!(size.is_too_big(), "{size:?}");
-    set(Ok(100_000));
-    let size = look().await;
-    assert!(!size.is_too_big(), "{size:?}");
-    set(Ok(0));
+    let broken = || Err(PortError::Refused("The settings are broken.".into()));
+    for (says, most) in [
+        (Ok(Some(1)), Most::Set(1)),
+        (Ok(None), Most::Usual),
+        (broken(), Most::Unread),
+    ] {
+        set(says);
+        let HowBig::Known { size, most: read } = look().await else {
+            panic!("no size");
+        };
+        assert_eq!(read, most);
+        assert!(size.lines > 1, "{size:?}");
+    }
+    set(Ok(Some(0)));
     assert_eq!(look().await, HowBig::Unasked);
-    set(Err(PortError::Refused("The settings are broken.".into())));
-    let size = look().await;
-    assert!(matches!(size, HowBig::Known { most: None, .. }), "{size:?}");
 }
 
 /// A question that came after the user had read all of it stays a question.

@@ -16,8 +16,8 @@ use jiff::Timestamp;
 
 use super::data::{ago, key};
 use crate::domain::{
-    ChangeSize, Content, HowBig, Job, Owners, Person, PrId, Repo, RepoRight, Run, SeenCommit, Sha,
-    Subject, ToTeam,
+    ChangeSize, Content, HowBig, Job, Most, Owners, Person, PrId, Repo, RepoRight, Run, SeenCommit,
+    Sha, Subject, ToTeam,
 };
 use crate::ports::{GitHubData, PortError};
 
@@ -134,7 +134,10 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
             find(data, pr).map(|pr| {
                 let size = changes::of(pr).map_or(HowBig::Unread, |changes| {
                     let size = ChangeSize::of(&changes);
-                    HowBig::Known { size, most: None }
+                    HowBig::Known {
+                        size,
+                        most: Most::Unread,
+                    }
                 });
                 Content::ToTeam(Box::new(ToTeam {
                     owners,

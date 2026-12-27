@@ -8,8 +8,9 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
     let expected = [
         "GitHub also asks the owners of the code: \"@shop/pay\", \"@lena\".",
         "There may be more owners: 2 changed files have names that can't be read.",
-        "It is a big change: at least 1240 lines in at least 31 files, and your settings say \
-         400 at most. The largest files:",
+        "It is a big change: at least 1240 lines in at least 31 files. Not all changed files \
+         could be read. Not counted: 3 generated files with 7800 lines. In your settings, \
+         most_lines is 300 for this repo. The largest files:",
         "- \"src/pay.rs\": 700 lines",
         "These criteria have no proof:",
         "- \"Visa works\": nobody has seen it pass on this commit",

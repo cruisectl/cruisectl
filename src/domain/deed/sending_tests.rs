@@ -9,7 +9,8 @@ use crate::domain::work::{
     WorkView,
 };
 use crate::domain::{
-    AboutWork, ChangeSize, Cleanliness, Flaw, Gap, HowBig, Pr, RemarkId, Sha, Snapshot, ToTeam,
+    AboutWork, ChangeSize, Cleanliness, Flaw, Gap, HowBig, Most, Pr, RemarkId, Sha, Snapshot,
+    ToTeam,
 };
 
 const HEAD: &str = "a1b2c3d4e5";
@@ -86,7 +87,7 @@ fn a_big_change_of_an_agent_needs_the_word() {
             files: 3,
             ..ChangeSize::default()
         };
-        let most = Some(400);
+        let most = Most::Set(400);
         errand.team.as_mut().expect("notes").size = HowBig::Known { size, most };
         errand.clone()
     };
@@ -95,7 +96,7 @@ fn a_big_change_of_an_agent_needs_the_word() {
     let (text, word) = asks(&big, &its);
     assert_eq!(word.as_deref(), Some("override"));
     assert!(
-        text.contains("\nIt is a big change: 401 lines in 3 files"),
+        text.contains("\nIt is a big change: 401 lines in 3 files."),
         "{text}"
     );
     assert_eq!(asks(&small, &its).1, None);

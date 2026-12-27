@@ -22,12 +22,13 @@ fn changes(files: Vec<FileChange>) -> Changes {
     }
 }
 
-fn known(lines: u32, most: Option<u32>) -> HowBig {
+fn known(lines: u32, most: Most) -> HowBig {
     let size = ChangeSize {
         lines,
         files: 2,
         is_cut: false,
         largest: vec![("src/pay.rs".into(), lines)],
+        generated: Generated::default(),
     };
     HowBig::Known { size, most }
 }
@@ -49,6 +50,10 @@ fn what_a_program_wrote_does_not_count() {
         files: 2,
         is_cut: false,
         largest,
+        generated: Generated {
+            lines: 6_922,
+            files: 5,
+        },
     };
     assert_eq!(size, expected);
 }
@@ -72,21 +77,32 @@ fn only_the_largest_files_are_named() {
 fn numbers_that_nobody_can_count_stay_large() {
     let size = ChangeSize::of(&changes(vec![file("a", u32::MAX, 5), file("b", 7, 0)]));
     assert_eq!(size.lines, u32::MAX);
+    let size = ChangeSize::of(&changes(vec![
+        file("a.snap", u32::MAX, 5),
+        file("b.snap", 7, 0),
+    ]));
+    assert_eq!(size.generated.lines, u32::MAX);
 }
 
 #[test]
 fn a_change_is_too_big_with_more_lines_than_the_settings_say() {
-    for (lines, most, is_too_big) in [(400, 400, false), (401, 400, true), (401, 1_000, false)] {
-        let size = known(lines, None).with_most(Some(most));
-        assert_eq!(size.is_too_big(), is_too_big, "{lines} of {most}");
+    for (lines, most, is_too_big) in [
+        (400, Most::Set(400), false),
+        (401, Most::Set(400), true),
+        (401, Most::Set(1_000), false),
+        (400, Most::Usual, false),
+        (401, Most::Usual, true),
+    ] {
+        let size = known(lines, Most::Unread).with_most(most);
+        assert_eq!(size.is_too_big(), is_too_big, "{lines} of {most:?}");
         assert_eq!(size.lines().is_empty(), !is_too_big, "{:?}", size.lines());
     }
 }
 
 #[test]
 fn a_size_that_does_not_matter_is_not_named() {
-    for size in [known(9_000, None), HowBig::Unread] {
-        let size = size.with_most(Some(0));
+    for size in [known(9_000, Most::Unread), HowBig::Unread] {
+        let size = size.with_most(Most::Set(0));
         assert_eq!(size, HowBig::Unasked);
         assert_eq!((size.lines(), size.is_too_big()), (vec![], false));
     }
@@ -99,58 +115,96 @@ fn a_big_change_says_where_most_of_it_is() {
         files: 31,
         is_cut: false,
         largest: vec![("src/a \"\n- b".into(), 700), ("src/c.rs".into(), 1)],
+        generated: Generated {
+            lines: 7_800,
+            files: 3,
+        },
     };
-    let lines = HowBig::Known {
-        size: size.clone(),
-        most: Some(400),
-    }
-    .lines();
-    let expected = [
-        "It is a big change: 1240 lines in 31 files, and your settings say 400 at most. \
-         The largest files:",
-        "- \"src/a ' - b\": 700 lines",
-        "- \"src/c.rs\": 1 line",
-    ];
-    assert_eq!(lines, expected);
+    let lines = |size: &ChangeSize, most| {
+        let size = size.clone();
+        HowBig::Known { size, most }.lines()
+    };
+    assert_eq!(
+        lines(&size, Most::Set(300)),
+        [
+            "It is a big change: 1240 lines in 31 files. Not counted: 3 generated files with \
+             7800 lines. In your settings, most_lines is 300 for this repo. The largest files:",
+            "- \"src/a ' - b\": 700 lines",
+            "- \"src/c.rs\": 1 line",
+        ]
+    );
+
+    // Nobody finds a number in the settings that they never wrote.
+    let usual = &lines(&size, Most::Usual)[0];
+    let says = "More than 400 lines count as big. Set most_lines for this repo to change that.";
+    assert!(
+        usual.contains(says) && !usual.contains("In your"),
+        "{usual}"
+    );
 
     let cut = ChangeSize {
         is_cut: true,
+        generated: Generated::default(),
         ..size
     };
-    let most = Some(400);
-    let lines = HowBig::Known { size: cut, most }.lines();
-    let start = "It is a big change: at least 1240 lines in at least 31 files, and";
-    assert!(lines[0].starts_with(start), "{lines:?}");
+    let start = "It is a big change: at least 1240 lines in at least 31 files. Not all changed \
+                 files could be read. In your settings";
+    let cut = &lines(&cut, Most::Set(300))[0];
+    assert!(cut.starts_with(start), "{cut}");
 }
 
 /// Never as if it were small.
 #[test]
 fn what_can_not_be_read_is_said() {
     assert_eq!(
-        HowBig::Unread.with_most(Some(400)).lines(),
+        HowBig::Unread.with_most(Most::Set(400)).lines(),
         ["cruisectl couldn't read how big the change is."]
     );
+    let unread = "cruisectl couldn't read most_lines in your settings, so more than 400 lines \
+                  count as big.";
+    let small = known(1, Most::Unread);
+    assert!(!small.is_too_big());
     assert_eq!(
-        known(1, Some(400)).with_most(None).lines(),
-        [
-            "It changes 1 line in 2 files. cruisectl couldn't read in your settings whether \
-             that is too big."
-        ]
+        small.lines(),
+        [format!("It changes 1 line in 2 files. {unread}")]
     );
-    let HowBig::Known { size, most } = known(12, Some(400)) else {
-        unreachable!()
-    };
+    let big = known(401, Most::Unread);
+    assert!(big.is_too_big());
+    let first = format!("It is a big change: 401 lines in 2 files. {unread} The largest files:");
+    assert_eq!(big.lines(), [&*first, "- \"src/pay.rs\": 401 lines"]);
+
     let size = ChangeSize {
+        lines: 12,
+        files: 2,
         is_cut: true,
-        ..size
+        generated: Generated { lines: 1, files: 1 },
+        ..ChangeSize::default()
     };
+    let most = Most::Set(400);
     let cut = HowBig::Known { size, most };
     assert_eq!(
         cut.lines(),
         [
-            "GitHub doesn't list all changed files, so the change can be bigger than the \
-             12 lines that cruisectl has counted."
+            "It changes at least 12 lines in at least 2 files. Not all changed files could be \
+             read. Not counted: 1 generated file with 1 line."
         ]
     );
     assert!(!cut.is_too_big());
+}
+
+#[test]
+fn a_long_path_loses_its_start() {
+    let forty = "a".repeat(40);
+    let long = "é".repeat(41);
+    let of_long = format!("…{}", "é".repeat(39));
+    for (path, shown) in [
+        (&*forty, &*forty),
+        (&*long, &*of_long),
+        (
+            "services/billing/src/payments/visa/Card.java",
+            "…/billing/src/payments/visa/Card.java",
+        ),
+    ] {
+        assert_eq!(end_of(path), shown);
+    }
 }

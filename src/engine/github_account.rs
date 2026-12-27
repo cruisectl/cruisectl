@@ -15,9 +15,7 @@ use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};
-use crate::domain::{
-    Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, USUAL_MOST, in_quotes,
-};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, in_quotes};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
     AboutRepo, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands, PortError,
@@ -129,7 +127,7 @@ fn review_column(config: &Config, repo: &str) -> Result<Option<String>, PortErro
 
 /// With more changed lines, a change of this repo is too big. If two folders have the same
 /// repo, the smaller number counts, and 0 only if none has another one.
-fn most_lines(config: &Config, repo: &str) -> u32 {
+fn most_lines(config: &Config, repo: &str) -> Option<u32> {
     let folders = config.repos.iter();
     let folders = folders.filter_map(|of| Some((of.github.as_ref()?, of.most_lines?)));
     let missing = config.missing_repos.iter();
@@ -139,7 +137,6 @@ fn most_lines(config: &Config, repo: &str) -> u32 {
         .filter(|(name, _)| name.eq_ignore_ascii_case(repo))
         .map(|(_, most)| most)
         .min_by_key(|most| (*most == 0, *most))
-        .unwrap_or(USUAL_MOST)
 }
 
 impl GitHubAccess {
@@ -561,7 +558,7 @@ impl GitHub for GitHubAccount {
         review_column(&self.newest_settings()?, repo)
     }
 
-    fn most_lines(&self, repo: &str) -> Result<u32, PortError> {
+    fn most_lines(&self, repo: &str) -> Result<Option<u32>, PortError> {
         Ok(most_lines(&self.newest_settings()?, repo))
     }
 }
