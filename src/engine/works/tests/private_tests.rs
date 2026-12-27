@@ -339,6 +339,63 @@ async fn usual_words_beside_a_story_stay_in_a_public_text() {
     }
 }
 
+const OWN_WORDS: &str = "Contoso pays only by Visa until its audit in March";
+
+/// The agent repeats what the user told it, with the story or later.
+async fn public_with_own_words(is_later: bool, title: &str, summary: &str) -> FakePr {
+    let said = json!({ "title": title, "summary": summary, "sections": [] });
+    // The made-up Git compares the message of the commit with this one.
+    let message = if title == OWN_WORDS { NAMELESS } else { title };
+    let plan = Plan {
+        is_public: true,
+        ..with_message(message)
+    };
+    let asks = json!({ "steps": [], "tests": [], "risks": [], "cannot": "Which?" });
+    let turns = [Turn::answers(asks), Turn::plans(), says(&said)];
+    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let words = format!("- {OWN_WORDS}. Only Visa.");
+    let mut new = new_work(1);
+    new.beside.agent = Some("claude".into());
+    if !is_later {
+        new.beside.words = Some(serde_json::from_value(json!(words)).expect("words"));
+    }
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_held(id).await;
+    let answer = if is_later { words } else { "Go on".into() };
+    stage.wish(id, Wish::SendBack(answer)).await;
+    stage
+        .until(id, "opened", |state| state.saved.work.pr.is_some())
+        .await;
+    let truth = stage.world.truth();
+    truth.prs[0].clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn own_words_stay_out_of_a_public_description() {
+    for is_later in [false, true] {
+        let summary = format!("It has a form. {OWN_WORDS}.");
+        let pr = public_with_own_words(is_later, "Add a form", &summary).await;
+        assert_eq!(pr.title, "Add a form", "{is_later}");
+        assert!(!pr.body.contains(OWN_WORDS), "{is_later}: {}", pr.body);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn own_words_stay_out_of_a_public_title_and_commit() {
+    for is_later in [false, true] {
+        let pr = public_with_own_words(is_later, OWN_WORDS, "It has a form.").await;
+        assert_eq!(pr.title, NAMELESS, "{is_later}");
+    }
+}
+
+/// They can be as usual as the words of any text.
+#[tokio::test(start_paused = true)]
+async fn a_few_usual_own_words_stay_in_a_public_text() {
+    let pr = public_with_own_words(false, "Add a form", "It takes only Visa.").await;
+    assert!(pr.body.contains("It takes only Visa."), "{}", pr.body);
+}
+
 /// Only the check reads the comments, and it tells the next agents what it found there.
 #[tokio::test(start_paused = true)]
 async fn what_the_check_found_in_a_comment_stays_private() {

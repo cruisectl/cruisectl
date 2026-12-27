@@ -173,7 +173,8 @@ impl App {
             return self.write_post(cmd);
         }
         if cmd == Cmd::StartAgent {
-            return self.begin_agent();
+            let given = self.give_comment();
+            return given.unwrap_or_else(|| self.begin_agent());
         }
         if let Cmd::Ready(cmd) = cmd {
             return self.run_ready(cmd);

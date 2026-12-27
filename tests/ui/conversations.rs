@@ -850,3 +850,124 @@ fn a_reason_that_was_kept_is_not_said_to_be_missing_on_github() {
     assert!(ui.shows("Your last text is back."), "{}", ui.text());
     assert!(!ui.shows("may not be on GitHub"), "{}", ui.text());
 }
+
+/// Nobody may take the word of an agent for their own.
+#[test]
+fn what_an_agent_has_settled_is_told_as_its_word() {
+    let rejected = Answered::Rejected("The clocks don't matter here.".into());
+    let fixed = Answered::Fixed {
+        commit: Sha("abc1234def".into()),
+        in_branch: Some(true),
+    };
+    for (answer, text) in [
+        (
+            rejected,
+            "An agent rejected this, and the reviewing one agrees: The clocks don't",
+        ),
+        (
+            fixed,
+            "An agent fixed this in abc1234, and the reviewing one agrees.",
+        ),
+    ] {
+        let mut ui = ai_with(|all| {
+            let remark = &mut said_in(all, "to_zoned").remarks[0];
+            remark.answer = Some(answer.clone());
+            remark.by_agent = true;
+            remark.open = false;
+        });
+        go_to(&mut ui, "src/date.rs:22");
+        ui.key(ENTER);
+        let shown = ui.text().replace(['│', '┃', '▌'], " ");
+        let shown: Vec<_> = shown.split_whitespace().collect();
+        assert!(shown.join(" ").contains(text), "{}", ui.text());
+    }
+}
+
+/// One that an agent has settled, at a line of code or below the pull request.
+fn settled_by_agent(answer: &Answered, kind: ThreadKind) -> Ui {
+    let mut ui = ai_with(|all| {
+        let thread = said_in(all, "to_zoned");
+        if kind != ThreadKind::Lines {
+            thread.kind = kind;
+            (thread.place, thread.can.resolve) = (None, false);
+            thread.lines.clear();
+        }
+        let remark = &mut thread.remarks[0];
+        if kind == ThreadKind::Review {
+            remark.kind = RemarkKind::ChangesRequested;
+        }
+        remark.text = "Coverage is 85%.".into();
+        remark.answer = Some(answer.clone());
+        remark.by_agent = true;
+        remark.open = false;
+    });
+    let row = match kind {
+        ThreadKind::Lines => "src/date.rs:22",
+        _ => "Coverage is 85%.",
+    };
+    go_to(&mut ui, row);
+    ui
+}
+
+/// The user has the last word, so there has to be a key for it.
+#[test]
+fn what_an_agent_has_settled_can_be_taken_back() {
+    let fixed = Answered::Fixed {
+        commit: Sha("abc1234def".into()),
+        in_branch: Some(true),
+    };
+    let expected = Deed::ForgetAnswer {
+        pr: pr_id(90),
+        remark: RemarkId("PRRC_9020".into()),
+    };
+    for answer in [fixed, Answered::Rejected("The clocks don't matter.".into())] {
+        for kind in [ThreadKind::Conversation, ThreadKind::Review] {
+            let mut ui = settled_by_agent(&answer, kind);
+            assert!(hints(&ui).contains("a Take back"), "{}", hints(&ui));
+            assert_eq!(*sent(&ui.keys("a")), expected, "{answer:?} {kind:?}");
+            let mut ui = settled_by_agent(&answer, kind);
+            assert_eq!(*sent(&ui.click("a Take back")), expected);
+        }
+        // There, the same key resolves it on GitHub, for all to see.
+        let mut ui = settled_by_agent(&answer, ThreadKind::Lines);
+        let Deed::Resolve { resolved: true, .. } = sent(&ui.keys("a")) else {
+            panic!("{answer:?}");
+        };
+        let mut ui = settled_by_agent(&answer, ThreadKind::Lines);
+        ui.keys("x");
+        assert!(ui.shows(BY_AGENT), "{}", ui.text());
+        assert_eq!(*sent(&ui.ctrl('x')), expected, "{answer:?}");
+        let mut ui = settled_by_agent(&answer, ThreadKind::Lines);
+        ui.keys("x");
+        assert_eq!(*sent(&ui.click("Take it back")), expected, "{answer:?}");
+    }
+}
+
+const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
+
+/// Nothing is there to take back then.
+#[test]
+fn a_comment_without_an_answer_only_gets_a_reason() {
+    let mut ui = ai_with(|_| {});
+    go_to(&mut ui, "`to_zoned` fails");
+    ui.keys("x");
+    assert!(!ui.shows("Take it back"), "{}", ui.text());
+    assert!(!ui.shows(BY_AGENT), "{}", ui.text());
+    assert_eq!(ui.ctrl('x'), []);
+}
+
+#[test]
+fn what_the_user_has_rejected_is_changed_with_the_key_that_rejects() {
+    let mut ui = ai_with(|all| {
+        let thread = said_in(all, "to_zoned");
+        thread.kind = ThreadKind::Conversation;
+        (thread.place, thread.can.resolve) = (None, false);
+        thread.lines.clear();
+        thread.remarks[0].text = "Coverage is 85%.".into();
+        rejected(thread);
+    });
+    go_to(&mut ui, "Coverage is 85%.");
+    assert_eq!(ui.keys("a"), []);
+    let text = "You rejected this. Change that with x.";
+    assert_eq!(ui.bottom().trim(), text);
+}

@@ -3,13 +3,17 @@
 use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
-use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{AiFinding, Decision, Found, ReviewAnswer};
-use crate::domain::work::{FindingId, Open};
+use crate::domain::work::{FindingId, Open, Picked};
+use crate::domain::{Remark, RemarkId, Thread};
 
 /// In characters. A longer one is hardly about one thing.
 const LONGEST: usize = 4_000;
+/// The newest ones say how it stands.
+const MOST_REPLIES: usize = 5;
+/// In characters.
+const LONGEST_REPLY: usize = 1_000;
 const OLD_PLACE: &str = "The lines may have changed since, so the place may be another one";
 
 /// Which comments come first.
@@ -146,10 +150,8 @@ pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result
     if text.trim().is_empty() {
         return Err(NotTold::NotRead);
     }
-    let mut data = json!({ "text": text });
-    if !is_whole || remark.is_cut {
-        data["missing"] = "The end of the text is missing".into();
-    }
+    let mut data = with_text(&text, is_whole && !remark.is_cut);
+    add_replies(&mut data, thread, remark, texts);
     if let Some(place) = &thread.place {
         add_place(&mut data, &place.path, place.line, texts);
         if thread.is_outdated {
@@ -162,6 +164,39 @@ pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result
         Rank::Remark
     };
     Ok(Comment::new(rank, data))
+}
+
+/// A comment of a person that the user has picked.
+pub(super) fn picked(comment: &Picked, texts: &Texts) -> Value {
+    let (text, is_whole) = texts.start(&comment.text, LONGEST);
+    let mut data = with_text(&text, is_whole && !comment.is_cut);
+    if let Some(place) = &comment.place {
+        add_place(&mut data, &place.path, place.line, texts);
+    }
+    data
+}
+
+fn with_text(text: &str, is_whole: bool) -> Value {
+    let mut data = json!({ "text": text });
+    if !is_whole {
+        data["missing"] = "The end of the text is missing".into();
+    }
+    data
+}
+
+/// What people have answered since, which can speak against it.
+fn add_replies(data: &mut Value, thread: &Thread, remark: &Remark, texts: &Texts) {
+    let replies = thread.answers_of_people(&remark.id);
+    let replies = replies.map(|one| texts.start(&one.text, LONGEST_REPLY).0);
+    let replies: Vec<String> = replies.collect();
+    if replies.is_empty() {
+        return;
+    }
+    let more = replies.len().saturating_sub(MOST_REPLIES);
+    data["replies"] = replies[more..].to_vec().into();
+    if more > 0 {
+        data["more_replies"] = more.into();
+    }
 }
 
 fn add_place(data: &mut Value, path: &str, line: Option<u32>, texts: &Texts) {
