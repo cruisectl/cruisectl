@@ -155,7 +155,7 @@ fn what_only_waits_does_not_hold_up_the_offer() {
         (
             "after a failure",
             with_work(working(BUILDS, None), |work| {
-                work.trouble = Some("No disk.".into())
+                work.trouble = Some("No disk.".into());
             }),
         ),
         (
