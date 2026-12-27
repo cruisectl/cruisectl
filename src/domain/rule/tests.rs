@@ -593,6 +593,35 @@ mod removing {
     }
 
     #[test]
+    fn a_line_that_only_looks_like_code_hides_no_entry() {
+        for line in ["~/bin is ours.", "```x``` is code.", "`x` is code."] {
+            let guide = format!("{line}\n- Short.");
+            let found = read_beside(&guide, &[], &[removal(2, 2, "- Short.", None)]);
+            assert_eq!(found.good.len(), 1, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_line_without_words_is_no_reason() {
+        let raw = removal(1, 1, "- Short.", Some(3));
+        let found = read_beside("- Short.\n\n***\n", &[], &[raw]);
+        assert_eq!(found, dropped(WhyRuleDropped::MadeUp));
+    }
+
+    #[test]
+    fn an_entry_and_a_part_of_it_never_both_go() {
+        let guide = "- One.\n  - Two.\n";
+        let whole = || removal(1, 2, "- One. - Two.", None);
+        let inner = || removal(2, 2, "- Two.", None);
+        for both in [[whole(), inner()], [inner(), whole()]] {
+            let found = read_beside(guide, &[], &both);
+            assert_eq!(found.good.len(), 1);
+            let dropped = BTreeMap::from([(WhyRuleDropped::Twice, 1)]);
+            assert_eq!(found.dropped, dropped);
+        }
+    }
+
+    #[test]
     fn empty_lines_around_an_entry_are_left_out() {
         let text = "- One.\n\n- Two.\n\n- Three.\n";
         let found = read_beside(text, &[], &[removal(2, 4, "- Two.", None)]);
@@ -703,6 +732,7 @@ mod removing {
             removal(0, 0, text, None),
             removal(7, 8, "- Keep the README short.", None),
             removal(2, 2, "", None),
+            removal(6, 6, text, Some(1)),
             removal(6, 6, text, Some(2)),
             removal(6, 6, text, Some(8)),
         ];
