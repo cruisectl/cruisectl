@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::{LiveError, LiveJob, LiveStart, Places, live_start};
 use crate::agent::about::About;
 use crate::agent::copy::StepCopy;
-use crate::agent::home::{Folders, HomeError, delete_unused, login_command};
+use crate::agent::home::{Folders, HomeError, delete_unused, is_conversation_gone, login_command};
 use crate::agent::keeper::Keeper;
 use crate::agent::opencode::Service;
 use crate::agent::refusal::Refusal;
@@ -21,10 +21,12 @@ use crate::agent::run::with_left;
 use crate::agent::start::{Care, add_variables, crashed};
 use crate::agent::{AgentPlace, Runner};
 use crate::ai::Program;
-use crate::domain::work::WorkId;
+use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Launch};
 
 const NO_TASK: &str = "The task for the agent can't be saved";
+const LOST: &str = "Its conversation is gone, or never began. Start an agent for the story \
+     instead: it finds the files as they are.";
 
 /// What the engine needs to start an agent in a terminal.
 pub struct Opened {
@@ -76,6 +78,7 @@ impl LiveAgents for Runner {
                     command: login_command(&self.data_dir, program),
                 }
             }
+            Refusal::Home(HomeError::Lost) => NotOpened::Failed(LOST.into()),
             _ => NotOpened::Failed(refusal.to_string()),
         })
     }
@@ -100,7 +103,12 @@ impl Runner {
             about_left: Arc::clone(&self.about_left),
             own,
         };
-        match self.describe_live(home, &login.care, place, job).await {
+        let described = if self.has_lost(&job).await {
+            Err(Refusal::Home(HomeError::Lost))
+        } else {
+            self.describe_live(home, &login.care, place, job).await
+        };
+        match described {
             Ok(launch) => Ok(Opened {
                 launch,
                 login: Box::new(login),
@@ -111,6 +119,19 @@ impl Runner {
                 Err(refusal)
             }
         }
+    }
+
+    /// Whether there is nothing to go on with. The program would say so too, but only in
+    /// its terminal, and by then the session before would count as gone on with. The home
+    /// is there by now, so one that was deleted is empty.
+    async fn has_lost(&self, job: &LiveJob) -> bool {
+        let Conversation { id, is_started } = job.conversation;
+        if !is_started {
+            return false;
+        }
+        let (data_dir, program) = (self.data_dir.clone(), job.choice.program);
+        let look = move || is_conversation_gone(&data_dir, program, &WorkId(id), id);
+        spawn_blocking(look).await.unwrap_or(false)
     }
 
     async fn home_for(

@@ -20,6 +20,7 @@ use super::pasted::Texts;
 use super::posts::PostYes;
 use super::shown::Shown;
 use super::sprints;
+use super::stopping::Unsaved;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
@@ -59,7 +60,10 @@ pub(super) enum Answer {
     Copy(Uuid, String),
     /// Open this address in the browser.
     Link(String),
-    Stop(Uuid),
+    /// End this session, of which the user knows what isn't saved.
+    Stop(Uuid, Unsaved),
+    /// Put this command for the terminal into the clipboard.
+    Command(String),
     /// Close the program, though a text is on its way.
     Quit,
     /// Go on with this login on GitHub, and send this.
@@ -261,6 +265,13 @@ impl Question {
             needs_reading: self.needs_reading,
             ..Self::new(self.paragraphs, self.yes)
         }
+    }
+
+    /// It says something else now, so it has to be read again.
+    pub fn show_again(&mut self) {
+        self.offset = 0;
+        self.read.set(false);
+        self.shown = Shown::default();
     }
 
     pub fn was_drawn(&self) -> bool {

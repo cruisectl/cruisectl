@@ -34,7 +34,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `a` | Approve or accept |
 | `x` | Stop or reject |
 | `p` | Send to the team |
-| `r` | Run again |
+| `r` | Run again or go on |
 | `u` | Undo |
 | `:` | Type a command |
 | `?` | All keys |

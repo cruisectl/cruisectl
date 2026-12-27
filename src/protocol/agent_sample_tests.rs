@@ -6,12 +6,16 @@ use super::*;
 fn check_that_the_sample_has_all_variants() {
     let _ = |request: AgentRequest, answer: AgentAnswer| {
         match request {
-            AgentRequest::Look(_) | AgentRequest::Start(_) => {}
+            AgentRequest::Look(_)
+            | AgentRequest::Start(_)
+            | AgentRequest::Resume(_)
+            | AgentRequest::OpenWork(_) => {}
         }
         match answer {
             AgentAnswer::Offer(_)
             | AgentAnswer::Changed(_)
             | AgentAnswer::Started(_)
+            | AgentAnswer::OpenWork(_)
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::Failed(_) => {}
         }
@@ -79,6 +83,8 @@ pub fn to_engine() -> Vec<ToEngine> {
     let requests = [
         AgentRequest::Look(key()),
         AgentRequest::Start(Box::new(start)),
+        AgentRequest::Resume(Uuid::nil()),
+        AgentRequest::OpenWork(Uuid::nil()),
     ];
     let ask = |request| ToEngine::Agent {
         ask: 1,
@@ -97,6 +103,12 @@ pub fn to_ui() -> Vec<ToUi> {
         AgentAnswer::Offer(Box::new(offer())),
         AgentAnswer::Changed(Box::new(offer())),
         AgentAnswer::Started(Uuid::nil()),
+        AgentAnswer::OpenWork(OpenWork {
+            files: 2,
+            commits: 1,
+            has_more: true,
+            has_repos: true,
+        }),
         AgentAnswer::NeedsLogin {
             why: "There is no login.".into(),
             command: "claude auth login".into(),

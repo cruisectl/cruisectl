@@ -251,7 +251,10 @@ fn tells_title(branch: &str) -> String {
 
 /// What the settings say of this agent there now.
 pub(super) fn agent_now(config: &Config, repo: &str, id: &str) -> Option<AgentKind> {
-    let is_it = |of: &&RepoConfig| of.github.as_deref() == Some(repo);
+    let is_it = |of: &&RepoConfig| {
+        let github = of.github.as_deref();
+        github.is_some_and(|github| github.eq_ignore_ascii_case(repo))
+    };
     let of = config.repos.iter().find(is_it)?;
     let mut agents = agents(config, of, repo).into_iter();
     agents.find(|agent| agent.id == id)
