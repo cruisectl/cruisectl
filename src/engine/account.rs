@@ -22,7 +22,8 @@ use crate::domain::{
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, Unplanned,
+    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
+    Unplanned,
 };
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Reading, Secret, SecretStore, or_variable};
@@ -299,6 +300,10 @@ impl Jira for Login {
             .await
     }
 
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        self.read(async |jira| jira.story_ways(key).await).await
+    }
+
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
         self.change(async |jira| jira.rank(change).await).await
     }
@@ -415,6 +420,10 @@ impl Jira for Account {
 
     async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
         self.login_now().move_story(change).await
+    }
+
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        self.login_now().story_ways(key).await
     }
 
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {

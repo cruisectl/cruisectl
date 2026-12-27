@@ -10,6 +10,7 @@ mod orders;
 mod plans;
 mod settled;
 mod stops;
+mod story;
 mod talk;
 mod texts;
 

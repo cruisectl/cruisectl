@@ -9,7 +9,7 @@ use crate::domain::{JiraAccount, StoryDetails, StoryKey, Unread};
 use crate::ports::{Jira, LoginProblem, PortError};
 
 const NEEDS_SCOPE: &str = "Reading whole stories needs the scope read:jira-work.";
-const LOGIN_CHANGED: &str = "The login changed meanwhile.";
+pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 /// Why the story of a work can't be told.
 #[derive(Debug, PartialEq, Eq)]
@@ -58,7 +58,7 @@ impl Engine {
     }
 
     /// With the number of its login and its account, if anybody knows it.
-    fn jira_of_now(&self) -> (Arc<dyn Jira>, u64, Option<JiraAccount>) {
+    pub(super) fn jira_of_now(&self) -> (Arc<dyn Jira>, u64, Option<JiraAccount>) {
         let mut state = self.lock();
         let jira = self.jira_now(&mut state);
         let account = state.whose.account.clone();
@@ -72,18 +72,30 @@ impl Engine {
         key: StoryKey,
         known_comments: Option<u64>,
     ) -> Result<Box<StoryDetails>, Silence> {
+        let ask = async move { jira.details(&key, known_comments).await };
+        let answer = self.read_jira(login, ask).await;
+        if let Ok(story) = &answer {
+            self.compare_mark(login, story);
+        }
+        answer.map(Box::new).map_err(|error| silence(&error))
+    }
+
+    /// Asks Jira for somebody who waits, with the login of this number.
+    pub(super) async fn read_jira<T: Send + 'static>(
+        &self,
+        login: u64,
+        ask: impl Future<Output = Result<T, PortError>> + Send + 'static,
+    ) -> Result<T, PortError> {
         let turns = self.sources().turns(Feed::Jira);
         if let Some(why) = turns.closed() {
-            return Err(silence(&why));
+            return Err(why);
         }
-        let ask = async move { jira.details(&key, known_comments).await };
         let answer = tokio::select! {
             // First, so that nothing of an old account is ever told.
             biased;
-            () = self.until_other_login(login) => return Err(Silence {
-                unread: Unread::for_now(LOGIN_CHANGED),
-                is_refused: false,
-            }),
+            () = self.until_other_login(login) => {
+                return Err(PortError::Other(LOGIN_CHANGED.into()));
+            }
             answer = fetch(CALL_LIMIT, "Jira", ask) => answer,
         };
         if let Err(why) = &answer
@@ -92,10 +104,7 @@ impl Engine {
         {
             turns.close(why.clone());
         }
-        if let Ok(story) = &answer {
-            self.compare_mark(login, story);
-        }
-        answer.map(Box::new).map_err(|error| silence(&error))
+        answer
     }
 }
 
