@@ -105,7 +105,7 @@ async fn what_waits_for_a_slow_desktop_follows_the_newest_settings() {
     in_time.expect("a message");
     others_run().await;
 
-    office.set(Ok("notifications = false"));
+    office.set(Ok("[notifications]\ncomments = false"));
 
     assert!(messages.recv().await.is_some());
     let told = tokio::time::timeout(FOREVER, messages.recv()).await;
