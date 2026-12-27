@@ -54,6 +54,13 @@ impl Turn {
         }))
     }
 
+    /// The same, with these checks for the criteria that it was asked about.
+    pub fn plans_with(checks: Value) -> Self {
+        let mut turn = Self::plans();
+        turn.answer.as_mut().expect("an answer")["checks"] = checks;
+        turn
+    }
+
     /// Whether the story is ready.
     pub fn judges(readiness: &str, reason: &str, questions: &[&str]) -> Self {
         Self::answers(json!({

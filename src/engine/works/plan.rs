@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::outside::Reading;
 use super::words::{CANNOT, cannot, no_answer};
+use crate::domain::agreed::checks_shape;
 use crate::domain::work::{StepEnd, Yield};
 use crate::store::{StepLine, StepPart, StepResult};
 
@@ -15,13 +16,34 @@ const TASK: &str = "Make a plan for this story. You can only read now, and you b
     - `risks`: what can go wrong, and what you aren't sure of. The user reads it. It can be \
     empty.";
 
-pub(super) fn task() -> String {
-    format!("{TASK}\n- {CANNOT}")
+const CHECKS: &str = "- `checks`: how somebody can see later that each criterion in `criteria` is \
+    met. You settle that now, before you build. Give exactly one entry for each of them, with its \
+    `number`, and in `check`:\n\
+    \u{20} - `kind`: `test` for a test that runs by itself, `run` for a run of a pipeline on the \
+    pull request, or `look` for something that only a person can see in the app. Take `test` \
+    wherever a test can show it.\n\
+    \u{20} - `what`: what the test shows, the name of the run, or where to look and what has to be \
+    there. One or two short sentences.\n\
+    \u{20} - `path`: the file that the test will be in, from the root of the repo. `null` if it isn't \
+    a test.";
+
+/// What to do, and the form of the answer. With `has_criteria`, some need a check.
+pub(super) fn order(has_criteria: bool) -> (String, Value) {
+    (task(has_criteria), shape(has_criteria))
 }
 
-pub(super) fn shape() -> Value {
+fn task(has_criteria: bool) -> String {
+    let checks = if has_criteria {
+        format!("\n{CHECKS}")
+    } else {
+        String::new()
+    };
+    format!("{TASK}{checks}\n- {CANNOT}")
+}
+
+pub(super) fn shape(has_criteria: bool) -> Value {
     let list = json!({ "type": "array", "items": { "type": "string" } });
-    json!({
+    let mut shape = json!({
         "type": "object",
         "properties": {
             "steps": list,
@@ -31,9 +53,15 @@ pub(super) fn shape() -> Value {
         },
         "required": ["steps", "tests", "risks", "cannot"],
         "additionalProperties": false,
-    })
+    });
+    if has_criteria {
+        shape["properties"]["checks"] = checks_shape();
+        shape["required"] = json!(["steps", "tests", "risks", "checks", "cannot"]);
+    }
+    shape
 }
 
+/// Without the checks, which are read with the list that the agent got.
 pub(super) fn read(answer: &Value) -> Reading {
     if let Some(why) = cannot(answer) {
         return Reading::GaveUp(why);
@@ -57,7 +85,10 @@ pub(super) fn read(answer: &Value) -> Reading {
         list("Risks", points("risks")),
     ];
     let parts: Vec<String> = parts.into_iter().flatten().collect();
-    Reading::Plan(parts.join("\n\n"))
+    Reading::Plan {
+        text: parts.join("\n\n"),
+        checks: None,
+    }
 }
 
 fn texts(list: &Value) -> Vec<&str> {

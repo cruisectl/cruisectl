@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agent::opencode_answer;
 use crate::domain::Sha;
+use crate::domain::agreed::{Agreed, read_checks};
 use crate::domain::review::{Asked, read_review, shape as review_shape};
 use crate::domain::work::{FindingId, Open, read_answers};
 use crate::engine::works::outside::Reading;
@@ -18,13 +19,13 @@ fn find(answer: &Value, shape: &Value) -> Option<Value> {
 
 #[test]
 fn a_plan_of_opencode_is_read() {
-    let shape = plan::shape();
+    let shape = plan::shape(false);
     let good = json!({"steps": ["a"], "tests": ["b"], "risks": [], "cannot": null});
     let stuck = json!({"steps": [], "tests": [], "risks": [], "cannot": "No."});
     for answer in [&good, &stuck] {
         assert_eq!(find(answer, &shape).as_ref(), Some(answer));
     }
-    assert!(matches!(plan::read(&good), Reading::Plan(_)));
+    assert!(matches!(plan::read(&good), Reading::Plan { .. }));
     assert!(matches!(plan::read(&stuck), Reading::GaveUp(_)));
 
     for bad in [
@@ -34,6 +35,33 @@ fn a_plan_of_opencode_is_read() {
         json!({"steps": [], "tests": [], "risks": [], "cannot": false}),
         json!({"steps": [], "tests": [], "risks": [], "cannot": null, "more": 1}),
         json!({"cannot": null}),
+    ] {
+        assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_plan_of_opencode_with_checks_is_read() {
+    let shape = plan::shape(true);
+    let check = |kind: &str, path: Value| json!({ "kind": kind, "what": "a", "path": path });
+    let with = |checks: Value| json!({"steps": ["a"], "tests": [], "risks": [], "checks": checks, "cannot": null});
+    let good = with(json!([
+        { "number": 1, "check": check("test", json!("tests/pay.rs")) },
+        { "number": 2, "check": check("run", Value::Null) },
+        { "number": 3, "check": check("look", Value::Null) },
+    ]));
+    let list = Agreed::of(&["a", "b", "c"].map(String::from));
+    assert_eq!(find(&good, &shape).as_ref(), Some(&good));
+    assert!(read_checks(&good["checks"], &list).is_ok());
+
+    for bad in [
+        json!({"steps": ["a"], "tests": [], "risks": [], "cannot": null}),
+        with(json!("a")),
+        with(json!([{ "number": "1", "check": check("look", Value::Null) }])),
+        with(json!([{ "number": 1, "check": check("guess", Value::Null) }])),
+        with(json!([{ "number": 1, "check": { "kind": "look", "what": "a" } }])),
+        with(json!([{ "number": 1, "check": null }])),
+        with(json!([{ "check": check("look", Value::Null) }])),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
     }

@@ -232,6 +232,17 @@ impl Briefing {
         self.words.push_str(&order.explains);
     }
 
+    /// What the user has told with the story.
+    fn add_first_orders(&mut self, saved: &SavedWork) {
+        if let Some(words) = &saved.beside.words {
+            self.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
+        }
+        if saved.beside.are_words_lost {
+            let what = "what the user told you with the story, which can't be read any more";
+            self.left_out.push(what.into());
+        }
+    }
+
     pub(super) fn add_guide(&mut self, guide: Guide) {
         self.left_out.extend(guide.left_out);
         let mut files = Vec::new();
@@ -478,18 +489,15 @@ impl Script for Words {
                 briefing.explain("template_headings", headings.into(), HEADINGS);
             }
         }
-        if let Some(words) = &saved.beside.words {
-            briefing.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
-        }
-        if saved.beside.are_words_lost {
-            let what = "what the user told you with the story, which can't be read any more";
-            briefing.left_out.push(what.into());
-        }
+        briefing.add_first_orders(saved);
         let has_begun = self
             .add_course(&mut briefing, saved, record, &wanted, told.changed)
             .await?;
+        let to_check = self
+            .add_criteria(&mut briefing, saved.work.id, step, &story.criteria)
+            .await?;
         let (mut task, shape) = match &fix {
-            _ if step == Step::Plan => (plan::task(), plan::shape()),
+            _ if step == Step::Plan => plan::order(to_check.is_some()),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
                 briefing.add_order(&fix.text);
@@ -525,7 +533,9 @@ impl Script for Words {
                 limits,
             },
             story: Some(told),
-            given: fix.map(|fix| Given::Fix(fix.given)),
+            given: fix
+                .map(|fix| Given::Fix(fix.given))
+                .or(to_check.map(Given::Plan)),
         })
     }
 
@@ -568,7 +578,14 @@ impl Script for Words {
             return no_answer("the agent gave no answer");
         };
         match record.step {
-            Step::Plan => plan::read(answer),
+            Step::Plan => {
+                let asked = match given {
+                    Some(Given::Plan(asked)) => Some(asked),
+                    _ => None,
+                };
+                let work = saved.work.id;
+                self.read_plan(work, record.attempt, asked, answer).await
+            }
             Step::Build => build::read(answer),
             Step::Fix => {
                 let given = match given {
