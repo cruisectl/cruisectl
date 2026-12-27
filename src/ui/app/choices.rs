@@ -83,9 +83,13 @@ impl Choices {
     pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> Reaction {
         let is_undo = self.is_undo();
         let page = self.pages.front_mut();
-        let Some(page) = page.filter(|page| page.shown.was_drawn()) else {
+        let Some(page) = page else {
             return Reaction::Open;
         };
+        if !page.shown.was_drawn() {
+            page.on_early_key(event, is_undo);
+            return Reaction::Open;
+        }
         if event.code == KeyCode::Esc {
             return Reaction::Cancelled { is_undo };
         }
@@ -121,10 +125,14 @@ impl Choices {
     }
 
     pub fn on_paste(&mut self, text: &str) {
-        let entry = self.seen_page().map(|page| &mut page.entry);
-        if let Some(Entry::Text { input, problem, .. }) = entry {
-            input.insert(text);
-            *problem = None;
+        if let Some(page) = self.seen_page() {
+            page.on_paste(text);
+        }
+    }
+
+    pub fn on_early_click(&mut self) {
+        if let Some(page) = self.seen_page() {
+            page.on_early_click();
         }
     }
 
@@ -137,16 +145,13 @@ impl Choices {
     /// Puts the cursor on the option with this ID, as the keys for moving do.
     /// `false` if the open page has none.
     pub fn select(&mut self, id: &str) -> bool {
-        match self.seen_page().map(|page| &mut page.entry) {
-            Some(Entry::List(list)) => list.select(id),
-            _ => false,
-        }
+        self.seen_page().is_some_and(|page| page.select(id))
     }
 
     /// Puts the cursor into the text at a visible column.
     pub fn point(&mut self, text: &str, limit: usize, column: usize) {
-        if let Some(Entry::Text { input, .. }) = self.seen_page().map(|page| &mut page.entry) {
-            input.point(text, limit, column);
+        if let Some(page) = self.seen_page() {
+            page.point(text, limit, column);
         }
     }
 

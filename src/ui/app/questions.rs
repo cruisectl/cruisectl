@@ -110,9 +110,17 @@ pub(super) struct Question {
     last_offset: Cell<Option<usize>>,
     /// Whether the end of the text was drawn.
     read: Cell<bool>,
-    /// Why the last key did nothing.
-    unheard: Option<String>,
+    /// Why the last key or click did nothing.
+    unheard: Option<Unheard>,
     shown: Shown,
+}
+
+#[derive(Debug)]
+enum Unheard {
+    /// What the user can do about it.
+    TooSoon(String),
+    /// It isn't one of those that count now. Only a drawing knows which ones do.
+    Other,
 }
 
 impl Question {
@@ -328,22 +336,32 @@ impl Question {
         }
     }
 
-    fn why_not(&self, event: KeyEvent, now: Timestamp) -> String {
-        if !self.was_read() {
-            return self.read_first().into();
+    pub fn on_early_click(&mut self) {
+        self.unheard = Some(Unheard::TooSoon(unheard::CLICK.into()));
+    }
+
+    /// It only scrolls. Nobody means an answer with it.
+    pub fn on_wheel(&mut self, is_down: bool) {
+        match self.last_offset.get() {
+            None | Some(0) => {}
+            Some(_) if is_down => self.scroll_down(),
+            Some(_) => self.scroll_up(),
         }
-        let answers = self.answers(false);
-        let pressed = (event.code, event.modifiers);
-        let is_answer = |hint: &Hint| match hint.target {
-            Some(Target::Key(key)) => (key.code, key.modifiers) == pressed,
-            _ => false,
-        };
+    }
+
+    fn why_not(&self, event: KeyEvent, now: Timestamp) -> Unheard {
+        let is_yes = is_plain(event, 'y');
         // Esc is a no, though only n is shown.
-        let is_answer = event.code == KeyCode::Esc || answers.iter().any(is_answer);
-        if is_answer && !self.takes_answers(now) {
-            unheard::too_soon(event)
+        let is_no = is_plain(event, 'n') || event.code == KeyCode::Esc;
+        let is_skip = self.undo().is_some() && is_plain(event, SKIP);
+        // Before the first drawing, nobody knows whether there is more to read.
+        let is_unread = self.was_drawn() && !self.was_read();
+        let has_to_read = is_unread && (is_yes || is_no && self.notice.is_some());
+        let is_answer = is_yes || is_no || is_skip;
+        if is_answer && !has_to_read && !self.takes_answers(now) {
+            Unheard::TooSoon(unheard::too_soon(event))
         } else {
-            unheard::others(&answers)
+            Unheard::Other
         }
     }
 
@@ -391,9 +409,15 @@ impl Question {
         }
         let shown = rows[offset..offset + visible].iter();
         let mut lines: Vec<Line> = shown.map(|row| Line::raw(row.as_str())).collect();
+        let is_read = self.was_read();
         lines.push(match &self.unheard {
-            None if !self.was_read() => Line::styled(self.read_first(), theme.dim()),
-            why => unheard::row(why.as_deref(), theme),
+            None if !is_read => Line::styled(self.read_first(), theme.dim()),
+            None => Line::default(),
+            Some(Unheard::TooSoon(why)) => unheard::row(Some(why), theme),
+            Some(Unheard::Other) if !is_read => unheard::row(Some(self.read_first()), theme),
+            Some(Unheard::Other) => {
+                unheard::row(Some(&unheard::others(&self.answers(false))), theme)
+            }
         });
         let answers = self.answers(last > 0);
         lines.push(answers.iter().flat_map(|hint| hint.draw(theme)).collect());

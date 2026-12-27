@@ -430,6 +430,67 @@ fn after_a_no_to_the_word_the_form_works_again() {
     assert_eq!(ui.key(KeyCode::Enter), sends(2, "Go!", Consent::None));
 }
 
+fn asks_for_a_word(question: &str) -> Ui {
+    let mut ui = Ui::sent("Go");
+    ui.answer(ActionOutcome::NeedsTyped {
+        question: question.into(),
+        word: "production".into(),
+    });
+    ui
+}
+
+/// It would do nothing later either.
+#[test]
+fn an_early_key_that_is_no_part_of_a_word_says_nothing() {
+    let soon = |ui: &mut Ui, event: KeyEvent| {
+        assert_eq!(ui.app.on_key(event, ui.now), []);
+        ui.text()
+    };
+    let others = [
+        KeyCode::F(2),
+        KeyCode::F(5),
+        KeyCode::Tab,
+        KeyCode::CapsLock,
+        KeyCode::Backspace,
+        KeyCode::Down,
+    ];
+    let others = others.map(KeyEvent::from).into_iter();
+    let with_ctrl = KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL);
+    for event in others.chain([with_ctrl]) {
+        let mut ui = asks_for_a_word("Type production to go on.");
+        let text = soon(&mut ui, event);
+        assert!(!text.contains("too soon"), "{event:?}\n{text}");
+    }
+    let mut ui = asks_for_a_word(&"Read this. ".repeat(200));
+    let text = soon(&mut ui, KeyCode::Down.into());
+    assert!(text.contains("Press Down again."), "{text}");
+}
+
+#[test]
+fn the_mouse_and_a_paste_say_the_right_thing_about_a_word() {
+    let mut ui = asks_for_a_word("Type production to go on.");
+    ui.now -= SignedDuration::from_secs(1);
+    assert_eq!(ui.click("Go on"), []);
+    ui.shows("! That click came too soon. Click again.");
+    ui.app.on_paste("production");
+    assert!(!ui.text().contains("too soon"));
+
+    let numbers: Vec<_> = (0..600).map(|n| n.to_string()).collect();
+    let numbers = numbers.join(" ");
+    let mut ui = asks_for_a_word(&numbers);
+    let before = ui.text();
+    let wheel = |kind| MouseEvent {
+        kind,
+        column: 40,
+        row: 10,
+        modifiers: KeyModifiers::NONE,
+    };
+    ui.app.on_mouse(wheel(MouseEventKind::ScrollDown), ui.now);
+    let after = ui.text();
+    assert!(!after.contains("too soon"), "{after}");
+    assert_ne!(before, after);
+}
+
 /// The names in it can be long, and the end says what to type.
 #[test]
 fn a_long_question_leaves_room_for_the_word() {

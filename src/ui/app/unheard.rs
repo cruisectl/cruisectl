@@ -9,6 +9,11 @@ use crate::ui::key::{Key, display};
 use crate::ui::signs::LOOK;
 use crate::ui::theme::Theme;
 
+/// For a click, whose place showed something else before.
+pub(super) const CLICK: &str = "That click came too soon. Click again.";
+/// For a letter of a text.
+pub(super) const LETTER: &str = "That key came too soon. Type it again.";
+
 /// Somebody who pressed it for what the screen showed before learns that it wasn't taken.
 pub(super) fn too_soon(event: KeyEvent) -> String {
     let key = Key::from_event(event).map(|key| display(&[key]));

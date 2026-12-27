@@ -135,6 +135,23 @@ impl Dialog {
         }
     }
 
+    /// Questions say why a click on one of their answers did nothing yet.
+    pub fn on_early_click(&mut self) {
+        match self {
+            Self::Question(question) => question.on_early_click(),
+            Self::Choices(choices) => choices.on_early_click(),
+            Self::Sprint(sprint) => sprint.on_early_click(),
+            Self::Typed(typed) => typed.on_early_click(),
+            Self::Address(_)
+            | Self::Menu(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Agent(_)
+            | Self::Form(_) => {}
+        }
+    }
+
     pub fn is_restart(&self) -> bool {
         matches!(self, Self::Question(question) if matches!(question.yes, Answer::Restart(_)))
     }
@@ -332,6 +349,7 @@ impl App {
             return Vec::new();
         };
         if !question.was_drawn() {
+            question.on_other_key(event, now);
             return Vec::new();
         }
         if let Some(id) = question.undo().filter(|_| is_plain(event, SKIP)) {

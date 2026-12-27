@@ -9,7 +9,6 @@ use ratatui::layout::Rect;
 use super::choices::page::{Asks, Entry, Page};
 use super::deeds::Asked;
 use super::hints::Hint;
-use super::unheard;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::theme::Theme;
 
@@ -50,16 +49,11 @@ impl TypedWord {
         if event.code == KeyCode::Esc && self.page.shown.was_drawn() {
             return Word::Cancelled;
         }
-        self.page.unheard = None;
         if !self.takes_answers(now) {
-            let is_text = matches!(event.code, KeyCode::Char(_));
-            self.page.unheard = Some(if is_text {
-                "That key came too soon. Type it again.".into()
-            } else {
-                unheard::too_soon(event)
-            });
+            self.page.on_early_key(event, false);
             return Word::Open;
         }
+        self.page.unheard = None;
         if self.page.on_scroll_key(event) {
             return Word::Open;
         }
@@ -69,16 +63,21 @@ impl TypedWord {
             .map_or(Word::Open, Word::Typed)
     }
 
+    pub fn on_early_click(&mut self) {
+        self.page.on_early_click();
+    }
+
+    /// It only scrolls. Nobody means the text with it.
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        self.page.on_scroll_key(key.into());
+    }
+
     pub fn on_paste(&mut self, text: &str) {
-        if let Entry::Text { input, .. } = &mut self.page.entry {
-            input.insert(text);
-        }
+        self.page.on_paste(text);
     }
 
     pub fn point(&mut self, text: &str, limit: usize, column: usize) {
-        if let Entry::Text { input, .. } = &mut self.page.entry {
-            input.point(text, limit, column);
-        }
+        self.page.point(text, limit, column);
     }
 
     pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, now: Timestamp, hits: &Hits) {

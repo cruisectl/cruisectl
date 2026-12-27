@@ -173,10 +173,6 @@ impl SprintBox {
         self.page_mut().filter(|page| page.shown.was_drawn())
     }
 
-    fn seen_entry(&mut self) -> Option<&mut Entry> {
-        self.seen_page().map(|page| &mut page.entry)
-    }
-
     pub fn takes_answers(&self, now: Timestamp) -> bool {
         match self.page().filter(|_| self.waits_for.is_none()) {
             Some(page) => page.shown.takes_answers(now),
@@ -188,9 +184,14 @@ impl SprintBox {
         if event.code == KeyCode::Esc {
             return Wish::Close;
         }
-        let Some(page) = self.seen_page() else {
+        let is_waiting = self.waits_for.is_some();
+        let Some(page) = self.page_mut().filter(|_| !is_waiting) else {
             return Wish::Nothing;
         };
+        if !page.shown.was_drawn() {
+            page.on_early_key(event, false);
+            return Wish::Nothing;
+        }
         if !page.takes(event, now, false) {
             return Wish::Nothing;
         }
@@ -269,22 +270,24 @@ impl SprintBox {
     }
 
     pub fn on_paste(&mut self, text: &str) {
-        if let Some(Entry::Text { input, problem, .. }) = self.seen_entry() {
-            input.insert(text);
-            *problem = None;
+        if let Some(page) = self.seen_page() {
+            page.on_paste(text);
+        }
+    }
+
+    pub fn on_early_click(&mut self) {
+        if let Some(page) = self.seen_page() {
+            page.on_early_click();
         }
     }
 
     pub fn select(&mut self, id: &str) -> bool {
-        match self.seen_entry() {
-            Some(Entry::List(list)) => list.select(id),
-            _ => false,
-        }
+        self.seen_page().is_some_and(|page| page.select(id))
     }
 
     pub fn point(&mut self, text: &str, limit: usize, column: usize) {
-        if let Some(Entry::Text { input, .. }) = self.seen_entry() {
-            input.point(text, limit, column);
+        if let Some(page) = self.seen_page() {
+            page.point(text, limit, column);
         }
     }
 

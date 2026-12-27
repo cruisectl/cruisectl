@@ -46,7 +46,7 @@ pub(in crate::ui::app) struct Page {
     last_offset: Cell<usize>,
     /// Nothing counts before.
     pub shown: Shown,
-    /// Why the last key did nothing.
+    /// Why the last key or click did nothing.
     pub unheard: Option<String>,
 }
 
@@ -96,7 +96,6 @@ impl Page {
     pub fn again(self) -> Self {
         Self {
             shown: Shown::default(),
-            unheard: None,
             ..self
         }
     }
@@ -111,6 +110,58 @@ impl Page {
             None
         };
         self.unheard.is_none()
+    }
+
+    /// For a key that came before the page takes any.
+    pub fn on_early_key(&mut self, event: KeyEvent, is_undo: bool) {
+        let entry = &self.entry;
+        let ends_it = event.code == KeyCode::Esc || is_undo && entry.is_skip(event);
+        let is_letter = !event
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        let has_more = self.last_offset.get() > 0;
+        self.unheard = match (entry, event.code) {
+            _ if ends_it => Some(unheard::too_soon(event)),
+            (Entry::List(list), _) if list.knows(event) => Some(unheard::too_soon(event)),
+            (Entry::List(_), _) => Some(unheard::others(&entry.hints(is_undo))),
+            (_, KeyCode::Enter) => Some(unheard::too_soon(event)),
+            (_, KeyCode::Down | KeyCode::Up) if has_more => Some(unheard::too_soon(event)),
+            (_, KeyCode::Char(_)) if is_letter => Some(unheard::LETTER.into()),
+            // It would do nothing later either.
+            _ => None,
+        };
+    }
+
+    pub fn on_early_click(&mut self) {
+        self.unheard = Some(unheard::CLICK.into());
+    }
+
+    pub fn on_paste(&mut self, text: &str) {
+        if let Entry::Text { input, problem, .. } = &mut self.entry {
+            input.insert(text);
+            *problem = None;
+            self.unheard = None;
+        }
+    }
+
+    /// Puts the cursor on the entry with this ID. `false` if there is none.
+    pub fn select(&mut self, id: &str) -> bool {
+        let is_there = match &mut self.entry {
+            Entry::List(list) => list.select(id),
+            Entry::Text { .. } => false,
+        };
+        if is_there {
+            self.unheard = None;
+        }
+        is_there
+    }
+
+    /// Puts the cursor into the text at a visible column.
+    pub fn point(&mut self, text: &str, limit: usize, column: usize) {
+        if let Entry::Text { input, .. } = &mut self.entry {
+            input.point(text, limit, column);
+            self.unheard = None;
+        }
     }
 
     pub fn draw(

@@ -136,7 +136,12 @@ impl List {
     fn numbered(&self, c: char) -> Option<usize> {
         let number = usize::try_from(c.to_digit(10)?).ok()?;
         let index = number.checked_sub(1)?;
-        let seen = self.top.get()..self.top.get() + self.visible.get();
+        // Before the first drawing, nobody knows which ones have room.
+        let visible = match self.visible.get() {
+            0 => NUMBERED,
+            visible => visible,
+        };
+        let seen = self.top.get()..self.top.get() + visible;
         (seen.contains(&index) && index < self.options.len()).then_some(index)
     }
 
