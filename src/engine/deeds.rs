@@ -47,7 +47,7 @@ use super::state::State;
 use super::sync::Feed;
 use super::text::{REPORT, STOPPING};
 use super::trouble::Source;
-use crate::domain::work::Wish;
+use crate::domain::work::{Told, Wish};
 use crate::domain::{Ask, Consent, Deed, DeedId, Errand, Made, Snapshot, question_about};
 use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
@@ -144,9 +144,10 @@ impl Engine {
                     Turn::LooksFirst(saved) => {
                         let listener = engine.listener(&order);
                         let outcome = engine.ask_github_first(&saved, &order).await;
-                        if let (ActionOutcome::Made { .. }, Some((work, told))) =
-                            (&outcome, listener)
+                        if let (ActionOutcome::Made { .. }, Some((work, _))) = (&outcome, listener)
                         {
+                            // Nobody has read what came up since the first yes.
+                            let told = Told::default();
                             engine.end_of_sending(work, Wish::Sent(told)).await;
                         }
                         outcome

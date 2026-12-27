@@ -220,6 +220,30 @@ fn a_push_that_runs_does_not_stop() {
     assert!(!text.contains("That stops then."), "{text}");
 }
 
+/// Waiting doesn't help: its push only goes on with the work.
+#[test]
+fn a_push_that_was_stopped_needs_the_work_to_go_on() {
+    let failed = Hold::Needs(Need::StepFailed {
+        step: Step::Push,
+        why: "No answer.".into(),
+    });
+    for hold in [Hold::Paused, Hold::TakenOver, failed] {
+        let held = |step| WorkView {
+            step,
+            hold: Some(hold.clone()),
+            ..a_work(Phase::Doing(Step::Push))
+        };
+        let (text, _) = asks(&errand(), &with(clean(), Some(held(Some(Step::Push)))));
+        let says = "Nobody knows yet whether the last push has arrived. Let the work go on first.";
+        assert!(text.contains(says), "{text}");
+        assert!(!text.contains("right now"), "{text}");
+        for step in [None, Some(Step::Fix)] {
+            let (text, _) = asks(&errand(), &with(clean(), Some(held(step))));
+            assert!(!text.contains(says), "{text}");
+        }
+    }
+}
+
 /// No notes would look as if nothing was left.
 #[test]
 fn a_work_that_nobody_has_looked_at_needs_the_word() {

@@ -70,7 +70,7 @@ use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotPicked, Open, Picked, WeakId, Wish, Work,
     WorkId,
 };
-use crate::domain::{JiraAccount, PUSHES, StoryKey};
+use crate::domain::{JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
@@ -273,7 +273,7 @@ impl Works {
         let state = states.iter().find(|state| state.saved.work.id == id);
         let work = &state.ok_or(GONE)?.saved.work;
         if work.is_pushing() {
-            return Err(PUSHES.into());
+            return Err(push_first(work.hold.is_some()).into());
         }
         self.wish(id, Wish::StandStill).await
     }
