@@ -82,7 +82,9 @@ pub(super) fn passages(text: &str) -> Vec<Passage> {
                 fence = None;
             }
             // Whatever it looks like, in there it is code.
-            last.into_iter().for_each(|last| last.add(at, line));
+            if let Some(last) = last {
+                last.add(at, line);
+            }
             continue;
         }
         if line.trim().is_empty() {
