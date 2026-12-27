@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tokio::process::Command;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::Receiver;
 use tokio::time::timeout;
 
 const PROGRAM: &str = "notify-send";
@@ -46,7 +46,7 @@ impl Desktop {
     }
 
     /// One after the other, until nobody sends any more.
-    pub async fn show_all(&self, mut messages: UnboundedReceiver<String>) {
+    pub async fn show_all(&self, mut messages: Receiver<String>) {
         while let Some(text) = messages.recv().await {
             self.show(&text).await;
         }
@@ -164,5 +164,27 @@ mod tests {
         let error = hanging.send("PAY-1").await.expect_err("no end");
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(start.elapsed() < Duration::from_secs(30));
+    }
+
+    #[tokio::test]
+    async fn a_program_that_hangs_is_ended() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let pid = dir.path().join("pid");
+        let body = format!("echo $$ > '{}'; exec sleep 60", pid.display());
+        let hanging = Desktop {
+            patience: Duration::from_secs(1),
+            ..desktop(script(dir.path(), &body))
+        };
+
+        hanging.send("PAY-1").await.expect_err("no end");
+
+        let process = Path::new("/proc").join(read(dir.path(), "pid").trim());
+        let gone = async {
+            while process.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let is_gone = timeout(Duration::from_secs(20), gone).await;
+        is_gone.expect("it still runs");
     }
 }

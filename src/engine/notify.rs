@@ -6,37 +6,51 @@ mod desktop;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{Sender, channel};
 use tokio::time::{Instant, sleep_until};
 
 pub use self::desktop::Desktop;
 use super::Engine;
-use crate::domain::{AgentCall, Caller, JiraAccount, Snapshot, agent_calls};
+use crate::domain::{AgentCall, Caller, JiraAccount, Reason, Snapshot, agent_calls};
 
 /// How long an agent has to need the user before they hear of it. Some states only last
 /// for a moment, such as the one between two turns.
 const SETTLES: Duration = Duration::from_secs(2);
 /// When more than so many come at once, there is one message for all.
 const MOST: usize = 3;
+/// So long, an agent isn't told again for the same reason. One that stalls and works in turn
+/// would never let the user alone.
+const PAUSE: Duration = Duration::from_secs(2 * 60);
 
 impl Engine {
+    /// Shows them on this desktop until the engine stops.
+    pub(super) async fn tell_desktop(&self, desktop: &Desktop) {
+        // While the desktop takes its time, nothing piles up here. Whatever still needs the
+        // user afterwards is told then.
+        let (send, receive) = channel(1);
+        tokio::join!(self.run_notifications(send), desktop.show_all(receive));
+    }
+
     /// Sends a message for each agent that needs the user from now on, until the engine
     /// stops. What was so before is no news.
-    pub(super) async fn run_notifications(&self, messages: UnboundedSender<String>) {
+    pub(super) async fn run_notifications(&self, messages: Sender<String>) {
         tokio::select! {
             () = self.wait_for_stop() => {}
             () = self.notify(messages) => {}
         }
     }
 
-    async fn notify(&self, messages: UnboundedSender<String>) {
+    async fn notify(&self, messages: Sender<String>) {
         let mut updates = self.subscribe();
         let mut calls = Calls::new(&updates.borrow_and_update());
         // Nobody knows before the settings were read once.
         let mut is_wanted = false;
         loop {
             let next = calls.next();
-            tokio::select! {
+            let is_due = next.is_some_and(|due| due <= Instant::now());
+            let room = tokio::select! {
+                // First, so that no message is about an older state.
+                biased;
                 changed = updates.changed() => {
                     if changed.is_err() {
                         return;
@@ -45,19 +59,21 @@ impl Engine {
                     calls.look(&now, Instant::now());
                     continue;
                 }
-                () = sleep_until(next.unwrap_or_else(Instant::now)), if next.is_some() => {}
-            }
-            let mut due = calls.take_due(Instant::now());
-            due.retain(|call| !self.is_seen(call));
-            if due.is_empty() {
+                () = sleep_until(next.unwrap_or_else(Instant::now)), if next.is_some() && !is_due => {
+                    continue;
+                }
+                room = messages.reserve(), if is_due => room,
+            };
+            // Without a reader, nobody wants to know.
+            let Ok(room) = room else {
+                return;
+            };
+            let Some(text) = calls.take(Instant::now(), |call| self.is_seen(call)) else {
                 continue;
-            }
+            };
             is_wanted = self.wants_notifications().await.unwrap_or(is_wanted);
             if is_wanted {
-                for text in texts(&due) {
-                    // Without a reader, nobody wants to know.
-                    let _ = messages.send(text);
-                }
+                room.send(text);
             }
         }
     }
@@ -71,19 +87,14 @@ impl Engine {
     }
 }
 
-fn texts(calls: &[AgentCall]) -> Vec<String> {
-    if calls.len() > MOST {
-        return vec![format!("{} agents need you", calls.len())];
-    }
-    calls.iter().map(ToString::to_string).collect()
-}
-
 /// Who needs the user, and who of them wasn't told yet.
 struct Calls {
     account: Option<JiraAccount>,
     /// Whether the works were read.
     has_works: bool,
     all: Vec<Known>,
+    /// What was told during the last [`PAUSE`].
+    told: Vec<(Caller, Reason, Instant)>,
 }
 
 struct Known {
@@ -99,6 +110,7 @@ impl Calls {
             account: s.account.clone(),
             has_works: s.works.is_some(),
             all: agent_calls(s).into_iter().map(known).collect(),
+            told: Vec::new(),
         }
     }
 
@@ -110,15 +122,22 @@ impl Calls {
         }
         let has_read_works = s.works.is_some() && !self.has_works;
         self.has_works = s.works.is_some();
+        self.told.retain(|(.., at)| *at + PAUSE > now);
+        let told = &self.told;
+        let after_pause = |call: &AgentCall| {
+            let same = told.iter().filter(|x| (x.0, x.1) == (call.from, call.why));
+            same.map(|(.., at)| *at + PAUSE).max()
+        };
         let mut before = std::mem::take(&mut self.all);
         let known = |call: AgentCall| {
             if let Some(at) = before.iter().position(|known| known.call == call) {
                 return before.swap_remove(at);
             }
             let is_old = has_read_works && matches!(call.from, Caller::Work(_));
+            let due = (now + SETTLES).max(after_pause(&call).unwrap_or(now));
             Known {
                 call,
-                due: (!is_old).then(|| now + SETTLES),
+                due: (!is_old).then_some(due),
             }
         };
         self.all = agent_calls(s).into_iter().map(known).collect();
@@ -128,14 +147,33 @@ impl Calls {
         self.all.iter().filter_map(|known| known.due).min()
     }
 
-    fn take_due(&mut self, now: Instant) -> Vec<AgentCall> {
+    /// The next message, about one agent or about all if there are many. What the user
+    /// sees anyway is never told.
+    fn take(&mut self, now: Instant, is_seen: impl Fn(&AgentCall) -> bool) -> Option<String> {
         let is_due = |known: &&mut Known| known.due.is_some_and(|due| due <= now);
-        let due = self.all.iter_mut().filter(is_due);
-        due.map(|known| {
+        let mut due: Vec<_> = self.all.iter_mut().filter(is_due).collect();
+        due.retain_mut(|known| {
+            let is_news = !is_seen(&known.call);
+            if !is_news {
+                known.due = None;
+            }
+            is_news
+        });
+        let count = due.len();
+        let at_once = if count > MOST { count } else { 1 };
+        let mut told = due.into_iter().take(at_once).map(|known| {
             known.due = None;
-            known.call.clone()
+            self.told.push((known.call.from, known.call.why, now));
+            known.call.to_string()
+        });
+        let first = told.next()?;
+        // They are only marked once somebody looks at them.
+        let others = told.count();
+        Some(if others == 0 {
+            first
+        } else {
+            format!("{count} agents need you")
         })
-        .collect()
     }
 }
 

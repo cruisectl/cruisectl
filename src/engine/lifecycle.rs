@@ -10,7 +10,6 @@ use std::time::{Duration, Instant};
 use rustix::process::Signal;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::mpsc::unbounded_channel;
 
 use super::lock::{Lock, LockError};
 use super::log::{self, Hidden};
@@ -154,10 +153,7 @@ async fn serve(
         engine.set_host(WorkHost::of_computer(&engine, paths, hidden));
         let desktop = Desktop::of_system(|name| std::env::var_os(name));
         let notifying = engine.clone();
-        tokio::spawn(async move {
-            let (send, receive) = unbounded_channel();
-            tokio::join!(notifying.run_notifications(send), desktop.show_all(receive));
-        });
+        tokio::spawn(async move { notifying.tell_desktop(&desktop).await });
         let engine = engine.clone();
         // It ends with the works when the server closes.
         tokio::spawn(async move { engine.run_works().await });

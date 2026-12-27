@@ -1,13 +1,16 @@
 //! Messages on the desktop about agents in terminals.
 
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use tokio::sync::mpsc::{Receiver, channel};
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::stage::*;
 use crate::domain::{AgentAnswer, SessionState};
+use crate::engine::notify::Desktop;
 use crate::engine::sessions::tests::support::Looker;
 use crate::protocol::Input;
 use crate::terminal::KeyName;
@@ -15,20 +18,20 @@ use crate::terminal::KeyName;
 /// Longer than the engine waits before it tells something.
 const A_WHILE: Duration = Duration::from_secs(3);
 
-fn messages(stage: &Stage) -> UnboundedReceiver<String> {
-    let (send, receive) = unbounded_channel();
+fn messages(stage: &Stage) -> Receiver<String> {
+    let (send, receive) = channel(1);
     let engine = stage.engine.clone();
     tokio::spawn(async move { engine.run_notifications(send).await });
     receive
 }
 
-async fn next(messages: &mut UnboundedReceiver<String>) -> Option<String> {
+async fn next(messages: &mut Receiver<String>) -> Option<String> {
     timeout(Duration::from_secs(60), messages.recv())
         .await
         .expect("in time")
 }
 
-async fn stays_quiet(messages: &mut UnboundedReceiver<String>) -> bool {
+async fn stays_quiet(messages: &mut Receiver<String>) -> bool {
     timeout(A_WHILE, messages.recv()).await.is_err()
 }
 
@@ -115,4 +118,60 @@ async fn one_setting_turns_the_messages_off_and_on() {
     stage.start().await;
     let text = next(&mut messages).await;
     assert_eq!(text.as_deref(), Some("PAY-155: claude has finished"));
+}
+
+#[tokio::test]
+async fn a_desktop_that_is_slow_gets_no_old_message() {
+    let stage = Stage::new().await;
+    let (send, mut messages) = channel(1);
+    send.send("before".into()).await.expect("room");
+    let engine = stage.engine.clone();
+    tokio::spawn(async move { engine.run_notifications(send).await });
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 3".into();
+    let id = stage.start().await;
+    stage
+        .until_session(id, |x| matches!(x.state, SessionState::Failed(_)))
+        .await;
+    tokio::time::sleep(A_WHILE).await;
+    // The user has seen it by now, and starts another one.
+    stage.fake.now().script = "read -r x".into();
+    stage.start().await;
+
+    assert_eq!(next(&mut messages).await.as_deref(), Some("before"));
+
+    assert!(stays_quiet(&mut messages).await);
+}
+
+#[tokio::test]
+async fn a_need_gets_to_the_program_of_the_desktop_until_the_engine_stops() {
+    let stage = Stage::new().await;
+    let folder = tempfile::tempdir().expect("temp dir");
+    let (program, shown) = (
+        folder.path().join("notify-send"),
+        folder.path().join("shown"),
+    );
+    let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{}'\n", shown.display());
+    fs::write(&program, script).expect("write");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");
+    let path = folder.path().as_os_str().to_owned();
+    let desktop = Desktop::of_system(|name| (name == "PATH").then(|| path.clone()));
+    let engine = stage.engine.clone();
+    let telling = tokio::spawn(async move { engine.tell_desktop(&desktop).await });
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 3".into();
+
+    stage.start().await;
+
+    let text = "PAY-155: claude failed\n";
+    let is_shown = async {
+        while !fs::read_to_string(&shown).is_ok_and(|shown| shown.ends_with(text)) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let in_time = Duration::from_secs(60);
+    timeout(in_time, is_shown).await.expect("a message");
+    stage.stop().await;
+    let ended = timeout(in_time, telling).await;
+    ended.expect("it ends with the engine").expect("no panic");
 }
