@@ -133,7 +133,13 @@ impl Task {
             folder = self.hub.folder(&place) => folder,
         };
         if self.record.step == Step::Inspect {
-            return match self.inspect(&place).await {
+            let commit = self.record.before.head.as_ref();
+            let commit = commit.ok_or_else(|| unknown("commit"));
+            let seen = match commit {
+                Ok(commit) => self.inspect(&place, commit).await,
+                Err(failure) => Err(failure),
+            };
+            return match seen {
                 Ok(seen) => Ending::Inspected(seen),
                 Err(failure) => Ending::Is(failed(failure)),
             };
@@ -209,10 +215,10 @@ impl Task {
         Ok(Cut::Done(result))
     }
 
-    /// The weakened checks, each with the yes of the user if it has one.
-    async fn inspect(&self, place: &WorkPlace) -> Result<Vec<SeenChange>, Failure> {
+    /// What this commit has weakened, each with the yes of the user if it has one.
+    async fn inspect(&self, place: &WorkPlace, commit: &Sha) -> Result<Vec<SeenChange>, Failure> {
         let outside = &self.hub.outside;
-        let weak = outside.folders.inspect(place).await?;
+        let weak = outside.folders.inspect(place, commit).await?;
         let accepted = outside.book.accepted(self.saved.work.id).await;
         let accepted = accepted.map_err(|error| Failure {
             why: error.to_string().trim_end_matches('.').into(),
@@ -235,13 +241,16 @@ impl Task {
         if !has_text || self.saved.beside.weakened.is_some() {
             return Ok(None);
         }
+        let Some(pushed) = &self.saved.work.pushed else {
+            return Ok(None);
+        };
         let place = self.place();
         let _folder = tokio::select! {
             biased;
             () = self.stop.cancelled() => return Err(Ending::Is(StepEnd::Stopped)),
             folder = self.hub.folder(&place) => folder,
         };
-        match self.inspect(&place).await {
+        match self.inspect(&place, pushed).await {
             Ok(seen) => {
                 let is_known = seen.iter().all(|seen| seen.agreed.is_some());
                 Ok(is_known.then_some(seen))
