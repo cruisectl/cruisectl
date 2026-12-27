@@ -8,7 +8,7 @@ use cruisectl::domain::report::{
 };
 use cruisectl::domain::{BoardId, Content, PrId, Sha, Snapshot, Subject};
 use cruisectl::protocol::{ToEngine, ToUi};
-use cruisectl::ui::app::{App, Effect, NewFile, Saved};
+use cruisectl::ui::app::{App, Effect, NewFile, SavedFile};
 use cruisectl::ui::keymap::KeyMap;
 use cruisectl::ui::screens::looks::Looks;
 use jiff::civil::Date;
@@ -657,7 +657,7 @@ fn a_report_doesnt_outlive_a_logout_and_another_login() {
     answer(&mut ui, Ok(report(facts())));
     let mut ui = in_folder(ui);
     let file = written(&ui.command(":report save week.md"));
-    ui.app.on_saved(file, Ok(Saved::IsThere(None)));
+    ui.app.on_saved(file, Ok(SavedFile::IsThere(None)));
 
     // After a start of the engine, the login comes a little later.
     receive(&mut ui, with_login(None));
@@ -1014,7 +1014,7 @@ fn copying_and_saving_say_that_it_is_for_a_client() {
     copied(&mut ui);
     assert!(!ui.shows("for a client"), "{}", ui.text());
     let file = written(&ui.command(":report save week.md"));
-    ui.app.on_saved(file, Ok(Saved::Done));
+    ui.app.on_saved(file, Ok(SavedFile::Done));
     assert_shows(&ui, &["Saved /home/alex/work/week.md"]);
     assert!(!ui.shows("for a client"), "{}", ui.text());
 
@@ -1024,12 +1024,12 @@ fn copying_and_saving_say_that_it_is_for_a_client() {
     let file = written(&ui.command(":report save week.md"));
     // What is on the screen meanwhile says nothing about the file.
     ui.command(":report full");
-    ui.app.on_saved(file.clone(), Ok(Saved::Done));
+    ui.app.on_saved(file.clone(), Ok(SavedFile::Done));
     assert_shows(&ui, &["Saved for a client: /home/alex/work/week.md"]);
 
-    ui.app.on_saved(file, Ok(Saved::IsThere(None)));
+    ui.app.on_saved(file, Ok(SavedFile::IsThere(None)));
     let again = written(&ui.keys("y"));
-    ui.app.on_saved(again, Ok(Saved::Done));
+    ui.app.on_saved(again, Ok(SavedFile::Done));
     assert_shows(&ui, &["Saved for a client: /home/alex/work/week.md"]);
 }
 
@@ -1079,7 +1079,7 @@ fn a_report_is_saved_as_markdown_or_csv() {
         let text = file.text.trim_start_matches('\u{feff}');
         assert!(text.starts_with(start), "{text}");
 
-        ui.app.on_saved(file, Ok(Saved::Done));
+        ui.app.on_saved(file, Ok(SavedFile::Done));
         assert_shows(&ui, &[&format!("Saved {path}")]);
     }
 }
@@ -1127,7 +1127,7 @@ fn a_name_is_offered_for_keys_and_the_mouse() {
 fn an_existing_file_is_asked_about() {
     let mut ui = in_folder(showing(facts()));
     let file = written(&ui.command(":report save week.md"));
-    ui.app.on_saved(file.clone(), Ok(Saved::IsThere(None)));
+    ui.app.on_saved(file.clone(), Ok(SavedFile::IsThere(None)));
     assert_shows(
         &ui,
         &["/home/alex/work/week.md is there already.", "Replace it?"],
@@ -1135,7 +1135,7 @@ fn an_existing_file_is_asked_about() {
     assert_eq!(ui.keys("n"), []);
     assert_shows(&ui, &["The file stays as it was."]);
 
-    ui.app.on_saved(file.clone(), Ok(Saved::IsThere(None)));
+    ui.app.on_saved(file.clone(), Ok(SavedFile::IsThere(None)));
     let again = written(&ui.keys("y"));
     assert_eq!(
         again,
@@ -1162,7 +1162,7 @@ fn the_question_names_the_file_behind_a_link() {
     let file = written(&ui.command(":report save week.md"));
     let behind = PathBuf::from("/srv/shared/week.md");
     ui.app
-        .on_saved(file, Ok(Saved::IsThere(Some(behind.clone()))));
+        .on_saved(file, Ok(SavedFile::IsThere(Some(behind.clone()))));
     assert_shows(
         &ui,
         &[
@@ -1183,7 +1183,7 @@ fn closing_waits_for_a_file_that_is_being_saved() {
     assert_eq!(ui.command(":q"), []);
     assert_shows(&ui, &["The report is still being saved. Quit anyway?"]);
     ui.keys("n");
-    ui.app.on_saved(file, Ok(Saved::Done));
+    ui.app.on_saved(file, Ok(SavedFile::Done));
     assert!(ui.command(":q").contains(&Effect::Quit));
 }
 

@@ -325,7 +325,7 @@ impl App {
     pub(in crate::ui::app) fn ask_to_quit(&mut self) -> Vec<Effect> {
         let why = if self.has_text_at_risk() {
             "Your text is still on its way."
-        } else if self.saving > 0 {
+        } else if self.reports.saving > 0 {
             "The report is still being saved."
         } else {
             return self.quit();

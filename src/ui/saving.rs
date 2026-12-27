@@ -53,7 +53,7 @@ impl fmt::Debug for NewFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Saved {
+pub enum SavedFile {
     Done,
     /// There is another one, which stays as it is.
     /// If its name is a link, this is the file that it leads to.
@@ -61,7 +61,7 @@ pub enum Saved {
 }
 
 /// Only the user can read it, and it is never there in half. The error is for the user.
-pub fn save(file: &NewFile) -> Result<Saved, String> {
+pub fn save(file: &NewFile) -> Result<SavedFile, String> {
     let NewFile {
         path,
         text,
@@ -73,7 +73,7 @@ pub fn save(file: &NewFile) -> Result<Saved, String> {
         return Err(format!("{shown} is a folder. Choose another name."));
     }
     if !replaces && !is_missing(path) {
-        return Ok(Saved::IsThere(behind(path)));
+        return Ok(SavedFile::IsThere(behind(path)));
     }
     let written = if *replaces {
         replace(path, text).map(|()| true)
@@ -84,8 +84,8 @@ pub fn save(file: &NewFile) -> Result<Saved, String> {
     let folder = path.parent().unwrap_or(Path::new("/"));
     let folder = clean(&folder.to_string_lossy());
     match written {
-        Ok(true) => Ok(Saved::Done),
-        Ok(false) => Ok(Saved::IsThere(behind(path))),
+        Ok(true) => Ok(SavedFile::Done),
+        Ok(false) => Ok(SavedFile::IsThere(behind(path))),
         Err(error) => Err(match error.kind() {
             ErrorKind::NotFound => {
                 format!("The folder {folder} isn't there. Create it or choose another one.")
@@ -126,7 +126,7 @@ mod tests {
         let folder = TempDir::new().expect("a folder");
         let file = file(&folder, "week.md");
 
-        assert_eq!(save(&file), Ok(Saved::Done));
+        assert_eq!(save(&file), Ok(SavedFile::Done));
 
         assert_eq!(fs::read_to_string(&file.path).expect("read"), file.text);
         let mode = file.path.metadata().expect("metadata").permissions().mode();
@@ -140,14 +140,14 @@ mod tests {
         let new = file(&folder, "week.md");
         fs::write(&new.path, "mine").expect("write");
 
-        assert_eq!(save(&new), Ok(Saved::IsThere(None)));
+        assert_eq!(save(&new), Ok(SavedFile::IsThere(None)));
         assert_eq!(fs::read_to_string(&new.path).expect("read"), "mine");
 
         let wanted = NewFile {
             replaces: true,
             ..new
         };
-        assert_eq!(save(&wanted), Ok(Saved::Done));
+        assert_eq!(save(&wanted), Ok(SavedFile::Done));
         assert_eq!(fs::read_to_string(&wanted.path).expect("read"), wanted.text);
     }
 
@@ -157,7 +157,7 @@ mod tests {
         let new = file(&folder, "week.md");
         std::os::unix::fs::symlink("nowhere", &new.path).expect("link");
 
-        assert_eq!(save(&new), Ok(Saved::IsThere(None)));
+        assert_eq!(save(&new), Ok(SavedFile::IsThere(None)));
     }
 
     #[test]
@@ -170,7 +170,7 @@ mod tests {
         let new = file(&folder, "week.md");
         std::os::unix::fs::symlink("shared/week.md", &new.path).expect("link");
 
-        assert_eq!(save(&new), Ok(Saved::IsThere(Some(behind.clone()))));
+        assert_eq!(save(&new), Ok(SavedFile::IsThere(Some(behind.clone()))));
         assert_eq!(fs::read_to_string(&behind).expect("read"), "mine");
     }
 

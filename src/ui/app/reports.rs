@@ -8,7 +8,7 @@ use jiff::civil::Date;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::questions::Question;
-use super::{App, Effect, Engine, NewFile, Note, Saved};
+use super::{App, Effect, Engine, NewFile, Note, SavedFile};
 use crate::domain::report::{Detail, Period, ReportOf, Zone};
 use crate::domain::{Person, Subject};
 use crate::ui::browser;
@@ -27,11 +27,32 @@ const DAYS_BEFORE: i64 = 13;
 /// So much of a folder fits into the title of a list.
 const FOLDER: usize = 40;
 
+/// What reports need beside their screen.
+pub(super) struct Reports {
+    /// Where the program was started, for the files that the user names.
+    folder: PathBuf,
+    /// The ID of who was last logged in on GitHub, while a report can be here.
+    owner: Option<String>,
+    /// How many files are being written.
+    pub(super) saving: usize,
+}
+
+impl Default for Reports {
+    fn default() -> Self {
+        Self {
+            folder: PathBuf::from("/"),
+            owner: None,
+            saving: 0,
+        }
+    }
+}
+
 impl App {
     /// Where files go that the user names without a folder.
     #[must_use]
-    pub fn with_folder(self, folder: PathBuf) -> Self {
-        Self { folder, ..self }
+    pub fn with_folder(mut self, folder: PathBuf) -> Self {
+        self.reports.folder = folder;
+        self
     }
 
     fn report_screen(&mut self) -> Option<&mut ReportScreen> {
@@ -147,7 +168,7 @@ impl App {
         let Some(me) = me else {
             return;
         };
-        let before = self.report_owner.replace(me.id.clone());
+        let before = self.reports.owner.replace(me.id.clone());
         if before.is_some_and(|before| before != me.id) {
             self.forget_reports();
         }
@@ -231,7 +252,7 @@ impl App {
             entry(Format::Markdown, "(text)"),
             entry(Format::Csv, "(table)"),
         ];
-        let title = format!("Save in {}", end_of(&self.folder));
+        let title = format!("Save in {}", end_of(&self.reports.folder));
         let menu = Menu::new(title, entries, self.subject());
         self.dialogs.extend(menu.map(Dialog::Menu));
     }
@@ -249,7 +270,7 @@ impl App {
     fn save_as(&mut self, name: &str) -> Vec<Effect> {
         let path = match name.strip_prefix("~/") {
             Some(rest) => self.panes.home.join(rest),
-            None => self.folder.join(name),
+            None => self.reports.folder.join(name),
         };
         let Some(format) = Format::of(&path).filter(|_| !name.ends_with('/')) else {
             self.messages.fail(OTHER_ENDING);
@@ -273,15 +294,15 @@ impl App {
     }
 
     pub(super) fn write(&mut self, file: NewFile) -> Vec<Effect> {
-        self.saving += 1;
+        self.reports.saving += 1;
         vec![Effect::Save(Box::new(file))]
     }
 
     /// What became of [`Effect::Save`].
-    pub fn on_saved(&mut self, file: NewFile, saved: Result<Saved, String>) {
-        self.saving = self.saving.saturating_sub(1);
+    pub fn on_saved(&mut self, file: NewFile, saved: Result<SavedFile, String>) {
+        self.reports.saving = self.reports.saving.saturating_sub(1);
         match saved {
-            Ok(Saved::Done) => {
+            Ok(SavedFile::Done) => {
                 let path = file.path.to_string_lossy();
                 self.messages.inform(&if file.for_client {
                     format!("Saved for a client: {path}")
@@ -289,7 +310,7 @@ impl App {
                     format!("Saved {path}")
                 });
             }
-            Ok(Saved::IsThere(behind)) => {
+            Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace(file, behind);
                 self.dialogs.push_back(question.into());
             }

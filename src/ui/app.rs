@@ -70,11 +70,10 @@ pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
 
-pub use super::saving::{NewFile, Saved};
+pub use super::saving::{NewFile, SavedFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::path::PathBuf;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -264,12 +263,7 @@ pub struct App {
     posts: posts::Posts,
     /// The host name of Jira.
     site: Option<String>,
-    /// Where the program was started, for the files that the user names.
-    folder: PathBuf,
-    /// The ID of who was last logged in on GitHub, while a report can be here.
-    report_owner: Option<String>,
-    /// How many files are being written.
-    saving: usize,
+    reports: reports::Reports,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -355,9 +349,7 @@ impl App {
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,
-            folder: PathBuf::from("/"),
-            report_owner: None,
-            saving: 0,
+            reports: reports::Reports::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),

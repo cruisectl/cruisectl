@@ -27,7 +27,7 @@ use ratatui::backend::{Backend, CrosstermBackend};
 use super::app::{App, Effect, Scene};
 use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
-use super::saving::{NewFile, Saved};
+use super::saving::{NewFile, SavedFile};
 use crate::protocol::ToUi;
 use editing::Gate;
 use late::Late;
@@ -70,7 +70,7 @@ pub enum Input {
     /// This address could not be opened.
     NoBrowser(String),
     /// What became of a file that the user wanted. The error is for the user.
-    Saved(Box<NewFile>, Result<Saved, String>),
+    Saved(Box<NewFile>, Result<SavedFile, String>),
     /// The arrangement of the panes could not be kept, and why.
     NotKept(String),
     /// The terminal can no longer be read.
