@@ -5,29 +5,39 @@ use super::*;
 #[test]
 fn a_model_that_agents_can_not_use_is_refused() {
     let mut job = job(Program::OpenCode);
-    job.choice.model = Some("ollama/qwen3:8b".into());
+    job.choice.model = Some("lmstudio/qwen3:8b".into());
 
     let error = error(&job, "");
 
     assert_eq!(
         error.to_string(),
-        "OpenCode can't use ollama for agents, only anthropic, openai, opencode, openrouter. \
-         Choose another model in your settings."
+        "OpenCode can't use lmstudio for agents, only anthropic, openai, opencode, openrouter, \
+         ollama. Choose another model in your settings."
     );
     // The same before the start.
     let check = |model| check_model(Program::OpenCode, model);
-    assert_eq!(check(Some("ollama/qwen3:8b")), Err(error));
+    assert_eq!(check(Some("lmstudio/qwen3:8b")), Err(error));
     assert_eq!(check(Some("anthropic/claude-x")), Ok(()));
+    assert_eq!(check(Some("ollama/qwen3:8b")), Ok(()));
     assert_eq!(check(None), Err(LiveError::NoModel(Program::OpenCode)));
     assert_eq!(check_model(Program::Claude, None), Ok(()));
     assert_eq!(check_model(Program::Codex, None), Ok(()));
+}
+
+/// Another program could have the name by now, or a model on the internet.
+#[test]
+fn a_model_of_this_computer_that_nobody_looked_at_does_not_start() {
+    let mut job = job(Program::OpenCode);
+    job.choice.model = Some("ollama/qwen3:8b".into());
+
+    assert_eq!(error(&job, ""), LiveError::UnknownPlace);
 }
 
 /// The token of its login could do more on GitHub than use the model.
 #[test]
 fn copilot_can_not_start_before_the_rights_of_its_login_are_known() {
     for job in [job(Program::Copilot), resumed(Program::Copilot)] {
-        let result = live_start(&job, &places(), COPILOT);
+        let result = live_start(&job, &places(), COPILOT, None);
 
         let text = result.err().expect("should be refused").to_string();
         assert_eq!(
@@ -41,7 +51,7 @@ fn copilot_can_not_start_before_the_rights_of_its_login_are_known() {
         (Program::OpenCode, ""),
         (Program::Codex, ""),
     ] {
-        assert!(live_start(&job(program), &places(), version).is_ok());
+        assert!(live_start(&job(program), &places(), version, None).is_ok());
     }
 }
 
@@ -52,7 +62,7 @@ fn versions_that_nobody_looked_at_are_refused() {
         (Program::Copilot, "1.0.115", false),
         (Program::Copilot, "", false),
     ] {
-        let start = describe(&job(program), &places(), version);
+        let start = describe(&job(program), &places(), version, None);
         match start {
             Ok(_) => assert!(is_known, "{version}"),
             Err(LiveError::Choice(AiError::WrongVersion { version: found, .. })) => {
@@ -123,7 +133,7 @@ fn folders_that_a_program_could_misread_are_refused() {
                 temp: folder(places().temp, which == 2),
             };
 
-            let result = live_start(&job(Program::Claude), &places, CLAUDE);
+            let result = live_start(&job(Program::Claude), &places, CLAUDE, None);
 
             let expected = LiveError::OddFolder {
                 folder: name.clone(),
@@ -137,7 +147,7 @@ fn folders_that_a_program_could_misread_are_refused() {
     }
     let mut places = places();
     places.home = "/home/zoë@example/it's mine".into();
-    assert!(live_start(&job(Program::Claude), &places, CLAUDE).is_ok());
+    assert!(live_start(&job(Program::Claude), &places, CLAUDE, None).is_ok());
 }
 
 #[test]
@@ -146,7 +156,7 @@ fn a_folder_that_is_not_named_in_full_is_refused() {
         let mut places = places();
         places.temp = name.into();
 
-        let result = live_start(&job(Program::Claude), &places, CLAUDE);
+        let result = live_start(&job(Program::Claude), &places, CLAUDE, None);
 
         let expected = LiveError::PartOfPath {
             folder: name.into(),
@@ -170,7 +180,7 @@ fn a_slash_too_many_in_a_folder_does_no_harm() {
         temp: "/./t//".into(),
     };
 
-    let start = live_start(&job(Program::OpenCode), &places, "");
+    let start = live_start(&job(Program::OpenCode), &places, "", None);
 
     let start = start.unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(start.arguments, usual.arguments);
@@ -186,7 +196,7 @@ fn a_folder_that_is_no_text_is_refused() {
     let mut places = places();
     places.temp = OsString::from_vec(b"/t/\xff".into()).into();
 
-    let result = live_start(&job(Program::Claude), &places, CLAUDE);
+    let result = live_start(&job(Program::Claude), &places, CLAUDE, None);
 
     assert!(matches!(
         result,

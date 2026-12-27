@@ -43,7 +43,8 @@ impl Checker<'_> {
                 continue;
             }
             let name = entry.name;
-            let text = "can't write stories. Use claude, codex, copilot or opencode.";
+            // Codex can't write any yet, so nobody is sent to it.
+            let text = "can't write stories. Use claude, copilot or opencode.";
             self.report(at, format!("\"{name}\" {text}"));
         }
         programs

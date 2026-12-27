@@ -34,12 +34,12 @@ pub use error::LiveError;
 pub use limit::{LimitNews, heard};
 pub use open::{LiveAgents, LiveLogin, NotOpened, Opened};
 
-use super::opencode::Service;
+use super::opencode::{Local, Service};
 use crate::ai::{AiError, Choice, Program, is_model};
 use crate::clean::clean;
 use crate::domain::work::Conversation;
 use crate::files;
-use crate::pty::Network;
+use crate::pty::{LocalModel, Network};
 
 /// What the file with the task is called in the temp folder.
 const TASK: &str = "cruisectl-task.md";
@@ -97,19 +97,29 @@ impl TaskFile {
 }
 
 /// How to start the program of this job. `version` is what the program answers to
-/// `--version`.
-pub fn live_start(job: &LiveJob, places: &Places, version: &str) -> Result<LiveStart, LiveError> {
+/// `--version`. `local` is its model, if that runs on this computer.
+fn live_start(
+    job: &LiveJob,
+    places: &Places,
+    version: &str,
+    local: Option<&Local>,
+) -> Result<LiveStart, LiveError> {
     // Its login lies where the commands of an agent can read it, and is one for
     // GitHub, whose API has to be open for it. No document says what it may do
     // there. Until that is known, an agent could perhaps push or publish with it.
     if job.choice.program == Program::Copilot {
         return Err(LiveError::UnknownRights(Program::Copilot));
     }
-    describe(job, places, version)
+    describe(job, places, version, local)
 }
 
 /// The same for every program, also for one that may not start yet.
-fn describe(job: &LiveJob, places: &Places, version: &str) -> Result<LiveStart, LiveError> {
+fn describe(
+    job: &LiveJob,
+    places: &Places,
+    version: &str,
+    local: Option<&Local>,
+) -> Result<LiveStart, LiveError> {
     let choice = &job.choice;
     check(choice)?;
     let places = Names {
@@ -123,6 +133,7 @@ fn describe(job: &LiveJob, places: &Places, version: &str) -> Result<LiveStart, 
         model: choice.model.as_deref(),
         conversation: job.conversation,
         version,
+        local,
         words: task.as_ref().map(first_words),
         continues_after_limit: job.continues_after_limit,
         places,
@@ -142,7 +153,7 @@ fn describe(job: &LiveJob, places: &Places, version: &str) -> Result<LiveStart, 
         network: Network {
             hosts: hosts.collect(),
             local_port: None,
-            model: None,
+            model: command.model,
         },
         task,
     })
@@ -159,6 +170,8 @@ struct Ask<'a> {
     conversation: Conversation,
     /// What it answers to `--version`.
     version: &'a str,
+    /// The model on this computer, if it uses one.
+    local: Option<&'a Local>,
     /// What is sent at once, if anything.
     words: Option<String>,
     continues_after_limit: bool,
@@ -176,6 +189,7 @@ struct Command {
     arguments: Vec<String>,
     environment: Vec<(&'static str, OsString)>,
     hosts: &'static [&'static str],
+    model: Option<LocalModel>,
 }
 
 /// Whether an agent can use this model, or the usual one of the program.

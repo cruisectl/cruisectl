@@ -60,6 +60,7 @@ impl Detail {
             run: at_cursor.or(opened),
             seen: self.seen_at_cursor(s).map(Box::new),
             said: self.said_at_cursor(s).map(Box::new),
+            proof: self.proof_at_cursor(s).map(Box::new),
         }
     }
 

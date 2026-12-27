@@ -50,9 +50,9 @@ pub(in crate::agent) struct StepHome {
     folders: Folders,
     folder: PathBuf,
     _lock: HomeLock,
-    service: &'static str,
-    /// Tells the key from another one.
-    used: String,
+    /// The service of the key, and what tells the key from another one. A model on this
+    /// computer needs none.
+    used: Option<(&'static str, String)>,
 }
 
 impl StepHome {
@@ -60,37 +60,36 @@ impl StepHome {
     /// meanwhile, so that one that didn't work was only an old one.
     pub fn close(self) -> bool {
         delete(&self.folder);
+        let Some((service, used)) = self.used else {
+            return false;
+        };
         let logins = plain::read(&self.folders.login.join(LOGIN));
-        let now = logins
-            .ok()
-            .and_then(|logins| key::find(&logins, self.service));
-        now.is_some_and(|key| digest(key.as_bytes()) != self.used)
+        let now = logins.ok().and_then(|logins| key::find(&logins, service));
+        now.is_some_and(|key| digest(key.as_bytes()) != used)
     }
 }
 
-/// Prepares a home for one step of this conversation, with the key. This reads and writes
-/// files, and it can wait a moment for another one. The values are those that no result
-/// may hold. What a company has set in its folder counts for an agent as well.
+/// Prepares a home for one step of this conversation, with the key for this service, if it
+/// needs one. This reads and writes files, and it can wait a moment for another one. The
+/// values are those that no result may hold. What a company has set in its folder counts
+/// for an agent as well.
 pub(super) fn open(
     data_dir: &Path,
     work: &WorkId,
     conversation: Conversation,
-    service: &'static str,
+    service: Option<&'static str>,
     company: PathBuf,
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::OpenCode)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;
     take_new_login(&folders)?;
-    let logins = plain::read(&folders.login.join(LOGIN));
-    let logins = logins.map_err(|_| HomeError::NoLogin)?;
-    let key = key::find(&logins, service).ok_or(HomeError::NoKey(service))?;
-    // One that doesn't look like a key could not be found in a result later.
-    let values = leak::one(&key).ok_or(HomeError::NoKey(service))?;
+    let key = service.map(|service| key_for(&folders, service));
+    let key = key.transpose()?;
     let own = folders.own(work, conversation.id);
     begin_or_go_on(&own, conversation)?;
 
-    if folders.steps.to_string_lossy().contains('}') {
+    if key.is_some() && folders.steps.to_string_lossy().contains('}') {
         let why = "OpenCode can't use a key in a folder with a } in its name.";
         return Err(HomeError::Unusable(why.into()));
     }
@@ -100,17 +99,17 @@ pub(super) fn open(
         folders,
         folder,
         _lock: lock.clone(),
-        service,
-        used: digest(key.as_bytes()),
+        used: service.zip(key.as_ref().map(|(key, _)| digest(key.as_bytes()))),
     };
-    match fill(&step.folder, &key, own) {
+    let (key, values) = key.unzip();
+    match fill(&step.folder, key.as_deref(), own) {
         Ok(home) => {
             let home = AgentHome {
                 lock: Some(lock),
                 reads: vec![company],
                 ..home
             };
-            Ok((home, step, values))
+            Ok((home, step, values.unwrap_or_default()))
         }
         Err(error) => {
             delete(&step.folder);
@@ -119,17 +118,30 @@ pub(super) fn open(
     }
 }
 
-fn fill(folder: &Path, key: &str, own: PathBuf) -> io::Result<AgentHome> {
+fn key_for(folders: &Folders, service: &'static str) -> Result<(String, Values), HomeError> {
+    let logins = plain::read(&folders.login.join(LOGIN));
+    let logins = logins.map_err(|_| HomeError::NoLogin)?;
+    let key = key::find(&logins, service).ok_or(HomeError::NoKey(service))?;
+    // One that doesn't look like a key could not be found in a result later.
+    let values = leak::one(&key).ok_or(HomeError::NoKey(service))?;
+    Ok((key, values))
+}
+
+fn fill(folder: &Path, key: Option<&str>, own: PathBuf) -> io::Result<AgentHome> {
     let home = folder.join(steps::HOME);
-    files::create(&folder.join(KEY), key)?;
-    make_file(&home.join(KEY))?;
+    let mut fixed = Vec::new();
+    if let Some(key) = key {
+        files::create(&folder.join(KEY), key)?;
+        make_file(&home.join(KEY))?;
+        fixed.push((KEY, folder.join(KEY)));
+    }
     for name in FRESH.into_iter().chain([CONVERSATION, SETTINGS]) {
         make_folder(&home.join(name))?;
     }
     Ok(AgentHome {
         own: vec![(CONVERSATION, own)],
         empty: vec![SETTINGS],
-        fixed: vec![(KEY, folder.join(KEY))],
+        fixed,
         ..AgentHome::new(home)
     })
 }

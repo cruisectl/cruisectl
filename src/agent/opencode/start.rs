@@ -7,8 +7,9 @@ use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
 use super::OpenCode;
-use super::command::{environment, session_of, settings};
+use super::command::{command, environment, session_of, settings};
 use super::home::{self, StepHome};
+use super::local::{Local, Source};
 use super::session::{self, Session, Total};
 use crate::agent::home::HomeError;
 use crate::agent::question::Answer;
@@ -31,15 +32,30 @@ pub(in crate::agent) struct OpenStep {
     asked: AgentHome,
     session: String,
     before: Total,
+    source: Source,
 }
 
 impl OpenStep {
-    pub(super) fn new(step: StepHome, asked: AgentHome, conversation: Conversation) -> Self {
+    pub(super) fn new(
+        step: StepHome,
+        source: Source,
+        asked: AgentHome,
+        conversation: Conversation,
+    ) -> Self {
         Self {
             step,
             asked,
             session: session_of(conversation),
             before: Total::default(),
+            source,
+        }
+    }
+
+    /// The model on this computer that it uses, if it doesn't use a service.
+    pub fn local(&self) -> Option<&Local> {
+        match &self.source {
+            Source::Online(_) => None,
+            Source::Local(local) => Some(local),
         }
     }
 
@@ -59,11 +75,11 @@ impl Runner {
         stop: &CancellationToken,
     ) -> Result<(Piped, OpenStep), Refusal> {
         self.check_open_code(place, stop).await?;
-        let service = program.service.name;
-        let opened = self.open_code_home(work, job.conversation, service).await;
+        let source = self.wait_for_source(&program.service, stop).await?;
+        let opened = self.open_code_home(work, job.conversation, &source).await;
         let (home, step) = opened?;
-        let asked = for_questions(&home, program);
-        let mut step = OpenStep::new(step, asked, job.conversation);
+        let asked = for_questions(&home, program, &source);
+        let mut step = OpenStep::new(step, source, asked, job.conversation);
         match self
             .start_with(home, &mut step, place, job, program, stop)
             .await
@@ -91,8 +107,12 @@ impl Runner {
         &self,
         work: &WorkId,
         conversation: Conversation,
-        service: &'static str,
+        source: &Source,
     ) -> Result<(AgentHome, StepHome), Refusal> {
+        let service = match source {
+            Source::Online(service) => Some(service.name),
+            Source::Local(_) => None,
+        };
         let data_dir = self.data_dir.clone();
         let (work, company) = (*work, self.company_folder(PROGRAM));
         let opening = move || home::open(&data_dir, &work, conversation, service, company);
@@ -115,7 +135,8 @@ impl Runner {
         if job.conversation.is_started {
             self.check_conversation(step, place, stop).await?;
         }
-        self.start_in(home, place, job, program).await
+        let call = command(program, &step.source, job, &home.folder);
+        self.start_in(home, place, job, call).await
     }
 
     /// A login or rights in the conversation would win over ours. Only an agent can have
@@ -195,9 +216,9 @@ impl Runner {
 }
 
 /// The same home as for the step, with all that `OpenCode` has to know about it.
-fn for_questions(home: &AgentHome, program: &OpenCode) -> AgentHome {
+fn for_questions(home: &AgentHome, program: &OpenCode, source: &Source) -> AgentHome {
     let mut asked = home.clone();
-    for (name, value) in environment(&home.folder, &settings(program, &home.folder)) {
+    for (name, value) in environment(&home.folder, &settings(program, source, &home.folder)) {
         let value = value.to_string_lossy().into_owned();
         asked.variables.push((name.into(), value));
     }

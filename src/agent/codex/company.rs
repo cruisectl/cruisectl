@@ -49,8 +49,9 @@ fn stop(key: &str, value: &Value) -> Option<Stop> {
         "allowed_approval_policies" if !has("untrusted") => more(key),
         // An agent that works by itself has nobody who could answer.
         "allowed_approval_policies" if !has("never") => unfit(key),
-        // Its own sandbox can't start inside ours.
-        "allowed_sandbox_modes" if !has("danger-full-access") => unfit(key),
+        // Its own sandbox can't start inside ours. Without `read-only` in the list, Codex
+        // doesn't start at all.
+        "allowed_sandbox_modes" if !has("danger-full-access") || !has("read-only") => unfit(key),
         "sandbox_mode" if value != "danger-full-access" => unfit(key),
         "permissions" if only_forbids_to_read(value) => unfit("permissions.filesystem.deny_read"),
         // Agents have a key in a file.

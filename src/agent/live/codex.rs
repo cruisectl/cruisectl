@@ -22,6 +22,7 @@ impl Adapter for Codex {
             arguments,
             environment: vec![("CODEX_HOME", ask.places.home.into())],
             hosts: &["api.openai.com"],
+            model: None,
         })
     }
 }

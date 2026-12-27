@@ -24,7 +24,7 @@ const CANT_GO_ON: &str = "OpenCode can't go on with an earlier conversation in a
     Start a new agent for the story.";
 
 impl Runner {
-    /// Makes the home for a conversation in a terminal, with the key.
+    /// Makes the home for a conversation in a terminal, with the key if it needs one.
     ///
     /// It has to be a new one. When the user answers "always", `OpenCode` keeps that with
     /// the conversation, and it wins over our questions. A command of the agent can write
@@ -35,21 +35,22 @@ impl Runner {
         work: &WorkId,
         place: &AgentPlace,
         conversation: Conversation,
-        service: Service,
+        service: &Service,
     ) -> Result<(AgentHome, OpenStep), Refusal> {
         if conversation.is_started {
             return Err(Refusal::Home(HomeError::Unusable(CANT_GO_ON.into())));
         }
         let stop = CancellationToken::new();
         self.check_open_code(place, &stop).await?;
-        let opened = self.open_code_home(work, conversation, service.name).await;
+        let source = self.find_source(service, &stop).await?;
+        let opened = self.open_code_home(work, conversation, &source).await;
         let (home, step) = opened?;
-        let step = OpenStep::new(step, home.clone(), conversation);
+        let step = OpenStep::new(step, source, home.clone(), conversation);
         Ok((home, step))
     }
 
     /// Asks the program what it makes of our settings, which are in the variables of its
-    /// home. It has the key then, but no network, and can change nothing in the folder.
+    /// home. It has its key then, but no network, and can change nothing in the folder.
     pub(in crate::agent) async fn asks_the_user(
         &self,
         home: &AgentHome,

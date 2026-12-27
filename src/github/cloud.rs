@@ -103,7 +103,9 @@ impl GitHubCloud {
                 let waiting = deployments::read(on, repo, *run).await;
                 waiting.map(Content::Deployments)
             }
-            Subject::Work(_) => Err(Failed::NotSent("GitHub doesn't know works.".into())),
+            Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) => {
+                Err(Failed::NotSent("GitHub doesn't know works.".into()))
+            }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
         }
     }
@@ -211,7 +213,7 @@ impl From<Failed> for PortError {
 
 /// An answer to a change that makes no sense can come after GitHub made it. For
 /// what is read before a change, there is [`Failed::before_change`].
-fn of_change(failed: Failed) -> PortError {
+pub(super) fn of_change(failed: Failed) -> PortError {
     match failed {
         Failed::Unreadable(why) => PortError::NoAnswer(why),
         other => other.into(),

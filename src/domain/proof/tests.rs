@@ -38,6 +38,7 @@ fn found(tests: &[HeadTest]) -> HeadTests {
         commit: head(),
         found: tests.to_vec(),
         unread: Vec::new(),
+        confused: Vec::new(),
     }
 }
 
@@ -143,6 +144,7 @@ fn facts() -> ProofFacts {
         tests: Some(found(&[head_test(PAY, "takes_visa")])),
         runs: vec![ours(&[result(TestEnd::Passed)])],
         has_all_runs: true,
+        has_unread_failure: false,
         changes: Some(changes()),
         checks: Some(HeadChecks {
             commit: head(),
@@ -263,6 +265,7 @@ fn a_made_up_test_is_no_proof() {
 fn a_file_that_could_not_be_read_is_not_called_empty() {
     let unread = HeadTests {
         unread: vec![maybe_in(PAY)],
+        confused: Vec::new(),
         ..found(&[])
     };
     let with = |tests| ProofFacts { tests, ..facts() };
@@ -270,6 +273,7 @@ fn a_file_that_could_not_be_read_is_not_called_empty() {
     // Another one may be in the part that nobody could read.
     let partly = HeadTests {
         unread: vec![maybe_in(PAY)],
+        confused: Vec::new(),
         ..found(&[head_test(PAY, "takes_visa")])
     };
     let of_before = HeadTests {
@@ -298,6 +302,7 @@ fn a_doubt_about_another_name_says_nothing() {
     for path in [PAY, "src/card.zig"] {
         let tests = HeadTests {
             unread: vec![other(path)],
+            confused: Vec::new(),
             ..found(&[head_test(PAY, "takes_visa")])
         };
         let facts = ProofFacts {
@@ -391,6 +396,7 @@ fn a_test_of_the_same_name_elsewhere_is_no_proof() {
     // Maybe the other one is in there.
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
+        confused: Vec::new(),
         ..found(&[head_test(PAY, "takes_visa")])
     };
     let twice = found(&[head_test(PAY, "takes_visa"), head_test(PAY, "takes_visa")]);
@@ -440,6 +446,7 @@ fn a_failure_that_may_be_of_the_test_stops_the_proof() {
     ];
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
+        confused: Vec::new(),
         ..found(&namesake[..1])
     };
     let failed_in = |path| result_in(path, TestEnd::Failed);
@@ -482,6 +489,7 @@ fn a_skip_that_may_be_of_the_test_stops_the_proof() {
     let namesake = found(&[one.clone(), head_test("src/card.rs", "takes_visa")]);
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
+        confused: Vec::new(),
         ..found(&[one])
     };
 
@@ -511,6 +519,7 @@ fn a_skip_that_may_be_of_the_test_stops_the_proof() {
 fn what_is_surely_of_another_test_says_nothing() {
     let tests = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
+        confused: Vec::new(),
         ..found(&[
             head_test(PAY, "takes_visa"),
             head_test("src/card.rs", "takes_visa"),
@@ -537,6 +546,7 @@ fn a_run_that_was_cut_proves_nothing() {
     let whole = |runs: &[TestRun]| with_runs(runs);
     let without_some = |runs: &[TestRun]| ProofFacts {
         has_all_runs: false,
+        has_unread_failure: false,
         ..with_runs(runs)
     };
     let (passed, skipped) = (&[passed], &[result(TestEnd::Skipped)]);
@@ -1131,4 +1141,22 @@ fn saved_proofs_stay_readable() -> serde_json::Result<()> {
     assert_eq!(serde_json::to_string(&proposals)?, saved);
     assert_eq!(serde_json::from_str::<Vec<Proposal>>(&saved)?, proposals);
     Ok(())
+}
+
+/// It may have been this test. One that surely failed is still named.
+#[test]
+fn a_failure_that_nobody_could_read_leaves_every_test_open() {
+    let with = |results: &[TestResult]| ProofFacts {
+        has_unread_failure: true,
+        ..with_runs(&[ours(results)])
+    };
+    let state = |facts: &ProofFacts| verify(&takes_visa(), facts);
+    assert_eq!(
+        state(&with(&[result(TestEnd::Passed)])),
+        ProofState::Missing(Why::NotRead)
+    );
+    assert_eq!(
+        state(&with(&[result(TestEnd::Failed)])),
+        ProofState::Missing(Why::Failed)
+    );
 }

@@ -76,7 +76,8 @@ fn company_of(program: Program) -> Option<&'static Company> {
 fn look(company: &Company, program: Program, folder: &Path) -> Option<String> {
     let names = match names(folder) {
         Ok(names) => names,
-        Err(error) if error.kind() == ErrorKind::NotFound => return None,
+        // A link that leads nowhere right now, such as to a share, isn't "no settings".
+        Err(error) if error.kind() == ErrorKind::NotFound && !folder.is_symlink() => return None,
         Err(_) => return Some(unread(program, folder)),
     };
     names.into_iter().find_map(|name| {

@@ -12,7 +12,8 @@ use crate::domain::{
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{
-    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of, repo_for, repos_of,
+    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of, repo_for,
+    repos_of,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;

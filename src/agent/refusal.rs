@@ -4,6 +4,7 @@ use std::fmt;
 
 use super::home::HomeError;
 use crate::ai::AiError;
+use crate::ai::local::LocalError;
 use crate::pty::StartError;
 
 /// Why nothing was started.
@@ -14,6 +15,10 @@ pub(super) enum Refusal {
     Version(AiError),
     /// What a company has set for the program, as a sentence.
     Company(String),
+    /// Nobody knows whether the model runs on this computer, or it doesn't.
+    Local(LocalError),
+    /// The model with this name on this computer can only talk.
+    NoTools(String),
     /// The program didn't answer a question about itself.
     Silent,
     /// The disk is nearly full.
@@ -39,6 +44,12 @@ impl fmt::Display for Refusal {
             Self::Home(HomeError::Lost) => f.write_str("The conversation of the agent is gone."),
             Self::Home(HomeError::Unusable(why)) | Self::Company(why) => f.write_str(why),
             Self::Version(error) => error.fmt(f),
+            Self::Local(error) => error.fmt(f),
+            Self::NoTools(model) => write!(
+                f,
+                "{model} can't use tools, so it can't work as an agent. Choose another model in \
+                 your settings."
+            ),
             Self::Silent => f.write_str(
                 "The program of the agent didn't answer a question about itself, so the agent \
                  didn't start. If that happens again, start the program yourself and see what it \
@@ -67,6 +78,24 @@ impl Refusal {
                 "Settings of your company for this program stop agents, its own words say which",
                 false,
             ),
+            Self::Local(error) => match error {
+                // It may just be starting, or getting an update.
+                LocalError::Off(_) => ("Ollama doesn't answer on this computer", true),
+                LocalError::Elsewhere { .. } => (
+                    "The model in the settings doesn't run on this computer",
+                    false,
+                ),
+                LocalError::Missing(_) => ("Ollama doesn't have the model in the settings", false),
+                LocalError::Old(_) => ("This version of Ollama is too old for agents", false),
+                LocalError::Slow | LocalError::Failed(_) => {
+                    ("Ollama could not say where the model runs", true)
+                }
+                LocalError::BadName(_) | LocalError::Unclear(_) | LocalError::NoClient(_) => (
+                    "Nobody knows whether the model runs on this computer",
+                    false,
+                ),
+            },
+            Self::NoTools(_) => ("The model in the settings can't use tools", false),
             Self::Silent => ("The program of the agent doesn't answer", true),
             Self::NoRoom => (
                 "The disk of this computer is nearly full, so the agent was not started",

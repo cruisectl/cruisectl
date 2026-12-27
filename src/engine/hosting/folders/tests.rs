@@ -25,6 +25,7 @@ use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;
 use crate::pty::tests::fake::script;
 
+mod at_commit;
 mod crashes;
 mod failures;
 mod leftovers;

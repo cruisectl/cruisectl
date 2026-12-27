@@ -339,6 +339,8 @@ async fn all_three_kinds_are_shown() {
     assert_eq!(first.remarks[0].answer, Some(Answered::Resolved));
     let is_ai: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].from_ai).collect();
     assert_eq!(is_ai, [true, false, false]);
+    let is_bot: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].is_bot).collect();
+    assert_eq!(is_bot, [true, false, false]);
     let open: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].open).collect();
     assert_eq!(open, [false, true, true]);
     assert!(!talk.is_cut);
