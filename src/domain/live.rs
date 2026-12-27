@@ -109,6 +109,9 @@ pub struct OpenWork {
     pub commits: usize,
     /// Whether there are more commits, on other branches or in a stash.
     pub has_more: bool,
+    /// Whether there are further worktrees or submodules. Nobody looks into those, and a
+    /// stop deletes them if they are in the temporary folder of the agent.
+    pub has_repos: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

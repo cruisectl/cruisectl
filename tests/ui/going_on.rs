@@ -1,6 +1,8 @@
 //! Going on with an agent that has ended, and what the user hears before one is stopped.
 
-use crossterm::event::KeyCode;
+use std::time::Duration;
+
+use crossterm::event::{KeyCode, KeyEvent};
 use cruisectl::domain::{
     AgentAnswer, AgentRequest, How, OpenWork, Session, SessionState, Shell, Snapshot,
 };
@@ -95,6 +97,47 @@ fn a_key_goes_on_with_an_agent_and_opens_its_terminal() {
     );
     answer(&mut ui, ask, AgentAnswer::Started(NEW));
     assert!(terminal_is_open(&mut ui, NEW), "{}", ui.text());
+    // What is still on its way from the keyboard was meant for something else.
+    assert!(ui.shows("NAVIGATION"), "{}", ui.text());
+    assert!(!ui.shows("TYPING"), "{}", ui.text());
+}
+
+/// Also with little room, where the last hints don't fit.
+#[test]
+fn a_terminal_that_has_ended_says_how_to_go_on() {
+    for size in [(80, 24), (100, 30), (160, 45)] {
+        let mut ui = agents(only(vec![agent(OLD, running())]));
+        ui.size = size;
+        ui.key(KeyCode::Enter);
+        ui.buffer();
+        ui.app.on_tick(now());
+        assert!(!hints(&ui).contains("Go on"), "{}", ui.text());
+        ui.app.on_message(ToUi::SessionEnded { session: OLD });
+        show(&mut ui, only(vec![agent(OLD, ended())]));
+        assert!(hints(&ui).contains("r Go on"), "{}", ui.text());
+        goes_on(&mut ui);
+    }
+}
+
+/// Another agent needs a login at the same time.
+#[test]
+fn a_terminal_does_not_open_behind_a_question() {
+    let other = Uuid::from_u128(9);
+    let mut ui = agents(only(vec![agent(OLD, ended()), agent(other, ended())]));
+    let ask = goes_on(&mut ui);
+    ui.keys("j");
+    let (second, request) = asked(&ui.keys("r"));
+    assert_eq!(request, AgentRequest::Resume(other));
+    ui.keys("k");
+    let needs = AgentAnswer::NeedsLogin {
+        why: "Log in again.".into(),
+        command: "claude".into(),
+        notes: Vec::new(),
+    };
+    answer(&mut ui, second, needs);
+    answer(&mut ui, ask, AgentAnswer::Started(NEW));
+    assert!(!terminal_is_open(&mut ui, NEW), "{}", ui.text());
+    assert!(ui.shows("Log in again."), "{}", ui.text());
 }
 
 #[test]
@@ -217,17 +260,32 @@ fn before_a_stop_the_user_sees_what_is_not_saved() {
             files,
             commits,
             has_more,
+            has_repos: false,
+        })
+    };
+    let with_repos = |files| {
+        AgentAnswer::OpenWork(OpenWork {
+            files,
+            has_repos: true,
+            ..OpenWork::default()
         })
     };
     let stays = "This stays in its work folder.";
     let more = "It also has commits on other branches or in a stash.";
-    let all = "All its work is committed and pushed.";
+    let all = "Nothing is left to commit or push.";
+    let repos = "It has further worktrees or submodules.";
     let nobody = "Nobody knows whether its work is committed and pushed.";
-    let cases: [(_, &[&str], &[&str]); 6] = [
+    let cases: [(_, &[&str], &[&str]); 8] = [
         (
             open(0, 0, false),
-            &[all],
-            &[stays, "Not committed", "Not pushed", more],
+            &[all, "Files that Git", "ignores don't count."],
+            &[stays, "Not committed", "Not pushed", more, repos],
+        ),
+        (with_repos(0), &[repos], &[all, stays, more]),
+        (
+            with_repos(2),
+            &["Not committed: 2 changes.", stays, repos],
+            &[all, more],
         ),
         (
             open(1, 1, false),
@@ -278,6 +336,7 @@ fn the_question_before_a_stop_looks_like_this() {
         files: 3,
         commits: 2,
         has_more: true,
+        has_repos: true,
     };
     answer(&mut ui, ask, AgentAnswer::OpenWork(open));
     assert_snapshot!("going_on_stop", ui.text());
@@ -356,6 +415,27 @@ fn a_key_on_its_way_does_not_answer_what_nobody_has_read() {
     assert_eq!(ui.keys("y"), [stop()]);
 }
 
+/// They have read the first text for a while, but not the new one.
+#[test]
+fn a_key_right_after_a_late_answer_does_not_count_either() {
+    let mut ui = agents(only(vec![agent(OLD, running())]));
+    let ask = asks_to_stop(&mut ui);
+    assert_eq!(ui.key_after(5000, KeyCode::Char('j')), []);
+    let open = OpenWork {
+        files: 1,
+        ..OpenWork::default()
+    };
+    answer(&mut ui, ask, AgentAnswer::OpenWork(open));
+    let later = now() + Duration::from_secs(5);
+    ui.buffer_at(later);
+    let yes = |ui: &mut Ui, after| {
+        let key = KeyEvent::from(KeyCode::Char('y'));
+        ui.app.on_key(key, later + Duration::from_millis(after))
+    };
+    assert_eq!(yes(&mut ui, 100), []);
+    assert_eq!(yes(&mut ui, 1000), [stop()]);
+}
+
 #[test]
 fn only_the_look_that_was_asked_for_counts() {
     let mut ui = agents(only(vec![agent(OLD, running())]));
@@ -365,7 +445,7 @@ fn only_the_look_that_was_asked_for_counts() {
     answer(&mut ui, first, AgentAnswer::Failed("Too old.".into()));
     assert!(ui.shows(LOOKING), "{}", ui.text());
     answer(&mut ui, second, AgentAnswer::OpenWork(OpenWork::default()));
-    assert!(ui.shows("All its work is committed and pushed."));
+    assert!(ui.shows("Nothing is left to commit or push."));
 }
 
 #[test]

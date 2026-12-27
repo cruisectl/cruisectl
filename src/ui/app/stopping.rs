@@ -47,6 +47,8 @@ fn about_open(open: OpenWork) -> Vec<String> {
     let files = count(open.files, "change");
     let commits = count(open.commits, "commit");
     let more = "It also has commits on other branches or in a stash.";
+    let repos = "It has further worktrees or submodules. Nobody has looked into them, and they \
+                 only stay if they are in its work folder.";
     let mut lines: Vec<String> = [
         files.map(|files| format!("Not committed: {files}.")),
         commits.map(|commits| format!("Not pushed: {commits}.")),
@@ -55,10 +57,14 @@ fn about_open(open: OpenWork) -> Vec<String> {
     .into_iter()
     .flatten()
     .collect();
-    if lines.is_empty() {
-        lines.push("All its work is committed and pushed.".into());
-    } else {
+    if !lines.is_empty() {
         lines.push("This stays in its work folder.".into());
+    }
+    if open.has_repos {
+        lines.push(repos.into());
+    }
+    if lines.is_empty() {
+        lines.push("Nothing is left to commit or push. Files that Git ignores don't count.".into());
     }
     lines
 }

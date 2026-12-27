@@ -1,14 +1,19 @@
 //! What an agent has not saved yet, seen while it runs.
 
 use std::fs;
+use std::path::Path;
+
+use tokio::time::Instant;
 
 use super::world::{World, has_sandbox};
+use crate::git::stand_in::StandIn;
 use crate::git::{GitError, OpenWork};
 
 const NOTHING: OpenWork = OpenWork {
     files: 0,
     commits: 0,
     has_more: false,
+    has_repos: false,
 };
 
 #[tokio::test]
@@ -110,6 +115,32 @@ async fn work_in_a_stash_or_on_another_branch_is_said() {
     }
 }
 
+/// Git hides its folder here, as it often is with those of Claude Code.
+#[tokio::test]
+async fn further_worktrees_are_said_since_nobody_looks_into_them() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let more = OpenWork {
+        has_repos: true,
+        ..NOTHING
+    };
+    let add = "git worktree add --quiet --detach w.log && cd w.log && echo x >y.rs";
+    for (branch, script) in [
+        ("feat/file", add.to_string()),
+        (
+            "feat/commit",
+            format!("{add} && git add y.rs && git commit --quiet -m x"),
+        ),
+    ] {
+        let folder = world.create_for(branch).await;
+        let agent = world.prepare(&folder).await;
+        assert!(world.agent_runs(&agent, &script), "{script}");
+        assert_eq!(world.folders.open_work(&folder).await, Ok(more), "{script}");
+    }
+}
+
 /// Without it, nobody knows what the agent has done.
 #[tokio::test]
 async fn a_git_folder_that_is_gone_or_broken_is_an_error() {
@@ -125,6 +156,127 @@ async fn a_git_folder_that_is_gone_or_broken_is_an_error() {
     fs::write(agent.git.join("index"), "no index").expect("write");
     let looked = world.folders.open_work(&folder).await;
     assert!(looked.is_err(), "{looked:?}");
+}
+
+#[tokio::test]
+async fn a_work_folder_that_is_gone_is_an_error() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    fs::remove_dir_all(folder.path()).expect("delete");
+    let looked = world.folders.open_work(&folder).await;
+    let gone = folder.path().to_path_buf();
+    assert_eq!(looked, Err(GitError::Missing(gone)));
+}
+
+#[tokio::test]
+async fn commits_that_can_not_be_read_are_an_error() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    let agent = world.prepare(&folder).await;
+    let first = world.agent_work(&agent, "one.rs").to_string();
+    world.agent_work(&agent, "two.rs");
+    let object = agent
+        .git
+        .join("objects")
+        .join(&first[..2])
+        .join(&first[2..]);
+    fs::remove_file(object).expect("delete");
+    let looked = world.folders.open_work(&folder).await;
+    assert!(looked.is_err(), "{looked:?}");
+}
+
+/// Whoever wants to stop an agent doesn't wait for a minute.
+#[tokio::test]
+async fn a_slow_look_is_given_up_after_ten_seconds() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    world.prepare(&folder).await;
+    // Now the time jumps ahead whenever Git lets it wait.
+    tokio::time::pause();
+    let start = Instant::now();
+    let looked = world.folders.open_work(&folder).await;
+    assert_eq!(looked, Err(GitError::TimedOut));
+    assert_eq!(start.elapsed().as_secs(), 10);
+}
+
+/// It is a good index, so without the sandbox nothing would seem to be open.
+#[tokio::test]
+async fn a_link_in_the_folder_of_the_agent_leads_nowhere() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    let agent = world.prepare(&folder).await;
+    let (index, copy) = (agent.git.join("index"), world.path("home/index"));
+    fs::rename(&index, &copy).expect("move");
+    std::os::unix::fs::symlink(&copy, &index).expect("link");
+
+    let looked = world.folders.open_work(&folder).await;
+
+    assert_ne!(looked, Ok(NOTHING));
+}
+
+#[tokio::test]
+async fn a_pipe_in_the_folder_of_a_running_agent_is_named() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    let agent = world.prepare(&folder).await;
+    assert!(world.agent_runs(&agent, "rm .git/packed-refs; mkfifo .git/packed-refs"));
+
+    let looked = world.folders.open_work(&folder).await;
+
+    let pipe = agent.git.join("packed-refs");
+    assert_eq!(looked, Err(GitError::NotAFile(pipe)));
+}
+
+#[tokio::test]
+async fn git_sees_the_work_folder_and_nothing_else_and_changes_nothing() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    let agent = world.prepare(&folder).await;
+    let second = world.create_for("feat/PAY-143").await;
+    let others = world.prepare(&second).await;
+    let store = world.folders.store();
+    let stand_in = StandIn::of_agent_at_work(store, &agent.git, folder.path()).await;
+    let stand_in = stand_in.expect("stand-in");
+    let can_read = async |path: &Path| {
+        let call = stand_in.call(["hash-object", "--no-filters"]).path(path);
+        stand_in.ask(&call).await.is_ok()
+    };
+
+    assert!(can_read(&agent.git.join("config")).await);
+    assert!(can_read(&folder.path().join("total.rs")).await);
+    for hidden in [
+        world.path("home/settings"),
+        others.git.join("config"),
+        second.path().join("total.rs"),
+        "/etc/passwd".into(),
+    ] {
+        assert!(!can_read(&hidden).await, "{}", hidden.display());
+        assert!(fs::read(&hidden).is_ok());
+    }
+    for (place, name) in [(folder.path(), "new.rs"), (&*agent.git, "new")] {
+        let new = place.join(name);
+        let call = stand_in.call(["config", "--file"]).path(&new);
+        assert!(stand_in.ask(&call.path("a.b").path("c")).await.is_err());
+        assert!(!new.exists(), "{}", new.display());
+    }
 }
 
 /// The agent chooses these settings.

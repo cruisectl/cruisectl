@@ -155,6 +155,7 @@ impl LiveFolders for GitFolders {
             files: found.files,
             commits: found.commits,
             has_more: found.has_more,
+            has_repos: found.has_repos,
         })
     }
 

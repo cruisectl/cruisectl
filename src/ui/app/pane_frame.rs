@@ -150,6 +150,7 @@ impl App {
         let all = [
             (Cmd::Type, "Type", runs),
             (Cmd::Back, "Back", true),
+            (Cmd::Rerun, "Go on", goes_on),
             (Cmd::Filter, "Search", true),
             (Cmd::Select, "Select", true),
             (Cmd::SelectLines, "Lines", true),
@@ -160,7 +161,6 @@ impl App {
             (Cmd::Browser, "Open the link", true),
             (Cmd::Story, "Story", is_agent),
             (Cmd::Stop, "Stop", runs),
-            (Cmd::Rerun, "Go on", goes_on),
             (Cmd::Reload, "Reset", runs),
         ];
         let works = all.into_iter().filter(|(.., works)| *works);

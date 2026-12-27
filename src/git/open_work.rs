@@ -8,7 +8,7 @@ use tokio::time::timeout;
 
 use super::error::GitError;
 use super::program::failure;
-use super::remove::has_more;
+use super::remove::{has_more, repos_of_agent};
 use super::repo::Commit;
 use super::stand_in::StandIn;
 use super::state::look;
@@ -26,6 +26,8 @@ pub struct OpenWork {
     pub commits: usize,
     /// Whether it has more commits on other branches or in a stash.
     pub has_more: bool,
+    /// Whether it has further worktrees or submodules. Nobody looks into those.
+    pub has_repos: bool,
 }
 
 impl WorkFolders {
@@ -59,6 +61,7 @@ impl WorkFolders {
             files: status.changed.len() + status.untracked.len(),
             commits,
             has_more: has_more(&theirs, &["--all"], &known).await?,
+            has_repos: !repos_of_agent(&git).await?.is_empty(),
         })
     }
 }
@@ -71,7 +74,7 @@ async fn count(theirs: &StandIn<'_>, commit: &Commit, known: &str) -> Result<usi
         .answer(&theirs.call(words).long().input(list))
         .await?;
     let count = String::from_utf8_lossy(&answer.text).trim().parse().ok();
-    // It only warns about a commit that it can't read, and leaves it out.
+    // A number that comes with a complaint could be too low.
     let is_whole = answer.code == Some(0) && answer.errors.is_empty();
     count.filter(|_| is_whole).ok_or_else(|| failure(&answer))
 }

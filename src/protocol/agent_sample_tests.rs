@@ -107,6 +107,7 @@ pub fn to_ui() -> Vec<ToUi> {
             files: 2,
             commits: 1,
             has_more: true,
+            has_repos: true,
         }),
         AgentAnswer::NeedsLogin {
             why: "There is no login.".into(),

@@ -13232,7 +13232,8 @@
             "OpenWork": {
               "commits": 1,
               "files": 2,
-              "has_more": true
+              "has_more": true,
+              "has_repos": true
             }
           },
           "ask": 1

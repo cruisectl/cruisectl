@@ -12,6 +12,7 @@ use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::Opening;
 use crate::engine::sessions::NewSession;
+use crate::engine::works::Book;
 use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
@@ -19,6 +20,9 @@ const OTHER_SETTINGS: &str =
     "Your settings changed, so no agent has started. Look at the story again first.";
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
+
+const NO_WORKS: &str = "The database can't be read, so nobody knows whether another agent works \
+     there. No agent has started. Try again in a moment.";
 
 /// An agent that may start, and all that is known about it.
 pub(super) struct Ready {
@@ -73,7 +77,7 @@ impl Engine {
             repo: start.repo,
             branch: start.branch,
         };
-        let claim = host.claim_for(live, &work)?;
+        let claim = self.claim_for(host, live, &work).await?;
         let job = LiveJob {
             choice: Choice {
                 program,
@@ -194,6 +198,36 @@ impl Engine {
         }
         Ok(())
     }
+
+    /// Keeps all others away from the branch and the story, or says why that can't be.
+    pub(super) async fn claim_for(
+        &self,
+        host: &Host,
+        live: &Live,
+        place: &WorkPlace,
+    ) -> Result<Claim, String> {
+        let claim = live.taken.claim(&place.repo, &place.branch, &place.story);
+        // With the claim, no work can begin there while this looks.
+        let claim = match claim {
+            Some(claim) if !self.has_work_for(host, place).await? => Some(claim),
+            _ => None,
+        };
+        claim.ok_or_else(|| is_taken(&place.story, &place.branch))
+    }
+
+    /// Whether an agent that works by itself has this branch, or the story in the same repo:
+    /// in a public one, its branch can have another name.
+    async fn has_work_for(&self, host: &Host, place: &WorkPlace) -> Result<bool, String> {
+        if host.works.is_loaded() {
+            let works = host.works.states();
+            let mut works = works.iter().map(|state| &state.saved.work);
+            return Ok(works.any(|work| is_in_the_way(work, place)));
+        }
+        // They go on as soon as the engine has loaded them.
+        let works = self.book().works().await.map_err(|_| NO_WORKS)?;
+        let mut works = works.items.iter().map(|saved| &saved.work);
+        Ok(works.any(|work| is_in_the_way(work, place)))
+    }
 }
 
 fn with(first: String, more: impl IntoIterator<Item = String>) -> String {
@@ -210,23 +244,6 @@ fn not_started(why: NotOpened, notes: Vec<String>) -> AgentAnswer {
             notes,
         },
         NotOpened::Failed(why) => AgentAnswer::Failed(with(why, notes)),
-    }
-}
-
-impl Host {
-    /// Keeps all others away from the branch and the story, or says why that can't be.
-    pub(super) fn claim_for(&self, live: &Live, place: &WorkPlace) -> Result<Claim, String> {
-        let claim = live.taken.claim(&place.repo, &place.branch, &place.story);
-        let claim = claim.filter(|_| !self.has_work_for(place));
-        claim.ok_or_else(|| is_taken(&place.story, &place.branch))
-    }
-
-    /// Whether an agent that works by itself has this branch, or the story in the same repo:
-    /// in a public one, its branch can have another name.
-    fn has_work_for(&self, place: &WorkPlace) -> bool {
-        let works = self.works.states();
-        let mut works = works.iter().map(|state| &state.saved.work);
-        works.any(|work| is_in_the_way(work, place))
     }
 }
 

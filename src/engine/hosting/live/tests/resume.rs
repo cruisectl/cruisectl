@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::stage::*;
@@ -15,6 +16,7 @@ use crate::store::{Program, SavedSession};
 const CAN_NOT: &str = "This session can't go on. Start an agent for its story instead: it finds \
                        the files as they are.";
 const BRANCH: &str = "feat/PAY-155";
+const BUSY: &str = "Another agent still works on PAY-155 or on the branch feat/PAY-155";
 
 fn failed(answer: AgentAnswer) -> String {
     match answer {
@@ -322,10 +324,9 @@ async fn an_agent_that_can_not_go_on_leaves_nothing_and_can_be_tried_again() {
 async fn only_one_goes_on_with_a_conversation() {
     let stage = Stage::new().await;
     let id = stage.ended().await;
-    // From here on, nobody holds the branch.
-    let other = stage.next_folder_is_free(id).await;
+    stage.until_free().await;
 
-    let ask = || stage.ask(AgentRequest::Resume(other));
+    let ask = || stage.ask(AgentRequest::Resume(id));
     let answers = <[AgentAnswer; 2]>::from(tokio::join!(ask(), ask()));
 
     let begun = answers.iter();
@@ -335,16 +336,11 @@ async fn only_one_goes_on_with_a_conversation() {
 }
 
 impl Stage {
-    /// Goes on once and ends again, so that the branch was free.
-    async fn next_folder_is_free(&self, id: Uuid) -> Uuid {
-        let next = started(self.resume(id).await);
-        self.fake.job();
-        self.engine.terminals().stop(next).expect("runs");
-        self.until_put_away(next).await;
+    /// The last note comes a moment before the end.
+    async fn until_free(&self) {
         while self.is_taken() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        next
     }
 
     fn is_taken(&self) -> bool {
@@ -360,26 +356,131 @@ async fn an_agent_does_not_go_on_beside_another_one() {
     let mut stage = Stage::new().await;
     stage.run().await;
     let id = stage.ended().await;
-    while stage.is_taken() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    stage.until_free().await;
     let other = stage.start().await;
     stage.fake.job();
-    let busy = "Another agent still works on PAY-155 or on the branch feat/PAY-155";
     let why = failed(stage.ask(AgentRequest::Resume(id)).await);
-    assert!(why.starts_with(busy), "{why}");
+    assert!(why.starts_with(BUSY), "{why}");
 
     stage.engine.terminals().stop(other).expect("runs");
     stage.until_put_away(other).await;
-    while stage.is_taken() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    stage.until_free().await;
     let outcome = stage.hand_over(BRANCH).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
     let why = failed(stage.ask(AgentRequest::Resume(id)).await);
-    assert!(why.starts_with(busy), "{why}");
+    assert!(why.starts_with(BUSY), "{why}");
     assert!(!stage.fake.has_job());
     stage.stop().await;
+}
+
+/// After a start of the engine, it takes a while until it knows its works.
+#[tokio::test]
+async fn no_agent_starts_beside_a_work_that_is_not_loaded_yet() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    let id = stage.ended().await;
+    stage.until_free().await;
+    let outcome = stage.hand_over(BRANCH).await;
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+    stage.stop().await;
+    stage.next_engine().await;
+    assert!(stage.snapshot().works.is_none(), "nobody has loaded them");
+
+    let resumed = failed(stage.ask(AgentRequest::Resume(id)).await);
+    let begun = failed(stage.begin_with(stage.seen().await).await);
+
+    for why in [resumed, begun] {
+        assert!(why.starts_with(BUSY), "{why}");
+    }
+    assert!(!stage.fake.has_job());
+}
+
+#[tokio::test]
+async fn no_agent_starts_while_nobody_knows_who_else_works_there() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    stage.until_free().await;
+    let seen = stage.seen().await;
+    let database = rusqlite::Connection::open(stage.dir.path().join("data.db"));
+    let database = database.expect("a database");
+    let rename = |from, to| {
+        let done = database.execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"));
+        done.expect("rename");
+    };
+    rename("works", "away");
+
+    let resumed = failed(stage.ask(AgentRequest::Resume(id)).await);
+    let begun = failed(stage.begin_with(seen).await);
+
+    for why in [resumed, begun] {
+        let text = "The database can't be read, so nobody knows whether another agent works there. \
+                    No agent has started.";
+        assert!(why.starts_with(text), "{why}");
+    }
+    assert!(!stage.fake.has_job());
+    rename("away", "works");
+    started(stage.ask(AgentRequest::Resume(id)).await);
+}
+
+/// The names of repos on GitHub are the same in small and big letters.
+#[tokio::test]
+async fn an_agent_goes_on_after_the_repo_is_written_in_another_way() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    *stage.settings.lock().expect("no panic") = of_repo("").replace(REPO, "Shop/Billing-API");
+    started(stage.resume(id).await);
+}
+
+#[tokio::test]
+async fn an_agent_goes_on_with_the_model_that_the_settings_name_now() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    let settings = of_repo("").replace("\"claude\"", "\"claude: opus\"");
+    *stage.settings.lock().expect("no panic") = settings;
+    started(stage.resume(id).await);
+    assert_eq!(stage.fake.job().choice.model.as_deref(), Some("opus"));
+}
+
+/// Otherwise its folder and its login would be left behind.
+#[tokio::test]
+async fn the_engine_ends_only_after_an_agent_that_goes_on_is_there_or_not() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    stage.until_free().await;
+    stage.fake.now().opens_slowly = true;
+    let mut going_on = std::pin::pin!(stage.ask(AgentRequest::Resume(id)));
+    let is_early = timeout(Duration::from_millis(100), &mut going_on).await;
+    assert!(is_early.is_err(), "it didn't wait");
+
+    let mut stopping = std::pin::pin!(stage.stop());
+    let is_early = timeout(Duration::from_millis(300), &mut stopping).await;
+    assert!(is_early.is_err(), "it left the agent alone");
+    stage.fake.go_on.notify_one();
+    let (answer, ()) = tokio::join!(going_on, stopping);
+
+    failed(answer);
+    assert_eq!(stage.fake.did().last(), Some(&"leave".into()));
+}
+
+/// Its folder is the business of the user.
+#[tokio::test]
+async fn nobody_looks_for_open_work_of_a_shell() {
+    let stage = Stage::new().await;
+    let env = vec![
+        ("SHELL".into(), "/bin/sh".into()),
+        ("PATH".into(), "/usr/bin:/bin".into()),
+    ];
+    let folder = stage.fake.folder.clone();
+    let colors = crate::terminal::Colors::default();
+    let shell = stage
+        .engine
+        .start_shell_with(env, folder, SIZE, colors)
+        .await;
+    let shell = shell.expect("starts");
+    let answer = stage.ask(AgentRequest::OpenWork(shell)).await;
+    assert_eq!(failed(answer), "It has ended already.");
+    assert_eq!(stage.fake.did(), [""; 0]);
+    stage.engine.terminals().stop(shell).expect("it runs");
 }
 
 #[tokio::test]
@@ -391,6 +492,7 @@ async fn before_a_stop_the_engine_says_what_is_not_saved() {
         files: 3,
         commits: 2,
         has_more: true,
+        has_repos: true,
     };
     stage.fake.now().open_work = Ok(open);
     let ask = || stage.ask(AgentRequest::OpenWork(id));

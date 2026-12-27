@@ -100,7 +100,7 @@ async fn an_agent_goes_on_where_it_was_and_the_user_hears_what_is_open() {
     let open = OpenWork {
         files: 1,
         commits: 1,
-        has_more: false,
+        ..OpenWork::default()
     };
     let answer = stage.ask(AgentRequest::OpenWork(second)).await;
     assert_eq!(answer, AgentAnswer::OpenWork(open));

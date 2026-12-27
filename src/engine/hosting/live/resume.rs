@@ -62,7 +62,7 @@ impl Engine {
         if let Some(why) = agent.why_not.clone() {
             return Err(why);
         }
-        let claim = host.claim_for(live, &place)?;
+        let claim = self.claim_for(host, live, &place).await?;
         let job = LiveJob {
             choice: Choice {
                 program,
