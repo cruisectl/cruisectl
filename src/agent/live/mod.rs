@@ -141,6 +141,7 @@ fn describe(
         Program::Claude => &claude::Claude,
         Program::Copilot => &copilot::Copilot,
         Program::OpenCode => &open_code::OpenCode,
+        Program::Codex => return Err(LiveError::NotYet(choice.program.name().into())),
     };
     let command = adapter.command(ask)?;
     let hosts = command.hosts.iter().map(ToString::to_string);
@@ -195,6 +196,7 @@ pub fn check_model(program: Program, model: Option<&str>) -> Result<(), LiveErro
     match (program, model) {
         (Program::OpenCode, Some(model)) => Service::of(model).map(drop).map_err(LiveError::Model),
         (Program::OpenCode, None) => Err(LiveError::NoModel(program)),
+        (Program::Codex, _) => Err(LiveError::NotYet(program.name().into())),
         (Program::Claude | Program::Copilot, _) => Ok(()),
     }
 }
