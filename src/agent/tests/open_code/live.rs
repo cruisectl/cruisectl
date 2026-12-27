@@ -469,12 +469,12 @@ async fn a_service_that_a_company_forbids_does_not_start() {
     for (settings, is_forbidden) in [
         (deny("provider.use", "anthropic"), true),
         (deny("provider.use", "*"), true),
-        (deny("provider.use", "**thr?pic*"), true),
+        (deny("provider.use", "**nt?ropic*"), true),
         (deny("integration.use", "anthropic"), true),
         (json!({"disabled_providers": ["openai", "anthropic"]}), true),
         (deny("provider.use", "openai"), false),
         (deny("provider.use", "anthropic?"), false),
-        (deny("provider.use", "anthropi"), false),
+        (deny("provider.use", "ant"), false),
         (deny("mcp.use", "*"), false),
         (json!({"disabled_providers": ["openai"]}), false),
     ] {
