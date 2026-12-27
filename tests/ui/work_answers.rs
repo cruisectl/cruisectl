@@ -386,6 +386,7 @@ fn a_question_does_not_promise_that_all_is_deleted() {
     for part in [
         "takes it off its lists and forgets how far it was",
         "Its steps, with the plan and the words of the agent, stay in the database on this computer.",
+        "So do the name of the agent, the price and why it stopped.",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }

@@ -609,7 +609,8 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
     if work.has_begun {
         lines.extend([
             "cruisectl takes it off its lists and forgets how far it was. Its steps, with the \
-             plan and the words of the agent, stay in the database on this computer."
+             plan and the words of the agent, stay in the database on this computer. So do the \
+             name of the agent, the price and why it stopped."
                 .into(),
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
