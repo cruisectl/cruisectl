@@ -31,25 +31,32 @@ pub fn unless_it_ends<T: Send + 'static>(
     let runtime = Builder::new_current_thread().enable_time().build();
     runtime.map_err(|_| Ended)?.block_on(async {
         // It looks before the question starts, or it could miss the end.
-        let ends = ends().await.ok();
-        unless(until_it_ends(ends), question).await
+        let changes = changes().await.ok();
+        unless(until_it_ends(changes), question).await
     })
 }
 
-/// Tells each time that a keyring ends.
-async fn ends() -> zbus::Result<NameOwnerChangedStream> {
-    let bus = DBusProxy::new(&Connection::session().await?).await?;
-    // The name has no new owner.
-    let only = [(0, KEYRING), (2, "")];
+async fn changes() -> zbus::Result<NameOwnerChangedStream> {
+    changes_on(&Connection::session().await?).await
+}
+
+/// Tells each time that a keyring starts, ends, or takes the place of another one.
+async fn changes_on(bus: &Connection) -> zbus::Result<NameOwnerChangedStream> {
+    let bus = DBusProxy::new(bus).await?;
+    let only = [(0, KEYRING)];
     bus.receive_name_owner_changed_with_args(&only).await
 }
 
 /// Waits forever if the bus doesn't tell. If the bus itself ends, the question fails.
-async fn until_it_ends(ends: Option<NameOwnerChangedStream>) {
-    if let Some(mut ends) = ends
-        && ends.next().await.is_some()
-    {
-        return;
+async fn until_it_ends(changes: Option<NameOwnerChangedStream>) {
+    if let Some(mut changes) = changes {
+        while let Some(change) = changes.next().await {
+            // Another keyring may have waited for the name. Then there is a new owner at
+            // once, but it knows nothing of the window.
+            if change.args().is_ok_and(|change| change.old_owner.is_some()) {
+                return;
+            }
+        }
     }
     pending::<()>().await;
 }
