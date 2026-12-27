@@ -76,7 +76,7 @@ pub(super) fn question(list: &Agreed) -> String {
     };
     format!(
         "Before the story is built: it's open how to check {criteria}. {go_on}, or tell it what \
-         you want instead. Go on too if you have left that part out."
+         you want instead. Also go on if it doesn't have to build that part."
     )
 }
 

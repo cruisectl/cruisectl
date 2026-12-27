@@ -170,7 +170,7 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::ChecksOpen(open_checks(&["Visa works"])),
-            "Before the story is built: it's open how to check 1 criterion. Go on without a check, or tell it what you want instead. Go on too if you have left that part out.",
+            "Before the story is built: it's open how to check 1 criterion. Go on without a check, or tell it what you want instead. Also go on if it doesn't have to build that part.",
         ),
         (
             Need::ChecksUnread,
