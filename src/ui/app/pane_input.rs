@@ -122,7 +122,8 @@ impl App {
                 self.messages.inform("Opening the link in the browser.");
                 vec![Effect::Browse(address)]
             }
-            Answer::Stop(session) => self.stop_session(session),
+            Answer::Stop(session, _) => self.stop_session(session),
+            Answer::Command(command) => self.copy_command(command),
             Answer::Act(..)
             | Answer::Move(_)
             | Answer::Deed(_)
@@ -146,9 +147,13 @@ impl App {
         let session = self.current_session();
         let is_open = self.panes.open().is_some();
         match (cmd, session) {
-            (Cmd::Stop, Some(_)) => self.ask_to_stop(),
+            (Cmd::Stop, Some(_)) => return Some(self.ask_to_stop()),
+            (Cmd::Rerun, Some(_)) => return Some(self.go_on_with(session)),
             (Cmd::Story, Some(session)) => self.show_story(session),
-            (Cmd::Stop, None) if self.has_list_of_sessions() => self.ask_to_stop(),
+            (Cmd::Stop, None) if self.has_list_of_sessions() => return Some(self.ask_to_stop()),
+            (Cmd::Rerun, None) if self.has_list_of_sessions() => {
+                return Some(self.go_on_with(None));
+            }
             (Cmd::Story, None) if self.has_list_of_sessions() => self.messages.inform(NO_STORY),
             _ if is_open => return Some(self.run_in_pane(cmd)),
             (Cmd::Open | Cmd::Type, Some(session)) => self.open_pane(session, cmd == Cmd::Type),
@@ -317,27 +322,6 @@ impl App {
             let question = Question::copy(session, name, text);
             self.dialogs.push_back(question.into());
         }
-    }
-
-    /// Asks before a program ends that still runs.
-    pub(super) fn ask_to_stop(&mut self) {
-        let session = self.current_session();
-        let named = session.and_then(|id| Some((id, self.session_name(id)?)));
-        match named {
-            Some((_, (_, state))) if state.is_over() => {
-                self.messages.inform("This has ended already.");
-            }
-            Some((id, (name, _))) => {
-                let question = Question::stop(id, &name);
-                self.dialogs.push_back(question.into());
-            }
-            None => self.messages.inform("There is nothing to stop."),
-        }
-    }
-
-    fn stop_session(&mut self, session: Uuid) -> Vec<Effect> {
-        self.messages.inform("Stopping...");
-        vec![Effect::Send(ToEngine::StopSession { session })]
     }
 }
 

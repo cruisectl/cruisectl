@@ -1,0 +1,77 @@
+//! Going on with an agent that has ended, in the same folder and with the same conversation.
+
+use uuid::Uuid;
+
+use super::questions::{Answer, Question};
+use super::start_agent::Asked;
+use super::{App, Effect, Engine, Note};
+use crate::domain::AgentRequest;
+use crate::ui::text::clean;
+
+const NOTHING: &str = "There is nothing to go on with.";
+const IS_SHELL: &str = "A shell can't go on. Open a new one instead.";
+const STILL_RUNS: &str = "This still runs.";
+const CAN_NOT: &str = "This session can't go on. Start an agent for its story instead: it finds \
+     the files as they are.";
+const GOES_ON: &str = "Going on with it. This can take a moment.";
+const ON_ITS_WAY: &str = "It is about to go on already.";
+const COPIED: &str = "Copied the command. Run it in a terminal, then try again here.";
+
+impl App {
+    /// For the key, on this session or on none.
+    pub(super) fn go_on_with(&mut self, session: Option<Uuid>) -> Vec<Effect> {
+        let Some((id, agent)) = session.map(|id| (id, self.agent(id))) else {
+            self.messages.inform(NOTHING);
+            return Vec::new();
+        };
+        let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id));
+        let problem = match agent {
+            _ if self.session_name(id).is_none_or(|(_, x)| !x.is_over()) => Some(STILL_RUNS),
+            None => Some(IS_SHELL),
+            Some(_) if is_asked => Some(ON_ITS_WAY),
+            Some(agent) if !agent.can_resume => Some(CAN_NOT),
+            Some(_) => None,
+        };
+        if let Some(problem) = problem {
+            self.messages.inform(problem);
+            return Vec::new();
+        }
+        if self.engine != Engine::Connected {
+            self.note = Some(Note::NoEngine);
+            return Vec::new();
+        }
+        let Some(story) = agent.map(|agent| agent.story.clone()) else {
+            return Vec::new();
+        };
+        let effect = self.ask_agent(story, AgentRequest::Resume(id), None);
+        self.messages.inform(GOES_ON);
+        vec![effect]
+    }
+
+    /// Shows the new session where the old one was, unless the user is elsewhere by now.
+    pub(super) fn on_gone_on(&mut self, old: Uuid, new: Uuid, asked: &Asked) {
+        let is_free = self.help.is_none() && self.prompt.is_none() && self.dialogs.is_empty();
+        if is_free && self.current_session() == Some(old) {
+            // What the user still types was meant for something else.
+            self.open_pane(new, false);
+        } else {
+            let story = clean(&asked.story.0);
+            self.messages
+                .inform(&format!("The agent goes on with {story}. It's in :agents."));
+        }
+    }
+
+    pub(super) fn on_no_login(&mut self, why: &str, command: String, notes: &[String]) {
+        let mut paragraphs = vec![format!("The agent can't go on yet. {}", clean(why))];
+        paragraphs.extend(notes.iter().map(|note| clean(note)));
+        let after = "Copy this command? Run it in a terminal, then try again here.";
+        paragraphs.extend([String::new(), clean(&command), String::new(), after.into()]);
+        let question = Question::new(paragraphs, Answer::Command(command));
+        self.dialogs.push_back(question.into());
+    }
+
+    pub(super) fn copy_command(&mut self, command: String) -> Vec<Effect> {
+        self.messages.inform(COPIED);
+        vec![Effect::Copy(command)]
+    }
+}

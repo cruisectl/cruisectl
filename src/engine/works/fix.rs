@@ -8,11 +8,11 @@ use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
 use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
-use crate::domain::StoryDetails;
 use crate::domain::work::{
     Answer, FixOrder, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord, Work,
     answers_shape, fix_order, read_answers,
 };
+use crate::domain::{StoryDetails, in_quotes};
 
 /// If nothing is open but what the user wants, or tests that fail.
 const TASK: &str = "Your change is in a pull request. Go on with it now: do what `orders`, `undo` \
@@ -34,11 +34,16 @@ const LEFT_OVER: &str = "Your change is in a pull request, and by now nothing is
 const NOT_OURS: &str = "the folder has changes no agent made. Undo them, or tell the agent to add \
     them to the pull request";
 
+const ANSWERED: &str = "The agent changed something for a comment of an AI that a person has \
+    answered. Look whether the change is still right:";
+
 /// What the writer was given. Its answer names the comments by their number.
 #[derive(Clone)]
 pub struct Given {
     asked: Vec<Open>,
     not_told: Vec<Open>,
+    /// See [`OnGitHub::answered_by_people`].
+    answered: Vec<(Open, [String; 2])>,
 }
 
 pub(super) struct Order {
@@ -112,6 +117,7 @@ impl Words {
         let given = Given {
             asked: order.asked.clone(),
             not_told,
+            answered: known.answered_by_people(),
         };
         Ok(Order {
             text: order,
@@ -165,6 +171,7 @@ impl Words {
             Err(why) => return no_answer(&why.to_string()),
         };
         built.answers = read.answers;
+        built.to_know = self.changed_all_the_same(given, &built.answers);
         let head = work.pushed.as_ref();
         let note = head.and_then(|head| known.claims_note(head, &given.asked, &built.answers));
         built.notes.extend(note);
@@ -175,6 +182,25 @@ impl Words {
         });
         built.answers.extend(against);
         Reading::Built(built)
+    }
+
+    /// Names the comments that the writer has changed something for although a person has
+    /// answered them. Whether that answer speaks against it, nobody can tell for sure.
+    fn changed_all_the_same(&self, given: &Given, answers: &[Answer]) -> Option<String> {
+        let is_fixed = |point: &Open| {
+            let mut fixed = answers.iter().filter(|one| one.how == Settled::Fixed);
+            fixed.any(|one| one.point == *point)
+        };
+        let known = given.answered.iter().filter(|(point, _)| is_fixed(point));
+        let lines = known.map(|(_, texts)| {
+            let [comment, answer] = texts.each_ref().map(|text| {
+                // A cut must not leave half of a secret.
+                in_quotes(&self.hidden.redact(text))
+            });
+            format!("{comment}, answered with {answer}")
+        });
+        let lines: Vec<String> = lines.collect();
+        (!lines.is_empty()).then(|| format!("{ANSWERED}\n{}", lines.join("\n")))
     }
 }
 

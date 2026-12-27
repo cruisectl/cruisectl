@@ -45,7 +45,7 @@ pub use edit::{Editable, NotEditable, open};
 use node::{attr, attr_text, children, is_inline, is_list, kind};
 pub use placeholder::Placeholder;
 pub use problem::EditProblem;
-pub use write::from_markdown;
+pub use write::{from_github, from_markdown};
 
 const MAX_DEPTH: usize = 20;
 /// Spans, and also things without text such as rules and empty cells.

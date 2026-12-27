@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use similar::TextDiff;
 use tokio::task::spawn_blocking;
 
+use super::answers::{Texts, older_fixes};
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
 use super::outside::{Assignment, Failure, NoJob, Reading};
@@ -94,6 +95,10 @@ pub struct Given {
     criteria: Vec<String>,
     changes: Vec<FilePair>,
     earlier: Vec<AiFinding>,
+    /// Of the comments among them.
+    texts: Texts,
+    /// The comments among them that only have to be confirmed.
+    fixed_before: Vec<RemarkId>,
 }
 
 impl Words {
@@ -118,23 +123,30 @@ impl Words {
             .pr_texts(pr)
             .await
             .map_err(|error| no_job(&error))?;
-        let comments = self
-            .comments(pr, &self.findings(work).await?.for_review(work, &commit))
-            .await?;
+        let comments = self.comments_for(work, pr, &commit).await?;
+        let read = comments.iter();
+        let seen = read.filter_map(|one| one.seen.clone());
+        let of_comments: Texts = seen.map(|seen| (seen.id, seen.edited)).collect();
         let story = self.sources.story(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
         // The story can take minutes. What the user has changed meanwhile counts.
-        let known = self.findings(work).await?;
+        let notes = self.book.notes(NoteKind::Finding, work.id).await;
+        let notes = notes.map_err(|error| unread(&error))?;
+        let fixes = older_fixes(&self.answers.of(pr).await?, &commit);
+        let known =
+            Findings::with_texts(&notes, work, &of_comments).with_fixes(&fixes, &of_comments);
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
 
         let given = Given {
             by: means.choice.program.command(),
+            fixed_before: known.only_fixed_before(&commit),
             earlier: known.earlier(work, &commit, comments),
             criteria: story.criteria.clone(),
             changes: changed.files,
             commit,
+            texts: of_comments,
         };
         let mut briefing = Briefing::new(FACTS);
         briefing.add("commit", given.commit.0.clone().into());
@@ -203,6 +215,23 @@ impl Words {
         Ok(Findings::of(&notes.map_err(|error| unread(&error))?, work))
     }
 
+    /// The comments of other AIs that a review of this commit has to know.
+    async fn comments_for(
+        &self,
+        work: &Work,
+        pr: &PrId,
+        commit: &Sha,
+    ) -> Result<Vec<Comment>, NoJob> {
+        let known = self.findings(work).await?;
+        let fixes = older_fixes(&self.answers.of(pr).await?, commit);
+        let mut asked = [known.for_review(work, commit), known.reviewed_comments()].concat();
+        // The writer can have fixed one of them once more.
+        let fixes = fixes.into_keys().filter(|id| !asked.contains(id));
+        let fixes: Vec<RemarkId> = fixes.collect();
+        asked.extend(fixes);
+        self.comments(pr, &asked).await
+    }
+
     /// The words of these comments of other AIs. Without them nobody can judge what the
     /// writer says about them.
     async fn comments(&self, pr: &PrId, ids: &[RemarkId]) -> Result<Vec<Comment>, NoJob> {
@@ -227,7 +256,13 @@ impl Words {
                 })
             });
             let id = id.clone();
-            Comment { id, place, words }
+            let seen = found.map(|(_, one)| one.as_seen());
+            Comment {
+                id,
+                place,
+                words,
+                seen,
+            }
         });
         Ok(comments.collect())
     }
@@ -250,7 +285,13 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
-        Ok(review) => Reading::Reviewed(vec![review_note(&review, given.by, &given.criteria)]),
+        Ok(review) => Reading::Reviewed(vec![review_note(
+            &review,
+            given.by,
+            &given.criteria,
+            &given.texts,
+            &given.fixed_before,
+        )]),
         Err(why) => Reading::Failed(Failure {
             why,
             again: attempt < 2,
@@ -423,6 +464,13 @@ mod tests {
         let expected = "@@ -2,5 +2,5 @@\n two\n three\n four\n-five\n-six\n+five!\n+six\n\
             \\ No newline at end of file\n";
         assert_eq!(lines, expected);
+    }
+
+    /// The reviewer names the places of its findings by these numbers.
+    #[test]
+    fn a_line_that_moves_up_does_not_spoil_the_numbers() {
+        let lines = shown_now(&file("a.rs", whole("a\nb\n"), whole("b\nb\n")))["lines"].clone();
+        assert_eq!(lines, "@@ -1,2 +1,2 @@\n-a\n b\n+b\n");
     }
 
     #[test]

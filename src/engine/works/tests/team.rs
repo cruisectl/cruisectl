@@ -9,6 +9,7 @@ use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
 
 /// What an agent does in one step.
+#[derive(Clone)]
 pub struct Turn {
     /// What it adds to the files.
     pub adds: &'static str,
@@ -186,6 +187,7 @@ impl Team {
             folders: outside.folders.clone(),
             book: outside.book.clone(),
             github: outside.github.clone(),
+            answers: world.clone(),
             clock: outside.clock.clone(),
             hidden: self.hidden.clone(),
         };

@@ -348,6 +348,7 @@ impl World {
                 tree: self.folder.clone(),
                 answers: told.iter().map(rejection).collect(),
                 not_told: Vec::new(),
+                to_know: None,
             },
             _ => {
                 let done = told.iter().filter_map(mark);

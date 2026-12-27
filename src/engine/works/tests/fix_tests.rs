@@ -6,9 +6,10 @@ use serde_json::{Value, json};
 use super::review_tests::*;
 use super::*;
 use crate::domain::review::{Decision, FindingState};
+use crate::domain::samples;
 use crate::domain::{
-    FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId, RemarkKind,
-    Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    Answered, FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId,
+    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::hosting::seen;
 use crate::secrets::Secret;
@@ -68,6 +69,7 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
 
 fn remark(id: &str, text: &str) -> Remark {
     Remark {
+        by_agent: false,
         id: RemarkId(id.into()),
         author: Person {
             id: "77".into(),
@@ -134,7 +136,7 @@ pub fn comment() -> Open {
 }
 
 /// The first fix, or the only step of an agent after the first review.
-fn fix(stage: &Stage) -> StepJob {
+pub fn fix(stage: &Stage) -> StepJob {
     jobs(stage)[3].clone()
 }
 
@@ -145,7 +147,7 @@ fn why(hold: &Hold) -> &str {
     }
 }
 
-fn is_missing(value: &Value, part: &str) -> bool {
+pub fn is_missing(value: &Value, part: &str) -> bool {
     value.get(part).is_none()
 }
 
@@ -576,20 +578,16 @@ async fn a_comment_that_the_writer_calls_fixed_is_a_question_to_the_reviewer() {
         says("still_there"),
         Turn::fixes("+y"),
         says("gone"),
-        Turn::fixes("+z"),
-        says("gone"),
     ];
     let (stage, id) = office_in(remarked("Rounds down."), turns).await;
-    let hold = stage.until_held(id).await;
-    for nth in [4, 6, 8] {
+    stage.until_phase(id, Phase::Clean).await;
+    for nth in [4, 6] {
         let earlier = &jobs(&stage)[nth].data["earlier"];
         assert_eq!(earlier.as_array().expect("a list").len(), 1);
         assert_eq!(earlier[0]["words"], "Rounds down.");
         assert_eq!(earlier[0]["path"], "src/pay.rs");
         assert_eq!(earlier[0]["state"], "the writer says that it is fixed");
     }
-    // Whether it is open, only GitHub says.
-    assert_eq!(hold, Hold::Needs(Need::RoundsUsed(vec![comment()])));
 }
 
 #[tokio::test(start_paused = true)]
@@ -888,6 +886,34 @@ async fn words_that_the_user_has_left_do_not_settle_the_others() {
     assert_eq!(jobs(&stage).len(), 4);
 }
 
+/// A long conversation can have lost them again. The one that reviews judges the change by the
+/// story alone.
+#[tokio::test(start_paused = true)]
+async fn a_fix_gets_what_the_user_told_at_the_start_and_a_review_does_not() {
+    let turns = [Turn::plans(), Turn::builds("+form"), finds_nothing()];
+    let turns = turns
+        .into_iter()
+        .chain([Turn::builds("+list"), finds_nothing()]);
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    stage.wish(id, Wish::SendBack("Use a list".into())).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let jobs = jobs(&stage);
+    let have_them = jobs
+        .iter()
+        .map(|job| job.data.get("first_orders").is_some());
+    let have_them: Vec<_> = have_them.collect();
+    assert_eq!(have_them, [true, true, false, true, false]);
+    let (build, fix) = (&jobs[1], &jobs[3]);
+    assert_eq!(fix.conversation.id, build.conversation.id);
+}
+
 #[tokio::test(start_paused = true)]
 async fn what_the_user_sends_back_is_an_order_without_comments() {
     let turns = [finds_nothing(), Turn::builds("+list"), finds_nothing()];
@@ -1128,4 +1154,116 @@ async fn a_fix_without_an_agent_costs_nothing() {
         ..Spent::default()
     };
     assert_eq!(spent, Some(Some(nothing)));
+}
+
+/// Whether it speaks against the change, nobody can tell for sure.
+#[tokio::test(start_paused = true)]
+async fn the_user_hears_of_a_change_although_a_person_has_answered() {
+    let page_after = async |turn: Turn, replies: Vec<Remark>| {
+        let mut plan = remarked("Rounds \"down\".");
+        let thread = &mut plan.talk.as_mut().expect("a talk").threads[0];
+        thread.remarks.extend(replies);
+        let turns = [finds_nothing(), turn, says("gone")];
+        let (stage, id) = office_in(plan, turns).await;
+        let team = stage.team.as_ref().expect("a team");
+        team.hidden.add(vec![Secret::new(TOKEN)]);
+        stage.until_phase(id, Phase::Clean).await;
+        let steps = stage.works.page(id).await.expect("a page").steps;
+        let mut fixes = steps.into_iter().filter(|past| past.step == Step::Fix);
+        match fixes.next().expect("a fix").end.expect("an end").how {
+            HowEnded::Found(words) => Some(words),
+            HowEnded::Done => None,
+            _ => panic!("it should be done"),
+        }
+    };
+    let of_person = |id: &str, text: &str| Remark {
+        from_ai: false,
+        ..remark(id, text)
+    };
+    let (first, last) = (
+        of_person("r2", "Why?"),
+        of_person("r3", &format!("Leave it, {TOKEN}.")),
+    );
+    let of_ai = Remark {
+        answer: Some(Answered::Resolved),
+        open: false,
+        ..remark("r4", "I have looked again.")
+    };
+
+    let words = page_after(Turn::fixes("+up"), vec![first.clone(), last, of_ai.clone()]).await;
+    let words = words.expect("words");
+    assert!(words.contains("a person has answered"), "{words}");
+    let both = "\"Rounds 'down'.\", answered with \"Leave it, ***.\"";
+    assert!(words.contains(both), "{words}");
+
+    assert_eq!(page_after(Turn::fixes("+up"), vec![of_ai]).await, None);
+    assert_eq!(page_after(rejects("On purpose"), vec![first]).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_what_was_changed_is_named_if_people_have_answered_more() {
+    let mut plan = remarked("Rounds down.");
+    let thread = &mut plan.talk.as_mut().expect("a talk").threads[0];
+    let person = Remark {
+        from_ai: false,
+        ..remark("r3", "Leave both.")
+    };
+    thread
+        .remarks
+        .extend([remark("r2", "Forgets yen."), person]);
+    let mixed = json!({ "cannot": null, "answers": [
+        { "number": 1, "how": "fixed", "reason": null },
+        { "number": 2, "how": "rejected", "reason": "It should stay" },
+    ] });
+    let mixed = Turn {
+        adds: "+up",
+        ..Turn::answers(mixed)
+    };
+    let (stage, id) = office_in(plan, [finds_nothing(), mixed, says("gone")]).await;
+    let is_reviewed = |_: &WorkState| jobs(&stage).len() == 5;
+    stage.until(id, "a review of the fix", is_reviewed).await;
+
+    let steps = stage.works.page(id).await.expect("a page").steps;
+    let ends = steps.into_iter().filter_map(|past| past.end);
+    let mut found = ends.filter_map(|end| match end.how {
+        HowEnded::Found(words) => Some(words),
+        _ => None,
+    });
+    let words = found.next().expect("words");
+    assert!(words.contains("Rounds down."), "{words}");
+    assert!(!words.contains("Forgets yen."), "{words}");
+    assert_eq!(found.next(), None);
+}
+
+/// The program doesn't know the conversation of the build any more.
+#[tokio::test(start_paused = true)]
+async fn a_fix_in_a_new_conversation_knows_the_words_of_the_user() {
+    let lost = Turn {
+        is_lost: true,
+        ..Turn::ends(StepEnd::Failed {
+            why: "no such conversation".into(),
+            again: false,
+        })
+    };
+    let turns = [
+        Turn::plans(),
+        Turn::builds("+form"),
+        finds_one(),
+        lost,
+        Turn::fixes("+yen"),
+        says("gone"),
+    ];
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    let jobs = jobs(&stage);
+    let anew = &jobs[4];
+    assert!(!anew.conversation.is_started);
+    assert!(
+        anew.data.get("first_orders").is_some(),
+        "it never heard them"
+    );
 }
