@@ -1,10 +1,14 @@
 //! What a run waits for before it goes on.
 
+mod new_there;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use tokio::time::Instant;
 
 use super::error::Failed;
 use super::found::Found;
+use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::reader::Reader;
 use super::workflows::owner_and_name;
@@ -107,12 +111,16 @@ impl From<RawWaiting> for Deployment {
             may_approve: raw.current_user_can_approve,
             reviewers: raw.reviewers.into_iter().map(name).collect(),
             wait_minutes: raw.wait_timer,
+            new_there: None,
         }
     }
 }
 
 pub(super) async fn read(on: &Reader, repo: &str, run: u64) -> Result<Deployments, Failed> {
-    let (waiting, now) = what_waits(on, repo, run).await?;
+    let end = Instant::now() + WHOLE_READ_OF_USER;
+    let on = &on.until(end);
+    let (mut waiting, now) = what_waits(on, repo, run).await?;
+    new_there::add(on, repo, &now.head(), &mut waiting, end).await;
     let title = now.0.head_commit.as_ref();
     let title = title.and_then(|commit| commit.message.lines().next());
     let by = now.0.triggering_actor.as_ref();

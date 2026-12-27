@@ -11,6 +11,7 @@ pub(super) fn of(run: &Run) -> Deployments {
         may_approve: Some(true),
         reviewers: vec!["alex".into(), "jonas".into()],
         wait_minutes: 0,
+        new_there: None,
     };
     let is_waiting = run.state == RunState::WaitingForApproval;
     Deployments {

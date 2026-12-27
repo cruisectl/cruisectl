@@ -63,6 +63,7 @@ fn environment(id: u64, name: &str) -> Deployment {
         may_approve: Some(true),
         reviewers: vec!["alex".into(), "jonas".into()],
         wait_minutes: 0,
+        new_there: None,
     }
 }
 

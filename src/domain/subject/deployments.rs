@@ -1,5 +1,6 @@
 //! What a run waits for before it goes on.
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::clean::clean;
@@ -36,6 +37,41 @@ pub struct Deployment {
     pub reviewers: Vec<String>,
     /// The minutes that the environment always waits.
     pub wait_minutes: u32,
+    /// `None` if nobody asked for it, such as right before the answer goes out.
+    pub new_there: Option<NewThere>,
+}
+
+/// What the environment would get that it doesn't have yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NewThere {
+    Since(Shipped),
+    /// GitHub names no deployment there that worked.
+    First,
+    /// It could not be read, for this reason.
+    Unknown(String),
+}
+
+/// How the commit differs from the one of the last deployment that worked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shipped {
+    /// The commit that is there now, and since when.
+    pub from: Sha,
+    pub at: Timestamp,
+    /// So many commits would be new there.
+    pub ahead: usize,
+    /// So many commits that are there now would be gone.
+    pub behind: usize,
+    /// The newest first. Of many, the oldest are left out.
+    pub commits: Vec<NewCommit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewCommit {
+    pub sha: Sha,
+    /// The first line of its message.
+    pub title: String,
+    /// `None` if GitHub names nobody.
+    pub author: Option<String>,
 }
 
 impl Deployment {
@@ -93,6 +129,7 @@ mod tests {
             may_approve: Some(true),
             reviewers: vec!["alex".into(), "lena".into()],
             wait_minutes: 0,
+            new_there: None,
         }
     }
 

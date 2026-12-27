@@ -164,13 +164,7 @@ pub fn contents() -> Vec<Content> {
             title: "Add card form".into(),
             started_by: Some("lena".into()),
             is_mine: false,
-            waiting: vec![Deployment {
-                environment: 5,
-                name: "production".into(),
-                may_approve: Some(true),
-                reviewers: vec!["Alex".into()],
-                wait_minutes: 10,
-            }],
+            waiting: deployments(),
         }),
     ]
     .into_iter()
@@ -455,6 +449,32 @@ fn failure() -> Failure {
         is_running: true,
         missing: Some(NoJobs::Failed),
     }
+}
+
+fn deployments() -> Vec<Deployment> {
+    let commit = |author| NewCommit {
+        sha: sha(),
+        title: "Add card form".into(),
+        author,
+    };
+    let since = NewThere::Since(Shipped {
+        from: sha(),
+        at: at(5),
+        ahead: 3,
+        behind: 1,
+        commits: vec![commit(Some("lena".into())), commit(None)],
+    });
+    let unknown = NewThere::Unknown("You're offline.".into());
+    let all = [Some(since), Some(NewThere::First), Some(unknown), None];
+    let deployment = |new_there| Deployment {
+        environment: 5,
+        name: "production".into(),
+        may_approve: Some(true),
+        reviewers: vec!["Alex".into()],
+        wait_minutes: 10,
+        new_there,
+    };
+    all.map(deployment).into()
 }
 
 fn inputs() -> Vec<Input> {
