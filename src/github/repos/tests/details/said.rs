@@ -468,6 +468,17 @@ async fn a_text_that_somebody_else_has_changed_names_them() {
         (json!(LATE), json!(null), Some("ghost")),
         (json!(LATE), robot, None),
         (json!(null), json!(null), None),
+        // A person can have the name without the end.
+        (
+            json!(LATE),
+            json!({"__typename": "Bot", "databaseId": 902, "login": "github-actions"}),
+            Some("github-actions[bot]"),
+        ),
+        (
+            json!(LATE),
+            json!({"__typename": "User", "databaseId": 903, "login": "github-actions"}),
+            Some("github-actions"),
+        ),
     ];
     for (edited, editor, expected) in cases {
         let changed = |mut value: Value| {
@@ -493,6 +504,23 @@ async fn a_text_that_somebody_else_has_changed_names_them() {
             .iter()
             .map(|who| who.as_ref().map(|who| who.name.as_str()));
         assert_eq!(names.collect::<Vec<_>>(), [expected; 3], "{editor}");
+    }
+}
+
+/// Both can be gone, and then it can have been anybody.
+#[tokio::test(start_paused = true)]
+async fn two_that_github_does_not_name_are_not_the_same() {
+    let ghost = json!({"__typename": "User", "databaseId": 10137, "login": "ghost"});
+    for editor in [json!(null), ghost] {
+        let mut one = comment("1", &json!(null), EARLY);
+        one["isCopilotCodeReview"] = json!(true);
+        one["lastEditedAt"] = json!(LATE);
+        one["editor"] = editor;
+        let world = world(with(&json!({"threads": [thread(false, &[one])]}))).await;
+        let pr = only(world.fetch(&whole()).await);
+        let head = pr.remarks.expect("remarks").remove(0);
+        assert!(head.from_ai);
+        assert_eq!(head.edited_by.expect("an editor").name, "ghost");
     }
 }
 

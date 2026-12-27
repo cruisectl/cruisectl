@@ -109,7 +109,8 @@ fn safe_answer(answer: &PersonsAnswer) -> PersonsAnswer {
     PersonsAnswer {
         name: clean(&answer.name),
         text: clean_lines(&answer.text),
-        who: answer.who,
+        editor: answer.editor.as_deref().map(clean),
+        ..*answer
     }
 }
 

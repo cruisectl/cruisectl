@@ -121,9 +121,8 @@ impl<'a> Below<'a> {
 
     /// Whether it matters for one of these comments who can read the repo.
     fn depends_on_readers(&self, comments: &[RemarkId]) -> bool {
-        let is_sure = |head: &RemarkHead| {
-            self.is_me(&head.author) || head.is_bot && is_trusted(&head.author, &[])
-        };
+        let is_sure =
+            |head: &RemarkHead| self.is_mine(head) || head.is_bot && is_trusted(&head.author, &[]);
         let mut known = comments.iter().filter_map(|comment| self.find(comment));
         known.any(|comment| {
             let id = &comment.id;
@@ -149,17 +148,26 @@ impl<'a> Below<'a> {
             };
         };
         // The name of a bot says nothing about a person who is called the same.
-        let has_say = |head: &RemarkHead| {
-            let who = people.who(&head.author);
+        let has_say = |head: &RemarkHead, who| {
             who == Answerer::User
                 || head.is_bot && is_trusted(&head.author, named)
                 || !head.is_bot && who == Answerer::Writer
         };
-        let bot = self.find(comment).filter(|head| !has_say(head));
-        let stranger = self.sources(comment).find(|head| !has_say(head));
+        // Who has changed the comment itself is named apart from this.
+        let bot = self.find(comment);
+        let bot = bot.filter(|head| !has_say(head, people.who(&head.author)));
+        // An answer of the user can be one, but then the words are of whoever has changed it.
+        let stranger_in = |head: &RemarkHead| match &head.edited_by {
+            Some(editor) if people.who_wrote(head) != people.who(&head.author) => {
+                editor.name.clone()
+            }
+            _ => name_of(head),
+        };
+        let mut sources = self.sources(comment);
+        let stranger = sources.find(|head| !has_say(head, people.who_wrote(*head)));
         Echo {
             bot: bot.map(name_of),
-            stranger: stranger.map(name_of),
+            stranger: stranger.map(stranger_in),
             editor,
         }
     }
@@ -197,7 +205,7 @@ impl<'a> Below<'a> {
     /// Whether the user has written something in the thread of this comment after that time.
     fn has_answered(&self, comment: &RemarkHead, after: Timestamp) -> bool {
         let its = thread_of(comment);
-        let mut mine = self.heads.iter().filter(|head| self.is_me(&head.author));
+        let mut mine = self.heads.iter().filter(|head| self.is_mine(head));
         its.is_some() && mine.any(|head| thread_of(head) == its && head.at > after)
     }
 }

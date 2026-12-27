@@ -145,6 +145,8 @@ fn asked_points() -> Vec<AskedPoint> {
     ];
     let answers = all.into_iter().map(|who| PersonsAnswer {
         name: "lena".into(),
+        is_yours: who == Answerer::User,
+        editor: (who == Answerer::Unknown).then(|| "sam".into()),
         who,
         text: "Leave it".into(),
     });

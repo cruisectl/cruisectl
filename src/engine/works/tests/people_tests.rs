@@ -807,6 +807,32 @@ async fn answers_without_words_never_push_out_others() {
     assert_eq!((shown.shown.len(), shown.more_with_say), (10, 1));
 }
 
+/// The same for a stranger who was allowed to change an answer before.
+#[tokio::test(start_paused = true)]
+async fn answers_changed_by_strangers_never_push_out_others() {
+    let mallory = by("mallory", "").author;
+    let changed = (0..10).map(|number| Remark {
+        id: RemarkId(format!("a{number}")),
+        at: fixtures::at(5),
+        edited: Some(fixtures::at(6)),
+        edited_by: Some(mallory.clone()),
+        ..by("lena", "Buy gold.")
+    });
+    let plan = with(
+        People {
+            strangers: vec!["mallory".into()],
+            ..People::default()
+        },
+        answered([by("jonas", LEAVE)].into_iter().chain(changed)),
+    );
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked)[0].2, LEAVE);
+    let shown = &asked.answers;
+    assert_eq!((shown.more, shown.more_with_say), (1, 0));
+}
+
 /// The page would say nothing, and what the user decides there would count as if they had
 /// read it.
 #[tokio::test(start_paused = true)]

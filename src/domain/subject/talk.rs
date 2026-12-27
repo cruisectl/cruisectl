@@ -165,7 +165,7 @@ pub struct Remark {
     pub edited: Option<Timestamp>,
     /// Who has changed its text the last time, if that wasn't its author. Whoever may change
     /// the repo can do that. GitHub calls somebody `ghost` whom it doesn't name, and an older
-    /// copy doesn't tell.
+    /// copy doesn't tell. Only the name of a bot ends with `[bot]`.
     #[serde(default)]
     pub edited_by: Option<Person>,
     /// As it was written, in Markdown.

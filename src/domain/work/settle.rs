@@ -104,6 +104,12 @@ pub struct PersonsAnswers {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonsAnswer {
     pub name: String,
+    /// The user has written it. Their words are in there only as long as nobody else has
+    /// changed it.
+    pub is_yours: bool,
+    /// Who has changed its text on GitHub, if that was neither its author nor the user.
+    pub editor: Option<String>,
+    /// Of its author and whoever has changed it, the one who has less of a say.
     pub who: Answerer,
     pub text: String,
 }
@@ -120,6 +126,25 @@ pub enum Answerer {
     Reader,
     /// GitHub doesn't tell.
     Unknown,
+}
+
+impl Answerer {
+    /// The one of both who has less of a say. An agent hears nobody who isn't known to be
+    /// allowed to change the repo, but the user is asked about those who may be.
+    #[must_use]
+    pub fn weaker(self, other: Self) -> Self {
+        let rank = |who| match who {
+            Self::User => 0,
+            Self::Writer => 1,
+            Self::Unknown => 2,
+            Self::Reader => 3,
+        };
+        if rank(other) > rank(self) {
+            other
+        } else {
+            self
+        }
+    }
 }
 
 /// Its texts must not get into a log.

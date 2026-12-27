@@ -12178,21 +12178,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -12500,21 +12508,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -12822,21 +12838,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -13144,21 +13168,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -13466,21 +13498,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
