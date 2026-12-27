@@ -15,6 +15,7 @@ mod family;
 mod files;
 pub mod git;
 pub mod github;
+mod host_names;
 pub mod http;
 pub mod jira;
 pub mod paths;

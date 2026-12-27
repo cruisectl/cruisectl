@@ -42,7 +42,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/secrets.rs`, `src/clean.rs` | Tokens. Text from outside, made safe for the terminal |
 | `src/cli.rs`, `src/paths.rs`, `src/files.rs` | Arguments. Profiles and their folders. Files that only the user can read |
 | `src/family.rs`, `src/blocking.rs` | Processes that a program started. Calls that may hang |
-| `src/clock.rs`, `src/columns.rs` | Time that passed. The width of a text |
+| `src/clock.rs`, `src/columns.rs`, `src/host_names.rs` | Time that passed. The width of a text. Host names, and which addresses belong to the internet |
 
 ## Rules
 
