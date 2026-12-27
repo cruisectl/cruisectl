@@ -34,6 +34,10 @@ expression: ui.text()
  ✓ building the story   40m ago   3m 2s   $0.20
  ✓ planning   50m ago   3m 2s   $0.20
 
+ You told the agent
+ │ Only Visa for now.
+ │ No new form.
+
  Plan  47m ago
  │ 1. Add the amount.
  │ 2. Test it.

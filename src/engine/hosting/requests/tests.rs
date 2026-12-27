@@ -5,6 +5,7 @@ use std::fs;
 use tempfile::TempDir;
 
 use super::*;
+use crate::domain::fixtures::key;
 
 const CLAUDE: &str = "agents = [\"claude\"]";
 const COPILOT: &str = "agents = [\"copilot\"]";
@@ -31,7 +32,7 @@ fn with<T>(
 
 fn agent(folders: &[(&str, &str)], wanted: Option<&str>) -> Result<String, String> {
     with(folders, |config| {
-        agent_of(config, repo_of(config, "Shop/Pay")?, wanted)
+        agent_of(config, repo_of(config, "Shop/Pay", &key("PAY-1"))?, wanted)
     })
 }
 
@@ -41,7 +42,7 @@ fn model(folders: &[(&str, &str)]) -> Result<Option<String>, String> {
 
 fn model_for(agent: &str, folders: &[(&str, &str)]) -> Result<Option<String>, String> {
     with(folders, |config| {
-        model_of(config, repo_of(config, "Shop/Pay")?, agent)
+        model_of(config, repo_of(config, "Shop/Pay", &key("PAY-1"))?, agent)
     })
 }
 
