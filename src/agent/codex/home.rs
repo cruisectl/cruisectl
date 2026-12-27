@@ -141,7 +141,7 @@ pub(super) fn open(
         &key,
         &settings(folder, questions),
         own,
-        &company,
+        company,
     ) {
         Ok(home) => {
             let home = AgentHome {
