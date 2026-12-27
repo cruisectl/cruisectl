@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND};
-use super::{Cached, Store, StoreError, file_error, is_damaged, suffixed, user_version};
+use super::{
+    BUSY_LIMIT, Cached, Store, StoreError, file_error, is_damaged, suffixed, user_version,
+};
 use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
 
@@ -161,12 +163,26 @@ fn is_without(copy: &Path, kinds: Kinds) -> Result<bool, StoreError> {
     match clean_copy(copy, kinds) {
         Ok(is_empty) => Ok(is_empty),
         Err(error) if is_damaged(&error) => Ok(false),
-        Err(error) => Err(error.into()),
+        Err(error) => Err(copy_error(copy, error)),
+    }
+}
+
+/// One that is only locked may work soon. Of any other, the user needs the name.
+fn copy_error(copy: &Path, error: rusqlite::Error) -> StoreError {
+    let text = error.to_string();
+    let error = StoreError::from(error);
+    if error.is_locked() {
+        return error;
+    }
+    StoreError::OldCopy {
+        path: copy.to_path_buf(),
+        source: io::Error::other(text),
     }
 }
 
 fn clean_copy(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    conn.busy_timeout(BUSY_LIMIT)?;
     conn.execute_batch("PRAGMA secure_delete = ON")?;
     conn.execute(DELETE, kinds)?;
     empty_wal(&conn)

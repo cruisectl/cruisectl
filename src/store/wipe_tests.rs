@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
@@ -198,11 +199,35 @@ fn a_copy_that_can_not_be_cleaned_does_not_keep_the_others() {
     fs::create_dir(&broken).expect("create");
     assert!(files_hold(dir.path(), TITLE));
 
-    store.forget_github().expect_err("the user has to know");
+    let error = store.forget_github().expect_err("the user has to know");
+
+    let text = error.to_string();
+    assert!(text.contains(&broken.display().to_string()), "{text}");
+    assert!(text.ends_with("Delete it yourself."), "{text}");
 
     assert!(!files_hold(dir.path(), TITLE));
     fs::remove_dir(&broken).expect("remove");
     store.forget_github().expect("forget");
+}
+
+/// It may work soon, so nobody has to delete it by hand.
+#[test]
+fn a_locked_copy_is_only_locked() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = with_a_pr_in_a_copy(&path);
+    let copy = suffixed(&path, &format!(".before-v{}", MIGRATIONS.len() + 1));
+    let writer = Connection::open(&copy).expect("open");
+    writer.execute_batch("BEGIN IMMEDIATE").expect("lock");
+    let start = Instant::now();
+
+    let error = store.forget_github().expect_err("it is locked");
+
+    assert!(error.is_locked(), "{error}");
+    assert!(start.elapsed() < Duration::from_secs(4), "others wait too");
+    drop(writer);
+    store.forget_github().expect("forget");
+    assert!(!files_hold(dir.path(), TITLE));
 }
 
 /// The user is still logged in to Jira, and an older version may need the rest.
