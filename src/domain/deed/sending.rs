@@ -105,9 +105,8 @@ fn is_done(id: &PrId, head: &Sha, work: &WorkView, s: &Snapshot) -> bool {
                 Cleanliness::Unknown(gaps) => !gaps.is_empty() && gaps.iter().all(is_about_copilot),
             }
     });
-    let has_ended = work.phase == Phase::Clean && work.hold.is_none() && work.left.is_none();
     // Whoever has the folder knows what is in it.
-    is_clean && (has_ended || work.hold == Some(Hold::TakenOver))
+    is_clean && (work.is_done() || work.hold == Some(Hold::TakenOver))
 }
 
 /// The work on this pull request, and what the user has read about it in the question.

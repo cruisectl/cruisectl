@@ -1,5 +1,7 @@
 //! The open form, with what the app knows about it.
 
+use std::slice;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
 use ratatui::Frame;
@@ -29,7 +31,7 @@ pub struct OpenForm {
     /// The GitHub login for which it was opened.
     pub me: Option<String>,
     /// What it wants to read, and what came of it.
-    pub wanted: Option<Subject>,
+    pub wanted: Vec<Subject>,
     pub looks: Looks,
     /// The number of its deed, as long as nobody knows how that ended.
     pub waits_for: Option<u64>,
@@ -50,7 +52,11 @@ pub struct OpenForm {
 impl OpenForm {
     pub fn new(form: Box<dyn Form>, me: Option<String>) -> Self {
         Self {
-            wanted: form.first_look(),
+            wanted: form
+                .first_look()
+                .into_iter()
+                .chain(form.also_looks())
+                .collect(),
             form,
             me,
             looks: Looks::default(),
@@ -126,13 +132,17 @@ impl OpenForm {
 
     /// That something for the form is on its way, or why it isn't there.
     fn state(&self, view: &View) -> Option<(String, Style)> {
-        let at = self.wanted.as_ref()?;
-        self.looks.state(at, view.now, view.theme)
+        let state = |at| self.looks.state(at, view.now, view.theme);
+        let failed = |at: &&Subject| self.looks.has_failed(slice::from_ref(*at));
+        // What failed needs the user, and the rest comes by itself.
+        let failed = self.wanted.iter().find(failed);
+        failed
+            .and_then(state)
+            .or_else(|| self.wanted.iter().find_map(state))
     }
 
     pub fn has_failed(&self) -> bool {
-        let wanted: Vec<Subject> = self.wanted.iter().cloned().collect();
-        self.looks.has_failed(&wanted)
+        self.looks.has_failed(&self.wanted)
     }
 
     /// Only while nothing is on its way, because that would no longer fit.

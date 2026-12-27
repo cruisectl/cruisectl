@@ -113,6 +113,11 @@ impl WorkView {
         !self.phase.is_over() && self.hold.as_ref().is_some_and(Hold::takes_other_login)
     }
 
+    /// Whether nothing is left to do before its pull request goes to the team.
+    pub fn is_done(&self) -> bool {
+        self.phase == Phase::Clean && self.hold.is_none() && self.left.is_none()
+    }
+
     /// Whether it takes an order from the user. While an agent is at work, it doesn't.
     pub fn can_be_told(&self) -> bool {
         let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);

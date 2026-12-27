@@ -81,7 +81,8 @@ impl ToTeam {
 }
 
 impl Owners {
-    fn lines(&self) -> Vec<String> {
+    /// Each is a line of its own, and none of a text from outside.
+    pub fn lines(&self) -> Vec<String> {
         let names: Vec<_> = self.names.iter().map(|name| whole(name)).collect();
         let is_known = !names.is_empty();
         let names = names.join(", ");

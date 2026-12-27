@@ -404,6 +404,7 @@ impl Detail {
         [
             (Cmd::Back, true),
             (Cmd::Approve, on_work(Cmd::Approve)),
+            (Cmd::SendToTeam, on_work(Cmd::SendToTeam)),
             (Cmd::Rerun, asks_copilot && on_work(Cmd::Rerun)),
             (
                 Cmd::WithoutCopilot,

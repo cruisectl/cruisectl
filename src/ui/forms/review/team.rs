@@ -9,8 +9,8 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
-    Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Sha, Snapshot, StoryKey, Subject,
-    ToReview, in_quotes, is_copilot,
+    Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, Sha, Snapshot, StoryKey,
+    Subject, ToReview, ToTeam, in_quotes, is_copilot,
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, SEND, short};
@@ -38,6 +38,7 @@ const HOW: &str = "Names of people or teams, such as lena or shop/payments, with
     them. A review by Copilot can cost money, so it has a question of its own.";
 const NOT_HERE: &str = "Choose Copilot below, it can cost money.";
 const NOBODY: &str = "Name a reviewer first.";
+const WAIT_FOR_OWNERS: &str = "Wait until it's clear who else gets a message.";
 const WAIT: &str = "Wait until Jira says where the story goes, or choose to leave it.";
 
 pub fn open(pr: &Pr, head: &Sha, s: &Snapshot) -> Opened {
@@ -90,8 +91,12 @@ struct TeamForm {
     clean: Cleanliness,
     /// Who has to do with the repo, without those who are asked already.
     known: Vec<String>,
+    /// Who was asked for the last pull request, as they are in the field, and its number.
+    last: Option<(String, u32)>,
     story: Its,
-    /// Whether the last answer about the story says something else than the screen.
+    /// Who else gets a message, as soon as that is known.
+    team: Option<ToTeam>,
+    /// Whether the last answer says something else than the screen.
     is_news: bool,
     fields: Fields,
     problem: Option<String>,
@@ -100,8 +105,10 @@ struct TeamForm {
 impl TeamForm {
     fn new(pr: &Pr, head: &Sha, s: &Snapshot) -> Self {
         let copilot = EFFORTS.map(|(_, name)| name).into();
+        let last = last_asked(pr, s);
+        let people = last.as_ref().map_or("", |(people, _)| people);
         let mut fields = Fields::default()
-            .line(PEOPLE, "")
+            .line(PEOPLE, people)
             .choice(COPILOT, copilot, 0);
         let story = Its::of(pr, s);
         if story.key().is_some() {
@@ -114,7 +121,9 @@ impl TeamForm {
             is_draft: pr.draft,
             clean: pr.clean.clone(),
             known: known(pr, s),
+            last,
             story,
+            team: None,
             is_news: false,
             fields,
             problem: None,
@@ -155,6 +164,7 @@ impl TeamForm {
         match (ready, ask) {
             (Some(deed), then) => Some(Errand {
                 then,
+                team: self.team.clone(),
                 ..deed.into()
             }),
             (None, Some(deed)) => Some(deed.into()),
@@ -181,6 +191,9 @@ impl TeamForm {
             return Err(NOT_HERE);
         }
         let story = self.to_review()?;
+        if self.is_draft && self.team.is_none() {
+            return Err(WAIT_FOR_OWNERS);
+        }
         match (self.errand(), story) {
             (Some(errand), story) => Ok(FormStep::Send(Box::new(Errand { story, ..errand }))),
             (None, Some(ToReview::Goes(trip))) => Ok(FormStep::Move(trip)),
@@ -241,6 +254,11 @@ impl TeamForm {
         };
         let mut about = vec![format!("Commit {}. {what}", short(&self.head))];
         about.extend(doubts(&self.clean, &self.head));
+        if let Some((people, number)) = &self.last
+            && self.fields.text(PEOPLE) == people
+        {
+            about.push(format!("The reviewers are those of #{number}."));
+        }
         about.push(HOW.into());
         about
     }
@@ -260,14 +278,14 @@ fn known(pr: &Pr, s: &Snapshot) -> Vec<String> {
     let mut known: Vec<String> = Vec::new();
     for other in s.prs.iter().filter(|other| other.id.repo == pr.id.repo) {
         let people = other.reviewers.iter().filter(|review| review.ai.is_none());
-        let reviewers = people.map(|review| &review.person);
-        for person in [&other.author].into_iter().chain(reviewers) {
+        let reviewers = people.map(|review| (&review.person, name_of(review, &pr.id)));
+        let author = (&other.author, clean(&other.author.name));
+        for (person, name) in [author].into_iter().chain(reviewers) {
             let is_out = person.id == pr.author.id || me.is_some_and(|me| me.id == person.id);
             let is_asked = pr
                 .reviewers
                 .iter()
                 .any(|review| review.person.id == person.id);
-            let name = clean(&person.name);
             if !is_out && !is_asked && !is_copilot(&name) && !known.contains(&name) {
                 known.push(name);
             }
@@ -276,6 +294,42 @@ fn known(pr: &Pr, s: &Snapshot) -> Vec<String> {
     known.sort_by_key(|name| name.to_lowercase());
     known.truncate(MOST_NAMES);
     known
+}
+
+/// As GitHub is asked for them. A team needs the name of its owner.
+fn name_of(review: &Review, pr: &PrId) -> String {
+    let name = clean(&review.person.name);
+    match pr.repo.split_once('/') {
+        Some((owner, _)) if review.is_team => format!("{owner}/{name}"),
+        _ => name,
+    }
+}
+
+/// Whom the user asked for their last pull request in the repo, with its number. `None` if
+/// somebody is asked for this one already.
+fn last_asked(pr: &Pr, s: &Snapshot) -> Option<(String, u32)> {
+    let me = &s.github_me.as_ref()?.id;
+    if !pr.draft || !pr.reviewers.is_empty() || pr.author.id != *me {
+        return None;
+    }
+    let people = |other: &Pr| {
+        let is_person = |review: &&Review| {
+            let is_ai = review.ai.is_some() || is_copilot(&review.person.name);
+            !is_ai && (review.is_team || review.person.id != pr.author.id)
+        };
+        let people = other.reviewers.iter().filter(is_person);
+        let mut people: Vec<_> = people.map(|review| name_of(review, &pr.id)).collect();
+        people.dedup();
+        people
+    };
+    let is_mine =
+        |other: &&Pr| other.author.id == *me && other.id.repo == pr.id.repo && other.id != pr.id;
+    let others = s.prs.iter().filter(is_mine);
+    let others = others.map(|other| (people(other), other.id.number));
+    let asked = others.filter(|(people, _)| !people.is_empty());
+    let (people, number) = asked.max_by_key(|(_, number)| *number)?;
+    // The user goes on with the next name.
+    Some((format!("{}, ", people.join(", ")), number))
 }
 
 impl Form for TeamForm {
@@ -290,19 +344,23 @@ impl Form for TeamForm {
         let about = self.about_story(view.snapshot);
         let about = about.map(|text| wrap(&clean(&text), usize::from(inside.width)));
         let about = about.unwrap_or_default();
+        let owners = self.team.iter().flat_map(|team| team.owners.lines());
+        let owners = owners.flat_map(|line| wrap(&clean(&line), usize::from(inside.width)));
         let has_field = u16::from(self.story.key().is_some());
         let rows = [
             Constraint::Length(2 + has_field),
             Constraint::Length(u16::try_from(about.len()).unwrap_or(u16::MAX)),
             Constraint::Length(1),
+            Constraint::Length(u16::from(!self.known.is_empty())),
             Constraint::Fill(1),
         ];
-        let [fields, story, _, names] = Layout::vertical(rows).areas(inside);
+        let [fields, story, _, names, others] = Layout::vertical(rows).areas(inside);
         self.fields.draw(frame, fields, view);
         let about = about
             .into_iter()
             .map(|row| Line::styled(row, view.theme.dim()));
         frame.render_widget(Text::from_iter(about), story);
+        frame.render_widget(Text::from_iter(owners.map(Line::from)), others);
         if self.known.is_empty() {
             return;
         }
@@ -351,11 +409,23 @@ impl Form for TeamForm {
         Some(Subject::ToReview { story, repo })
     }
 
+    fn also_looks(&self) -> Vec<Subject> {
+        let owners = self.is_draft.then(|| Subject::ToTeam(self.pr.clone()));
+        owners.into_iter().collect()
+    }
+
     fn on_look(&mut self, content: &Content) {
-        if let Content::ToReview(to) = content {
-            // The same answer comes again and again, and must not hold up a key.
-            self.is_news |= !matches!(&self.story, Its::Known(known) if known == to);
-            self.story = Its::Known(to.clone());
+        // The same answer comes again and again, and must not hold up a key.
+        match content {
+            Content::ToReview(to) => {
+                self.is_news |= !matches!(&self.story, Its::Known(known) if known == to);
+                self.story = Its::Known(to.clone());
+            }
+            Content::ToTeam(team) => {
+                self.is_news |= self.team.as_ref() != Some(&**team);
+                self.team = Some((**team).clone());
+            }
+            _ => {}
         }
     }
 
