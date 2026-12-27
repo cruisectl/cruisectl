@@ -1197,6 +1197,38 @@ fn an_entry_never_reaches_another_item() {
     assert_eq!(ui.bottom().trim(), CHANGED);
 }
 
+/// Without a note it is about the epic of the story there, and an AI costs something.
+#[test]
+fn an_ai_never_looks_in_another_epic() {
+    let mut ui = open(":backlog", real_snapshot());
+    go_to(&mut ui, "PAY-151");
+    ui.key(SPACE);
+    ui.keys(":ai");
+    assert_eq!(chosen(&ui).as_deref(), Some("Let an AI write new stories"));
+    show(
+        &mut ui,
+        with(|s| {
+            s.demo = false;
+            s.stories.retain(|story| story.key.0 != "PAY-151");
+        }),
+    );
+    assert_eq!(ui.key(ENTER), []);
+    assert_eq!(ui.bottom().trim(), CHANGED);
+}
+
+/// The same command starts an AI and stops it.
+#[test]
+fn an_ai_that_has_ended_is_not_started_again() {
+    let mut ui = open(":board", real_snapshot());
+    let (ask, _) = asked(&ui.command(":ai"));
+    ui.key(SPACE);
+    ui.keys(":ai");
+    assert_eq!(chosen(&ui).as_deref(), Some("Stop looking for stories"));
+    answer(&mut ui, ask, made("PAY-201"));
+    assert_eq!(ui.key(ENTER), []);
+    assert_eq!(ui.bottom().trim(), CHANGED);
+}
+
 /// New data came after the last look at the screen.
 #[test]
 fn a_change_of_the_moment_is_told() {
@@ -1248,9 +1280,34 @@ fn the_whole_chosen_card_stays_in_view() {
     assert!(above.contains(title.trim()), "{title}\n{}", ui.text());
 }
 
+/// Such as an entry of the log with a long result.
+#[test]
+fn a_long_row_is_whole_above_it() {
+    let mut data = with_log(real_snapshot());
+    let result = format!("{}end of it", "Jira gave no clear answer. ".repeat(6));
+    for number in 0..20 {
+        let target = format!("PAY-{number}");
+        let entry = log_entry(9000, Actor::Me, "Move up", &target, &result);
+        data.log.push(entry);
+    }
+    let mut ui = open(":log", data);
+    ui.keys("G");
+    assert!(ui.shows("end of it"), "{}", ui.text());
+    ui.key(SPACE);
+    let above = ui.lines()[4..top(&ui)].join("\n");
+    assert!(above.contains("end of it"), "{}", ui.text());
+    assert!(above.contains("PAY-19 "), "{}", ui.text());
+}
+
 /// With all of its rows, also those about its pull request and its agents.
 #[test]
 fn a_long_card_is_whole_above_it() {
+    for (size, rows) in [((160, 45), 6), ((100, 45), 6)] {
+        check_long_card(size, rows);
+    }
+}
+
+fn check_long_card(size: (u16, u16), rows: usize) {
     let mut data = long();
     let of = |data: &Snapshot, key: &str| {
         let place = data.stories.iter().position(|story| story.key.0 == key);
@@ -1264,20 +1321,22 @@ fn a_long_card_is_whole_above_it() {
         }));
     let last = of(&data, "PAY-133");
     data.stories[last].rank = 9999;
+    data.stories[last].title =
+        "Audit log endpoint for the whole billing api and its reports".into();
     let mut ui = open(":board", data);
-    ui.size = (160, 45);
+    ui.size = size;
     ui.keys("llG");
     ui.buffer();
     let place = ui.app.chosen_place().expect("a card");
     // The menu hides the sign of the cursor.
     let column = usize::from(place.x) + 1;
-    let of_column = |line: &String| line.chars().skip(column).take(24).collect::<String>();
+    let of_column = |line: &String| line.chars().skip(column).take(20).collect::<String>();
     let lines = ui.lines();
     let below = lines.iter().skip(usize::from(place.y)).map(of_column);
     let card: Vec<_> = below
         .take_while(|line| !line.trim().is_empty() && !line.contains("above"))
         .collect();
-    assert_eq!(card.len(), 5, "{card:?}\n{}", ui.text());
+    assert_eq!(card.len(), rows, "{card:?}\n{}", ui.text());
     ui.key(SPACE);
     let above: Vec<_> = ui.lines()[4..top(&ui)].iter().map(of_column).collect();
     let end = &above[above.len() - card.len()..];
@@ -1918,7 +1977,6 @@ fn what_is_for_no_item_works_whatever_changes() {
         ),
         ("show all keys", |ui| ui.shows("Commands")),
         ("write a new story", |ui| ui.shows("┌ New story")),
-        (":ai", |ui| ui.shows(":ai")),
     ] {
         for has_data in [true, false] {
             let mut ui = if has_data {
