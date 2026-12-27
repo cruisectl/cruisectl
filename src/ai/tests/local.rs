@@ -1,13 +1,14 @@
 //! What a made-up Ollama says about its models.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::ai::local::{
-    LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_for_agent_with, look_with,
+    LocalError, LocalModel, OLLAMA_PORT, Warning, Weakness, look_at, look_for_agent_with,
+    look_with, runs_here,
 };
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
@@ -75,6 +76,7 @@ async fn a_model_on_this_computer_is_known_with_what_it_can_do() {
         has_tools: true,
         most_tokens: Some(262_144),
         tokens: None,
+        own_tokens: None,
         tokens_now: None,
     };
     assert_eq!(model, expected);
@@ -211,7 +213,7 @@ async fn an_answer_without_the_expected_parts_is_not_clear() {
 async fn a_missing_model_says_how_to_get_it() {
     let gone = json!({"error": "model 'qwen3:8b' not found"});
     let error = ask(&server(Reply::json(404, &gone)), NAME).await;
-    let expected = "Ollama doesn't have the model qwen3:8b. Get it with: ollama pull qwen3:8b";
+    let expected = "Ollama doesn't have the model qwen3:8b. Get it with \"ollama pull qwen3:8b\".";
     assert_eq!(error.expect_err("missing").to_string(), expected);
 }
 
@@ -222,7 +224,10 @@ async fn an_error_of_ollama_says_where_to_look() {
     for status in [400, 403, 500] {
         let error = ask(&server(Reply::json(status, &error)), NAME).await;
         let error = error.expect_err("it failed").to_string();
-        assert!(error.ends_with("ollama show qwen3:8b"), "{error}");
+        assert!(
+            error.ends_with("run \"ollama show qwen3:8b\" in a terminal."),
+            "{error}"
+        );
         assert!(!error.contains("file"), "{error}");
     }
 }
@@ -233,7 +238,7 @@ async fn a_server_that_is_off_says_how_to_start_it() {
     fake.disappear();
     let error = ask(&fake, NAME).await.expect_err("nobody is there");
     let expected =
-        "Ollama doesn't answer at port 11434 of this computer. Start it with: ollama serve";
+        "Ollama doesn't answer at port 11434 of this computer. Start it with \"ollama serve\".";
     assert_eq!(error.to_string(), expected);
 }
 
@@ -290,6 +295,33 @@ async fn what_a_running_model_has_is_found() {
     assert_eq!(fake.seen().len(), 1);
 }
 
+/// Ollama takes it before its own settings. An older one only tells it here.
+#[tokio::test]
+async fn what_the_model_sets_itself_is_known() {
+    let sets = |line: &str| format!("stop                           \"num_ctx 9\"\n{line}");
+    let num_ctx = sets("num_ctx                        4096");
+    for (parameters, expected) in [
+        (json!(num_ctx), Some(4096)),
+        (json!("num_ctx 64000\ntemperature 0.6"), Some(64_000)),
+        (json!(sets("num_ctx                        0")), None),
+        (json!(sets("num_ctx                        many")), None),
+        (json!(sets("num_ctx")), None),
+        (json!("my_num_ctx 4096"), None),
+        (json!(["num_ctx 4096"]), None),
+    ] {
+        let model = look(&with("parameters", parameters.clone())).await;
+        let model = model.expect("it is local");
+        assert_eq!(model.own_tokens, expected, "{parameters}");
+        assert_eq!(model.tokens, expected, "{parameters}");
+    }
+
+    // What Ollama itself says counts more.
+    let mut about = with("parameters", json!(num_ctx));
+    about["serving_context_length"] = json!(8192);
+    let model = look(&about).await.expect("it is local");
+    assert_eq!((model.tokens, model.own_tokens), (Some(8192), Some(4096)));
+}
+
 #[tokio::test]
 async fn a_model_without_tools_is_too_weak() {
     let model = look(&with("capabilities", json!(["completion", "toolsmith"]))).await;
@@ -319,6 +351,7 @@ fn a_model_that_forgets_too_soon_is_too_weak() {
             has_tools: true,
             most_tokens,
             tokens,
+            own_tokens: None,
             tokens_now,
         };
         let numbers = (tokens, tokens_now, most_tokens);
@@ -390,6 +423,33 @@ async fn a_redirect_is_not_followed() {
 }
 
 #[tokio::test]
+async fn where_a_model_runs_is_a_single_question() {
+    let most = Duration::from_secs(20);
+    let (port, mut asked) = listening(ok(&with("serving_context_length", json!(null)))).await;
+    assert_eq!(runs_here(port, NAME, most).await, Ok(()));
+    let question = asked.try_recv().expect("a question");
+    assert!(question.starts_with("POST /api/show "), "{question}");
+    // Ollama would ask the internet itself.
+    let error = runs_here(port, "a:cloud", most).await.expect_err("a cloud");
+    assert!(matches!(error, LocalError::Elsewhere { .. }), "{error:?}");
+    assert!(asked.try_recv().is_err());
+
+    let (port, _asked) = listening(ok(&with("remote_host", json!("a.example")))).await;
+    let error = runs_here(port, NAME, most).await.expect_err("elsewhere");
+    assert!(matches!(error, LocalError::Elsewhere { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn an_ollama_that_says_nothing_is_not_waited_for() {
+    let silent = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let port = silent.local_addr().expect("an address").port();
+    let (most, start) = (Duration::from_millis(50), Instant::now());
+    assert_eq!(runs_here(port, NAME, most).await, Err(LocalError::Slow));
+    // The client itself waits for longer.
+    assert!(start.elapsed() < Duration::from_secs(10));
+}
+
+#[tokio::test]
 async fn no_proxy_hears_of_the_question() {
     let (proxy, mut asked_proxy) = listening(ok(&local())).await;
     let (port, _asked) = listening(ok(&local())).await;
@@ -405,6 +465,7 @@ fn named(name: &str) -> LocalModel {
         has_tools: true,
         most_tokens: None,
         tokens: None,
+        own_tokens: None,
         tokens_now: None,
     }
 }
@@ -456,4 +517,67 @@ async fn an_ollama_that_does_not_know_the_name_for_agents_is_too_old() {
     // Nobody knows what that means.
     let odd = ask(Reply::text(200, "hello")).await.0;
     assert_eq!(odd, Err(LocalError::Unclear("qwen3:8b:local".into())));
+}
+
+/// None of it is a reason to refuse the model, but nobody may take it for good.
+#[test]
+fn a_weak_model_says_what_the_user_can_do() {
+    let with = |tokens, tokens_now, most_tokens| LocalModel {
+        most_tokens,
+        tokens,
+        tokens_now,
+        ..named(NAME)
+    };
+    let set = "Agents need about 64,000 tokens: start Ollama with OLLAMA_CONTEXT_LENGTH=64000.";
+    let raise = "Agents need about 64,000 tokens: raise num_ctx in qwen3:8b.";
+    let sets_itself = LocalModel {
+        own_tokens: Some(4_096),
+        ..with(Some(4_096), None, Some(131_072))
+    };
+    for (model, expected) in [
+        (with(Some(64_000), None, Some(131_072)), None),
+        (
+            with(Some(4_096), None, Some(131_072)),
+            Some(("qwen3:8b keeps only 4,096 tokens in mind.", Some(set))),
+        ),
+        // The setting of Ollama wouldn't help.
+        (
+            sets_itself,
+            Some(("qwen3:8b keeps only 4,096 tokens in mind.", Some(raise))),
+        ),
+        // Neither would.
+        (
+            with(Some(4_096), None, Some(40_960)),
+            Some((
+                "qwen3:8b can keep at most 40,960 tokens in mind, and agents need about 64,000. \
+                 Better choose another model.",
+                None,
+            )),
+        ),
+        // What it has now doesn't count for the next one who asks.
+        (
+            with(None, Some(1_048_576), None),
+            Some((
+                "Ollama can't say how much qwen3:8b keeps in mind.",
+                Some(set),
+            )),
+        ),
+        (
+            with(None, Some(999), None),
+            Some(("qwen3:8b keeps only 999 tokens in mind.", Some(set))),
+        ),
+    ] {
+        let expected = expected.map(|(what, advice)| Warning {
+            what: what.into(),
+            advice: advice.map(Into::into),
+        });
+        assert_eq!(model.warning(), expected);
+    }
+    let only_talks = LocalModel {
+        has_tools: false,
+        ..with(Some(64_000), None, None)
+    };
+    let warning = only_talks.warning().expect("a warning");
+    assert!(warning.what.contains("can't use tools"), "{warning:?}");
+    assert_eq!(warning.advice, None);
 }

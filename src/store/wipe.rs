@@ -1,13 +1,16 @@
 //! Deletes what a service told, so that nothing of it stays in the files.
 
-use std::fs;
+use std::cell::Cell;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND};
-use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed, user_version};
+use super::go_back::names_of_copies;
+use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
 
@@ -19,7 +22,8 @@ pub enum Copies {
     Delete,
 }
 
-/// What a logout from GitHub still has to delete.
+/// What still has to be deleted after a logout from GitHub, or once somebody else is
+/// logged in there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OldGitHub {
     /// All that GitHub told.
@@ -35,7 +39,7 @@ fn mark_file(database: &Path) -> PathBuf {
 
 impl OldGitHub {
     /// Tells the next start of it, if it is still there by then.
-    fn note(self, database: &Path) -> PathBuf {
+    pub(super) fn note(self, database: &Path) -> PathBuf {
         suffixed(
             database,
             match self {
@@ -113,17 +117,39 @@ impl Store {
     pub fn forget_github(&mut self) -> Result<(), StoreError> {
         self.old_github = Some(OldGitHub::All);
         if let Err(error) = mark_github(&self.path) {
-            tracing::warn!("could not note a logout from GitHub: {}", error.kind());
+            tracing::warn!(
+                "could not note that old data of GitHub has to go: {}",
+                error.kind()
+            );
         }
         self.finish_github_logout()
     }
 
-    /// What of a logout is still to be done, also of one before the last start.
+    /// Does the same if GitHub told any of it to somebody else than this person. The
+    /// copies count too: an upgrade empties the database, and then only they know
+    /// whose it was.
+    pub fn forget_github_of_others(&mut self, me: &Person) -> Result<(), StoreError> {
+        let is_found = Cell::new(is_of_others(&self.conn, me).unwrap_or(true));
+        let looked = self.for_each_copy(|copy| {
+            if files::is_missing(copy) {
+                // What is left beside it helps nobody, and nobody knows whose it is.
+                return delete_copy(copy);
+            }
+            is_found.set(is_found.get() || is_copy_of_others(copy, me));
+            Ok(())
+        });
+        if is_found.get() || looked.is_err() {
+            self.forget_github()?;
+        }
+        Ok(())
+    }
+
+    /// What [`Self::forget_github`] has still to do, also from before the last start.
     pub fn old_github(&self) -> Option<OldGitHub> {
         self.old_github
     }
 
-    /// Deletes what a logout has left. What a new login saved stays.
+    /// Deletes what [`Self::forget_github`] has left. What a new login saved stays.
     pub fn finish_github_logout(&mut self) -> Result<(), StoreError> {
         let Some(old) = self.old_github else {
             return Ok(());
@@ -204,8 +230,8 @@ impl Store {
         work: impl Fn(&Path) -> Result<(), StoreError>,
     ) -> Result<(), StoreError> {
         let mut errors = Vec::new();
-        for version in 1..=user_version(&self.conn)? {
-            let copy = suffixed(&self.path, &format!(".before-v{version}"));
+        let copies = names_of_copies(&self.path).map_err(|source| file_error(&self.path, source));
+        for copy in copies? {
             errors.extend(delete_copy(&suffixed(&copy, ".partial")).err());
             errors.extend(work(&copy).err());
         }
@@ -232,6 +258,26 @@ fn delete_copy(copy: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// Whether GitHub told anything of this to somebody else, or nobody knows to whom.
+fn is_of_others(conn: &Connection, me: &Person) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM cache WHERE kind IN (?1, ?2, ?3, ?4))
+        AND NOT EXISTS (SELECT 1 FROM cache WHERE kind = ?5 AND id = ?6)";
+    let [a, b, c, d] = GITHUB;
+    let me = me.cache_id();
+    conn.query_row(sql, [a, b, c, d, Person::KIND, &me], |row| row.get(0))
+}
+
+/// In doubt, it is: at worst, the next sync loads it again.
+fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
+    let look = || {
+        let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        conn.busy_timeout(BUSY_LIMIT)?;
+        is_of_others(&conn, me)
+    };
+    // Even a look can move what is in its WAL file into the copy.
+    keeping_its_date(copy, look).unwrap_or(true)
+}
+
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone
 /// can still read, so it goes. All others stay: they can have rows of the user
 /// that are nowhere else.
@@ -240,7 +286,7 @@ fn clean_copy(copy: &Path, kinds: Kinds) -> Result<(), StoreError> {
     if files::is_missing(copy) {
         return delete_copy(copy);
     }
-    let error = match delete_kinds(copy, kinds) {
+    let error = match keeping_its_date(copy, || delete_kinds(copy, kinds)) {
         Ok(true) => return Ok(()),
         Ok(false) => return Err(StoreError::CopyInUse { path }),
         Err(error) => error,
@@ -255,6 +301,21 @@ fn clean_copy(copy: &Path, kinds: Kinds) -> Result<(), StoreError> {
             source: io::Error::other(error.to_string()),
         }),
     }
+}
+
+/// The date tells which copy is the newest.
+fn keeping_its_date<T>(copy: &Path, work: impl FnOnce() -> T) -> T {
+    let made = copy.metadata().and_then(|about| about.modified());
+    let done = work();
+    if let Err(error) = made.and_then(|made| set_date(copy, made)) {
+        tracing::warn!("a copy of the database lost its date: {}", error.kind());
+    }
+    done
+}
+
+fn set_date(copy: &Path, made: SystemTime) -> io::Result<()> {
+    let file = File::options().append(true).open(copy)?;
+    file.set_modified(made)
 }
 
 /// Returns whether nothing of them is left in the files. Another program that reads

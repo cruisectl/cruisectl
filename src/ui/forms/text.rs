@@ -6,6 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::Line;
 
+use super::posting::names_another;
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
@@ -42,6 +43,8 @@ const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.
 const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes below the pull \
     request.";
 const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
+const TO_POST: &str =
+    "An agent fixed this. Change the text as you like. It gets public under your name.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -67,6 +70,8 @@ pub struct Said {
     pub remark: Remark,
     pub is_mine: bool,
     pub has_pending_review: bool,
+    /// That an agent has fixed it, if the user can post that.
+    pub to_post: Option<String>,
 }
 
 /// What a wish means for this remark.
@@ -96,6 +101,17 @@ impl Step {
             Self::Reject => "Reject",
         }
     }
+}
+
+/// What the wish does with this remark, for a hint. `None` if that is nothing.
+pub fn name(wish: Wish, said: Option<&Said>) -> Option<&'static str> {
+    let step = step(wish, said).ok()?;
+    let has_answer = said.is_some_and(|said| said.to_post.is_some());
+    // One of the shortest words there is, so that it fits into 80 columns beside the others.
+    Some(match step {
+        Step::Reply | Step::Comment if has_answer => "Post",
+        step => step.name(),
+    })
 }
 
 /// The error is what to tell the user. It names a key by its action.
@@ -216,7 +232,10 @@ struct TextForm {
     /// What was said, and where the text goes.
     about: Vec<String>,
     text: Area,
-    /// The reason that counts so far.
+    /// The remark that a text below the pull request is about.
+    remark: Option<Remark>,
+    /// What was in the form at its start: the reason that counts so far, or the answer that
+    /// an agent has fixed it.
     was: Option<String>,
     /// Whether an answer counts so far, with a reason or without.
     has_answer: bool,
@@ -242,6 +261,7 @@ impl TextForm {
             title,
             about: quote.into_iter().chain(note.map(Into::into)).collect(),
             text: Area::new(String::new()),
+            remark: None,
             was: None,
             has_answer: false,
             problem: None,
@@ -250,13 +270,27 @@ impl TextForm {
 
     fn comment(pr: &PrId, said: Option<&Said>) -> Self {
         let title = format!("Comment on #{}", pr.number);
-        Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS))
+        let form = Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS));
+        Self {
+            remark: said.map(|said| said.remark.clone()),
+            ..form.with_answer(said)
+        }
     }
 
     fn reply(pr: &PrId, said: &Said) -> Self {
         let title = format!("Answer {}{}", author(said), where_it_is(said));
         let to = To::Thread(said.thread.clone());
-        Self::new(pr, to, title, Some(said), None)
+        Self::new(pr, to, title, Some(said), None).with_answer(Some(said))
+    }
+
+    /// With the answer that an agent has fixed it, for the user to post.
+    fn with_answer(mut self, said: Option<&Said>) -> Self {
+        if let Some(answer) = said.and_then(|said| said.to_post.as_ref()) {
+            self.about.push(TO_POST.into());
+            self.text = Area::new(answer.clone());
+            self.was = Some(answer.clone());
+        }
+        self
     }
 
     fn reject(pr: &PrId, said: &Said) -> Self {
@@ -448,7 +482,13 @@ impl Form for TextForm {
 
     fn on_kept(&mut self, deed: &Deed) -> bool {
         let text = match (deed, &self.to) {
-            (Deed::Comment { pr, body }, To::PullRequest) if *pr == self.pr => body,
+            (Deed::Comment { pr, body }, To::PullRequest) if *pr == self.pr => {
+                let mut remark = self.remark.iter();
+                if remark.any(|remark| names_another(body, remark)) {
+                    return false;
+                }
+                body
+            }
             (Deed::Reply { pr, thread, body }, To::Thread(its))
                 if (pr, thread) == (&self.pr, its) =>
             {
@@ -466,6 +506,7 @@ impl Form for TextForm {
             _ => return false,
         };
         self.text = Area::new(text.clone());
+        self.about.retain(|line| line != TO_POST);
         true
     }
 }

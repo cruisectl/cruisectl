@@ -943,6 +943,80 @@ async fn what_the_user_sends_back_is_an_order_without_comments() {
     assert_eq!(looked, [], "there is nothing to read");
 }
 
+const SONAR: &str = "https://sonar.example/1";
+
+/// It isn't a run of GitHub Actions.
+fn sonar_failed() -> Check {
+    Check {
+        run: None,
+        job: None,
+        url: Some(SONAR.into()),
+        ..agents::check("sonar", 0, 1, CheckState::Failed)
+    }
+}
+
+fn about_sonar() -> Hold {
+    Hold::Needs(Need::CheckElsewhere {
+        name: "sonar".into(),
+        page: Some(SONAR.into()),
+        more: Vec::new(),
+    })
+}
+
+/// It passes while the agent waits for its place, for example since somebody has started it
+/// again.
+#[tokio::test(start_paused = true)]
+async fn no_agent_starts_once_only_a_check_without_a_log_is_left() {
+    let small = json!([finding("Name it better", "low")]);
+    let small = review("met", &small, &json!([]));
+    for first in [finds_nothing(), small] {
+        let plan = Plan {
+            elsewhere: Some(sonar_failed()),
+            ..red()
+        };
+        let (stage, id) = office_in(plan, [first]).await;
+        until_fix_waits(&stage, id).await;
+        stage.world.truth().plan.needs_fix = false;
+        assert_eq!(stage.until_held(id).await, about_sonar());
+        assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+    }
+}
+
+/// An agent could only guess why it failed.
+#[tokio::test(start_paused = true)]
+async fn for_a_check_without_a_log_an_agent_starts_only_with_the_word_of_the_user() {
+    let plan = Plan {
+        elsewhere: Some(sonar_failed()),
+        ..plan()
+    };
+    let turns = [finds_nothing(), Turn::fixes("+fix"), finds_nothing()];
+    let (stage, id) = office_in(plan, turns).await;
+    let asked = about_sonar();
+    assert_eq!(stage.until_held(id).await, asked);
+    assert_eq!(jobs(&stage).len(), 3, "no agent has tried to fix it");
+
+    // It still fails, so nothing has changed for the work.
+    stage.wish(id, Wish::Go).await;
+    assert_eq!(stage.until_held(id).await, asked);
+    assert_eq!(jobs(&stage).len(), 3, "no agent has tried to fix it");
+
+    let wish = Wish::SendBack("It wants shorter names".into());
+    stage.wish(id, wish).await;
+    stage.until_step(id, Step::Fix).await;
+    assert_eq!(stage.until_held(id).await, asked, "after the fix");
+
+    let fix = fix(&stage);
+    assert_eq!(fix.data["orders"], json!(["It wants shorter names"]));
+    let told = &fix.data["failed_checks"][0];
+    assert_eq!(told["check"], "sonar");
+    assert_eq!(told["page"], SONAR);
+    assert!(
+        fix.instructions.contains("Never guess why"),
+        "{}",
+        fix.instructions
+    );
+}
+
 /// Tests that fail after a fix are for the same agent, and what it has said still counts.
 #[tokio::test(start_paused = true)]
 async fn a_repair_after_a_fix_keeps_its_claims() {
@@ -987,6 +1061,7 @@ async fn a_cancelled_run_is_started_again() {
         attempt: 1,
         what: RerunWhat::All,
     };
+    let deed = deed.map(|written| written.deed);
     assert!(deed == Ok(expected), "{deed:?}");
 }
 
@@ -1016,7 +1091,10 @@ async fn only_checks_that_have_failed_by_now_are_told() {
         check("late", Some(3), 2, Some(13), CheckState::TimedOut),
         check("cancelled", Some(4), 1, Some(14), CheckState::Cancelled),
         check("passed", Some(5), 1, Some(15), CheckState::Passed),
-        check("other", None, 1, None, CheckState::Failed),
+        Check {
+            url: Some("https://sonar.example/1".into()),
+            ..check("other", None, 1, None, CheckState::Failed)
+        },
     ]);
     let points = [
         told("rerun", Some(3), old),
@@ -1037,6 +1115,8 @@ async fn only_checks_that_have_failed_by_now_are_told() {
         (points[4].clone(), vec![points[4].clone()]),
     ];
     assert_eq!(known.checks, expected);
+    let page = "https://sonar.example/1".into();
+    assert_eq!(known.pages, [(points[4].clone(), page)]);
     let looked = stage.world.truth().looked.clone();
     let failure = Subject::Failure {
         repo: "shop/pay".into(),

@@ -46,6 +46,8 @@ A column with a limit shows `3/4`. With `! 5/4` it has too many stories, and wit
 
 ## Pull requests and their stories
 
+The sign on a card says whose turn it is, or else how the work stands. The [reference](reference.md#colors-and-signs) lists all signs. Below the title stands why, if anything is going on, and whose story it is if it isn't yours.
+
 The board shows the open pull requests of a story, and `:work` those that wait for you. For each repo, cruisectl reads at most 100.
 
 A pull request belongs to the story whose key is in its branch, or else in its title. A key that is only in its text is a guess, marked with `~`. If that is wrong, select the pull request in `:work` or open it, and type `:link`. It offers the stories of your board, "No story", and later also to let the branch and the title decide again. This changes nothing on GitHub.
@@ -69,6 +71,8 @@ The Review tab shows all comments of a pull request by conversation: first those
 - `c` writes an answer. A general comment has no conversation on GitHub, so the answer goes below the pull request. While you have a review on GitHub that you began and didn't send, GitHub takes no answers in conversations.
 - `a` resolves the conversation, or opens it again. It only resolves what you could read: if somebody has written there or changed a comment since, it changes nothing and tells you to look again. Opening a conversation again also takes back what you said here about its comments. If GitHub doesn't let you resolve it, or there is nothing to resolve, `a` marks a comment of a person or an overview by Copilot as seen, so that it no longer counts under "Needs you". Press `a` again to take that back.
 - `x` rejects a comment of an AI. You have to say why.
+- If an agent that works by itself has fixed the comment of an AI, `c` offers to say so on GitHub. The form opens with the text, which names the newest commit in which the reviewer has seen the fix. Nobody sees it on GitHub until you press `Ctrl+s`, and then it stands there under your name, so read it first and change what you like. This needs the commit to be in the branch of the pull request. As soon as you have written anything below the comment, `c` opens an empty form again, also if you wrote it before the fix. Post it before you resolve the conversation with `a`: cruisectl doesn't offer it for a resolved one. For a general comment, the first line of the answer names the comment, and cruisectl knows by that line that you have posted it, so leave the line in. If two comments of the same AI begin with the same words, or cruisectl can't read all comments, it offers nothing.
+- Why an agent has rejected a comment, only you see, since the reason can tell something about the story or your computer. If others should know, write it with `c` yourself.
 - What an agent has fixed or rejected, you can take back: with `a`, or in a conversation at a line of code with `x` and then `Ctrl+x`, since `a` resolves it on GitHub there.
 - `s` gives a comment of a person to the agent that works on this pull request by itself, after a question that shows it. The [reference](reference.md#agents-that-work-by-themselves) says more.
 
@@ -147,6 +151,8 @@ Without a note, `:ai` looks for stories that are missing: in the epic of the sto
 
 If a repo names `agents`, no other program gets its stories. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off.
 
+Ollama also has models that run on the internet. If OpenCode uses a model of Ollama, cruisectl asks Ollama where that runs, before it asks you and again before each text. The question then names the place, or says that nobody knows it. If all `agents` of a repo are models of Ollama, such as `agents = ["opencode: ollama/*"]`, its stories only go to a model on this computer. A model with a name like `gpt-oss:120b-cloud` in that list lifts this limit. cruisectl has to rely on what Ollama says.
+
 ### Improve a story
 
 `:improve say what happens after a refund` lets the AI rewrite the title and the description of the story under the cursor, or of the one that is open. Without a note, it brings the story into your template and makes it clearer. A right click on the story has the same, and `:improve` once more stops it. The AI gets the title and the description, your note and your template. It doesn't see your code or the comments. cruisectl asks you before the first story goes there.
@@ -216,6 +222,8 @@ agents = ["claude"] # or "claude: opus" for a model
 OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). Codex needs version 0.180.0 or newer and an API key of OpenAI; an account of ChatGPT doesn't work yet. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that.
 
 An agent finds Codex if it was installed with OpenAI's own installer or with npm. If Codex or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).
+
+To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3:8b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
 
 First you see the repo, the branch and everything that the agent is told. Change the instructions as you like, also in your editor with `Ctrl+e`. The text of the story comes from Jira and can't be changed there. `Ctrl+s` starts the agent. If the story, the branch or your settings changed meanwhile, nothing starts and you see the form again. `Esc` closes it and keeps your words until you close cruisectl.
 

@@ -7,10 +7,10 @@ expression: ui.text()
  Esc Back   L Card right   / Filter   …   : Type a command   ? All keys
 ────────────────────────────────────────────────────────────────────────────────
  Filter: @me
- To Do 2 of 3    In Progress 3 of 3    In Review 2 of 3    Done 0 of 1
- ━━━━━━━━━━━━──────────────────────────────────────────────────────────────────
- ┃ PAY-155  Cache customer lookup                                         3 pts
- ┃ Alex
+ [To Do 2 of 3]  In Progress 3 of 3   In Review 2 of 3   Done 0 of 1
 
- │ PAY-157  Improve errors                                                5 pts
- │ Alex · unclear
+ ▌ ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
+
+   ! PAY-157  Improve errors                                              5 pts
+              unclear

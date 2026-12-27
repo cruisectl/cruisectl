@@ -10,10 +10,19 @@ impl Cleanliness {
     /// The answer with its most important reason, for a card. Names from outside
     /// are left out, since they can be long.
     pub fn short(&self) -> String {
+        self.in_words(Gap::short)
+    }
+
+    /// For places without room for the short one.
+    pub fn shorter(&self) -> String {
+        self.in_words(Gap::shorter)
+    }
+
+    fn in_words(&self, gap: impl Fn(&Gap) -> &'static str) -> String {
         let (answer, reason) = match self {
             Self::Clean(_) => ("clean", None),
             Self::NotClean { flaws, .. } => ("not clean", flaws.first().map(Flaw::short)),
-            Self::Unknown(gaps) => ("not proven", gaps.first().map(Gap::short)),
+            Self::Unknown(gaps) => ("not proven", gaps.first().map(gap)),
         };
         match reason {
             Some(reason) => format!("{answer}: {reason}"),
@@ -61,6 +70,22 @@ impl Gap {
             Self::StillRunning(_) => "checks not finished",
             Self::AiReviewPending(_) => "AI review not finished",
             Self::MergeStatePending => "conflicts not known yet",
+        }
+    }
+
+    pub fn shorter(&self) -> &'static str {
+        match self {
+            Self::SourceFailed(_) => "not all was read",
+            Self::MaybeReplaced(_) => "maybe a failed check",
+            Self::RequiredUnknown => "checks unknown",
+            Self::RequiredMissing(_) => "checks missing",
+            Self::RequiredAppUnknown(_) => "a check's app unknown",
+            Self::ApprovalPending(_) => "needs an approval",
+            Self::RightUnknown => "rights unknown",
+            Self::AiReviewPending(_) => "AI still reviews",
+            Self::MergeStateUnclear => "new GitHub answer",
+            Self::MergeStatePending => "conflicts unknown",
+            _ => self.short(),
         }
     }
 }

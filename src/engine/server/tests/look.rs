@@ -2,7 +2,10 @@
 
 use super::pace::{Syncing, in_seconds, seconds};
 use super::*;
-use crate::domain::{ChangeBody, Content, PrId, Subject};
+use crate::domain::report::{Facts, Report, ReportOf, StoryLine};
+use crate::domain::{ChangeBody, Content, PrId, StoryKey, Subject};
+use crate::engine::report::tests::days;
+use crate::engine::server::details::write_details;
 use crate::jira::refused;
 use crate::ports::LoginProblem;
 
@@ -167,6 +170,36 @@ async fn what_is_too_large_leaves_the_connection_open() {
     *setup.jira.large_look.lock().expect("lock") = None;
     send(&mut client, look(2, failure())).await;
     assert!(told(&mut client).await.2.is_ok());
+}
+
+/// GitHub doesn't have a report.
+#[tokio::test(start_paused = true)]
+async fn a_report_that_is_too_large_asks_for_fewer_days() {
+    let story = StoryLine {
+        key: StoryKey("PAY-1".into()),
+        title: Some("x".repeat(17 << 20)),
+        link: None,
+    };
+    let facts = Facts {
+        stories: vec![story],
+        ..Facts::default()
+    };
+    let ReportOf::Days(period) = days() else {
+        panic!("not some days");
+    };
+    let report = Content::Report(Box::new(Report { period, facts }));
+    let message = ToUi::Look {
+        ask: 1,
+        at: Subject::Report(days()),
+        answer: Ok(Box::new(report)),
+    };
+    let (mut client, mut server) = tokio::io::duplex(1 << 20);
+
+    let written = write_details(&mut server, message).await;
+
+    assert!(written.is_ok());
+    let text = "This report is too large to show. Choose fewer days.";
+    assert_eq!(told(&mut client).await.2, Err(text.into()));
 }
 
 /// Texts of a pull request and of its logs, as the demo has them.

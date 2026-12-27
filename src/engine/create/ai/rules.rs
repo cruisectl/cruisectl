@@ -1,7 +1,8 @@
 //! What the user's settings say about AI, read anew for each request.
 
 use crate::ai::Program;
-use crate::config::{AiStories, Config};
+use crate::ai::local::is_of_cloud;
+use crate::config::{AgentEntry, AiStories, Config};
 use crate::engine::create::desk::{Desk, on_disk};
 
 pub(super) struct Rules {
@@ -10,6 +11,8 @@ pub(super) struct Rules {
     pub variables: Vec<String>,
     /// Whether a finished story goes to Jira without a question.
     pub creates: bool,
+    /// The project, if a repo of it allows only models on this computer.
+    pub stays_here: Option<String>,
 }
 
 impl Rules {
@@ -25,8 +28,21 @@ impl Rules {
             programs: programs.collect(),
             variables: config.ai.variables.clone(),
             creates: config.ai.stories(project) == AiStories::Create,
+            stays_here: stays_here(config, project).then(|| project.into()),
         }
     }
+}
+
+/// Whoever allows only models of Ollama wants to keep everything on this computer, unless
+/// they name one of the internet themselves.
+fn stays_here(config: &Config, project: &str) -> bool {
+    let is_local = |agent: &AgentEntry| {
+        let model = agent.model.as_deref();
+        let model = model.and_then(|model| model.strip_prefix("ollama/"));
+        model.is_some_and(|model| !is_of_cloud(model))
+    };
+    let mut lists = config.ai.agents(project);
+    lists.any(|agents| !agents.is_empty() && agents.iter().all(is_local))
 }
 
 impl Desk {

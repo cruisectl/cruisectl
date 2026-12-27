@@ -609,6 +609,25 @@ fn another_login_starts_with_nothing() {
     assert!(hub.next_ask(at(0)).whole);
 }
 
+/// The saved name can be damaged.
+#[test]
+fn nobody_gets_old_data_of_an_unknown_login() {
+    let mine = ["shop/pay"];
+    let mut hub = Hub::of_saved(GitHubData {
+        me: None,
+        ..data(&mine, 1)
+    });
+    let new = GitHubData {
+        prs: Vec::new(),
+        ..data(&mine, 1)
+    };
+    let missing = vec![GitHubPart::Prs(mine[0].into())];
+
+    sync(&mut hub, fetched(new, missing), 5);
+
+    assert_eq!(numbers(&hub), []);
+}
+
 #[test]
 fn the_newest_item_on_a_screen_is_asked_for() {
     let (first, second) = (Uuid::from_u128(1), Uuid::from_u128(2));

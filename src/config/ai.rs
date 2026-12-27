@@ -64,6 +64,11 @@ impl AiConfig {
         }
     }
 
+    /// The agents that each repo of this project allows, without those of no repo.
+    pub fn agents<'a>(&'a self, project: &'a str) -> impl Iterator<Item = &'a [AgentEntry]> {
+        self.about(project).map(|entry| &*entry.agents)
+    }
+
     fn about<'a>(&'a self, project: &'a str) -> impl Iterator<Item = &'a AiProject> {
         self.projects.iter().filter(move |entry| {
             let mut keys = entry.jira_projects.iter();
