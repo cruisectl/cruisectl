@@ -9989,6 +9989,9 @@
         },
         "described": null,
         "described_criteria": null,
+        "done_notes": [
+          1
+        ],
         "files": {
           "committed": null,
           "folder": {

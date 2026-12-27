@@ -92,6 +92,24 @@ enum Way {
     Leave,
 }
 
+/// What follows the last answer about the notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Then {
+    GoesOn,
+    /// It has something to do, which costs money.
+    AgentStarts,
+}
+
+impl Then {
+    fn of(work: &WorkView) -> Self {
+        if work.has_orders_after_notes() {
+            Self::AgentStarts
+        } else {
+            Self::GoesOn
+        }
+    }
+}
+
 /// An answer that is on its way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sent {
@@ -125,8 +143,7 @@ struct SettleForm {
     current: usize,
     /// Those that were answered here. A piece of news can still be from before that.
     answered: Vec<Point>,
-    /// The agent has something else to do, and begins after the last answer about the notes.
-    has_orders: bool,
+    then: Then,
     stage: Stage,
     /// Nobody asks this any more.
     is_over: bool,
@@ -166,7 +183,7 @@ pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
         points,
         current: 0,
         answered: Vec::new(),
-        has_orders: work.has_orders_after_notes(),
+        then: Then::of(work),
         stage: Stage::Read,
         is_over: false,
         asked: None,
@@ -414,7 +431,9 @@ impl SettleForm {
             return self.problem;
         };
         Some(match self.point() {
-            _ if way == Way::Leave && self.points.len() == 1 && self.has_orders => SURE_LEAVE_LAST,
+            _ if way == Way::Leave && self.points.len() == 1 && self.then == Then::AgentStarts => {
+                SURE_LEAVE_LAST
+            }
             _ if way == Way::Leave => SURE_LEAVE,
             Point::Check(_) if self.points.len() > 1 => SURE_UNDO_ALL,
             Point::Check(_) => SURE_UNDO,
@@ -735,7 +754,7 @@ impl Form for SettleForm {
             return false;
         }
         let work = works.iter().find(|work| work.id == self.work);
-        self.has_orders = work.is_some_and(WorkView::has_orders_after_notes);
+        self.then = work.map_or(Then::GoesOn, Then::of);
         let is_same_time = work.is_some_and(|work| work.since == self.seen);
         let mut now = work.map(points).unwrap_or_default();
         now.retain(|point| !is_same_time || !self.answered.contains(point));

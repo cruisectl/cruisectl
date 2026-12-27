@@ -339,6 +339,7 @@ fn with_refused_notes() -> SavedWork {
             phase: Phase::Checking,
             hold: holds().into_iter().find(is_about_notes),
             refused_notes: refused_notes(),
+            done_notes: vec![OrderId(1)],
             ..queued(117)
         },
         beside: Beside::default(),
