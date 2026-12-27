@@ -103,6 +103,21 @@ next_tab = ["g t"]
 
 A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
 
+### Keys that other programs take
+
+What you run cruisectl in can keep keys for itself, so they never arrive. These are the ones that are also keys of cruisectl, if you haven't changed the other program:
+
+| Where | Takes | Use instead |
+|---|---|---|
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t` | `F12` leaves a terminal, `F2` sends a form. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
+| tmux | Nothing | |
+| A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |
+
+For `leave_terminal`, Zellij also leaves you no `Ctrl` with `b`, `g`, `h`, `o` or `p`, and takes several keys with `Alt`. A function key is the safest choice, except `F12` in a terminal that drops down.
+
+cruisectl can't always see that it runs in Zellij: not over SSH from there, and not in a tmux that you started before Zellij. It then shows `Ctrl+q`, so set `leave_terminal = "f12"` yourself.
+
 ## Colors and signs
 
 cruisectl uses the colors of your terminal. If the terminal shows at least 256 colors and says how yours look, those that are too pale on your background are mixed with the color of your text until they are easier to read. Some, such as tmux, only say how the text and the background look. There, cruisectl uses its own red, green, magenta and cyan that you can read on your background. cruisectl asks for them when it starts, so start it again after you change the colors. To see no colors, set `NO_COLOR=1`.
@@ -201,7 +216,7 @@ If everybody can see the repo, or GitHub doesn't say, the story stays private: i
 
 Agents in a terminal get branches with the same names. If the last one worked on a branch with another name, which can have the title in it, the next one goes on there in a terminal, but no agent does by itself: it would push that name.
 
-`:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. There you see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, what you told the agent, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. A story that has ended says what it has left behind, such as changes that nobody has committed.
+`:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. There you see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, what you told the agent, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. If an agent had to settle something in a step, the step says what it was about, and how many of the comments and findings the agent says it has fixed or rejected. When its rounds are used up or don't help any more, the last five of these tries stand right below the question. A story that has ended says what it has left behind, such as changes that nobody has committed.
 
 The Overview tab of such a story ends with the proof for each acceptance criterion: a test, a line of the change or a check. Those without one come first, with the reason, and then those that the second agent still disputes. The second agent only names the proofs. cruisectl compares them with the reviewed commit, with its own run of the tests on exactly these files and with what CI says:
 

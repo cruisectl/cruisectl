@@ -187,7 +187,7 @@ cruisectl never checks a story by itself for these marks, and it checks one at a
 
 The line above the program says where your keys go:
 
-- **TYPING**: to the program. `Ctrl+q` leads out, and so does `Ctrl+\` `Ctrl+n`. Press `Ctrl+q` twice within a second to send it. If the window is too small to show anything, `:q` closes cruisectl here as well.
+- **TYPING**: to the program. `Ctrl+q` leads out, and so does `Ctrl+\` `Ctrl+n`. Press `Ctrl+q` twice within a second to send it. In Zellij, `F12` does all this instead and is the key you see, because Zellij takes `Ctrl+q` to quit. If the window is too small to show anything, `:q` closes cruisectl here as well.
 - **NAVIGATION**: to cruisectl. `i` or `Enter` types again, and `Esc` goes back to the list.
 
 | Key | In navigation |
@@ -202,10 +202,10 @@ Moving, `/` and `n` work there as well, also in older lines. `o` opens a link af
 
 Drag to select, and use the wheel to see older lines. A program that wants the mouse gets it while you type. A program can use your clipboard only after you allow it.
 
-If a program needs `Ctrl+q`, choose another key at the top of your [settings file](reference.md#files): Ctrl or Alt with a key, or a function key. Keys that a pasted text contains or that programs can't do without, such as `Ctrl+j` and `Ctrl+c`, are refused. If your terminal doesn't mark what you paste, only a control character that really is in the text can end typing. `Ctrl+\` `Ctrl+n` always works.
+If a program needs `Ctrl+q`, choose another key at the top of your [settings file](reference.md#files): Ctrl or Alt with a key, or a function key. Keys that a pasted text contains or that programs can't do without, such as `Ctrl+j` and `Ctrl+c`, are refused. If your terminal doesn't mark what you paste, only a control character that really is in the text can end typing. `Ctrl+\` `Ctrl+n` always works, unless [something else takes it first](reference.md#keys-that-other-programs-take).
 
 ```toml
-leave_terminal = "ctrl+g"
+leave_terminal = "f9"
 ```
 
 ## An agent for a story
@@ -293,6 +293,25 @@ pipelines = false  # A pipeline failed
 ```
 
 What a colleague writes together with a yes or a wish for changes belongs to `reviews`, not to `comments`.
+
+With `sounds` in the same table, you also hear them. There is one sound for what needs you, which includes reviews and comments, one for an agent that has finished, and one for what failed, which includes pipelines. When several notifications come at the same moment, you hear only the most urgent one:
+
+```toml
+[notifications]
+sounds = true
+```
+
+Or choose them in a table of their own in place of that line, with a file of your own or `false` for none. What you leave out has the usual sound:
+
+```toml
+[notifications.sounds]
+needs_me = "~/sounds/hello.oga"
+finished = false
+```
+
+This needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on most systems, or `pw-play` of PipeWire. If you have neither, you hear nothing, also not the sound that your desktop may have for notifications. Files such as `.wav`, `.oga` and `.flac` work, and a sound ends after five seconds. If your file can't be played, you hear the usual sound.
+
+cruisectl plays the sounds itself, so you also hear them while your desktop is set to "do not disturb". They come from the computer that the engine runs on, so you don't hear them over SSH.
 
 The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 
