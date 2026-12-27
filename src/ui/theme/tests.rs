@@ -169,12 +169,31 @@ fn without_an_answer_the_colors_of_the_terminal_stay_as_they_are() {
         assert_eq!(usual.fitted(&colors, Depth::Full), usual, "{colors:?}");
     }
     assert_eq!(usual.fitted(&whole, Depth::Sixteen), usual);
+}
 
-    // One that only tells its text and background.
-    let theme = usual.fitted(&without(|colors| colors.indexed.clear()), Depth::Full);
-    assert_eq!(theme.warning(), usual.warning());
-    assert_eq!(theme.pointer(), usual.pointer());
-    assert_ne!(theme.dim(), usual.dim());
+/// As tmux does. Its red could be any red, so only a fixed one is known to be readable.
+#[test]
+fn colors_that_the_terminal_does_not_tell_get_a_fixed_look() {
+    for (name, text, ground, hues) in SCHEMES {
+        let mut colors = answers(text, ground, hues);
+        colors.indexed.clear();
+        let least = contrast(rgb(text), rgb(ground)).min(ENOUGH);
+        for depth in DEPTHS {
+            let theme = Theme::new(true).fitted(&colors, depth);
+            let fixed = |what: &str, color: Option<Color>| match color {
+                Some(Color::Rgb(r, g, b)) => Rgb(r, g, b),
+                Some(Color::Indexed(index @ 16..)) => of_index(index),
+                other => panic!("{name}, {depth:?}, {what}: {other:?} isn't fixed"),
+            };
+            for (what, style) in of_words(theme) {
+                let found = contrast(fixed(what, style.fg), rgb(ground));
+                assert!(found >= least, "{name}, {depth:?}, {what}: {found:.2}");
+            }
+            let pointer = theme.pointer();
+            let [fg, bg] = [pointer.fg, pointer.bg].map(|color| fixed("pointer", color));
+            assert!(contrast(fg, bg) >= least, "{name}, {depth:?}, pointer");
+        }
+    }
 }
 
 /// Terminals draw dim text too pale to read on a light background, or as dark as the rest.

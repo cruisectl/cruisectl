@@ -18,6 +18,7 @@ use super::window::window;
 use crate::domain::{BoardKind, ItemRef, StoryKey};
 use crate::ui::hits::{Pane, Spot, Target};
 use crate::ui::screens::View;
+use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width};
 use crate::ui::unsaved::{is_saving, key_text};
 
@@ -227,10 +228,14 @@ impl Painter<'_> {
         let shown = of(column.found);
         let counted = column.counted;
         match (column.missed(), column.limits.most) {
-            (Some(least), _) => format!("! {shown}{counted} (min {least})"),
+            (Some(least), _) => format!("{LOOK} {shown}{counted} (min {least})"),
             (None, Some(most)) => {
-                let mark = if column.is_over() { "! " } else { "" };
-                format!("{mark}{shown}{counted}/{most}")
+                let text = format!("{shown}{counted}/{most}");
+                if column.is_over() {
+                    format!("{LOOK} {text}")
+                } else {
+                    text
+                }
             }
             (None, None) => format!("{}{}", of(column.cards.len()), column.total),
         }

@@ -70,6 +70,22 @@ pub fn nearest(color: Rgb, ground: Rgb, least: f64) -> u8 {
     all.min_by_key(distance).unwrap_or(16)
 }
 
+/// How xterm draws the first 7 colors, for a terminal that doesn't tell.
+const XTERM: [Rgb; 7] = [
+    Rgb(0, 0, 0),
+    Rgb(205, 0, 0),
+    Rgb(0, 205, 0),
+    Rgb(205, 205, 0),
+    Rgb(0, 0, 238),
+    Rgb(205, 0, 205),
+    Rgb(0, 205, 205),
+];
+
+/// The usual look of red (1), green, yellow, blue, magenta or cyan (6).
+pub fn usual(index: u8) -> Rgb {
+    XTERM[usize::from(index) % XTERM.len()]
+}
+
 /// How a color from 16 on looks: a cube of 6 by 6 by 6, then shades of gray.
 pub fn of_index(index: u8) -> Rgb {
     const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];

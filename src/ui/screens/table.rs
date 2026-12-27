@@ -391,8 +391,10 @@ pub fn draw_footer<Id: Clone + PartialEq>(
     let right = position.map_or(String::new(), |(at, all)| format!("{at} of {all}"));
     let room = usize::from(last.width).saturating_sub(width(&right) + 2);
     let left = fit(&left.join("   "), room);
-    frame.render_widget(Line::styled(left, theme.title()), last);
-    frame.render_widget(Line::styled(right, theme.dim()).right_aligned(), last);
+    // The style of a whole line would also change the other text in it.
+    frame.render_widget(Span::styled(left, theme.title()), last);
+    let right = Line::from(Span::styled(right, theme.dim()));
+    frame.render_widget(right.right_aligned(), last);
     rest
 }
 

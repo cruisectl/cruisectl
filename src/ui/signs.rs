@@ -35,7 +35,7 @@ pub const PART: &str = "↳";
 /// What stands for them in a terminal that has only the simplest characters. Behind our
 /// signs come the lines and arrows that we use. The marks around a name stay as they are:
 /// `"` could be a part of the name, which then could pass for words of ours.
-const PLAIN: [(&str, &str); 39] = [
+const PLAIN: [(&str, &str); 40] = [
     (CURSOR, ">"),
     (FAILED, "x"),
     (AT_WORK, "*"),
@@ -77,6 +77,8 @@ const PLAIN: [(&str, &str); 39] = [
     ("↓", "v"),
     // Between two facts.
     ("·", "-"),
+    // An entry of a list.
+    ("•", "-"),
 ];
 const CUT: &str = "…";
 
@@ -99,12 +101,20 @@ pub fn make_plain(buffer: &mut Buffer) {
 }
 
 /// The end of the text before gives way, or the empty place behind. What follows further to
-/// the right stays apart.
+/// the right stays apart. Nobody can tell our own `…` from one that somebody has typed or
+/// that a program shows, so there too the last letters can give way, but only on the screen.
 fn draw_dots(buffer: &mut Buffer, row: Rect, place: Position) {
     let is_letter = |x: &u16| {
         let symbol = buffer[(*x, place.y)].symbol();
         symbol.len() == 1 && symbol != " "
     };
+    let next = place.x + 1;
+    let is_inside = place.x > row.x && is_letter(&(place.x - 1));
+    if is_inside && next < row.right() && buffer[(next, place.y)].symbol() != " " {
+        // Nothing was cut here, and a dot could make one number of two.
+        buffer[place].set_symbol("~");
+        return;
+    }
     let before = (row.x..place.x).rev().take_while(is_letter).take(2);
     let mut dots: Vec<u16> = before.chain([place.x]).collect();
     let is_free = |x: u16| x >= row.right() || buffer[(x, place.y)].symbol() == " ";
@@ -161,9 +171,19 @@ mod tests {
         assert_eq!(plain(&["saving …          6h"]), ["saving ...        6h"]);
         assert_eq!(plain(&["a …  6h"]), ["a .. 6h"]);
         assert_eq!(plain(&["日…     x"]), ["日 ...   x"]);
+        assert_eq!(plain(&["…/retry.rs"]), ["./retry.rs"]);
     }
 
-    /// Otherwise two screens could use one sign for two things again.
+    /// With dots, it would lose the 10. With one dot, it would be 10.20.
+    #[test]
+    fn dots_inside_a_text_take_nothing_from_it() {
+        assert_eq!(plain(&["Retry 10…20 times"]), ["Retry 10~20 times"]);
+        assert_eq!(plain(&["10…日本"]), ["10~日 本"]);
+    }
+
+    /// Otherwise two screens could use one sign for two things again. The simplest signs are
+    /// also ordinary characters, so they only count at the start of a text, with a space
+    /// behind. It leaves out `–`, which also stands for a story without an estimate.
     #[test]
     fn no_screen_writes_a_sign_by_itself() {
         let ui = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui");
@@ -188,6 +208,11 @@ mod tests {
                 for sign in signs {
                     let has_it = code.is_some_and(|code| code.contains(sign));
                     assert!(!has_it, "{name} has {sign}, take it from ui::signs");
+                }
+                for sign in [ASKS, LOOK, PAUSED, UNSURE] {
+                    let start = format!("\"{sign} ");
+                    let has_it = code.is_some_and(|code| code.contains(&start));
+                    assert!(!has_it, "{name} has {start}, take it from ui::signs");
                 }
                 looked_at += 1;
             }

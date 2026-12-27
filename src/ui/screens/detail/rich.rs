@@ -10,7 +10,7 @@ use super::flow::{Lead, Piece, flow};
 use super::table;
 use crate::domain::{Block, Span as Text, address_beside};
 use crate::ui::text::{clean, fit};
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 
 /// The columns that each level of a list moves in.
 const STEP: usize = 3;
@@ -98,7 +98,7 @@ fn draw_block(doc: &mut Doc, lead: &Lead, block: &Block) {
             let (name, style) = panel(kind, theme);
             let edge = Span::styled("┃ ", style.not_bold());
             let framed = lead.and(edge.clone(), edge.clone());
-            prose(doc, &framed, &[Piece::new(name, style)]);
+            prose(doc, &framed, &name);
             inside(doc, lead, edge, blocks);
         }
         Block::Rule => {
@@ -191,15 +191,17 @@ fn draw_code(doc: &mut Doc, lead: &Lead, language: Option<&str>, text: &str) {
 }
 
 /// The name of a panel says what its color means in Jira.
-fn panel(kind: &str, theme: Theme) -> (String, Style) {
-    let (sign, name, style) = match kind {
-        "warning" => (signs::LOOK, "Warning", theme.warning().bold()),
-        "error" => (signs::FAILED, "Error", theme.danger()),
-        "success" => (signs::DONE, "Success", theme.good().bold()),
-        "info" => return ("Info".into(), theme.title()),
-        _ => return ("Note".into(), theme.title()),
+fn panel(kind: &str, theme: Theme) -> (Vec<Piece>, Style) {
+    let (sign, name, tone) = match kind {
+        "warning" => (signs::LOOK, "Warning", Tone::Ask),
+        "error" => (signs::FAILED, "Error", Tone::Bad),
+        "success" => (signs::DONE, "Success", Tone::Good),
+        "info" => return (vec![Piece::new("Info", theme.title())], theme.title()),
+        _ => return (vec![Piece::new("Note", theme.title())], theme.title()),
     };
-    (format!("{sign} {name}"), style)
+    let style = theme.sign(tone).bold();
+    let name = Piece::new(name, theme.word(tone).bold());
+    (vec![Piece::new(format!("{sign} "), style), name], style)
 }
 
 fn or<'a>(text: &'a str, other: &'a str) -> &'a str {

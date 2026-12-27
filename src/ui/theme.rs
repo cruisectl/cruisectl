@@ -4,7 +4,7 @@
 
 use ratatui::style::{Color, Modifier, Style};
 
-use self::readable::{LINE, TEXT, nearest, of_index, quiet, readable};
+use self::readable::{LINE, TEXT, nearest, of_index, quiet, readable, usual};
 use crate::terminal::{self, Colors, Marks, Rgb, Underline};
 
 mod readable;
@@ -102,7 +102,9 @@ impl Theme {
 
     /// Makes everything readable on the background of a terminal with these colors, as far
     /// as its own text is. Without its answer nothing changes. A color that is fine stays
-    /// the terminal's own, so that it follows when the user changes the scheme.
+    /// the terminal's own, so that it follows when the user changes the scheme. One that
+    /// the terminal doesn't tell could be too pale, so it gets a fixed look: tmux tells
+    /// only its text and background.
     #[must_use]
     pub fn fitted(self, colors: &Colors, depth: Depth) -> Self {
         let asked = (self.colors, colors.foreground, colors.background);
@@ -117,19 +119,22 @@ impl Theme {
             Depth::Sixteen | Depth::Indexed => Color::Indexed(nearest(color, ground, least)),
         };
         let hue = |index: u8, own: Color| {
-            let color = colors.indexed.get(&index);
-            let better = color.and_then(|color| readable(*color, text, ground));
-            better.map_or(own, |color| shown(color, ground, TEXT))
+            let told = colors.indexed.get(&index).copied();
+            let color = told.unwrap_or_else(|| usual(index));
+            match (readable(color, text, ground), told) {
+                (None, Some(_)) => own,
+                (better, _) => shown(better.unwrap_or(color), ground, TEXT),
+            }
         };
-        let pointer = colors.indexed.get(&3).map(|yellow| {
-            // Its text has the color of the background, or the one most like it.
-            let under = match depth {
-                Depth::Full => ground,
-                Depth::Sixteen | Depth::Indexed => of_index(nearest(ground, ground, 1.0)),
-            };
-            let color = readable(*yellow, text, under).unwrap_or(*yellow);
-            (shown(under, under, 1.0), shown(color, under, TEXT))
-        });
+        // Its text has the color of the background, or the one most like it.
+        let under = match depth {
+            Depth::Full => ground,
+            Depth::Sixteen | Depth::Indexed => of_index(nearest(ground, ground, 1.0)),
+        };
+        let yellow = colors.indexed.get(&3).copied();
+        let yellow = yellow.unwrap_or_else(|| usual(3));
+        let yellow = readable(yellow, text, under).unwrap_or(yellow);
+        let pointer = (shown(under, under, 1.0), shown(yellow, under, TEXT));
         Self {
             colors: Some(Palette {
                 quiet: Some(shown(quiet(text, ground, TEXT), ground, TEXT)),
@@ -139,7 +144,7 @@ impl Theme {
                 busy: hue(6, SIXTEEN.busy),
                 ask: hue(5, SIXTEEN.ask),
                 bad: hue(1, SIXTEEN.bad),
-                pointer: pointer.unwrap_or(SIXTEEN.pointer),
+                pointer,
             }),
             ..self
         }

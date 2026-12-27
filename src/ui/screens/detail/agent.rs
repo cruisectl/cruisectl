@@ -1,6 +1,6 @@
 //! What an agent did, as recorded.
 
-use crate::ui::signs;
+use crate::ui::signs::{self, ASKS};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
@@ -133,11 +133,11 @@ pub fn draw_output(doc: &mut Doc, session: &Session) {
 
 fn question(agent: &str, wants: Wants) -> String {
     match wants {
-        Wants::Unknown | Wants::Answer => format!("? {agent} asks"),
-        Wants::Permission => format!("? {agent} needs permission"),
-        Wants::Login => format!("? {agent} needs a login"),
-        Wants::Turn => format!("? {agent} is done with its turn"),
-        Wants::GoOn => format!("? {agent} can go on after its limit"),
+        Wants::Unknown | Wants::Answer => format!("{ASKS} {agent} asks"),
+        Wants::Permission => format!("{ASKS} {agent} needs permission"),
+        Wants::Login => format!("{ASKS} {agent} needs a login"),
+        Wants::Turn => format!("{ASKS} {agent} is done with its turn"),
+        Wants::GoOn => format!("{ASKS} {agent} can go on after its limit"),
     }
 }
 

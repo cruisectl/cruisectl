@@ -15,6 +15,7 @@ use crate::ui::app::questions::{AROUND, INNER, draw_box};
 use crate::ui::app::shown::Shown;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::prompt::input::Input;
+use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, width, wrap};
 use crate::ui::theme::Theme;
 
@@ -26,7 +27,7 @@ const BELOW: usize = 3;
 /// Before a text to type, and the columns for the text with its cursor.
 const SIGN: &str = "> ";
 const VISIBLE: usize = INNER - 3;
-const EMPTY: &str = "! Please type something.";
+const EMPTY: &str = "Please type something.";
 
 /// One thing to answer.
 #[derive(Debug)]
@@ -240,7 +241,7 @@ impl Entry {
                 }
                 let text = input.text().trim();
                 let is_missing = text.is_empty() && !*is_optional;
-                *problem = is_missing.then(|| EMPTY.into());
+                *problem = is_missing.then(|| format!("{LOOK} {EMPTY}"));
                 (!is_missing).then(|| text.to_string())
             }
         }

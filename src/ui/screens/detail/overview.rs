@@ -178,7 +178,7 @@ fn draw_answer(doc: &mut Doc, clean: &Cleanliness) {
     let (sign, text, tone, flaws) = match clean {
         Cleanliness::Clean(_) => (signs::DONE, "Clean", Tone::Good, &[][..]),
         Cleanliness::NotClean { flaws, .. } => (signs::FAILED, "Not clean", Tone::Bad, &flaws[..]),
-        Cleanliness::Unknown(_) => (signs::UNSURE, "Not proven", Tone::Ask, &[][..]),
+        Cleanliness::Unknown(_) => (signs::UNSURE, "Not proven", Tone::Quiet, &[][..]),
     };
     let sign = Span::styled(format!("{sign} "), theme.sign(tone));
     doc.field("State", vec![sign, Span::styled(text, theme.word(tone))]);
@@ -197,7 +197,7 @@ fn draw_merge(doc: &mut Doc, pr: &Pr) {
     let (symbol, tone, gaps) = match &pr.merge {
         MergeState::Ready => (signs::DONE, Tone::Good, &[][..]),
         MergeState::Blocked { gaps, .. } => (signs::LOOK, Tone::Ask, &gaps[..]),
-        MergeState::Unknown(gaps) => (signs::UNSURE, Tone::Ask, &gaps[..]),
+        MergeState::Unknown(gaps) => (signs::UNSURE, Tone::Quiet, &gaps[..]),
     };
     doc.signed_field("Merge", (symbol, tone), &pr.merge.short());
     let known = pr.clean.gaps();

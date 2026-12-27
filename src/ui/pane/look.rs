@@ -235,8 +235,8 @@ mod tests {
         ];
         draw_head(&mut buffer, area, theme, parts);
 
-        let line = theme.line().fg.expect("a color");
+        let [line, typing] = [theme.line(), theme.typing()].map(|style| style.fg.expect("a color"));
         let of = |x: u16| buffer[(x, 0)].fg;
-        assert_eq!([0, 3, 12].map(of), [line, Color::Green, Color::Reset]);
+        assert_eq!([0, 3, 12].map(of), [line, typing, Color::Reset]);
     }
 }

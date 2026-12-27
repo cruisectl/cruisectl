@@ -10,6 +10,7 @@ use crate::domain::{
     Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
     Since, Subject, Talk,
 };
+use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -248,13 +249,13 @@ impl Looks {
         match (content, problem) {
             (Some(_), None) => None,
             (None, None) => Some((LOADING.into(), theme.dim())),
-            (None, Some(why)) => Some((format!("! {why}"), theme.warning())),
+            (None, Some(why)) => Some((format!("{LOOK} {why}"), theme.warning())),
             (Some((_, from)), Some(why)) => {
                 let age = match age(now, *from).as_str() {
                     "now" => "just now".into(),
                     age => format!("{age} ago"),
                 };
-                Some((format!("! This is from {age}. {why}"), theme.warning()))
+                Some((format!("{LOOK} This is from {age}. {why}"), theme.warning()))
             }
         }
     }

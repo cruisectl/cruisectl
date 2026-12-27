@@ -1,6 +1,6 @@
 //! The changed files of a pull request.
 
-use crate::ui::signs;
+use crate::ui::signs::{self, LOOK};
 use std::collections::BTreeMap;
 
 use ratatui::text::Span;
@@ -157,8 +157,8 @@ struct Beside<'a> {
 fn draw_state_of_talk(doc: &mut Doc, pr: &Pr, looks: &Looks, context: &Context) {
     let at = Subject::Talk(pr.id.clone());
     if let Some((state, style)) = looks.state(&at, context.now, context.theme) {
-        let text = match state.strip_prefix("! ") {
-            Some(why) => format!("! Comments: {why}"),
+        let text = match state.strip_prefix(LOOK) {
+            Some(why) => format!("{LOOK} Comments:{why}"),
             None => format!("Comments: {state}"),
         };
         doc.wrapped(Span::raw(""), &text, style);

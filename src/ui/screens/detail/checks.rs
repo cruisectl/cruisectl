@@ -15,6 +15,7 @@ use crate::domain::{Check, Gap, Job, MergeBlock, MergeState, Pr, Run, RunState};
 use crate::ui::screens::looks::{Looks, Reason, deployments_of, failure_of, missing_jobs, reasons};
 use crate::ui::screens::new_there;
 use crate::ui::text::{clean, pad, width};
+use crate::ui::theme::Tone;
 
 /// How much of a log is shown.
 const LOG_LINES: usize = 20;
@@ -76,7 +77,7 @@ fn draw_missing(doc: &mut Doc, pr: &Pr) {
     doc.part("missing");
     doc.heading("Required, but not started", "Find out what they wait for");
     for name in names {
-        let symbol = Span::styled(format!("{} ", signs::WAITS), doc.theme.warning());
+        let symbol = Span::styled(format!("{} ", signs::WAITS), doc.theme.sign(Tone::Quiet));
         doc.line_with(vec![symbol], Long::text(Span::raw(clean(name))), Vec::new());
     }
     doc.gap();

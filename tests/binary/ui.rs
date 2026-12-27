@@ -62,6 +62,16 @@ impl Ui {
         Self::start_in(program, args, env, (columns, rows), ANSWERS)
     }
 
+    /// In a terminal of 80x24 with these answers to the questions at the start.
+    pub fn start_answering(
+        program: &Path,
+        args: &[&str],
+        env: &[(&str, String)],
+        answers: &'static [u8],
+    ) -> Self {
+        Self::start_in(program, args, env, (80, 24), answers)
+    }
+
     /// In a terminal of 80x24 that answers no question by itself.
     pub fn start_unanswered(program: &Path, args: &[&str], env: &[(&str, String)]) -> Self {
         Self::start_in(program, args, env, (80, 24), b"")

@@ -1,7 +1,7 @@
 //! What an agent does with a story by itself: what it asks, what it has done and what that
 //! has cost.
 
-use crate::ui::signs;
+use crate::ui::signs::{self, LOOK};
 use crate::ui::theme::Tone;
 use jiff::Timestamp;
 use ratatui::style::Style;
@@ -150,7 +150,7 @@ fn draw_question(doc: &mut Doc, work: &WorkView) {
     let warning = doc.theme.warning();
     if let Some(trouble) = &work.trouble {
         doc.gap();
-        doc.wrapped(Span::raw(""), &format!("! {trouble}"), warning);
+        doc.wrapped(Span::raw(""), &format!("{LOOK} {trouble}"), warning);
     }
     let Some(hold) = &work.hold else {
         return;
@@ -390,12 +390,12 @@ fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
         None if runs => (signs::AT_WORK, theme.active(), None),
         None => (
             signs::UNSURE,
-            theme.warning(),
+            theme.dim(),
             Some("Nobody has seen how it ended."),
         ),
         Some(HowEnded::Unknown) => {
             let text = "It isn't known how it ended.";
-            (signs::UNSURE, theme.warning(), Some(text))
+            (signs::UNSURE, theme.dim(), Some(text))
         }
         Some(HowEnded::Done) => (signs::DONE, theme.good(), None),
         Some(HowEnded::Found(text)) => (signs::LOOK, theme.warning(), Some(&**text)),

@@ -60,7 +60,8 @@ impl Detail {
             frame.render_widget(line, row);
             let is_updating = self.reading().is_some_and(Reading::is_updating);
             if index == 1 && self.tab == Tab::Story && is_updating {
-                let note = Line::styled("Updating...", view.theme.dim());
+                // The style of a whole line would also dim the names of the tabs.
+                let note = Line::from(Span::styled("Updating...", view.theme.dim()));
                 frame.render_widget(note.right_aligned(), row);
             }
         }

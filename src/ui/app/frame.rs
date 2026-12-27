@@ -364,7 +364,7 @@ impl App {
             frame.render_widget(Line::from(spans), place);
             used += taken;
         }
-        let pending = Line::styled(pending, self.theme.key());
+        let pending = Line::from(Span::styled(pending, self.theme.key()));
         frame.render_widget(pending.right_aligned(), last);
     }
 

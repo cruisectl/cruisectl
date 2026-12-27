@@ -163,7 +163,7 @@ pub fn run_mark(state: RunState, theme: Theme) -> Mark {
         RunState::Cancelled | RunState::Skipped | RunState::Neutral | RunState::Stale => {
             (signs::OVER, Tone::Quiet)
         }
-        RunState::Other => (signs::UNSURE, Tone::Ask),
+        RunState::Other => (signs::UNSURE, Tone::Quiet),
     };
     Mark::new((symbol, run_word(state), tone), theme)
 }
@@ -292,7 +292,7 @@ fn dollars(cents: u64) -> String {
 
 pub fn verdict_mark(verdict: Verdict, theme: Theme) -> Mark {
     let mark = match verdict {
-        Verdict::Waiting => (signs::WAITS, "waiting", Tone::Ask),
+        Verdict::Waiting => (signs::WAITS, "waiting", Tone::Quiet),
         Verdict::Approved => (signs::DONE, "approved", Tone::Good),
         Verdict::ChangesRequested => (signs::FAILED, "wants changes", Tone::Bad),
         Verdict::Commented => (signs::OVER, "commented", Tone::Quiet),
@@ -436,6 +436,131 @@ pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::samples::work_views;
+    use crate::domain::work::Step;
+    use crate::domain::{How, Why};
+
+    /// The sign and the tone of a mark, whose word then has to look as this tone says.
+    fn sign_and_tone(mark: Mark, theme: Theme) -> (String, Tone) {
+        let [sign, word] = mark.spans();
+        let tones = [Tone::Quiet, Tone::Good, Tone::Busy, Tone::Ask, Tone::Bad];
+        let mut tones = tones.into_iter();
+        let tone = tones.find(|tone| theme.sign(*tone) == sign.style);
+        let tone = tone.expect("the style of a tone");
+        assert_eq!(word.style, theme.word(tone), "{}", mark.word);
+        (sign.content.trim().into(), tone)
+    }
+
+    #[test]
+    fn each_state_of_a_run_has_its_sign() {
+        let theme = Theme::new(true);
+        for (state, sign, tone) in [
+            (RunState::Queued, "○", Tone::Quiet),
+            (RunState::Running, "●", Tone::Busy),
+            (RunState::Passed, "✓", Tone::Good),
+            (RunState::Failed, "✗", Tone::Bad),
+            (RunState::TimedOut, "✗", Tone::Bad),
+            (RunState::StartupFailure, "✗", Tone::Bad),
+            (RunState::WaitingForApproval, "!", Tone::Ask),
+            (RunState::ActionRequired, "!", Tone::Ask),
+            (RunState::Cancelled, "–", Tone::Quiet),
+            (RunState::Skipped, "–", Tone::Quiet),
+            (RunState::Neutral, "–", Tone::Quiet),
+            (RunState::Stale, "–", Tone::Quiet),
+            (RunState::Other, "~", Tone::Quiet),
+        ] {
+            let mark = run_mark(state, theme);
+            assert_eq!(sign_and_tone(mark, theme), (sign.into(), tone), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn each_state_of_an_agent_has_its_sign() {
+        let theme = Theme::new(true);
+        let waiting = |wants| {
+            SessionState::Waiting(Why {
+                wants,
+                text: String::new(),
+            })
+        };
+        let limited = |goes_on| {
+            SessionState::Limited(Limit {
+                text: String::new(),
+                goes_on,
+            })
+        };
+        let quiet_since = Some(Timestamp::UNIX_EPOCH);
+        for (state, sign, tone) in [
+            (SessionState::Working, "●", Tone::Busy),
+            (SessionState::Running { quiet_since: None }, "●", Tone::Busy),
+            (SessionState::Running { quiet_since }, "~", Tone::Quiet),
+            (waiting(Wants::Turn), "?", Tone::Ask),
+            (waiting(Wants::Answer), "?", Tone::Ask),
+            (waiting(Wants::GoOn), "!", Tone::Ask),
+            (limited(true), "○", Tone::Quiet),
+            (limited(false), "!", Tone::Ask),
+            (SessionState::Finished, "✓", Tone::Good),
+            (SessionState::Failed(String::new()), "✗", Tone::Bad),
+            (SessionState::Stalled, "!", Tone::Ask),
+            (SessionState::Ended(How::Stopped), "–", Tone::Quiet),
+        ] {
+            let mark = session_mark(&state, theme);
+            let expected = (sign.into(), tone);
+            assert_eq!(sign_and_tone(mark, theme), expected, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn each_state_of_a_work_has_its_sign() {
+        let theme = Theme::new(true);
+        let doing = Phase::Doing(Step::Build);
+        let waits = || work_views()[0].wait;
+        let trouble = || Some("The disk is full.".to_string());
+        for (phase, hold, wait, trouble, sign, tone) in [
+            (Phase::Queued, None, None, None, "○", Tone::Quiet),
+            (doing, None, None, None, "●", Tone::Busy),
+            (doing, None, waits(), None, "○", Tone::Quiet),
+            (doing, None, None, trouble(), "!", Tone::Ask),
+            (doing, Some(Hold::Paused), None, None, "=", Tone::Quiet),
+            (doing, Some(Hold::TakenOver), None, None, "!", Tone::Ask),
+            (doing, Some(Hold::AskPush), None, None, "?", Tone::Ask),
+            (Phase::Checking, None, None, None, "○", Tone::Quiet),
+            (Phase::Clean, None, None, None, "✓", Tone::Good),
+            (Phase::WithTeam, None, None, None, "○", Tone::Quiet),
+            (Phase::Merged, None, None, None, "✓", Tone::Good),
+            (Phase::Dropped, None, None, None, "–", Tone::Quiet),
+        ] {
+            let work = WorkView {
+                phase,
+                hold,
+                wait,
+                trouble,
+                ..work_views().remove(0)
+            };
+            let mark = work_mark(&work, theme);
+            let expected = (sign.into(), tone);
+            assert_eq!(sign_and_tone(mark, theme), expected, "{}", mark.word);
+        }
+    }
+
+    #[test]
+    fn each_verdict_has_its_sign() {
+        let theme = Theme::new(true);
+        for (verdict, sign, tone) in [
+            (Verdict::Waiting, "○", Tone::Quiet),
+            (Verdict::Approved, "✓", Tone::Good),
+            (Verdict::ChangesRequested, "✗", Tone::Bad),
+            (Verdict::Commented, "–", Tone::Quiet),
+            (Verdict::Dismissed, "–", Tone::Quiet),
+        ] {
+            let mark = verdict_mark(verdict, theme);
+            assert_eq!(
+                sign_and_tone(mark, theme),
+                (sign.into(), tone),
+                "{verdict:?}"
+            );
+        }
+    }
 
     #[test]
     fn ages_use_the_largest_unit() {
