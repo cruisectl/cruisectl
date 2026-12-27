@@ -1060,7 +1060,8 @@ fn a_long_name_leaves_room_for_the_commits() {
     let mut long = changing(shipped(3, 2));
     long.name = "production-".repeat(20);
     let ui = form("a", &[long]);
-    for text in ["2 commits that are there now", "Change 3  lena"] {
+    let cut = "produc…\": 3 commits.";
+    for text in [cut, "2 commits that are there now", "Change 3  lena"] {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
 }

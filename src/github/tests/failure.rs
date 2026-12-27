@@ -45,7 +45,10 @@ pub(super) async fn failure(client: &Client) -> Result<Failure, Failed> {
     failure_with(client, &TestHistory::default()).await
 }
 
-async fn failure_with(client: &Client, history: &TestHistory) -> Result<Failure, Failed> {
+pub(super) async fn failure_with(
+    client: &Client,
+    history: &TestHistory,
+) -> Result<Failure, Failed> {
     read_failure(&reader(client), history, "shop/pay", RUN, 2).await
 }
 
@@ -651,7 +654,7 @@ async fn nothing_that_is_shown_holds_codes() {
 
 /// How many runs a new one is compared with, how many of them are known in part, and in
 /// how many this test failed.
-fn told_of(history: &TestHistory, name: &str) -> (usize, usize, usize) {
+pub(super) fn told_of(history: &TestHistory, name: &str) -> (usize, usize, usize) {
     let tests = history.compare(FailedRun {
         repo: "shop/pay".into(),
         at: FailedIn {

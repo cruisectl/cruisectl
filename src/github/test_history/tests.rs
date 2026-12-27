@@ -132,6 +132,22 @@ fn an_earlier_attempt_is_told_beside_its_branch() {
     assert_eq!(told(&tests), [("adds", vec![12, 9])]);
 }
 
+/// An open page asks every 20 seconds.
+#[test]
+fn many_looks_at_an_attempt_push_no_other_out() {
+    let known = TestHistory::default();
+    known.compare(seen(1, "main", &["adds"]));
+    let names: Vec<String> = (0..500).map(|number| format!("test {number}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for _ in 0..50 {
+        known.compare(seen(2, "main", &names));
+    }
+
+    let tests = known.compare(seen(9, "main", &["adds"]));
+
+    assert_eq!((told(&tests), tests.compared), (vec![("adds", vec![1])], 2));
+}
+
 /// Whatever one of the two looks has read is known.
 #[test]
 fn two_looks_at_an_attempt_are_taken_together() {

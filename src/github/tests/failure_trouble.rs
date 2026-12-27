@@ -10,6 +10,7 @@ use super::*;
 use crate::domain::{Failure, NoJobs, NoLog, Source};
 use crate::github::fake::STORAGE;
 use crate::github::fake::failures::*;
+use crate::github::test_history::TestHistory;
 
 const JOBS: &str = "/repos/shop/pay/actions/runs/5/attempts/2/jobs";
 const STEP_LOG: &str = "/repos/shop/pay/actions/jobs/51/steps/3/logs";
@@ -183,6 +184,22 @@ async fn too_many_jobs_are_not_read_again_and_again() {
 
     assert_eq!(read.missing, Some(NoJobs::TooMany));
     assert!(read.is_final());
+}
+
+/// One of the jobs that didn't come can have failed too.
+#[tokio::test(start_paused = true)]
+async fn without_all_jobs_not_all_failed_tests_are_known() {
+    let jobs = [failed_job(51, "unit tests", 3)];
+    let (fake, client) = start(alex().attempt(FAILED, &jobs)).await;
+    first_page(&fake, &jobs, too_late());
+    let log = format!("{TIME} test cart::adds ... FAILED\n");
+    put_log(&fake, 51, Some(3), ok(log));
+    let history = TestHistory::default();
+
+    let read = failure_with(&client, &history).await.expect("the job");
+
+    assert_eq!(read.missing, Some(NoJobs::Failed));
+    assert_eq!(told_of(&history, "cart::other"), (1, 1, 0));
 }
 
 /// Nothing failed, so what is there is worth more than an error.
