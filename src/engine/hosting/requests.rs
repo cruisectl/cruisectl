@@ -272,13 +272,14 @@ impl Host {
                 }
                 return self.works.accept(work, checks, reason).await;
             }
+            // It is only between the user and the agent, so it needs no reason.
             UserWish::Decide {
                 point: point @ Open::Noted { .. },
                 leave,
-            } => {
-                let is_wanted = leave.is_none();
-                return self.works.decide_note(work, point, is_wanted).await;
-            }
+            } => Wish::Decide {
+                point,
+                is_wanted: leave.is_none(),
+            },
             UserWish::Decide { point, leave } => {
                 let decision = match leave {
                     None => Decision::Wants,

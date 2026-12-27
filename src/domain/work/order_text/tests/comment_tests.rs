@@ -662,6 +662,8 @@ fn a_note_alone_is_enough_for_an_order() {
     assert!(order.task.contains("`line_comments`"), "{}", order.task);
     assert!(!order.task.contains("`answers` is an empty list"));
     assert!(!order.task.contains("each comment that you have settled"));
+    let every = "Each of the `line_comments` has an entry in `answers`";
+    assert!(order.task.contains(every), "{}", order.task);
     assert_eq!(order.data["line_comments"][0]["number"], 1);
     assert!(!order.data.contains_key("comments"));
 }

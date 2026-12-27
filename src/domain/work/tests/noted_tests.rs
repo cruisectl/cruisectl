@@ -327,6 +327,22 @@ fn an_agent_that_refuses_all_notes_needs_no_change() {
     assert_eq!(work.refused_notes, []);
 }
 
+/// What it says about a note is no answer to the rest.
+#[test]
+fn an_order_beside_a_refused_note_still_needs_a_change() {
+    let sent = wish(&clean_work(), send("Also for Visa", [7])).work;
+    let sent = until(sent, Step::Fix);
+    let refused = vec![reject(point(2, 7), WHY)];
+    let end = StepEnd::Done(with_answers(last_files(&sent), refused));
+    let work = super::support::send(&sent, &ends(&sent, end)).work;
+    let Need::NoProgress { sign, open } = need(&work) else {
+        panic!("{:?}", work.hold);
+    };
+    assert_eq!(*sign, Standstill::NothingChanged);
+    assert!(matches!(&open[..], [Open::Wish { .. }]), "{open:?}");
+    assert_eq!(work.refused_notes.len(), 1);
+}
+
 #[test]
 fn a_note_that_the_user_leaves_is_settled() {
     let work = decide(&asked(), point(1, 7), false);
@@ -461,6 +477,13 @@ fn a_refused_note_is_known_and_saved() {
     assert_eq!(work.new_notes(vec![noted_at(7)]), []);
     let text = serde_json::to_string(&work).expect("JSON");
     assert_eq!(Work::read(&work.place(), &text), work);
+
+    // Its number must not go to something else that the user wants.
+    let mut saved = serde_json::to_value(&work).expect("JSON");
+    saved["refused_notes"][0]["id"] = 9_000.into();
+    saved["next_order"] = "?".into();
+    let read = Work::read(&work.place(), &saved.to_string());
+    assert!(read.next_order > OrderId(9_000), "{read:?}");
 
     let mut saved = serde_json::to_value(&work).expect("JSON");
     saved["refused_notes"][0]["id"] = "?".into();

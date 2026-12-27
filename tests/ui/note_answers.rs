@@ -220,6 +220,20 @@ fn a_note_is_left_without_a_reason() {
     assert!(!ui.shows("Note that isn't done"), "{}", ui.text());
 }
 
+/// One key is enough for it, so a second press must not leave the next note unread.
+#[test]
+fn the_next_note_is_left_only_a_moment_after_it_is_shown() {
+    let notes = two();
+    let mut ui = deciding(notes.clone());
+    let (number, _) = asked_once(&ui.keys("a"));
+    ui.app
+        .on_message(outcome(number, ActionOutcome::Done(String::new())));
+    ui.buffer();
+    assert_eq!(asked_for(&ui.key_after(399, KeyCode::Char('a'))), []);
+    let later = asked_once(&ui.key_after(400, KeyCode::Char('a')));
+    assert_eq!(later.1, decides(&notes[1], Some("")));
+}
+
 #[test]
 fn a_note_is_wanted_all_the_same_only_after_a_yes() {
     let notes = two();

@@ -35,6 +35,10 @@ async fn with_notes(turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
     (stage, id)
 }
 
+fn decides(point: Open, is_wanted: bool) -> Wish {
+    Wish::Decide { point, is_wanted }
+}
+
 async fn seen(stage: &Stage, id: WorkId) -> Vec<(String, NoteEnd)> {
     let page = stage.works.page(id).await.expect("a page");
     assert_eq!(page.earlier_notes, 0);
@@ -98,7 +102,7 @@ async fn the_page_says_what_became_of_each_note() {
     assert_eq!(reasons, [Some(WHY_NOT), None]);
 
     for (point, note) in asks(&work).into_iter().zip(1..) {
-        assert_eq!(stage.works.decide_note(id, point, false).await, Ok(()));
+        assert_eq!(stage.works.wish(id, decides(point, false)).await, Ok(()));
         let ends = seen(&stage, id).await;
         assert!(matches!(ends[note].1, NoteEnd::Left(_)), "{ends:?}");
     }
@@ -120,12 +124,12 @@ async fn a_note_that_the_user_still_wants_is_done_in_the_next_round() {
     stage.until_held(id).await;
     let point = asks(&stage.work(id)).remove(0);
     assert_eq!(
-        stage.works.decide_note(id, point.clone(), true).await,
+        stage.works.wish(id, decides(point.clone(), true)).await,
         Ok(())
     );
     assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Open);
     // It isn't asked any more.
-    assert!(stage.works.decide_note(id, point, true).await.is_err());
+    assert!(stage.works.wish(id, decides(point, true)).await.is_err());
 
     stage.until_phase(id, Phase::Clean).await;
     let told = jobs(&stage).into_iter().map(|job| job.data);
@@ -173,18 +177,20 @@ async fn a_note_without_a_change_is_never_called_done() {
 /// The reviewer would look for it and tell others.
 #[tokio::test(start_paused = true)]
 async fn no_reviewer_hears_of_a_note_or_its_answer() {
-    let turns = vec![says_of_note("+name", "fixed", "Named it."), finds_nothing()];
-    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
-    stage.until_step(id, Step::Fix).await;
-    stage.until_phase(id, Phase::Clean).await;
-    let review = jobs(&stage).pop().expect("a review");
-    let told = format!("{:?}{}", review.data, review.instructions);
-    for part in ["Rename it", "Named it", "line_comments"] {
-        assert!(!told.contains(part), "{part} in {told}");
+    for reason in ["Named it.", ""] {
+        let turns = vec![says_of_note("+name", "fixed", reason), finds_nothing()];
+        let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+        stage.until_step(id, Step::Fix).await;
+        stage.until_phase(id, Phase::Clean).await;
+        let review = jobs(&stage).pop().expect("a review");
+        let told = format!("{:?}{}", review.data, review.instructions);
+        for part in ["Rename it", "Named it", "line_comments"] {
+            assert!(!told.contains(part), "{part} in {told}");
+        }
+        let saved = notes(&stage, id).into_iter().map(|note| note.json);
+        let saved = serde_json::Value::from_iter(saved).to_string();
+        assert!(!saved.contains("Rename it"), "{saved}");
     }
-    let saved = notes(&stage, id);
-    let saved = serde_json::to_string(&saved).expect("JSON");
-    assert!(!saved.contains("Rename it"), "{saved}");
 }
 
 #[tokio::test(start_paused = true)]

@@ -329,23 +329,6 @@ impl Works {
         self.send(id, wish, Said::Decision(note)).await
     }
 
-    /// Has a note of the user done that the agent did nothing about, or leaves it.
-    pub async fn decide_note(
-        &self,
-        id: WorkId,
-        point: Open,
-        is_wanted: bool,
-    ) -> Result<(), String> {
-        self.check_loaded()?;
-        let states = self.states();
-        let state = states.iter().find(|state| state.saved.work.id == id);
-        let work = &state.ok_or(GONE)?.saved.work;
-        if !work.refused_notes.iter().any(|one| one.point() == point) {
-            return Err(NOTHING_CHANGED.into());
-        }
-        self.wish(id, Wish::Decide { point, is_wanted }).await
-    }
-
     /// Has an agent look into this comment of a person.
     pub async fn pick(&self, id: WorkId, comment: Picked) -> Result<(), String> {
         self.check_loaded()?;
