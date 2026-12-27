@@ -106,7 +106,7 @@ pub(super) fn open(
     data_dir: &Path,
     folder: &str,
     how: Use,
-    company: PathBuf,
+    company: &Path,
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::Codex)?;
     let all = folders.lock()?;
