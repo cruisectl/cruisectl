@@ -1,5 +1,7 @@
 //! Starts Codex for a step, after it has said what it makes of our settings.
 
+use std::mem;
+
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
@@ -10,6 +12,7 @@ use super::thread::Thread;
 use crate::agent::answer::ask_for;
 use crate::agent::program::Call;
 use crate::agent::refusal::Refusal;
+use crate::agent::start::add_variables;
 use crate::agent::task::task;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai;
@@ -43,16 +46,18 @@ impl Runner {
 
     async fn start_codex_in(
         &self,
-        home: AgentHome,
+        mut home: AgentHome,
         step: &StepHome,
         place: &AgentPlace,
         job: &StepJob,
         program: &Codex,
         stop: &CancellationToken,
     ) -> Result<Piped, Refusal> {
+        let mut call = command(program, step.thread(), job, &home);
+        // The check needs them too, or it would look at another home.
+        add_variables(&mut home, mem::take(&mut call.environment))?;
         self.check_questions(&home, place, Questions::Never, stop)
             .await?;
-        let call = command(program, step.thread(), job, &home);
         self.start_in(home, place, job, call).await
     }
 }
