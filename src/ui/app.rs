@@ -5,6 +5,7 @@
 
 mod account;
 mod address;
+mod all_actions;
 mod before;
 mod choices;
 mod code;
@@ -38,6 +39,7 @@ mod panes;
 mod pasted;
 mod pasting;
 mod pauses;
+mod possible;
 mod posts;
 mod questions;
 mod reading;

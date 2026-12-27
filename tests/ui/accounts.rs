@@ -22,7 +22,7 @@ fn account(site: &str) -> JiraAccount {
     }
 }
 
-fn of(site: &str) -> Snapshot {
+pub fn of(site: &str) -> Snapshot {
     Snapshot {
         account: Some(account(site)),
         ..real_snapshot()

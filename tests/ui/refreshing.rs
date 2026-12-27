@@ -190,7 +190,7 @@ fn the_key_is_listed_where_it_helps() {
     assert!(ui.shows("R Reload"), "{}", ui.text());
     ui.keys("?");
     ui.size = (160, 100);
-    assert!(ui.shows("Read the story again"), "{}", ui.text());
+    assert!(ui.shows("Reload the story"), "{}", ui.text());
 }
 
 #[test]

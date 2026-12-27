@@ -1,6 +1,6 @@
 # Guide
 
-Press `?` in cruisectl for all keys. The [reference](reference.md) lists the most important ones, and all commands.
+Press `Space` in cruisectl to search everything you can do, and `?` for all keys. The [reference](reference.md) lists the most important ones, and all commands.
 
 ## The demo
 

@@ -60,6 +60,7 @@ fn every_cmd() -> Vec<Cmd> {
             HalfUp,
             Open,
             Back,
+            Menu,
             CommandPrompt,
             Filter,
             NextMatch,

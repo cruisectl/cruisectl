@@ -304,6 +304,16 @@ impl App {
                 ideas.select(id);
                 Vec::new()
             }
+            (Target::Input { text, limit }, Some(Dialog::All(all))) => {
+                all.point(text, *limit, column(hit, place));
+                Vec::new()
+            }
+            (Target::Choice(id), Some(Dialog::All(all))) => {
+                if all.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
             (Target::Choice(id), Some(Dialog::Menu(menu))) => {
                 if menu.select(id) {
                     return self.on_dialog_key(KeyCode::Enter.into(), now);
