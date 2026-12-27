@@ -331,14 +331,6 @@ impl Stage {
         live
     }
 
-    /// No story can be handed over there.
-    pub async fn closed() -> Self {
-        let stage = Self::without_agents().await;
-        let host = stage.host().closed("Not yet.");
-        stage.engine.set_host(host.with_live(stage.live()));
-        stage
-    }
-
     pub fn begin_with_live(&self, live: Live) {
         self.engine.set_host(self.host().with_live(live));
     }

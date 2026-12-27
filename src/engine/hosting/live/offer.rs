@@ -65,11 +65,11 @@ impl Engine {
             repos.push(offer_of_repo(&config, repo, name, branch.await));
         }
         let limits = config.of_loop;
-        let by_itself = host.closed.is_none().then_some(ByItself {
+        let by_itself = ByItself {
             hours: limits.hours,
             dollars: limits.dollars,
-        });
-        self.offer_in(account, key, repos, by_itself).await
+        };
+        self.offer_in(account, key, repos, Some(by_itself)).await
     }
 
     /// With the story as Jira has it now.

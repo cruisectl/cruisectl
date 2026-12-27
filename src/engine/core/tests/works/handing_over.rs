@@ -333,14 +333,3 @@ async fn a_story_has_one_agent_at_a_time() {
     assert_eq!(again, done("PAY-155 is handed to claude."));
     assert_eq!(office.works().len(), 2);
 }
-
-#[tokio::test(start_paused = true)]
-async fn a_host_that_is_closed_takes_no_story() {
-    let mut office = Office::closed(Plan::default()).await;
-    office.run_with(office.host().closed("Not yet."));
-    office.until("loaded", |now| now.works.is_some()).await;
-
-    let request = WorkRequest::Start(office.handing_over());
-    assert_eq!(office.t.engine.work(request).await, failed("Not yet."));
-    assert_eq!(office.works(), []);
-}

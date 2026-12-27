@@ -431,7 +431,7 @@ async fn a_login_that_a_step_has_left_is_settled_at_the_start() {
 }
 
 #[tokio::test]
-async fn no_story_can_be_handed_over_yet() {
+async fn a_story_is_handed_over_only_in_a_repo_of_the_settings() {
     let world = World::new(&Profile::default());
     let mut client = world.connect().await;
     let request = WorkRequest::Start(HandOver {
@@ -459,6 +459,6 @@ async fn no_story_can_be_handed_over_yet() {
         ToUi::Outcome { id: 1, outcome } => Some(outcome),
         _ => None,
     });
-    let why = "cruisectl can't hand a story to an agent yet.";
+    let why = "Your settings have no repo shop/pay. Add it with the agents that may see its code.";
     assert_eq!(outcome.await, ActionOutcome::Failed(why.into()));
 }

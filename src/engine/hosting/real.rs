@@ -17,8 +17,6 @@ use crate::engine::works::{Clock, Folders, Outside, RealClock, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 
-const NOT_YET: &str = "cruisectl can't hand a story to an agent yet.";
-
 impl Host {
     /// Nothing begins by itself: only the works go on that the user has started.
     /// `hidden` has the logins that nobody else may read.
@@ -34,7 +32,7 @@ impl Host {
             hidden,
             clock: Arc::new(RealClock),
         };
-        Self::put_together(engine, &paths.data_dir, parts).closed(NOT_YET)
+        Self::put_together(engine, &paths.data_dir, parts)
     }
 
     /// Everything that the works use, one part connected to the other.

@@ -20,8 +20,12 @@ const NUMBER: u32 = 8;
 pub(crate) struct Living {
     fake: Fake,
     shop: Arc<Mutex<Shop>>,
+    commit_of: Arc<CommitOf>,
     pub(crate) cloud: Arc<GitHubCloud>,
 }
+
+/// The newest commit of a branch that was pushed.
+type CommitOf = dyn Fn(&str) -> String + Send + Sync;
 
 /// What somebody reads there.
 #[derive(Debug)]
@@ -33,11 +37,11 @@ pub(crate) struct Shown {
 }
 
 impl Living {
-    /// `commit_of` tells the newest commit of a branch that was pushed.
-    pub(crate) async fn new(commit_of: impl Fn(&str) -> String + Send + 'static) -> Self {
+    pub(crate) async fn new(commit_of: Arc<CommitOf>) -> Self {
         let World { fake, shop, cloud } = World::new(&[REPO], &[]).await;
         let (opens, lists, talks) = (shop.clone(), shop.clone(), shop.clone());
         let (reads, writes) = (shop.clone(), shop.clone());
+        let newest = commit_of.clone();
         let about = json!({"repository": {
             "visibility": "PRIVATE",
             "defaultBranchRef": {"name": "main"},
@@ -51,7 +55,7 @@ impl Living {
                 .route("POST", PULLS, move |seen| {
                     let new = seen.json();
                     let branch = new["head"].as_str().expect("a branch");
-                    let pr = opened(&new, &commit_of(branch));
+                    let pr = opened(&new, &newest(branch));
                     let answer = listed(&pr);
                     in_shop(&opens, |prs| prs.push(pr));
                     Reply::json(201, &answer)
@@ -91,8 +95,20 @@ impl Living {
         Self {
             fake,
             shop,
+            commit_of,
             cloud: Arc::new(cloud),
         }
+    }
+
+    /// Shows the commits that were pushed since, as GitHub does a moment later.
+    pub(crate) fn take_pushes(&self) {
+        in_shop(&self.shop, |prs| {
+            for pr in prs {
+                let branch = pr["headRefName"].as_str().expect("a branch");
+                let commit = (self.commit_of)(branch);
+                point_to(pr, &commit);
+            }
+        });
     }
 
     /// All pull requests that were opened, as they are now.
@@ -135,11 +151,15 @@ fn opened(new: &Value, commit: &str) -> Value {
     pr["headRefName"] = new["head"].clone();
     pr["baseRefName"] = new["base"].clone();
     pr["author"] = json!({"__typename": "User", "login": "alex", "databaseId": 101});
-    pr["headRefOid"] = json!(commit);
-    pr["commits"]["nodes"][0]["commit"]["oid"] = json!(commit);
+    point_to(&mut pr, commit);
     let check = run("Test", "COMPLETED", Some("SUCCESS"));
     *pr.pointer_mut(ROLLUP).expect("a field") = rollup(1, &json!([check]));
     pr
+}
+
+fn point_to(pr: &mut Value, commit: &str) {
+    pr["headRefOid"] = json!(commit);
+    pr["commits"]["nodes"][0]["commit"]["oid"] = json!(commit);
 }
 
 fn listed(pr: &Value) -> Value {

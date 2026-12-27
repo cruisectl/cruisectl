@@ -39,9 +39,24 @@ case "$*" in
         answer='{"readiness": "ready", "reason": "", "parts": [], "questions": []}' ;;
     *'"criteria"'*)
         met='"answer": "met", "words": "The file says so", "proof": null'
-        answer="{\"criteria\": [{\"number\": 1, $met}, {\"number\": 2, $met}],
-            \"description\": \"fits\", \"findings\": [], \"earlier\": [],
+        findings='' earlier='' second="$met"
+        if ! grep -q forget src/cache.txt; then
+            second='"answer": "not_met", "words": "Nothing clears it", "proof": null'
+            findings='{"about": "code", "criterion": 2, "path": "src/cache.txt", "line": 1,
+                "words": "An update has to clear the entry", "weight": "high"}'
+        else
+            earlier='{"number": 1, "now": "gone", "line": null, "words": "It is cleared"}'
+        fi
+        answer="{\"criteria\": [{\"number\": 1, $met}, {\"number\": 2, $second}],
+            \"description\": \"fits\", \"findings\": [$findings], \"earlier\": [$earlier],
             \"checked\": [\"The cache\"]}" ;;
+    *'"answers"'*)
+        case "$task" in *'An update has to clear the entry'*) ;; *) exit 7 ;; esac
+        tools='"Bash", "Read", "Edit", "Write", "Glob", "Grep", "StructuredOutput"'
+        echo forget >>src/cache.txt || exit 8
+        answer='{"answers": [{"number": 1, "how": "fixed", "reason": null}],
+            "pull_request": {"title": "Cache the customer lookup",
+            "summary": "Updates clear the entry.", "sections": []}, "cannot": null}' ;;
     *'"pull_request"'*)
         case "$task" in *'Use sixty seconds'*) ;; *) exit 3 ;; esac
         case "$task" in *'Cache customer lookup'*) ;; *) exit 4 ;; esac
@@ -96,10 +111,10 @@ impl Whole {
         site.world.script("bin/claude", AGENT);
         let remote = site.world.path("remote");
         let root = site.world.root.clone();
-        let github = Living::new(move |branch| {
+        let github = Living::new(Arc::new(move |branch: &str| {
             let name = format!("refs/heads/{branch}");
             git_in(&root, &remote, &["rev-parse", &name])
-        });
+        }));
         let github = github.await;
 
         let demo = crate::demo::ports(Timestamp::now());
@@ -174,6 +189,7 @@ impl Whole {
         let end = Instant::now() + PATIENCE;
         let mut updates = self.engine.subscribe();
         loop {
+            self.github.take_pushes();
             let work = self.work();
             let seen = (work.phase, &work.hold, &work.trouble);
             if work.phase == phase || work.needs_user() {
@@ -193,7 +209,7 @@ impl Whole {
 }
 
 #[tokio::test]
-async fn a_story_goes_from_the_form_to_a_reviewed_draft() {
+async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
     let Some(whole) = Whole::new().await else {
         return;
     };
@@ -233,25 +249,32 @@ async fn a_story_goes_from_the_form_to_a_reviewed_draft() {
     assert_eq!(draft.title, "PAY-155 Cache customer lookup");
     for part in [
         "Story: `PAY-155`",
-        "Written by `claude` with `made-up`, started by `alex` in cruisectl.",
+        "Written by `claude`",
         "* The tests passed on the computer of the person who started the agent.",
-        "* Another agent has reviewed it and found nothing to change.",
+        "* Another agent has reviewed it and found 1 point: 1 fixed.",
         "* cruisectl found nothing that is left to do.",
         "* `Updating a customer clears its entry`: met",
-        "Lookups are kept for a while.",
+        "Updates clear the entry.",
     ] {
         assert!(draft.body.contains(part), "{part}: {}", draft.body);
     }
     assert_eq!(work.pr.map(|pr| pr.to_string()), Some("shop/pay#8".into()));
     let git = |words: &[&str]| world.git_in("remote", words);
     assert_eq!(git(&["rev-parse", &branch]), draft.head);
-    assert_eq!(git(&["show", &format!("{branch}:src/cache.txt")]), "sixty");
+    assert_eq!(
+        git(&["show", &format!("{branch}:src/cache.txt")]),
+        "sixty\nforget"
+    );
     assert_eq!(
         world.commit_of("remote", "main"),
         main,
         "only its own branch"
     );
-    assert_eq!(whole.github.changes(), ["POST /repos/shop/pay/pulls"]);
+    // One draft, and nothing else than its description.
+    let changes = whole.github.changes();
+    let (first, others) = changes.split_first().expect("a change");
+    assert_eq!(first, "POST /repos/shop/pay/pulls");
+    assert!(others.iter().all(|name| name == "Describe"), "{others:?}");
     // Neither a copy of the login nor a temporary folder is left.
     let is_empty = |path: &str| {
         let mut all = std::fs::read_dir(world.path("works").join(path)).expect("a folder");

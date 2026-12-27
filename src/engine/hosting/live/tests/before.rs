@@ -442,16 +442,6 @@ reviewer = \"gemini\"
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
 }
 
-/// Nobody should see a choice that can't be made.
-#[tokio::test]
-async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
-    let stage = Stage::closed().await;
-    assert_eq!(stage.look().await.by_itself, None);
-    let branch = stage.seen().await.branch;
-    let outcome = stage.hand_over(&branch).await;
-    assert_eq!(outcome, ActionOutcome::Failed("Not yet.".into()));
-}
-
 /// Two copies of one repo, of which the second is the one for the project of the story.
 fn two_folders() -> String {
     "
