@@ -85,7 +85,8 @@ impl App {
         let name = self.session_name(id).map(|(name, _)| name);
         let name = clean(&name.unwrap_or_default());
         self.close_form();
-        self.open_pane(id, true);
+        // Typing begins after the yes, since a question waits while the user types.
+        self.open_pane(id, false);
         let (lines, _) = with_hidden_shown(&text);
         let first = format!("Paste this into {name}? It gets it once you press Enter there.");
         let lines = [first, String::new()].into_iter().chain(lines);
@@ -122,7 +123,11 @@ impl App {
         let (_, has_hidden) = with_hidden_shown(&text);
         let number = self.panes.pasted.add(&text, vec![id]);
         let pane = self.panes.of(id);
-        let told = pane.map(|pane| pane.paste(number, text, has_hidden));
+        let told = pane.map(|pane| {
+            pane.begin_typing();
+            pane.paste(number, text, has_hidden)
+        });
+        self.follow_typing();
         let notes: Vec<LineRemark> = giving.notes.iter().map(|one| one.note.clone()).collect();
         let request = DraftRequest::Give {
             pr: giving.pr.clone(),

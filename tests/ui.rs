@@ -119,6 +119,7 @@ mod ui {
     mod starting_care;
     mod sub_tasks;
     mod support;
+    mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
     mod terminal_messages;
