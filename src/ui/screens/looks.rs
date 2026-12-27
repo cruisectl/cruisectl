@@ -7,7 +7,8 @@ use ratatui::style::Style;
 use super::words::{LOADING, age};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run, Subject, Talk,
+    Changes, Content, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run, Since, Subject,
+    Talk,
 };
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
@@ -42,6 +43,8 @@ impl Look {
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
             Some(Content::Log(log)) => log.is_final(),
+            // Two commits never change.
+            Some(Content::Since(_)) => true,
             _ => false,
         };
         let waited = now.duration_since(self.asked);
@@ -178,6 +181,13 @@ impl Looks {
     pub fn changes(&self, pr: &PrId) -> Option<&Changes> {
         match self.content(&Subject::Changes(pr.clone()))? {
             Content::Changes(changes) => Some(changes),
+            _ => None,
+        }
+    }
+
+    pub fn since(&self, at: &Subject) -> Option<&Since> {
+        match self.content(at)? {
+            Content::Since(since) => Some(since),
             _ => None,
         }
     }

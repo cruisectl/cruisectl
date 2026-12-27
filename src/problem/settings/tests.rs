@@ -2,6 +2,7 @@ use tempfile::TempDir;
 
 use super::super::tests::{paths, sources_with, write};
 use super::*;
+use crate::pty::LocalModel;
 
 fn lines(text: &str) -> Vec<String> {
     let folder = TempDir::new().expect("temp dir");
@@ -100,7 +101,14 @@ github = "secret/gone"
 fn nothing_set_is_said_too() {
     let lines = lines("");
     assert_eq!(lines[0], "Jira: not set up");
-    assert!(lines.contains(&"Own keys: 0".to_string()), "{lines:?}");
+    // What is on, and what is off, unless the user says so.
+    for line in [
+        "Own keys: 0",
+        "Notifications: yes",
+        "Agents go on after a usage limit: no",
+    ] {
+        assert!(lines.contains(&line.to_string()), "{line}: {lines:?}");
+    }
 }
 
 /// Every setting has to be in this one, so that none is forgotten or shown wrong.
@@ -110,6 +118,8 @@ fn every_setting_is_in_the_report() {
     let lines = lines(
         r#"
 mouse = false
+notifications = true
+continue_after_limit = true
 leave_terminal = "ctrl+g"
 [jira]
 site = "secret.atlassian.net"
@@ -167,6 +177,8 @@ ai_stories = "draft"
             "Limits for agents: 11 at once, 12 waiting pull requests, 13 minutes, 14 turns, \
              15 hours, 16 dollars",
             "Mouse: no",
+            "Notifications: yes",
+            "Agents go on after a usage limit: yes",
             "Key that leaves a terminal: an own one",
             "Own keys: 0",
             "Warnings: 1",
@@ -192,4 +204,21 @@ fn every_agent_that_can_be_set_is_named() {
     );
     let expected = format!("Repo 1: {}", AGENTS.join(", "));
     assert!(lines(&text).contains(&expected), "{:?}", lines(&text));
+}
+
+/// No setting makes one yet, but the sandbox knows them.
+#[test]
+fn a_local_model_is_only_there_or_not() {
+    let folder = TempDir::new().expect("temp dir");
+    fs::create_dir_all(folder.path().join("secret/.git")).expect("create");
+    let text = "[[repos]]\npath = \"~/secret\"\n";
+    let mut config = Config::parse(text, Some(folder.path())).expect("valid");
+    config.repos[0].network.model = Some(LocalModel {
+        port: 7771,
+        name: "secret".into(),
+    });
+
+    let line = about(&config).lines.last().expect("a line").to_string();
+
+    assert_eq!(line, "Repo 1: no agent, a local model");
 }

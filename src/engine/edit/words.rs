@@ -3,9 +3,16 @@
 use crate::domain::{Conflict, OpenStory, Replaced, SavedChange, StoryChange, TEXT, named, quoted};
 use crate::engine::text::{Label, one_line};
 
-pub(super) const KEPT: &str = "These changes are from before and aren't in Jira yet.";
 /// Longer values are cut in the log.
 const LONGEST_VALUE: usize = 60;
+
+/// `ai` is the program that wrote it, or some of it.
+pub(super) fn kept(ai: Option<&str>) -> String {
+    match ai {
+        Some(program) => format!("{program} wrote this change, and it isn't in Jira yet."),
+        None => "These changes are from before and aren't in Jira yet.".into(),
+    }
+}
 
 pub(super) fn changed_since(names: &[String]) -> String {
     let names = names.join(", ");
@@ -52,6 +59,21 @@ pub(super) fn label(story: &OpenStory, change: &StoryChange, is_undo: bool) -> L
         what: one_line(&format!("{what}. {}", parts.join("; "))),
         target: Some(change.key.to_string()),
         done: format!("{done} {}.", change.key),
+    }
+}
+
+impl Label {
+    /// The same for what an AI wrote, or some of it.
+    pub(super) fn by_ai(self, program: Option<&str>) -> Self {
+        let Some(program) = program else {
+            return self;
+        };
+        let rest = self.what.strip_prefix("edit").unwrap_or(&self.what);
+        let what = format!("edit, written by {program}{rest}");
+        Self {
+            what: one_line(&what),
+            ..self
+        }
     }
 }
 

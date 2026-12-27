@@ -10,6 +10,9 @@ const LONGEST: usize = 60;
 
 /// Stands before each line of a text that somebody wrote.
 pub const BAR: &str = "│ ";
+/// Stands before a line of an edit, which goes on with a sign and a space: `+` if the
+/// edit adds the line, `-` if it takes it out. Whoever wraps repeats all of it.
+pub const CHANGED: &str = "┃ ";
 
 /// A text to show within ours. Whoever wraps it has to repeat the bar.
 pub fn quoted(text: &str) -> String {

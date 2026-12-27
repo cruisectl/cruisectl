@@ -56,7 +56,7 @@ fn a_change_is_shown_with_its_lines_below() {
 fn a_search_marks_the_matches_and_jumps() {
     let mut ui = detail(snapshot(), story(142));
     ui.keys("4");
-    ui.read();
+    ui.read_changed(threads(Vec::clear));
     ui.keys("/ATTEMPT");
     ui.key(ENTER);
     assert!(cursor(&ui).contains("for attempt in"), "{}", ui.text());

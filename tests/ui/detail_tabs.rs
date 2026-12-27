@@ -190,6 +190,12 @@ fn a_question_and_a_reason_are_shown_with_the_agent() {
         (waiting(Wants::Permission), "? claude needs permission"),
         (waiting(Wants::Login), "? claude needs a login"),
         (waiting(Wants::Turn), "? claude is done with its turn"),
+        (waiting(Wants::GoOn), "? claude can go on after its limit"),
+        (limited(true), "! claude has reached its usage limit"),
+        (
+            limited(false),
+            "You've hit your session limit · resets 3pm.",
+        ),
         (SessionState::Ended(How::Stopped), "You stopped it."),
         (
             SessionState::Ended(How::EngineStopped),

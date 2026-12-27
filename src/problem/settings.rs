@@ -72,6 +72,8 @@ fn about(config: &Config) -> Part {
         of_loop,
         mouse,
         leave_terminal,
+        notifications,
+        continue_after_limit,
         keys,
         key_lines: _,
         warnings,
@@ -85,6 +87,11 @@ fn about(config: &Config) -> Part {
     }
     part.say("Limits for agents", about_loop(*of_loop));
     part.say("Mouse", Words::yes_or_no(*mouse));
+    part.say("Notifications", Words::yes_or_no(*notifications));
+    part.say(
+        "Agents go on after a usage limit",
+        Words::yes_or_no(*continue_after_limit),
+    );
     let leave = if leave_terminal.is_some() {
         "an own one"
     } else {
@@ -247,7 +254,11 @@ fn about_repo(repo: &RepoConfig) -> Words {
         public_story,
         review_column,
         templates,
-        network: Network { hosts, local_port },
+        network: Network {
+            hosts,
+            local_port,
+            model,
+        },
         tools,
     } = repo;
     let mut all = vec![agents(allowed)];
@@ -263,6 +274,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (*public_story, "stories may be public"),
         (review_column.is_some(), "a status or column for reviews"),
         (local_port.is_some(), "a port"),
+        (model.is_some(), "a local model"),
     ];
     all.extend(
         set.iter()

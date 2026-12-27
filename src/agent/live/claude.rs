@@ -1,10 +1,14 @@
 //! Claude Code in a terminal.
 
-use super::{Adapter, Ask, Command, LiveError, TASK};
+use super::{Adapter, Ask, Command, LiveError, TASK, limit};
 use crate::agent::home::LOGIN;
+use crate::ai::Version;
 
 /// Where it finds its service, and where it renews its login.
 const HOSTS: [&str; 2] = ["api.anthropic.com", "platform.claude.com"];
+
+/// The first one that can go on by itself after a usage limit.
+const FIRST_THAT_CONTINUES: Version = Version(2, 1, 234);
 
 /// The rules and settings of the repo stay, and Claude Code asks whether to
 /// trust them.
@@ -24,6 +28,10 @@ impl Adapter for Claude {
         // In one argument, so that no name can become an option.
         arguments.extend(ask.model.map(|model| format!("--model={model}")));
         let mut add = |option: &str, value: String| arguments.extend([option.into(), value]);
+        let version = Version::find(ask.version);
+        let can_continue = version.is_some_and(|version| version >= FIRST_THAT_CONTINUES);
+        let continues = ask.continues_after_limit && can_continue;
+        add("--settings", limit::settings(continues));
         // Keeps the login out of the conversation. A command of the agent can
         // still read it.
         let login = format!("Read(//**/{LOGIN}),Edit(//**/{LOGIN})");

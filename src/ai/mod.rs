@@ -9,6 +9,10 @@ mod error;
 mod events;
 mod folder;
 mod group;
+mod improve;
+mod kept;
+pub mod local;
+mod local_answer;
 mod open_code;
 mod open_code_settings;
 mod process;
@@ -38,6 +42,7 @@ use serde_json::Value;
 pub use environment::Environment;
 pub use error::AiError;
 pub(crate) use events::objects_in;
+pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
 pub use programs::Programs;
 pub(crate) use prompt::{quote, with_texts};
 pub(crate) use run::is_model;
@@ -127,6 +132,9 @@ pub struct Host {
     pub limits: Limits,
 }
 
+/// The most time that one answer takes, with everything before it.
+pub const LONGEST_ANSWER: Duration = Duration::from_secs(3 * 60);
+
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// For everything until the answer is there, with the second try.
@@ -142,7 +150,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            answer: Duration::from_secs(3 * 60),
+            answer: LONGEST_ANSWER,
             status: Duration::from_secs(10),
             interrupt: Duration::from_secs(5),
             terminate: Duration::from_secs(2),

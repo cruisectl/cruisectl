@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::save_queue::{Job, Part, SaveQueue};
 use super::trouble::Source;
-use crate::domain::{JiraAccount, LogEntry, ReviewDraft};
+use crate::domain::{JiraAccount, LastLook, LogEntry, ReviewDraft};
 use crate::store::{
     self, Cached, Loaded, Meta, PrLink, RemarkAnswer, SavedDeed, SavedReady, SavedSession, Store,
     StoreError,
@@ -88,6 +88,10 @@ impl Disk {
 
     pub fn drafts(&self) -> Result<Loaded<ReviewDraft>, StoreError> {
         lock(&self.0.store).drafts()
+    }
+
+    pub fn last_looks(&self) -> Result<Loaded<LastLook>, StoreError> {
+        lock(&self.0.store).last_looks()
     }
 
     pub fn load_sessions(&self) -> Result<Loaded<SavedSession>, StoreError> {

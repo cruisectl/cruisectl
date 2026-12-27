@@ -166,7 +166,11 @@ impl Engine {
         entry.is_unclear().then_some(page)
     }
 
-    async fn fresh_story(&self, account: &Account, key: &StoryKey) -> Result<OpenStory, PortError> {
+    pub(super) async fn fresh_story(
+        &self,
+        account: &Account,
+        key: &StoryKey,
+    ) -> Result<OpenStory, PortError> {
         let key = key.clone();
         self.ask_jira(account, async move |jira| jira.open_story(&key).await)
             .await
@@ -192,7 +196,7 @@ fn is_sent(edit: &StoryEdit) -> bool {
     matches!(edit.state, EditState::Sent(_))
 }
 
-fn new_edit(account: &Account, story: OpenStory) -> StoryEdit {
+pub(super) fn new_edit(account: &Account, story: OpenStory) -> StoryEdit {
     StoryEdit {
         id: Uuid::new_v4(),
         was: Vec::new(),
@@ -203,6 +207,7 @@ fn new_edit(account: &Account, story: OpenStory) -> StoryEdit {
         state: EditState::Writing,
         to_show: None,
         may_arrive: false,
+        ai: None,
         since: Timestamp::now(),
     }
 }
