@@ -16,6 +16,7 @@ const LEAST_TITLE_WIDTH: usize = 20;
 const MOST_TITLE_LINES: usize = 2;
 const PENDING: &str = " …";
 const GAP: &str = "  ";
+const NARROW_GAP: &str = " ";
 
 /// The sign and the space after it. Everything else begins in the same column.
 const SIGN_WIDTH: usize = 2;
@@ -75,14 +76,15 @@ fn with_start(start: Span<'static>, mut line: Line<'static>) -> Line<'static> {
     line
 }
 
-/// The pull requests and the points. Without room for both, the pull requests
-/// go first.
+/// The pull requests and the points. Without room for both, they move closer together, and
+/// then the pull requests go first.
 fn numbers(story: &Story, facts: &Facts, room: usize) -> String {
     let points = story.points.map(points);
     let all = [facts.numbers(story), points.clone()];
     let all: Vec<String> = all.into_iter().flatten().collect();
-    [all.join(GAP), points.unwrap_or_default()]
-        .into_iter()
+    let both = [GAP, NARROW_GAP].map(|gap| all.join(gap));
+    both.into_iter()
+        .chain(points)
         .find(|text| width(text) <= room)
         .unwrap_or_default()
 }

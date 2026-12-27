@@ -32,11 +32,11 @@ fn a_card_shows_what_matters_now() {
         ("PAY-151", "● PAY-151 3 pts / Add rate limit / claude works"),
         (
             "PAY-133",
-            "○ PAY-133 #83 5 pts / Audit log endpoint / waits too long: 5d · not proven / waiting for Lena",
+            "○ PAY-133 #83 5 pts / Audit log endpoint / waits too long: 5d / not proven: checks missing / waiting for Lena",
         ),
         (
             "PAY-129",
-            "! PAY-129 #91 3 pts / Token refresh / Lena · your review, 2h / not proven",
+            "! PAY-129 #91 3 pts / Token refresh / Lena · your review, 2h / not proven: checks missing",
         ),
         ("PAY-155", "○ PAY-155 3 pts / Cache customer lookup / ready"),
         (
@@ -161,8 +161,33 @@ fn a_name_is_only_shortened_to_make_room() {
     let start = "! PAY-142 #88 5 pts / Retry failed webhooks";
     let both = format!("{start} / Maximilian Weber · your check, 35m / clean");
     assert_eq!(named("Maximilian Weber", 160), both);
-    let first = format!("{start} / Maximilian Weber · clean / your check, 35m");
-    assert_eq!(named("Maximilian Weber", 120), first);
+    let below = format!("{start} / Maximilian Weber / your check, 35m · clean");
+    assert_eq!(named("Maximilian Weber", 120), below);
+}
+
+/// Beside the name it would seem to be about the person, and what needs me comes first.
+#[test]
+fn nothing_stands_before_the_reason_that_needs_me() {
+    assert_eq!(
+        demo_card("PAY-129", 100),
+        "! PAY-129 #91 3 pts / Token refresh / Lena · your review / not proven"
+    );
+    let long = with(demo_sprint(), "PAY-129", |story| Story {
+        assignee: Some(person("Konstantin-Alexander")),
+        ..story
+    });
+    assert_eq!(
+        alone(long, "PAY-129", 100),
+        "! PAY-129 #91 3 pts / Token refresh / Konstantin-Alexan… / your review, 2h / not proven"
+    );
+}
+
+#[test]
+fn both_numbers_stay_when_they_fit_with_less_space() {
+    let buffer = |width| Ui::showing(demo_sprint(), (width, 30)).text();
+    let (narrow, wide) = (buffer(100), buffer(160));
+    assert!(narrow.contains("PAY-139  #85 2 pts"), "{narrow}");
+    assert!(wide.contains("#85  2 pts"), "{wide}");
 }
 
 #[test]

@@ -70,7 +70,7 @@ fn a_reviewer_of_two_prs_is_named_once() {
 
     let card = alone(Snapshot { prs, ..snapshot }, "PAY-133", 160);
     assert!(
-        card.ends_with("waits too long: 5d · not proven / waiting for Lena"),
+        card.ends_with("waits too long: 5d / not proven: checks missing / waiting for Lena"),
         "{card}"
     );
 }
@@ -97,7 +97,7 @@ fn a_colleagues_card_names_the_reviewers() {
 
     assert_eq!(
         alone(snapshot, "PAY-129", 160),
-        "○ PAY-129 #91 3 pts / Token refresh / Lena · not proven / waiting for Priya, Jonas"
+        "○ PAY-129 #91 3 pts / Token refresh / Lena · not proven: checks missing / waiting for Priya, Jonas"
     );
 }
 
