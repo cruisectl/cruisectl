@@ -165,6 +165,7 @@ async fn a_program_without_its_way_out_is_ended() {
         let network = Network {
             hosts: vec!["api.example.com".into()],
             local_port: None,
+            model: None,
         };
         let way = WayOut::new(network, Arc::new(Internet), true).expect("sockets");
         let (way, open) = way.expect("something may be reached");

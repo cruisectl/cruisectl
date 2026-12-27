@@ -132,6 +132,43 @@ async fn only_the_named_port_of_this_computer_is_reached() {
     assert_eq!(running.blocked(), [expected]);
 }
 
+#[tokio::test]
+async fn a_program_in_the_sandbox_reaches_only_its_model() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let (database, port) = (echo().await.port(), echo().await.port());
+    let mut limits = fake.agent_with(&[HOST], Some(database));
+    if let Limits::Agent { network, .. } = &mut limits {
+        let name = "qwen3:8b".into();
+        network.model = Some(LocalModel { port, name });
+    }
+    let ask = |path: &str| {
+        let body = r#"{"model":"qwen3:8b","messages":[]}"#;
+        format!(
+            "exec 9<>/dev/tcp/127.0.0.1/{port}
+             printf 'POST {path} HTTP/1.1\\r\\nContent-Length: {}\\r\\n\\r\\n{body}' >&9
+             head -n 3 <&9; exec 9<&-",
+            body.len()
+        )
+    };
+    let script = format!(
+        "{}\n{}\nhead -n 1 </dev/tcp/127.0.0.1/{database}",
+        ask("/v1/chat/completions"),
+        ask("/api/pull")
+    );
+    let launch = in_bash(&fake, &script, limits);
+    let running = piped(launch, "", Arc::new(Internet));
+    let text = said(&running).await;
+    // The server greets, and sends back what it got.
+    assert_eq!(text.matches("welcome").count(), 2, "{text}");
+    assert!(text.contains(&format!("Host: 127.0.0.1:{port}")), "{text}");
+    let why = "/api/pull was refused, because only questions to the model qwen3:8b are allowed";
+    assert!(text.contains(&format!("403 {why}")), "{text}");
+    assert_eq!(running.blocked(), [why]);
+}
+
 /// Also if a program tries to go on alone.
 #[tokio::test]
 async fn the_proxy_ends_with_its_step() {
