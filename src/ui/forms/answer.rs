@@ -11,7 +11,7 @@ use super::noted::NoteList;
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
-use crate::domain::work::{UserWish, WorkId, WorkRequest, WorkView};
+use crate::domain::work::{Noted, UserWish, WorkId, WorkRequest, WorkView};
 use crate::domain::{BAR, Content, ReviewDraft, Sha, quoted};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
@@ -24,6 +24,8 @@ use crate::ui::text::{clean, wrap_quoted};
 const MOST: usize = 10_000;
 const NOT_READ: &str = "Wait until your notes are here.";
 const OTHER_NOTES: &str = "Your notes have changed meanwhile. Look at them again.";
+const OTHER_TEXT: &str = "Your text has changed meanwhile. Send it again.";
+const OTHER_BOTH: &str = "The question and your notes have changed meanwhile. Look at both, then send your answer again.";
 const EMPTY: &str = "Write something first.";
 const OTHER: &str = "The question is another one now. Read it, then send your answer again.";
 const NO_QUESTION: &str = "It asks nothing now. Send this only if something should still change.";
@@ -53,13 +55,21 @@ struct AnswerForm {
     /// Whether the keys go to the notes instead of the text.
     is_in_notes: bool,
     /// What it wanted to send before it read the notes again.
-    sent_before: Option<Box<WorkRequest>>,
+    sent_before: Option<Box<SentBefore>>,
     text: Area,
     problem: Option<&'static str>,
     /// The engine has refused the answer, and nothing newer is known since.
     is_refused: bool,
     /// Whether the work takes an answer, as far as is known.
     is_open: bool,
+}
+
+#[derive(Debug)]
+struct SentBefore {
+    request: WorkRequest,
+    notes: Vec<Noted>,
+    /// What the user has to know of the work since then.
+    news: Option<&'static str>,
 }
 
 /// `story` is its name, and it is safe to show. `head` is the newest commit of its pull request.
@@ -133,11 +143,15 @@ impl AnswerForm {
             self.title = title(work, &self.story);
             self.is_refused = false;
         }
-        self.problem = Some(match open.map(|work| &work.hold) {
+        let news = Some(match open.map(|work| &work.hold) {
             Some(Some(_)) => OTHER,
             Some(None) => NO_QUESTION,
             None => NOT_NOW,
         });
+        self.problem = news;
+        if let Some(before) = &mut self.sent_before {
+            before.news = news;
+        }
     }
 
     /// The rows of the question that are visible. The rest is one key away.
@@ -200,10 +214,15 @@ impl AnswerForm {
         };
         self.problem = None;
         // The engine has refused it. That can be because of a note that has changed.
+        let notes = self.notes.chosen();
         if self.is_refused
             && let Some(again) = self.notes.read_again()
         {
-            self.sent_before = Some(Box::new(request));
+            self.sent_before = Some(Box::new(SentBefore {
+                request,
+                notes,
+                news: None,
+            }));
             return FormStep::Draft(again);
         }
         FormStep::Tell(Box::new(request))
@@ -305,11 +324,20 @@ impl Form for AnswerForm {
             return next;
         };
         // Only what the user has seen goes to the agent.
-        if self.request().is_ok_and(|now| now == *before) {
-            return FormStep::Tell(before);
-        }
-        self.is_refused = false;
-        self.problem = Some(OTHER_NOTES);
+        let has_same_notes = self.notes.chosen() == before.notes;
+        self.problem = Some(match before.news {
+            Some(NOT_NOW) => NOT_NOW,
+            Some(_) if !has_same_notes => OTHER_BOTH,
+            Some(news) => news,
+            None if !has_same_notes => OTHER_NOTES,
+            None if self.request().is_ok_and(|now| now == before.request) => {
+                self.problem = None;
+                return FormStep::Tell(Box::new(before.request));
+            }
+            None => OTHER_TEXT,
+        });
+        // A closed form still waits for the work to take an answer.
+        self.is_refused = !self.is_open;
         next
     }
 

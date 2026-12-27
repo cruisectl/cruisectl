@@ -11,20 +11,19 @@ use uuid::Uuid;
 
 use super::FormStep;
 use super::fields::one_row;
-use super::review::place;
 use crate::domain::work::Noted;
 use crate::domain::{Changes, PrId, ReviewDraft, Sha, Subject};
 use crate::protocol::DraftRequest;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
+use crate::ui::screens::detail::shorten::fit_path;
 use crate::ui::signs::CURSOR;
-use crate::ui::text::fit;
+use crate::ui::text::{fit, width};
 
 const MOST_ROWS: usize = 4;
 const UNREAD: &str = "Your notes on lines can't be read, so they stay here.";
-/// Nobody has looked yet where the lines are by now.
-const MAYBE: &str = " (the code may have changed)";
-const CHANGED: &str = " (the code has changed)";
+/// So many columns of a note are always there, so that no two rows look the same.
+const START: usize = 24;
 
 #[derive(Debug, Default)]
 pub struct NoteList {
@@ -239,13 +238,15 @@ impl NoteList {
 
     fn row(&self, one: &Noted, columns: usize) -> String {
         let mark = if self.goes(one) { "[x]" } else { "[ ]" };
-        let doubt = match (one.may_not_fit, &one.commit) {
-            (false, _) => "",
-            (true, Some(_)) => MAYBE,
-            (true, None) => CHANGED,
-        };
-        let text = format!("{}{doubt} {}", place(&one.note), one.note.body);
         let room = columns.saturating_sub(mark.len() + 1);
-        format!("{mark} {}", one_row(&text, room))
+        let body = one_row(&one.note.body, room);
+        let doubt = one.doubt();
+        let place = one.note.place();
+        let (path, line) = place.rsplit_once(':').unwrap_or((&place, ""));
+        // The end of a path tells more than its start.
+        let others = width(line) + width(doubt) + 2 + width(&body).min(START);
+        let path = fit_path(path, room.saturating_sub(others));
+        let text = format!("{path}:{line}{doubt} {body}");
+        format!("{mark} {}", fit(&text, room))
     }
 }

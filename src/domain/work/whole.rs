@@ -119,7 +119,7 @@ fn wishes(points: &[Open]) -> impl Iterator<Item = String> {
     points.iter().filter_map(|point| match point {
         Open::Wish { text, .. } => Some(text.clone()),
         Open::Picked { comment, .. } => Some(comment.text.clone()),
-        Open::Noted { note, .. } => Some(note.note.body.clone()),
+        Open::Noted { note, .. } => Some(note.in_words()),
         _ => None,
     })
 }

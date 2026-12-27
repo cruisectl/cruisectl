@@ -1,7 +1,7 @@
 //! Notes on lines go back to the agent together with a text, and never to GitHub.
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::work::{Hold, Noted, Phase, UserWish, WorkRequest};
+use cruisectl::domain::work::{Hold, Noted, Phase, UserWish, WorkRequest, WorkView};
 use cruisectl::domain::*;
 use cruisectl::protocol::{ActionOutcome, DraftRequest, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -520,4 +520,88 @@ fn a_question_leaves_room_for_the_notes_and_the_text() {
             "Esc Cancel",
         ],
     );
+}
+
+/// Two rows that look the same would be a yes to something unseen.
+#[test]
+fn a_long_path_leaves_the_line_the_doubt_and_the_note_visible() {
+    let long = |id, body: &str| LineRemark {
+        path: "services/payments/src/main/java/com/example/payments/checkout/CardService.java"
+            .into(),
+        ..note(id, body)
+    };
+    let notes = vec![long(1, "Rename it")];
+    let ui = form(Some(draft(notes, vec![long(2, &"Why so? ".repeat(20))])));
+    shows(
+        &ui,
+        &[
+            "/checkout/CardService.java:11 Rename it",
+            "Service.java:12 (the code has changed) Why so? Why so?",
+        ],
+    );
+}
+
+fn refused_once(ui: &mut Ui) -> Vec<Effect> {
+    let (id, _) = asked_once(&ui.ctrl('s'));
+    let refused = ActionOutcome::Failed("No.".into());
+    ui.app.on_message(outcome(id, refused));
+    ui.ctrl('s')
+}
+
+fn now_asks(ui: &mut Ui, change: impl FnOnce(&mut WorkView)) {
+    let other = one(|work| {
+        work.pr = Some(pr_id(NUMBER));
+        work.hold = Some(push_failed("rejected"));
+        work.since = ago(1);
+        change(work);
+    });
+    ui.app.on_message(ToUi::Snapshot(Box::new(other)));
+}
+
+/// It comes while the notes are read again.
+#[test]
+fn another_question_is_not_called_a_change_of_the_notes() {
+    for (count, says) in [
+        (1, "The question is another one now."),
+        (2, "The question and your notes have changed meanwhile."),
+    ] {
+        let mut ui = form(Some(notes_of(1)));
+        ui.keys("Yes");
+        let effects = refused_once(&mut ui);
+        now_asks(&mut ui, |_| {});
+        let next = has_notes(&mut ui, &effects, Some(notes_of(count)));
+        assert_eq!(asked_for(&next), []);
+        shows(&ui, &[says, "Yes"]);
+        assert!(!ui.shows("Your notes have"), "{}", ui.text());
+        let request = asked_once(&ui.ctrl('s')).1;
+        assert!(matches!(request, WorkRequest::Tell { seen, .. } if seen == ago(1)));
+    }
+}
+
+#[test]
+fn a_text_that_was_changed_meanwhile_is_named_as_such() {
+    let mut ui = form(Some(notes_of(1)));
+    ui.keys("Yes");
+    let effects = refused_once(&mut ui);
+    ui.keys(" but");
+    let next = has_notes(&mut ui, &effects, Some(notes_of(1)));
+    assert_eq!(asked_for(&next), []);
+    shows(&ui, &["Yes but", "Your text has changed meanwhile."]);
+    let here = vec![as_sent(note(1, "Note 1"), Some(head()), false)];
+    assert_eq!(sent(&ui.ctrl('s')), wish("Yes but", here));
+}
+
+/// The user has the folder for a while, and then the work takes an answer again.
+#[test]
+fn a_form_that_was_closed_while_it_read_the_notes_opens_again() {
+    let mut ui = form(Some(notes_of(1)));
+    ui.keys("Yes");
+    let effects = refused_once(&mut ui);
+    now_asks(&mut ui, |work| work.hold = Some(Hold::TakenOver));
+    has_notes(&mut ui, &effects, Some(notes_of(1)));
+    shows(&ui, &["It takes no answer now."]);
+    now_asks(&mut ui, |work| work.since = ago(0));
+    shows(&ui, &["The question is another one now."]);
+    let request = asked_once(&ui.ctrl('s')).1;
+    assert!(matches!(request, WorkRequest::Tell { seen, .. } if seen == ago(0)));
 }

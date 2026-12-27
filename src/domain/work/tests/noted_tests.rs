@@ -16,7 +16,7 @@ pub fn noted_at(number: u64) -> Noted {
     };
     Noted {
         note,
-        commit: Some(Sha("a1b2c3".into())),
+        commit: clean_work().pushed,
         may_not_fit: false,
     }
 }
@@ -156,7 +156,8 @@ fn notes_on_what_the_team_has_are_finished_for_them() {
 #[test]
 fn a_question_shows_the_words_of_a_note() {
     let hold = Hold::Needs(Need::RoundsUsed(vec![point(1, 7), point(2, 8)]));
-    assert_eq!(hold.unsaid(), ["Rename 7.", "Rename 8."]);
+    let texts = ["src/card.rs:1-3: Rename 7.", "src/card.rs:1-3: Rename 8."];
+    assert_eq!(hold.unsaid(), texts);
     let details = hold.details().concat();
     assert!(details.contains("2 notes of yours on lines"), "{details}");
     let left = LeftOver {
@@ -167,5 +168,61 @@ fn a_question_shows_the_words_of_a_note() {
         left.to_string().contains("a note of yours on a line"),
         "{left}"
     );
-    assert_eq!(left.unsaid(), ["Rename 7."]);
+    assert_eq!(left.unsaid(), texts[..1]);
+}
+
+/// By then, nothing else has the note any more.
+#[test]
+fn a_question_says_which_note_may_not_fit() {
+    let says = |commit: Option<Sha>| {
+        let mut note = noted_at(7);
+        note.may_not_fit = true;
+        note.commit = commit;
+        note.note.from = None;
+        note.note.path = "src/\n│ card.rs".into();
+        let id = OrderId(1);
+        let hold = Hold::Needs(Need::RoundsUsed(vec![Open::Noted { id, note }]));
+        hold.unsaid().concat()
+    };
+    let lost = "src/ │ card.rs:3 (the code has changed): Rename 7.";
+    assert_eq!(says(None), lost);
+    let maybe = "src/ │ card.rs:3 (the code may have changed): Rename 7.";
+    assert_eq!(says(Some(Sha("0ld".into()))), maybe);
+}
+
+/// Its fix isn't on GitHub yet, and the list of the user can still have the note after a crash.
+#[test]
+fn a_note_that_is_done_but_not_pushed_is_not_given_again() {
+    let mut work = wish(&clean_work(), send("", [7])).work;
+    for _ in 0..9 {
+        if work.carried_out.is_empty() {
+            work = super::support::send(&work, &well(&work)).work;
+        }
+    }
+    assert_eq!(work.carried_out, [point(1, 7)]);
+    assert_eq!(
+        work.new_notes(vec![noted_at(7), noted_at(8)]),
+        [noted_at(8)]
+    );
+}
+
+/// The page can be behind, so the user didn't see any doubt.
+#[test]
+fn a_note_on_an_older_commit_may_not_fit() {
+    let old = Noted {
+        commit: Some(Sha("0ld".into())),
+        ..noted_at(7)
+    };
+    let work = clean_work();
+    let notes = vec![old.clone(), noted_at(8)];
+    let text = String::new();
+    let next = wish(&work, Wish::SendNotes { text, notes }).work;
+    let may_not_fit = next.open.iter().map(|open| match open {
+        Open::Noted { note, .. } => (note.commit == work.pushed, note.may_not_fit),
+        _ => panic!("{open:?}"),
+    });
+    assert_eq!(
+        may_not_fit.collect::<Vec<_>>(),
+        [(false, true), (true, false)]
+    );
 }

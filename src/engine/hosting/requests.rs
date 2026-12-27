@@ -31,6 +31,8 @@ const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent 
 const GIVEN: &str = "The agent gets this comment.";
 const OTHER_NOTES: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s \
     to see them as they are now.";
+const OLDER_NOTES: &str = "The code has changed since you looked, so it checks first whether \
+    everything still fits.";
 const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
     again after a restart.";
 const NO_REASON: &str = "Write why this is fine.";
@@ -92,7 +94,10 @@ impl Engine {
     ) -> Result<String, String> {
         let mut states = host.works.states().into_iter();
         let its = states.find(|state| state.saved.work.id == work);
-        let pr = its.and_then(|state| state.saved.work.pr);
+        let its = its.map(|state| state.saved.work);
+        let is_ahead = |one: &Noted| its.as_ref().is_some_and(|work| work.is_ahead_of(one));
+        let is_older = notes.iter().any(is_ahead);
+        let pr = its.and_then(|work| work.pr);
         let own: Vec<LineRemark> = notes.iter().map(|one| one.note.clone()).collect();
         if let Some(pr) = &pr
             && !self.lock().has_notes(pr, &own)
@@ -109,11 +114,10 @@ impl Engine {
             1 => "The agent has your note now.".into(),
             count => format!("The agent has your {count} notes now."),
         };
-        Ok(if is_saved {
-            given
-        } else {
-            format!("{given} {STILL_LISTED}")
-        })
+        let older = is_older.then_some(OLDER_NOTES);
+        let listed = (!is_saved).then_some(STILL_LISTED);
+        let said = [older, listed].into_iter().flatten();
+        Ok(said.fold(given, |said, more| format!("{said} {more}")))
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
