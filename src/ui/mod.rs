@@ -17,6 +17,7 @@ pub mod layout;
 pub mod link;
 pub mod pane;
 pub mod screens;
+pub mod signs;
 mod suggest;
 pub mod terminal;
 pub mod text;

@@ -98,7 +98,7 @@ fn checked(text: &str, width: u16) -> Cow<'_, str> {
 pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<'_>>) {
     let area = area.intersection(buffer.area);
     let rule = "─".repeat(usize::from(area.width));
-    buffer.set_stringn(area.x, area.y, rule, area.width.into(), theme.dim());
+    buffer.set_stringn(area.x, area.y, rule, area.width.into(), theme.line());
     let mut x = area.x + 1;
     for part in parts {
         // For the text with a space at both ends.

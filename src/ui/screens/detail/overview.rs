@@ -1,5 +1,6 @@
 //! What the state is, and what is next.
 
+use crate::ui::signs;
 use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
@@ -13,7 +14,7 @@ use super::{Context, agent, readiness, work};
 use crate::domain::sprint_name::called_in_a_row;
 use crate::domain::{Cleanliness, Link, MergeState, Pr, RunState, Story};
 use crate::ui::text::{clean, pad, width};
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 
 pub fn draw(doc: &mut Doc, subject: &Subject, context: &Context) {
     draw_waits(doc, subject, context);
@@ -135,8 +136,10 @@ fn draw_story(doc: &mut Doc, subject: &Subject, story: &Story) {
     for (label, value) in rows.into_iter().chain(place) {
         doc.field(label, vec![Span::raw(value)]);
     }
-    let (text, style) = readiness::row(story, doc.theme);
-    doc.long_field("Readiness", &text, style);
+    match readiness::row(story) {
+        Some((sign, text)) => doc.signed_field("Readiness", sign, &text),
+        None => doc.field("Readiness", vec![Span::raw("Not checked yet")]),
+    }
 }
 
 fn draw_pr(doc: &mut Doc, subject: &Subject, pr: &Pr) {
@@ -172,29 +175,34 @@ fn draw_pr(doc: &mut Doc, subject: &Subject, pr: &Pr) {
 /// Whether it is clean, with everything that speaks against it.
 fn draw_answer(doc: &mut Doc, clean: &Cleanliness) {
     let theme = doc.theme;
-    let (text, style, flaws) = match clean {
-        Cleanliness::Clean(_) => ("✓ Clean", theme.good(), &[][..]),
-        Cleanliness::NotClean { flaws, .. } => ("✗ Not clean", theme.danger(), &flaws[..]),
-        Cleanliness::Unknown(_) => ("? Not proven", theme.warning(), &[][..]),
+    let (sign, text, tone, flaws) = match clean {
+        Cleanliness::Clean(_) => (signs::DONE, "Clean", Tone::Good, &[][..]),
+        Cleanliness::NotClean { flaws, .. } => (signs::FAILED, "Not clean", Tone::Bad, &flaws[..]),
+        Cleanliness::Unknown(_) => (signs::UNSURE, "Not proven", Tone::Ask, &[][..]),
     };
-    doc.field("State", vec![Span::styled(text, style)]);
+    let sign = Span::styled(format!("{sign} "), theme.sign(tone));
+    doc.field("State", vec![sign, Span::styled(text, theme.word(tone))]);
     let flaws = flaws.iter().map(ToString::to_string);
-    draw_reasons(doc, "✗", flaws);
-    draw_reasons(doc, "?", clean.gaps().iter().map(ToString::to_string));
+    draw_reasons(doc, signs::FAILED, flaws);
+    draw_reasons(
+        doc,
+        signs::UNSURE,
+        clean.gaps().iter().map(ToString::to_string),
+    );
 }
 
 /// Whether GitHub would merge it, with all that stops it in one line. What nobody
 /// knows is written out below, unless the state says it already.
 fn draw_merge(doc: &mut Doc, pr: &Pr) {
-    let (symbol, style, gaps) = match &pr.merge {
-        MergeState::Ready => ("✓", doc.theme.good(), &[][..]),
-        MergeState::Blocked { gaps, .. } => ("!", doc.theme.warning(), &gaps[..]),
-        MergeState::Unknown(gaps) => ("?", doc.theme.warning(), &gaps[..]),
+    let (symbol, tone, gaps) = match &pr.merge {
+        MergeState::Ready => (signs::DONE, Tone::Good, &[][..]),
+        MergeState::Blocked { gaps, .. } => (signs::LOOK, Tone::Ask, &gaps[..]),
+        MergeState::Unknown(gaps) => (signs::UNSURE, Tone::Ask, &gaps[..]),
     };
-    doc.long_field("Merge", &format!("{symbol} {}", pr.merge.short()), style);
+    doc.signed_field("Merge", (symbol, tone), &pr.merge.short());
     let known = pr.clean.gaps();
     let others = gaps.iter().filter(|gap| !known.contains(gap));
-    draw_reasons(doc, "?", others.map(ToString::to_string));
+    draw_reasons(doc, signs::UNSURE, others.map(ToString::to_string));
 }
 
 /// Each on rows of its own. Some have the same words, such as those about comments.
@@ -248,22 +256,19 @@ fn checks(
         }
     }
     match worst {
-        Some(mark) => {
-            let text = format!("{} {}", mark.symbol, counts.join(", "));
-            vec![Span::styled(text, mark.style)]
-        }
+        Some(mark) => mark.beside(counts.join(", ")).into(),
         None => vec![Span::raw(nothing)],
     }
 }
 
-fn reviews(pr: &Pr, theme: Theme) -> Vec<Span<'static>> {
+fn reviews(pr: &Pr, theme: Theme) -> Vec<Vec<Span<'static>>> {
     if pr.reviewers.is_empty() {
-        return vec![Span::raw("Nobody was asked yet")];
+        return vec![vec![Span::raw("Nobody was asked yet")]];
     }
     let review = |review: &crate::domain::Review| {
         let mark = verdict_mark(review.verdict, theme);
-        let text = format!("{} {} {}", mark.symbol, name(&review.name()), mark.word);
-        Span::styled(text, mark.style)
+        let text = format!("{} {}", name(&review.name()), mark.word);
+        mark.beside(text).into()
     };
     pr.reviewers.iter().map(review).collect()
 }

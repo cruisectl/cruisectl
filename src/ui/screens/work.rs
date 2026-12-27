@@ -352,7 +352,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
 fn style(kind: Kind, theme: Theme) -> Style {
     match kind {
         Kind::NeedsYou => theme.warning(),
-        Kind::Agents => theme.active(),
+        Kind::Agents => Style::new(),
         Kind::Waiting | Kind::ToDo => theme.dim(),
     }
 }

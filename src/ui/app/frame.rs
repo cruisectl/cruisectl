@@ -1,5 +1,6 @@
 //! Draws the frame, the open screen and what lies on top of it.
 
+use crate::ui::signs;
 use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
@@ -136,6 +137,13 @@ impl App {
     }
 
     pub fn draw(&self, frame: &mut Frame, now: Timestamp) {
+        self.draw_all(frame, now);
+        if self.theme.has_plain_signs() {
+            signs::make_plain(frame.buffer_mut());
+        }
+    }
+
+    fn draw_all(&self, frame: &mut Frame, now: Timestamp) {
         self.keep_last_frame();
         self.drawn_at.set(now);
         let window = frame.area();
@@ -202,7 +210,7 @@ impl App {
             self.draw_panes(frame, wide, view.as_ref());
         } else {
             let line = "─".repeat(usize::from(rule.width));
-            frame.render_widget(Line::styled(line, self.theme.dim()), rule);
+            frame.render_widget(Line::styled(line, self.theme.line()), rule);
             self.draw_body(frame, body, view.as_ref());
         }
         // A screen may offer other keys in a window of another size.
@@ -477,7 +485,7 @@ impl App {
             }
             Engine::Starting => {
                 let text = "Waiting for the engine...".into();
-                Some(Message::new(text, self.theme.active()))
+                Some(Message::new(text, Style::new()))
             }
             Engine::Late => Some(Message::new(self.late(first), self.theme.danger())),
             // The question about it says the same.

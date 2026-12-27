@@ -147,7 +147,7 @@ impl Why {
             }
         };
         let mark = run_mark(state, theme);
-        let symbol = Span::styled(format!("{} ", mark.symbol), mark.style);
+        let symbol = mark.sign();
         let name = Span::styled(clean(name), theme.title());
         fit_line(vec![symbol, name, dim(about)], width).0
     }

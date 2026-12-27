@@ -1,14 +1,76 @@
-//! Styles from the terminal's own 16 colors, so that they fit light and dark
-//! themes. A color never says anything that the text does not say too.
+//! Styles from the terminal's own colors, so that they fit light and dark themes. If the
+//! terminal tells how its colors look, those that can't be read get mixed with the color
+//! of its text. A color never says anything that the text does not say too.
 
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::terminal::{self, Marks, Rgb, Underline};
+use self::readable::{LINE, TEXT, nearest, quiet, readable};
+use crate::terminal::{self, Colors, Marks, Rgb, Underline};
+
+mod readable;
+#[cfg(test)]
+mod schemes;
+#[cfg(test)]
+mod tests;
+
+/// Which colors the terminal around us can show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Depth {
+    /// Its own 16.
+    Sixteen,
+    /// Also the 240 that look the same everywhere.
+    Indexed,
+    /// All.
+    Full,
+}
+
+/// What a sign says, which decides its color and that of the word beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    /// Nothing to look at.
+    Quiet,
+    /// Done and fine.
+    Good,
+    /// Somebody or something is at work.
+    Busy,
+    /// Needs you.
+    Ask,
+    /// Failed, or can't be undone.
+    Bad,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
-    colors: bool,
+    /// None if there should be no colors.
+    colors: Option<Palette>,
+    has_plain_signs: bool,
 }
+
+/// The color for each job. Without one, the terminal's own text is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Palette {
+    quiet: Option<Color>,
+    line: Option<Color>,
+    here: Color,
+    good: Color,
+    busy: Color,
+    ask: Color,
+    bad: Color,
+    /// Text and background.
+    pointer: (Color, Color),
+}
+
+/// Not yellow for what needs you, which is too bright on light themes.
+const SIXTEEN: Palette = Palette {
+    quiet: None,
+    line: None,
+    here: Color::Green,
+    good: Color::Green,
+    busy: Color::Cyan,
+    ask: Color::Magenta,
+    bad: Color::Red,
+    pointer: (Color::Black, Color::Yellow),
+};
 
 impl Default for Theme {
     fn default() -> Self {
@@ -17,9 +79,84 @@ impl Default for Theme {
 }
 
 impl Theme {
-    /// Without `colors` only bold, dim and reversed text is left.
+    /// Without `colors` only bold, dim, underlined and reversed text is left.
     pub fn new(colors: bool) -> Self {
-        Self { colors }
+        Self {
+            colors: colors.then_some(SIXTEEN),
+            has_plain_signs: false,
+        }
+    }
+
+    /// For a terminal that can't show our signs, see [`super::signs`].
+    #[must_use]
+    pub fn with_plain_signs(self, has_plain_signs: bool) -> Self {
+        Self {
+            has_plain_signs,
+            ..self
+        }
+    }
+
+    pub fn has_plain_signs(self) -> bool {
+        self.has_plain_signs
+    }
+
+    /// Makes everything readable on the background of a terminal with these colors, as far
+    /// as its own text is. Without its answer nothing changes. A color that is fine stays
+    /// the terminal's own, so that it follows when the user changes the scheme.
+    #[must_use]
+    pub fn fitted(self, colors: &Colors, depth: Depth) -> Self {
+        let asked = (self.colors, colors.foreground, colors.background);
+        let (Some(_), Some(text), Some(ground)) = asked else {
+            return self;
+        };
+        if depth == Depth::Sixteen {
+            return self;
+        }
+        let shown = |color: Rgb, least| match depth {
+            Depth::Full => rgb(color),
+            Depth::Sixteen | Depth::Indexed => Color::Indexed(nearest(color, ground, least)),
+        };
+        let hue = |index: u8, own: Color| {
+            let color = colors.indexed.get(&index);
+            let better = color.and_then(|color| readable(*color, text, ground));
+            better.map_or(own, |color| shown(color, TEXT))
+        };
+        let pointer = colors.indexed.get(&3).map(|yellow| {
+            let color = readable(*yellow, text, ground).unwrap_or(*yellow);
+            (rgb(ground), rgb(color))
+        });
+        Self {
+            colors: Some(Palette {
+                quiet: Some(shown(quiet(text, ground, TEXT), TEXT)),
+                line: Some(shown(quiet(text, ground, LINE), LINE)),
+                here: hue(2, SIXTEEN.here),
+                good: hue(2, SIXTEEN.good),
+                busy: hue(6, SIXTEEN.busy),
+                ask: hue(5, SIXTEEN.ask),
+                bad: hue(1, SIXTEEN.bad),
+                pointer: pointer.unwrap_or(SIXTEEN.pointer),
+            }),
+            ..self
+        }
+    }
+
+    /// A sign that says this.
+    pub fn sign(self, tone: Tone) -> Style {
+        match tone {
+            Tone::Quiet => self.dim(),
+            Tone::Good => self.good(),
+            Tone::Busy => self.active(),
+            Tone::Ask => self.warning(),
+            Tone::Bad => self.danger(),
+        }
+    }
+
+    /// The words beside such a sign. If they all had a color, none would stand out.
+    pub fn word(self, tone: Tone) -> Style {
+        match tone {
+            Tone::Good | Tone::Busy => Style::new(),
+            Tone::Quiet | Tone::Ask | Tone::Bad => self.sign(tone),
+        }
     }
 
     /// Headings and names.
@@ -27,14 +164,28 @@ impl Theme {
         Style::new().bold()
     }
 
-    /// A key to press.
+    /// A key to press, or the name of a thing.
     pub fn key(self) -> Style {
-        self.color(Color::Cyan).bold()
+        Style::new().bold()
     }
 
-    /// Lines, hints and whatever matters less.
+    /// Hints, ages and whatever matters less. Never the terminal's dim text, which is too
+    /// pale to read in many themes.
     pub fn dim(self) -> Style {
-        Style::new().dim()
+        self.color(|palette| palette.quiet)
+    }
+
+    /// Lines between things. A word in it needs a style of its own.
+    pub fn line(self) -> Style {
+        match self.colors.and_then(|palette| palette.line) {
+            Some(color) => Style::new().fg(color),
+            None => Style::new().dim(),
+        }
+    }
+
+    /// The sign of the cursor, and what is in use.
+    pub fn here(self) -> Style {
+        self.color(|palette| Some(palette.here)).bold()
     }
 
     /// The open tab or the row under the cursor.
@@ -42,42 +193,45 @@ impl Theme {
         Style::new().bold().reversed()
     }
 
+    /// Done and fine. Only for signs, see [`Theme::word`].
     pub fn good(self) -> Style {
-        self.color(Color::Green)
+        self.color(|palette| Some(palette.good))
     }
 
-    /// Work in progress. Bold, because blue is too dark on many dark themes.
+    /// At work. Only for signs, see [`Theme::word`].
     pub fn active(self) -> Style {
-        Style::new().bold()
+        self.color(|palette| Some(palette.busy))
     }
 
-    /// What needs you. Not yellow, which is too bright on light themes.
+    /// What needs you.
     pub fn warning(self) -> Style {
-        self.color(Color::Magenta)
+        self.color(|palette| Some(palette.ask))
     }
 
     pub fn danger(self) -> Style {
-        self.color(Color::Red).bold()
+        self.color(|palette| Some(palette.bad)).bold()
     }
 
     /// The sign that keys go to a program and not to us.
     pub fn typing(self) -> Style {
-        self.color(Color::Green).bold().reversed()
+        self.color(|palette| Some(palette.here)).bold().reversed()
     }
 
     /// The cursor of the user in the text of a program, which can have any color.
     pub fn pointer(self) -> Style {
         let style = Style::new().remove_modifier(Modifier::REVERSED);
-        if self.colors {
-            style.fg(Color::Black).bg(Color::Yellow)
-        } else {
-            style.bold().underlined()
+        match self.colors {
+            Some(palette) => style.fg(palette.pointer.0).bg(palette.pointer.1),
+            None => style.bold().underlined(),
         }
     }
 
     /// Text that a search has found.
     pub fn found(self) -> Style {
-        self.color(Color::Magenta).bold().underlined()
+        match self.colors {
+            Some(_) => Style::new().underlined().reversed(),
+            None => Style::new().bold().underlined(),
+        }
     }
 
     /// How a program wants its text to look.
@@ -99,22 +253,23 @@ impl Theme {
             Modifier::empty()
         };
         let style = Style::new().add_modifier(marks | underline);
-        if !self.colors {
+        if self.colors.is_none() {
             return style;
         }
         let color = |color| match color {
             terminal::Color::Default => Color::Reset,
             terminal::Color::Indexed(index) => Color::Indexed(index),
-            terminal::Color::Rgb(Rgb(r, g, b)) => Color::Rgb(r, g, b),
+            terminal::Color::Rgb(color) => rgb(color),
         };
         style.fg(color(look.foreground)).bg(color(look.background))
     }
 
-    fn color(self, color: Color) -> Style {
-        if self.colors {
-            Style::new().fg(color)
-        } else {
-            Style::new()
-        }
+    fn color(self, choose: impl Fn(Palette) -> Option<Color>) -> Style {
+        let color = self.colors.and_then(choose);
+        color.map_or(Style::new(), |color| Style::new().fg(color))
     }
+}
+
+fn rgb(Rgb(r, g, b): Rgb) -> Color {
+    Color::Rgb(r, g, b)
 }

@@ -1,6 +1,7 @@
 //! What the header says about the sprint and the data.
 
 use jiff::{Timestamp, tz::TimeZone};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::pauses::is_on;
@@ -38,8 +39,8 @@ fn counters(view: &View) -> Line<'static> {
         "need you"
     };
     let counters = [
-        (work.needs_you.len(), need, theme.danger()),
-        (work.agents_working.len(), "working", theme.active()),
+        (work.needs_you.len(), need, theme.warning().bold()),
+        (work.agents_working.len(), "working", Style::new()),
         (work.waiting.len(), "waiting", theme.dim()),
     ];
     // Before the first sync, a zero is not known to be true.

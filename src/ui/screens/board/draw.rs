@@ -178,17 +178,17 @@ impl Painter<'_> {
             place.x += place.width + cells(NAME_GAP);
             let [name, count] = labels[index].clone();
             let (name_style, symbol, line_style) = if index == self.cursor.column {
-                (theme.title(), "━", theme.key())
+                (theme.title(), "━", theme.here())
             } else {
-                (theme.dim(), "─", theme.dim())
+                (theme.dim(), "─", theme.line())
             };
             names.push(Span::styled(name, name_style));
             names.push(Span::styled(count, self.count_style(index)));
             names.push(Span::raw(" ".repeat(NAME_GAP)));
             rule.push(Span::styled(symbol.repeat(sizes[index]), line_style));
-            rule.push(Span::styled("─".repeat(NAME_GAP), theme.dim()));
+            rule.push(Span::styled("─".repeat(NAME_GAP), theme.line()));
         }
-        rule.push(Span::styled("─".repeat(room), theme.dim()));
+        rule.push(Span::styled("─".repeat(room), theme.line()));
         frame.render_widget(Line::from(names), take_top(area));
         frame.render_widget(Line::from(rule), take_top(area));
     }
@@ -205,9 +205,9 @@ impl Painter<'_> {
         let style = self.count_style(index);
         frame.render_widget(styled(count, style).right_aligned(), name);
         let (symbol, style) = if index == self.cursor.column {
-            ("━", theme.key())
+            ("━", theme.here())
         } else {
-            ("─", theme.dim())
+            ("─", theme.line())
         };
         let line = symbol.repeat(usize::from(rule.width));
         frame.render_widget(styled(line, style), rule);
@@ -371,11 +371,11 @@ impl Painter<'_> {
                     width: row.width - 1,
                     ..row
                 };
-                frame.render_widget(styled("┃", theme.key()), row);
+                frame.render_widget(styled("┃", theme.here()), row);
                 frame.render_widget(line.to_string(), text);
                 frame.buffer_mut().set_style(block, theme.selected());
             } else {
-                frame.render_widget(styled("│", theme.dim()), row);
+                frame.render_widget(styled("│", theme.line()), row);
                 frame.render_widget(line, text);
             }
         }

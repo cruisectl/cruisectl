@@ -231,20 +231,20 @@ fn title(subject: &Subject, context: &Context) -> Line<'static> {
         (
             name,
             parent.unwrap_or_default() + &clean(&story.title),
-            Span::raw(match edit_mark(story, subject.snapshot) {
+            vec![Span::raw(match edit_mark(story, subject.snapshot) {
                 Some(mark) => format!("{mark} · {}", clean(&story.status.name)),
                 None => clean(&story.status.name),
-            }),
+            })],
         )
     } else if let Some(pr) = subject.prs.first() {
         let name = format!("#{}", pr.id.number);
-        (name, clean(&pr.title), Span::raw(words::pr_state(pr)))
+        (name, clean(&pr.title), vec![Span::raw(words::pr_state(pr))])
     } else if let Some(run) = subject.run {
-        let state = words::run_mark(run.state, theme).span();
+        let state = words::run_mark(run.state, theme).spans().into();
         return with_state(context, state, |room| run_title(run, theme, room));
     } else if let Some(work) = subject.works.first() {
         let story = subject.snapshot.story_of_work(work);
-        let state = words::work_mark(work, theme).span();
+        let state = words::work_mark(work, theme).spans().into();
         (clean(&story), clean(&work.branch), state)
     } else {
         return Line::default();
@@ -257,10 +257,10 @@ fn title(subject: &Subject, context: &Context) -> Line<'static> {
 /// A title in the room that the state on the right leaves.
 fn with_state(
     context: &Context,
-    state: Span<'static>,
+    state: Vec<Span<'static>>,
     title: impl FnOnce(usize) -> Line<'static>,
 ) -> Line<'static> {
-    let (state, _) = fit_line(vec![state], context.width / 3);
+    let (state, _) = fit_line(state, context.width / 3);
     let left = title(context.width.saturating_sub(state.width() + 2));
     let gap = context.width.saturating_sub(left.width() + state.width());
     let gap = [Span::raw(" ".repeat(gap))];

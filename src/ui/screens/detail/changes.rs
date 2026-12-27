@@ -1,5 +1,6 @@
 //! The changed files of a pull request.
 
+use crate::ui::signs;
 use std::collections::BTreeMap;
 
 use ratatui::text::Span;
@@ -20,8 +21,6 @@ use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, width};
 
 const INDENT: &str = "  ";
-const OPEN: &str = "▾ ";
-const FOLDED: &str = "▸ ";
 
 const SOME_COMMENTS: &str = "Not all comments are here. The Review tab says why.";
 
@@ -320,7 +319,12 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
 /// The name and what happened to the file. If no lines follow, also its size, why it may be
 /// folded, and how many open comments and own notes are in there.
 fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<(usize, usize)>) {
-    let mark = Span::raw(if hidden.is_some() { FOLDED } else { OPEN });
+    let mark = if hidden.is_some() {
+        signs::FOLDED
+    } else {
+        signs::OPEN
+    };
+    let mark = Span::raw(format!("{mark} "));
     let path = Span::styled(clean(&file.path), doc.theme.title());
     let word = match file.kind {
         ChangeKind::Added => "   new",

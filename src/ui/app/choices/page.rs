@@ -116,7 +116,7 @@ impl Page {
             Entry::Text { input, problem, .. } => {
                 let (before, after) = input.visible(VISIBLE);
                 cursor = Some(2 + width(before));
-                let sign = Span::styled(SIGN, theme.key());
+                let sign = Span::styled(SIGN, theme.here());
                 lines.push(Line::from(vec![
                     sign,
                     Span::raw(format!("{before}{after}")),

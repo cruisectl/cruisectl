@@ -1,6 +1,7 @@
 //! Draws formatted text from Jira. It can hold anything, so every kind of block
 //! has to work with nothing in it, with too much, and deep inside others.
 
+use crate::ui::signs;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
@@ -72,7 +73,7 @@ fn draw_block(doc: &mut Doc, lead: &Lead, block: &Block) {
             prose(doc, lead, &styled(spans, style, theme));
         }
         Block::Code { language, text } => draw_code(doc, lead, language.as_deref(), text),
-        Block::Quote(blocks) => inside(doc, lead, doc.dim("> "), blocks),
+        Block::Quote(blocks) => inside(doc, lead, doc.edge("> "), blocks),
         Block::Table(rows) => {
             let cell = |spans: &Vec<Text>| styled(spans, Style::new(), theme);
             let rows: Vec<Vec<_>> = rows
@@ -86,7 +87,10 @@ fn draw_block(doc: &mut Doc, lead: &Lead, block: &Block) {
             prose(
                 doc,
                 lead,
-                &[Piece::new(format!("▾ {title}"), theme.title())],
+                &[Piece::new(
+                    format!("{} {title}", signs::OPEN),
+                    theme.title(),
+                )],
             );
             inside(doc, lead, Span::raw("  "), blocks);
         }
@@ -99,7 +103,7 @@ fn draw_block(doc: &mut Doc, lead: &Lead, block: &Block) {
         }
         Block::Rule => {
             let limit = doc.width.min(MAX_PROSE).saturating_sub(lead.width());
-            prose(doc, lead, &[Piece::new("─".repeat(limit), theme.dim())]);
+            prose(doc, lead, &[Piece::new("─".repeat(limit), theme.line())]);
         }
         Block::Unknown(text) => prose(doc, lead, &[Piece::new(text, Style::new())]),
         Block::Label(text) => prose(doc, lead, &[Piece::new(text, theme.dim())]),
@@ -166,7 +170,7 @@ fn draw_item(
 
 /// Every line as it is, with its spaces.
 fn draw_code(doc: &mut Doc, lead: &Lead, language: Option<&str>, text: &str) {
-    let edge = doc.dim("│ ");
+    let edge = doc.edge("│ ");
     let framed = again(lead).and(edge.clone(), edge);
     if let Some(language) = language {
         prose(doc, &framed, &[Piece::new(language, doc.theme.dim())]);
@@ -188,14 +192,14 @@ fn draw_code(doc: &mut Doc, lead: &Lead, language: Option<&str>, text: &str) {
 
 /// The name of a panel says what its color means in Jira.
 fn panel(kind: &str, theme: Theme) -> (String, Style) {
-    let (name, style) = match kind {
-        "warning" => ("! Warning", theme.warning().bold()),
-        "error" => ("✗ Error", theme.danger()),
-        "success" => ("✓ Success", theme.good().bold()),
-        "info" => ("Info", theme.title()),
-        _ => ("Note", theme.title()),
+    let (sign, name, style) = match kind {
+        "warning" => (signs::LOOK, "Warning", theme.warning().bold()),
+        "error" => (signs::FAILED, "Error", theme.danger()),
+        "success" => (signs::DONE, "Success", theme.good().bold()),
+        "info" => return ("Info".into(), theme.title()),
+        _ => return ("Note".into(), theme.title()),
     };
-    (name.into(), style)
+    (format!("{sign} {name}"), style)
 }
 
 fn or<'a>(text: &'a str, other: &'a str) -> &'a str {

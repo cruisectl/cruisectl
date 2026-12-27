@@ -1,5 +1,6 @@
 //! Short texts and marks that several screens share.
 
+use crate::ui::signs;
 use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
@@ -13,7 +14,7 @@ use crate::ports::no_connection;
 use crate::ui::Cmd;
 use crate::ui::forms::NOT_YET;
 use crate::ui::text::clean;
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
 pub const LOADING: &str = "Loading...";
@@ -57,9 +58,6 @@ pub fn story_key(key: &StoryKey, s: &Snapshot) -> String {
     clean(key_text(key, s)) + mark
 }
 
-/// For what may be wrong.
-const UNSURE: &str = " ?";
-
 /// Which story a pull request belongs to, and how sure that is.
 pub fn link_text(pr: &Pr) -> String {
     let story = pr.story.as_ref().map(|key| clean(&key.0));
@@ -70,27 +68,26 @@ pub fn link_text(pr: &Pr) -> String {
         (Link::Branch, Some(key)) => format!("{key}, named in the branch"),
         (Link::Title, Some(key)) => format!("{key}, named in the title"),
         (Link::Guess | Link::None, Some(key)) => {
-            format!("{key}{UNSURE}   only its text names it")
+            format!("{key} {}   only its text names it", signs::UNSURE)
         }
     }
 }
 
 /// Behind the story of a pull request, if nothing but its text names it.
-pub fn link_mark(pr: &Pr) -> &'static str {
+pub fn link_mark(pr: &Pr) -> String {
     match pr.link {
-        Link::Guess => UNSURE,
-        _ => "",
+        Link::Guess => format!(" {}", signs::UNSURE),
+        _ => String::new(),
     }
 }
 
 /// The title, with a mark if it is only a part of another story.
 pub fn story_title(story: &Story) -> String {
-    let mark = if story.sub_task_of.is_some() {
-        "↳ "
-    } else {
-        ""
-    };
-    format!("{mark}{}", clean(&story.title))
+    let title = clean(&story.title);
+    match story.sub_task_of {
+        Some(_) => format!("{} {title}", signs::PART),
+        None => title,
+    }
 }
 
 /// The title of a row, after a word on a change that Jira doesn't have.
@@ -119,32 +116,56 @@ pub struct Mark {
     pub symbol: &'static str,
     pub word: &'static str,
     pub style: Style,
+    /// Of the word and what else belongs to it.
+    pub word_style: Style,
 }
 
 impl Mark {
+    fn new((symbol, word, tone): (&'static str, &'static str, Tone), theme: Theme) -> Self {
+        Self {
+            symbol,
+            word,
+            style: theme.sign(tone),
+            word_style: theme.word(tone),
+        }
+    }
+
+    pub fn spans(self) -> [Span<'static>; 2] {
+        self.beside(self.word.into())
+    }
+
+    /// Both in one, for a place where a second color has no room.
     pub fn span(self) -> Span<'static> {
-        Span::styled(format!("{} {}", self.symbol, self.word), self.style)
+        Span::styled(format!("{} {}", self.symbol, self.word), self.word_style)
+    }
+
+    /// The symbol with this text in place of the word.
+    pub fn beside(self, text: String) -> [Span<'static>; 2] {
+        [self.sign(), Span::styled(text, self.word_style)]
+    }
+
+    /// The symbol and a space.
+    pub fn sign(self) -> Span<'static> {
+        Span::styled(format!("{} ", self.symbol), self.style)
     }
 }
 
 /// How the state of a run or a job looks.
 pub fn run_mark(state: RunState, theme: Theme) -> Mark {
-    let (symbol, style) = match state {
-        RunState::Queued => ("○", theme.dim()),
-        RunState::Running => ("●", theme.active()),
-        RunState::Passed => ("✓", theme.good()),
-        RunState::Failed | RunState::TimedOut | RunState::StartupFailure => ("✗", theme.danger()),
-        RunState::WaitingForApproval | RunState::ActionRequired => ("!", theme.warning()),
-        RunState::Cancelled | RunState::Skipped | RunState::Neutral | RunState::Stale => {
-            ("–", theme.dim())
+    let (symbol, tone) = match state {
+        RunState::Queued => (signs::WAITS, Tone::Quiet),
+        RunState::Running => (signs::AT_WORK, Tone::Busy),
+        RunState::Passed => (signs::DONE, Tone::Good),
+        RunState::Failed | RunState::TimedOut | RunState::StartupFailure => {
+            (signs::FAILED, Tone::Bad)
         }
-        RunState::Other => ("?", theme.warning()),
+        RunState::WaitingForApproval | RunState::ActionRequired => (signs::LOOK, Tone::Ask),
+        RunState::Cancelled | RunState::Skipped | RunState::Neutral | RunState::Stale => {
+            (signs::OVER, Tone::Quiet)
+        }
+        RunState::Other => (signs::UNSURE, Tone::Ask),
     };
-    Mark {
-        symbol,
-        word: run_word(state),
-        style,
-    }
+    Mark::new((symbol, run_word(state), tone), theme)
 }
 
 /// What started a run, such as `push`. Empty if GitHub didn't tell.
@@ -200,57 +221,50 @@ pub fn about_limit(limit: &Limit) -> String {
 }
 
 pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
-    let (symbol, word, style) = match state {
-        SessionState::Working => ("●", "working", theme.active()),
-        SessionState::Running { quiet_since: None } => ("●", "running", theme.active()),
-        SessionState::Running { .. } => ("○", "quiet", theme.dim()),
+    let mark = match state {
+        SessionState::Working => (signs::AT_WORK, "working", Tone::Busy),
+        SessionState::Running { quiet_since: None } => (signs::AT_WORK, "running", Tone::Busy),
+        // Without a word from it, nobody knows whether it still works.
+        SessionState::Running { .. } => (signs::UNSURE, "quiet", Tone::Quiet),
         SessionState::Waiting(why) if why.wants == Wants::Turn => {
-            ("?", "your turn", theme.warning())
+            (signs::ASKS, "your turn", Tone::Ask)
         }
         SessionState::Waiting(why) if why.wants == Wants::GoOn => {
-            ("!", "limit is over", theme.warning())
+            (signs::LOOK, "limit is over", Tone::Ask)
         }
-        SessionState::Waiting(_) => ("?", "asks you", theme.warning()),
-        SessionState::Limited(limit) if limit.goes_on => ("○", "usage limit", theme.dim()),
-        SessionState::Limited(_) => ("!", "usage limit", theme.warning()),
-        SessionState::Finished => ("✓", "finished", theme.good()),
-        SessionState::Failed(_) => ("✗", "failed", theme.danger()),
-        SessionState::Stalled => ("!", "stalled", theme.warning()),
-        SessionState::Ended(_) => ("-", "ended", theme.dim()),
+        SessionState::Waiting(_) => (signs::ASKS, "asks you", Tone::Ask),
+        SessionState::Limited(limit) if limit.goes_on => (signs::WAITS, "usage limit", Tone::Quiet),
+        SessionState::Limited(_) => (signs::LOOK, "usage limit", Tone::Ask),
+        SessionState::Finished => (signs::DONE, "finished", Tone::Good),
+        SessionState::Failed(_) => (signs::FAILED, "failed", Tone::Bad),
+        SessionState::Stalled => (signs::LOOK, "stalled", Tone::Ask),
+        SessionState::Ended(_) => (signs::OVER, "ended", Tone::Quiet),
     };
-    Mark {
-        symbol,
-        word,
-        style,
-    }
+    Mark::new(mark, theme)
 }
 
 /// How a work of an agent stands. What needs the user counts before anything else.
 pub fn work_mark(work: &WorkView, theme: Theme) -> Mark {
     let held = |hold: &Hold| match hold {
-        Hold::Paused => ("–", "paused", theme.dim()),
-        Hold::TakenOver => ("–", "with you", theme.warning()),
-        Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_) => ("?", "asks you", theme.warning()),
+        Hold::Paused => (signs::PAUSED, "paused", Tone::Quiet),
+        Hold::TakenOver => (signs::LOOK, "with you", Tone::Ask),
+        Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_) => (signs::ASKS, "asks you", Tone::Ask),
     };
-    let (symbol, word, style) = match (work.phase, &work.hold) {
-        (Phase::Merged, _) => ("✓", "merged", theme.good()),
-        (Phase::Dropped, _) => ("–", "dropped", theme.dim()),
+    let mark = match (work.phase, &work.hold) {
+        (Phase::Merged, _) => (signs::DONE, "merged", Tone::Good),
+        (Phase::Dropped, _) => (signs::OVER, "dropped", Tone::Quiet),
         (_, Some(hold)) => held(hold),
-        _ if work.trouble.is_some() => ("!", "stuck", theme.warning()),
-        (Phase::Queued, _) => ("○", "waits to begin", theme.dim()),
-        (Phase::Clean, _) => ("✓", "ready for the team", theme.good()),
-        (Phase::WithTeam, _) => ("○", "with the team", theme.dim()),
+        _ if work.trouble.is_some() => (signs::LOOK, "stuck", Tone::Ask),
+        (Phase::Queued, _) => (signs::WAITS, "waits to begin", Tone::Quiet),
+        (Phase::Clean, _) => (signs::DONE, "ready for the team", Tone::Good),
+        (Phase::WithTeam, _) => (signs::WAITS, "with the team", Tone::Quiet),
         (Phase::Doing(_) | Phase::Checking, _) if work.wait.is_some() => {
-            ("○", "waits", theme.dim())
+            (signs::WAITS, "waits", Tone::Quiet)
         }
-        (Phase::Doing(_), _) => ("●", "working", theme.active()),
-        (Phase::Checking, _) => ("○", "waits for GitHub", theme.dim()),
+        (Phase::Doing(_), _) => (signs::AT_WORK, "working", Tone::Busy),
+        (Phase::Checking, _) => (signs::WAITS, "waits for GitHub", Tone::Quiet),
     };
-    Mark {
-        symbol,
-        word,
-        style,
-    }
+    Mark::new(mark, theme)
 }
 
 /// What an agent has cost, as far as somebody knows. `None` if there is nothing to say.
@@ -271,18 +285,14 @@ fn dollars(cents: u64) -> String {
 }
 
 pub fn verdict_mark(verdict: Verdict, theme: Theme) -> Mark {
-    let (symbol, word, style) = match verdict {
-        Verdict::Waiting => ("●", "waiting", theme.warning()),
-        Verdict::Approved => ("✓", "approved", theme.good()),
-        Verdict::ChangesRequested => ("✗", "wants changes", theme.danger()),
-        Verdict::Commented => ("○", "commented", theme.dim()),
-        Verdict::Dismissed => ("–", "dismissed", theme.dim()),
+    let mark = match verdict {
+        Verdict::Waiting => (signs::WAITS, "waiting", Tone::Ask),
+        Verdict::Approved => (signs::DONE, "approved", Tone::Good),
+        Verdict::ChangesRequested => (signs::FAILED, "wants changes", Tone::Bad),
+        Verdict::Commented => (signs::OVER, "commented", Tone::Quiet),
+        Verdict::Dismissed => (signs::OVER, "dismissed", Tone::Quiet),
     };
-    Mark {
-        symbol,
-        word,
-        style,
-    }
+    Mark::new(mark, theme)
 }
 
 pub fn pr_state(pr: &Pr) -> &'static str {

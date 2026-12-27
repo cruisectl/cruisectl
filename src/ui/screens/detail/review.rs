@@ -1,7 +1,9 @@
 //! Who reviews, and what was said.
 
+use crate::ui::signs;
 use std::collections::BTreeMap;
 
+use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::Context;
@@ -16,8 +18,6 @@ use crate::domain::{
 use crate::ui::screens::looks::{self, Looks};
 use crate::ui::text::{clean, pad, width};
 
-const OPEN: &str = "▾ ";
-const FOLDED: &str = "▸ ";
 /// Before what was said.
 const INDENT: usize = 2;
 /// So many lines of code are enough to know the place, if the remark is about fewer.
@@ -55,9 +55,9 @@ pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Co
         let asked = review.asked.map(|asked| age(context.now, asked));
         let person = pad(&name(&review.name()), names);
         doc.line(vec![
-            Span::styled(format!("{} ", mark.symbol), mark.style),
+            mark.sign(),
             Span::raw(format!("{person}{GAP}")),
-            Span::styled(mark.word, mark.style),
+            Span::styled(mark.word, mark.word_style),
             doc.dim(format!("   {}", asked.unwrap_or_default())),
         ]);
     }
@@ -181,7 +181,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     doc.part(part_of(thread));
     let place = fit_path(&place(thread), doc.width * 2 / 5);
     let mut row = vec![
-        Span::raw(FOLDED),
+        Span::raw(format!("{} ", signs::FOLDED)),
         Span::styled(place, context.theme.key()),
         Span::raw(format!("{GAP}{}", who(first, reader.me))),
         doc.dim(format!("{GAP}{}", age(context.now, first.at))),
@@ -218,7 +218,7 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     if thread.is_resolved && Standing::of(thread) == Standing::Open {
         after.push(doc.dim(format!("{GAP}resolved before")));
     }
-    doc.line_with(vec![Span::raw(OPEN)], place, after);
+    doc.line_with(vec![Span::raw(format!("{} ", signs::OPEN))], place, after);
     if has_lines {
         draw_code(doc, thread);
     }
@@ -235,7 +235,7 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
         }
         draw_text(doc, thread, remark);
         if let Some(answer) = answer(remark) {
-            doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, context.theme.good());
+            doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, Style::new());
         }
     }
 }

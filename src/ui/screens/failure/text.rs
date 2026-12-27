@@ -77,7 +77,7 @@ impl Text {
         let mark = run_mark(log.state, theme);
         let step = log.step.as_ref().map(|step| clean(&step.name));
         self.doc.line(vec![
-            Span::styled(format!("{} ", mark.symbol), mark.style),
+            mark.sign(),
             Span::styled(clean(&log.name), theme.title()),
             self.doc
                 .dim(step.map_or_else(String::new, |step| format!("{GAP}{step}"))),
@@ -111,11 +111,9 @@ impl Text {
         let theme = self.doc.theme;
         let style = match line.kind {
             _ if is_message => theme.danger(),
-            LineKind::Plain => Style::new(),
-            LineKind::Group => theme.title(),
-            LineKind::Command => theme.active(),
+            LineKind::Plain | LineKind::Notice => Style::new(),
+            LineKind::Group | LineKind::Command => theme.title(),
             LineKind::Debug | LineKind::Cut => theme.dim(),
-            LineKind::Notice => theme.good(),
             LineKind::Warning => theme.warning(),
             LineKind::Error => theme.danger().not_bold(),
             // Notes for GitHub's own page.

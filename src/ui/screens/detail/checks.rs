@@ -1,5 +1,6 @@
 //! The runs with their jobs, the failed ones first.
 
+use crate::ui::signs;
 use std::collections::BTreeSet;
 
 use ratatui::style::Style;
@@ -73,7 +74,7 @@ fn draw_missing(doc: &mut Doc, pr: &Pr) {
     doc.part("missing");
     doc.heading("Required, but not started", "Find out what they wait for");
     for name in names {
-        let symbol = Span::styled("○ ", doc.theme.warning());
+        let symbol = Span::styled(format!("{} ", signs::WAITS), doc.theme.warning());
         doc.line_with(vec![symbol], Long::text(Span::raw(clean(name))), Vec::new());
     }
     doc.gap();
@@ -84,8 +85,8 @@ fn draw_others(doc: &mut Doc, mut checks: Vec<Check>, context: &Context) {
     checks.sort_by_key(|check| urgency(check.state.into()));
     for check in checks {
         let mark = run_mark(check.state.into(), context.theme);
-        let symbol = Span::styled(format!("{} ", mark.symbol), mark.style);
-        let word = Span::styled(format!("{GAP}{}", mark.word), mark.style);
+        let symbol = mark.sign();
+        let word = Span::styled(format!("{GAP}{}", mark.word), mark.word_style);
         let by = event(doc, check.event.as_deref().unwrap_or_default());
         let at = check.at.map(|at| format!("{GAP}{}", age(context.now, at)));
         let at = at.map(|at| doc.dim(at));
@@ -107,9 +108,9 @@ fn draw_runs(doc: &mut Doc, mut runs: Vec<&Run>, looks: Option<&Looks>, context:
 pub fn draw_run(doc: &mut Doc, run: &Run, looks: Option<&Looks>, context: &Context) {
     doc.part(part(run.id));
     let mark = run_mark(run.state, context.theme);
-    let symbol = Span::styled(format!("{} ", mark.symbol), mark.style);
+    let symbol = mark.sign();
     let name = Span::styled(clean(&run.workflow), context.theme.title());
-    let word = Span::styled(format!("{GAP}{}", mark.word), mark.style);
+    let word = Span::styled(format!("{GAP}{}", mark.word), mark.word_style);
     let at = doc.dim(format!("{GAP}{}", age(context.now, run.at)));
     let after = [word].into_iter().chain(event(doc, &run.event));
     doc.line_with(vec![symbol], Long::text(name), after.chain([at]).collect());
@@ -163,7 +164,7 @@ fn draw_job(doc: &mut Doc, job: &Job, names: usize) {
     let outcome = match (job.seconds, job.state) {
         (Some(seconds), _) => doc.dim(duration(seconds)),
         (None, RunState::Passed) => Span::raw(""),
-        (None, _) => Span::styled(mark.word, mark.style),
+        (None, _) => Span::styled(mark.word, mark.word_style),
     };
     doc.line(vec![
         Span::styled(format!("  {} ", mark.symbol), mark.style),

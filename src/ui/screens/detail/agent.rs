@@ -1,5 +1,6 @@
 //! What an agent did, as recorded.
 
+use crate::ui::signs;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
@@ -82,11 +83,9 @@ fn head(session: &Session, context: &Context) -> (Long, Vec<Span<'static>>) {
 /// The agent, and behind it its state and age.
 pub fn state(session: &Session, context: &Context) -> (Long, Vec<Span<'static>>) {
     let since = age(context.now, session.since);
-    let rest = vec![
-        Span::raw(GAP),
-        session_mark(&session.state, context.theme).span(),
-        Span::styled(format!("{GAP}{since}"), context.theme.dim()),
-    ];
+    let mut rest = vec![Span::raw(GAP)];
+    rest.extend(session_mark(&session.state, context.theme).spans());
+    rest.push(Span::styled(format!("{GAP}{since}"), context.theme.dim()));
     (Long::text(Span::raw(clean(&session.agent))), rest)
 }
 
@@ -106,15 +105,19 @@ pub fn draw_output(doc: &mut Doc, session: &Session) {
             Some((question(&agent, why.wants), &*why.text, doc.theme.warning()))
         }
         SessionState::Limited(_) => {
-            let heading = format!("! {agent} has reached its usage limit");
+            let heading = format!("{} {agent} has reached its usage limit", signs::LOOK);
             Some((heading, &*limit, doc.theme.warning()))
         }
-        SessionState::Failed(text) => {
-            Some((format!("✗ {agent} failed"), &**text, doc.theme.danger()))
-        }
-        SessionState::Ended(how) => {
-            Some((format!("- {agent} ended"), ended(*how), doc.theme.dim()))
-        }
+        SessionState::Failed(text) => Some((
+            format!("{} {agent} failed", signs::FAILED),
+            &**text,
+            doc.theme.danger(),
+        )),
+        SessionState::Ended(how) => Some((
+            format!("{} {agent} ended", signs::OVER),
+            ended(*how),
+            doc.theme.dim(),
+        )),
         _ => None,
     };
     if let Some((heading, text, style)) = end {

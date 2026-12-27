@@ -1,0 +1,211 @@
+use super::readable::{contrast, of_index};
+use super::schemes::SCHEMES;
+use super::*;
+use crate::terminal::Colors;
+
+const ENOUGH: f64 = 4.5;
+const DEPTHS: [Depth; 2] = [Depth::Indexed, Depth::Full];
+
+fn rgb(number: u32) -> Rgb {
+    let [_, r, g, b] = number.to_be_bytes();
+    Rgb(r, g, b)
+}
+
+/// What a terminal answers that has these colors.
+fn answers(text: u32, ground: u32, hues: [u32; 6]) -> Colors {
+    Colors {
+        foreground: Some(rgb(text)),
+        background: Some(rgb(ground)),
+        cursor: None,
+        indexed: (1..).zip(hues.map(rgb)).collect(),
+    }
+}
+
+/// The color as this terminal shows it.
+fn seen(color: Color, colors: &Colors) -> Rgb {
+    let hue = |index: u8| colors.indexed[&index];
+    match color {
+        Color::Rgb(r, g, b) => Rgb(r, g, b),
+        Color::Indexed(index) if index >= 16 => of_index(index),
+        Color::Red => hue(1),
+        Color::Green => hue(2),
+        Color::Yellow => hue(3),
+        Color::Magenta => hue(5),
+        Color::Cyan => hue(6),
+        other => panic!("nobody knows how {other:?} looks"),
+    }
+}
+
+/// All styles for words and signs, by name.
+fn of_words(theme: Theme) -> [(&'static str, Style); 7] {
+    [
+        ("dim", theme.dim()),
+        ("here", theme.here()),
+        ("good", theme.good()),
+        ("active", theme.active()),
+        ("warning", theme.warning()),
+        ("danger", theme.danger()),
+        ("typing", theme.typing()),
+    ]
+}
+
+#[test]
+fn everything_can_be_read_in_the_schemes_that_people_use() {
+    for (name, text, ground, hues) in SCHEMES {
+        let colors = answers(text, ground, hues);
+        // Nothing gets clearer than the text that the user has chosen.
+        let least = contrast(rgb(text), rgb(ground)).min(ENOUGH);
+        for depth in DEPTHS {
+            let theme = Theme::new(true).fitted(&colors, depth);
+            for (what, style) in of_words(theme) {
+                let color = seen(style.fg.expect("a color"), &colors);
+                let found = contrast(color, rgb(ground));
+                assert!(found >= least, "{name}, {depth:?}, {what}: {found:.2}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_cursor_in_the_text_of_a_program_can_be_read_too() {
+    for (name, text, ground, hues) in SCHEMES {
+        let colors = answers(text, ground, hues);
+        let least = contrast(rgb(text), rgb(ground)).min(ENOUGH);
+        for depth in DEPTHS {
+            let style = Theme::new(true).fitted(&colors, depth).pointer();
+            let [fg, bg] = [style.fg, style.bg].map(|x| seen(x.expect("a color"), &colors));
+            // The colors of the background are rounded for the 256.
+            assert!(contrast(fg, bg) >= least - 0.05, "{name}, {depth:?}");
+        }
+    }
+}
+
+#[test]
+fn what_matters_less_is_paler_than_the_text() {
+    for (name, text, ground, hues) in SCHEMES {
+        let of_text = contrast(rgb(text), rgb(ground));
+        if of_text < 7.0 {
+            continue;
+        }
+        let colors = answers(text, ground, hues);
+        for depth in DEPTHS {
+            let style = Theme::new(true).fitted(&colors, depth).dim();
+            let found = contrast(seen(style.fg.expect("a color"), &colors), rgb(ground));
+            assert!(found < of_text * 0.85, "{name}, {depth:?}: {found:.2}");
+        }
+    }
+}
+
+#[test]
+fn lines_are_paler_than_words_but_can_be_seen() {
+    for (name, text, ground, hues) in SCHEMES {
+        let colors = answers(text, ground, hues);
+        for depth in DEPTHS {
+            let theme = Theme::new(true).fitted(&colors, depth);
+            let of = |style: Style| {
+                let color = seen(style.fg.expect("a color"), &colors);
+                contrast(color, rgb(ground))
+            };
+            assert!(of(theme.line()) >= 3.0, "{name}, {depth:?}");
+            assert!(of(theme.line()) < of(theme.dim()), "{name}, {depth:?}");
+        }
+    }
+}
+
+/// So it also changes with the colors of the terminal.
+#[test]
+fn a_color_that_can_be_read_stays_that_of_the_terminal() {
+    let colors = answers(
+        0xffffff,
+        0x000000,
+        [0xff8080, 0x80ff80, 0xffff80, 0x8080ff, 0xff80ff, 0x80ffff],
+    );
+    for depth in DEPTHS {
+        let theme = Theme::new(true).fitted(&colors, depth);
+        assert_eq!(theme.warning(), Theme::new(true).warning(), "{depth:?}");
+        assert_eq!(theme.danger(), Theme::new(true).danger(), "{depth:?}");
+        assert_eq!(theme.good(), Theme::new(true).good(), "{depth:?}");
+    }
+}
+
+/// The first 16 can look like anything.
+#[test]
+fn without_all_colors_only_those_with_a_fixed_look_are_used() {
+    for (name, text, ground, hues) in SCHEMES {
+        let colors = answers(text, ground, hues);
+        let theme = Theme::new(true).fitted(&colors, Depth::Indexed);
+        for (what, style) in of_words(theme) {
+            let color = style.fg.expect("a color");
+            let is_fixed = matches!(color, Color::Indexed(16..));
+            let is_own = [Color::Red, Color::Green, Color::Magenta, Color::Cyan].contains(&color);
+            assert!(is_fixed || is_own, "{name}, {what}: {color:?}");
+        }
+    }
+}
+
+#[test]
+fn without_an_answer_the_colors_of_the_terminal_stay_as_they_are() {
+    let whole = answers(0x000000, 0xffffff, [0xffff00; 6]);
+    let without = |change: fn(&mut Colors)| {
+        let mut colors = whole.clone();
+        change(&mut colors);
+        colors
+    };
+    let usual = Theme::new(true);
+    for colors in [
+        Colors::default(),
+        without(|colors| colors.foreground = None),
+        without(|colors| colors.background = None),
+    ] {
+        assert_eq!(usual.fitted(&colors, Depth::Full), usual, "{colors:?}");
+    }
+    assert_eq!(usual.fitted(&whole, Depth::Sixteen), usual);
+
+    // One that only tells its text and background.
+    let theme = usual.fitted(&without(|colors| colors.indexed.clear()), Depth::Full);
+    assert_eq!(theme.warning(), usual.warning());
+    assert_eq!(theme.pointer(), usual.pointer());
+    assert_ne!(theme.dim(), usual.dim());
+}
+
+/// Terminals draw dim text too pale to read on a light background, or as dark as the rest.
+#[test]
+fn only_lines_are_left_to_the_terminal_to_dim() {
+    for theme in [Theme::new(true), Theme::new(false)] {
+        assert_eq!(theme.line(), Style::new().dim());
+        for (what, style) in of_words(theme) {
+            assert!(!style.add_modifier.contains(Modifier::DIM), "{what}");
+        }
+    }
+}
+
+#[test]
+fn without_colors_none_is_used_whatever_the_terminal_says() {
+    let colors = answers(0x000000, 0xffffff, [0xffff00; 6]);
+    let theme = Theme::new(false).fitted(&colors, Depth::Full);
+
+    assert_eq!(theme, Theme::new(false));
+    let others = [theme.line(), theme.found(), theme.pointer(), theme.key()];
+    for style in of_words(theme)
+        .map(|(_, style)| style)
+        .iter()
+        .chain(&others)
+    {
+        assert_eq!((style.fg, style.bg), (None, None));
+    }
+}
+
+#[test]
+fn only_what_needs_you_or_is_broken_colors_its_words() {
+    let theme = Theme::new(true);
+    for (tone, sign, word) in [
+        (Tone::Quiet, theme.dim(), theme.dim()),
+        (Tone::Good, theme.good(), Style::new()),
+        (Tone::Busy, theme.active(), Style::new()),
+        (Tone::Ask, theme.warning(), theme.warning()),
+        (Tone::Bad, theme.danger(), theme.danger()),
+    ] {
+        assert_eq!(theme.sign(tone), sign, "{tone:?}");
+        assert_eq!(theme.word(tone), word, "{tone:?}");
+    }
+}
