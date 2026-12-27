@@ -270,6 +270,9 @@ async fn no_setup_runs_with_a_file_that_may_hold_a_secret_by_now() {
     let folder = site.folder().await;
     assert!(!folder.join("which.log").exists());
     assert!(!folder.join("plain.log").exists(), "nothing is copied");
+    // Also if the same is there already.
+    site.write("plain.log", &key).await;
+    assert_eq!(as_agreed(&site, &yes).await, refused);
     yes.harmless = Harmless::Named(Vec::new());
     let readied = as_agreed(&site, &yes).await.expect("the user knows it");
     assert!(matches!(readied.how, Ok(Cut::Done(Prepared::Now(_)))));
@@ -302,6 +305,7 @@ async fn an_agent_that_goes_on_gets_no_new_secret() {
 
         // The form has said that these may be secrets, whatever is in them.
         site.world.write(&format!("repo/{ENV}"), &key);
+        fs::remove_file(site.folder().await.join(ENV)).expect("delete");
         site.world.write("repo/plain.log", "changed\n");
         let readied = as_agreed(&site, &goes_on).await.expect("nothing new");
         assert!(readied.how.is_ok(), "{readied:?}");
@@ -329,15 +333,14 @@ async fn an_agent_that_goes_on_gets_no_new_secret() {
         };
         as_agreed(&site, &knows).await.expect("as on the form");
         assert_eq!(site.read("plain.log").await, key);
-        for more in [&*key, "", "more\n"] {
-            if more == "" {
+        for (is_deleted, text) in [
+            (false, key.clone()),
+            (true, key.clone()),
+            (false, format!("{key}more\n")),
+        ] {
+            if is_deleted {
                 fs::remove_file(&copy).expect("delete");
             }
-            let text = if more == "more\n" {
-                format!("{key}{more}")
-            } else {
-                key.clone()
-            };
             site.world.write("repo/plain.log", &text);
             as_agreed(&site, &goes_on).await.expect("known");
             assert_eq!(site.read("plain.log").await, text);
@@ -359,6 +362,10 @@ async fn a_secret_that_the_agent_wrote_itself_stops_no_setup() {
     let readied = readied.expect("the user agreed to all of it");
     assert!(matches!(readied.how, Ok(Cut::Done(Prepared::Now(_)))));
     assert!(readied.notes[0].contains("Not copied"), "{readied:?}");
+    site.world
+        .write("repo/plain.log", &format!("{key}of the user\n"));
+    let readied = as_agreed(&site, &agreed(Some("true"), &["plain.log"])).await;
+    readied.expect("still nothing of the user");
     assert_eq!(site.read("plain.log").await, key);
 }
 
