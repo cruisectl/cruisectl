@@ -21,7 +21,7 @@ impl Turn<'_> {
         }
         match (work.phase, work.wait) {
             (_, Some(wait)) => self.waited(work, wait),
-            // Nothing leads here, but then nothing would lead away either.
+            // The engine ended between two steps, and nothing else would lead away.
             (Phase::Doing(_) | Phase::Checking, None) if work.step.is_none() => self.proceed(work),
             _ => Next::rest(work),
         }

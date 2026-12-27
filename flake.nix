@@ -30,6 +30,7 @@
                 ./Cargo.toml
                 ./README.md
                 ./build.rs
+                ./crates
                 ./docs
                 ./src
                 ./tests

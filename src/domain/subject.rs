@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::report::{Report, ReportOf};
 use super::work::{WorkId, WorkPage};
-use super::{Input, KnownHints, PrId, Sha, StoryKey, ToReview};
+use super::{Input, KnownHints, PrId, Sha, StoryKey, ToReview, ToTeam};
 
 mod changes;
 mod deployments;
@@ -84,6 +84,9 @@ pub enum Subject {
     },
     /// What the user and their agents did. The engine puts it together.
     Report(ReportOf),
+    /// What the user has to know before this draft goes to the team. GitHub knows whom it
+    /// asks for a review by itself, and the engine what an agent has left.
+    ToTeam(PrId),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -106,6 +109,7 @@ pub enum Content {
     Hints(Option<Box<KnownHints>>),
     ToReview(ToReview),
     Report(Box<Report>),
+    ToTeam(Box<ToTeam>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

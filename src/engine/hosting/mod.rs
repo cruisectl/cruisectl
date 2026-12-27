@@ -35,7 +35,7 @@ use super::state::State;
 use super::trouble::Source;
 use super::works::{Book, Folders, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
-use crate::config::{Config, Notifications};
+use crate::config::{Config, Notifications, Sounds};
 use crate::store::SavedWork;
 
 /// How often the settings are read again, and the logins are looked at.
@@ -210,11 +210,11 @@ impl Engine {
         Ok(config)
     }
 
-    /// What the user wants to hear of on the desktop. `None` if the settings can't be read,
-    /// which the works tell the user.
-    pub(super) async fn wanted_notifications(&self) -> Option<Notifications> {
+    /// What the user wants to be told on the desktop, and with which sounds. `None` if the
+    /// settings can't be read, which the works tell the user.
+    pub(super) async fn wanted_notifications(&self) -> Option<(Notifications, Sounds)> {
         let (config, _) = self.host()?.settings.read(false).await.ok()?;
-        Some(config.notifications)
+        Some((config.notifications, config.sounds.clone()))
     }
 
     fn show_works(&self, host: &Host) {

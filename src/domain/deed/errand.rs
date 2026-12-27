@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::Deed;
-use crate::domain::{LineRemark, PrId, RemarkId, ToReview};
+use crate::domain::{LineRemark, PrId, RemarkId, ToReview, ToTeam};
 
 /// A deed, and perhaps one that follows it. One question names both.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +24,9 @@ pub struct Errand {
     /// `deed` was made, whatever became of `then`.
     #[serde(default)]
     pub story: Option<ToReview>,
+    /// What else the user has read before a draft goes to the team.
+    #[serde(default)]
+    pub team: Option<ToTeam>,
 }
 
 /// What the question before a start has to say, and the deed doesn't know. As the
@@ -74,6 +77,7 @@ impl From<Deed> for Errand {
             text: None,
             start: None,
             story: None,
+            team: None,
         }
     }
 }
@@ -89,6 +93,9 @@ impl Errand {
                 | Deed::AskCopilot { .. }
         );
         if self.story.is_some() && !is_to_team {
+            return false;
+        }
+        if self.team.is_some() && !matches!(self.deed, Deed::SetDraft { draft: false, .. }) {
             return false;
         }
         match (&self.deed, &self.then) {

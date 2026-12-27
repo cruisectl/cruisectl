@@ -1025,6 +1025,17 @@
             }
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "ToTeam": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
       }
     ],
     [
@@ -1043,6 +1054,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1064,6 +1076,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1090,6 +1103,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1112,6 +1126,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1135,6 +1150,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1161,6 +1177,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1213,6 +1230,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1265,6 +1283,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1319,6 +1338,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1342,6 +1362,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1367,6 +1388,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1392,6 +1414,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1415,6 +1438,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1441,6 +1465,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1466,6 +1491,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1489,6 +1515,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1512,6 +1539,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1537,6 +1565,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1560,6 +1589,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1583,6 +1613,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1606,6 +1637,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1632,6 +1664,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1653,6 +1686,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1676,6 +1710,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1699,6 +1734,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1728,6 +1764,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1759,6 +1796,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1781,6 +1819,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1805,6 +1844,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1836,6 +1876,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1862,6 +1903,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": {
               "id": "00000000-0000-0000-0000-000000000000",
               "instead": [],
@@ -1907,6 +1949,7 @@
               "workflow": "Deploy"
             },
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1942,6 +1985,58 @@
                   "id": "in-review",
                   "name": "In Review"
                 }
+              }
+            },
+            "team": {
+              "owners": {
+                "names": [
+                  "@shop/pay",
+                  "@lena"
+                ],
+                "unread": "2 changed files have names that can't be read."
+              },
+              "work": {
+                "accepted": [
+                  {
+                    "point": {
+                      "Weakened": "w1"
+                    },
+                    "reason": "The old test was wrong.",
+                    "what": "tests/pay.rs, line 12"
+                  }
+                ],
+                "findings": [
+                  {
+                    "point": {
+                      "Finding": "f1"
+                    },
+                    "reason": null,
+                    "what": "The amount can be negative."
+                  }
+                ],
+                "notes": [
+                  "Some of what the review has said can't be read any more."
+                ],
+                "rejected": [
+                  {
+                    "point": {
+                      "Remark": "r1"
+                    },
+                    "reason": "It is used only once.",
+                    "what": "Use a constant here."
+                  }
+                ],
+                "unproven": [
+                  {
+                    "criterion": "Visa works",
+                    "state": {
+                      "Missing": "NotSeen"
+                    }
+                  }
+                ],
+                "unread": [
+                  "what became of the comments"
+                ]
               }
             },
             "text": null,
@@ -11807,7 +11902,15 @@
                     "began": "1970-01-01T00:00:01Z",
                     "end": null,
                     "id": "00000000-0000-0000-0000-000000000001",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": {
+                      "about": [
+                        "the check \"unit\"",
+                        "3 comments of AIs"
+                      ],
+                      "fixed": 2,
+                      "rejected": 1
+                    }
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11823,7 +11926,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000002",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11841,7 +11945,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000003",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11859,7 +11964,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000004",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11875,7 +11981,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000005",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   }
                 ],
                 "story_changed": "1970-01-01T00:00:03Z",
@@ -14757,6 +14864,73 @@
                 "period": {
                   "from": "1970-01-01T00:00:00Z",
                   "until": "1970-01-03T00:00:00Z"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToTeam": {
+                "owners": {
+                  "names": [
+                    "@shop/pay",
+                    "@lena"
+                  ],
+                  "unread": "2 changed files have names that can't be read."
+                },
+                "work": {
+                  "accepted": [
+                    {
+                      "point": {
+                        "Weakened": "w1"
+                      },
+                      "reason": "The old test was wrong.",
+                      "what": "tests/pay.rs, line 12"
+                    }
+                  ],
+                  "findings": [
+                    {
+                      "point": {
+                        "Finding": "f1"
+                      },
+                      "reason": null,
+                      "what": "The amount can be negative."
+                    }
+                  ],
+                  "notes": [
+                    "Some of what the review has said can't be read any more."
+                  ],
+                  "rejected": [
+                    {
+                      "point": {
+                        "Remark": "r1"
+                      },
+                      "reason": "It is used only once.",
+                      "what": "Use a constant here."
+                    }
+                  ],
+                  "unproven": [
+                    {
+                      "criterion": "Visa works",
+                      "state": {
+                        "Missing": "NotSeen"
+                      }
+                    }
+                  ],
+                  "unread": [
+                    "what became of the comments"
+                  ]
                 }
               }
             }

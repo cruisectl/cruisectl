@@ -6,7 +6,7 @@ use super::trouble::Source;
 use crate::domain::{Content, Subject};
 use crate::ports::{LOOK_LIMIT, PortError};
 
-const LOGIN_CHANGED: &str = "The login changed meanwhile.";
+pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
     /// Works are here, and what a proof needs is in their folder and in the logs of GitHub.
@@ -37,6 +37,10 @@ impl Engine {
         if let Subject::ToReview { story, repo } = at {
             let to = self.story_to_review(story, repo).await?;
             return Ok(Box::new(Content::ToReview(to)));
+        }
+        if let Subject::ToTeam(pr) = at {
+            let team = self.notes_for_team(pr).await?;
+            return Ok(Box::new(Content::ToTeam(Box::new(team))));
         }
         if let Subject::Report(of) = at {
             let report = self.report_of(of).await?;
