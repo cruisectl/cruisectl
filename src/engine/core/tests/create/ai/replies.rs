@@ -101,17 +101,17 @@ async fn commented() -> Author {
     a
 }
 
-impl Author {
-    fn replies_to(&self, pr: PrId) -> AiRequest {
-        AiRequest::Replies {
-            id: RUN,
-            pr,
-            agreed: None,
-        }
+fn replies_to(pr: PrId) -> AiRequest {
+    AiRequest::Replies {
+        id: RUN,
+        pr,
+        agreed: None,
     }
+}
 
+impl Author {
     async fn prepares(&self) -> StoryAnswer {
-        self.ask(self.replies_to(pr())).await
+        self.ask(replies_to(pr())).await
     }
 
     async fn prepared(&self) -> Option<KnownReplies> {
@@ -291,7 +291,7 @@ async fn the_pull_request_of_a_colleague_gets_no_drafts() {
     let a = commented().await;
     let theirs = PrId { number: 91, ..pr() };
     let why = "shop/billing-api#91 isn't your pull request, so its comments don't wait for you.";
-    assert_eq!(failed(a.ask(a.replies_to(theirs)).await), why);
+    assert_eq!(failed(a.ask(replies_to(theirs)).await), why);
     assert!(a.sent().is_empty());
 }
 
