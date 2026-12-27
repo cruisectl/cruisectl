@@ -63,6 +63,7 @@ impl ChangeSize {
 
 impl HowBig {
     /// `most` is what the settings say, where 0 turns it off.
+    #[must_use]
     pub fn with_most(self, most: Option<u32>) -> Self {
         match self {
             _ if most == Some(0) => Self::Unasked,
