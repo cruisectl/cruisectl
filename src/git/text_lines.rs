@@ -115,7 +115,9 @@ pub(super) fn aligned(old: &[&[u8]], new: &[&[u8]], until: Instant) -> Option<Al
     };
     let old_names: Vec<usize> = old_at.iter().map(|at| name(old[*at])).collect();
     let new_names: Vec<usize> = new_at.iter().map(|at| name(new[*at])).collect();
-    let found = capture_diff_slices_deadline(Algorithm::Myers, &old_names, &new_names, Some(until));
+    // `Myers` gives up early on long texts and then misses lines that are the same.
+    let search = Algorithm::RawMyers;
+    let found = capture_diff_slices_deadline(search, &old_names, &new_names, Some(until));
     // After that, it only tells that all is different.
     if Instant::now() >= until {
         return None;
@@ -188,5 +190,31 @@ mod tests {
         assert_eq!(found.gaps(), [(1..3, 1..3), (5..5, 5..6)]);
         assert_eq!(found.old, [Some(0), None, None, Some(3), Some(4), None]);
         assert_eq!(aligned(&old, &new, Instant::now()), None);
+    }
+
+    /// A line that is taken for a new one looks as if somebody had changed it.
+    #[test]
+    fn as_many_lines_as_possible_are_the_same() {
+        let numbered = |number: fn(usize) -> usize| {
+            let all = (0..600).map(|at| (number(at) % 31).to_string());
+            all.collect::<Vec<_>>().join("\n")
+        };
+        let (old, new) = (numbered(|at| at * at), numbered(|at| at * at / 9));
+        let (old, new) = (lines(old.as_bytes()), lines(new.as_bytes()));
+        // How many can be the same up to each line of `new`, found by trying all.
+        let mut most = vec![0; new.len() + 1];
+        for one in &old {
+            let mut before = 0;
+            for (at, other) in new.iter().enumerate() {
+                let both = before + usize::from(one == other);
+                before = most[at + 1];
+                most[at + 1] = both.max(before).max(most[at]);
+            }
+        }
+
+        let soon = Instant::now() + Duration::from_secs(60);
+        let found = aligned(&old, &new, soon).expect("in time");
+
+        assert_eq!(found.new.iter().flatten().count(), most[new.len()]);
     }
 }
