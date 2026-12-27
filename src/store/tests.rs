@@ -47,6 +47,7 @@ pub fn story(key: &str) -> Story {
         readiness: Readiness::Ready,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }
 

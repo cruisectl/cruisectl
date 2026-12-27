@@ -112,6 +112,18 @@ pub struct Story {
     /// What somebody has found out about whether it can be started. Only a snapshot has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Box<StoryMark>>,
+    /// `None` if it isn't from GitHub.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_github: Option<Box<IssueParts>>,
+}
+
+/// What only an issue on GitHub has.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueParts {
+    pub labels: Vec<String>,
+    pub milestone: Option<String>,
+    /// Everybody else that it is assigned to.
+    pub also_assigned: Vec<Person>,
 }
 
 /// Whether a story can be started.

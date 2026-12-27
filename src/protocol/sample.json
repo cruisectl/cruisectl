@@ -7274,6 +7274,29 @@
               }
             },
             "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": {
+                "project": "shop/7",
+                "repos": [
+                  "shop/pay"
+                ]
+              },
+              "email": "alex",
+              "site": "github.com"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": "Finished",
+            "story": "PAY-1"
           }
         ],
         "shells": [
@@ -7652,6 +7675,54 @@
             },
             "title": "Pay by card",
             "updated": "1970-01-01T00:00:09Z"
+          },
+          {
+            "assignee": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "comments": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "from_ai": false,
+                "place": "src/card.rs:3",
+                "resolved": true,
+                "text": "Please rename this."
+              }
+            ],
+            "criteria": [
+              "Visa works"
+            ],
+            "description": "Cards",
+            "epic": "PAY-9",
+            "id": "10001",
+            "key": "shop/pay#12",
+            "kind": "Story",
+            "on_github": {
+              "also_assigned": [
+                {
+                  "id": "a1",
+                  "name": "Alex"
+                }
+              ],
+              "labels": [
+                "good first issue"
+              ],
+              "milestone": "Spring"
+            },
+            "points": 1.5,
+            "rank": 1,
+            "readiness": "Unknown",
+            "sprint": 1,
+            "status": {
+              "id": "to-do",
+              "name": "To Do"
+            },
+            "title": "Pay by card"
           }
         ],
         "synced_at": "1970-01-01T00:00:07Z",
