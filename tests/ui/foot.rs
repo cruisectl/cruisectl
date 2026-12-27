@@ -236,3 +236,16 @@ fn the_key_to_go_back_says_what_it_does_now() {
         ui.hints()
     );
 }
+
+/// Whatever else could be done, the engine has to be there first.
+#[test]
+fn without_the_engine_its_restart_comes_first() {
+    for command in [":work", ":board"] {
+        let mut ui = Ui::demo();
+        ui.command(command);
+        ui.app.on_disconnect();
+        let hints = ui.hints();
+        assert!(hints.starts_with(" r Restart the engine   "), "{hints}");
+        assert!(hints.contains(FIXED), "{hints}");
+    }
+}

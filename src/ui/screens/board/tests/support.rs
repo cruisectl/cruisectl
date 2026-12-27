@@ -327,11 +327,6 @@ impl Ui {
         lines[lines.len() - 2].trim().to_string()
     }
 
-    /// The keys that work now.
-    pub fn hints(&self) -> String {
-        self.lines().pop().expect("a last line")
-    }
-
     /// The key on the card with the cursor.
     pub fn card(&self) -> Option<String> {
         let buffer = self.buffer();
