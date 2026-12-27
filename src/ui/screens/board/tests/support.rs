@@ -73,6 +73,7 @@ pub fn alarming_sprint(name: &str, commenter: &str) -> Snapshot {
                 is_bot: false,
                 kind: RemarkKind::Thread,
                 at: now(),
+                sent: None,
                 place: None,
                 open: true,
                 edited: None,
@@ -177,6 +178,7 @@ pub fn story(name: &str, column: &str) -> Story {
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }
 
