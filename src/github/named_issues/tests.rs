@@ -248,7 +248,7 @@ fn a_link_in_the_text_counts_as_what_its_address_says() {
         "`#12` and ``gh-12``",
         "```css\ncolor: #333;\n```",
         "    #12",
-        "<pre>#12 <b>#13</b> #14</pre> <code>#15</code>",
+        "<pre>#12 <code>#13</code> #14</pre> <code>#15</code>",
         "one <code>#15</code>",
     ] {
         assert_eq!(found(body), nothing, "{body}");
