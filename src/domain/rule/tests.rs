@@ -271,6 +271,16 @@ mod rules_from_comments {
             let found = rules(&[rule("sentence", words, &[1, 2, 4])]);
             assert_eq!(found, dropped(WhyDropped::InGuide), "{words}");
         }
+        // An empty line ends a passage.
+        let guide = [GuideFile {
+            name: "AGENTS.md".into(),
+            text: "Keep it short.\n\nWrite the test first.".into(),
+        }];
+        let comments = comments();
+        let asked = Asked::new(&comments, &guide, &[]);
+        let raw = answer(&[rule("sentence", "Write the test first", &[1, 2, 4])], &[]);
+        let found = read_suggestions(&raw, &asked).expect("the right form");
+        assert_eq!(found, dropped(WhyDropped::InGuide));
         // A linter that watches over a rule of the guide is what we want.
         let found = rules(&[rule("linter", "Keep the README short", &[1, 2, 4])]);
         assert_eq!(found.good.len(), 1);
@@ -332,8 +342,9 @@ mod declined {
         let Some(Suggestion::Removal(mut old)) = found.pop() else {
             panic!("a removal");
         };
-        // The lines have moved since.
+        // The lines have moved since, also to the side.
         old.first = 40;
+        old.lines[0].insert_str(0, "  ");
         let found = read_with(&raw(), &comments(), &[Suggestion::Removal(old.clone())]);
         assert_eq!(found, dropped(WhyDropped::Declined));
 
@@ -424,6 +435,44 @@ mod removing {
         let found = removals(&[removal(4, 5, &format!("- {LONG}"), None), part]);
         assert_eq!(found.good.len(), 1);
         assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::Twice, 1)]));
+    }
+
+    /// Whatever the AI says why each of them can go.
+    #[test]
+    fn a_line_does_not_go_because_of_one_that_goes_already() {
+        let second = removal(6, 6, "- Begin with a test.", None);
+        let first = removal(3, 3, "- Write the test first.", Some(6));
+        let found = removals(&[second, first]);
+        assert_eq!(found.good.len(), 1);
+        assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::Twice, 1)]));
+    }
+
+    #[test]
+    fn the_same_line_of_two_files_can_go() {
+        let mut other = removal(1, 1, "@AGENTS.md", None);
+        other["file"] = json!("CLAUDE.md");
+        let guide = guide();
+        let title = guide[1].text.lines().next().expect("a line");
+        let found = removals(&[removal(1, 1, title, None), other]);
+        assert_eq!(found.good.len(), 2, "{found:?}");
+    }
+
+    #[test]
+    fn too_many_removals_are_only_counted() {
+        let names = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
+        let guide = [GuideFile {
+            name: "AGENTS.md".into(),
+            text: names.join("\n"),
+        }];
+        let all = (1..).zip(names);
+        let all: Vec<Value> = all
+            .map(|(nth, name)| removal(nth, nth, name, None))
+            .collect();
+        let comments = comments();
+        let asked = Asked::new(&comments, &guide, &[]);
+        let found = read_suggestions(&answer(&[], &all), &asked).expect("the right form");
+        assert_eq!(found.good.len(), MOST_SUGGESTIONS);
+        assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::TooMany, 2)]));
     }
 
     #[test]
