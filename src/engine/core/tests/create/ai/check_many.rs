@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::check::{answer, checker, done, failed};
 use super::*;
-use crate::domain::{ChecksUnderWay, MOST_CHECKS, Readiness, StoryKey};
+use crate::domain::{ChecksUnderWay, MOST_CHECKS, ManyStories, Readiness, StoryKey};
 use crate::engine::core::tests::noted::run_sql;
 use crate::ports::PortError;
 
@@ -22,18 +22,18 @@ fn keys(names: &[&str]) -> Vec<StoryKey> {
 }
 
 fn many(names: &[&str]) -> AiRequest {
-    AiRequest::CheckMany {
-        id: CHECKS,
-        stories: keys(names),
-        agreed: None,
-    }
+    count(ManyStories::Selected(keys(names)))
+}
+
+fn count(of: ManyStories) -> AiRequest {
+    AiRequest::CountChecks { id: CHECKS, of }
 }
 
 fn agreed(names: &[&str]) -> AiRequest {
     AiRequest::CheckMany {
         id: CHECKS,
         stories: keys(names),
-        agreed: Some(target(Program::Claude)),
+        agreed: target(Program::Claude),
     }
 }
 
@@ -311,7 +311,7 @@ async fn a_yes_to_one_ai_sends_nothing_to_another() {
     let request = AiRequest::CheckMany {
         id: CHECKS,
         stories: keys(&[FIRST, SECOND]),
-        agreed: Some(whom),
+        agreed: whom,
     };
 
     let why = failed(a.ask(request).await);
@@ -357,6 +357,7 @@ async fn reading_the_stories_can_be_stopped_too() {
     a.w.t.fake.on_story(after(30));
     let reading = a.begin(many(&[FIRST, SECOND]));
     wait_ms(10).await;
+    assert_eq!(a.w.t.now().checks, None, "nothing is checked yet");
 
     done(a.ask(AiRequest::StopChecks).await);
 
@@ -566,4 +567,156 @@ async fn an_engine_that_ends_does_not_blame_the_user() {
     a.w.t.engine.give_up_waiting();
     let why = failed(checking.await.expect("no panic"));
     assert_eq!(why, "cruisectl ended while the AI was at work.");
+}
+
+const SPRINT: u64 = 42;
+const NEXT: u64 = 43;
+
+/// In this order, with a story that somebody has started at the top.
+fn plan_next_sprint(a: &Author, names: &[&str]) {
+    let mut state = a.w.t.engine.lock();
+    for story in &mut state.board.stories {
+        let rank = names.iter().position(|name| story.key.0 == *name);
+        let is_begun = story.key.0 == "PAY-142";
+        story.sprint = (rank.is_some() || is_begun).then_some(NEXT);
+        story.rank = rank.map_or(0, |rank| u32::try_from(rank).expect("few") + 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sprint_is_checked_in_its_order_without_what_has_begun() {
+    let a = checker().await;
+    plan_next_sprint(&a, &[THIRD, FIRST, SECOND]);
+
+    let (question, stories) = asked(a.ask(count(ManyStories::Sprint(NEXT))).await);
+
+    assert_eq!(stories, keys(&[THIRD, FIRST, SECOND]));
+    let start =
+        "Sprint 43 has 3 stories that nobody has started.\nCheck 3 stories with Claude Code?";
+    assert!(question.starts_with(start), "{question}");
+}
+
+/// The check of their story sees them.
+#[tokio::test(start_paused = true)]
+async fn a_sprint_is_checked_without_its_sub_tasks() {
+    let a = checker().await;
+    plan_next_sprint(&a, &[FIRST, SECOND]);
+    for story in &mut a.w.t.engine.lock().board.stories {
+        if story.key.0 == SECOND {
+            story.sub_task_of = Some(StoryKey(FIRST.into()));
+        }
+    }
+
+    let (question, stories) = asked(a.ask(count(ManyStories::Sprint(NEXT))).await);
+
+    assert_eq!(stories, keys(&[FIRST]));
+    let start = "Sprint 43 has 1 story that nobody has started.";
+    assert!(question.starts_with(start), "{question}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn selected_stories_that_have_begun_are_left_out_and_named() {
+    let a = checker().await;
+
+    let (question, stories) = asked(a.ask(many(&[FIRST, "PAY-142"])).await);
+
+    assert_eq!(stories, keys(&[FIRST]));
+    assert!(
+        question.starts_with(
+            "1 of the 2 selected stories has started already, so only the others count here.\n"
+        ),
+        "{question}"
+    );
+    let text = done(a.ask(many(&["PAY-142", "PAY-151"])).await);
+    assert_eq!(
+        text,
+        "All selected stories have started already, so there is nothing to check."
+    );
+}
+
+/// Without them, every story looks as if nobody had started it.
+#[tokio::test(start_paused = true)]
+async fn without_the_columns_nothing_is_read_or_asked() {
+    let a = checker().await;
+    a.w.t.engine.lock().board.columns.clear();
+
+    for of in [
+        ManyStories::Sprint(SPRINT),
+        ManyStories::Selected(keys(&[FIRST])),
+    ] {
+        let why = failed(a.ask(count(of)).await);
+        assert!(
+            why.starts_with("The columns of your board couldn't be read"),
+            "{why}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sprint_that_was_not_read_in_full_is_not_called_empty_or_complete() {
+    let a = checker().await;
+    a.w.t.fake.on_fetch(fake::missing(&[Some(NEXT)]));
+    a.w.t.engine.sync().await;
+    let (question, _) = asked(a.ask(count(ManyStories::Sprint(NEXT))).await);
+    let line = "Sprint 43 couldn't be read, so there may be more.";
+    assert_eq!(question.lines().nth(1), Some(line), "{question}");
+    // Another one was read.
+    let (question, _) = asked(a.ask(count(ManyStories::Sprint(SPRINT))).await);
+    assert!(!question.contains("there may be more"), "{question}");
+
+    plan_next_sprint(&a, &[BARE]);
+    let text = done(a.ask(count(ManyStories::Sprint(NEXT))).await);
+    assert_eq!(
+        text,
+        "Sprint 43 has 1 story that nobody has started. Sprint 43 couldn't be read, so there may \
+         be more. This story needs no check: 1 unclear."
+    );
+    plan_next_sprint(&a, &[]);
+    let why = failed(a.ask(count(ManyStories::Sprint(NEXT))).await);
+    assert!(
+        why.starts_with("Sprint 43 couldn't be read, so cruisectl can't tell what is left"),
+        "{why}"
+    );
+    let text = done(a.ask(count(ManyStories::Sprint(SPRINT))).await);
+    assert_eq!(
+        text,
+        "Nothing is left to check in Sprint 42: no story waits for its start."
+    );
+    let why = failed(a.ask(count(ManyStories::Sprint(7))).await);
+    assert!(
+        why.starts_with("Your board doesn't have this sprint"),
+        "{why}"
+    );
+}
+
+/// The user agreed to check stories that nobody had started.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_somebody_starts_before_its_check_costs_nothing() {
+    let a = checker().await;
+    a.ai.take(60);
+    a.ai.say(Ok(answer("ready", "", &[])));
+    let checking = a.start(agreed(&[FIRST, SECOND])).await;
+    let from = a.w.t.story(SECOND).status.name;
+    a.w.t.moved_elsewhere(SECOND, &from, "In Progress").await;
+    a.w.t.engine.sync().await;
+
+    assert_eq!(
+        done(checking.await.expect("no panic")),
+        "1 of 2 stories is checked: 1 ready. 1 has started meanwhile, so it needs no check."
+    );
+    assert_eq!(a.ai.runs().len(), 1);
+}
+
+/// The user has agreed to exactly these.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_the_board_does_not_have_any_more_is_still_checked() {
+    let a = checker().await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+    a.w.t.engine.lock().board.stories.clear();
+    done(a.ask(agreed(&[FIRST])).await);
+
+    let a = checker().await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+    a.w.t.engine.lock().board.columns.clear();
+    done(a.ask(agreed(&[FIRST])).await);
 }

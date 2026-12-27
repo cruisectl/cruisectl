@@ -25,6 +25,7 @@ fn check_that_the_sample_has_it(request: &AiRequest) {
     match request {
         AiRequest::Write { .. }
         | AiRequest::Check { .. }
+        | AiRequest::CountChecks { .. }
         | AiRequest::CheckMany { .. }
         | AiRequest::StopChecks
         | AiRequest::Suggest { .. }
@@ -270,7 +271,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 9] {
+fn ai_requests() -> [AiRequest; 11] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -292,10 +293,18 @@ fn ai_requests() -> [AiRequest; 9] {
             story: key(),
             agreed: Some(target()),
         },
+        AiRequest::CountChecks {
+            id,
+            of: ManyStories::Selected(vec![key()]),
+        },
+        AiRequest::CountChecks {
+            id,
+            of: ManyStories::Sprint(1),
+        },
         AiRequest::CheckMany {
             id,
             stories: vec![key()],
-            agreed: Some(target()),
+            agreed: target(),
         },
         AiRequest::StopChecks,
         AiRequest::Reject {

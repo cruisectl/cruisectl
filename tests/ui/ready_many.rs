@@ -20,14 +20,26 @@ fn target() -> AiTarget {
     }
 }
 
-/// What the engine was asked to check, and whether the user has agreed.
-fn many(request: StoryRequest) -> (Vec<StoryKey>, Option<AiTarget>) {
+/// What the engine should read and count. That costs nothing.
+fn counted(request: StoryRequest) -> ManyStories {
+    match request {
+        StoryRequest::Ai(AiRequest::CountChecks { of, .. }) => of,
+        other => panic!("a count of checks, not {other:?}"),
+    }
+}
+
+/// What the user has agreed to.
+fn agreed(request: StoryRequest) -> (Vec<StoryKey>, AiTarget) {
     match request {
         StoryRequest::Ai(AiRequest::CheckMany {
             stories, agreed, ..
         }) => (stories, agreed),
         other => panic!("a check of several stories, not {other:?}"),
     }
+}
+
+fn both() -> ManyStories {
+    ManyStories::Selected(vec![key("PAY-160"), key("PAY-161")])
 }
 
 fn question(stories: &[&str]) -> StoryAnswer {
@@ -58,14 +70,13 @@ fn the_selected_stories_are_checked_only_after_a_yes_to_the_price() {
 
     let (ask, request) = asked(&ui.command(":ready"));
 
-    let both = vec![key("PAY-160"), key("PAY-161")];
-    assert_eq!(many(request), (both, None));
+    assert_eq!(counted(request), both());
     assert!(ui.shows("Reading stories"), "{}", ui.text());
     new_story::answer(&mut ui, ask, question(&["PAY-161"]));
     assert!(ui.shows(QUESTION), "{}", ui.text());
     // Only what the question is about may cost something.
     let (_, request) = asked(&ui.keys("y"));
-    assert_eq!(many(request), (vec![key("PAY-161")], Some(target())));
+    assert_eq!(agreed(request), (vec![key("PAY-161")], target()));
     assert!(ui.shows("Checking stories"), "{}", ui.text());
 
     let mut ui = selected();
@@ -74,42 +85,6 @@ fn the_selected_stories_are_checked_only_after_a_yes_to_the_price() {
     assert_eq!(ui.keys("n"), []);
     assert!(ui.shows("Nothing was sent."), "{}", ui.text());
     assert!(!ui.shows("Reading stories"), "{}", ui.text());
-}
-
-#[test]
-fn stories_that_have_begun_are_left_out_and_named() {
-    let mut data = snapshot();
-    let begun = data.stories.iter().find(|one| one.key.0 == "PAY-142");
-    let status = begun.expect("a story").status.clone();
-    let mut stories = data.stories.iter_mut();
-    stories
-        .find(|one| one.key.0 == "PAY-161")
-        .expect("a story")
-        .status = status;
-    let mut ui = on_backlog(data, "PAY-160");
-    ui.keys("vjv");
-
-    let (ask, request) = asked(&ui.command(":ready"));
-
-    assert_eq!(many(request).0, [key("PAY-160")]);
-    new_story::answer(&mut ui, ask, question(&["PAY-160"]));
-    assert!(
-        ui.shows("1 of the 2 selected stories has started already"),
-        "{}",
-        ui.text()
-    );
-}
-
-#[test]
-fn a_selection_of_begun_stories_asks_nothing() {
-    let mut ui = on_backlog(snapshot(), "PAY-142");
-    ui.keys("v");
-    go_to(&mut ui, "PAY-151");
-    ui.keys("v");
-
-    assert_eq!(ui.command(":ready"), []);
-
-    assert!(ui.shows("have started already"), "{}", ui.text());
 }
 
 /// The words of the user and the questions are about one story.
@@ -122,34 +97,26 @@ fn the_other_commands_still_need_one_story() {
     }
 }
 
+/// The engine knows what the sprint has, and what of it couldn't be read.
 #[test]
 fn the_sprint_of_the_story_under_the_cursor_is_checked() {
     let mut ui = on_backlog(snapshot(), "PAY-164");
 
     let (ask, request) = asked(&ui.command(":ready sprint"));
 
-    // In the order of the sprint.
-    assert_eq!(many(request), (vec![key("PAY-163"), key("PAY-164")], None));
+    assert_eq!(counted(request), ManyStories::Sprint(43));
     new_story::answer(&mut ui, ask, question(&["PAY-164"]));
-    assert!(
-        ui.shows("Sprint 43 has 2 stories that nobody has started."),
-        "{}",
-        ui.text()
-    );
+    let (_, request) = asked(&ui.keys("y"));
+    assert_eq!(agreed(request).0, [key("PAY-164")]);
 }
 
 #[test]
 fn from_the_backlog_the_active_sprint_is_checked() {
-    let mut data = snapshot();
-    let mut stories = data.stories.iter_mut();
-    let sub_task = stories.find(|one| one.key.0 == "PAY-158").expect("a story");
-    sub_task.sub_task_of = Some(key("PAY-155"));
-    let mut ui = on_backlog(data, "PAY-160");
+    let mut ui = on_backlog(snapshot(), "PAY-160");
 
     let (_, request) = asked(&ui.command(":ready sprint"));
 
-    let (stories, _) = many(request);
-    assert_eq!(stories, [key("PAY-155"), key("PAY-157")]);
+    assert_eq!(counted(request), ManyStories::Sprint(42));
 }
 
 #[test]
@@ -205,13 +172,52 @@ fn several_can_be_checked_with_the_mouse() {
     ui.right_click("PAY-160");
     assert!(!ui.shows("Check if it's ready"), "{}", ui.text());
     let (_, request) = asked(&ui.click("Check if they are ready"));
-    assert_eq!(many(request).0.len(), 2);
+    assert_eq!(counted(request), both());
 
     let mut ui = on_backlog(snapshot(), "PAY-164");
     ui.size = (100, 45);
     ui.right_click("PAY-164");
     let (_, request) = asked(&ui.click("Check the whole sprint"));
-    assert_eq!(many(request).0.len(), 2);
+    assert_eq!(counted(request), ManyStories::Sprint(43));
+}
+
+/// It would only say that there is nothing to check.
+#[test]
+fn the_menu_offers_no_check_that_would_be_for_nothing() {
+    let mut ui = on_backlog(snapshot(), "PAY-142");
+    ui.size = (100, 45);
+    ui.right_click("PAY-142");
+    assert!(!ui.shows("Check the whole sprint"), "begun: {}", ui.text());
+
+    let mut ui = on_backlog(snapshot(), "PAY-160");
+    ui.size = (100, 45);
+    ui.right_click("PAY-160");
+    assert!(ui.shows("Check if it's ready"), "{}", ui.text());
+    let text = ui.text();
+    assert!(
+        !text.contains("Check the whole sprint"),
+        "no sprint: {text}"
+    );
+
+    let mut ui = on_backlog(snapshot(), "PAY-142");
+    ui.keys("v");
+    go_to(&mut ui, "PAY-151");
+    ui.keys("v");
+    ui.size = (100, 45);
+    ui.right_click("PAY-151");
+    assert!(!ui.shows("Check if they are ready"), "{}", ui.text());
+}
+
+#[test]
+fn a_story_whose_sprint_is_read_now_is_not_checked_on_its_own() {
+    let mut ui = on_backlog(snapshot(), "PAY-164");
+    ui.command(":ready sprint");
+
+    assert_eq!(ui.command(":ready"), [], "it is one of them");
+
+    go_to(&mut ui, "PAY-160");
+    let (_, request) = asked(&ui.command(":ready"));
+    assert!(matches!(request, StoryRequest::Ai(AiRequest::Check { .. })));
 }
 
 #[test]

@@ -454,6 +454,48 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "CountChecks": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "of": {
+                  "Selected": [
+                    "PAY-1"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "CountChecks": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "of": {
+                  "Sprint": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "CheckMany": {
                 "agreed": {
                   "program": "opencode",

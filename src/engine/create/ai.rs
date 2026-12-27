@@ -18,6 +18,7 @@ mod same_note;
 mod suggest;
 mod take_back;
 mod verdict;
+mod which;
 mod write;
 
 use std::path::PathBuf;
@@ -89,14 +90,12 @@ impl Engine {
             AiRequest::Check { id, story, agreed } => {
                 self.check_story(account, id, &story, agreed.as_ref()).await
             }
+            AiRequest::CountChecks { id, of } => self.count_checks(account, id, of).await,
             AiRequest::CheckMany {
                 id,
                 stories,
                 agreed,
-            } => {
-                self.check_stories(account, id, stories, agreed.as_ref())
-                    .await
-            }
+            } => self.check_stories(account, id, stories, &agreed).await,
             AiRequest::StopChecks => Ok(self.stop_checks()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,
             AiRequest::Restore { title } => self.reject(account, &title, false).await,

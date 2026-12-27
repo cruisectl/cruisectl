@@ -64,14 +64,18 @@ pub enum AiRequest {
         story: StoryKey,
         agreed: Option<AiTarget>,
     },
-    /// The same for several stories, one after the other. The first request only reads them
-    /// and tells how many checks it would take.
+    /// Reads several stories and tells how many checks they would take.
+    CountChecks {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        of: ManyStories,
+    },
+    /// Checks them one after the other. The user has agreed that each may cost a check.
     CheckMany {
         /// For [`AiRequest::Stop`].
         id: Uuid,
         stories: Vec<StoryKey>,
-        /// With it, each of the stories may cost a check.
-        agreed: Option<AiTarget>,
+        agreed: AiTarget,
     },
     /// Ends every check that the user has asked for, also in another window.
     StopChecks,
@@ -84,6 +88,14 @@ pub enum AiRequest {
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },
+}
+
+/// Those of them that nobody has started.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ManyStories {
+    Selected(Vec<StoryKey>),
+    /// By its ID.
+    Sprint(u64),
 }
 
 /// How far the checks of several stories are.

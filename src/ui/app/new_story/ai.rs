@@ -6,8 +6,8 @@ use uuid::Uuid;
 use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
-    AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, StoryAnswer,
-    StoryKey, StoryRequest, Unsaved, UnsavedStage,
+    AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
+    StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -56,8 +56,6 @@ pub(super) struct Request {
     /// Whose stories they are. They never go to another account.
     pub account: Option<JiraAccount>,
     wanted: AiRequest,
-    /// Which stories these are, for the question about them.
-    about: Option<String>,
 }
 
 impl Request {
@@ -65,7 +63,7 @@ impl Request {
     pub fn is_check(&self) -> bool {
         matches!(
             self.wanted,
-            AiRequest::Check { .. } | AiRequest::CheckMany { .. }
+            AiRequest::Check { .. } | AiRequest::CountChecks { .. } | AiRequest::CheckMany { .. }
         )
     }
 }
@@ -102,7 +100,7 @@ impl App {
         self.messages.inform(match request {
             AiRequest::Suggest { .. } => LOOKS,
             AiRequest::Check { .. } => CHECKS,
-            AiRequest::CheckMany { agreed: None, .. } => READS,
+            AiRequest::CountChecks { .. } => READS,
             AiRequest::CheckMany { .. } => CHECKS_MANY,
             _ => STARTS,
         });
@@ -112,7 +110,6 @@ impl App {
             ask: self.last_ask,
             account,
             wanted: request,
-            about: None,
         });
         vec![effect]
     }
@@ -150,34 +147,28 @@ impl App {
         })
     }
 
-    /// The engine asks before it starts, and names the number of checks. `about` says which
-    /// stories these are, as far as the user can't tell.
-    pub(in crate::ui::app) fn check_many(
-        &mut self,
-        stories: Vec<StoryKey>,
-        about: Option<String>,
-    ) -> Vec<Effect> {
+    /// The engine asks before it starts, and names the number of checks.
+    pub(in crate::ui::app) fn check_many(&mut self, of: ManyStories) -> Vec<Effect> {
         let id = Uuid::new_v4();
-        let request = AiRequest::CheckMany {
-            id,
-            stories,
-            agreed: None,
-        };
         let account = self.account();
-        let effects = self.send_to_ai(account, request);
-        let is_it = |one: &&mut Request| matches!(one.wanted, AiRequest::CheckMany { id: other, .. } if other == id);
-        if let Some(asked) = self.ai.asked.iter_mut().find(is_it) {
-            asked.about = about;
-        }
-        effects
+        self.send_to_ai(account, AiRequest::CountChecks { id, of })
     }
 
     /// Whether this window waits for the checks of several stories with this one.
     pub(in crate::ui::app) fn is_checked_with_others(&self, key: &StoryKey) -> bool {
         let account = self.account();
-        let mut asked = self.ai.asked.iter();
+        let sprint = self.story(key).and_then(|story| story.sprint);
+        let mut asked = self.ai.asked.iter().filter(|one| one.account == account);
         asked.any(|one| match &one.wanted {
-            AiRequest::CheckMany { stories, .. } => one.account == account && stories.contains(key),
+            AiRequest::CountChecks {
+                of: ManyStories::Selected(stories),
+                ..
+            }
+            | AiRequest::CheckMany { stories, .. } => stories.contains(key),
+            AiRequest::CountChecks {
+                of: ManyStories::Sprint(id),
+                ..
+            } => Some(*id) == sprint,
             _ => false,
         })
     }
@@ -185,7 +176,11 @@ impl App {
     /// Whether several stories are read or checked for this window, or checked for any.
     pub(in crate::ui::app) fn checks_many(&self) -> bool {
         let mut asked = self.ai.asked.iter();
-        let is_here = asked.any(|one| matches!(one.wanted, AiRequest::CheckMany { .. }));
+        let is_list = |request: &AiRequest| {
+            let is_counted = matches!(request, AiRequest::CountChecks { .. });
+            is_counted || matches!(request, AiRequest::CheckMany { .. })
+        };
+        let is_here = asked.any(|one| is_list(&one.wanted));
         is_here || self.snapshot.iter().any(|s| s.checks.is_some())
     }
 
@@ -199,17 +194,15 @@ impl App {
         let Some(mut asked) = asked else {
             return;
         };
-        let AiRequest::CheckMany { id, .. } = asked.wanted else {
+        let AiRequest::CountChecks { id, .. } = asked.wanted else {
             return;
         };
         asked.wanted = AiRequest::CheckMany {
             id,
             stories,
-            agreed: None,
+            agreed: target.clone(),
         };
-        let lines = asked.about.take().into_iter().chain([question.to_string()]);
-        let question = lines.collect::<Vec<_>>().join("\n");
-        self.on_ai_consent(Some(asked), &question, target, &[]);
+        self.on_ai_consent(Some(asked), question, target, &[]);
     }
 
     /// The epic of the story that the user looks at.
@@ -237,13 +230,14 @@ impl App {
         if asked.any(|one| matches!(one.wanted, AiRequest::Check { .. })) {
             return Some("Checking a story".into());
         }
-        let mut lists = self.ai.asked.iter().filter_map(|one| match &one.wanted {
-            AiRequest::CheckMany { agreed, .. } => Some(agreed.is_some()),
+        let mut asked = self.ai.asked.iter();
+        let list = asked.find_map(|one| match one.wanted {
+            AiRequest::CountChecks { .. } => Some("Reading stories"),
+            AiRequest::CheckMany { .. } => Some("Checking stories"),
             _ => None,
         });
-        if let Some(is_agreed) = lists.next() {
-            let does = if is_agreed { "Checking" } else { "Reading" };
-            return Some(format!("{does} stories"));
+        if list.is_some() {
+            return list.map(Into::into);
         }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
@@ -490,7 +484,10 @@ impl App {
         let is_saved = unsaved.any(|story| story.is_on_disk && ids.contains(&story.id));
         if matches!(request, AiRequest::Check { .. }) {
             LOST_CHECK
-        } else if matches!(request, AiRequest::CheckMany { .. }) {
+        } else if matches!(
+            request,
+            AiRequest::CountChecks { .. } | AiRequest::CheckMany { .. }
+        ) {
             LOST_CHECKS
         } else if ids.is_empty() {
             LOST_LOOK
@@ -550,11 +547,6 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         AiRequest::Check { id, story, .. } => AiRequest::Check {
             id,
             story,
-            agreed: Some(target),
-        },
-        AiRequest::CheckMany { id, stories, .. } => AiRequest::CheckMany {
-            id,
-            stories,
             agreed: Some(target),
         },
         other => other,

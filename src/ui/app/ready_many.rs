@@ -3,15 +3,14 @@
 
 use super::new_story::What;
 use super::{App, Effect};
-use crate::domain::{AiRequest, Snapshot, Sprint, Story, StoryKey, StoryRequest, is_unstarted};
+use crate::domain::{
+    AiRequest, ManyStories, Snapshot, Sprint, Story, StoryKey, StoryRequest, is_unstarted,
+};
 use crate::ui::command::{Cmd, ReadyCmd};
 use crate::ui::hits::Target;
-use crate::ui::text::clean;
 
 pub(super) const AT_WORK: &str =
     "Several stories are being checked already. :ready stop ends that.";
-const ALL_STARTED: &str =
-    "All selected stories have started already, so there is nothing to check.";
 const NO_SPRINT: &str = "Go to a story of the sprint first, or select stories with v and type \
                          :ready.";
 
@@ -21,44 +20,19 @@ const CHECK_SPRINT: &str = "Check the whole sprint (:ready sprint)";
 const STOP_ALL: &str = "Stop all checks (:ready stop)";
 
 impl App {
+    /// The engine leaves out what has started already.
     pub(super) fn check_selection(&mut self) -> Vec<Effect> {
         let selected = self.subject().into_selected();
-        let open = self.open_ones(&selected);
-        if open.is_empty() {
-            self.messages.inform(ALL_STARTED);
-            return Vec::new();
-        }
-        let left_out = selected.len() - open.len();
-        let about = (left_out > 0).then(|| {
-            let has = if left_out == 1 { "has" } else { "have" };
-            format!(
-                "{left_out} of the {} selected stories {has} started already, so only the others \
-                 count here.",
-                selected.len()
-            )
-        });
-        self.check_unless_busy(open, about)
+        self.check_unless_busy(ManyStories::Selected(selected))
     }
 
     /// The sprint of the story under the cursor, or else the only one that is active.
     pub(super) fn check_sprint(&mut self) -> Vec<Effect> {
-        let Some((snapshot, sprint)) = self.snapshot.as_ref().zip(self.sprint_here()) else {
+        let Some(id) = self.sprint_here().map(|sprint| sprint.id) else {
             self.messages.inform(NO_SPRINT);
             return Vec::new();
         };
-        let name = clean(&sprint.name);
-        let open = open_in(snapshot, sprint.id);
-        if open.is_empty() {
-            let text = format!("Nothing is left to check in {name}: no story waits for its start.");
-            self.messages.inform(&text);
-            return Vec::new();
-        }
-        let waiting = match open.len() {
-            1 => "1 story".to_string(),
-            many => format!("{many} stories"),
-        };
-        let about = format!("{name} has {waiting} that nobody has started.");
-        self.check_unless_busy(open, Some(about))
+        self.check_unless_busy(ManyStories::Sprint(id))
     }
 
     /// Ends the checks of every window.
@@ -72,9 +46,6 @@ impl App {
         let entry = |cmd, text: &str| (text.to_string(), Target::Cmd(Cmd::Ready(cmd)));
         if self.checks_many() {
             return vec![entry(ReadyCmd::Stop, STOP_ALL)];
-        }
-        if self.shows_no_item() {
-            return Vec::new();
         }
         let subject = self.subject();
         if self.detail.is_none() && subject.is_several() {
@@ -115,26 +86,16 @@ impl App {
         only.filter(|_| active.next().is_none())
     }
 
-    fn check_unless_busy(&mut self, stories: Vec<StoryKey>, about: Option<String>) -> Vec<Effect> {
+    fn check_unless_busy(&mut self, of: ManyStories) -> Vec<Effect> {
         if self.checks_many() {
             self.messages.inform(AT_WORK);
             return Vec::new();
         }
-        self.check_many(stories, about)
+        self.check_many(of)
     }
 }
 
 fn sprint_of<'a>(snapshot: &'a Snapshot, story: &Story) -> Option<&'a Sprint> {
     let mut sprints = snapshot.sprints.iter();
     sprints.find(|sprint| Some(sprint.id) == story.sprint)
-}
-
-/// Without sub-tasks: the check of their story sees them.
-fn open_in(snapshot: &Snapshot, sprint: u64) -> Vec<StoryKey> {
-    let is_open = |story: &&Story| {
-        story.sprint == Some(sprint) && story.sub_task_of.is_none() && is_unstarted(snapshot, story)
-    };
-    let mut open: Vec<&Story> = snapshot.stories.iter().filter(is_open).collect();
-    open.sort_by_key(|story| (story.rank, &story.key));
-    open.into_iter().map(|story| story.key.clone()).collect()
 }
