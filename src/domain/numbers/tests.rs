@@ -518,6 +518,8 @@ fn a_record_is_saved_with_these_names() {
     assert_eq!(name(Model::Unknown), r#""Unknown""#);
     let ending = serde_json::to_string(&Ending::Dropped).expect("JSON");
     assert_eq!(ending, r#""Dropped""#);
+    let ending = serde_json::to_string(&Ending::ClosedWithTeam).expect("JSON");
+    assert_eq!(ending, r#""ClosedWithTeam""#);
     let name = |corrected: Corrected| serde_json::to_string(&corrected).expect("JSON");
     assert_eq!(name(Corrected::NeverClean), r#""NeverClean""#);
     assert_eq!(name(Corrected::Unknown), r#""Unknown""#);
@@ -628,6 +630,57 @@ fn only_a_try_of_the_same_story_before_it_belongs_to_a_work() {
     let two = all(&two);
     assert_eq!((two.finished, two.tried_before), (2, 1));
     assert_eq!(two.price.between, Some((2_000_000, 4_000_000)));
+}
+
+fn closed(record: WorkRecord) -> WorkRecord {
+    let at = record.end.and_then(|end| end.at);
+    let how = Ending::ClosedWithTeam;
+    WorkRecord {
+        end: Some(End { how, at }),
+        ..record
+    }
+}
+
+#[test]
+fn what_the_team_closed_is_not_what_the_user_dropped() {
+    let records = [again(closed(merged(1, 8)), 1), again(merged(2, 10), 1)];
+    let all = all(&records);
+    assert_eq!((all.finished, all.dropped, all.closed), (1, 0, 1));
+    assert_eq!(all.tried_before, 1);
+    assert_eq!(all.stepped_in, share(0, 1, 0));
+    assert_eq!(all.price.between, Some((4_000_000, 4_000_000)));
+    assert_eq!(all.paid.known, Some(4_000_000));
+    let period = within(&records, 8, 9);
+    assert_eq!((period.finished, period.closed), (0, 1));
+    assert_eq!(period.paid.known, Some(2_000_000));
+    assert_eq!(within(&records, 9, 10).closed, 0);
+
+    let both = [
+        again(dropped(merged(3, 6)), 1),
+        records[0].clone(),
+        records[1].clone(),
+    ];
+    assert_eq!(self::all(&both).stepped_in, share(1, 0, 0));
+}
+
+/// The first try belongs to the merge by the other one.
+#[test]
+fn an_agent_gets_no_try_from_before_a_merge_by_another_one() {
+    let by_other = WorkRecord {
+        ran: ran("opencode", "qwen"),
+        ..again(merged(2, 8), 1)
+    };
+    let records = [
+        again(dropped(merged(1, 6)), 1),
+        by_other,
+        again(merged(3, 10), 1),
+    ];
+    let numbers = Numbers::of(&records, &Filter::default());
+    assert_eq!(numbers.all.tried_before, 1);
+    let (agent, its) = &numbers.by_agent[0];
+    assert_eq!(*agent, ran("claude", "opus"));
+    assert_eq!((its.finished, its.dropped, its.tried_before), (1, 1, 0));
+    assert_eq!(its.price.between, Some((2_000_000, 2_000_000)));
 }
 
 /// What another program has tried is no fault of this one.

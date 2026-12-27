@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use jiff::Timestamp;
 
-use super::{Corrected, Ending, StopKind, WorkRecord};
+use super::{Corrected, End, Ending, Ran, StopKind, WorkRecord};
 use crate::domain::StoryKey;
 use crate::domain::work::WorkId;
 
@@ -15,8 +15,8 @@ const ENOUGH: usize = 5;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Figures {
     /// Those whose pull request was merged. All figures below up to `lasted` are only
-    /// about them. If the user had dropped the story and handed it over again, they are about
-    /// all its tries, also those from before the period.
+    /// about them. If the story was handed over again after it was dropped or closed, they are
+    /// about all its tries, also those from before the period.
     pub finished: usize,
     /// How many of them had such a try before.
     pub tried_before: usize,
@@ -35,15 +35,18 @@ pub struct Figures {
     pub price: Middle,
     /// From the beginning of the first try to the merge, in seconds.
     pub lasted: Middle,
-    /// Also those whose story was merged after another try.
+    /// Those that the user gave up, also if the story was merged after another try.
     pub dropped: usize,
+    /// The same for those whose pull request was closed after the team had got it. No
+    /// correction says more than that.
+    pub closed: usize,
     /// Those that weren't over at the end of the period. If nobody knows when one began, it
     /// counts in every period before its end, so that it isn't hidden.
     pub under_way: usize,
     /// Those that are over, but nobody knows when. Of a period, they
     /// are only in the reasons.
     pub undated: usize,
-    /// What those cost that were merged or dropped in the period, each work by itself. What
+    /// What those cost that were over in the period, each work by itself. What
     /// those under way have cost so far isn't in it.
     pub paid: Total,
     /// Why works stopped in the period, also those that are not over. The reason that stopped
@@ -54,22 +57,24 @@ pub struct Figures {
 }
 
 impl Figures {
-    pub(super) fn of(records: &[&WorkRecord], period: Option<&Range<Timestamp>>) -> Self {
+    /// The tries can also have those of other agents, but only its own ones count for each.
+    pub(super) fn of(
+        records: &[&WorkRecord],
+        tries: &Tries<'_>,
+        ran: Option<&Ran>,
+        period: Option<&Range<Timestamp>>,
+    ) -> Self {
         let is_in = |at: Timestamp| period.is_none_or(|period| period.contains(&at));
         let ended = |record: &&WorkRecord, how: Ending| {
             let end = record.end.filter(|end| end.how == how);
             end.is_some_and(|end| end.at.map_or(period.is_none(), is_in))
         };
         let all = || records.iter().copied();
-        let finished: Vec<&WorkRecord> = all()
-            .filter(|record| ended(record, Ending::Merged))
-            .collect();
-        let dropped: Vec<&WorkRecord> = all()
-            .filter(|record| ended(record, Ending::Dropped))
-            .collect();
-        let tries = Tries::of(records);
-        let stories: Vec<Vec<&WorkRecord>> =
-            finished.iter().map(|record| tries.up_to(record)).collect();
+        let those = |how: Ending| all().filter(move |record| ended(record, how));
+        let finished: Vec<&WorkRecord> = those(Ending::Merged).collect();
+        let is_its = |record: &&WorkRecord| ran.is_none_or(|ran| *ran == record.ran);
+        let up_to = |record| tries.up_to(record).into_iter().filter(is_its).collect();
+        let stories: Vec<Vec<&WorkRecord>> = finished.iter().copied().map(up_to).collect();
         let stories = || stories.iter().map(Vec::as_slice);
         let undated = |record: &&WorkRecord| record.end.is_some_and(|end| end.at.is_none());
         let each = || finished.iter().copied();
@@ -79,8 +84,9 @@ impl Figures {
             tried_before: stories().filter(|tries| tries.len() > 1).count(),
             needed_me: Share::of(stories().map(|tries| has_stop(tries, StopKind::is_trouble))),
             stepped_in: Share::of(stories().map(|tries| {
-                let was_dropped = tries.len() > 1;
-                if was_dropped {
+                let by_user =
+                    |record: &&WorkRecord| record.end.is_some_and(|end| end.how == Ending::Dropped);
+                if tries.iter().any(by_user) {
                     Some(true)
                 } else {
                     has_stop(tries, StopKind::is_by_user)
@@ -97,10 +103,16 @@ impl Figures {
             ),
             price: Middle::of(stories().map(|tries| together(tries, price))),
             lasted: Middle::of(stories().map(lasted)),
-            dropped: dropped.len(),
+            dropped: those(Ending::Dropped).count(),
+            closed: those(Ending::ClosedWithTeam).count(),
             under_way: all().filter(|it| was_under_way(it, period)).count(),
             undated: all().filter(undated).count(),
-            paid: Total::of(each().chain(dropped).map(price)),
+            paid: Total::of(
+                each()
+                    .chain(those(Ending::Dropped))
+                    .chain(those(Ending::ClosedWithTeam))
+                    .map(price),
+            ),
             reasons: reasons(records, is_in),
             without_notes: all()
                 .filter(|record| !record.has_all_stops && ran_in(record, period))
@@ -214,12 +226,12 @@ pub struct Reason {
 }
 
 /// All that was done for each story in one repo.
-struct Tries<'a>(HashMap<StoryIn<'a>, Vec<&'a WorkRecord>>);
+pub(super) struct Tries<'a>(HashMap<StoryIn<'a>, Vec<&'a WorkRecord>>);
 
 type StoryIn<'a> = (Option<&'a str>, &'a StoryKey, &'a str);
 
 impl<'a> Tries<'a> {
-    fn of(records: &[&'a WorkRecord]) -> Self {
+    pub(super) fn of(records: &[&'a WorkRecord]) -> Self {
         let mut tries: HashMap<_, Vec<_>> = HashMap::new();
         for record in records {
             tries.entry(story_in(record)).or_default().push(*record);
@@ -227,23 +239,23 @@ impl<'a> Tries<'a> {
         Self(tries)
     }
 
-    /// This one, which was merged, and those that were dropped before it and after the last
-    /// merge.
+    /// This one, which was merged, and those that ended in another way before it and after the
+    /// last merge.
     fn up_to(&self, merged: &'a WorkRecord) -> Vec<&'a WorkRecord> {
         let same = self.0.get(&story_in(merged)).into_iter().flatten().copied();
-        let ended = |how: Ending| {
+        let over = |is_merged: bool| {
+            let is_it = move |end: End| (end.how == Ending::Merged) == is_merged;
             let same = same.clone();
-            same.filter(move |record| record.end.is_some_and(|end| end.how == how))
+            same.filter(move |record| record.end.is_some_and(is_it))
         };
         let of_this = order(merged);
-        let merges = ended(Ending::Merged).map(order);
+        let merges = over(true).map(order);
         let last_merge = merges.filter(|other| *other < of_this).max();
         let is_between = |record: &&WorkRecord| {
             let at = order(record);
             at <= of_this && last_merge.is_none_or(|last| last < at)
         };
-        let dropped = ended(Ending::Dropped).filter(is_between);
-        dropped.chain([merged]).collect()
+        over(false).filter(is_between).chain([merged]).collect()
     }
 }
 

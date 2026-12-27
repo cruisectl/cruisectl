@@ -20,22 +20,24 @@ mod tests;
 pub use figures::{Figures, Middle, Reason, Share, Total};
 pub use stop::StopKind;
 
+use self::figures::Tries;
 use super::StoryKey;
 use super::work::{Spent, WorkId};
 
-/// What is kept of a work once the work itself is forgotten.
+/// What is kept of a work once the work itself is forgotten. There is none before its first
+/// step: a story that only waits in the queue tells nothing about an agent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkRecord {
     pub work: WorkId,
-    /// The host name of Jira, since another site can have a story with the same key.
+    /// The host name of Jira in small letters, as in the settings, since another site can have
+    /// a story with the same key.
     #[serde(default)]
     pub site: Option<String>,
     pub story: StoryKey,
     pub repo: String,
     #[serde(default)]
     pub ran: Ran,
-    /// When its first step began. The time in the queue before that says nothing about an
-    /// agent.
+    /// When its first step began. `None` only if nobody knows.
     #[serde(default)]
     pub began: Option<Timestamp>,
     /// `None` as long as it isn't over.
@@ -88,7 +90,10 @@ pub struct End {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ending {
     Merged,
+    /// By the user.
     Dropped,
+    /// Somebody closed the pull request on GitHub after the team had got it.
+    ClosedWithTeam,
 }
 
 /// One time that a work did nothing until the user acted.
@@ -156,12 +161,14 @@ impl Numbers {
             groups.entry(&record.ran).or_default().push(record);
         }
         let period = filter.period.as_ref();
+        // Only all of them together tell which merge a try belongs to.
+        let tries = Tries::of(&records);
         let by_agent = groups.into_iter().filter_map(|(ran, records)| {
-            let figures = Figures::of(&records, period);
+            let figures = Figures::of(&records, &tries, Some(ran), period);
             (figures != Figures::default()).then(|| (ran.clone(), figures))
         });
         Self {
-            all: Figures::of(&records, period),
+            all: Figures::of(&records, &tries, None, period),
             by_agent: by_agent.collect(),
         }
     }
