@@ -5,8 +5,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use super::OpenCode;
 use super::home::{CONVERSATION, DATABASE, KEY};
-use super::{OpenCode, Service};
+use super::local::Source;
 use crate::agent::program::Call;
 use crate::agent::task::task;
 use crate::agent::{Rights, StepJob};
@@ -47,7 +48,8 @@ pub(super) fn tools(rights: Rights) -> &'static [&'static str] {
     }
 }
 
-pub(super) fn command(program: &OpenCode, job: &StepJob, home: &Path) -> Call {
+/// `home` is the folder with the conversation, named as the program sees it.
+pub(super) fn command(program: &OpenCode, source: &Source, job: &StepJob, home: &Path) -> Call {
     let arguments = vec![
         "run".into(),
         // Otherwise a server that already runs is used, with its settings and login.
@@ -64,9 +66,10 @@ pub(super) fn command(program: &OpenCode, job: &StepJob, home: &Path) -> Call {
     Call {
         program: ai::Program::OpenCode.command(),
         arguments,
-        environment: environment(home, &settings(program, home)),
+        environment: environment(home, &settings(program, source, home)),
         input: task(job, form(job).as_deref()),
-        hosts: program.service.hosts,
+        hosts: source.hosts(),
+        model: source.model(),
     }
 }
 
@@ -105,13 +108,12 @@ pub(in crate::agent) fn environment(
 }
 
 /// For the settings: where the key for the service is.
-pub(in crate::agent) fn key_from(home: &Path) -> Value {
+pub(super) fn key_from(home: &Path) -> Value {
     json!({ "apiKey": format!("{{file:{}}}", home.join(KEY).display()) })
 }
 
 /// These win over all others but those of a company on this computer.
-pub(super) fn settings(program: &OpenCode, home: &Path) -> Value {
-    let Service { name: provider, .. } = program.service;
+pub(super) fn settings(program: &OpenCode, source: &Source, home: &Path) -> Value {
     let rule = |action, resource: &str, effect| json!({ "action": action, "resource": resource, "effect": effect });
     let leave_nothing = match program.rights {
         Rights::Read => "",
@@ -121,7 +123,7 @@ pub(super) fn settings(program: &OpenCode, home: &Path) -> Value {
         Some(_) => "",
         None => SAY_WHAT,
     };
-    json!({
+    let settings = json!({
         "share": "disabled",
         "default_agent": AGENT,
         "update": "disable",
@@ -136,13 +138,12 @@ pub(super) fn settings(program: &OpenCode, home: &Path) -> Value {
         "model": program.model,
         "policies": [
             rule("provider.use", "*", "deny"),
-            rule("provider.use", provider, "allow"),
+            rule("provider.use", source.name(), "allow"),
             rule("mcp.use", "*", "deny"),
             rule("plugin.use", "*", "deny"),
             rule("skill.use", "*", "deny"),
             rule("websearch.use", "*", "deny"),
         ],
-        "providers": { provider: { "settings": key_from(home) } },
         "agents": { AGENT: {
             "mode": "primary",
             "system": format!("{SYSTEM}{leave_nothing}{say_what}"),
@@ -151,7 +152,8 @@ pub(super) fn settings(program: &OpenCode, home: &Path) -> Value {
             "steps": program.most_turns.saturating_add(1),
             "permissions": permissions(program.rights, home),
         }},
-    })
+    });
+    source.add_to(settings, home)
 }
 
 /// The last rule that fits counts, and those of `OpenCode` come before these. Nobody can

@@ -11,15 +11,15 @@ mod fault;
 mod refused;
 mod result;
 
-use std::path::Path;
 use std::time::Duration;
 
 use jiff::Timestamp;
 
-use super::program::{Call, Program};
+use super::program::Program;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{Conversation, Spent, StepEnd};
+pub(super) use command::command;
 pub(super) use company::COMPANY;
 use fault::{Fault, Limit};
 use refused::Refused;
@@ -156,10 +156,6 @@ impl Claude {
 }
 
 impl Program for Claude {
-    fn command(&self, job: &StepJob, home: &Path) -> Call {
-        command::command(job, home)
-    }
-
     fn read(&mut self, line: &[u8]) -> Vec<Sign> {
         events::read(self, line)
     }

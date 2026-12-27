@@ -76,10 +76,10 @@ agents = [\"claude\", \"opencode\"]
 async fn open_code_starts_with_the_model_of_the_settings() {
     let stage = Stage::new().await;
     let with = |model: &str| of_repo("").replace("claude", &format!("opencode: {model}"));
-    *stage.settings.lock().expect("no panic") = with("ollama/qwen3:8b");
+    *stage.settings.lock().expect("no panic") = with("lmstudio/qwen3:8b");
     let offer = stage.look().await;
     let why = offer.repos[0].why_not().expect("its service is not known");
-    assert!(why.contains("can't use ollama for agents"), "{why}");
+    assert!(why.contains("can't use lmstudio for agents"), "{why}");
     assert_eq!(stage.fake.did(), [""; 0]);
 
     *stage.settings.lock().expect("no panic") = with("anthropic/claude-x");

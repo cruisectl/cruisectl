@@ -159,7 +159,7 @@ impl Runner {
                     .ok_or_else(|| unusable(&LiveError::NoModel(choice.program)))?;
                 let service = Service::of(model).map_err(LiveError::Model);
                 let service = service.map_err(|error| unusable(&error))?;
-                let opened = self.open_code_in_terminal(&work, place, *conversation, service);
+                let opened = self.open_code_in_terminal(&work, place, *conversation, &service);
                 let opened = opened.await;
                 opened.map(|(home, step)| (home, Care::Key(step)))
             }
@@ -180,7 +180,7 @@ impl Runner {
             environment,
             mut network,
             task,
-        } = describe(&job, place, &home.folder)?;
+        } = describe(&job, place, &home.folder, care)?;
         add_variables(&mut home, environment)?;
         if let Care::Key(_) = care {
             self.asks_the_user(&home, place).await?;
@@ -205,14 +205,23 @@ impl Runner {
     }
 }
 
-fn describe(job: &LiveJob, place: &AgentPlace, home: &Path) -> Result<LiveStart, Refusal> {
+fn describe(
+    job: &LiveJob,
+    place: &AgentPlace,
+    home: &Path,
+    care: &Care,
+) -> Result<LiveStart, Refusal> {
     let places = Places {
         folder: place.folder.clone(),
         home: home.into(),
         temp: place.temp.clone(),
     };
     // Only Copilot CLI looks at its version, and it can't start.
-    live_start(job, &places, "").map_err(|error| unusable(&error))
+    let local = match care {
+        Care::Login(_) => None,
+        Care::Key(step) => step.local(),
+    };
+    live_start(job, &places, "", local).map_err(|error| unusable(&error))
 }
 
 fn unusable(error: &LiveError) -> Refusal {

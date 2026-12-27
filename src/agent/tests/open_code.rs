@@ -1,6 +1,7 @@
 //! Steps of a made-up `OpenCode` in the sandbox.
 
 mod live;
+mod local;
 
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
@@ -63,7 +64,7 @@ impl Open {
                      >\"$TMPDIR/question\" 2>/dev/null
                  : >>\"$OPENCODE_DB\"
                  rules=$(printf %s \"$OPENCODE_CONFIG_CONTENT\" |
-                     sed 's/.*\"permissions\":\\[\\([^]]*\\)\\],\"policies\".*/\\1/')
+                     sed 's/.*\"permissions\":\\[\\([^]]*\\)\\],\"p.*/\\1/')
                  sed \"s|RULES|[$rules]|g;s|MORE|$rules|\" <<'AGENTS'\n{AGENTS}\nAGENTS
                  exit;;
              esac

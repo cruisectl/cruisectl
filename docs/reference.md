@@ -211,11 +211,17 @@ Once a pull request is merged, or you drop a story, cruisectl forgets the agent'
 Claude Code and OpenCode can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
 
 - You need version 2, from 2.2.6 on.
-- Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode` or `openrouter`.
-- Agents have a login of their own, and it has to be an API key. An account, such as the one of ChatGPT, doesn't work. If the key is missing, cruisectl shows the command to add it.
+- Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode`, `openrouter` or, for a model on this computer, `ollama`.
+- Agents have a login of their own, and it has to be an API key. An account, such as the one of ChatGPT, doesn't work. If the key is missing, cruisectl shows the command to add it. A model on this computer needs none.
 - OpenCode rarely says when a limit of the service ends. cruisectl then asks you how to go on.
 - OpenCode sums up a long conversation by itself. What that costs is only known once the step has ended, so a step can cost more than `dollars` by that much.
-- If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns` and `hours` still do.
+- If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns` and `hours` still do. A model on this computer costs nothing.
+
+With `agents = ["opencode: ollama/qwen3:8b"]`, the agent works with this model of Ollama on your computer:
+
+- You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools.
+- Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
+- The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
 
 Changes count within a minute. If the settings have a mistake or the file is gone, the last good ones stay, and after a start no work goes on before you have fixed it.
 
@@ -223,7 +229,7 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 ## What agents and tests can reach
 
-An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, and tests reach only the servers that they start themselves. If something else was needed, cruisectl names it.
+An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, or its model on this computer, and tests reach only the servers that they start themselves. If something else was needed, cruisectl names it.
 
 You can allow more for each repo:
 

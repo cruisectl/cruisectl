@@ -36,6 +36,8 @@ use crate::pty::{Network, start_piped_with};
 
 const WORK: WorkId = WorkId(Uuid::from_u128(1));
 const OTHER: WorkId = WorkId(Uuid::from_u128(2));
+/// Only the system can listen there, and it doesn't. So no test asks a real Ollama.
+const NOBODY: u16 = 1;
 /// Says whose login it is.
 const ACCOUNT: &str = r#"{"oauthAccount":{"accountUuid":"sam"}}"#;
 /// What Claude Code wrote in a run that worked.
@@ -118,6 +120,7 @@ pub(crate) fn with_login(data: &Path, env: Vec<(String, String)>) -> Runner {
     let mut runner = Runner::new(data, env);
     // Not the one of this computer.
     runner.company = data.join("company");
+    runner.ollama = NOBODY;
     let people = People::default();
     people.is_silent(true);
     runner.registry = Arc::new(people);
@@ -142,6 +145,7 @@ impl Stage {
         let mut runner = Runner::new(&data, env);
         // Not the one of this computer.
         runner.company = fake.root.join("company");
+        runner.ollama = NOBODY;
         runner.registry = Arc::clone(&people) as _;
         let stage = Self {
             runner,
