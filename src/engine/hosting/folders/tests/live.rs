@@ -498,6 +498,12 @@ fn the_question_names_what_the_branch_lacks() {
         instead,
         format!("If you want them back, go to /work. {MERGE}")
     );
+    let folder = "/home/sam/.local/share/cruisectl/default/work/shop/billing-api/\
+         feat~PAY-155-cache-customer-lookup";
+    let (_, instead) = Found::TakenOut.in_words(folder, "feat/a", None);
+    // The tests of the form look whether a small window has room for it.
+    let of_form = include_str!("../../../../../tests/ui/texts/taken_out.txt");
+    assert_eq!(instead, of_form.trim_end());
 
     let (why, instead) = ask(Found::NoWorkFolder, Some(&four[2..3]));
     assert!(why.ends_with("The remote lacks 1 commit: 33333333 \"Three\"."));

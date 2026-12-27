@@ -23,6 +23,9 @@ const MOST_REASONS: usize = 6;
 /// Rows that are always there: the names of the two texts, one row of each, and the keys.
 const LEAST: usize = 5;
 const TOO_SMALL: &str = "Make the window larger to see all that you agree to.";
+/// In the place of what the user can do besides. Whoever follows only its first half can lose
+/// something, so it is there as a whole or not at all.
+const CUT: &str = "Make the window larger to see what else you can do.";
 /// Before a row of the task in what a click names. The rows of the instructions come
 /// before.
 const TASK: usize = usize::MAX;
@@ -99,14 +102,20 @@ impl AgentSheet {
             LEAST
         };
         let used = least + values_height + self.branch(columns).len();
-        let must = self.asked(columns).max(usize::from(!reasons.is_empty()));
+        let asked = self.asked(columns);
+        let must = asked.len().max(usize::from(!reasons.is_empty()));
         let free = usize::from(inside.height).checked_sub(used + must);
         self.is_cut.set(free.is_none());
         let Some(free) = free else {
             return draw_alone(frame, inside, hits, (TOO_SMALL, theme.warning()), theme);
         };
         let gap = free.min(1);
-        let reasons = cut_rows(reasons, must + free - gap, columns);
+        let room = must + free - gap;
+        let reasons = if !asked.is_empty() && reasons.len() > room {
+            asked
+        } else {
+            cut_rows(reasons, room, columns)
+        };
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
         // The one that has the keys gets more room.
         let share = |row| Constraint::Fill(if self.focus == row { 2 } else { 1 });
@@ -417,11 +426,18 @@ impl AgentSheet {
         );
     }
 
-    /// Rows of the question about a fresh Git folder. All of it has to be there, since the user
-    /// agrees to it.
-    fn asked(&self, columns: usize) -> usize {
-        let is_asked = self.problem.as_ref().is_some_and(|x| x.fresh.is_some());
-        if is_asked { self.why(columns).len() } else { 0 }
+    /// The question about a fresh Git folder, if there is one. All of it has to be there, since
+    /// the user agrees to it.
+    fn asked(&self, columns: usize) -> Vec<String> {
+        let problem = self.problem.as_ref().filter(|x| x.fresh.is_some());
+        let Some(problem) = problem else {
+            return Vec::new();
+        };
+        let mut rows = self.why(columns);
+        if !problem.more.is_empty() {
+            rows.extend(wrap(CUT, columns));
+        }
+        rows
     }
 
     fn why(&self, columns: usize) -> Vec<String> {

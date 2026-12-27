@@ -22,6 +22,6 @@ expression: ui.text()
  │ feat/PAY-155-cache-customer-lookup. The branch lacks 1 commit: 1a2b3c4d    │
  │ "Round the totals". Start with a fresh Git folder (Ctrl+f)? The old one is │
  │ kept, with all that is in it. The branch and the files stay as they are.   │
- │ If you want them back, run "git merge refs/agent/head" there.              │
+ │ Make the window larger to see what else you can do.                        │
  │ Ctrl+s Start   Ctrl+f Start fresh   Tab Next   Ctrl+e Editor   Esc Cancel  │
  └────────────────────────────────────────────────────────────────────────────┘

@@ -128,10 +128,14 @@ fn the_command_for_the_login_can_be_copied_and_read_to_its_end() {
 const LEFT: &str = "The agent before still has commits that were taken out of the branch \
      feat/PAY-155-cache-customer-lookup. The branch lacks 1 commit: 1a2b3c4d \"Round the totals\".";
 
+/// As the engine says it, for a usual folder.
+const BACK: &str = include_str!("texts/taken_out.txt");
+const MORE: &str = "Make the window larger to see what else you can do.";
+
 fn needs_fresh(why: &str) -> AgentAnswer {
     AgentAnswer::NeedsFresh {
         why: why.into(),
-        instead: "If you want them back, run \"git merge refs/agent/head\" there.".into(),
+        instead: BACK.trim_end().into(),
     }
 }
 
@@ -196,7 +200,7 @@ fn a_yes_to_a_fresh_git_folder_is_only_for_what_was_asked() {
     assert_eq!(ui.ctrl('f'), []);
 }
 
-/// What the user could do by hand is cut first, and then the window has to be larger.
+/// What the user could do by hand goes first, and then the window has to be larger.
 #[test]
 fn nobody_agrees_to_a_fresh_git_folder_without_seeing_why() {
     let long = format!("{LEFT} {}", "More of it. ".repeat(40));
@@ -206,9 +210,27 @@ fn nobody_agrees_to_a_fresh_git_folder_without_seeing_why() {
     assert!(ui.shows("Make the window larger"), "{}", ui.text());
     assert_eq!(ui.ctrl('f'), []);
     ui.size = (160, 45);
-    assert!(ui.shows("git merge refs/agent/head"), "{}", ui.text());
+    assert!(ui.shows("go on with the merge."), "{}", ui.text());
     let (_, start) = starts(&ui.ctrl('f'));
     assert_eq!(start.fresh, Some(long));
+}
+
+/// Whoever follows only the first half commits a file that they should have moved away.
+#[test]
+fn what_else_the_user_can_do_is_there_as_a_whole_or_the_form_says_how_to_see_it() {
+    let mut seen = Vec::new();
+    for size in [(80, 24), (80, 40), (100, 30), (160, 45)] {
+        let (mut ui, ask) = sent();
+        ui.size = size;
+        answer(&mut ui, ask, needs_fresh(LEFT));
+        let text = joined(&ui).replace(' ', "");
+        let is_whole = text.contains(&BACK.trim_end().replace(' ', ""));
+        assert_ne!(is_whole, ui.shows(MORE), "{}", ui.text());
+        assert_eq!(is_whole, ui.shows("If you want them back"), "{}", ui.text());
+        assert!(ui.shows("Ctrl+f Start fresh"), "{}", ui.text());
+        seen.push(is_whole);
+    }
+    assert_eq!(seen, [false, true, true, true]);
 }
 
 /// They can fill the form, and somebody may have to type the command.

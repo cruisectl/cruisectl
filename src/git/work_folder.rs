@@ -96,7 +96,6 @@ impl WorkFolders {
         Ok(found)
     }
 
-    /// Where the work folder of a branch is or would be.
     /// Where the work folder of a branch is, or would be.
     pub fn folder_of(&self, branch: &str) -> WorkFolder {
         WorkFolder {
