@@ -322,7 +322,9 @@ impl Screen for ReportScreen {
         let Some(head) = head else {
             let failed = view.looks.has_failed(std::slice::from_ref(&at));
             let state = view.looks.state(&at, view.now, view.theme);
-            let (text, style) = state.filter(|_| failed).unwrap_or((COMING.into(), view.theme.dim()));
+            let (text, style) = state
+                .filter(|_| failed)
+                .unwrap_or((COMING.into(), view.theme.dim()));
             let rows = wrap(&text, columns).into_iter();
             let lines: Vec<Line> = rows.map(|row| Line::styled(row, style)).collect();
             frame.render_widget(Paragraph::new(lines), area);
@@ -424,7 +426,9 @@ impl Screen for ReportScreen {
     fn current(&self, snapshot: &Snapshot) -> Option<ItemRef> {
         let row = self.at_cursor()?;
         let mut stories = snapshot.stories.iter();
-        let story = row.story.filter(|key| stories.any(|story| story.key == *key));
+        let story = row
+            .story
+            .filter(|key| stories.any(|story| story.key == *key));
         let mut prs = snapshot.prs.iter();
         let pr = row.pr.filter(|id| prs.any(|pr| pr.id == *id));
         story.map(ItemRef::Story).or(pr.map(ItemRef::Pr))

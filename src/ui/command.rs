@@ -527,7 +527,7 @@ mod tests {
 
     #[test]
     fn later_commands_say_they_are_not_available() {
-        for name in ["report", "demo"] {
+        for name in LATER {
             let cmd = Cmd::NotReady(name);
             assert_eq!(parse(&format!(":{name}")), Ok(cmd));
             let notice = format!("\":{name}\" isn't available yet.");
@@ -573,6 +573,7 @@ mod tests {
                 "queue",
                 "quit",
                 "ready",
+                "report",
                 "run",
                 "shell",
                 "shutdown",

@@ -14,10 +14,25 @@ const COPILOT: &str = "copilot";
 
 /// The number, the title, the branch and the story.
 const PRS: [(u32, &str, &str, u32); 6] = [
-    (79, "Show the currency in the invoice list", "invoice-currency", 0),
+    (
+        79,
+        "Show the currency in the invoice list",
+        "invoice-currency",
+        0,
+    ),
     (80, "Clean up old jobs", "PAY-130-clean-up-old-jobs", 130),
-    (83, "Add audit log endpoint", "PAY-133-audit-log-endpoint", 133),
-    (85, "Rename export columns", "PAY-139-rename-export-columns", 139),
+    (
+        83,
+        "Add audit log endpoint",
+        "PAY-133-audit-log-endpoint",
+        133,
+    ),
+    (
+        85,
+        "Rename export columns",
+        "PAY-139-rename-export-columns",
+        139,
+    ),
     (88, "Retry failed webhooks", "PAY-142-retry-webhooks", 142),
     (90, "Fix date parsing", "PAY-148-fix-date-parsing", 148),
 ];

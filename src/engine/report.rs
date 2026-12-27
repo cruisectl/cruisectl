@@ -109,14 +109,17 @@ impl Engine {
             });
         }
         if is_cut {
-            parts.unread.insert(0, Unread {
-                what: Missing::Something,
-                place: None,
-                why: format!(
-                    "The sprint is longer than a report can be, so only its last {MOST_DAYS} \
+            parts.unread.insert(
+                0,
+                Unread {
+                    what: Missing::Something,
+                    place: None,
+                    why: format!(
+                        "The sprint is longer than a report can be, so only its last {MOST_DAYS} \
                      days are here."
-                ),
-            });
+                    ),
+                },
+            );
         }
         Ok(Report::new(period, parts.facts(&state.links)))
     }

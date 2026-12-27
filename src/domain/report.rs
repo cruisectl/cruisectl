@@ -130,7 +130,9 @@ impl Period {
     ) -> Result<(Self, bool), PeriodProblem> {
         match Self::around(starts, ends, zone) {
             Err(PeriodProblem::TooLong) => {
-                let last = zone.to_datetime(ends - SignedDuration::from_nanos(1)).date();
+                let last = zone
+                    .to_datetime(ends - SignedDuration::from_nanos(1))
+                    .date();
                 let first = last.checked_sub(jiff::Span::new().days(MOST_DAYS - 1));
                 let first = first.map_err(|_| PeriodProblem::TooFar)?;
                 Ok((Self::of_days(first, last, zone)?, true))

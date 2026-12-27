@@ -378,7 +378,10 @@ fn keys_and_clicks_go_from_day_to_day() {
     assert_shows(&ui, &["Sun 8 March", "This is the first day."]);
 
     ui.keys("lll");
-    assert_shows(&ui, &["All 3 days", "Moved to In Review", "8 Mar", "Merged"]);
+    assert_shows(
+        &ui,
+        &["All 3 days", "Moved to In Review", "8 Mar", "Merged"],
+    );
     assert_shows(&ui, &["8 March to 10 March 2026   2h 30m of work"]);
     ui.keys("l");
     assert_shows(&ui, &["All 3 days", "There is nothing later."]);
@@ -492,14 +495,16 @@ fn enter_opens_the_story_or_the_pull_request() {
 fn only_pages_of_jira_and_github_open_in_the_browser() {
     let page = |story: Option<&str>, link: &str| {
         let moved = Done::Moved(To::Status("Done".into()));
-        let mut ui = Ui::with(
-            App::new(KeyMap::default()).with_site(Some("shop.atlassian.net".into())),
-        );
+        let mut ui =
+            Ui::with(App::new(KeyMap::default()).with_site(Some("shop.atlassian.net".into())));
         ui.app.on_message(same_version());
         receive(&mut ui, real_snapshot());
         ui.command(":report");
         let items = vec![item("2026-03-10T10:00:00Z", story, moved, link)];
-        let facts = Facts { items, ..Facts::default() };
+        let facts = Facts {
+            items,
+            ..Facts::default()
+        };
         answer(&mut ui, Ok(report(facts)));
         ui.keys("o")
     };
@@ -555,7 +560,10 @@ fn copying_takes_the_page_that_is_open() {
 fn copying_keeps_the_choice_for_a_client() {
     let mut ui = showing(facts());
     ui.command(":report client");
-    assert_shows(&ui, &["For a client: without agents, commit IDs and names of repos."]);
+    assert_shows(
+        &ui,
+        &["For a client: without agents, commit IDs and names of repos."],
+    );
     for hidden in ["claude", "4f2a9c1", "shop/billing-api", "ran for"] {
         assert!(!ui.shows(hidden), "{hidden}\n{}", ui.text());
     }
@@ -582,10 +590,7 @@ fn a_client_gets_no_page_of_a_repo_either() {
     go_to(&mut ui, "Merged");
     let app = std::mem::replace(&mut ui.app, App::new(KeyMap::default()));
     ui.app = app.with_site(Some("shop.atlassian.net".into()));
-    assert_eq!(
-        ui.keys("o"),
-        [Effect::Browse(format!("{JIRA}/PAY-142"))]
-    );
+    assert_eq!(ui.keys("o"), [Effect::Browse(format!("{JIRA}/PAY-142"))]);
 }
 
 fn in_folder(mut ui: Ui) -> Ui {
@@ -662,13 +667,22 @@ fn an_existing_file_is_asked_about() {
     let mut ui = in_folder(showing(facts()));
     let file = written(&ui.command(":report save week.md"));
     ui.app.on_saved(file.clone(), Ok(Saved::IsThere));
-    assert_shows(&ui, &["/home/alex/work/week.md is there already.", "Replace it?"]);
+    assert_shows(
+        &ui,
+        &["/home/alex/work/week.md is there already.", "Replace it?"],
+    );
     assert_eq!(ui.keys("n"), []);
     assert_shows(&ui, &["The file stays as it was."]);
 
     ui.app.on_saved(file.clone(), Ok(Saved::IsThere));
     let again = written(&ui.keys("y"));
-    assert_eq!(again, NewFile { replaces: true, ..file });
+    assert_eq!(
+        again,
+        NewFile {
+            replaces: true,
+            ..file
+        }
+    );
 }
 
 #[test]
@@ -759,7 +773,11 @@ fn what_others_wrote_is_only_text() {
     }
     let ui = showing(data);
     assert_shows(&ui, &["[31mred"]);
-    assert!(!ui.shows("\u{1b}") && !ui.shows("\u{202e}"), "{}", ui.text());
+    assert!(
+        !ui.shows("\u{1b}") && !ui.shows("\u{202e}"),
+        "{}",
+        ui.text()
+    );
 }
 
 /// Its stories can have the same keys.

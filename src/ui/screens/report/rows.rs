@@ -121,7 +121,10 @@ pub(super) fn groups(page: &Page, detail: Detail, zone: &TimeZone, room: usize) 
 fn number(groups: &mut [Group<Row>]) {
     let mut seen: HashMap<(String, String), usize> = HashMap::new();
     for row in groups.iter_mut().flat_map(|group| &mut group.entries) {
-        let part = row.story.as_ref().map_or(String::new(), |key| key.0.clone());
+        let part = row
+            .story
+            .as_ref()
+            .map_or(String::new(), |key| key.0.clone());
         let text = format!("{} {} {}", row.when, row.text, row.who);
         let count = seen.entry((part.clone(), text.clone())).or_default();
         row.id = RowId {

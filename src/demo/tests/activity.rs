@@ -34,7 +34,11 @@ async fn only_the_wanted_time_is_told() {
     let all = on_github(&ports, 240).await.facts;
     assert!(!few.items.is_empty() && !few.agent_time.is_empty());
     assert!(few.items.len() < all.items.len() && few.agent_time.len() < all.agent_time.len());
-    assert!(few.items.iter().all(|item| since(3).contains(&item.at.expect("a time"))));
+    assert!(
+        few.items
+            .iter()
+            .all(|item| since(3).contains(&item.at.expect("a time")))
+    );
 }
 
 #[tokio::test]
