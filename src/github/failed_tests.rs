@@ -12,10 +12,11 @@ pub const MOST: usize = 500;
 const MAX_CHARS: usize = 300;
 /// Tests, and the texts whose examples pytest runs.
 const PYTEST_FILES: [&str; 5] = [".py", ".txt", ".rst", ".md", ".ipynb"];
-/// What Jest marks like a test, and what isn't one.
-const JEST_NOTES: [&str; 6] = [
-    "Console",
-    "Test suite failed to run",
+/// What Jest marks like a test, and what isn't one. A group of tests can have a name that
+/// begins like one of these.
+const JEST_NOTES: [&str; 2] = ["Console", "Test suite failed to run"];
+/// These go on with more text.
+const LONG_JEST_NOTES: [&str; 4] = [
     "Cannot log after tests are done.",
     "Validation Warning:",
     "Validation Error:",
@@ -121,8 +122,9 @@ impl Found {
             self.of_jest = None;
         }
         let name = text.strip_prefix("● ")?;
-        let is_test = !JEST_NOTES.iter().any(|note| name.starts_with(note));
-        let file = self.of_jest.as_ref().filter(|_| is_test)?;
+        let is_note =
+            JEST_NOTES.contains(&name) || LONG_JEST_NOTES.iter().any(|note| name.starts_with(note));
+        let file = self.of_jest.as_ref().filter(|_| !is_note)?;
         Some(format!("{file} › {name}"))
     }
 

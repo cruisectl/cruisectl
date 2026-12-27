@@ -1040,6 +1040,10 @@ fn a_doubt_about_what_is_there_is_told() {
                 "! A later deployment there failed. Look on GitHub how far it got.",
             ),
             (
+                Unsure::Ended,
+                "! GitHub calls that deployment inactive. Look there if another one took its place.",
+            ),
+            (
                 Unsure::Unread(100),
                 "! Only the newest 100 deployments were read. An older one can have gone out \
                  later.",

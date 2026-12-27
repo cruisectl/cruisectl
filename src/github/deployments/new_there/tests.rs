@@ -333,3 +333,67 @@ async fn an_older_deployment_that_nobody_read_can_have_gone_out_later() {
         assert_eq!(since(new).doubt, doubt, "{oldest}");
     }
 }
+
+/// Nothing runs that long, so GitHub was never told how that one ended.
+#[tokio::test(start_paused = true)]
+async fn a_deployment_without_an_end_does_not_run_for_ever() {
+    for (began, doubt) in [
+        ("2026-03-01T10:00:00Z", None),
+        ("2026-11-13T10:00:00Z", None),
+        ("2026-11-14T10:00:00Z", Some(Unsure::Running)),
+    ] {
+        let mut old = states("bbb", 1, &[("IN_PROGRESS", 1, 10)]);
+        old["createdAt"] = began.into();
+        old["statuses"]["nodes"][0]["createdAt"] = began.into();
+        let data = github(1).deployed(&[states("ccc", 18, &[("SUCCESS", 18, 10)]), old]);
+        let (_fake, new) = of(data.page(&compare("ccc"), compared(0, &[]))).await;
+        assert_eq!(since(new).doubt, doubt, "{began}");
+    }
+}
+
+/// Somebody has ended it there, or one that wasn't read took its place.
+#[tokio::test(start_paused = true)]
+async fn what_was_taken_down_is_not_there_now() {
+    for (own, doubt) in [
+        (
+            &[("INACTIVE", 19, 10), ("SUCCESS", 18, 10)][..],
+            Some(Unsure::Ended),
+        ),
+        (
+            &[("INACTIVE", 18, 10), ("SUCCESS", 18, 10)],
+            Some(Unsure::Ended),
+        ),
+        // It went out again.
+        (
+            &[
+                ("SUCCESS", 20, 10),
+                ("INACTIVE", 19, 10),
+                ("SUCCESS", 18, 10),
+            ],
+            None,
+        ),
+    ] {
+        let data = github(1).deployed(&[states("ccc", 18, own)]);
+        let (_fake, new) = of(data.page(&compare("ccc"), compared(0, &[]))).await;
+        assert_eq!(since(new).doubt, doubt, "{own:?}");
+    }
+}
+
+/// GitHub calls the one inactive whose place the other took.
+#[tokio::test(start_paused = true)]
+async fn of_two_that_went_out_in_the_same_second_the_active_one_is_there() {
+    let active = &[("SUCCESS", 18, 10)][..];
+    let ended = &[("INACTIVE", 18, 10), ("SUCCESS", 18, 10)][..];
+    for (newer, older, expected) in [
+        (active, ended, "bbb"),
+        (ended, active, "aaa"),
+        // Nothing tells them apart, so the newer one counts.
+        (active, active, "bbb"),
+    ] {
+        let data = github(1).deployed(&[states("bbb", 18, newer), states("aaa", 17, older)]);
+        let data = data.page(&compare("aaa"), compared(0, &[]));
+        let (_fake, new) = of(data.page(&compare("bbb"), compared(0, &[]))).await;
+        let new = since(new);
+        assert_eq!((&new.from.0[..], new.doubt), (expected, None));
+    }
+}

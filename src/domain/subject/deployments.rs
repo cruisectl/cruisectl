@@ -74,6 +74,9 @@ pub enum Unsure {
     Running,
     /// A later one failed, and nobody knows how far it got.
     Failed,
+    /// GitHub calls it inactive since then. It was taken down, or another one took its
+    /// place.
+    Ended,
     /// Only so many of the newest were read. An older one can have waited long and gone
     /// out later.
     Unread(usize),

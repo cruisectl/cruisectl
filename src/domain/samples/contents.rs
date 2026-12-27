@@ -473,6 +473,7 @@ fn deployments() -> Vec<Deployment> {
         since(None),
         since(Some(Unsure::Running)),
         since(Some(Unsure::Failed)),
+        since(Some(Unsure::Ended)),
         since(Some(Unsure::Unread(100))),
         Some(NewThere::First),
         Some(unknown),

@@ -51,7 +51,7 @@ On a run, `r` runs the failed jobs, all of them or a single one again, on the sa
 
 On a run that waits for an approval, `a` approves and `x` rejects it. You see the run and its attempt, the commit, who started it and who may approve, and to approve you type the name of the environment. For environments in the setting `quick_environments`, a yes is enough.
 
-Before you answer, you see what is new for the environment: the commits since the last deployment to it that worked, and a warning if commits that are there now would be gone, or if a later deployment failed or still runs. `PgDn` shows more commits. If GitHub doesn't tell, it says so. The Checks tab shows the same.
+Before you answer, you see what is new for the environment: the commits since the last deployment to it that worked, and a warning if commits that are there now would be gone, if a later deployment failed or still runs, or if GitHub calls the last one inactive. `PgDn` shows more commits. If GitHub doesn't tell, it says so. The Checks tab shows the same.
 
 In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. The [guide](guide.md#comments-on-a-pull-request) says more.
 

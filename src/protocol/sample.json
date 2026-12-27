@@ -10742,6 +10742,36 @@
                             "title": "Add card form"
                           }
                         ],
+                        "doubt": "Ended",
+                        "from": "a1b2c3"
+                      }
+                    },
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": {
+                      "Since": {
+                        "ahead": 3,
+                        "at": "1970-01-01T00:00:05Z",
+                        "behind": 1,
+                        "commits": [
+                          {
+                            "author": "lena",
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          },
+                          {
+                            "author": null,
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          }
+                        ],
                         "doubt": {
                           "Unread": 100
                         },

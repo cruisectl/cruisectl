@@ -32,7 +32,8 @@ const NOT_COMPARED: &str = "GitHub can't compare it with the commit that is ther
 
 /// So many of the newest deployments are read.
 const NEWEST: usize = 100;
-/// After this time GitHub ends a run, also one that still waits for an approval.
+/// After this time GitHub ends a run, also one that still waits for an approval. Other
+/// tools may never say how a deployment of theirs ended.
 const LONGEST_RUN: SignedDuration = SignedDuration::from_hours(35 * 24);
 
 /// GitHub adds a state each time, and calls a deployment inactive once another one took
@@ -211,11 +212,18 @@ impl Known {
         states.map(|status| status.created_at).max()
     }
 
-    /// Whether it changes something right now.
-    fn is_running(&self) -> bool {
+    /// Whether it can have changed something after this time, and hasn't ended.
+    fn is_running(&self, at: Timestamp) -> bool {
         let ended = self.last(&["SUCCESS", "FAILURE", "ERROR", "INACTIVE"]);
         let began = self.last(&["IN_PROGRESS"]);
-        began.is_some() && began > ended
+        let began = began.filter(|began| ended < Some(*began));
+        began.is_some_and(|began| at.duration_since(began) < LONGEST_RUN)
+    }
+
+    /// Whether it was taken down after it worked at this time, or lost its place. Both can
+    /// have the same second.
+    fn is_gone(&self, at: Timestamp) -> bool {
+        self.last(&["INACTIVE"]) >= Some(at)
     }
 
     /// Whether it failed after this time. One that was rejected never began.
@@ -238,22 +246,28 @@ fn last_that_worked(list: List<RawDeployment>) -> Result<Option<Last>, Failed> {
     let known = list.nodes.into_iter().map(Known::new);
     let known = known.collect::<Result<Vec<_>, _>>()?;
     let worked = known.iter();
-    let worked = worked.filter_map(|its| Some((its.last(&["SUCCESS"])?, &its.commit)));
-    let Some((at, commit)) = worked.max_by_key(|(at, _)| *at) else {
+    let worked = worked.filter_map(|its| Some((its.last(&["SUCCESS"])?, its)));
+    // The newest one is first in the list, and the last of equals counts.
+    let last = worked
+        .rev()
+        .max_by_key(|(at, its)| (*at, !its.is_gone(*at)));
+    let Some((at, last)) = last else {
         return if is_cut { Err(unclear()) } else { Ok(None) };
     };
-    let can_be_later = |oldest: Timestamp| oldest + LONGEST_RUN > at;
-    let doubt = if known.iter().any(Known::is_running) {
+    let can_be_later = |oldest: Timestamp| at.duration_since(oldest) < LONGEST_RUN;
+    let doubt = if known.iter().any(|its| its.is_running(at)) {
         Some(Unsure::Running)
     } else if known.iter().any(|its| its.failed_after(at)) {
         Some(Unsure::Failed)
+    } else if last.is_gone(at) {
+        Some(Unsure::Ended)
     } else if is_cut && oldest.is_some_and(can_be_later) {
         Some(Unsure::Unread(count))
     } else {
         None
     };
     Ok(Some(Last {
-        commit: commit.clone(),
+        commit: last.commit.clone(),
         at,
         doubt,
     }))

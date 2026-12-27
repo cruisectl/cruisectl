@@ -114,6 +114,10 @@ fn doubt(why: Unsure) -> String {
         Unsure::Failed => {
             "! A later deployment there failed. Look on GitHub how far it got.".into()
         }
+        Unsure::Ended => {
+            "! GitHub calls that deployment inactive. Look there if another one took its place."
+                .into()
+        }
         Unsure::Unread(count) => format!(
             "! Only the newest {count} deployments were read. An older one can have gone out later."
         ),

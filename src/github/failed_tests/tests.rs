@@ -247,8 +247,23 @@ fn notes_of_jest_are_no_tests() {
         "Cannot log after tests are done. Did you forget to wait?",
         "Validation Warning:",
         "Deprecation Warning:",
+        "Console",
+        "Test suite failed to run",
     ] {
         assert_eq!(names(&format!("{file}  ● {note}")), [""; 0], "{note}");
     }
     assert_eq!(names(&format!("{file}  ● adds")).len(), 1);
+}
+
+/// Only the note itself is no test.
+#[test]
+fn a_group_of_tests_can_begin_like_a_note_of_jest() {
+    for name in [
+        "Console › prints a line",
+        "ConsoleLogger › writes",
+        "Test suite failed to run › is told",
+    ] {
+        let log = format!("FAIL src/log.test.js\n  ● {name}");
+        assert_eq!(names(&log), [format!("src/log.test.js › {name}")]);
+    }
 }
