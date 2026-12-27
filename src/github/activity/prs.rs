@@ -8,8 +8,9 @@ use super::repo::LEFT_OUT;
 use super::{Asking, is_explained, note};
 use crate::clean::clean;
 use crate::domain::report::{Done, Item, Missing, Place, Unread};
-use crate::domain::{PrId, Sha, StoryKey};
+use crate::domain::{PrId, PrIssues, Sha, StoryKey};
 use crate::github::mentions::mentions;
+use crate::github::named_issues::{Closed, Texts, issues};
 use crate::github::prs::{Account, Part, is_ai, is_same, person, verdict};
 use crate::ports::{ActivePr, GitHubActivity};
 
@@ -17,14 +18,20 @@ use crate::ports::{ActivePr, GitHubActivity};
 const MOST_NAMES: usize = 100;
 const TOO_LONG: &str = "There is more in it than cruisectl reads.";
 
+/// Needs the variable `$closes`.
 macro_rules! basic {
     () => {
-        "fragment Basic on PullRequest {
+        concat!(
+            "fragment Basic on PullRequest {
   number title body url headRefName isCrossRepository headRepositoryOwner { login }
   createdAt mergedAt mergedBy { ...Who } mergeCommit { oid }
   author { ...Who }
+  ",
+            crate::github::named_issues::closes!(),
+            "
 }
 "
+        )
     };
 }
 pub(super) use basic;
@@ -64,6 +71,7 @@ pub(super) struct Basic {
     pub merged_by: Option<Account>,
     merge_commit: Option<Commit>,
     author: Option<Account>,
+    closing_issues_references: Option<Part<Closed>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -131,7 +139,7 @@ pub(super) fn is_me(account: Option<&Account>, asking: &Asking<'_>) -> bool {
 
 impl Basic {
     /// For the engine, which decides about its story.
-    pub fn active(&self, id: PrId, commits: Vec<Sha>) -> ActivePr {
+    pub fn active(&self, asking: &Asking<'_>, id: PrId, commits: Vec<Sha>) -> ActivePr {
         let mut names: Vec<StoryKey> = Vec::new();
         for mention in mentions(&self.head_ref_name, &self.title, &self.body) {
             if names.len() < MOST_NAMES && !names.contains(&mention.key) {
@@ -141,6 +149,11 @@ impl Basic {
         let owner = self.head_repository_owner.as_ref();
         let owner = owner.map_or("unknown", |owner| &owner.login);
         let branch = &self.head_ref_name;
+        let issues = if asking.issues {
+            self.issues(&id.repo)
+        } else {
+            PrIssues::default()
+        };
         ActivePr {
             id,
             title: clean(&self.title),
@@ -150,8 +163,19 @@ impl Basic {
                 branch.clone()
             },
             names,
+            issues,
             commits,
         }
+    }
+
+    fn issues(&self, repo: &str) -> PrIssues {
+        let texts = Texts {
+            repo,
+            branch: &self.head_ref_name,
+            title: &self.title,
+            body: &self.body,
+        };
+        issues(&texts, self.closing_issues_references.as_ref())
     }
 
     /// The commit that the merge made. After a rebase it is the last one of many.
@@ -212,7 +236,7 @@ impl MyPr {
         self.add_reviews(asking, &id, &mut lacks, &mut items);
         self.add_answers(asking, &id, &mut lacks, &mut items);
         if !items.is_empty() {
-            all.prs.push(self.basic.active(id, shas));
+            all.prs.push(self.basic.active(asking, id, shas));
             all.facts.items.extend(items);
         }
     }

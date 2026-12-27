@@ -19,7 +19,7 @@ use self::past::Past;
 use self::same_repo::{Names, pr_of};
 use super::Engine;
 use super::details::LOGIN_CHANGED;
-use super::linking::Links;
+use super::linking::{Links, Stories};
 use super::text::one_line;
 use crate::domain::report::{Done, Facts, Item, Missing, Period, Report, ReportOf, Unread, Who};
 use crate::domain::{Link, PrId, SprintState, StoryKey};
@@ -37,6 +37,8 @@ const NOT_STARTED: &str = "This sprint hasn't started yet, so there is nothing t
 const NO_END: &str = "Jira doesn't say when this sprint ended. Choose the days instead.";
 const MAYBE_TWICE: &str = "Nobody could look up whether these stories have another key now. If so, \
     what was done is there twice.";
+const CLOSES_UNREAD: &str = "GitHub didn't tell which issues some pull requests close, so what was \
+                             done there has no story.";
 /// Of stories that only the log knows. Each is a question to Jira.
 const MOST_KEYS: usize = 5;
 const KEY_LIMIT: Duration = Duration::from_secs(8);
@@ -278,8 +280,9 @@ impl Parts {
         let stories = board.stories.iter().chain(&in_jira.stories);
         let stories = stories.map(|story| story.key.clone());
         let of_works = works.traces.iter().filter_map(|x| x.story.clone());
-        let stories: HashSet<StoryKey> = stories.chain(of_works).collect();
+        let stories: Stories = stories.chain(of_works).collect();
         let prs = KnownPrs::new(&on_github.prs, &works.traces, &stories, links);
+        unread.extend(prs.unread());
         for item in &mut on_github.facts.items {
             prs.complete(item);
             prs.say_who(item, &works.traces, &logged.live);
@@ -342,26 +345,41 @@ struct KnownPrs<'a>(Vec<KnownPr<'a>>);
 struct KnownPr<'a> {
     pr: &'a ActivePr,
     story: Option<StoryKey>,
+    /// Whether it can have a story that nobody knows.
+    is_unread: bool,
     trace: Option<&'a Trace>,
 }
 
 impl<'a> KnownPrs<'a> {
-    fn new(
-        prs: &'a [ActivePr],
-        traces: &'a [Trace],
-        stories: &HashSet<StoryKey>,
-        links: &Links,
-    ) -> Self {
+    fn new(prs: &'a [ActivePr], traces: &'a [Trace], stories: &Stories, links: &Links) -> Self {
         let known = prs.iter().map(|pr| {
             let trace = traces.iter().find(|trace| trace.has(pr));
-            let story = match links.story_of(pr, stories) {
+            let (link, story) = links.story_of(pr, stories);
+            let story = match (link, story) {
                 (Link::Manual, story) => story,
                 // Whoever has handed a story over knows better than a title.
                 (_, story) => trace.and_then(|trace| trace.story.clone()).or(story),
             };
-            KnownPr { pr, story, trace }
+            KnownPr {
+                pr,
+                is_unread: link == Link::Unread && story.is_none(),
+                story,
+                trace,
+            }
         });
         Self(known.collect())
+    }
+
+    /// The repos of which GitHub didn't tell what gets closed.
+    fn unread(&self) -> Vec<Unread> {
+        let repos = self.0.iter().filter(|known| known.is_unread);
+        let repos: BTreeSet<&str> = repos.map(|known| known.pr.id.repo.as_str()).collect();
+        let unread = repos.into_iter().map(|repo| Unread {
+            what: Missing::Stories,
+            place: Some(repo.into()),
+            why: CLOSES_UNREAD.into(),
+        });
+        unread.collect()
     }
 
     /// The one that this is about, or that it came with.

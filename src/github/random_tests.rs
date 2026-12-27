@@ -3,6 +3,7 @@
 use fastrand::Rng;
 use serde::Serialize;
 
+use super::named_issues::{Texts, issues};
 use super::*;
 use crate::domain::{LogLine, Row, RowKind, Source};
 
@@ -271,4 +272,23 @@ fn random_texts_have_only_whole_keys() {
             assert!(number.parse::<u64>().is_ok_and(|n| n > 0));
         }
     });
+}
+
+#[test]
+fn random_texts_have_only_whole_issues() {
+    for_random(
+        "Fixes shop/web#12, gh-3\nhttps://github.com/a/b/issues/7",
+        |random, bytes| {
+            let text = String::from_utf8_lossy(bytes);
+            let texts = Texts {
+                repo: "shop/pay",
+                branch: &some_text(random),
+                title: &text,
+                body: &text,
+            };
+            for (key, _) in issues(&texts, None).named {
+                assert!(key.issue().is_some_and(|(_, number)| number > 0), "{key}");
+            }
+        },
+    );
 }

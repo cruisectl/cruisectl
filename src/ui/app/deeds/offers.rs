@@ -2,7 +2,7 @@
 //! is a question of its own, and none is asked before it makes sense.
 
 use super::{Asked, OpenForm};
-use crate::domain::{Action, Deed, Link, Pr, PrId, Sha, Snapshot, StoryKey, in_quotes, is_done};
+use crate::domain::{Action, Deed, Pr, PrId, Sha, Snapshot, StoryKey, in_quotes, is_done};
 use crate::ui::app::questions::{Answer, Question};
 use crate::ui::app::{App, Effect, Engine};
 use crate::ui::forms::{After, FormStep};
@@ -131,7 +131,7 @@ fn ends_with(key: &StoryKey, merged: &PrId, s: &Snapshot) -> bool {
         return false;
     };
     let is_its = |pr: &Pr| pr.story.as_ref() == Some(key);
-    let is_sure = is_its(pr) && !matches!(pr.link, Link::Guess | Link::None);
+    let is_sure = is_its(pr) && pr.link.is_sure();
     let repo = s.repos.iter().find(|repo| repo.id == merged.repo);
     let default = repo.and_then(|repo| repo.default_branch.as_ref());
     let has_other = s.prs.iter().any(|pr| pr.is_open() && is_its(pr));

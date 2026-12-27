@@ -59,10 +59,13 @@ impl Its {
         let Some(key) = &pr.story else {
             return Self::Nothing(None);
         };
-        if matches!(pr.link, Link::Guess | Link::None) {
+        if !pr.link.is_sure() {
+            let why = match pr.link {
+                Link::Number => format!("Only the number in the branch fits {key}"),
+                _ => format!("Only the text of the pull request names {key}"),
+            };
             return Self::Nothing(Some(format!(
-                "Only the text of the pull request names {key}, so the story stays where it is. \
-                 To have it moved, link them first."
+                "{why}, so the story stays where it is. To have it moved, link them first."
             )));
         }
         if s.stories.iter().all(|story| story.key != *key) {

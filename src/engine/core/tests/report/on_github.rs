@@ -320,3 +320,39 @@ async fn an_approval_belongs_to_the_run_with_the_same_environments() {
     };
     assert_eq!(facts.items[0], known);
 }
+
+/// With a board of issues on GitHub.
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
+    let t = synced_engine().await;
+    let mut saved = work(None);
+    saved.work.story = key("shop/pay#3");
+    t.save_work(&saved, &[]);
+    let mut found = Vec::new();
+    for (closes, knows_closed) in [(true, true), (false, true), (false, false)] {
+        let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+        did.prs[0].id.number = 9;
+        did.prs[0].issues = PrIssues {
+            named: closes
+                .then(|| (key("Shop/Pay#3"), Link::Closes))
+                .into_iter()
+                .collect(),
+            knows_closed,
+        };
+        t.fake.did_on_github(did);
+        let facts = t.report().await;
+        let is_it =
+            |item: &&Item| matches!(&item.done, Did::Committed { sha, .. } if sha.0 == "b2");
+        let item = facts.items.iter().find(is_it).expect("the commit");
+        let is_unread = |unread: &&Unread| unread.what == Missing::Stories;
+        let unread = facts.unread.iter().find(is_unread);
+        let unread = unread.map(|unread| unread.place.clone().expect("a repo"));
+        found.push((item.story.clone(), unread));
+    }
+    let expected = [
+        (Some(key("shop/pay#3")), None),
+        (None, None),
+        (None, Some(REPO.to_string())),
+    ];
+    assert_eq!(found, expected);
+}

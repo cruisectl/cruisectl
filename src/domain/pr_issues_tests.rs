@@ -1,0 +1,141 @@
+use super::*;
+
+const PAY: &str = "shop/pay";
+
+fn found(branch: &str) -> Vec<(String, Link)> {
+    let found = issues_in_branch(branch, PAY).into_iter();
+    found.map(|(key, link)| (key.0, link)).collect()
+}
+
+fn is(key: &str, link: Link) -> Vec<(String, Link)> {
+    vec![(key.into(), link)]
+}
+
+#[test]
+fn a_number_at_the_start_of_the_last_part_is_a_guess() {
+    for branch in [
+        "12",
+        "12-round-totals",
+        "feat/12-round",
+        "a/b/12_x",
+        "lena:12-x",
+    ] {
+        assert_eq!(found(branch), is("shop/pay#12", Link::Number), "{branch}");
+    }
+    for branch in [
+        "feat/round-12",
+        "feat/12a",
+        "feat/12é",
+        "release/12.3",
+        "feat/012-x",
+        "feat/0",
+        "12/round-totals",
+        "feat/12345678901",
+        "feat/9999999999",
+        "v12",
+        "",
+    ] {
+        assert_eq!(found(branch), [], "{branch}");
+    }
+}
+
+#[test]
+fn a_number_after_a_word_for_issues_is_no_guess() {
+    for branch in [
+        "issue-12",
+        "fix/issue-12-round",
+        "fix-Issue-12",
+        "GH-12",
+        "lena/gh-12_x",
+    ] {
+        assert_eq!(found(branch), is("shop/pay#12", Link::Branch), "{branch}");
+    }
+    for branch in [
+        "tissue-12",
+        "high-12",
+        "issue-12a",
+        "issue-x-12",
+        "reissue-gh-",
+        "issue-0",
+    ] {
+        assert_eq!(found(branch), [], "{branch}");
+    }
+    let both = [
+        is("shop/pay#7", Link::Branch),
+        is("shop/pay#12", Link::Number),
+    ]
+    .concat();
+    assert_eq!(found("feat/12-like-issue-7"), both);
+}
+
+/// Every name that [`StoryKey::in_branch`] makes leads back to its story.
+#[test]
+fn the_branch_of_a_story_names_it() {
+    let keys = [
+        "shop/pay#12",
+        "Shop/Pay#12",
+        "one/pay#12",
+        "shop/my.pay#12",
+        "shop/my-pay#12",
+        "shop/my_pay#12",
+        "shop/pay-#12",
+        "shop/pay_#12",
+        "shop/pay.#12",
+        "shop/pay_1#2",
+        "shop/a..b#12",
+        "shop/a._.b#12",
+        "shop/a.__.b#12",
+        "shop/.b#12",
+        "shop/_.b#12",
+        "shop/_#12",
+        "shop/7#12",
+    ];
+    for key in keys {
+        let key = StoryKey(key.into());
+        let is_of_repo = key.project().is_some_and(|x| x.eq_ignore_ascii_case(PAY));
+        let link = if is_of_repo {
+            Link::Number
+        } else {
+            Link::Branch
+        };
+        for end in ["", "-tax", "-tax-2027", "-2-rates", "_tax_7", "_7"] {
+            for start in ["", "feat/", "lena:feat/"] {
+                let branch = format!("{start}{}{end}", key.in_branch(PAY));
+                let found = issues_in_branch(&branch, PAY);
+                let mut found = found.iter();
+                let is_it = |(known, why): &(StoryKey, Link)| {
+                    known.0.eq_ignore_ascii_case(&key.0) && *why == link
+                };
+                assert!(found.any(is_it), "{key} in {branch}");
+            }
+        }
+    }
+}
+
+/// Otherwise a longer name with the same start would lead to another story.
+#[test]
+fn the_last_number_of_another_repo_comes_first() {
+    let expected = [
+        is("shop/web_12#3", Link::Branch),
+        is("shop/web#12", Link::Branch),
+    ];
+    assert_eq!(found("feat/shop.web_12_3-tax"), expected.concat());
+}
+
+#[test]
+fn what_is_no_repo_names_no_issue() {
+    for branch in [
+        "feat/web_12",
+        "feat/.web_12",
+        "feat/sh op.web_12",
+        "shop.web_12/x",
+    ] {
+        assert_eq!(found(branch), [], "{branch}");
+    }
+}
+
+#[test]
+fn many_numbers_in_a_branch_end_soon() {
+    let branch = format!("a.b{}", "_1".repeat(100_000));
+    assert!(found(&branch).len() <= 20);
+}

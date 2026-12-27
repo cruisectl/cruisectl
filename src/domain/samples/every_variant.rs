@@ -27,7 +27,14 @@ const _: fn(Verdict, RunState, Link, PrState, RepoRight) = |verdict, run, link, 
         | RunState::Other => {}
     }
     match link {
-        Link::Manual | Link::Branch | Link::Title | Link::Guess | Link::None => {}
+        Link::Manual
+        | Link::Closes
+        | Link::Branch
+        | Link::Title
+        | Link::Number
+        | Link::Guess
+        | Link::Unread
+        | Link::None => {}
     }
     match state {
         PrState::Open | PrState::Merged(_) | PrState::Closed(_) => {}

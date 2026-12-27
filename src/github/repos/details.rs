@@ -299,6 +299,7 @@ impl Round<'_> {
         let wish = Wish {
             teams: self.watched.teams,
             signatures: rules.is_some_and(|x| x.demands.contains(&Rule::SignedCommits)),
+            issues: self.watched.issues,
             ai_reviewers: &self.watched.ai_reviewers,
         };
         let read = one::read(self.on, id, &wish).await;
@@ -349,6 +350,7 @@ impl Round<'_> {
                 full: full.as_deref(),
                 has_failed: detail.is_some_and(|detail| detail.problem.is_some()),
                 is_early: detail.is_some_and(|x| x.was_early || x.is_settling()),
+                issues: self.watched.issues,
                 rules: details.rules_of(&listed.id).map(AsRef::as_ref),
             };
             prs::pr(listed, &around)

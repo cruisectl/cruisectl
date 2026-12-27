@@ -7,7 +7,7 @@ use super::deeds::unchanged;
 use super::disk::Disk;
 use super::state::State;
 use super::trouble::Source;
-use crate::domain::{Deed, Link, Pr, PrId, StoryKey};
+use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey};
 use crate::github::{Mention, Place, mentions};
 use crate::ports::ActivePr;
 use crate::store::{PrLink, Store};
@@ -47,24 +47,56 @@ fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), St
     })
 }
 
+/// The stories that there are, to find them by what a pull request names.
+#[derive(Default)]
+pub struct Stories {
+    keys: HashSet<StoryKey>,
+    /// Those that are issues on GitHub, by their keys in small letters. A repo can be written
+    /// in another way than GitHub does.
+    issues: HashMap<String, StoryKey>,
+}
+
+impl FromIterator<StoryKey> for Stories {
+    fn from_iter<T: IntoIterator<Item = StoryKey>>(keys: T) -> Self {
+        let keys: HashSet<StoryKey> = keys.into_iter().collect();
+        let issues = keys.iter().filter(|key| key.issue().is_some());
+        let issues = issues.map(|key| (key.0.to_ascii_lowercase(), key.clone()));
+        Self {
+            issues: issues.collect(),
+            keys,
+        }
+    }
+}
+
+impl Stories {
+    /// The story with this key, as its source writes it.
+    fn find(&self, key: &StoryKey) -> Option<&StoryKey> {
+        let issue = || self.issues.get(&key.0.to_ascii_lowercase());
+        self.keys.get(key).or_else(issue)
+    }
+}
+
 /// Why it belongs to a story, which one that is, and what else it names.
 ///
-/// `stories` are those that Jira has: `UTF-8` looks like a story too. `manual` is
-/// what the user said, `Some(None)` if it belongs to no story.
+/// `named` is all that it names, the surest first. Only what is among the `stories` counts:
+/// `UTF-8` looks like one too. `manual` is what the user said, `Some(None)` if it belongs to
+/// no story.
 pub fn link(
-    mentions: &[Mention],
-    stories: &HashSet<StoryKey>,
+    named: &[(StoryKey, Link)],
+    stories: &Stories,
     manual: Option<&Option<StoryKey>>,
 ) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
-    // They come in the order of what they are worth.
-    let known = || mentions.iter().filter(|x| stories.contains(&x.key));
+    let known = || {
+        let known = named.iter();
+        known.filter_map(|(key, why)| Some((stories.find(key)?, *why)))
+    };
     let (link, story) = match (manual, known().next()) {
         (Some(story), _) => (Link::Manual, story.clone()),
-        (None, Some(first)) => (reason(first.place), Some(first.key.clone())),
+        (None, Some((first, why))) => (why, Some(first.clone())),
         (None, None) => (Link::None, None),
     };
     let mut also: Vec<StoryKey> = Vec::new();
-    for Mention { key, .. } in known() {
+    for (key, _) in known() {
         if story.as_ref() != Some(key) && !also.contains(key) {
             also.push(key.clone());
         }
@@ -114,22 +146,37 @@ impl Links {
 
     /// The pull request with its story. As it comes from GitHub, `also` has the
     /// keys of all its texts.
-    pub fn linked(&self, pr: Pr, stories: &HashSet<StoryKey>) -> Pr {
+    pub fn linked(&self, pr: Pr, stories: &Stories) -> Pr {
         let named = named(&pr.branch, &pr.title, &pr.also);
-        let (link, story, also) = link(&named, stories, self.said.get(&pr.id));
+        let (link, story, also) = self.decide(&pr.id, named, &pr.issues, stories);
         Pr {
             story,
             link,
             also,
+            issues: PrIssues::default(),
             ..pr
         }
     }
 
     /// The same for one that the board of pull requests may not have.
-    pub fn story_of(&self, pr: &ActivePr, stories: &HashSet<StoryKey>) -> (Link, Option<StoryKey>) {
+    pub fn story_of(&self, pr: &ActivePr, stories: &Stories) -> (Link, Option<StoryKey>) {
         let named = named(&pr.branch, &pr.title, &pr.names);
-        let (link, story, _) = link(&named, stories, self.said.get(&pr.id));
+        let (link, story, _) = self.decide(&pr.id, named, &pr.issues, stories);
         (link, story)
+    }
+
+    fn decide(
+        &self,
+        pr: &PrId,
+        named: Vec<Mention>,
+        issues: &PrIssues,
+        stories: &Stories,
+    ) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
+        let named = named.into_iter().map(|x| (x.key, reason(x.place)));
+        let named: Vec<_> = named.chain(issues.named.iter().cloned()).collect();
+        let (link, story, also) = link(&named, stories, self.said.get(pr));
+        let is_unread = link == Link::None && !stories.issues.is_empty() && !issues.knows_closed;
+        (if is_unread { Link::Unread } else { link }, story, also)
     }
 }
 
