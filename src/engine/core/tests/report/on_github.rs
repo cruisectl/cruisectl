@@ -327,6 +327,7 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
     let t = synced_engine().await;
     let mut saved = work(None);
     saved.work.story = key("shop/pay#3");
+    saved.work.branch = "patch-2".into();
     t.save_work(&saved, &[]);
     let mut found = Vec::new();
     for (branch, closes, knows_closed) in [
@@ -334,7 +335,7 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
         ("patch-1", false, true),
         ("patch-1", false, false),
         // It was handed over, so its story is known.
-        (BRANCH, false, false),
+        ("patch-2", false, false),
     ] {
         let mut did = github(REPO, branch, [commit(later(30), REPO, "b2")]);
         did.prs[0].id.number = 9;
