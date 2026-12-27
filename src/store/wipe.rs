@@ -4,12 +4,10 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND};
-use super::{
-    BUSY_LIMIT, Cached, Store, StoreError, file_error, is_damaged, suffixed, user_version,
-};
+use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed, user_version};
 use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
 
@@ -21,14 +19,52 @@ pub enum Copies {
     Delete,
 }
 
+/// What a logout from GitHub still has to delete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OldGitHub {
+    /// All that GitHub told.
+    All,
+    /// Only what is in the copies that upgrades left, and rests in the files. The
+    /// database itself may hold what a new login told.
+    Copies,
+}
+
 fn mark_file(database: &Path) -> PathBuf {
     suffixed(database, ".forget")
+}
+
+impl OldGitHub {
+    /// Tells the next start of it, if it is still there by then.
+    fn note(self, database: &Path) -> PathBuf {
+        suffixed(
+            database,
+            match self {
+                Self::All => ".forget-github",
+                Self::Copies => ".forget-github-copies",
+            },
+        )
+    }
+
+    /// In doubt, there is something: at worst, the next sync loads it again.
+    pub(super) fn of(database: &Path) -> Option<Self> {
+        let is_noted = |old: &Self| old.note(database).try_exists().unwrap_or(true);
+        [Self::All, Self::Copies].into_iter().find(is_noted)
+    }
 }
 
 /// Lets the next start delete the board, if it is still there by then. This is
 /// a file of its own, since the database can be locked.
 pub fn mark(database: &Path) -> io::Result<()> {
-    match files::create(&mark_file(database), "") {
+    create_note(&mark_file(database))
+}
+
+/// The same for all that GitHub told.
+pub fn mark_github(database: &Path) -> io::Result<()> {
+    create_note(&OldGitHub::All.note(database))
+}
+
+fn create_note(note: &Path) -> io::Result<()> {
+    match files::create(note, "") {
         Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(error),
         _ => Ok(()),
     }
@@ -37,6 +73,11 @@ pub fn mark(database: &Path) -> io::Result<()> {
 /// In doubt, there is one.
 pub fn is_marked(database: &Path) -> bool {
     mark_file(database).try_exists().unwrap_or(true)
+}
+
+/// Whether the next start goes on with a logout from GitHub.
+pub fn is_github_marked(database: &Path) -> bool {
+    OldGitHub::of(database).is_some()
 }
 
 fn remove_if_there(path: &Path) -> io::Result<()> {
@@ -70,12 +111,50 @@ impl Store {
     /// Deletes all that GitHub told, such as after a logout. Of the copies that
     /// upgrades left, the rest stays: the board in them is still the user's.
     pub fn forget_github(&mut self) -> Result<(), StoreError> {
-        // The next start doesn't know of a logout. If this ends in the middle, it
-        // still shows the pull requests, so the user sees that something is left.
-        let cleaned = self.clean_copies(GITHUB);
-        self.conn.execute(DELETE, GITHUB)?;
-        self.empty_wal()?;
-        cleaned
+        self.old_github = Some(OldGitHub::All);
+        if let Err(error) = mark_github(&self.path) {
+            tracing::warn!("could not note a logout from GitHub: {}", error.kind());
+        }
+        self.finish_github_logout()
+    }
+
+    /// What of a logout is still to be done, also of one before the last start.
+    pub fn old_github(&self) -> Option<OldGitHub> {
+        self.old_github
+    }
+
+    /// Deletes what a logout has left. What a new login saved stays.
+    pub fn finish_github_logout(&mut self) -> Result<(), StoreError> {
+        let Some(old) = self.old_github else {
+            return Ok(());
+        };
+        if old == OldGitHub::All {
+            self.conn.execute(DELETE, GITHUB)?;
+            self.old_github_is_replaced()?;
+        }
+        // First, since a copy can fail.
+        let is_empty = self.empty_wal()?;
+        self.clean_copies(GITHUB)?;
+        if is_empty {
+            let note = OldGitHub::Copies.note(&self.path);
+            remove_if_there(&note).map_err(|source| file_error(&note, source))?;
+            self.old_github = None;
+        }
+        Ok(())
+    }
+
+    /// The database has no old rows any more, so from here on they are not
+    /// deleted again.
+    pub(super) fn old_github_is_replaced(&mut self) -> Result<(), StoreError> {
+        if self.old_github != Some(OldGitHub::All) {
+            return Ok(());
+        }
+        self.old_github = Some(OldGitHub::Copies);
+        let [all, copies] = [OldGitHub::All, OldGitHub::Copies].map(|old| old.note(&self.path));
+        match fs::rename(&all, copies) {
+            Err(source) if source.kind() != ErrorKind::NotFound => Err(file_error(&all, source)),
+            _ => Ok(()),
+        }
     }
 
     /// Does nothing if there is no rest. The board itself has to be gone.
@@ -113,30 +192,28 @@ impl Store {
         self.for_each_copy(delete_copy)
     }
 
-    /// Deletes these kinds from all copies, and a copy where that isn't possible.
+    /// Deletes these kinds from all copies.
     fn clean_copies(&self, kinds: Kinds) -> Result<(), StoreError> {
-        self.for_each_copy(|copy| {
-            if is_without(copy, kinds)? {
-                Ok(())
-            } else {
-                delete_copy(copy)
-            }
-        })
+        self.for_each_copy(|copy| clean_copy(copy, kinds))
     }
 
     /// Each upgrade left a copy of the database from before. One that fails does
-    /// not keep the others. Returns the first error.
+    /// not keep the others.
     fn for_each_copy(
         &self,
         work: impl Fn(&Path) -> Result<(), StoreError>,
     ) -> Result<(), StoreError> {
-        let mut done = Ok(());
+        let mut errors = Vec::new();
         for version in 1..=user_version(&self.conn)? {
             let copy = suffixed(&self.path, &format!(".before-v{version}"));
-            let half = suffixed(&copy, ".partial");
-            done = done.and(delete_copy(&half)).and(work(&copy));
+            errors.extend(delete_copy(&suffixed(&copy, ".partial")).err());
+            errors.extend(work(&copy).err());
         }
-        done
+        match errors.len() {
+            0 => Ok(()),
+            1 => Err(errors.remove(0)),
+            _ => Err(StoreError::OldCopies(errors)),
+        }
     }
 }
 
@@ -146,6 +223,7 @@ fn empty_wal(conn: &Connection) -> rusqlite::Result<bool> {
     Ok(!is_busy)
 }
 
+/// Also what is left of a copy that is gone itself.
 fn delete_copy(copy: &Path) -> Result<(), StoreError> {
     for side in ["", "-wal", "-shm"] {
         let path = suffixed(copy, side);
@@ -154,33 +232,34 @@ fn delete_copy(copy: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Deletes these kinds from a copy. Returns whether it could: what is no database
-/// holds nothing that anyone can still read.
-fn is_without(copy: &Path, kinds: Kinds) -> Result<bool, StoreError> {
-    if !copy.exists() {
-        return Ok(true);
+/// Deletes these kinds from a copy. What is no database holds nothing that anyone
+/// can still read, so it goes. All others stay: they can have rows of the user
+/// that are nowhere else.
+fn clean_copy(copy: &Path, kinds: Kinds) -> Result<(), StoreError> {
+    let path = copy.to_path_buf();
+    if files::is_missing(copy) {
+        return delete_copy(copy);
     }
-    match clean_copy(copy, kinds) {
-        Ok(is_empty) => Ok(is_empty),
-        Err(error) if is_damaged(&error) => Ok(false),
-        Err(error) => Err(copy_error(copy, error)),
+    let error = match delete_kinds(copy, kinds) {
+        Ok(true) => return Ok(()),
+        Ok(false) => return Err(StoreError::CopyInUse { path }),
+        Err(error) => error,
+    };
+    match error.sqlite_error_code() {
+        Some(ErrorCode::NotADatabase) => delete_copy(copy),
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => {
+            Err(StoreError::CopyInUse { path })
+        }
+        _ => Err(StoreError::OldCopy {
+            path,
+            source: io::Error::other(error.to_string()),
+        }),
     }
 }
 
-/// One that is only locked may work soon. Of any other, the user needs the name.
-fn copy_error(copy: &Path, error: rusqlite::Error) -> StoreError {
-    let text = error.to_string();
-    let error = StoreError::from(error);
-    if error.is_locked() {
-        return error;
-    }
-    StoreError::OldCopy {
-        path: copy.to_path_buf(),
-        source: io::Error::other(text),
-    }
-}
-
-fn clean_copy(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
+/// Returns whether nothing of them is left in the files. Another program that reads
+/// the copy may still need it.
+fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.busy_timeout(BUSY_LIMIT)?;
     conn.execute_batch("PRAGMA secure_delete = ON")?;

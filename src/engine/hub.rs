@@ -48,8 +48,6 @@ pub struct Hub {
     judged: HashMap<PrId, JudgedChecks>,
     /// What was read for merges.
     plans: Plans,
-    /// Whether the disk may still hold data from before a logout.
-    pub has_old_on_disk: bool,
 }
 
 impl Hub {
@@ -83,7 +81,6 @@ impl Hub {
         self.data = GitHubData::default();
         self.names = Names::default();
         self.ages = Ages::default();
-        self.has_old_on_disk = true;
     }
 
     /// We changed this, so the next fetch asks for it by name.

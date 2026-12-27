@@ -1,12 +1,14 @@
 //! What of the old board is still on the disk at the next start, and what of the
 //! copies that upgrades left.
 
+use std::path::Path;
+
 use rusqlite::Connection;
 
 use super::github::{of_demo, tell};
 use super::login::{NOT_IN_A_PULL_REQUEST, Two, assert_empty};
 use super::*;
-use crate::domain::Pr;
+use crate::store::mark_github;
 use crate::store::wipe_tests::{TITLE, files_hold, open_next, save_without_account};
 
 /// What a start shows, and what it leaves on the disk.
@@ -132,28 +134,91 @@ async fn after_a_github_logout_no_copy_holds_a_pull_request() {
     assert!(!files_hold(t.dir.path(), TITLE));
 }
 
-/// The new login has something to save too, and that is no reason to forget it.
+fn problems(engine: &Engine) -> String {
+    engine.subscribe().borrow().problems.join(" ")
+}
+
+/// Something that keeps the copy from being opened.
+fn in_the_way(copy: &Path) -> PathBuf {
+    let file = PathBuf::from(format!("{}-wal", copy.display()));
+    std::fs::create_dir(&file).expect("create");
+    file
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_copy_that_could_not_be_cleaned_is_cleaned_after_the_next_login() {
     let t = synced_engine().await;
     let (engine, copy) = upgraded(&t).await;
-    let in_the_way = t.dir.path().join("data.db.before-v12-wal");
-    std::fs::create_dir(&in_the_way).expect("create");
+    let in_the_way = in_the_way(&copy);
     engine.logged_out(Service::Github);
     engine.saved().await;
-    assert!(files_hold(t.dir.path(), TITLE), "it could not be cleaned");
     assert!(engine.subscribe().borrow().prs.is_empty());
-    let problems = engine.subscribe().borrow().problems.clone();
-    assert!(!problems.is_empty(), "the user has to know");
+    assert!(files_hold(t.dir.path(), TITLE), "it could not be cleaned");
+    let name = copy.display().to_string();
+    assert!(problems(&engine).contains(&name), "{}", problems(&engine));
+
+    engine.login_changed(Service::Github);
+    engine.sync().await;
+    engine.saved().await;
+    let saved = || {
+        let store = Connection::open(database(&t.dir)).expect("open");
+        let sql = "SELECT count(*) FROM cache WHERE kind = 'pr'";
+        store.query_row(sql, [], |row| row.get::<_, u32>(0))
+    };
+    let count = saved().expect("count");
+    assert!(count > 0, "a copy is no reason not to save the new ones");
+    assert!(problems(&engine).contains(&name), "{}", problems(&engine));
 
     std::fs::remove_dir(&in_the_way).expect("remove");
-    engine.login_changed(Service::Github);
     engine.sync().await;
     engine.saved().await;
 
     assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
-    let now = engine.subscribe().borrow().clone();
-    assert!(!now.prs.is_empty(), "the ones of the new login stay");
-    let store = open_next(&database(&t.dir));
-    assert_eq!(store.load::<Pr>().expect("load").items.len(), now.prs.len());
+    assert_eq!(saved().expect("count"), count);
+    assert_eq!(problems(&engine), "");
+}
+
+/// Also if nobody logs in again.
+#[tokio::test(start_paused = true)]
+async fn the_next_start_goes_on_with_a_copy_that_could_not_be_cleaned() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    let in_the_way = in_the_way(&copy);
+    engine.logged_out(Service::Github);
+    engine.saved().await;
+    let start = || {
+        let store = open_next(&database(&t.dir));
+        Engine::with_pause(t.fake.ports(), store, false, Duration::ZERO)
+    };
+
+    let second = start();
+    second.saved().await;
+    let name = copy.display().to_string();
+    assert!(problems(&second).contains(&name), "{}", problems(&second));
+
+    std::fs::remove_dir(&in_the_way).expect("remove");
+    let third = start();
+    third.saved().await;
+    assert_eq!(problems(&third), "");
+    assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
+}
+
+/// The engine was killed before it heard of the logout.
+#[tokio::test(start_paused = true)]
+async fn the_next_start_deletes_what_a_github_logout_did_not_get_to() {
+    let t = synced_engine().await;
+    let title = t.now().prs[0].title.clone();
+    assert!(files_hold(t.dir.path(), &title));
+    mark_github(&database(&t.dir)).expect("mark");
+    let start = || Engine::with_pause(t.fake.ports(), open_store(&t.dir), false, Duration::ZERO);
+
+    let second = start();
+    assert!(second.subscribe().borrow().prs.is_empty());
+    second.saved().await;
+    assert!(!files_hold(t.dir.path(), &title));
+
+    second.sync().await;
+    second.saved().await;
+    let third = start();
+    assert!(!third.subscribe().borrow().prs.is_empty(), "only once");
 }

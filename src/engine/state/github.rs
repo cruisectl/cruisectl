@@ -8,19 +8,25 @@ use crate::engine::deeds::is_told;
 use crate::engine::hub::Hub;
 use crate::engine::trouble::Source;
 use crate::ports::{GitHubAsk, GitHubData, GitHubFetched, PortError};
-use crate::store::{RemarkAnswer, SavedDeed, Store};
+use crate::store::{OldGitHub, RemarkAnswer, SavedDeed, Store, StoreError};
 
 /// What the user said to a remark, `None` if that has to go from the disk.
 pub(super) type UnsavedAnswer = ((PrId, RemarkId), Option<RemarkAnswer>);
 
 impl State {
     pub(super) fn load_github(&mut self) {
-        self.github = Hub::of_saved(GitHubData {
-            me: self.loaded(Source::SavedPrs, self.store.load()).pop(),
-            repos: self.loaded_repos(),
-            prs: self.loaded(Source::SavedPrs, self.store.load()),
-            runs: self.loaded(Source::SavedPrs, self.store.load()),
-        });
+        let old = self.store.old_github();
+        if old.is_some() {
+            self.finish_github_logout();
+        }
+        if old != Some(OldGitHub::All) {
+            self.github = Hub::of_saved(GitHubData {
+                me: self.loaded(Source::SavedPrs, self.store.load()).pop(),
+                repos: self.loaded_repos(),
+                prs: self.loaded(Source::SavedPrs, self.store.load()),
+                runs: self.loaded(Source::SavedPrs, self.store.load()),
+            });
+        }
         let answers = self.loaded(Source::SavedAnswers, self.store.answers());
         let own = |saved: RemarkAnswer| {
             let answer = OwnAnswer {
@@ -71,6 +77,9 @@ impl State {
             return;
         };
         self.trouble.add(Source::GitHub, problems);
+        if self.trouble.is_in(Source::OldGitHub) {
+            self.finish_github_logout();
+        }
         let is_new = old != without_ages(&self.github.data);
         if is_new || self.trouble.is_in(Source::SavedPrs) {
             self.save_github();
@@ -80,16 +89,8 @@ impl State {
 
     pub fn save_github(&mut self) {
         let data = self.github.data.clone();
-        // A new save replaces one that still waits, so it has to do this too.
-        let has_old = self.github.has_old_on_disk;
         let save = move |store: &mut Store| {
-            if has_old {
-                store.forget_github()?;
-            }
-            store.replace(data.me.as_slice())?;
-            store.replace(&data.repos)?;
-            store.replace(&data.prs)?;
-            store.replace(&data.runs)
+            store.save_github(data.me.as_slice(), &data.repos, &data.prs, &data.runs)
         };
         self.store.save(Source::SavedPrs, "the pull requests", save);
     }
@@ -99,7 +100,18 @@ impl State {
     pub fn empty_github(&mut self) {
         self.github.empty();
         self.trouble.forget(Source::GitHub);
+        self.delete_old_github(Store::forget_github);
+        // Otherwise a save that still waits would bring it back.
         self.save_github();
+    }
+
+    fn finish_github_logout(&mut self) {
+        self.delete_old_github(Store::finish_github_logout);
+    }
+
+    fn delete_old_github(&mut self, delete: fn(&mut Store) -> Result<(), StoreError>) {
+        let name = "that the old pull requests are gone";
+        self.store.save(Source::OldGitHub, name, delete);
     }
 
     /// Keeps what the user said to this remark. With `None`, they take it back.

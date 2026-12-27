@@ -101,10 +101,13 @@ pub(super) fn tell_of_login(context: &mut Context, service: Service) -> Result<T
 /// about to end may not have heard it, so this waits for its end.
 pub(super) fn tell_of_logout(context: &mut Context, service: Service) -> Result<Told, String> {
     let paths = context.paths;
-    if service == Service::Jira && !is_missing(&paths.database) {
+    if !is_missing(&paths.database) {
         // Whatever happens to the engine, the next start knows. Only if all else
         // fails, it matters whether this worked, and then the user hears it.
-        let _ = store::mark(&paths.database);
+        let _ = match service {
+            Service::Jira => store::mark(&paths.database),
+            Service::Github => store::mark_github(&paths.database),
+        };
     }
     let told = tell_engine(context, ToEngine::LoggedOut(service))?;
     if told != Told::Leaving {
@@ -146,6 +149,11 @@ pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> 
         Ok(false) => Some("The engine starts or stops just now.".to_string()),
         Err(error) => Some(error.to_string()),
     };
+    let is_left_to_the_next_start = match service {
+        Service::Jira => store::is_marked(database),
+        // It does nothing about files for the editor.
+        Service::Github => files.is_ok() && store::is_github_marked(database),
+    };
     let (what, why) = match (saved, files) {
         (None, Ok(())) => return Ok(()),
         (None, Err(error)) => ("files for the editor are", format!("{}.", error.kind())),
@@ -157,8 +165,8 @@ pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> 
         Service::Jira => ("it", "jira"),
         Service::Github => ("them", "github"),
     };
-    let next = if service == Service::Jira && store::is_marked(database) {
-        "The next start of cruisectl deletes it. To do it now, run"
+    let next = if is_left_to_the_next_start {
+        &format!("The next start of cruisectl deletes {it}. To do it now, run")
     } else {
         &format!("To delete {it}, run")
     };

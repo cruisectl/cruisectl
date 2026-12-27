@@ -1,7 +1,8 @@
 //! What is left of a board in the files after it was deleted.
 
-use std::fs;
-use std::path::Path;
+use std::fs::{self, OpenOptions};
+use std::os::unix::fs::FileExt;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::tests::{entry, meta, story, temp_store};
@@ -190,44 +191,191 @@ fn with_a_pr_in_a_copy(path: &Path) -> Store {
     store
 }
 
+/// The copy that [`with_a_pr_in_a_copy`] made.
+fn copy_of(path: &Path) -> PathBuf {
+    suffixed(path, &format!(".before-v{}", MIGRATIONS.len() + 1))
+}
+
+/// What of a logout is still to be done, as the next start sees it.
+fn left_for_the_next_start(path: &Path) -> Option<OldGitHub> {
+    open_next(path).old_github()
+}
+
+fn pr_titles(store: &Store) -> Vec<String> {
+    let loaded = store.load::<Pr>().expect("load");
+    loaded.items.into_iter().map(|pr| pr.title).collect()
+}
+
 #[test]
-fn a_copy_that_can_not_be_cleaned_does_not_keep_the_others() {
+fn copies_that_can_not_be_cleaned_are_named_and_do_not_keep_the_others() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
     let mut store = with_a_pr_in_a_copy(&path);
-    let broken = suffixed(&path, ".before-v2");
-    fs::create_dir(&broken).expect("create");
+    let broken = ["2", "3"].map(|number| suffixed(&path, &format!(".before-v{number}")));
+    broken
+        .iter()
+        .for_each(|x| fs::create_dir(x).expect("create"));
     assert!(files_hold(dir.path(), TITLE));
 
     let error = store.forget_github().expect_err("the user has to know");
 
     let text = error.to_string();
-    assert!(text.contains(&broken.display().to_string()), "{text}");
-    assert!(text.ends_with("Delete it yourself."), "{text}");
-
+    for copy in &broken {
+        assert!(text.contains(&format!("{}, ", copy.display())), "{text}");
+    }
     assert!(!files_hold(dir.path(), TITLE));
-    fs::remove_dir(&broken).expect("remove");
-    store.forget_github().expect("forget");
+    broken
+        .iter()
+        .for_each(|x| fs::remove_dir(x).expect("remove"));
+    store.finish_github_logout().expect("finish");
 }
 
-/// It may work soon, so nobody has to delete it by hand.
+/// Its rows go too, but only the end of the other program empties its WAL file.
 #[test]
-fn a_locked_copy_is_only_locked() {
+fn a_copy_that_is_in_use_stays_and_is_cleaned_later() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    for sql in ["BEGIN; SELECT count(*) FROM cache", "BEGIN IMMEDIATE"] {
+        let path = dir.path().join("data.db");
+        let mut store = with_a_pr_in_a_copy(&path);
+        let other = Connection::open(copy_of(&path)).expect("open");
+        other.execute_batch(sql).expect("use");
+        let start = Instant::now();
+
+        let error = store.forget_github().expect_err("it is in use");
+
+        assert!(start.elapsed() < Duration::from_secs(4), "others wait too");
+        let text = error.to_string();
+        let name = copy_of(&path).display().to_string();
+        assert!(text.contains(&name) && !text.contains("Restart"), "{text}");
+        assert!(!error.is_locked(), "nobody has to wait for it");
+        assert!(copy_of(&path).exists(), "{sql}");
+        drop(store);
+        drop(other);
+        let mut store = open_next(&path);
+        assert_eq!(store.old_github(), Some(OldGitHub::Copies));
+        store.finish_github_logout().expect("finish");
+        assert!(!files_hold(dir.path(), TITLE), "{sql}");
+        assert!(copy_of(&path).exists(), "{sql}");
+        assert_eq!(left_for_the_next_start(&path), None);
+        fs::remove_file(&path).expect("remove");
+        fs::remove_file(copy_of(&path)).expect("remove");
+    }
+}
+
+#[test]
+fn the_board_in_a_copy_that_is_in_use_keeps_the_log() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    save_without_account(&path);
+    let mut store = Store::open(&path).expect("upgrade");
+    let copy = suffixed(&path, &format!(".before-v{}", MIGRATIONS.len()));
+    let reader = Connection::open(&copy).expect("open");
+    let sql = "BEGIN; SELECT count(*) FROM cache";
+    reader.execute_batch(sql).expect("read");
+
+    store
+        .forget_board(Copies::KeepLog)
+        .expect_err("it is in use");
+
+    assert!(copy.exists());
+    drop(reader);
+    store.save_board(&meta(), &[], &[]).expect("save");
+    assert!(copy.exists() && !files_hold(dir.path(), TITLE));
+}
+
+/// The user's own rows in it can still be fine.
+#[test]
+fn a_damaged_copy_is_named_and_stays() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
     let mut store = with_a_pr_in_a_copy(&path);
-    let copy = suffixed(&path, &format!(".before-v{}", MIGRATIONS.len() + 1));
-    let writer = Connection::open(&copy).expect("open");
+    let copy = copy_of(&path);
+    let conn = Connection::open(&copy).expect("open");
+    let of = |sql: &str| {
+        let number: rusqlite::Result<u32> = conn.query_row(sql, [], |row| row.get(0));
+        u64::from(number.expect("a number"))
+    };
+    let page = of("SELECT rootpage FROM sqlite_schema WHERE name = 'cache'");
+    let size = of("PRAGMA page_size");
+    drop(conn);
+    let file = OpenOptions::new().write(true).open(&copy).expect("open");
+    file.write_all_at(&[0xff; 64], (page - 1) * size)
+        .expect("damage");
+
+    let error = store.forget_github().expect_err("the user has to know");
+
+    let text = error.to_string();
+    assert!(text.contains(&copy.display().to_string()), "{text}");
+    assert!(copy.exists());
+}
+
+/// Such as after a stop while the copy was deleted.
+#[test]
+fn a_wal_file_without_its_copy_goes() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = Store::open(&path).expect("open");
+    fs::write(suffixed(&path, ".before-v3-wal"), TITLE).expect("write");
+
+    store.forget_github().expect("forget");
+
+    assert!(!files_hold(dir.path(), TITLE));
+}
+
+/// It is there before anything is deleted, so a stop at any moment loses nothing.
+#[test]
+fn a_github_logout_that_could_not_begin_is_left_for_the_next_start() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = with_a_pr_in_a_copy(&path);
+    let writer = Connection::open(&path).expect("open");
     writer.execute_batch("BEGIN IMMEDIATE").expect("lock");
-    let start = Instant::now();
 
     let error = store.forget_github().expect_err("it is locked");
 
     assert!(error.is_locked(), "{error}");
-    assert!(start.elapsed() < Duration::from_secs(4), "others wait too");
-    drop(writer);
-    store.forget_github().expect("forget");
+    drop((writer, store));
+    let mut store = open_next(&path);
+    assert_eq!(store.old_github(), Some(OldGitHub::All));
+    assert_eq!(pr_titles(&store), [TITLE]);
+    store.finish_github_logout().expect("finish");
     assert!(!files_hold(dir.path(), TITLE));
+    drop(store);
+    assert_eq!(left_for_the_next_start(&path), None);
+}
+
+#[test]
+fn what_a_new_login_saved_outlives_the_rest_of_a_logout() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    for is_locked in [true, false] {
+        let mut store = with_a_pr_in_a_copy(&path);
+        let broken = suffixed(&path, ".before-v2");
+        fs::create_dir(&broken).expect("create");
+        let other = Connection::open(&path).expect("open");
+        if is_locked {
+            other.execute_batch("BEGIN IMMEDIATE").expect("lock");
+        }
+        store.forget_github().expect_err("something is in the way");
+        drop(other);
+        let new = samples::pr();
+        store
+            .save_github(&[], &[], &[new.clone()], &[])
+            .expect("save");
+        drop(store);
+        fs::remove_dir(&broken).expect("remove");
+
+        let mut store = open_next(&path);
+        assert_eq!(store.old_github(), Some(OldGitHub::Copies));
+        store.finish_github_logout().expect("finish");
+
+        assert_eq!(pr_titles(&store), [new.title]);
+        assert!(!files_hold(dir.path(), TITLE), "{is_locked}");
+        drop(store);
+        assert_eq!(left_for_the_next_start(&path), None);
+        fs::remove_file(&path).expect("remove");
+        fs::remove_file(copy_of(&path)).expect("remove");
+    }
 }
 
 /// The user is still logged in to Jira, and an older version may need the rest.
@@ -264,8 +412,7 @@ fn of_a_copy_only_what_github_told_can_go() {
 
     assert!(!files_hold(dir.path(), TITLE), "while the store is open");
     assert!(!broken.exists(), "nobody knows what it holds");
-    let copy = suffixed(&path, &format!(".before-v{}", MIGRATIONS.len() + 1));
-    let copy = Store::open(&copy).expect("open the copy");
+    let copy = Store::open(&copy_of(&path)).expect("open the copy");
     assert_eq!(copy.load::<Person>().expect("load").items, []);
     assert_eq!(copy.load::<Repo>().expect("load").items, []);
     assert_eq!(copy.load::<Pr>().expect("load").items, []);

@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use rusqlite::Connection;
+
 use super::super::super::background::tests::engine_of;
 use super::*;
 use crate::domain::Pr;
@@ -11,7 +13,7 @@ use crate::github::fake as github;
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::secrets::SecretStore;
 use crate::secrets::github::{GitHubToken, token_for};
-use crate::store::Store;
+use crate::store::{Store, is_github_marked};
 
 /// Settings with these repos, whose folders have no remote.
 fn with_repos(github: &str, repos: &[&str]) -> World {
@@ -196,6 +198,47 @@ fn a_logout_without_an_engine_deletes_the_saved_pull_requests() {
     assert_eq!(outcome.result, Ok(()));
     let store = Store::open(&paths.database).expect("store");
     assert!(store.load::<Pr>().expect("load").items.is_empty());
+}
+
+/// It can crash before it has deleted anything.
+#[test]
+fn a_logout_leaves_a_note_for_the_next_start() {
+    let world = with_repos("", &["shop/pay"]);
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    drop(Store::open(&paths.database).expect("store"));
+    let engine = engine_of(&world, PROTOCOL, 0, Duration::ZERO);
+
+    let outcome = world.run(&["logout", "github"], "");
+
+    assert_eq!(outcome.result, Ok(()));
+    engine.join().expect("engine");
+    assert!(is_github_marked(&paths.database));
+
+    std::fs::remove_file(&paths.socket).expect("remove");
+    assert_eq!(world.run(&["logout", "github"], "").result, Ok(()));
+    assert!(!is_github_marked(&paths.database), "all is done");
+}
+
+#[test]
+fn a_logout_says_what_the_next_start_still_deletes() {
+    let world = with_repos("", &["shop/pay"]);
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    drop(Store::open(&paths.database).expect("store"));
+    let other = Connection::open(&paths.database).expect("open");
+    other.execute_batch("BEGIN IMMEDIATE").expect("lock");
+
+    let error = failure(world.run(&["logout", "github", "--profile", "work"], ""));
+
+    let end = " The next start of cruisectl deletes them. To do it now, \
+               run: cruisectl logout github --profile work";
+    assert!(error.ends_with(end), "{error}");
+
+    // Nobody deletes those at a start.
+    std::fs::write(paths.data_dir.join("read-only"), "no folder").expect("write");
+    let error = failure(world.run(&["logout", "github"], ""));
+    assert!(!error.contains("next start"), "{error}");
 }
 
 /// A file as it opened in the editor. Returns the folder of all of them.
