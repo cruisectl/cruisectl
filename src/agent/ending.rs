@@ -123,8 +123,8 @@ impl AgentEnd {
             answer: None,
             words: String::new(),
             refused: Vec::new(),
-            spent: Spent::default(),
-            price_of: PriceOf::Conversation,
+            spent: Spent::NO_AGENT,
+            price_of: PriceOf::Step,
             conversation_micro_dollars: None,
             is_total_saved: false,
             is_conversation_lost: false,
@@ -159,7 +159,17 @@ impl AgentEnd {
         }
     }
 
-    /// What is known before the next run in the same conversation.
+    /// What is known after this run, before the next one in the same conversation.
+    #[must_use]
+    pub fn price_after(&self, before: PriceBefore) -> PriceBefore {
+        if self.spent == Spent::NO_AGENT {
+            before
+        } else {
+            self.price_before_next()
+        }
+    }
+
+    /// What this run alone tells about that.
     #[must_use]
     pub fn price_before_next(&self) -> PriceBefore {
         let was_stopped = matches!(
@@ -189,6 +199,20 @@ mod tests {
             conversation_micro_dollars: total,
             is_total_saved: true,
             ..Act::done().end
+        }
+    }
+
+    /// Or a start that failed would look like a run that nobody knows the price of.
+    #[test]
+    fn a_program_that_did_not_run_has_cost_nothing() {
+        for before in [
+            PriceBefore::New,
+            PriceBefore::Known(1),
+            PriceBefore::Unknown,
+        ] {
+            let end = AgentEnd::only(StepEnd::Stopped);
+            assert_eq!(end.spent_since(before), Spent::NO_AGENT);
+            assert_eq!(end.price_after(before), before);
         }
     }
 
@@ -255,6 +279,10 @@ mod tests {
     fn only_a_saved_total_is_known_before_the_next_run() {
         let end = with_total(Some(4));
         assert_eq!(end.price_before_next(), PriceBefore::Known(4));
+        assert_eq!(
+            end.price_after(PriceBefore::Known(1)),
+            PriceBefore::Known(4)
+        );
 
         let lost = AgentEnd {
             is_total_saved: false,

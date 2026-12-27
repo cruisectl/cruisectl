@@ -91,24 +91,47 @@ fn failed(step: Step, why: &str) -> String {
     }
 }
 
+fn limit_reached(whose: &str, kind: LimitKind) -> String {
+    let kind = limit(kind);
+    format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
+}
+
+/// The limit for the price can't count what nobody knows, so the user has to.
+fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
+    let go_on = if is_limited {
+        "Go on when you can use it again"
+    } else {
+        "Go on to try again"
+    };
+    let text = format!(
+        "{} ended early: {why}. Nobody knows what that cost, and another try can use up all the \
+         money that is left. {go_on}, or drop the work.",
+        capital(step)
+    );
+    if step == Step::Review {
+        format!("{text} {OTHER_REVIEWER}")
+    } else {
+        text
+    }
+}
+
 /// Every question has its own arm here, so that none can lack its words.
 fn question(need: &Need) -> String {
     match need {
         Need::NotReady(answer) => not_ready(answer),
         Need::NotChecked(why) => not_checked(why),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
+        Need::PriceUnknown {
+            step,
+            why,
+            is_limited,
+        } => price_unknown(*step, &quoted(why), *is_limited),
         Need::Stalled(step) => {
             let step = capital(*step);
             format!("{step} keeps stalling. Go on to try again, or drop the work.")
         }
-        Need::StepLimit { step, kind } => {
-            let (step, kind) = (capital(*step), limit(*kind));
-            format!("{step} reached its {kind} limit. Go on for as much again, or drop the work.")
-        }
-        Need::WorkLimit(kind) => {
-            let kind = limit(*kind);
-            format!("The work reached its {kind} limit. Go on for as much again, or drop the work.")
-        }
+        Need::StepLimit { step, kind } => limit_reached(&capital(*step), *kind),
+        Need::WorkLimit(kind) => limit_reached("The work", *kind),
         Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
         Need::StepUnclear(step) => {
             format!("It's unclear whether {step} worked. Go on to look again.")
