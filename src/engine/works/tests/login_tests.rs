@@ -267,7 +267,7 @@ async fn a_work_stops_at_once_if_the_login_of_its_agent_is_in_a_file() {
         let now = stage.world.truth().runs.clone();
         assert!(runs.is_empty() || runs == now, "another agent began");
         runs = now;
-        stage.wish(ids[0], Wish::GoOn).await;
+        stage.wish(ids[0], Wish::Go).await;
     }
     let truth = stage.world.truth();
     let commits = truth.folders.values().map(|folder| folder.commits.len());
