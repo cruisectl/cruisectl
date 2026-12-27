@@ -8,6 +8,7 @@ coverage_rules := "--fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$
 coverage_target := "target/llvm-cov-target"
 coverage_parts := "target/coverage-parts"
 coverage_programs := coverage_parts / "programs.tar.zst"
+unused_target := "target/unused-build"
 
 # List the recipes
 default:
@@ -99,6 +100,39 @@ coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov")
     tar --extract --zstd --file {{ coverage_programs }}
     cp "${parts[@]}" {{ coverage_target }}/
     cargo llvm-cov report {{ coverage_rules }}
+
+# The compiler finds unused code only where nobody outside could use it, and the
+# tests need most modules to be public. So this checks links to the same files with
+# a `lib.rs` that opens nothing but `main`. For Cargo that is the same package, so
+# it has a build folder of its own: in the usual one, the next `cargo check` would
+# take over the result. It is no gate: some code is there before its screen. What
+# only tests use is in the list too, but no implementations of traits. One place can
+# stand for several functions or fields, and the compiler doesn't always name them.
+
+# List code that the program can't reach
+unused:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    copy=target/unused
+    rm -rf "$copy"
+    mkdir -p "$copy/src"
+    find "$PWD" -mindepth 1 -maxdepth 1 ! -name target ! -name src ! -name .git -exec ln -s -t "$copy" {} +
+    find "$PWD/src" -mindepth 1 -maxdepth 1 ! -name lib.rs -exec ln -s -t "$copy/src" {} +
+    {
+        echo '#![allow(unused)]'
+        echo '#![warn(dead_code)]'
+        echo 'extern crate self as cruisectl;'
+        echo 'pub mod program { include!("main.rs"); pub fn start() { main(); } }'
+        sed -E 's/^pub mod /mod /' src/lib.rs
+    } > "$copy/src/lib.rs"
+    log=$copy/log.txt
+    echo "Checking all of the code. This takes a few minutes the first time."
+    cargo check --locked --lib --message-format short --manifest-path "$copy/Cargo.toml" \
+        --target-dir "{{ unused_target }}" 2> "$log" || { cat "$log"; exit 1; }
+    sed -nE 's/^(.*src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sort -V | tee "$copy/list.txt"
+    echo
+    echo "$(wc -l < "$copy/list.txt") places that the program can't reach, by folder:"
+    sed -E 's/^(src\/[^/:.]+).*/\1/' "$copy/list.txt" | sort | uniq -c | sort -rn
 
 # If cargo-machete cannot read a manifest, it only prints that and is content.
 

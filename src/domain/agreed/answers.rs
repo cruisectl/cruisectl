@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::{Agreed, Left, NoWay, Point, State, Way};
 use crate::domain::proof::CriterionId;
-use crate::domain::review::Said;
+use crate::domain::review::{Said, object};
 
 /// What an agent has said about the points that it was asked about. It only counts for those
 /// that are still as they were then.
@@ -133,17 +133,6 @@ fn check_shape() -> Value {
 
 fn entries_shape(parts: &Value) -> Value {
     json!({ "type": "array", "items": object(parts) })
-}
-
-/// One that has all of these parts and nothing else.
-fn object(parts: &Value) -> Value {
-    let names = parts.as_object().into_iter().flat_map(|parts| parts.keys());
-    json!({
-        "type": "object",
-        "properties": parts,
-        "required": names.collect::<Vec<_>>(),
-        "additionalProperties": false,
-    })
 }
 
 /// The checks that the agent that plans proposes. `list` is the one that it got.

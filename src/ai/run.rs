@@ -6,6 +6,7 @@ use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
 use super::claude::Claude;
+use super::codex::Codex;
 use super::copilot::{self, Copilot};
 use super::open_code::OpenCode;
 use super::prompt::{draft, judge};
@@ -96,7 +97,7 @@ pub(super) fn writer(host: &Host, choice: &Choice) -> Result<Arc<dyn Writer>, Ai
         Program::Claude => Arc::new(Claude { model }),
         Program::Copilot => Arc::new(Copilot::new(host, model)?),
         Program::OpenCode => Arc::new(OpenCode::new(host, choice)?),
-        Program::Codex => return Err(AiError::NotYet(choice.program)),
+        Program::Codex => Arc::new(Codex::new(host, choice)),
     })
 }
 

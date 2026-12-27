@@ -18,6 +18,7 @@ fn reading(is_resolved: bool, names: &[&str]) -> Pr {
         id: id(name),
         from_ai: true,
         is_bot: true,
+        edited_by: None,
         open: !is_resolved,
         thread: Some(ThreadHead {
             id: thread(),
