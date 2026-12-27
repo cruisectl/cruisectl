@@ -151,7 +151,7 @@ async fn serve(
     let of_user = settings_in(paths.config_file.clone(), paths.profile.flags());
     let files = CodeFiles::new(&paths.data_dir, (!demo).then_some(of_user));
     let files = engine.set_code_files(files);
-    tokio::spawn(async move { files.remove_old_copies().await });
+    tokio::spawn(async move { files.keep_removing_old_copies().await });
     let server = Server::new(engine.clone());
     let mut socket = Socket::open(paths, lock).map_err(file_error(&paths.runtime_dir))?;
     if !demo {

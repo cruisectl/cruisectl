@@ -1,15 +1,20 @@
+use std::io::Write;
 use std::os::unix::fs::symlink;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
 use tempfile::TempDir;
 
 use super::*;
+use crate::cli::Service;
 use crate::config::Config;
 use crate::demo;
 use crate::domain::{Content, Pr, PrId, Subject};
 use crate::git::tests::world::World;
+use crate::github::patch;
 use crate::ports::{GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
 use crate::store::Store;
 
@@ -17,7 +22,7 @@ const PATH: &str = "src/tax.rs";
 const LINE: &str = "    let tax = net * rate;";
 const CODE: &str = "fn tax() {\n    let tax = net * rate;\n}\n";
 /// What GitHub has.
-const THERE: &[u8] = b"from GitHub\n";
+const THERE: &[u8] = b"fn tax() {\n    let tax = net * rate;\n}\n// from GitHub\n";
 
 /// GitHub with one file, which notes what it was asked for.
 struct Site {
@@ -82,19 +87,32 @@ impl Setup {
         };
         let store = Store::open(&data.path().join("test.db")).expect("store");
         let engine = Engine::new(ports, store, false);
-        let text = format!(
-            "[[repos]]\npath = {:?}\ngithub = \"Shop/Pay\"\n",
-            world.path("repo")
-        );
-        let config = Config::parse(&text, None).expect("settings");
-        let files = CodeFiles::new(data.path(), Some(Arc::new(move |_| Ok(config.clone()))));
-        engine.set_code_files(files.with_git(world.git.clone()));
-        Self {
+        let setup = Self {
             world,
             data,
             site,
             engine,
-        }
+        };
+        setup.engine.set_code_files(setup.files_of("repo"));
+        setup
+    }
+
+    /// For a user whose settings name this folder.
+    fn files_of(&self, folder: &str) -> CodeFiles {
+        let text = format!(
+            "[[repos]]\npath = {:?}\ngithub = \"Shop/Pay\"\n",
+            self.world.path(folder)
+        );
+        let config = Config::parse(&text, None).expect("settings");
+        let settings = Arc::new(move |_| Ok(config.clone()));
+        CodeFiles::new(self.data.path(), Some(settings)).with_git(self.world.git.clone())
+    }
+
+    /// Commits the file with this text, as it is.
+    fn commit(&self, text: &str) {
+        self.world.write(&format!("repo/{PATH}"), text);
+        let words = ["-c", "core.autocrlf=false", "commit", "--quiet", "-am", "x"];
+        self.world.git_in("repo", &words);
     }
 
     fn wish(&self) -> FileWish {
@@ -219,6 +237,111 @@ async fn own_changes_move_the_line_or_lead_to_a_copy() {
     assert_eq!(setup.why_copied(bracket).await, changed);
 }
 
+/// Then nobody knows which of them it was.
+#[tokio::test]
+async fn a_changed_line_is_not_taken_for_another_one_that_reads_the_same() {
+    let setup = Setup::new().await;
+    let twice = "fn a() {\n    return Ok(());\n}\nfn b() {\n    return Ok(());\n}\n";
+    setup.commit(twice);
+    let wish = FileWish {
+        text: Some("    return Ok(());".into()),
+        ..setup.wish()
+    };
+    assert_eq!(setup.open(wish.clone()).await.line, 2);
+
+    let file = format!("repo/{PATH}");
+    let changed = twice.replacen("return Ok(());", "todo!();", 1);
+    setup.world.write(&file, &format!("{changed}{twice}"));
+    let found = in_folder(&setup.world.path("repo"), &wish);
+    assert_eq!(found, Err(NotTheirs::OtherLine));
+}
+
+/// The changes from GitHub have none of these ends.
+#[tokio::test]
+async fn lines_with_other_ends_are_the_same() {
+    let setup = Setup::new().await;
+    setup.commit(&CODE.replace('\n', "\r\n"));
+    let changes = "@@ -1,3 +1,3 @@\n fn tax() {\r\n+    let tax = net * rate;\r\n }\r";
+    let hunks = patch(changes).expect("a patch");
+    let wish = FileWish {
+        text: Some(hunks[0].lines[1].text.clone()),
+        ..setup.wish()
+    };
+    let found = setup.open(wish).await;
+    assert_eq!((found.line, found.copy), (2, None));
+}
+
+/// Git doesn't name the folder with the files then.
+#[tokio::test]
+async fn a_folder_whose_git_folder_is_elsewhere_counts_too() {
+    let setup = Setup::new().await;
+    let git = |folder: &str, words: &[&str]| setup.world.git_in(folder, words);
+    fs::create_dir(setup.world.path("around")).expect("folder");
+    git("around", &["init", "--quiet"]);
+    let add = ["submodule", "--quiet", "add", "../repo", "inner"];
+    let words = [&["-c", "protocol.file.allow=always"][..], &add].concat();
+    git("around", &words);
+    let split = ["init", "--quiet", "--separate-git-dir", "../elsewhere.git"];
+    git("repo", &split);
+
+    for folder in ["around/inner", "repo"] {
+        let found = setup.files_of(folder).of_user(&setup.wish()).await;
+        let path = setup.world.path(folder).join(PATH);
+        let path = path.to_str().expect("text").to_string();
+        assert_eq!(found.map(|found| found.path), Ok(path), "{folder}");
+    }
+}
+
+/// Git lists it until somebody tells it.
+#[tokio::test]
+async fn a_worktree_that_is_gone_does_not_count() {
+    let setup = Setup::new().await;
+    let wish = setup.wish();
+    let git = |words: &[&str]| setup.world.git_in("repo", words);
+    git(&["worktree", "add", "--quiet", "--detach", "../other"]);
+    git(&["checkout", "--quiet", "HEAD~1"]);
+    fs::remove_dir_all(setup.world.path("other")).expect("delete");
+
+    let why = setup.why_copied(wish).await;
+    assert_eq!(why, "your folder of shop/pay is at another commit.");
+}
+
+/// Reading a pipe would wait for whoever writes into it.
+#[tokio::test]
+async fn only_a_usual_file_is_read() {
+    let setup = Setup::new().await;
+    let file = setup.world.path("repo").join(PATH);
+    fs::remove_file(&file).expect("delete");
+    let made = Command::new("mkfifo").arg(&file).status().expect("mkfifo");
+    assert!(made.success());
+    let both = File::options().read(true).write(true).open(&file);
+    let mut pipe = both.expect("the pipe");
+    pipe.write_all(CODE.as_bytes()).expect("write");
+    // Without the check, the text above would come.
+    let end = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        drop(pipe);
+    });
+    let found = in_folder(&setup.world.path("repo"), &setup.wish());
+    end.join().expect("the end");
+    assert_eq!(found, Err(NotTheirs::OtherLine));
+}
+
+/// The commit is the same, so then it isn't the file that the user sees.
+#[tokio::test]
+async fn a_copy_without_the_line_is_not_opened() {
+    let setup = Setup::with(Ok(b"fn tax() {\n    steal();\n}\n".to_vec())).await;
+    let mut wish = setup.wish();
+    wish.head = Sha("f00d".into());
+    let opened = setup.engine.open_file(wish.clone()).await;
+    assert_eq!(opened, Err(OTHER_TEXT.into()));
+    assert_eq!(setup.copies(), [] as [PathBuf; 0]);
+
+    // GitHub shows other encodings in its own way.
+    let latin = Setup::with(Ok(b"// \xe9\n    let t\xe9 = 1;\n".to_vec())).await;
+    assert!(latin.open(wish).await.copy.is_some());
+}
+
 /// The pull request can have made the link.
 #[tokio::test]
 async fn a_link_out_of_the_folder_is_not_followed() {
@@ -305,6 +428,56 @@ async fn a_repo_without_a_folder_or_with_a_broken_one_leads_to_a_copy() {
     fs::remove_dir_all(setup.world.path("repo/.git")).expect("delete");
     let why = setup.why_copied(wish).await;
     assert_eq!(why, "your folder of shop/pay can't be read right now.");
+}
+
+#[test]
+fn the_reason_shows_no_hidden_signs() {
+    let text = NotTheirs::OtherCommit.text("shop/\u{202e}pay");
+    assert_eq!(text, "your folder of shop/pay is at another commit");
+}
+
+fn grow_old(copy: &FoundFile) {
+    let folder = Path::new(&copy.path).parent().expect("a folder");
+    let old = SystemTime::now() - 2 * COPY_AGE;
+    let folder = File::open(folder).expect("open");
+    folder.set_modified(old).expect("another time");
+}
+
+/// Also if nobody opens another file and the engine runs for weeks.
+#[tokio::test]
+async fn old_copies_go_while_the_engine_runs() {
+    let setup = Setup::new().await;
+    let mut wish = setup.wish();
+    wish.head = Sha("f00d".into());
+    let copy = setup.open(wish).await;
+    // Git needs the real time, and nothing below does.
+    tokio::time::pause();
+    let files = setup.engine.code_files().expect("files");
+    tokio::spawn(async move { files.keep_removing_old_copies().await });
+    sleep(2 * CLEAN_EVERY).await;
+    assert_eq!(setup.copies().len(), 1, "it is new");
+
+    grow_old(&copy);
+    sleep(2 * CLEAN_EVERY).await;
+    assert_eq!(setup.copies(), [] as [PathBuf; 0]);
+}
+
+#[tokio::test]
+async fn all_copies_go_with_the_login_at_github() {
+    let setup = Setup::new().await;
+    let mut wish = setup.wish();
+    wish.head = Sha("f00d".into());
+    setup.open(wish).await;
+    setup.engine.logged_out(Service::Jira);
+    assert_eq!(setup.copies().len(), 1);
+
+    setup.engine.logged_out(Service::Github);
+    let gone = async {
+        while !setup.copies().is_empty() {
+            sleep(Duration::from_millis(5)).await;
+        }
+    };
+    timeout(Duration::from_secs(20), gone).await.expect("gone");
 }
 
 #[test]

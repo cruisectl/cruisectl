@@ -107,6 +107,23 @@ fn a_deleted_file_can_not_be_opened() {
     assert_eq!(ui.bottom(), why);
 }
 
+/// It would be another file with nearly the same name.
+#[test]
+fn a_file_with_hidden_signs_in_its_name_can_not_be_opened() {
+    let mut ui = detail(snapshot(), story(142));
+    ui.size = (100, 90);
+    ui.keys("4");
+    ui.read_changed(|content| {
+        if let Content::Changes(changes) = content {
+            changes.files[0].has_odd_path = true;
+        }
+    });
+    ui.click("for attempt in");
+    assert_eq!(wish(ui.keys("e")), None);
+    let why = " This file has signs in its name that can't be shown, so it can't be opened";
+    assert!(ui.bottom().starts_with(why), "{}", ui.bottom());
+}
+
 #[test]
 fn without_a_file_the_key_says_what_to_do() {
     let mut ui = detail(snapshot(), story(142));

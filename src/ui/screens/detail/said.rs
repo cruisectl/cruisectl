@@ -1,6 +1,6 @@
 //! What others said about the lines of a change, below these lines.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
 use ratatui::text::Span;
@@ -29,6 +29,34 @@ pub struct Reader<'a> {
     pub now: Timestamp,
 }
 
+/// The conversations about lines, by the path of the file. There can be thousands of both.
+pub struct ByFile<'a>(HashMap<&'a str, Vec<&'a Thread>>);
+
+impl<'a> ByFile<'a> {
+    pub fn new(talk: &'a Talk) -> Self {
+        let mut files: HashMap<_, Vec<_>> = HashMap::new();
+        let about_lines = talk.threads.iter();
+        for thread in about_lines.filter(|thread| thread.kind == ThreadKind::Lines) {
+            // Without a path, it belongs to no file.
+            let path = thread.place.as_ref().map_or("", |place| &place.path);
+            files.entry(path).or_default().push(thread);
+        }
+        Self(files)
+    }
+
+    fn about(&self, file: &FileChange) -> &[&'a Thread] {
+        let threads = self.0.get(&*clean(&file.path));
+        threads.map_or(&[], Vec::as_slice)
+    }
+
+    /// How many are about files that aren't among these.
+    pub fn beside<'b>(&self, files: impl Iterator<Item = &'b FileChange>) -> usize {
+        let files: HashSet<_> = files.map(|file| clean(&file.path)).collect();
+        let others = self.0.iter().filter(|(path, _)| !files.contains(**path));
+        others.map(|(_, threads)| threads.len()).sum()
+    }
+}
+
 /// The conversations about one file.
 #[derive(Default)]
 pub struct Said<'a> {
@@ -45,9 +73,9 @@ pub struct Said<'a> {
 impl<'a> Said<'a> {
     /// `is_new` says that the file has only what is new. The numbers of its removed lines
     /// are those of another version then.
-    pub fn about(file: &FileChange, talk: &'a Talk, is_new: bool) -> Self {
+    pub fn about(file: &FileChange, talk: &ByFile<'a>, is_new: bool) -> Self {
         let mut said = Self::default();
-        for thread in talk.threads.iter().filter(|thread| is_about(thread, file)) {
+        for &thread in talk.about(file) {
             if thread.is_outdated {
                 said.outdated.push(thread);
             } else if let Some(place) = place_in(file, thread, is_new) {
@@ -110,19 +138,6 @@ fn count_of(doc: &mut Doc, threads: &[&Thread], what: &str) {
 
 fn line_of(thread: &Thread) -> Option<u32> {
     thread.place.as_ref()?.line
-}
-
-/// How many conversations are about files that aren't among these.
-pub fn beside<'a>(files: &(impl Iterator<Item = &'a FileChange> + Clone), talk: &Talk) -> usize {
-    let about_lines = |thread: &&Thread| thread.kind == ThreadKind::Lines;
-    let threads = talk.threads.iter().filter(about_lines);
-    let is_beside = |thread: &&Thread| !files.clone().any(|file| is_about(thread, file));
-    threads.filter(is_beside).count()
-}
-
-fn is_about(thread: &Thread, file: &FileChange) -> bool {
-    let place = thread.place.as_ref();
-    thread.kind == ThreadKind::Lines && place.is_some_and(|place| place.path == clean(&file.path))
 }
 
 /// The line that the thread is about, if it reads the same as when somebody wrote about it.

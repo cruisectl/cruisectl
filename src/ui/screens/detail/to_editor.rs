@@ -8,6 +8,8 @@ use crate::domain::{ChangeBody, ChangeKind, FileChange, FileWish, PrId, Row, Row
 
 const NOT_READ: &str = "The changes aren't here yet. Try again in a moment.";
 const NO_FILE: &str = "Go to a file or a line first.";
+const ODD_PATH: &str = "This file has signs in its name that can't be shown, so it can't be opened \
+                        from here.";
 const DELETED: &str = "The pull request deletes this file, so there is nothing to open.";
 
 impl Detail {
@@ -35,6 +37,9 @@ impl Detail {
         };
         if file.kind == ChangeKind::Removed {
             return Some(Err(DELETED));
+        }
+        if file.has_odd_path {
+            return Some(Err(ODD_PATH));
         }
         let row = place_in(file, about);
         Some(Ok(FileWish {

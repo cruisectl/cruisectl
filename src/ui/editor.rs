@@ -224,10 +224,21 @@ impl Editor {
 /// How this editor opens a file at a line. `None` if nobody knows.
 fn at_line(program: &str, file: &FoundFile) -> Option<Vec<OsString>> {
     let FoundFile { path, line, .. } = file;
+    // Behind such a name, the line would count as the column in another file.
+    let has_number = |path: &str| {
+        let end = path.rsplit_once(':').map(|(_, end)| end);
+        end.is_some_and(|end| end.bytes().all(|byte| byte.is_ascii_digit()))
+    };
     let words = match program {
         "vi" | "vim" | "nvim" | "view" | "gvim" | "mvim" | "nano" | "pico" | "micro" | "emacs"
         | "emacsclient" | "kak" | "joe" | "jmacs" | "mcedit" | "gedit" => {
             vec![format!("+{line}"), path.clone()]
+        }
+        "hx" | "helix" | "zed" | "zeditor" | "subl" | "code" | "code-insiders" | "codium"
+        | "vscodium" | "cursor" | "windsurf"
+            if has_number(path) =>
+        {
+            return None;
         }
         "hx" | "helix" | "zed" | "zeditor" | "subl" => vec![format!("{path}:{line}")],
         "code" | "code-insiders" | "codium" | "vscodium" | "cursor" | "windsurf" => {

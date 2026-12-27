@@ -217,6 +217,7 @@ pub fn read_older(ui: &mut Ui) {
     assert_eq!(at, Subject::Changes(pr_id(77)));
     let file = FileChange {
         path: "src/queue.rs".into(),
+        has_odd_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,

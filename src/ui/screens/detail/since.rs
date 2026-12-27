@@ -61,11 +61,24 @@ impl<'a> Shown<'a> {
 }
 
 impl Detail {
-    /// The changes up to a commit are in front of the user for the first time. Returns it
-    /// for the engine.
+    /// The user does something while these changes are in front of them. Returns their commit
+    /// for the engine, if that is new to it.
     pub fn sees(&mut self, s: &Snapshot, now: Timestamp) -> Option<(PrId, Sha)> {
         let pr = self.pr.clone().filter(|_| self.tab == Tab::Changes)?;
+        if !self.prepared.has_doc() {
+            return None;
+        }
+        // Without them, there is only an error or a word that they come.
+        self.shown_changes()?.changes()?;
         let commit = self.looks.changes(&pr)?.head.clone();
+        let read_at = self.looks.read_at(&domain::Subject::Changes(pr.clone()))?;
+        // Another window has gone on since, so this can be an older commit.
+        if self
+            .last_look(&pr, s)
+            .is_some_and(|look| look.newest.at > read_at && look.newest.commit != commit)
+        {
+            return None;
+        }
         let look = LastLook::after(self.last_look(&pr, s), &pr, SeenCommit { commit, at: now })?;
         let commit = look.newest.commit.clone();
         self.new.told.insert(pr.clone(), look);

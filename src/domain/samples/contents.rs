@@ -296,6 +296,7 @@ fn changes() -> Changes {
     ];
     let file = |(kind, body)| FileChange {
         path: "src/card.rs".into(),
+        has_odd_path: false,
         old_path: Some("src/form.rs".into()),
         kind,
         added: 1,

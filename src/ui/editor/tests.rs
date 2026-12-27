@@ -274,6 +274,20 @@ fn each_editor_opens_a_file_at_its_line_in_its_own_way() {
     assert_eq!(words("sh"), None);
 }
 
+/// The name comes from the pull request, and `a.rs:3:45` would be another file.
+#[test]
+fn a_name_that_ends_like_a_line_is_not_followed_by_one() {
+    let file = FoundFile {
+        path: "/work/a.rs:3".into(),
+        ..file(45)
+    };
+    for program in ["hx", "zed", "subl", "code", "cursor"] {
+        assert_eq!(at_line(program, &file), None, "{program}");
+    }
+    let words = at_line("vim", &file).expect("words");
+    assert_eq!(words, ["+45", "/work/a.rs:3"]);
+}
+
 /// The script notes what it was started with.
 #[test]
 fn an_editor_that_nobody_knows_opens_the_file_without_a_line() {

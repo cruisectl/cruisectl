@@ -21,6 +21,7 @@ impl App {
         if event.kind == KeyEventKind::Release {
             return self.on_key_up(event);
         }
+        self.note_seen(now);
         self.note = None;
         self.made = None;
         self.last_click = None;

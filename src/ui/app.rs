@@ -81,7 +81,7 @@ use super::screens::{self, Page};
 use super::theme::Theme;
 use super::unsaved::among_others;
 use super::{Cmd, ScreenId};
-use crate::domain::{Action, FoundFile, ItemRef, Snapshot};
+use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
@@ -246,6 +246,8 @@ pub struct App {
     looks: Looks,
     /// The file that the user waits for.
     opening: Option<code::Opening>,
+    /// What the engine doesn't know yet.
+    seen_commits: Vec<(PrId, Sha)>,
     ai: new_story::AiStories,
     posts: posts::Posts,
     /// The host name of Jira.
@@ -329,6 +331,7 @@ impl App {
             agents: start_agent::Agents::default(),
             looks: Looks::default(),
             opening: None,
+            seen_commits: Vec::new(),
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,

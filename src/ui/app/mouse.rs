@@ -53,6 +53,7 @@ impl App {
         }
         // Some terminals report every move.
         if event.kind != MouseEventKind::Moved {
+            self.note_seen(now);
             self.forget_way_out();
             self.made = None;
         }

@@ -140,8 +140,9 @@ impl App {
     /// What is not kept yet, and the end.
     pub(super) fn quit(&mut self) -> Vec<Effect> {
         self.end_drag();
-        self.keep_panes()
-            .into_iter()
+        let panes = self.keep_panes().into_iter();
+        panes
+            .chain(self.tell_seen())
             .chain([Effect::Quit])
             .collect()
     }

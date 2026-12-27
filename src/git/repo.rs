@@ -97,7 +97,7 @@ fn shared_folder_of(path: &Path) -> Result<PathBuf, GitError> {
     Err(not_a_repo())
 }
 
-fn path_in_folder(inside: &Path) -> Result<Option<PathBuf>, GitError> {
+pub(super) fn path_in_folder(inside: &Path) -> Result<Option<PathBuf>, GitError> {
     if inside.is_file() {
         path_in(inside, "gitdir: ")
     } else {

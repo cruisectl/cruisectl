@@ -7,7 +7,7 @@ use ratatui::text::Span;
 use super::Context;
 use super::diff::{self, Below};
 use super::doc::{About, Doc, GAP, removed};
-use super::said::{self, Said};
+use super::said::{self, ByFile, Said};
 use super::shorten::{Long, fit_path};
 use super::since::{Lost, Shown};
 use super::words::{age, count};
@@ -27,6 +27,10 @@ const SOME_COMMENTS: &str = "Not all comments are here. The Review tab says why.
 
 /// Which files the user folded or unfolded, by their paths.
 pub type Folds = BTreeMap<String, bool>;
+
+/// The words of the hint that leads there.
+const NOT_ALL_NEW: &str = "GitHub doesn't list all that is new here. \"All changes\" shows \
+                           everything.";
 
 /// What is the user's own in here.
 pub struct Reader<'a> {
@@ -228,6 +232,13 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         doc.note("Nothing in its files is new.");
         return;
     }
+    if beside.is_new && changes.is_cut {
+        doc.prose_note(NOT_ALL_NEW);
+        doc.gap();
+        if files.is_empty() {
+            return;
+        }
+    }
     if files.is_empty() && changes.is_cut {
         doc.prose_note(
             "GitHub listed no files, but there are some. \
@@ -249,7 +260,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     )];
     total.extend(sizes(doc, sum(|file| file.added), sum(|file| file.removed)));
     doc.line(total);
-    if changes.is_cut {
+    if changes.is_cut && !beside.is_new {
         doc.prose_note(
             "There are more files. Open the pull request in the browser to see them all.",
         );
@@ -257,10 +268,10 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     if files.len() > 1 {
         draw_list(doc, &files);
     }
-    let elsewhere = match beside.talk {
-        Some(talk) => said::beside(&files.iter().map(|(_, file)| *file), talk),
-        None => 0,
-    };
+    let talk = beside.talk.map(ByFile::new);
+    let elsewhere = talk
+        .as_ref()
+        .map_or(0, |talk| talk.beside(files.iter().map(|(_, file)| *file)));
     if elsewhere > 0 {
         let comments = count(elsewhere, "comment is", "comments are");
         let what = "about files that aren't in this list. The Review tab shows all comments.";
@@ -270,8 +281,8 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     for (index, file) in files {
         doc.gap();
         doc.part(part(file));
-        let said = beside
-            .talk
+        let said = talk
+            .as_ref()
             .map(|talk| Said::about(file, talk, beside.is_new));
         let said = said.unwrap_or_default();
         if is_folded(file, beside.folds) {

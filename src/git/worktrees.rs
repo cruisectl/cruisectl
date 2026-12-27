@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use super::call::{Call, Settings};
 use super::error::GitError;
+use super::files::on_disk;
 use super::program::Git;
-use super::repo::{Commit, shared_folder};
+use super::repo::{Commit, path_in_folder, shared_folder};
 
 /// Somebody waits for the answer.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -18,12 +19,30 @@ impl Git {
     /// commit is left out. The files can have other changes.
     pub async fn worktrees(&self, path: &Path) -> Result<Vec<(PathBuf, Commit)>, GitError> {
         let mut folder = OsString::from("--git-dir=");
-        folder.push(shared_folder(path).await?);
+        let shared = shared_folder(path).await?;
+        folder.push(&shared);
         let words = ["worktree", "list", "--porcelain"].map(OsStr::new);
         let words = [folder.as_os_str()].into_iter().chain(words);
         let call = Call::new(Settings::Ours, words).within(LIMIT);
-        Ok(read(&self.ask(&call).await?))
+        let found = read(&self.ask(&call).await?);
+        let path = path.to_path_buf();
+        on_disk(move || Ok(with_files(found, &path, &shared))).await
     }
+}
+
+/// Only those that are there and have files. If the Git folder is elsewhere, as in a
+/// submodule, Git names that one instead of the folder at `path`.
+fn with_files(found: Vec<(PathBuf, Commit)>, path: &Path, shared: &Path) -> Vec<(PathBuf, Commit)> {
+    let elsewhere = path_in_folder(&path.join(".git")).ok().flatten();
+    let elsewhere = elsewhere.and_then(|folder| folder.canonicalize().ok());
+    let is_elsewhere = elsewhere.is_some_and(|folder| folder == shared);
+    let found = found.into_iter().map(|(folder, commit)| {
+        let is_git = is_elsewhere && folder == shared;
+        (if is_git { path.into() } else { folder }, commit)
+    });
+    found
+        .filter(|(folder, _)| folder.join(".git").exists())
+        .collect()
 }
 
 /// Each folder begins with its path, and its commit follows.

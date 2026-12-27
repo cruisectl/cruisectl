@@ -78,6 +78,7 @@ pub(super) fn text_of(pr: &Pr, path: &str) -> Option<String> {
 fn without_lines() -> [FileChange; 2] {
     let renamed = FileChange {
         path: "docs/audit.md".into(),
+        has_odd_path: false,
         old_path: Some("docs/logging.md".into()),
         kind: ChangeKind::Renamed,
         added: 0,
@@ -86,6 +87,7 @@ fn without_lines() -> [FileChange; 2] {
     };
     let large = FileChange {
         path: "Cargo.lock".into(),
+        has_odd_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 2617,
@@ -106,6 +108,7 @@ fn file(path: &str, text: &str) -> FileChange {
     let count = |kind| rows.iter().filter(|row| row.kind == kind).map(|_| 1).sum();
     FileChange {
         path: path.into(),
+        has_odd_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: count(RowKind::Added),

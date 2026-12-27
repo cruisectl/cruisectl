@@ -66,3 +66,33 @@ async fn only_the_newest_pull_requests_are_kept() {
         500
     );
 }
+
+/// The order in the database is another one.
+#[tokio::test(start_paused = true)]
+async fn after_a_restart_the_oldest_one_still_goes_first() {
+    let t = synced_engine().await;
+    let hour = |hour: i64| SeenCommit {
+        commit: sha("a1"),
+        at: jiff::Timestamp::from_second(hour * 3600).expect("time"),
+    };
+    t.engine.saw(&pr(2000), hour(1));
+    for number in 0..499 {
+        t.engine.saw(&pr(1000 + number), hour(2));
+    }
+    t.engine.saved().await;
+
+    let engine = Engine::new(t.fake.ports(), open_store(&t.dir), true);
+    engine.saw(&pr(88), hour(3));
+    engine.saved().await;
+    let kept = open_store(&t.dir).last_looks().expect("looks").items;
+    assert_eq!(kept.len(), 500);
+    assert!(kept.iter().all(|look| look.pr != pr(2000)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_taken_once_the_engine_stops() {
+    let t = synced_engine().await;
+    t.engine.lock().stop.is_on = true;
+    t.engine.has_seen(&pr(88), sha("a1"));
+    assert_eq!(t.engine.lock().last_looks.among(|_| true), []);
+}

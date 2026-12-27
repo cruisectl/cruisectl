@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use tokio::sync::OnceCell;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use super::Engine;
@@ -24,12 +24,15 @@ use crate::github::tidy_code;
 const COPIES: &str = "read-only";
 /// How long a copy stays. The user can still have it open.
 const COPY_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+const CLEAN_EVERY: Duration = Duration::from_secs(60 * 60);
 /// How long the folders of the user may take. After that, a copy does.
 const FOLDERS_LIMIT: Duration = Duration::from_secs(10);
 /// No code is that long, and an editor would hang.
 const LARGEST: u64 = 20 * 1024 * 1024;
 
 const NO_TEXT: &str = "This file is no text, so an editor can't show it.";
+const OTHER_TEXT: &str = "GitHub has another text in this line than the changes show, so the file \
+                          wasn't opened. Open it in the browser.";
 const ODD_PATH: &str = "This file has a name that can't be opened from here.";
 
 /// Why the file of the user isn't the one that they see. The later ones say more.
@@ -80,10 +83,23 @@ impl CodeFiles {
         }
     }
 
-    pub async fn remove_old_copies(&self) {
+    /// Runs as long as the engine does.
+    pub async fn keep_removing_old_copies(&self) {
+        loop {
+            self.remove_copies(COPY_AGE).await;
+            sleep(CLEAN_EVERY).await;
+        }
+    }
+
+    /// GitHub's texts go when the user logs out there.
+    pub async fn remove_all_copies(&self) {
+        self.remove_copies(Duration::ZERO).await;
+    }
+
+    async fn remove_copies(&self, age: Duration) {
         let copies = self.copies.clone();
-        // The next start tries again.
-        let _ = on_disk(move || remove_old(&copies, COPY_AGE)).await;
+        // The next time tries again.
+        let _ = on_disk(move || remove_old(&copies, age)).await;
     }
 
     async fn of_user(&self, wish: &FileWish) -> Result<FoundFile, NotTheirs> {
@@ -164,6 +180,9 @@ impl Engine {
         if bytes.contains(&0) {
             return Err(NO_TEXT.into());
         }
+        if !is_as_shown(&bytes, &wish) {
+            return Err(OTHER_TEXT.into());
+        }
         files.copy(&wish, bytes, why).await
     }
 }
@@ -206,18 +225,42 @@ fn read_inside(folder: &Path, path: &str) -> io::Result<(PathBuf, Vec<u8>)> {
     Ok((file, text))
 }
 
+/// The numbers of the lines that say this in the changes.
+fn lines_with(text: &[u8], wanted: &str) -> impl Iterator<Item = u32> {
+    let lines = text.split(|byte| *byte == b'\n').zip(1..);
+    let same = lines.filter(move |(line, _)| {
+        // The changes don't have it either.
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        tidy_code(&String::from_utf8_lossy(line)) == wanted
+    });
+    same.map(|(_, number)| number)
+}
+
 /// Where the line is now. Changes above it can have moved it.
 fn place_of(text: &[u8], wish: &FileWish) -> Option<u32> {
     let Some(wanted) = &wish.text else {
         return Some(wish.line);
     };
-    let lines = text.split(|byte| *byte == b'\n').zip(1..);
-    let same = lines.filter(|(line, _)| tidy_code(&String::from_utf8_lossy(line)) == *wanted);
-    let near = same.map(|(_, number)| number);
-    let near = near.min_by_key(|number: &u32| number.abs_diff(wish.line))?;
-    // An empty line or a bracket somewhere else says nothing.
+    let same: Vec<_> = lines_with(text, wanted).collect();
+    if same.contains(&wish.line) {
+        return Some(wish.line);
+    }
+    // An empty line or a bracket somewhere else says nothing, and neither does one of
+    // several that read the same.
     let is_telling = wanted.chars().filter(|c| c.is_alphanumeric()).count() > 3;
-    (near == wish.line || is_telling).then_some(near)
+    match same[..] {
+        [moved] if is_telling => Some(moved),
+        _ => None,
+    }
+}
+
+/// Whether the file from GitHub has the line that the user sees. In another encoding, GitHub
+/// may have shown its signs differently.
+fn is_as_shown(text: &[u8], wish: &FileWish) -> bool {
+    let Some(wanted) = &wish.text else {
+        return true;
+    };
+    std::str::from_utf8(text).is_err() || lines_with(text, wanted).any(|line| line == wish.line)
 }
 
 fn short(commit: &Sha) -> String {

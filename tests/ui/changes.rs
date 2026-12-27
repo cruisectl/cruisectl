@@ -110,6 +110,7 @@ fn a_folded_file_stays_folded_with_new_data_and_only_there() {
     let (ask, at) = ui.looks_for(at).expect("a question");
     let file = FileChange {
         path: FIRST.into(),
+        has_odd_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,

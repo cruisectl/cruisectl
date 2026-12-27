@@ -282,8 +282,10 @@ fn described_one(file: Listed, room: &mut Room) -> FileChange {
         None => ChangeBody::NoPatch,
     };
     let old_path = file.previous_filename.filter(|_| has_moved);
+    let path = tidy(&file.filename);
     FileChange {
-        path: tidy(&file.filename),
+        has_odd_path: path != file.filename,
+        path,
         old_path: old_path.map(|path| tidy(&path)),
         kind,
         added: file.additions,

@@ -5,14 +5,15 @@ use serde::{Deserialize, Serialize};
 
 use super::{PrId, Sha};
 
-/// Whoever has seen a commit for a shorter time than this may have seen only a part of it.
+/// If the next commit is there sooner than this after the user first saw one, they are most
+/// likely still reading. A guess, as nobody knows when they stopped.
 const GLANCE: SignedDuration = SignedDuration::from_mins(10);
 
 /// Only this computer knows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastLook {
     pub pr: PrId,
-    /// The newest commit whose changes the user had in front of them.
+    /// The newest commit whose changes were in front of the user while they did something.
     pub newest: SeenCommit,
     /// An earlier one, so that the difference is still there once they have opened it.
     pub before: Option<SeenCommit>,
@@ -21,7 +22,7 @@ pub struct LastLook {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenCommit {
     pub commit: Sha,
-    /// When it was first in front of them.
+    /// When that was for the first time.
     pub at: Timestamp,
 }
 
@@ -31,11 +32,19 @@ impl LastLook {
         if known.is_some_and(|known| known.newest.commit == seen.commit) {
             return None;
         }
+        // Somebody has taken the newer one back, so nothing came since.
+        let is_back = known.is_some_and(|known| known.is_before(&seen.commit));
+        let before = known.filter(|_| !is_back);
         Some(Self {
             pr: pr.clone(),
-            before: known.map(|known| known.read(seen.at).clone()),
+            before: before.map(|known| known.read(seen.at).clone()),
             newest: seen,
         })
+    }
+
+    fn is_before(&self, commit: &Sha) -> bool {
+        let before = self.before.as_ref();
+        before.is_some_and(|before| before.commit == *commit)
     }
 
     /// The newest commit that they had time to read. If commits come one after the other
@@ -46,12 +55,13 @@ impl LastLook {
         before.unwrap_or(&self.newest)
     }
 
-    /// What the user had seen before the commit that is in front of them now.
+    /// What the user had seen before the commit that is in front of them now. `None` if
+    /// they know that one and nothing came since.
     pub fn before(&self, head: &Sha) -> Option<&SeenCommit> {
         if self.newest.commit == *head {
             self.before.as_ref()
         } else {
-            Some(&self.newest)
+            (!self.is_before(head)).then_some(&self.newest)
         }
     }
 }
@@ -80,6 +90,17 @@ mod tests {
 
         let again = LastLook::after(Some(&second), &pr_id(), seen("b", 30));
         assert_eq!(again, None, "nothing has changed");
+    }
+
+    #[test]
+    fn a_commit_is_never_new_since_itself() {
+        let first = LastLook::after(None, &pr_id(), seen("a", 1)).expect("new");
+        let second = LastLook::after(Some(&first), &pr_id(), seen("b", 60)).expect("new");
+        assert_eq!(second.before(&Sha("a".into())), None, "b was taken back");
+
+        let back = LastLook::after(Some(&second), &pr_id(), seen("a", 120)).expect("new");
+        assert_eq!(back.before(&Sha("a".into())), None);
+        assert_eq!(back.before(&Sha("c".into())), Some(&seen("a", 120)));
     }
 
     #[test]

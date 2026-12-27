@@ -33,7 +33,7 @@ impl App {
         let offered = self.make_offer();
         let moved = self.move_for_agent();
         let asked = self.ask_engine(now);
-        let seen = self.tell_seen(now);
+        let seen = self.tell_seen();
         let on_screen = self.tell_on_screen();
         let told = self.tell_panes(now);
         let panes = self.keep_panes();
@@ -54,7 +54,7 @@ impl App {
         let panes = self.keep_panes();
         let post = self.keep_post_now();
         let kept = self.keep_now().into_iter().chain(post);
-        kept.chain(panes).collect()
+        kept.chain(panes).chain(self.tell_seen()).collect()
     }
 
     /// Here and not with the answer of GitHub, since the way to the changes can lead
@@ -66,20 +66,27 @@ impl App {
         }
     }
 
-    /// Only what the engine hears of counts as seen.
-    fn tell_seen(&mut self, now: Timestamp) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            return Vec::new();
+    /// Call this before a key or the mouse changes anything. New commits come by themselves
+    /// while nobody is there, so they only count as seen once the user does something. Nobody
+    /// would hear of it without the engine.
+    pub(super) fn note_seen(&mut self, now: Timestamp) {
+        if self.engine != Engine::Connected || self.too_small.get() {
+            return;
         }
         let visible = self.panes.visible();
         let Some(snapshot) = &self.snapshot else {
-            return Vec::new();
+            return;
         };
         let others = self.panes.stories.iter_mut();
         let others = others.filter(|(pane, _)| visible.contains(pane));
         let others = others.map(|(_, shelved)| &mut shelved.detail);
         let stories = self.detail.iter_mut().chain(others);
         let seen = stories.filter_map(|detail| detail.sees(snapshot, now));
+        self.seen_commits.extend(seen);
+    }
+
+    pub(super) fn tell_seen(&mut self) -> Vec<Effect> {
+        let seen = self.seen_commits.drain(..);
         seen.map(|(pr, head)| Effect::Send(ToEngine::Seen { pr, head }))
             .collect()
     }

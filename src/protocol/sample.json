@@ -9671,6 +9671,7 @@
                         }
                       ]
                     },
+                    "has_odd_path": false,
                     "kind": "Modified",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9679,6 +9680,7 @@
                   {
                     "added": 1,
                     "body": "OnlyRenamed",
+                    "has_odd_path": false,
                     "kind": "Renamed",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9687,6 +9689,7 @@
                   {
                     "added": 1,
                     "body": "TooLarge",
+                    "has_odd_path": false,
                     "kind": "Added",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9695,6 +9698,7 @@
                   {
                     "added": 1,
                     "body": "Binary",
+                    "has_odd_path": false,
                     "kind": "Removed",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9703,6 +9707,7 @@
                   {
                     "added": 1,
                     "body": "NoPatch",
+                    "has_odd_path": false,
                     "kind": "Copied",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9711,6 +9716,7 @@
                   {
                     "added": 1,
                     "body": "Unreadable",
+                    "has_odd_path": false,
                     "kind": "Other",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9779,6 +9785,7 @@
                           }
                         ]
                       },
+                      "has_odd_path": false,
                       "kind": "Modified",
                       "old_path": "src/form.rs",
                       "path": "src/card.rs",
@@ -9787,6 +9794,7 @@
                     {
                       "added": 1,
                       "body": "OnlyRenamed",
+                      "has_odd_path": false,
                       "kind": "Renamed",
                       "old_path": "src/form.rs",
                       "path": "src/card.rs",
@@ -9795,6 +9803,7 @@
                     {
                       "added": 1,
                       "body": "TooLarge",
+                      "has_odd_path": false,
                       "kind": "Added",
                       "old_path": "src/form.rs",
                       "path": "src/card.rs",
@@ -9803,6 +9812,7 @@
                     {
                       "added": 1,
                       "body": "Binary",
+                      "has_odd_path": false,
                       "kind": "Removed",
                       "old_path": "src/form.rs",
                       "path": "src/card.rs",
@@ -9811,6 +9821,7 @@
                     {
                       "added": 1,
                       "body": "NoPatch",
+                      "has_odd_path": false,
                       "kind": "Copied",
                       "old_path": "src/form.rs",
                       "path": "src/card.rs",
@@ -9819,6 +9830,7 @@
                     {
                       "added": 1,
                       "body": "Unreadable",
+                      "has_odd_path": false,
                       "kind": "Other",
                       "old_path": "src/form.rs",
                       "path": "src/card.rs",
