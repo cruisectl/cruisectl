@@ -31,6 +31,7 @@ impl App {
         let form = self.go_on_with_form();
         let offered = self.make_offer();
         let moved = self.move_for_agent();
+        let set_up = self.go_on_after_setup();
         let asked = self.ask_engine(now);
         let seen = self.tell_seen();
         let on_screen = self.tell_on_screen();
@@ -39,7 +40,7 @@ impl App {
         let post = self.keep_post(now);
         let file = self.view_code();
         let all = kept.into_iter().chain(post).chain(asked).chain(on_screen);
-        let all = all.chain(form).chain(offered).chain(moved);
+        let all = all.chain(form).chain(offered).chain(moved).chain(set_up);
         all.chain(told)
             .chain(panes)
             .chain(seen)
