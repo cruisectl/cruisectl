@@ -352,9 +352,9 @@ fn about_repo(repo: &RepoConfig) -> Words {
     }
     if let Some(set) = tidy_ups {
         all.push(match set.every {
-            TidyEvery::Daily => "an agent tidies up every day".into(),
-            TidyEvery::Weekly => "an agent tidies up every week".into(),
-            TidyEvery::Monthly => "an agent tidies up every month".into(),
+            TidyEvery::Daily => "tidying up every day".into(),
+            TidyEvery::Weekly => "tidying up every week".into(),
+            TidyEvery::Monthly => "tidying up every month".into(),
         });
     }
     // The usual ones are no choice of the user.

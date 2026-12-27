@@ -106,14 +106,13 @@ fn an_empty_list_of_topics_is_refused() {
     assert_eq!(problems(&repo(set)), one(4, message));
 }
 
-/// Only a warning: whoever takes out the line with `tidy` wants it to stop, and with a
-/// mistake in the file, the settings from before would go on.
+/// Whoever takes out the line with `tidy` wants it to stop, and can keep the topics.
 #[test]
 fn topics_alone_switch_nothing_on_and_say_so() {
     let alone = "test = \"make\"\ntidy_topics = [\"old names\"]";
     assert_eq!(tidy_ups(alone), None);
-    let expected = "\"tidy_topics\" on line 4 does nothing without \"tidy\". \
-        Add tidy = \"weekly\", or remove the line.";
+    let expected = "\"tidy_topics\" of the repo \"~/work/web\" does nothing without \"tidy\". \
+        Add tidy = \"weekly\", or tidy = \"off\" to keep the topics for later.";
     assert_eq!(warnings(alone), [expected]);
     assert_eq!(warnings("tidy = \"weekly\""), [""; 0]);
 }

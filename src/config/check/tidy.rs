@@ -38,14 +38,14 @@ impl Checker<'_> {
         }
     }
 
-    /// Not a mistake: with one in the file, the settings from before would stay, and an
-    /// agent would go on tidying up after the user took the other line out.
+    /// Not a mistake, since it harms nothing. The warning names no line: cruisectl puts lines into
+    /// the file, and then checks that nothing else of the settings has changed.
     fn lonely_topics(&mut self, repo: &DeTable<'_>) {
-        if let Some(topics) = repo.get("tidy_topics") {
-            let line = self.line_of(topics.span().start);
+        if repo.get("tidy_topics").is_some() {
+            let written = self.as_written(repo, "path").unwrap_or_default();
             self.warnings.push(format!(
-                "\"tidy_topics\" on line {line} does nothing without \"tidy\". \
-                 Add tidy = \"weekly\", or remove the line."
+                "\"tidy_topics\" of the repo \"{written}\" does nothing without \"tidy\". \
+                 Add tidy = \"weekly\", or tidy = \"off\" to keep the topics for later."
             ));
         }
     }

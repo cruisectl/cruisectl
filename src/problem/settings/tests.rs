@@ -218,9 +218,9 @@ failed = false
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
              a chosen reviewer, own names for branches, a test, a setup, asks before a push, \
              own titles, a template for descriptions, stories may be public, \
-             a status or column for reviews, a port, Copilot reviews, an agent tidies up every month, 2 projects in Jira, \
+             a status or column for reviews, a port, Copilot reviews, tidying up every month, 2 projects in Jira, \
              1 quick environment, 1 template for stories, 1 package server, 1 folder with tools, 2 files to copy, 2 own topics for tidying up",
-            "Repo 2: no agent, an agent tidies up every day",
+            "Repo 2: no agent, tidying up every day",
         ]
     );
 }
@@ -231,7 +231,7 @@ fn tidying_up_is_shown_without_its_topics() {
         let lines = lines(&format!("[[repos]]\npath = \"~/secret-one\"\n{rest}"));
         lines.last().expect("a line").clone()
     };
-    let weekly = "Repo 1: no agent, an agent tidies up every week";
+    let weekly = "Repo 1: no agent, tidying up every week";
     assert_eq!(of("tidy = \"weekly\""), weekly);
     let usual = "tidy_topics = [\"duplicate code\", \"outdated docs\", \"broken rules\"]";
     assert_eq!(of(&format!("tidy = \"weekly\"\n{usual}")), weekly);
