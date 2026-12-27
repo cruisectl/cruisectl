@@ -354,6 +354,7 @@ impl Question {
         };
         let inside = draw_box(frame, body, theme, &title, "", lines);
         hits.add(inside, Target::Pane(Pane::Dialog));
+        hits.choose(inside);
         if let Some(row) = inside.rows().nth(row) {
             place(hits, row, &answers);
         }

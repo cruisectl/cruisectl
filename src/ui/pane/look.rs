@@ -107,7 +107,9 @@ pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<
             return;
         }
         let text = format!(" {} ", fit(&part.content, room));
-        (x, _) = buffer.set_stringn(x, area.y, text, room + 2, part.style);
+        // The rule is dim, and a sign such as `TYPING` must not become that too.
+        let style = Style::new().not_dim().patch(part.style);
+        (x, _) = buffer.set_stringn(x, area.y, text, room + 2, style);
         x += 1;
     }
 }
@@ -116,6 +118,7 @@ pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<
 mod tests {
     use super::*;
     use crate::terminal::{Screen, Size};
+    use ratatui::style::Modifier;
 
     /// The first row that this output leaves on a screen.
     fn row(output: &str) -> Row {
@@ -214,5 +217,19 @@ mod tests {
         draw_head(&mut buffer, Rect::new(0, 0, 24, 1), Theme::default(), parts);
 
         assert_eq!(line(&buffer, 0), "─ TYPING ─ a shell wit… ");
+    }
+
+    #[test]
+    fn only_what_matters_less_is_dim_in_the_head() {
+        let (area, theme) = (Rect::new(0, 0, 24, 1), Theme::default());
+        let mut buffer = Buffer::empty(area);
+        let parts = vec![
+            Span::styled("TYPING", theme.typing()),
+            Span::styled("title", theme.dim()),
+        ];
+        draw_head(&mut buffer, area, theme, parts);
+
+        let is_dim = |x: u16| buffer[(x, 0)].modifier.contains(Modifier::DIM);
+        assert_eq!([0, 3, 12].map(is_dim), [true, false, true]);
     }
 }

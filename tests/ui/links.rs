@@ -24,7 +24,7 @@ fn linked(link: Link, story: Option<u32>, also: &[u32]) -> Snapshot {
 }
 
 /// The form for the pull request of PAY-142.
-fn form(s: Snapshot) -> Ui {
+pub fn form(s: Snapshot) -> Ui {
     let mut ui = tab(s, pr(88), "1");
     assert_eq!(ui.command(":link"), []);
     ui
