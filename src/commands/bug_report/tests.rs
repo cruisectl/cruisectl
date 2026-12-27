@@ -394,6 +394,20 @@ fn a_file_that_is_there_stays() {
     assert!(output.contains(&new.display().to_string()), "{output}");
 }
 
+/// The arrow keys send some. The dialog would name another file than the one that is there.
+#[test]
+fn a_name_with_signs_that_nobody_sees_is_refused() {
+    for name in ["ab\x1b[Dc.md", "a\u{202e}b.md", "a\tb.md"] {
+        let person = Person::new();
+        let output = person.types(&format!("s\n~/{name}\ns\n~/ä b.md\nq\n"));
+
+        assert!(output.contains("without arrow keys"), "{output:?}");
+        assert_eq!(output.matches("Saved in").count(), 1, "{output:?}");
+        assert_eq!(person.files(), 1, "{name:?}");
+        assert!(person.home.path().join("ä b.md").exists());
+    }
+}
+
 /// In a shell it is the home folder. Whoever wants to remove a file with that name is
 /// about to lose all of theirs.
 #[test]

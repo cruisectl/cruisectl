@@ -125,6 +125,10 @@ impl Desk<'_> {
         if ["~", "~/"].map(OsStr::new).contains(&name.as_os_str()) {
             return self.say("That is your home folder. Add a name, such as ~/report.md.");
         }
+        let shown = name.to_string_lossy();
+        if clean(&shown) != shown {
+            return self.say("This name has signs that nobody sees. Type it without arrow keys.");
+        }
         let file = self.place(&name);
         let said = match create(&file, text) {
             Ok(()) => format!("Saved in {}. Only you can read it.", file.display()),
