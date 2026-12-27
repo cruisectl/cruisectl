@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::about;
-use super::claude::Claude;
+use super::claude::{self, Claude};
 use super::copy::StepCopy;
 use super::follow::Followed;
 use super::home::{self, Folders, HomeError};
@@ -58,7 +58,7 @@ impl Agent {
 pub(super) enum Care {
     /// The program can renew it.
     Login(Keeper),
-    /// It stays as it is.
+    /// It stays as it is. A model on this computer needs none.
     Key(OpenStep),
 }
 
@@ -119,8 +119,8 @@ impl Runner {
     ) -> Result<(Piped, Care), Refusal> {
         self.check_company(job.choice.program).await?;
         match agent {
-            Agent::Claude(program) => {
-                let started = self.start_claude(work, place, job, program.as_ref()).await;
+            Agent::Claude(_) => {
+                let started = self.start_claude(work, place, job).await;
                 started.map(|(piped, keeper)| (piped, Care::Login(keeper)))
             }
             Agent::OpenCode(program) => {
@@ -141,7 +141,6 @@ impl Runner {
         work: &WorkId,
         place: &AgentPlace,
         job: &StepJob,
-        program: &Claude,
     ) -> Result<(Piped, Keeper), Refusal> {
         let (program_of, conversation) = (job.choice.program, job.conversation.id);
         let (home, copy) = self.open_home(work, program_of, conversation).await?;
@@ -151,7 +150,8 @@ impl Runner {
             Arc::clone(&self.seen),
             self.pause,
         );
-        match self.start_in(home, place, job, program).await {
+        let call = claude::command(job, &home.folder);
+        match self.start_in(home, place, job, call).await {
             Ok(piped) => Ok((piped, keeper)),
             Err(refusal) => {
                 keeper.finish().await;
@@ -265,7 +265,7 @@ impl Runner {
         mut home: AgentHome,
         place: &AgentPlace,
         job: &StepJob,
-        program: &dyn Program,
+        call: Call,
     ) -> Result<Piped, Refusal> {
         let Call {
             program,
@@ -273,7 +273,8 @@ impl Runner {
             environment,
             input,
             hosts,
-        } = program.command(job, &home.folder);
+            model,
+        } = call;
         if input.len() > MOST_INPUT {
             return Err(Refusal::TooLarge);
         }
@@ -287,7 +288,7 @@ impl Runner {
         let network = Network {
             hosts,
             local_port: None,
-            model: None,
+            model,
         };
         let limits = place.limits(Some(home), may_write, network);
         let launch = self.launch(program, args, place, limits);

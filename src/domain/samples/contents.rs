@@ -328,6 +328,7 @@ fn talk() -> Talk {
         id: RemarkId("IC_1".into()),
         author: alex(),
         from_ai: true,
+        is_bot: true,
         kind: RemarkKind::Thread,
         at: at(1),
         text: "Why twice?".into(),

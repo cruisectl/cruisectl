@@ -9,7 +9,7 @@ use crate::domain::work::Conversation;
 use crate::pty::tests::fake::finish;
 use crate::pty::{self, Limits};
 
-fn live_job() -> LiveJob {
+pub(super) fn live_job() -> LiveJob {
     let choice = Choice {
         program: Program::OpenCode,
         model: Some("anthropic/claude-sonnet-5".into()),
@@ -50,19 +50,19 @@ impl Open {
     }
 
     /// From now on, it says this about its agents. `MORE` are our rules without brackets.
-    fn has_agents(&self, agents: &str) {
+    pub(super) fn has_agents(&self, agents: &str) {
         self.answering("2.6.7", "true");
         let program = self.0.fake.root.join("bin/opencode");
         let text = fs::read_to_string(&program).expect("read");
         script(&program, &text.replacen(AGENTS, agents, 1));
     }
 
-    async fn open(&self, job: LiveJob) -> Result<Opened, NotOpened> {
+    pub(super) async fn open(&self, job: LiveJob) -> Result<Opened, NotOpened> {
         self.0.runner.open(&self.0.place(), job).await
     }
 
     /// Runs it to its end, and gives back what it had.
-    async fn see(&self, job: LiveJob) -> String {
+    pub(super) async fn see(&self, job: LiveJob) -> String {
         let Opened { launch, login } = self.open(job).await.expect("opens");
         let started = tokio::task::spawn_blocking(move || pty::start(launch)).await;
         let running = started.expect("no panic").expect("should start");
@@ -81,7 +81,7 @@ impl Open {
     }
 
     /// Nothing of a start is left, neither a key nor a task nor a conversation.
-    fn is_clean(&self) -> bool {
+    pub(super) fn is_clean(&self) -> bool {
         let steps = self.folder().join("steps");
         let steps = steps.read_dir().map_or(0, Iterator::count);
         let task = self.0.fake.temp.join("cruisectl-task.md");
@@ -226,7 +226,7 @@ async fn a_version_that_nobody_looked_at_does_not_start_in_a_terminal() {
 #[tokio::test]
 async fn a_service_without_a_key_of_its_own_is_refused() {
     let stage = Open::new();
-    for model in ["ollama/qwen3:8b", "github-copilot/gpt-5"] {
+    for model in ["lmstudio/qwen3:8b", "github-copilot/gpt-5"] {
         let mut job = live_job();
         job.choice.model = Some(model.into());
         let why = failed(stage.open(job).await);

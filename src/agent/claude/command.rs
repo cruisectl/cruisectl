@@ -39,7 +39,9 @@ pub(super) fn tools(rights: Rights) -> &'static [&'static str] {
     }
 }
 
-pub(super) fn command(job: &StepJob, home: &Path) -> Call {
+/// `home` is the folder with the login and the conversations, named as the program sees
+/// it.
+pub(in crate::agent) fn command(job: &StepJob, home: &Path) -> Call {
     let tools = tools(job.rights).join(",");
     let mut arguments: Vec<String> = ALWAYS.map(String::from).into();
     let mut add = |option: &str, value: String| arguments.extend([option.into(), value]);
@@ -79,6 +81,7 @@ pub(super) fn command(job: &StepJob, home: &Path) -> Call {
         ],
         input: task(job, None),
         hosts: &HOSTS,
+        model: None,
     }
 }
 

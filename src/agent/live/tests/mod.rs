@@ -69,14 +69,14 @@ fn places() -> Places {
 
 /// Also for a program that may not start yet.
 fn start(job: &LiveJob, version: &str) -> LiveStart {
-    match describe(job, &places(), version) {
+    match describe(job, &places(), version, None) {
         Ok(start) => start,
         Err(error) => panic!("{error}"),
     }
 }
 
 fn error(job: &LiveJob, version: &str) -> LiveError {
-    match describe(job, &places(), version) {
+    match describe(job, &places(), version, None) {
         Ok(_) => panic!("should be refused"),
         Err(error) => error,
     }

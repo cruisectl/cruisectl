@@ -2,12 +2,12 @@
 
 use std::ffi::OsString;
 use std::fmt;
-use std::path::Path;
 use std::time::Duration;
 
 use jiff::Timestamp;
 
-use super::{AgentEnd, StepJob};
+use super::AgentEnd;
+use crate::pty::LocalModel;
 
 /// How to start a program for one step. It holds the prompt, so it has no
 /// `Debug`.
@@ -21,6 +21,8 @@ pub(crate) struct Call {
     pub input: String,
     /// The hosts of its service, which it can't work without.
     pub hosts: &'static [&'static str],
+    /// The model on this computer that it asks instead.
+    pub model: Option<LocalModel>,
 }
 
 /// What a line of a running program means. All text in it is safe to show.
@@ -62,10 +64,6 @@ impl fmt::Debug for Sign {
 /// Knows one program: its options, and the lines it writes. There is a new one
 /// for each step.
 pub(crate) trait Program: Send + Sync {
-    /// `home` is the folder with the login and the conversations, named as the
-    /// program sees it.
-    fn command(&self, job: &StepJob, home: &Path) -> Call;
-
     /// Takes one line of the output, see [`Lines`](super::lines::Lines).
     fn read(&mut self, line: &[u8]) -> Vec<Sign>;
 

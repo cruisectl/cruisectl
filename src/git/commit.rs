@@ -73,6 +73,8 @@ impl WorkFolders {
         let tip = self.begin(&own, folder, since).await?;
         let files = self.files_now(&own, folder, None, &Purpose::Commit);
         let files = files.await?;
+        self.refuse_copies_in(&own, folder, &tip, None, &files.tree)
+            .await?;
         agreed.check_tested(&files.tree)?;
         let old = tree_of(&own, &tip).await?;
         let start = tree_of(&own, since).await?;
@@ -113,7 +115,8 @@ impl WorkFolders {
     }
 
     /// Takes over the commits of the agent, and returns the newest one of the
-    /// branch. Fails if that doesn't come after `since`.
+    /// branch. Fails if that doesn't come after `since`, or if a commit has a copy of a
+    /// file that Git ignores.
     pub(super) async fn begin(
         &self,
         own: &StandIn<'_>,
@@ -133,10 +136,11 @@ impl WorkFolders {
             Imported::Nothing | Imported::Commits { .. } => {}
         }
         let tip = tip_of(own, folder).await?;
-        if leads_to(own, since, &tip).await? {
-            return Ok(tip);
+        if !leads_to(own, since, &tip).await? {
+            return Err(Refused::Rewritten(since.clone()).into());
         }
-        Err(Refused::Rewritten(since.clone()).into())
+        self.refuse_copies_up_to(own, folder, &tip).await?;
+        Ok(tip)
     }
 
     /// `since` is only given if there may be no new commit.

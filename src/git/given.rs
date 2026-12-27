@@ -9,6 +9,7 @@
 //! - A list in the user's Git folder, which no agent sees, tells what was copied. It has only
 //!   the IDs that the contents would have in Git. So a copy that somebody has changed is
 //!   known and stays as it is.
+//! - No commit or push takes one, see `kept_out.rs`.
 //!
 //! An agent may have put links into the work folder. None of them is followed.
 
@@ -20,7 +21,7 @@ use super::differ::SUBMODULE;
 use super::error::GitError;
 use super::files::{is_missing, on_disk, private_folder};
 use super::fresh::raw_ids;
-use super::given_area::{Area, open};
+use super::given_area::{Area, open, other_form};
 use super::nested::READ_BY_GIT;
 use super::not_given::WhyNot;
 use super::originals::{START, copy_all, has_git};
@@ -103,6 +104,9 @@ impl WorkFolders {
         let ids = raw_ids(own, &whole.collect::<Vec<PathBuf>>()).await?;
         for (copy, id) in copies.iter().zip(&ids) {
             list.announce(&copy.path, id);
+            if let Some(id) = other_form(own, &area.new, &copy.path).await? {
+                list.announce_form(&copy.path, id);
+            }
         }
         // First, so that no copy is ever there without being on it.
         if list != before {
