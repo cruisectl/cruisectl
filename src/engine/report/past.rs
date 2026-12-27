@@ -1,0 +1,85 @@
+//! What is saved on this computer about the past.
+
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+
+use jiff::Timestamp;
+use tokio::time::timeout;
+
+use crate::domain::LogEntry;
+use crate::domain::work::WorkId;
+use crate::engine::Engine;
+use crate::engine::works::Farewell;
+use crate::store::{SavedWork, StepLine, Store, StoreError};
+
+/// How long the newest entries may take to get into the log.
+const SAVE_LIMIT: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+pub struct Past {
+    /// The whole log, the oldest entry first.
+    pub log: Vec<LogEntry>,
+    pub works: Vec<SavedWork>,
+    /// Works that are forgotten, with their site in Jira.
+    pub farewells: Vec<(Farewell, Option<String>)>,
+    /// Works that an older version forgot. Nobody knows whose they were.
+    pub lost: Vec<WorkId>,
+    /// The steps of all these works.
+    pub steps: HashMap<WorkId, Vec<StepLine>>,
+    /// What the log lacks.
+    pub log_problems: Vec<String>,
+    /// What is missing about the works.
+    pub work_problems: Vec<String>,
+}
+
+impl Past {
+    /// All at once, or a work that is forgotten just now could be in neither place.
+    fn read(store: &Store, start: Timestamp) -> Result<Self, StoreError> {
+        let log = store.recent_log(usize::MAX)?;
+        let works = store.works()?;
+        let mut past = Self {
+            log: log.items.into_iter().rev().collect(),
+            log_problems: log.problems,
+            work_problems: works.problems,
+            ..Self::default()
+        };
+        // What ended before has done nothing since.
+        let is_later = |saved: &SavedWork| {
+            let work = &saved.work;
+            // A time that can't be read counts as this one.
+            let is_known = work.since != Timestamp::UNIX_EPOCH;
+            !(work.phase.is_over() && work.step.is_none() && is_known && work.since < start)
+        };
+        past.works = works.items.into_iter().filter(is_later).collect();
+        let mut told = HashSet::new();
+        for line in &past.log {
+            let Some(farewell) = Farewell::read(line) else {
+                continue;
+            };
+            told.insert(farewell.work);
+            if line.at >= start {
+                past.farewells.push((farewell, line.site.clone()));
+            }
+        }
+        past.lost = store.works_with_only_steps()?;
+        past.lost.retain(|work| !told.contains(work));
+        let works = past.works.iter().map(|saved| saved.work.id);
+        let forgotten = past.farewells.iter().map(|(farewell, _)| farewell.work);
+        for work in works.chain(forgotten).chain(past.lost.iter().copied()) {
+            let steps = store.work_steps(work)?;
+            past.steps.insert(work, steps.items);
+            past.work_problems.extend(steps.problems);
+        }
+        Ok(past)
+    }
+}
+
+impl Engine {
+    /// All that can matter for what was done since then.
+    pub(super) async fn past(&self, start: Timestamp) -> Result<Past, StoreError> {
+        // If the disk is too slow, the log says what it has, and the user knows of the disk.
+        let _ = timeout(SAVE_LIMIT, self.saved()).await;
+        let book = self.book();
+        book.call(move |store| Past::read(store, start)).await
+    }
+}

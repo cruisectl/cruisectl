@@ -11,12 +11,14 @@ mod contents;
 mod deeds;
 mod every_variant;
 mod github;
+mod report;
 mod settling;
 mod works;
 
 pub use contents::*;
 pub use deeds::*;
 pub use github::*;
+pub use report::*;
 pub use works::*;
 
 /// Fails to compile when a variant is added. Then add it below, and also to the

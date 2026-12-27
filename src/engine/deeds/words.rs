@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 
 use super::known::Past;
-use crate::domain::{Deed, Made, MadeItem, PrId, RerunWhat, ReviewKind, Sha};
+use crate::domain::{Deed, LogEntry, Made, MadeItem, PrId, RerunWhat, ReviewKind, Sha};
 use crate::engine::text::{Label, one_line};
 use crate::ports::{LoginProblem, PortError};
 use crate::store::SavedDeed;
@@ -23,6 +23,8 @@ const PENDING: &str = "GitHub took this, but it isn't done yet. Look at it again
 const CHANGED_TOO: &str = "Somebody may have changed it just then too, and that would be gone. Look \
     at \"edited\" above it on GitHub.";
 pub const ON_ITS_WAY: &str = "This is still on its way. Wait for its answer.";
+const IN_QUEUE: &str = "GitHub merges ";
+const ONE_OF: &str = "One of the tries worked.";
 const SSO: &str = "The organization wants you to log in through it first.";
 
 /// How a deed ended.
@@ -59,7 +61,19 @@ impl End {
 }
 
 pub fn is_on_github(what: &str) -> bool {
-    what.starts_with(ON_GITHUB)
+    on_github(what).is_some()
+}
+
+/// What an entry of the log says about GitHub, or `None` if it is about something else.
+pub fn on_github(what: &str) -> Option<&str> {
+    what.strip_prefix(ON_GITHUB)
+}
+
+/// Whether this result of the log leaves open what became of the deed.
+pub fn is_open_end(result: &str) -> bool {
+    [UNCLEAR, UNCLEAR_AT_STOP, PENDING, ONE_OF].contains(&result)
+        || result.starts_with(IN_QUEUE)
+        || result == LogEntry::UNKNOWN_ON_GITHUB
 }
 
 pub fn unchanged(why: &str) -> String {
@@ -83,7 +97,7 @@ pub fn result(end: &End, label: &Label) -> String {
             "ok".into()
         }
         End::Made(made) => one_line(&message(made, label)),
-        End::OneOf(_) => "One of the tries worked.".into(),
+        End::OneOf(_) => ONE_OF.into(),
         // The text has a link that is as good as a login for a while.
         End::Not(PortError::Login {
             problem: LoginProblem::Sso,
@@ -102,7 +116,7 @@ pub fn message(made: &Made, label: &Label) -> String {
         Made::Done | Made::Commented(_) | Made::Merged(_) | Made::Started(_) => label.done.clone(),
         Made::DoneOver => format!("{} {CHANGED_TOO}", label.done),
         Made::Opened(id) => one_line(&format!("Opened {id}.")),
-        Made::Queued => format!("GitHub merges {target} when its turn comes."),
+        Made::Queued => format!("{IN_QUEUE}{target} when its turn comes."),
         Made::Pending(_) => PENDING.into(),
     }
 }

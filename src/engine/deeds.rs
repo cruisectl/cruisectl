@@ -38,7 +38,7 @@ pub use self::texts::Texts;
 pub use self::turns::is_told;
 use self::warning::with_past;
 use self::words::{End, ON_ITS_WAY, label, message, not_sent, refused, result};
-pub use self::words::{is_on_github, unchanged};
+pub use self::words::{is_on_github, is_open_end, on_github, unchanged};
 use super::Engine;
 use super::action_log::NOTE_LIMIT;
 use super::failure::Failure;

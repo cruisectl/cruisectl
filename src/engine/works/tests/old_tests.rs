@@ -250,3 +250,55 @@ async fn the_engine_ends_only_after_a_work_is_forgotten() {
 
     assert_eq!((forgotten, left), (Ok(()), 0));
 }
+
+/// The newest line of the log.
+fn last_line(stage: &Stage) -> LogEntry {
+    let store = stage.store.lock().expect("the store");
+    let log = store.recent_log(1).expect("read the log");
+    log.items.into_iter().next().expect("a line")
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_keeps_whose_work_it_was() {
+    let (stage, id) = merged(Plan::default()).await;
+    let work = stage.work(id);
+
+    sleep(DAY * 31).await;
+
+    let line = last_line(&stage);
+    assert_eq!(line.actor, Actor::Engine);
+    assert_eq!(
+        line.target.as_deref(),
+        Some("PAY-1: feat/pay-1 in shop/pay, shop/pay#1")
+    );
+    let farewell = Farewell::read(&line).expect("a farewell");
+    assert_eq!(farewell.work, id);
+    assert_eq!((farewell.story, farewell.repo), (work.story, work.repo));
+    assert_eq!((farewell.branch, farewell.pr), (work.branch, work.pr));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_tells_that_the_user_forgot_a_work() {
+    let (stage, id) = merged(Plan::default()).await;
+    let since = stage.work(id).since;
+
+    stage.works.forget(id, since, None).await.expect("forget");
+
+    let line = last_line(&stage);
+    assert_eq!(line.actor, Actor::Me);
+    assert_eq!(Farewell::read(&line).expect("a farewell").work, id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_work_stays_if_the_log_takes_no_line() {
+    let (stage, id) = merged(Plan::default()).await;
+    stage.damage(
+        "CREATE TRIGGER full BEFORE INSERT ON action_log
+         BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+
+    sleep(DAY * 31).await;
+
+    assert!(is_there(&stage, id));
+    assert_eq!(saved_count(&stage), 1);
+}
