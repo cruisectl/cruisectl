@@ -15,6 +15,7 @@ pub struct PartFacts<'a> {
     pub address: Option<&'a str>,
     /// The program that wrote the change.
     pub agent: &'a str,
+    /// `None` if the settings name none, or if nobody can tell which one it was.
     pub model: Option<&'a str>,
     /// Who started it.
     pub user: &'a str,
@@ -68,9 +69,8 @@ fn written_by(facts: &PartFacts<'_>) -> String {
     let agent = named(facts.agent);
     let agent = agent.unwrap_or_else(|| "an agent whose name nobody knows".into());
     let model = facts.model.and_then(named);
-    let model = model.map_or(" with its default model".into(), |model| {
-        format!(" with {model}")
-    });
+    let model = model.map(|model| format!(" with {model}"));
+    let model = model.unwrap_or_default();
     let user = named(facts.user);
     let user = user.map_or("started".into(), |user| format!("started by {user}"));
     format!("Written by {agent}{model}, {user} in cruisectl.")
