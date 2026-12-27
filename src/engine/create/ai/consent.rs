@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::rules::Rules;
 use super::{Account, AiDesk};
-use crate::ai::{AiError, Choice, Login, Program, Service, Status};
+use crate::ai::{AiError, Choice, Login, Place, Program, Service, Status};
 use crate::domain::AiTarget;
 use crate::engine::create::desk::on_disk;
 use crate::files;
@@ -111,6 +111,10 @@ impl AiDesk {
                 problems.push(problem);
                 continue;
             }
+            if let Some(problem) = leaves(rules, &status) {
+                problems.push(problem);
+                continue;
+            }
             let target = target(&choice);
             let consent = Consent {
                 account: account.clone(),
@@ -118,7 +122,10 @@ impl AiDesk {
                 purpose,
             };
             if agreed == Some(&target) {
-                self.remember(consent).await;
+                // Tomorrow the same words could stand for another place.
+                if !matches!(status.place, Some(Place::Unknown { .. })) {
+                    self.remember(consent).await;
+                }
                 return Ok(Chosen::Go(choice));
             }
             if at == 0 && self.has(consent).await {
@@ -140,8 +147,8 @@ impl AiDesk {
         Err(problems.join(" "))
     }
 
-    /// With every service that the program would use. Nothing goes there before
-    /// the user has agreed.
+    /// With every service that the program would use, and with no other place of the model
+    /// than the last one found. Nothing goes there before the user has agreed.
     async fn with_services(&self, mut choice: Choice) -> (Choice, Status) {
         let mut status = self.programs.status(&choice).await;
         for _ in 0..ROUNDS {
@@ -151,6 +158,8 @@ impl AiDesk {
             choice.services.extend(services.iter().cloned());
             status = self.programs.status(&choice).await;
         }
+        let place = status.place.as_ref().and_then(Place::service);
+        choice.services.extend(place);
         (choice, status)
     }
 
@@ -196,6 +205,19 @@ fn problem(status: &Status) -> Option<String> {
         .then(|| format!("{program} isn't logged in. Run \"{command}\" in a terminal."))
 }
 
+/// Why the text may not go to this program, if it has to stay on this computer.
+fn leaves(rules: &Rules, status: &Status) -> Option<String> {
+    let project = rules.stays_here.as_ref()?;
+    let why = match &status.place {
+        Some(Place::Here { .. }) => return None,
+        Some(place) => place.note(),
+        None => format!("{} asks an AI service.", status.program.name()),
+    };
+    Some(format!(
+        "{why} Your settings allow only models on this computer for {project}, so nothing was sent."
+    ))
+}
+
 pub(super) fn target(choice: &Choice) -> AiTarget {
     let mut services: Vec<String> = choice.services.iter().map(shown).collect();
     services.sort();
@@ -237,6 +259,7 @@ fn question(choice: &Choice, status: &Status, ask: &str) -> String {
         places.join(", ")
     };
     let mut lines = vec![format!("{ask} They go to: {place}.")];
+    lines.extend(status.place.as_ref().map(Place::note));
     lines.extend(status.notes.iter().cloned());
     lines.join("\n")
 }

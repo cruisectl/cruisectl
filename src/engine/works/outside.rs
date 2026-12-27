@@ -19,7 +19,7 @@ use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
     WorkPlace,
 };
-use crate::domain::{OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
+use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -439,8 +439,8 @@ pub trait Book: Send + Sync {
     /// Saves a note while a step runs, before something happens that it is about.
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
 
-    /// Deletes a work that nobody needs any more.
-    async fn forget(&self, work: WorkId) -> Result<(), StoreError>;
+    /// Deletes a work that nobody needs any more, once these lines are in the action log.
+    async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError>;
 
     async fn save_queue(&self, queue: Vec<WorkId>) -> Result<(), StoreError>;
 }

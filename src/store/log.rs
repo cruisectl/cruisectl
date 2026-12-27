@@ -1,5 +1,10 @@
 //! The action log. It can only grow; the database refuses changes.
 
+use std::collections::HashMap;
+
+use rusqlite::Connection;
+use uuid::Uuid;
+
 use super::cache::read_rows;
 use super::{Loaded, Store, StoreError};
 use crate::domain::{LogEntry, Stage};
@@ -21,10 +26,7 @@ const OPEN: &str = "
 
 impl Store {
     pub fn append_log(&mut self, entry: &LogEntry) -> Result<(), StoreError> {
-        let json = serde_json::to_string(entry)?;
-        self.conn
-            .execute("INSERT INTO action_log (entry) VALUES (?1)", [json])?;
-        Ok(())
+        append(&self.conn, entry)
     }
 
     /// The newest `limit` actions with their last entry, newest first.
@@ -50,11 +52,19 @@ impl Store {
     }
 }
 
+pub(super) fn append(conn: &Connection, entry: &LogEntry) -> Result<(), StoreError> {
+    let json = serde_json::to_string(entry)?;
+    conn.execute("INSERT INTO action_log (entry) VALUES (?1)", [json])?;
+    Ok(())
+}
+
 /// Puts the entries of each action together, from the newest to the oldest one.
 #[derive(Default)]
 struct Actions {
     /// In the order in which the actions began.
     lines: Vec<LogEntry>,
+    /// The places of those with an ID. The log can have many thousand lines.
+    places: HashMap<Uuid, usize>,
     /// Results of actions that began before all these lines.
     results: Vec<LogEntry>,
 }
@@ -74,8 +84,12 @@ impl Actions {
     /// The newest result counts. But an old engine can save the true one while
     /// the next engine gives it up, so that one wins whichever came first.
     fn add_result(&mut self, entry: LogEntry) {
-        let mut known = self.lines.iter_mut().chain(&mut self.results);
-        match known.find(|known| known.id == entry.id) {
+        let place = entry.id.and_then(|id| self.places.get(&id));
+        let known = match place {
+            Some(place) => self.lines.get_mut(*place),
+            None => self.results.iter_mut().find(|known| known.id == entry.id),
+        };
+        match known {
             Some(known) if known.stage == Stage::Sent || known.is_unknown() => *known = entry,
             Some(_) => {}
             None => self.results.push(entry),
@@ -84,12 +98,13 @@ impl Actions {
 
     /// Here is the place of the action.
     fn add_start(&mut self, entry: LogEntry) {
-        let is_same = |other: &LogEntry| other.id == entry.id;
-        if let Some(at) = self.results.iter().position(is_same) {
-            self.lines.push(self.results.remove(at));
-        } else if !self.lines.iter().any(is_same) {
-            self.lines.push(entry);
-        }
+        let Some(id) = entry.id.filter(|id| !self.places.contains_key(id)) else {
+            return;
+        };
+        let result = self.results.iter().position(|other| other.id == entry.id);
+        let line = result.map_or(entry, |at| self.results.remove(at));
+        self.places.insert(id, self.lines.len());
+        self.lines.push(line);
     }
 
     /// If there are fewer lines, the beginning of a result is damaged.

@@ -6,8 +6,11 @@
 //!
 //! What it says counts for now. Another model can get the same name later.
 
+use std::time::Duration;
+
 use reqwest::{Method, Request, Url};
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use super::local_answer::{Object, Running, Shown};
 use crate::clean::clean_start;
@@ -55,15 +58,15 @@ pub enum LocalError {
     BadName(String),
     #[error("{name} runs at {host} and not on this computer. Choose a model that runs here.")]
     Elsewhere { name: String, host: String },
-    #[error("Ollama doesn't answer at port {0} of this computer. Start it with: ollama serve")]
+    #[error("Ollama doesn't answer at port {0} of this computer. Start it with \"ollama serve\".")]
     Off(u16),
-    #[error("Ollama doesn't have the model {0}. Get it with: ollama pull {0}")]
+    #[error("Ollama doesn't have the model {0}. Get it with \"ollama pull {0}\".")]
     Missing(String),
     #[error("Ollama took too long to answer. Try again.")]
     Slow,
     #[error(
-        "Ollama had an error when it was asked about {0}. To see why, run this in a terminal: \
-         ollama show {0}"
+        "Ollama had an error when it was asked about {0}. To see why, run \"ollama show {0}\" \
+         in a terminal."
     )]
     Failed(String),
     /// Then nobody knows where the model runs.
@@ -119,6 +122,16 @@ pub async fn look_at(port: u16, name: &str) -> Result<LocalModel, LocalError> {
     let web = Web::to_this_computer();
     let web = web.map_err(|error| LocalError::NoClient(error.to_string()))?;
     look_with(&web, port, name).await
+}
+
+/// Fails if this model doesn't surely run on this computer, or if Ollama takes too long to say.
+/// What the model can do isn't asked.
+pub(super) async fn runs_here(port: u16, name: &str, most: Duration) -> Result<(), LocalError> {
+    let web = Web::to_this_computer();
+    let web = web.map_err(|error| LocalError::NoClient(error.to_string()))?;
+    check_name(name)?;
+    let shown = timeout(most, show(&web, port, name)).await;
+    read(port, name, shown.map_err(|_| LocalError::Slow)?).map(|_| ())
 }
 
 /// The same before an agent uses the model. Then Ollama also has to know it by its
@@ -184,17 +197,22 @@ fn check_name(name: &str) -> Result<(), LocalError> {
     if !is_name {
         return Err(LocalError::BadName(clean_start(name, MOST_NAME)));
     }
-    // Without a tag, it is an ordinary name. What is behind a port isn't a tag.
-    let tag = name.rsplit_once(':').map(|(_, tag)| tag);
-    let tag = tag.filter(|tag| !tag.contains('/'));
-    let tag = tag.unwrap_or_default().to_ascii_lowercase();
-    if tag == "cloud" || tag.ends_with("-cloud") {
+    if is_of_cloud(name) {
         return Err(LocalError::Elsewhere {
             name: name.into(),
             host: "ollama.com".into(),
         });
     }
     Ok(())
+}
+
+/// Whether Ollama takes this name for the one of a model on the internet.
+pub fn is_of_cloud(name: &str) -> bool {
+    // Without a tag, it is an ordinary name. What is behind a port isn't a tag.
+    let tag = name.rsplit_once(':').map(|(_, tag)| tag);
+    let tag = tag.filter(|tag| !tag.contains('/'));
+    let tag = tag.unwrap_or_default().to_ascii_lowercase();
+    tag == "cloud" || tag.ends_with("-cloud")
 }
 
 fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalModel, LocalError> {

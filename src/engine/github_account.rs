@@ -1,6 +1,7 @@
 //! The GitHub login of the user. It's connected when it's first needed, and again
 //! after a new login or other settings.
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 
@@ -17,7 +18,8 @@ use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};
 use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, in_quotes};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
-    AboutRepo, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, PortError, PrTexts, Sent,
+    AboutRepo, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands, PortError,
+    PrTexts, Sent,
 };
 use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Reading, Secret, SecretError, SecretStore, or_variable};
@@ -480,6 +482,13 @@ impl GitHub for GitHubAccount {
         let login = self.login_now();
         login
             .read(async |cloud| cloud.file_at(pr, commit, path).await)
+            .await
+    }
+
+    async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        let login = self.login_now();
+        login
+            .read(async |cloud| cloud.activity(time.clone()).await)
             .await
     }
 
