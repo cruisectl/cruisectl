@@ -790,22 +790,24 @@ async fn after_a_restart_the_oldest_hints_still_go_first() {
     a.ai.say(Ok(answer()));
     a.asks().await;
     let first = a.w.t.engine.lock().hints.of(&pr()).cloned().expect("hints");
-    let keep = |a: &Author, number: u32| {
+    let keep = |engine: &Engine, number: u32| {
         let mut hints = first.clone();
         hints.told.pr.number = number;
         hints.told.at = first.told.at + Duration::from_secs(number.into());
-        a.w.t.engine.change(|state| state.keep_hints(hints));
+        engine.change(|state| state.keep_hints(hints));
     };
     for number in (1..=100).filter(|number| *number != NUMBER) {
-        keep(&a, number);
+        keep(&a.w.t.engine, number);
     }
     a.w.t.engine.saved().await;
-    let a = a.restarted().await;
-    assert!(a.known().await.is_some());
+    // No sync, since GitHub doesn't know most of them.
+    let engine = Engine::new(a.w.t.fake.ports(), open_store(&a.w.t.dir), true);
+    let is_there = || engine.lock().hints.of(&pr()).is_some();
+    assert!(is_there());
 
-    keep(&a, 101);
+    keep(&engine, 101);
 
-    assert_eq!(a.known().await, None);
+    assert!(!is_there());
 }
 
 #[tokio::test(start_paused = true)]
