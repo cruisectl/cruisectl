@@ -198,6 +198,7 @@ fn remark() -> RemarkHead {
         id: RemarkId("IC_1".into()),
         author: alex(),
         from_ai: true,
+        is_bot: false,
         kind: RemarkKind::ChangesRequested,
         at: at(1),
         place: Some(place()),

@@ -3573,6 +3573,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -3890,6 +3891,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -4215,6 +4217,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -5090,6 +5093,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -5503,6 +5507,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -5978,6 +5983,7 @@
                 "edited": "1970-01-01T00:00:02Z",
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -6400,6 +6406,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -10341,6 +10348,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10357,6 +10365,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10378,6 +10387,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10396,6 +10406,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10412,6 +10423,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10482,6 +10494,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10498,6 +10511,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10519,6 +10533,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10537,6 +10552,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10553,6 +10569,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10623,6 +10640,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10639,6 +10657,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10660,6 +10679,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10678,6 +10698,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10694,6 +10715,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -11862,7 +11884,7 @@
                           },
                           "criterion": null,
                           "echo": {
-                            "bot": "helper",
+                            "bot": "helper[bot]",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12177,7 +12199,7 @@
                           },
                           "criterion": null,
                           "echo": {
-                            "bot": "helper",
+                            "bot": "helper[bot]",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12492,7 +12514,7 @@
                           },
                           "criterion": null,
                           "echo": {
-                            "bot": "helper",
+                            "bot": "helper[bot]",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12807,7 +12829,7 @@
                           },
                           "criterion": null,
                           "echo": {
-                            "bot": "helper",
+                            "bot": "helper[bot]",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -13122,7 +13144,7 @@
                           },
                           "criterion": null,
                           "echo": {
-                            "bot": "helper",
+                            "bot": "helper[bot]",
                             "stranger": "mallory"
                           },
                           "finding": null,

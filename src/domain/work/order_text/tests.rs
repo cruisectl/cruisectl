@@ -256,6 +256,7 @@ fn remark(id: &str, text: &str) -> Remark {
             name: "Copilot".into(),
         },
         from_ai: true,
+        is_bot: true,
         kind: RemarkKind::Thread,
         at: at(1),
         edited: None,
@@ -270,6 +271,7 @@ fn of_colleague(id: &str, text: &str) -> Remark {
     Remark {
         author: alex(),
         from_ai: false,
+        is_bot: false,
         ..remark(id, text)
     }
 }

@@ -412,11 +412,12 @@ impl Findings {
         self.written.as_ref()
     }
 
-    /// Without the comments that an answer has settled.
+    /// Without comments that no reviewer has to judge: an answer has settled them, or the user
+    /// has to read them first.
     #[must_use]
-    pub fn without(mut self, settled: &HashSet<&RemarkId>) -> Self {
-        let is_open = |point: &Open| !matches!(point, Open::Remark(id) if settled.contains(id));
-        self.unseen.retain(|id| !settled.contains(id));
+    pub fn without(mut self, comments: &HashSet<&RemarkId>) -> Self {
+        let is_open = |point: &Open| !matches!(point, Open::Remark(id) if comments.contains(id));
+        self.unseen.retain(|id| !comments.contains(id));
         self.lost.retain(|id| is_open(&point_of(id)));
         if let Some(review) = &mut self.review {
             (review.findings).retain(|finding| is_open(&point_of(&finding.id)));
@@ -655,7 +656,14 @@ impl Findings {
             let id = id_of(point);
             let mut known = known.clone();
             let rejection = work.rejected.iter().find(|old| old.point == *point);
-            let finding = known.find(|one| Some(&one.id) == id.as_ref());
+            let question = match point {
+                Open::Remark(remark) => self.questions.get(remark),
+                _ => None,
+            };
+            // The reviewer can have read an older text of the comment than the user is asked
+            // about.
+            let is_same = question.is_none_or(|it| self.seen(point).as_ref() == Some(&it.seen));
+            let finding = known.find(|one| is_same && Some(&one.id) == id.as_ref());
             let criterion = finding.and_then(|one| one.criterion.as_ref());
             let mut asked = AskedPoint {
                 point: point.clone(),
@@ -666,9 +674,7 @@ impl Findings {
                 answers: PersonsAnswers::default(),
                 echo: Echo::default(),
             };
-            if let (Open::Remark(remark), Some(id)) = (point, id)
-                && let Some(question) = self.questions.get(remark)
-            {
+            if let (Some(question), Some(id)) = (question, id) {
                 question.add_to(&mut asked, id);
             }
             asked

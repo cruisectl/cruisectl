@@ -62,7 +62,7 @@ impl Question {
         let of = |answer: &&Remark| (answer.as_seen(), people.who(&answer.author));
         Some(Self {
             seen: comment.as_seen(),
-            words: Said::of(&words.hidden.redact(&comment.text)),
+            words: Said::of_comment(&words.hidden.redact(&comment.text), comment.is_cut),
             place: place_of(thread, &words.hidden),
             heard: answers.iter().map(of).collect(),
             answers: PersonsAnswers {

@@ -301,6 +301,10 @@ pub(super) struct Account {
 }
 
 impl Account {
+    pub fn is_bot(&self) -> bool {
+        self.kind == "Bot"
+    }
+
     /// GitHub doesn't say which scope the name of an `EnterpriseTeam` needs, and a
     /// wrong guess would cost the whole question. So it's never asked for.
     fn is_team(&self) -> bool {
@@ -854,7 +858,7 @@ pub(super) fn is_same(one: &Person, other: &Person) -> bool {
 pub(super) fn is_ai(account: &Account, named: &[String]) -> bool {
     let login = account.login.as_deref().map(plain_login);
     let is_named = |login: String| named.iter().any(|name| plain_login(name) == login);
-    account.kind == "Bot" || (!account.is_team() && login.is_some_and(is_named))
+    account.is_bot() || (!account.is_team() && login.is_some_and(is_named))
 }
 
 /// GitHub shows a deleted account as "ghost".

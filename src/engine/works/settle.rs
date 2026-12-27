@@ -116,7 +116,8 @@ fn safe_answer(answer: &PersonsAnswer) -> PersonsAnswer {
 fn safe_finding(finding: AiFinding) -> Option<AiFinding> {
     let safe = |said: &Said| Said::of(said.as_str());
     Some(AiFinding {
-        words: safe(&finding.words)?,
+        // It can be a comment, which can be longer than what our reviewer writes.
+        words: Said::of_comment(finding.words.as_str(), false)?,
         more: finding.more.as_ref().and_then(safe),
         place: finding.place.map(|place| Place {
             path: clean_code(&place.path),

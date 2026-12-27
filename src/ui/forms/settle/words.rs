@@ -198,18 +198,27 @@ fn of_echo(echo: &Echo) -> Vec<Text> {
     let named = |name: &String| named_person(&clean(name));
     let mut texts = Vec::new();
     if let Some(bot) = &echo.bot {
-        texts.push(format!(
-            "In a public repo, everybody can get a bot to repeat their words, and {} isn't in \
-             your settings. Look whether an agent should do what it says. If you trust this bot, \
-             add its name to ai_reviewers there, and you aren't asked about each of its comments.",
-            named(bot)
-        ));
+        texts.push(if bot.ends_with("[bot]") {
+            format!(
+                "In a public repo, everybody can get a bot to repeat their words, and {} isn't in \
+                 your settings. Look whether an agent should do what it says. If you trust this bot, \
+                 add its name to ai_reviewers there, and you aren't asked about each of its comments.",
+                named(bot)
+            )
+        } else {
+            format!(
+                "Your settings count {} as an AI, but this is the account of a person, and GitHub \
+                 doesn't confirm that they may change this repo. Look whether an agent should do \
+                 what they say.",
+                named(bot)
+            )
+        });
     }
     if let Some(stranger) = &echo.stranger {
         texts.push(format!(
-            "{} has written in the same thread before, and GitHub doesn't confirm that they may \
-             change this repo. The AI can have repeated their words. Look whether an agent should \
-             do what it says.",
+            "{} wrote in this thread before the AI did, or in another one where it said the same. \
+             GitHub doesn't confirm that they may change this repo. The AI can have repeated their \
+             words. Look whether an agent should do what it says.",
             named(stranger)
         ));
     }
@@ -320,6 +329,10 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
     };
     let mut texts = vec![ours(start)];
     texts.extend(quoted(finding.words.as_str()));
+    if matches!(asked.point, Open::Remark(_)) && finding.words.can_go_on() {
+        let more = "There can be more of it on GitHub, but an agent gets no more than this.";
+        texts.push(ours(more));
+    }
     let about = match finding.about {
         About::Code => None,
         About::NotDone => {

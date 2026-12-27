@@ -149,7 +149,7 @@ fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
         "repeat their words, and “helper[bot]”",
         "to ai_reviewers there, and you",
     ];
-    let of_stranger = ["“mallory” has written in the same thread before"];
+    let of_stranger = ["“mallory” wrote in this thread before the AI did"];
     let text = shown(Some("helper[bot]"), Some("mallory\u{202e}"));
     let title = ["Comment of an AI in PAY-155", "│ It rounds down"];
     for part in title.iter().chain(&of_bot).chain(&of_stranger) {
@@ -162,6 +162,34 @@ fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
     assert!(!one.contains(of_stranger[0]), "{one}");
     let other = shown(None, Some("mallory"));
     assert!(!other.contains(of_bot[1]), "{other}");
+    // To name a person again doesn't help.
+    let person = shown(Some("helper"), None);
+    assert!(
+        person.contains("this is the account of a person"),
+        "{person}"
+    );
+    assert!(!person.contains(of_bot[1]), "{person}");
+}
+
+/// The user must not take a part of it for all.
+#[test]
+fn the_page_says_that_a_comment_can_go_on() {
+    let more = "an agent gets no more than this";
+    let shown = |words: Said, is_comment: bool| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.finding.as_mut().expect("a finding").words = words;
+        if is_comment {
+            asked.point = Open::Remark(RemarkId("r1".into()));
+        }
+        let hold = disputed(&[asked.point.clone()]);
+        let page = page(9, Unsettled::Disputed(dispute(vec![asked])));
+        all_of(settling(asking(hold), page))
+    };
+    let cut = || Said::of_comment("It rounds", true).expect("words");
+    assert!(shown(cut(), true).contains(more));
+    assert!(!shown(said("It rounds"), true).contains(more));
+    // Of what our reviewer writes, an agent gets all.
+    assert!(!shown(cut(), false).contains(more));
 }
 
 fn finding(id: &str) -> Open {

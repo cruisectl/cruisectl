@@ -161,7 +161,7 @@ fn asked_points() -> Vec<AskedPoint> {
             unread: 3,
         },
         echo: Echo {
-            bot: Some("helper".into()),
+            bot: Some("helper[bot]".into()),
             stranger: Some("mallory".into()),
         },
     };

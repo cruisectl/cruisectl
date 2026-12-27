@@ -99,7 +99,7 @@ impl<'a> Below<'a> {
         let answers = comments.iter().flat_map(|comment| self.answers(comment));
         let mut words: HashSet<&RemarkId> = answers.map(|head| &head.id).collect();
         if matches!(readers, Readers::Everybody { .. }) {
-            words.extend(self.above(comments).map(|head| &head.id));
+            words.extend(self.people_in(comments).map(|head| &head.id));
         }
         let mut known = HashSet::new();
         let heads = self.heads.iter().filter(|head| words.contains(&head.id));
@@ -117,6 +117,7 @@ impl<'a> Below<'a> {
         heard: &HashMap<RemarkId, Heard>,
         people: &People,
     ) -> Vec<RemarkId> {
+        let echoes = self.unread_echoes(comments, heard, people);
         let is_asked = |comment: &&RemarkId| {
             let heard = heard.get(*comment);
             let (answers, unread) = heard.map_or((&[][..], 0), |heard| {
@@ -126,7 +127,7 @@ impl<'a> Below<'a> {
             // Nobody knows who has written those that nobody has read.
             self.unread(comment) > unread
                 || unheard.any(|head| people.who(&head.author) != Answerer::Reader)
-                || self.is_unread_echo(comment, heard, people)
+                || echoes.contains(comment)
         };
         comments.iter().filter(is_asked).cloned().collect()
     }

@@ -131,6 +131,7 @@ fn an_open_comment_on_my_pr_needs_you() {
 fn some_comments_do_not_need_you() {
     let ai = RemarkHead {
         from_ai: true,
+        is_bot: true,
         ..remark(lena(), 7)
     };
     let answered = RemarkHead {

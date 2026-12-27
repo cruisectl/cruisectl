@@ -249,6 +249,7 @@ impl Words {
         let people = self.people(github, &work.repo, &below, &open, People::default());
         let people = people.await.map_err(NotKnown::into_failure)?;
         let asked = below.asked(&open, findings.heard(), &people);
+        let echoes = below.unread_echoes(&open, findings.heard(), &people);
 
         let now = Now {
             own: &own,
@@ -282,7 +283,7 @@ impl Words {
         if questions != *findings.questions() {
             self.keep_finding(work, questions_note(&questions)).await?;
         }
-        let standing = standing(findings, work, &evidence, &open, &asked, pushed);
+        let standing = standing(findings, work, &evidence, &open, (&asked, &echoes), pushed);
         Ok((evidence, standing))
     }
 
@@ -303,18 +304,19 @@ fn open_in(evidence: &Evidence) -> Vec<RemarkId> {
 }
 
 /// With the comments that only the user can settle: those in `asked`, and those that nobody
-/// else would ever ask about.
+/// else would ever ask about. No reviewer may judge those in `echoes` before that.
 fn standing(
     findings: Findings,
     work: &Work,
     evidence: &Evidence,
     open: &[RemarkId],
-    asked: &[RemarkId],
+    (asked, echoes): (&[RemarkId], &[RemarkId]),
     pushed: &Sha,
 ) -> Standing {
     let all = evidence.ai_remarks.iter().map(|remark| &remark.id);
     let settled: HashSet<&RemarkId> = all.filter(|id| !open.contains(id)).collect();
-    let mut standing = findings.without(&settled).standing(pushed);
+    let unjudged = settled.into_iter().chain(echoes).collect();
+    let mut standing = findings.without(&unjudged).standing(pushed);
     for id in open {
         let point = Open::Remark(id.clone());
         // The agent isn't told of it again, and the reviewer has said all that it can.

@@ -69,10 +69,11 @@ pub struct AskedPoint {
 /// answer in a public repo, so elsewhere this is empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Echo {
-    /// Its author, if that is a bot that the settings don't name.
+    /// Its author, if that is a bot that the settings don't name, or a person that they name
+    /// and who isn't known to be allowed to change the repo. Only a bot has `[bot]` at the end.
     pub bot: Option<String>,
-    /// The first one whose words it can have read in its thread and who isn't known to be
-    /// allowed to change the repo.
+    /// The first one whose words it can have read in its thread, or in another one where it has
+    /// said the same, and who isn't known to be allowed to change the repo.
     pub stranger: Option<String>,
 }
 

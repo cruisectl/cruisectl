@@ -25,6 +25,7 @@ pub fn by(who: &str, text: &str) -> Remark {
             name: who.into(),
         },
         from_ai: false,
+        is_bot: false,
         ..remark(&format!("of-{who}"), text)
     }
 }
