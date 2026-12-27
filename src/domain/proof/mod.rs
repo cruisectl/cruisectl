@@ -32,6 +32,7 @@ use sha2::{Digest, Sha256};
 use super::{Changes, Check, Sha};
 use crate::clean::clean;
 pub use changed::added_lines;
+pub(crate) use changed::lines_changed;
 pub use head::WantedFiles;
 pub use page::{Opens, ProofFile, ProofPage, SeenDispute, SeenProof};
 pub use ran::{CUT, Form, Written, is_duration, split_time, test_results};

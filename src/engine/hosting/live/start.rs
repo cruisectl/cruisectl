@@ -1,21 +1,24 @@
 //! Starts an agent for a story, after the user has seen all that it is told.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use uuid::Uuid;
 
 use super::notes::add_notes;
 use super::offer::{agent_now, program};
-use super::{Claim, Live, is_taken};
+use super::prepare::agreed;
+use super::{Claim, Live};
 use crate::agent::AgentPlace;
 use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
 use crate::agent::quiet_here;
 use crate::ai::Choice;
+use crate::config::Prepare;
 use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::{NotOpen, Opening, repo_in, tools_of};
+use crate::engine::hosting::folders::{AgreedSetup, NotOpen, Opening, repo_in, tools_of};
 use crate::engine::sessions::NewSession;
 use crate::engine::works::{Book, Failure};
 use crate::pty::{Launch, Network};
@@ -27,7 +30,7 @@ const OTHER_SETTINGS: &str =
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
 
-const ASK_IN_FORM: &str =
+pub(super) const ASK_IN_FORM: &str =
     "Start an agent for the story instead: the form shows what you can do about it.";
 
 const NO_WORKS: &str = "The database can't be read, so nobody knows whether another agent works \
@@ -44,6 +47,8 @@ pub(super) struct Ready {
     pub resumes: Option<Uuid>,
     /// Why the user wants a fresh Git folder for it.
     pub fresh: Option<String>,
+    /// What may happen in the folder before.
+    pub agreed: AgreedSetup,
 }
 
 /// An agent that runs, and what the engine needs to look after it.
@@ -51,6 +56,8 @@ pub(super) struct Started {
     pub session: Uuid,
     pub work: WorkPlace,
     pub opening: Opening,
+    /// Its notes name changes that are gone since a setup.
+    pub has_lost: bool,
     pub login: Box<dyn LiveLogin>,
     /// Is held as long as anybody works in the folder.
     pub claim: Claim,
@@ -114,6 +121,7 @@ impl Engine {
             claim,
             resumes: None,
             fresh: start.fresh,
+            agreed: agreed(start.prepare),
         };
         let answer = self.launch(host, live, account, ready, screen).await;
         drop(token);
@@ -136,10 +144,11 @@ impl Engine {
             claim,
             resumes,
             fresh,
+            agreed,
         } = ready;
         let conversation = job.conversation.id;
         let continues = job.continues_after_limit;
-        let opening = match live.folders.open(&work, fresh.as_deref()).await {
+        let mut opening = match live.folders.open(&work, fresh.as_deref()).await {
             Ok(opening) => opening,
             // Only the form can ask.
             Err(NotOpen::NeedsFresh { why, .. }) if resumes.is_some() => {
@@ -149,6 +158,24 @@ impl Engine {
                 return Ok(AgentAnswer::NeedsFresh { why, instead });
             }
             Err(NotOpen::Failed(failure)) => return Err(format!("{}.", failure.why)),
+        };
+        // All this can take a while.
+        let changed = match resumes {
+            None => OTHER_SETTINGS,
+            Some(_) => OTHER_MEANWHILE,
+        };
+        let limit = Duration::from_secs(u64::from(agreed.prepare.minutes) * 60);
+        claim.sets_up(agreed.prepare.setup.as_ref().map(|_| limit));
+        let notes = std::mem::take(&mut opening.notes);
+        let prepared = live.prepare(host, &work, &agreed, notes, changed).await;
+        claim.sets_up(None);
+        let has_lost;
+        (opening.notes, has_lost) = match prepared {
+            Ok(notes) => notes,
+            Err(refused) => {
+                live.folders.leave(&opening.place).await;
+                return refused.answer(resumes.is_none());
+            }
         };
         let runs = Runs::Agent {
             agent: agent.id.clone(),
@@ -163,12 +190,7 @@ impl Engine {
                 resumes,
                 ..session_of(&agent, runs, opened.launch, screen.0)
             };
-            // All this took a while.
-            let changed = match resumes {
-                None => OTHER_SETTINGS,
-                Some(_) => OTHER_MEANWHILE,
-            };
-            let given = (&opening.place, continues);
+            let given = (&opening.place, continues, &agreed.prepare);
             let wanted = self.still_wants(host, &work, &agent, given, changed).await;
             // A conversation that goes on is about no story of the board.
             let is_same_board = || match resumes {
@@ -203,6 +225,7 @@ impl Engine {
             session,
             work,
             opening,
+            has_lost,
             login,
             claim,
         };
@@ -211,14 +234,14 @@ impl Engine {
     }
 
     /// Whether the user still wants this agent to see the code of the repo, with all that it was
-    /// given: its place, and whether it goes on after a limit. If not, it is the error
-    /// `changed`, since the agent would have that until its end.
+    /// given: its place with what was put there, and whether it goes on after a limit. If not,
+    /// it is the error `changed`, since the agent would have that until its end.
     async fn still_wants(
         &self,
         host: &Host,
         work: &WorkPlace,
         agent: &AgentKind,
-        (place, continues): (&AgentPlace, bool),
+        (place, continues, prepare): (&AgentPlace, bool, &Prepare),
         changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
@@ -230,6 +253,7 @@ impl Engine {
         let in_words = |failure: Failure| format!("{}.", failure.why);
         let repo = repo_in(&config, &work.repo, &work.story).map_err(in_words)?;
         let gives_the_same = config.continue_after_limit == continues
+            && repo.prepare == *prepare
             && servers(&repo.network) == servers(&place.network)
             && tools_of(repo).await.map_err(in_words)? == place.tools;
         if gives_the_same {
@@ -252,7 +276,7 @@ impl Engine {
             Some(claim) if !self.has_work_for(host, place).await? => Some(claim),
             _ => None,
         };
-        claim.ok_or_else(|| is_taken(&place.story, &place.branch))
+        claim.ok_or_else(|| live.taken.why_not(&place.repo, &place.branch, &place.story))
     }
 
     /// Whether an agent that works by itself has this branch, or the story in the same repo:

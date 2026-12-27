@@ -9,14 +9,15 @@ use serde::Deserialize;
 use super::error::Failed;
 use super::found::{Denied, Missing};
 use super::mentions::mentions;
+use super::named_issues::{CLOSES, ClosedIssue, PrTexts, issues};
 use super::one::Full;
 use super::rules::Rules;
 use crate::clean::clean;
 use crate::domain::{
     AiReview, Check, Cleanliness, Evidence, Gap, Link, MergeBlock, MergeFacts, MergeQueue,
-    MergeState, MergeStatus, Need, Person, Pr, PrId, PrState, RepoRight, Review, ReviewDecision,
-    Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict, cleanliness, is_copilot,
-    merge_state, plain_login,
+    MergeState, MergeStatus, Need, Person, Pr, PrId, PrIssues, PrState, RepoRight, Review,
+    ReviewDecision, Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict,
+    cleanliness, is_copilot, merge_state, plain_login,
 };
 use checks::{Checks, Commits};
 
@@ -59,7 +60,8 @@ macro_rules! context {
 pub(super) use context;
 
 /// The fields of a pull request without its checks. Comments aren't among them: they
-/// would make the question about a list cost eleven times as much.
+/// would make the question about a list cost eleven times as much. Needs the variable
+/// `$closes`.
 macro_rules! shown {
     ($team:literal) => {
         concat!(
@@ -82,6 +84,9 @@ macro_rules! shown {
     }
   }
   reviewThreads(first: 100) { totalCount nodes { isResolved } }
+  ",
+            super::named_issues::closes!(),
+            "
 }
 "
         )
@@ -129,7 +134,9 @@ pub(super) fn one_pr(may_read_teams: bool) -> &'static str {
 macro_rules! open_prs {
     ($team:literal) => {
         with_checks!(
-            "query OpenPrs($owner: String!, $name: String!, $first: Int!, $after: String) {
+            "query OpenPrs(
+  $owner: String!, $name: String!, $first: Int!, $after: String, $closes: Boolean!
+) {
   repository(owner: $owner, name: $name) {
     viewerPermission
     defaultBranchRef { name }
@@ -151,7 +158,7 @@ macro_rules! open_prs {
 macro_rules! one_pr {
     ($team:literal) => {
         with_checks!(
-            "query OnePr($owner: String!, $name: String!, $number: Int!) {
+            "query OnePr($owner: String!, $name: String!, $number: Int!, $closes: Boolean!) {
   repository(owner: $owner, name: $name) {
     viewerPermission
     defaultBranchRef { name }
@@ -281,6 +288,8 @@ pub(super) struct Node {
     review_requests: Option<Part<Request>>,
     latest_opinionated_reviews: Option<Part<Given>>,
     review_threads: Option<Part<Thread>>,
+    /// `None` also if nobody asked.
+    closing_issues_references: Option<Part<ClosedIssue>>,
     commits: Option<Commits>,
 }
 
@@ -466,6 +475,8 @@ pub(super) struct Around<'a> {
     pub has_failed: bool,
     /// Whether checks may still appear that nobody has seen, as after a push.
     pub is_early: bool,
+    /// Whether stories are issues on GitHub, so that it matters which ones it names.
+    pub issues: bool,
     /// What its base asks for. `None` if that is unknown.
     pub rules: Option<&'a Rules>,
 }
@@ -496,6 +507,9 @@ fn lacks(missing: Option<&Missing>, path: &str) -> (bool, bool) {
     let below = denied(missing, path);
     let is_check = |denied: &&&Denied| denied.path.contains(".statusCheckRollup");
     let checks = below.iter().filter(is_check).count();
+    // Without these, it only stays unknown what it closes.
+    let is_issue = |denied: &&&Denied| denied.path.contains(CLOSES);
+    let issues = below.iter().filter(is_issue).count();
     let is_above = |denied: &Denied| {
         let rest = path.strip_prefix(&denied.path);
         rest.is_some_and(|rest| denied.path.is_empty() || rest.starts_with('.'))
@@ -504,7 +518,7 @@ fn lacks(missing: Option<&Missing>, path: &str) -> (bool, bool) {
         Some(Missing::Denied(all)) => all.iter().any(is_above),
         _ => false,
     };
-    (checks > 0, above || checks < below.len())
+    (checks > 0, above || checks + issues < below.len())
 }
 
 pub(super) fn pr(listed: Listed, around: &Around) -> Pr {
@@ -551,11 +565,13 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
     };
     let merge = merge_state(&facts);
     let evidence = evidence(&head, &facts, &merge, gaps, is_proven, around);
+    let named = around.issues.then(|| issues_of(&id.repo, &node));
     let pr = Pr {
         id,
         story: None,
         link: Link::None,
         also: keys(&node),
+        issues: named.unwrap_or_default(),
         title: clean(&node.title),
         branch: branch(&node),
         author: person(node.author.as_ref()),
@@ -713,6 +729,17 @@ fn keys(node: &Node) -> Vec<StoryKey> {
     keys
 }
 
+fn issues_of(repo: &str, node: &Node) -> PrIssues {
+    let texts = PrTexts {
+        repo,
+        page: &node.url,
+        branch: &node.head_ref_name,
+        title: &node.title,
+        body: &node.body,
+    };
+    issues(&texts, node.closing_issues_references.as_ref())
+}
+
 /// Whether a merge needs each of them, and for which pull request it ran.
 fn checks_with_needs(checks: &Checks, number: u32, around: &Around) -> Vec<Check> {
     let is_alone = around.full.is_some_and(|full| full.is_alone);
@@ -838,7 +865,7 @@ pub(super) fn first_line(text: &str) -> String {
 }
 
 /// The text without comments in HTML.
-fn without_comments(text: &str) -> String {
+pub(super) fn without_comments(text: &str) -> String {
     let mut shown = String::new();
     let mut rest = text;
     while let Some((before, comment)) = rest.split_once("<!--") {

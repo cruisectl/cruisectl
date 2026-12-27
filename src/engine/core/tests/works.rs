@@ -3,6 +3,7 @@
 
 mod handing_over;
 mod judged;
+mod notes;
 mod real_board;
 mod sending;
 mod sources;

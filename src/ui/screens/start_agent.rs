@@ -15,8 +15,10 @@ pub(in crate::ui) use self::draw::draw_waiting;
 use self::reader::Reader;
 pub(in crate::ui) use self::told::Told;
 use super::post::Area;
-use crate::domain::work::{HandOver, OwnWords};
+use crate::clean::in_one_line;
+use crate::domain::work::{HandOver, OwnWords, SeenTests, TestsEnd};
 use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
+use crate::ui::text::fit;
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
     for you. This goes on after the next sync.";
@@ -24,6 +26,13 @@ const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Loo
     first.";
 const START_FRESH: &str = "Start with a fresh Git folder (Ctrl+f)? The old one is kept, with all \
     that is in it. The branch and the files stay as they are.";
+
+/// The exit code of a shell that can't find a program.
+const NO_PROGRAM: i32 = 127;
+/// Names in the reason for a failed setup.
+const MOST_BLOCKED: usize = 3;
+/// Letters of the command there. The form shows all of it.
+const LONGEST_COMMAND: usize = 40;
 
 /// What a key asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +103,8 @@ struct Problem {
     fresh: Option<String>,
     /// What there is to know besides.
     more: String,
+    /// What a setup wrote. It stands where the task is otherwise.
+    written: Option<Reader>,
 }
 
 impl WayToWork {
@@ -172,6 +183,8 @@ impl AgentSheet {
         let other = repo.and_then(|name| now.repo(name));
         let has_repo = other.is_some();
         let is_same_branch = other.map(|repo| &repo.branch) == self.repo().map(|repo| &repo.branch);
+        let is_same_setup =
+            other.map(|repo| &repo.prepare) == self.repo().map(|repo| &repo.prepare);
         let agent = self.agent();
         let is_same_agent = other.zip(agent).and_then(|(repo, x)| repo.agent(&x.id)) == agent;
         let what = [
@@ -179,6 +192,7 @@ impl AgentSheet {
             (!has_repo, "the repos in your settings"),
             (has_repo && !is_same_branch, "the branch"),
             (has_repo && !is_same_agent, "the agent in your settings"),
+            (has_repo && !is_same_setup, "the setup or a copied file"),
         ];
         let what: Vec<_> = what.iter().filter(|(is_new, _)| *is_new).collect();
         match &what[..] {
@@ -213,6 +227,7 @@ impl AgentSheet {
             command: None,
             fresh: None,
             more: String::new(),
+            written: None,
         });
     }
 
@@ -223,6 +238,7 @@ impl AgentSheet {
             command: Some(command),
             fresh: None,
             more: notes.join(" "),
+            written: None,
         });
     }
 
@@ -234,7 +250,53 @@ impl AgentSheet {
             command: None,
             fresh: Some(why),
             more: instead,
+            written: None,
         });
+    }
+
+    /// The setup didn't work, so the user has to see what it wrote.
+    pub fn say_unprepared(&mut self, run: &SeenTests, lost: Option<&str>, notes: &[String]) {
+        let is_empty = run.output.trim().is_empty();
+        let mut why = unprepared(run);
+        // Nothing else tells the user, and the rest may be cut.
+        if let Some(lost) = lost {
+            why = format!("{lost} {why}");
+        }
+        if is_empty {
+            why.push_str(" It wrote nothing.");
+        }
+        self.problem = Some(Problem {
+            why,
+            command: None,
+            fresh: None,
+            more: notes.join(" "),
+            written: (!is_empty).then(|| Reader::at_end(run.output.clone())),
+        });
+        if !is_empty {
+            self.focus = Row::Task;
+        }
+    }
+
+    /// Whether what a setup wrote is shown.
+    fn has_written(&self) -> bool {
+        self.problem.as_ref().is_some_and(|x| x.written.is_some())
+    }
+
+    /// The text below the instructions.
+    fn reader(&self) -> &Reader {
+        let written = self.problem.as_ref().and_then(|x| x.written.as_ref());
+        written.unwrap_or(&self.task)
+    }
+
+    fn reader_mut(&mut self) -> &mut Reader {
+        let written = self.problem.as_mut().and_then(|x| x.written.as_mut());
+        written.unwrap_or(&mut self.task)
+    }
+
+    /// How long the setup may take, if there is one.
+    pub fn setup_minutes(&self) -> Option<u32> {
+        let prepare = &self.repo()?.prepare;
+        prepare.setup.as_ref().map(|_| prepare.minutes)
     }
 
     /// The user goes on, so a problem is old. Only a command is still needed.
@@ -294,6 +356,7 @@ impl AgentSheet {
             branch: repo.branch.clone()?,
             instructions: self.told().into(),
             task: self.offer.task.clone(),
+            prepare: repo.prepare.clone(),
             fresh,
         })
     }
@@ -405,7 +468,7 @@ impl AgentSheet {
             (KeyCode::Up, Row::Told) if self.told.area(self.is_alone).place().row == 0 => {
                 self.go_up();
             }
-            (KeyCode::Up, Row::Task) if self.task.is_at_top() => self.go(false),
+            (KeyCode::Up, Row::Task) if self.reader().is_at_top() => self.go(false),
             (_, Row::Told) => {
                 let before = self.told().len();
                 self.told.area_mut(self.is_alone).on_key(event);
@@ -413,7 +476,7 @@ impl AgentSheet {
                     self.settle();
                 }
             }
-            (_, Row::Task) => self.task.on_key(event),
+            (_, Row::Task) => self.reader_mut().on_key(event),
             (KeyCode::Down | KeyCode::Enter, _) => self.go(true),
             (KeyCode::Up, _) => self.go_up(),
             (KeyCode::Right | KeyCode::Char(' '), row) => self.choose(row, true),
@@ -479,4 +542,42 @@ impl AgentSheet {
             None => self.focus = Row::Task,
         }
     }
+}
+
+/// How the setup ended, and what the user can do. What it wrote is shown besides.
+fn unprepared(run: &SeenTests) -> String {
+    let command = run.command.as_deref().unwrap_or_default();
+    let how = match run.how {
+        TestsEnd::TimeUp => "took too long".into(),
+        TestsEnd::Code(code) => format!("failed with exit code {code}"),
+        TestsEnd::Signal => "was ended from outside".into(),
+        TestsEnd::NotRun | TestsEnd::Passed => "didn't work".into(),
+    };
+    let mut text = format!(
+        "The setup \"{}\" {how}, so no agent has started.",
+        fit(&in_one_line(command), LONGEST_COMMAND)
+    );
+    if run.how == TestsEnd::TimeUp {
+        text.push_str(" If it needs longer, raise \"setup_minutes\" in your settings.");
+    }
+    if run.how == TestsEnd::Code(NO_PROGRAM) {
+        text.push_str(
+            " A program was missing. If it is in your home folder, add its folder to \"tools\" in \
+             your settings.",
+        );
+    }
+    if !run.blocked.is_empty() {
+        let mut blocked = run.blocked.clone();
+        let more = blocked.len().saturating_sub(MOST_BLOCKED);
+        blocked.truncate(MOST_BLOCKED);
+        if more > 0 {
+            blocked.push(format!("{more} more"));
+        }
+        text.extend([
+            " It could not reach everything: ",
+            &blocked.join(", "),
+            ". Add the servers that it needs to \"package_servers\" in your settings.",
+        ]);
+    }
+    text
 }

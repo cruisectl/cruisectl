@@ -9,11 +9,12 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{AgentSheet, Problem, Row};
-use crate::domain::{AgentKind, Reviewer};
+use crate::clean::{clean_code, in_one_line};
+use crate::domain::{AgentKind, CopiedFile, Preparing, Reviewer};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
-use crate::ui::text::{clean, cut_rows, fit, pad, width, wrap};
+use crate::ui::text::{chop, clean, cut_rows, fit, pad, width, wrap};
 use crate::ui::theme::Theme;
 
 /// Columns for the names of the rows, with the cursor.
@@ -270,8 +271,8 @@ impl AgentSheet {
         self.about(columns, less)
     }
 
-    /// What the user agrees to if the agent works by itself, and who sees the code if its
-    /// model runs on this computer.
+    /// What the user agrees to besides the rows above: how an agent works by itself, who sees
+    /// the code if its model runs on this computer, and what happens in the folder before.
     fn about(&self, columns: usize, how: How) -> Vec<String> {
         let columns = columns.saturating_sub(1);
         let wrapped = |texts: Vec<String>| -> Vec<String> {
@@ -283,7 +284,15 @@ impl AgentSheet {
             How::Nothing => Vec::new(),
         };
         let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
-            return wrapped([of_agent, self.about_local()].concat());
+            let mut rows = wrapped([of_agent, self.about_local()].concat());
+            // They have agreed to the setup already, and now what it wrote needs the room.
+            if let Some(repo) = self
+                .repo()
+                .filter(|_| !self.is_alone && !self.has_written())
+            {
+                rows.extend(before(&repo.prepare, columns));
+            }
+            return rows;
         };
         let (limits, uncounted) = self.limits(limits);
         let how = match how {
@@ -450,8 +459,13 @@ impl AgentSheet {
     fn draw_task(&self, frame: &mut Frame, name: Rect, area: Rect, theme: Theme, hits: &Hits) {
         let area = indented(area);
         let columns = usize::from(area.width);
-        let (rows, place) = self.task.view(columns, usize::from(area.height));
-        let title = titled("It also gets this", rows.len(), place);
+        let (rows, place) = self.reader().view(columns, usize::from(area.height));
+        let name_of_text = if self.has_written() {
+            "The setup wrote this"
+        } else {
+            "It also gets this"
+        };
+        let title = titled(name_of_text, rows.len(), place);
         self.draw_name(frame, name, Row::Task, &title, theme);
         if self.focus == Row::Task {
             hits.choose(name);
@@ -496,7 +510,8 @@ impl AgentSheet {
     fn reasons(&self, columns: usize) -> Vec<String> {
         let problem = self.problem.as_ref();
         let rows = self.why(columns);
-        let must_read = |x: &&Problem| x.command.is_some() || x.fresh.is_some();
+        let must_read =
+            |x: &&Problem| x.command.is_some() || x.fresh.is_some() || x.written.is_some();
         let Some(problem) = problem.filter(must_read) else {
             return cut_rows(rows, MOST_REASONS, columns);
         };
@@ -546,6 +561,55 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
     } else {
         format!("{name}:")
     }
+}
+
+/// What happens in the folder before an agent in a terminal starts, in rows. The user agrees to
+/// all of it, so nothing of it may look like something else.
+fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    if let Some(setup) = &prepare.setup {
+        let minutes = match prepare.minutes {
+            1 => "1 minute".into(),
+            minutes => format!("{minutes} minutes"),
+        };
+        let text = format!(
+            "First, your setup runs in its folder, unless it has worked there before. It may take \
+             up to {minutes}:"
+        );
+        rows.extend(wrap(&text, columns));
+        let setup = clean_code(setup);
+        for line in setup.lines().filter(|line| !line.trim().is_empty()) {
+            rows.extend(of_command(line, columns));
+        }
+    }
+    let names = |all: Vec<&CopiedFile>| {
+        let names: Vec<String> = all.iter().map(|file| in_one_line(&file.path)).collect();
+        names.join(", ")
+    };
+    if !prepare.files.is_empty() {
+        let all = names(prepare.files.iter().collect());
+        let text = format!("It gets copies of these files of yours: {all}");
+        rows.extend(wrap(&text, columns));
+    }
+    let secret = prepare.files.iter().filter(|file| file.may_be_secret);
+    let secret: Vec<&CopiedFile> = secret.collect();
+    if !secret.is_empty() {
+        let text = format!(
+            "The agent can read {}, which may hold secrets.",
+            names(secret)
+        );
+        rows.extend(wrap(&text, columns));
+    }
+    rows
+}
+
+/// A line of the setup as it is. What doesn't fit goes on further to the right, or it could
+/// pass for a line of its own.
+fn of_command(line: &str, columns: usize) -> Vec<String> {
+    let rows = chop(line, columns.saturating_sub(4));
+    let rows = rows.iter().enumerate();
+    rows.map(|(at, row)| format!("{}{row}", if at == 0 { "  " } else { "    " }))
+        .collect()
 }
 
 /// An agent with its model, if it has to use one.

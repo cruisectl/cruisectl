@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{ChangeBody, Changes, FileChange, Hunk, PrId, Row, RowKind, Sha};
+use crate::clean::clean;
 
 #[cfg(test)]
 mod tests;
@@ -196,6 +197,15 @@ impl LineRemark {
         };
         let near = near.filter(is_telling);
         Self { near, ..self }
+    }
+
+    /// Such as `src/pay.rs:3-5`, and safe to show.
+    pub fn place(&self) -> String {
+        let path = clean(&self.path);
+        match self.from {
+            Some(from) => format!("{path}:{from}-{}", self.line),
+            None => format!("{path}:{}", self.line),
+        }
     }
 
     /// Whether both are the same note with the same text, wherever it stands by now.

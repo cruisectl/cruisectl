@@ -151,7 +151,7 @@ impl Writer<'_> {
             return Ok(now);
         }
         Err(PortError::Refused(format!(
-            "{} is another story in Jira now, so nothing was sent.",
+            "{} is another story in Jira now, so nothing was sent. Look for the old one there.",
             change.key
         )))
     }

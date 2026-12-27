@@ -106,6 +106,7 @@ pub(super) mod tests {
             agents: vec![agent],
             has_tests: true,
             asks_copilot: false,
+            prepare: crate::domain::Preparing::default(),
         };
         AgentOffer {
             story: StoryKey("PAY-1".into()),

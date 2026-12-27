@@ -123,7 +123,8 @@ async fn read(client: &Client, id: u64) -> Result<SprintFacts, PortError> {
     match found {
         Ok(found) => facts(&found),
         Err(failure) if failure.status == Some(404) => {
-            let text = "Jira doesn't have this sprint any more, or your account can't see it.";
+            let text = "Jira doesn't have this sprint any more, or your account can't see it. \
+                        Look at the board again.";
             Err(PortError::Refused(text.into()))
         }
         Err(failure) => Err(failure.error),
