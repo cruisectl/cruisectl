@@ -136,7 +136,7 @@ copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review ca
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
 public_story = true # tell about the story even if everybody can see the repo; see below
-review_column = "In Review" # where stories wait for the team
+review_column = "In Review" # the status or the column where stories wait for the team; see the guide
 ```
 
 If you have a repo in several folders, `branch`, `test`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` is enough. The branches and work folders of all its stories belong to the first one.

@@ -71,6 +71,8 @@ pub(crate) struct Data {
     /// The projects that the filter of the board lets through.
     pub(crate) projects: Vec<&'static str>,
     pub(crate) columns: Value,
+    /// The work types of the project PAY with all statuses of their workflows.
+    pub(crate) kinds: Value,
     /// How Jira counts for the limits of the columns.
     pub(crate) constraint: &'static str,
     pub(crate) estimation: Value,
@@ -116,6 +118,15 @@ impl Data {
                 {"name": "To Do", "statuses": [{"id": "1"}]},
                 {"name": "In Progress", "statuses": [{"id": "2"}, {"id": "3"}]},
                 {"name": "Done", "statuses": [{"id": "4"}]},
+            ]),
+            kinds: json!([
+                {"id": "10100", "name": "Bug", "statuses": [
+                    {"id": "1", "name": "To Do"}, {"id": "4", "name": "Done"},
+                ]},
+                {"id": "10101", "name": "Story", "statuses": [
+                    {"id": "1", "name": "To Do"}, {"id": "2", "name": "In Progress"},
+                    {"id": "3", "name": "In Review"}, {"id": "4", "name": "Done"},
+                ]},
             ]),
             constraint: "none",
             estimation: json!({"type": "field", "field": {"fieldId": "customfield_10016"}}),
@@ -219,9 +230,9 @@ impl Data {
             sprint,
             fields: json!({
                 "summary": format!("Story {number}"),
-                "issuetype": {"name": "Story", "subtask": false},
+                "issuetype": {"id": "10101", "name": "Story", "subtask": false},
                 "status": {"id": "1", "name": "To Do"},
-                "project": {"key": "PAY", "projectTypeKey": "software"},
+                "project": {"id": "10200", "key": "PAY", "projectTypeKey": "software"},
             }),
             updated: self.clock.now(),
             created: self.clock.now(),
@@ -310,6 +321,9 @@ impl Data {
             };
             let all: serde_json::Map<_, _> = asked.split(',').map(permission).collect();
             return Some(Reply::json(200, &json!({ "permissions": all })));
+        }
+        if path == "/rest/api/3/project/10200/statuses" {
+            return Some(Reply::json(200, &self.kinds));
         }
         if path == "/rest/agile/1.0/board" {
             let board = json!({"id": self.board, "name": "Payments", "type": self.kind});
