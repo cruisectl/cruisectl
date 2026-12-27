@@ -171,9 +171,10 @@ impl Folders for GitFolders {
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
         let (folders, folder) = self.open(work).await?;
+        let git = folders.prepare_unattended(&folder).await.map_err(failed)?;
+        // Only now: Git can take minutes, and the user may take something out meanwhile.
         let (_, repo) = self.linked.settings_of(work).await?;
         let tools = tools_of(&repo).await?;
-        let git = folders.prepare_unattended(&folder).await.map_err(failed)?;
         let temp = self.temps.create().await?;
         Ok(AgentPlace {
             network: repo.network,

@@ -144,10 +144,15 @@ fn settings(world: &World, more: &str) -> String {
 
 /// In a data folder of its own, so that nothing is linked yet.
 fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
-    let (text, home) = (text.clone(), world.path("home"));
+    let text = text.clone();
+    folders_with(world, move || text.lock().expect("no panic").clone())
+}
+
+/// Reads the settings from there each time.
+fn folders_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static) -> GitFolders {
+    let home = world.path("home");
     let read = move |_| {
-        let text = text.lock().expect("no panic").clone();
-        let config = Config::parse(&text, Some(&home));
+        let config = Config::parse(&text(), Some(&home));
         config.map_err(|problems| explain(Path::new("config.toml"), &problems, ""))
     };
     let env = environment(&world.root, &[]);
@@ -579,6 +584,37 @@ async fn each_step_gets_an_empty_folder_for_its_own_files() {
     assert!(left.next().is_none());
     assert!(!first.folder.starts_with(&second.temp));
     assert!(!second.temp.starts_with(&first.folder));
+}
+
+/// Git can take minutes for it.
+#[tokio::test]
+async fn what_is_taken_out_while_git_gets_ready_is_not_given_to_the_agent() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let tools = site.world.path("home/tools");
+    fs::create_dir(&tools).expect("folder");
+    let git = site.folders.agent_place(&place()).await.expect("a place");
+    let git = git.git;
+    fs::remove_dir_all(&git).expect("remove");
+    let more = format!(
+        "package_servers = [\"pypi.org\"]\ntools = [\"{}\"]",
+        tools.display()
+    );
+    let (before, after) = (settings(&site.world, &more), settings(&site.world, ""));
+    let is_ready = git.clone();
+    let folders = folders_with(&site.world, move || {
+        let now = if is_ready.exists() { &after } else { &before };
+        now.clone()
+    });
+
+    let agent = folders.agent_place(&place()).await.expect("a place");
+
+    assert_eq!(agent.git, git);
+    assert_eq!(agent.network, Network::default());
+    assert_eq!(agent.tools, Vec::<PathBuf>::new());
 }
 
 #[tokio::test]
