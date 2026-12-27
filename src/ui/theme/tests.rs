@@ -6,13 +6,16 @@ use crate::terminal::Colors;
 const ENOUGH: f64 = 4.5;
 const DEPTHS: [Depth; 2] = [Depth::Indexed, Depth::Full];
 
-fn rgb(number: u32) -> Rgb {
+/// Such as `#ff8080`.
+fn rgb(color: &str) -> Rgb {
+    let digits = color.strip_prefix('#').expect("a color");
+    let number = u32::from_str_radix(digits, 16).expect("a color");
     let [_, r, g, b] = number.to_be_bytes();
     Rgb(r, g, b)
 }
 
 /// What a terminal answers that has these colors.
-fn answers(text: u32, ground: u32, hues: [u32; 6]) -> Colors {
+fn answers(text: &str, ground: &str, hues: [&str; 6]) -> Colors {
     Colors {
         foreground: Some(rgb(text)),
         background: Some(rgb(ground)),
@@ -115,9 +118,11 @@ fn lines_are_paler_than_words_but_can_be_seen() {
 #[test]
 fn a_color_that_can_be_read_stays_that_of_the_terminal() {
     let colors = answers(
-        0xffffff,
-        0x000000,
-        [0xff8080, 0x80ff80, 0xffff80, 0x8080ff, 0xff80ff, 0x80ffff],
+        "#ffffff",
+        "#000000",
+        [
+            "#ff8080", "#80ff80", "#ffff80", "#8080ff", "#ff80ff", "#80ffff",
+        ],
     );
     for depth in DEPTHS {
         let theme = Theme::new(true).fitted(&colors, depth);
@@ -149,7 +154,7 @@ fn without_all_colors_only_those_with_a_fixed_look_are_used() {
 
 #[test]
 fn without_an_answer_the_colors_of_the_terminal_stay_as_they_are() {
-    let whole = answers(0x000000, 0xffffff, [0xffff00; 6]);
+    let whole = answers("#000000", "#ffffff", ["#ffff00"; 6]);
     let without = |change: fn(&mut Colors)| {
         let mut colors = whole.clone();
         change(&mut colors);
@@ -185,7 +190,7 @@ fn only_lines_are_left_to_the_terminal_to_dim() {
 
 #[test]
 fn without_colors_none_is_used_whatever_the_terminal_says() {
-    let colors = answers(0x000000, 0xffffff, [0xffff00; 6]);
+    let colors = answers("#000000", "#ffffff", ["#ffff00"; 6]);
     let theme = Theme::new(false).fitted(&colors, Depth::Full);
 
     assert_eq!(theme, Theme::new(false));
