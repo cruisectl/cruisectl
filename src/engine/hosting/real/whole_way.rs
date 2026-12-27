@@ -149,6 +149,9 @@ impl Whole {
         engine.set_host(Host::put_together(&engine, &data, parts));
         let works = engine.clone();
         let works = tokio::spawn(async move { works.run_works().await });
+        let mut updates = engine.subscribe();
+        let loaded = timeout(PATIENCE, updates.wait_for(|now| now.works.is_some())).await;
+        loaded.expect("in time").expect("an engine");
         Some(Self {
             site,
             github,
