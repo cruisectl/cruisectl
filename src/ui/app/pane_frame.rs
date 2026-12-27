@@ -97,7 +97,7 @@ impl App {
         } else {
             "CHOSEN"
         };
-        Some(Span::styled(text, self.theme.key().reversed()))
+        Some(Span::styled(text, self.theme.here().reversed()))
     }
 
     pub(super) fn head_of(&self, pane: &Pane, head: &Head) -> Vec<Span<'static>> {

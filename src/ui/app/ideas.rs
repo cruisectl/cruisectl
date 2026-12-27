@@ -1,6 +1,7 @@
 //! The box with the stories that an AI suggests. The user picks, and only what
 //! was picked is written.
 
+use crate::ui::signs::CURSOR;
 use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -21,7 +22,6 @@ use crate::ui::text::{clean, fit, width, wrap, wrap_quoted};
 use crate::ui::theme::Theme;
 
 const WAITING: &str = "One moment, until your picks are saved...";
-const CURSOR: &str = "▌";
 /// Columns for the cursor and the mark of a picked one.
 const BEFORE: usize = 5;
 
@@ -369,7 +369,7 @@ impl Row {
         let title = fit(&clean(&self.idea.title), INNER - BEFORE);
         if is_selected {
             let text = Span::styled(format!("{mark}{title}"), theme.selected());
-            return Line::from(vec![Span::styled(CURSOR, theme.key()), text]);
+            return Line::from(vec![Span::styled(CURSOR, theme.here()), text]);
         }
         Line::raw(format!(" {mark}{title}"))
     }

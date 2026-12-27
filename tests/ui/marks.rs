@@ -75,12 +75,12 @@ fn the_overview_says_who_found_it_out() {
 #[test]
 fn the_overview_says_that_an_answer_may_be_old() {
     for (holds, text) in [
-        (Holds::Changed, "? Changed since the last check."),
+        (Holds::Changed, "~ Changed since the last check."),
         (
             Holds::Touched,
-            "? Something has changed since the last check.",
+            "~ Something has changed since the last check.",
         ),
-        (Holds::Unsure, "? Something may have changed since the"),
+        (Holds::Unsure, "~ Something may have changed since the"),
     ] {
         let data = with_mark(snapshot(), 155, mark(Readiness::Ready, codex(), holds));
         let ui = tab(data, story(155), "1");
@@ -162,7 +162,7 @@ fn old_questions_stay_but_say_that_they_are_old() {
     let ui = tab(data, story(157), "2");
 
     for text in [
-        "? Changed since the last check.",
+        "~ Changed since the last check.",
         "Before: unclear  says Codex",
         QUESTION,
     ] {

@@ -12,7 +12,7 @@ expression: ui.text()
  #85 Rename export columns   open
 
 ▌Reviewers
- ● Jonas   waiting   50m
+ ○ Jonas   waiting   50m
 
  Open  2
  ▾ src/export.rs:52

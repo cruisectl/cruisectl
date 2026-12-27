@@ -231,7 +231,7 @@ impl Fields {
         for (place, field) in self.all.iter().enumerate() {
             let has_focus = place == self.focus;
             let style = if has_focus {
-                view.theme.key()
+                view.theme.here()
             } else {
                 view.theme.dim()
             };
