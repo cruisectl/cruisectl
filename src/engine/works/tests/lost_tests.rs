@@ -1,6 +1,6 @@
 //! An agent has solved a conflict, but the merge lacks a line of the main branch.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::fix_tests::is_missing;
 use super::folders::lost_line;
@@ -48,7 +48,7 @@ async fn the_agent_puts_back_what_its_merge_lacks() {
     let lost = &fix.data["lost_in_merge"];
     assert_eq!(lost[0]["places"][0]["missing"], json!([TAX]), "{lost}");
     assert!(fix.instructions.contains("- `lost_in_merge`: "));
-    assert!(is_missing(&Value::from(fix.data), "conflicts"));
+    assert!(is_missing(&fix.data, "conflicts"));
     let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
     assert!(remote.ends_with("+main+tax"), "{remote}");
     assert_eq!(stage.work(id).open, []);
@@ -123,8 +123,8 @@ async fn an_answer_about_lost_lines_is_no_answer_to_a_comment() {
     );
     assert!(!saved.to_string().contains("Lost"), "{saved}");
     let page = stage.works.page(id).await.expect("a page");
-    let tried = page.steps.iter().filter_map(|step| step.tried.as_ref());
-    let last = tried.last().expect("a try");
+    let mut tried = page.steps.iter().filter_map(|step| step.tried.as_ref());
+    let last = tried.next_back().expect("a try");
     assert_eq!(
         last.about,
         ["a file that lacks something of the main branch"]

@@ -170,14 +170,13 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
                 continue;
             }
             Open::Lost(_) if lost.len() == MOST_LOST => Err(NotTold::TooMany),
-            Open::Lost(file) => {
-                let mut known = known.lost.iter();
-                if let Some(change) = known.find(|change| change.file == *file) {
+            Open::Lost(file) => match known.lost.iter().find(|lost| lost.file == *file) {
+                Some(change) => {
                     lost.push((point.clone(), change));
                     continue;
                 }
-                Err(NotTold::Settled)
-            }
+                None => Err(NotTold::Settled),
+            },
             Open::Wish { .. } | Open::Undo { .. } | Open::Weakened(_) => Err(NotTold::Elsewhere),
         };
         match comment {
@@ -225,9 +224,8 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         not_told.push((point.clone(), NotTold::NotMerged));
     }
     if !lost.is_empty() {
-        let numbered = (1 + comments.len() as u64..).zip(&lost);
-        let all = numbered.map(|(number, (_, change))| lost::told(number, change, &texts));
-        order.add("lost_in_merge", all.collect(), words::LOST, words::FIX_LOST);
+        let all = lost::all(comments.len(), &lost, &texts);
+        order.add("lost_in_merge", all.into(), words::LOST, words::FIX_LOST);
     }
     let comments = comments.into_iter().map(|(point, _)| point);
     let asked = comments.chain(lost.into_iter().map(|(point, _)| point));

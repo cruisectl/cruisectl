@@ -3,12 +3,19 @@
 use serde_json::{Value, json};
 
 use super::Texts;
-use crate::domain::work::{LostChange, LostPlace, LostWhat};
+use crate::domain::work::{LostChange, LostPlace, LostWhat, Open};
 
 /// In one file. The rest is found with the next look.
 const MOST_ELSEWHERE: usize = 10;
 
-pub(super) fn told(number: u64, change: &LostChange, texts: &Texts) -> Value {
+/// Their numbers go on after those of the comments.
+pub(super) fn all(comments: usize, lost: &[(Open, &LostChange)], texts: &Texts) -> Vec<Value> {
+    let numbered = (1 + comments as u64..).zip(lost);
+    let all = numbered.map(|(number, (_, change))| told(number, change, texts));
+    all.collect()
+}
+
+fn told(number: u64, change: &LostChange, texts: &Texts) -> Value {
     let elsewhere = change.elsewhere.iter().take(MOST_ELSEWHERE);
     let elsewhere = elsewhere.map(|(path, line)| format!("{}:{line}", texts.line(path)));
     json!({

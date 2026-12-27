@@ -180,7 +180,7 @@ pub struct Counts {
     pub merges: u8,
     /// How often an agent was told what the present merge lacks of the main branch.
     /// Versions that didn't save this have never told it.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default)]
     pub lost: u8,
     /// Reviews since the user had a say.
     pub reviews: u8,
@@ -192,10 +192,6 @@ pub struct Counts {
     pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
-}
-
-fn is_zero(count: &u8) -> bool {
-    *count == 0
 }
 
 impl Counts {
