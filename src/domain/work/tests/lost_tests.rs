@@ -33,9 +33,16 @@ fn solved() -> Work {
 }
 
 /// Git refuses the commit.
-fn lacks(work: &Work, names: &[&str]) -> Next {
+fn lacks(work: &Work, names: &[&str]) -> Work {
     let files = names.iter().map(|name| lost(name)).collect();
-    send(work, &ends(work, StepEnd::Done(Yield::Lacks(files))))
+    send(work, &ends(work, StepEnd::Done(Yield::Lacks(files)))).work
+}
+
+/// Then the agent hears it.
+fn goes_back(work: &Work, names: &[&str]) -> Work {
+    let next = lacks(work, names);
+    assert_eq!((next.phase, &next.hold), (Phase::Doing(Step::Fix), &None));
+    until(next, Step::Fix)
 }
 
 /// The agent leaves these as they are, and changes nothing.
@@ -68,16 +75,15 @@ fn left(name: &str, reason: Option<&str>) -> LeftWithout {
 fn the_agent_hears_first_what_the_merge_lacks() {
     let work = solved();
 
-    let next = lacks(&work, &["a.rs", "b.rs"]);
+    let fix = goes_back(&work, &["a.rs", "b.rs"]);
 
-    assert_eq!(does(&next), Step::Fix);
-    assert_eq!(before(&next.work), [point("a.rs"), point("b.rs")]);
-    assert_eq!(next.work.round, work.round, "it is still the same merge");
+    assert_eq!(before(&fix), [point("a.rs"), point("b.rs")]);
+    assert_eq!(fix.round, work.round, "it is still the same merge");
 }
 
 #[test]
 fn what_the_agent_puts_back_needs_no_user() {
-    let fix = lacks(&solved(), &["a.rs"]).work;
+    let fix = goes_back(&solved(), &["a.rs"]);
     let commit = until(fix, Step::Commit);
 
     let next = send(&commit, &well(&commit));
@@ -88,12 +94,12 @@ fn what_the_agent_puts_back_needs_no_user() {
 
 #[test]
 fn what_the_agent_leaves_out_on_purpose_is_a_question_with_its_reason() {
-    let fix = lacks(&solved(), &["a.rs"]).work;
+    let fix = goes_back(&solved(), &["a.rs"]);
     let testing = insists(&fix, &["a.rs"]);
     assert_eq!(testing.hold, None);
     let commit = until(testing, Step::Commit);
 
-    let asked = lacks(&commit, &["a.rs"]).work;
+    let asked = lacks(&commit, &["a.rs"]);
 
     let expected = Need::LinesLost(vec![left("a.rs", Some(MEANT))]);
     assert_eq!(need(&asked), &expected);
@@ -104,13 +110,12 @@ fn what_the_agent_leaves_out_on_purpose_is_a_question_with_its_reason() {
 
 #[test]
 fn only_what_has_no_reason_yet_goes_back_to_the_agent() {
-    let fix = lacks(&solved(), &["a.rs"]).work;
+    let fix = goes_back(&solved(), &["a.rs"]);
     let commit = until(insists(&fix, &["a.rs"]), Step::Commit);
 
-    let next = lacks(&commit, &["a.rs", "b.rs"]);
+    let fix = goes_back(&commit, &["a.rs", "b.rs"]);
 
-    assert_eq!(does(&next), Step::Fix);
-    assert_eq!(before(&next.work), [point("b.rs")]);
+    assert_eq!(before(&fix), [point("b.rs")]);
 }
 
 /// Otherwise two that never agree would cost money without an end.
@@ -118,26 +123,25 @@ fn only_what_has_no_reason_yet_goes_back_to_the_agent() {
 fn an_agent_that_says_nothing_about_it_is_told_only_so_often() {
     let mut work = solved();
     for _ in 0..LOST_TRIES {
-        let next = lacks(&work, &["a.rs"]);
-        assert_eq!(does(&next), Step::Fix);
-        work = until(next.work, Step::Commit);
+        work = until(goes_back(&work, &["a.rs"]), Step::Commit);
     }
 
-    let asked = lacks(&work, &["a.rs"]).work;
+    let asked = lacks(&work, &["a.rs"]);
 
     assert_eq!(need(&asked), &Need::LinesLost(vec![left("a.rs", None)]));
 }
 
 #[test]
 fn a_word_of_the_user_reaches_the_agent_with_all_that_is_missing() {
-    let fix = lacks(&solved(), &["a.rs"]).work;
+    let fix = goes_back(&solved(), &["a.rs"]);
     let commit = until(insists(&fix, &["a.rs"]), Step::Commit);
-    let asked = lacks(&commit, &["a.rs"]).work;
+    let asked = lacks(&commit, &["a.rs"]);
 
-    let next = wish(&asked, Wish::SendBack("Put it back".into()));
+    let next = wish(&asked, Wish::SendBack("Put it back".into())).work;
 
-    assert_eq!(does(&next), Step::Fix, "and no new merge");
-    assert_eq!(before(&next.work), [point("a.rs"), order(1, "Put it back")]);
+    assert_eq!(next.phase, Phase::Doing(Step::Fix), "and no new merge");
+    let fix = until(next, Step::Fix);
+    assert_eq!(before(&fix), [point("a.rs"), order(1, "Put it back")]);
 }
 
 #[test]
@@ -146,9 +150,9 @@ fn another_open_point_stays_open() {
     let work = solved();
     let open = vec![remark.clone()];
 
-    let next = lacks(&Work { open, ..work }, &["a.rs"]);
+    let fix = goes_back(&Work { open, ..work }, &["a.rs"]);
 
-    assert_eq!(before(&next.work), [point("a.rs"), remark]);
+    assert_eq!(before(&fix), [point("a.rs"), remark]);
 }
 
 /// A new merge finds anew what it lacks.
@@ -170,9 +174,12 @@ fn a_new_merge_forgets_what_the_last_one_lacked() {
         tree: Tree("in conflict".into()),
     });
 
-    let next = send(&merging, &ends(&merging, StepEnd::Done(end)));
+    let next = send(&merging, &ends(&merging, StepEnd::Done(end))).work;
 
-    assert_eq!(before(&next.work), [Open::Conflict(vec!["a.rs".into()])]);
+    assert_eq!(
+        before(&until(next, Step::Fix)),
+        [Open::Conflict(vec!["a.rs".into()])]
+    );
 }
 
 #[test]
@@ -182,7 +189,8 @@ fn the_question_names_the_files_and_the_reason() {
         one,
         "The merge of the main branch may lack what main has changed in \"src/a.rs\". The agent \
          left it so and says: \"Both rules are in one line now\". Look at that file in the work \
-         folder. Put back what is missing and go on, tell the agent what to do, or drop the work."
+         folder. Put back what is missing and go on, or tell the agent what to do. If the merge \
+         is right as it is, drop the work and finish it by hand: the work folder stays."
     );
     let names = ["a", "b", "c", "d", "e"];
     let many = names.map(|name| left(name, None)).to_vec();

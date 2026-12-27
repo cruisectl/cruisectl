@@ -9855,6 +9855,119 @@
         "wait": null,
         "waited": []
       }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-116",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "lost": 1,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": {
+          "Needs": {
+            "LinesLost": [
+              {
+                "file": {
+                  "id": "l1",
+                  "name": "a.rs"
+                },
+                "reason": "It is meant so."
+              }
+            ]
+          }
+        },
+        "id": "00000000-0000-0000-0000-000000000074",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [
+          {
+            "Lost": {
+              "id": "l1",
+              "name": "a.rs"
+            }
+          }
+        ],
+        "past": [],
+        "phase": {
+          "Doing": "Test"
+        },
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [
+          {
+            "point": {
+              "Lost": {
+                "id": "l1",
+                "name": "a.rs"
+              }
+            },
+            "reason": "It is meant so."
+          }
+        ],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
     }
   ],
   "work_note": [
@@ -12700,6 +12813,86 @@
         }
       },
       "step": "00000000-0000-0000-0000-000000000024"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000025",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Commit",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000025"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Lacks": [
+                  {
+                    "id": "l1",
+                    "name": "a.rs"
+                  }
+                ]
+              }
+            }
+          },
+          "spent": null
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000025"
     }
   ]
 }

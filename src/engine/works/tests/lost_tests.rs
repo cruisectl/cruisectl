@@ -24,6 +24,13 @@ fn second_fix(stage: &Stage) -> StepJob {
     jobs(stage)[4].clone()
 }
 
+fn solves() -> Turn {
+    Turn {
+        removes: "+conflict",
+        ..Turn::builds("+main")
+    }
+}
+
 fn needs_lines(hold: &Hold) -> Vec<LeftWithout> {
     match hold {
         Hold::Needs(Need::LinesLost(files)) => files.clone(),
@@ -33,12 +40,7 @@ fn needs_lines(hold: &Hold) -> Vec<LeftWithout> {
 
 #[tokio::test(start_paused = true)]
 async fn the_agent_puts_back_what_its_merge_lacks() {
-    let turns = [
-        finds_nothing(),
-        Turn::builds("+main"),
-        Turn::fixes(TAX),
-        finds_nothing(),
-    ];
+    let turns = [finds_nothing(), solves(), Turn::fixes(TAX), finds_nothing()];
     let (stage, id) = office_in(conflicted(), turns).await;
     stage.until_phase(id, Phase::Clean).await;
 
@@ -54,7 +56,7 @@ async fn the_agent_puts_back_what_its_merge_lacks() {
 
 #[tokio::test(start_paused = true)]
 async fn what_the_agent_leaves_out_is_a_question_before_anything_is_pushed() {
-    let turns = [finds_nothing(), Turn::builds("+main"), rejects(MEANT)];
+    let turns = [finds_nothing(), solves(), rejects(MEANT)];
     let (stage, id) = office_in(conflicted(), turns).await;
 
     let hold = stage.until_held(id).await;
@@ -75,12 +77,7 @@ async fn what_the_agent_leaves_out_is_a_question_before_anything_is_pushed() {
 /// The user puts it back by hand, and that costs no agent.
 #[tokio::test(start_paused = true)]
 async fn what_the_user_has_put_back_is_committed() {
-    let turns = [
-        finds_nothing(),
-        Turn::builds("+main"),
-        rejects(MEANT),
-        finds_nothing(),
-    ];
+    let turns = [finds_nothing(), solves(), rejects(MEANT), finds_nothing()];
     let (stage, id) = office_in(conflicted(), turns).await;
     stage.until_held(id).await;
     let put_back = |truth: &mut Truth| {
@@ -100,7 +97,7 @@ async fn what_the_user_has_put_back_is_committed() {
 /// Nobody may take that for nothing.
 #[tokio::test(start_paused = true)]
 async fn a_look_that_fails_is_no_order_without_lines() {
-    let turns = [finds_nothing(), Turn::builds("+main")];
+    let turns = [finds_nothing(), solves()];
     let mut plan = conflicted();
     plan.is_lost_unread = true;
     let (stage, id) = office_in(plan, turns).await;
@@ -114,12 +111,7 @@ async fn a_look_that_fails_is_no_order_without_lines() {
 /// The words about comments must not get lost by it, and there is nothing to keep here.
 #[tokio::test(start_paused = true)]
 async fn an_answer_about_lost_lines_is_no_answer_to_a_comment() {
-    let turns = [
-        finds_nothing(),
-        Turn::builds("+main"),
-        Turn::fixes(TAX),
-        finds_nothing(),
-    ];
+    let turns = [finds_nothing(), solves(), Turn::fixes(TAX), finds_nothing()];
     let (stage, id) = office_in(conflicted(), turns).await;
     stage.until_phase(id, Phase::Clean).await;
 

@@ -81,11 +81,14 @@ impl WorkFolders {
     pub async fn lost_in_merge(&self, folder: &WorkFolder) -> Result<Vec<MissingChange>, GitError> {
         let _lock = self.enter(folder).await?;
         check_idle(&folder.data()).await?;
-        let (own, files) = self.look(folder).await?;
-        match self.read_half(&own, folder).await? {
-            Some(half) => lacking(&own, &half, &files.tree).await,
-            None => Ok(Vec::new()),
-        }
+        self.take_over(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let Some(half) = self.waiting(&own, folder).await? else {
+            return Ok(Vec::new());
+        };
+        // Git compares their content, so it isn't enough to look at the files.
+        let files = self.files_now(&own, folder, Some(&half), &Purpose::Commit);
+        lacking(&own, &half, &files.await?.tree).await
     }
 
     /// Nothing waits here, so the merge is either done or never began.

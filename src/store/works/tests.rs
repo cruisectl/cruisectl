@@ -98,7 +98,7 @@ fn full() -> Work {
             reviews: 1,
             is_merged: true,
             is_retitled: false,
-            lost: 1,
+            lost: 0,
             more: 1,
         },
         ..queued(1)
@@ -313,6 +313,32 @@ fn is_elsewhere(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::CheckElsewhere { .. }))
 }
 
+/// Its merge lacks something of the main branch, and the agent has said why.
+fn without_lost_lines() -> SavedWork {
+    let point = Open::Lost(lost_file());
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Test),
+            hold: holds().into_iter().find(is_about_lost),
+            open: vec![point.clone()],
+            rejected: vec![Rejection {
+                point,
+                reason: "It is meant so.".into(),
+            }],
+            counts: Counts {
+                lost: 1,
+                ..Counts::default()
+            },
+            ..queued(116)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_about_lost(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::LinesLost(_)))
+}
+
 fn is_about_story(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
 }
@@ -402,7 +428,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
     let is_later = |hold: &Hold| {
         let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        is_about_story(hold) || is_alone || *hold == about_copilot
+        is_about_story(hold) || is_alone || is_about_lost(hold) || *hold == about_copilot
     };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
@@ -456,6 +482,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_picked_comment(),
         without_price(),
         failed_elsewhere(),
+        without_lost_lines(),
     ];
     works.chain(last).collect()
 }
@@ -573,7 +600,8 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let later = later.chain([told_fix()]);
+    let lacks = Yield::Lacks(vec![lost_file()]);
+    let later = later.chain([told_fix(), (Step::Commit, lacks)]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
