@@ -692,8 +692,16 @@ async fn without_any_answer_it_is_an_error() {
     let read = cloud.activity(day()).await;
     assert!(matches!(read, Err(PortError::Busy { .. })), "{read:?}");
 
-    let (fake, cloud) = self::cloud(with_repos(alex(), &repos), &[SHOP]).await;
+    let (fake, client) = start(with_repos(alex(), &repos)).await;
+    // After this answer, there is no open connection left to use.
+    fake.on("GET", API, PAY, pay().without_length());
+    assert!(super::read(&client).await.is_ok());
     fake.disappear();
+    let watched = Watched {
+        repos: vec![SHOP.into()],
+        ..Watched::default()
+    };
+    let cloud = GitHubCloud::new(client, watched);
     assert_eq!(cloud.activity(day()).await, Err(PortError::Offline));
 
     let (_fake, cloud) = self::cloud(alex(), &[]).await;
