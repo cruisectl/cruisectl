@@ -2,12 +2,14 @@
 
 use super::super::settings::copilot_effort;
 use super::Live;
+use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError, check_model};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
 use crate::domain::{
-    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Story, StoryDetails, StoryKey,
+    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
+    StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
@@ -63,7 +65,11 @@ impl Engine {
             };
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
-            repos.push(offer_of_repo(&config, repo, name, branch.await));
+            let offered = offer_of_repo(&config, repo, name, branch.await);
+            repos.push(AgentRepo {
+                prepare: preparing(live, repo).await,
+                ..offered
+            });
         }
         let limits = config.of_loop;
         let by_itself = host.closed.is_none().then_some(ByItself {
@@ -221,6 +227,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         agents,
         has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
+        prepare: Preparing::default(),
     })
 }
 
@@ -238,6 +245,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         agents,
         has_tests: repo.test.is_some(),
         asks_copilot: copilot_effort(config, name).is_some(),
+        prepare: Preparing::default(),
     }
 }
 

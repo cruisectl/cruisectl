@@ -30,7 +30,7 @@ pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
-pub(super) use self::live::{LiveFolders, Look, NotOpen, Opening};
+pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
 use self::prepare::{ended, place, variables};
 use self::temp::Temps;
 use super::ReadSettings;
@@ -44,8 +44,7 @@ use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{LostChange, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Prepared, RepoTemplate, Start,
-    Tested,
+    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
 };
 use crate::git::{
     Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Refused, Taken, WorkFolder,
@@ -264,11 +263,7 @@ impl Folders for GitFolders {
         self.clean_up_at(Timestamp::now()).await;
     }
 
-    async fn prepare(
-        &self,
-        work: &WorkPlace,
-        stop: CancellationToken,
-    ) -> Result<Cut<Prepared>, Failure> {
+    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
         self.prepare_folder(work, stop).await
     }
 
