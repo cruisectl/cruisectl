@@ -259,7 +259,20 @@ After its end, its commits get onto the branch in that folder. Files that it did
 
 ### When an agent needs you
 
-A story is in **Needs you** when its agent asks something, is done with its turn, has finished, failed or stalled, or has stopped at a usage limit. cruisectl also sends a notification to your desktop, even while no window of it is open, but not about an agent that you are typing to. It only names the story and says why, such as "PAY-1: claude asks you".
+A story is in **Needs you** when its agent asks something, is done with its turn, has finished, failed or stalled, or has stopped at a usage limit. cruisectl also sends a [notification](#notifications) to your desktop, but not about an agent that you are typing to.
+
+### Notifications
+
+cruisectl sends a notification to your desktop, even while no window of it is open:
+
+- An agent needs you.
+- Somebody asks you for a review. If they only ask a team that you are in, nothing is sent.
+- A colleague comments on your pull request, wants changes, or has approved it and nobody else has to answer. Comments of an AI or a bot don't count.
+- A pipeline fails, on one of your open pull requests or on the default branch of a repo in your settings. While an agent works on the story, it takes care of its pipelines and of the changes that colleagues want, so nothing is sent.
+
+It only names the story and says why, such as "PAY-1: claude asks you" or "PAY-1: a colleague commented". Without a story, you see the repo, such as "pay#88" for a pull request or "pay" for a pipeline on the default branch. **Needs you** and the pull request show the rest.
+
+cruisectl reads GitHub every 20 seconds while a window of it is open, and every 2 minutes otherwise, so news from there takes that long. What happened before the engine started isn't sent, and neither is what happened before cruisectl read a repo for the first time.
 
 This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, nothing is sent. To turn notifications off, put this at the top of your [settings file](reference.md#files):
 
@@ -267,7 +280,7 @@ This needs the program `notify-send`, which is in the package `libnotify-bin` or
 notifications = false
 ```
 
-An agent that needs you again and again for the same reason is only told every two minutes. While your desktop is slow to show notifications, several can become one, such as "4 agents need you".
+The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 
 ### Usage limits
 
