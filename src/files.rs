@@ -29,14 +29,30 @@ pub fn create(file: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
 
 /// Puts a new file in the place of the old one, if there is one.
 pub fn replace(file: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
+    replace_if(file, text, || Ok(true)).map(drop)
+}
+
+/// The same, but once the new file is on the disk, `is_fine` can still say no. Then the
+/// old one stays, and this is `false`.
+pub fn replace_if(
+    file: &Path,
+    text: impl AsRef<[u8]>,
+    is_fine: impl FnOnce() -> io::Result<bool>,
+) -> io::Result<bool> {
     let new = file.with_extension(format!("{}.new", Uuid::new_v4()));
     create(&new, text)?;
-    if let Err(error) = fs::rename(&new, file) {
+    let replaced = is_fine().and_then(|is_fine| {
+        if is_fine {
+            fs::rename(&new, file)?;
+        }
+        Ok(is_fine)
+    });
+    if !matches!(replaced, Ok(true)) {
         let _ = fs::remove_file(&new);
-        return Err(error);
+        return replaced;
     }
     save_folder(file);
-    Ok(())
+    Ok(true)
 }
 
 /// Removes what [`replace`] left behind for this file when the program ended
@@ -104,6 +120,33 @@ mod tests {
         replaced.expect("should replace");
         assert_eq!(fs::read_to_string(&file).expect("read"), "two");
         assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 1);
+    }
+
+    /// To write and to save the new one takes the longest, so that comes first.
+    #[test]
+    fn the_last_look_comes_after_the_new_file_is_written() {
+        let folder = TempDir::new().expect("temp dir");
+        let file = folder.path().join("a.toml");
+        create(&file, "one").expect("create");
+        let count = || fs::read_dir(folder.path()).expect("list").count();
+
+        for (is_fine, text) in [(false, "one"), (true, "two")] {
+            let replaced = replace_if(&file, "two", || {
+                assert_eq!(count(), 2, "the new one is there");
+                Ok(is_fine)
+            });
+
+            assert_eq!(replaced.expect("no failure"), is_fine);
+            assert_eq!(fs::read_to_string(&file).expect("read"), text);
+            assert_eq!(count(), 1, "nothing is left behind");
+        }
+
+        let failed = replace_if(&file, "three", || Err(ErrorKind::NotFound.into()));
+        failed.expect_err("should fail");
+        assert_eq!(
+            (count(), &*fs::read_to_string(&file).expect("read")),
+            (1, "two")
+        );
     }
 
     #[test]

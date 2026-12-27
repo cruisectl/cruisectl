@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::*;
-use crate::config::Config;
+use crate::config::edit::complete;
 
 fn make_repo(root: &Path, folder: &str, url: &str) -> PathBuf {
     let repo = root.join(folder);
@@ -117,7 +117,12 @@ impl Home {
             output: &mut output,
         };
         let jira = ask_account(&mut talk, None);
-        let result = jira.and_then(|jira| run(&target, &jira, &mut talk));
+        let result = jira.and_then(|jira| {
+            complete(target.file, target.home, &jira)?;
+            let settings = fs::read_to_string(target.file).expect("written");
+            let settings = Config::parse(&settings, target.home).expect("loads");
+            add_repos(&target, &settings, &mut talk)
+        });
         (result, String::from_utf8(output).expect("utf-8"))
     }
 }
@@ -138,7 +143,11 @@ fn setup_writes_settings_that_load() {
     assert_eq!(config.repos[0].jira_projects, ["PAY", "OPS"]);
     assert!(config.repos[1].jira_projects.is_empty());
     assert!(config.repos.iter().all(|repo| repo.agents.is_empty()));
-    assert!(output.contains("Saved your settings to "), "{output}");
+    assert!(output.contains("~/work/billing-api is saved."), "{output}");
+    assert!(
+        output.contains("No agent may see their code yet."),
+        "{output}"
+    );
 }
 
 #[test]
@@ -156,14 +165,63 @@ fn the_settings_are_private() {
 fn existing_settings_are_never_overwritten() {
     let home = Home::new();
     fs::create_dir_all(home.file().parent().expect("parent")).expect("create");
-    fs::write(home.file(), "# mine\n").expect("write");
+    let account = "[jira]\nsite = \"example.atlassian.net\"\nemail = \"sam@example.com\"\n";
+    for (settings, is_fine) in [("# mine\n", true), (account, false)] {
+        fs::write(home.file(), settings).expect("write");
 
-    let (result, output) = home.run(ANSWERS);
+        let (result, _) = home.run(ANSWERS);
 
-    let error = result.expect_err("should refuse");
-    assert!(error.to_string().contains("nothing was changed"), "{error}");
-    assert!(!output.contains("Folder to search"), "{output}");
-    assert_eq!(fs::read_to_string(home.file()).expect("read"), "# mine\n");
+        assert_eq!(result.is_ok(), is_fine);
+        let text = fs::read_to_string(home.file()).expect("read");
+        assert!(text.starts_with(settings), "{text}");
+        assert_eq!(text == settings, !is_fine);
+    }
+}
+
+/// The end of the input comes after the first of two repos.
+#[test]
+fn each_repo_is_saved_before_the_next_question() {
+    let home = Home::new();
+
+    let (result, output) = home.run("a.atlassian.net\na@example.com\n~/work\nPAY\n");
+
+    assert!(matches!(result, Err(SetupError::Cancelled)));
+    let text = fs::read_to_string(home.file()).expect("written");
+    let config = Config::parse(&text, Some(home.home.path())).expect("loads");
+    assert_eq!(config.repos.len(), 1);
+    assert_eq!(config.repos[0].jira_projects, ["PAY"]);
+    assert!(!output.contains("web is saved"), "{output}");
+}
+
+/// The settings are text, so they would name another folder.
+#[test]
+fn a_repo_whose_path_is_no_text_is_left_out() {
+    use std::os::unix::ffi::OsStringExt;
+    let home = Home::new();
+    let odd = std::ffi::OsString::from_vec(b"pay\xe9".to_vec());
+    let odd = home.home.path().join(odd);
+    fs::create_dir(&odd).expect("create");
+    let found = FoundRepo {
+        path: odd,
+        github: "acme/web".into(),
+    };
+    let mut output = Vec::new();
+    let mut talk = Talk {
+        input: &mut Cursor::new("PAY\n"),
+        output: &mut output,
+    };
+    let target = Target {
+        file: &home.file(),
+        home: Some(home.home.path()),
+    };
+
+    add_found(&target, &Config::default(), &[found], &mut talk).expect("should succeed");
+
+    let output = String::from_utf8(output).expect("utf-8");
+    let why = "is left out, as its name isn't valid UTF-8. Rename the folder to add it.";
+    assert!(output.contains(why), "{output}");
+    assert!(!output.contains("Jira projects"), "{output}");
+    assert!(!home.file().exists());
 }
 
 #[test]
@@ -198,10 +256,11 @@ fn a_folder_without_repos_still_writes_the_settings() {
 fn ending_the_input_writes_nothing() {
     let home = Home::new();
 
-    let (result, _) = home.run("a.atlassian.net\n");
+    let (result, output) = home.run("a.atlassian.net\n");
 
     let error = result.expect_err("should stop");
-    assert!(error.to_string().contains("Nothing was written"), "{error}");
+    assert_eq!(error.to_string(), "Setup was cancelled.");
+    assert!(output.ends_with('\n'), "the error gets its own line");
     assert!(!home.file().exists());
 }
 
