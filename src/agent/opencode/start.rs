@@ -97,7 +97,7 @@ impl Runner {
         stop: &CancellationToken,
     ) -> Result<(Piped, OpenStep), Refusal> {
         self.check_open_code(place, stop).await?;
-        let source = self.find_source(&program.service, stop).await?;
+        let source = self.wait_for_source(&program.service, stop).await?;
         let opened = self.open_code_home(work, job.conversation, &source).await;
         let (home, step) = opened?;
         let asked = for_questions(&home, program, &source);

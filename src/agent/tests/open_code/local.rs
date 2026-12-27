@@ -2,7 +2,8 @@
 
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
+use tokio::time::{sleep, timeout};
 
 use super::live::live_job;
 use super::*;
@@ -41,8 +42,15 @@ struct State {
 impl Ollama {
     async fn new() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let ollama = Self {
-            port: listener.local_addr().expect("an address").port(),
+        let ollama = Self::at(listener.local_addr().expect("an address").port());
+        ollama.answer_at(listener);
+        ollama
+    }
+
+    /// Nobody answers there yet.
+    fn at(port: u16) -> Self {
+        Self {
+            port,
             state: Arc::new(Mutex::new(State {
                 about: json!({
                     "details": {"format": "gguf"},
@@ -53,15 +61,17 @@ impl Ollama {
                 is_silent: false,
                 asked: Vec::new(),
             })),
-        };
-        let all = ollama.clone();
+        }
+    }
+
+    fn answer_at(&self, listener: TcpListener) {
+        let all = self.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let one = all.clone();
                 tokio::spawn(async move { one.serve(stream).await });
             }
         });
-        ollama
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -200,7 +210,8 @@ async fn an_agent_works_with_a_local_model_and_without_a_login() {
     assert_eq!(price, (Some(0), true));
     assert_eq!((end.blocked.len(), stage.steps()), (0, 0));
     // There is no login that a result could hold.
-    assert!(!stage.holds("The total now has the discount."));
+    let found = stage.search(true, "The total now has the discount.");
+    assert!(!found.expect("no login is fine"));
     let here = format!("{NAME}:local");
     let expected = [
         format!("/api/show {NAME}"),
@@ -329,6 +340,67 @@ async fn without_a_sure_answer_of_ollama_nothing_starts() {
     stage.0.runner.ollama = NOBODY;
     let words = refused(&stage, &stage.run(local(open_job())).await);
     assert!(words.contains("ollama serve"), "{words}");
+}
+
+/// It can be starting just now, or getting an update.
+#[tokio::test]
+async fn a_step_waits_a_moment_for_ollama() {
+    if !has_sandbox() {
+        return;
+    }
+    let (mut stage, _) = Open::with_model("true").await;
+    // The port is taken, but nobody listens.
+    let socket = TcpSocket::new_v4().expect("a socket");
+    socket
+        .bind("127.0.0.1:0".parse().expect("an address"))
+        .expect("bind");
+    let ollama = Ollama::at(socket.local_addr().expect("an address").port());
+    stage.0.runner.ollama = ollama.port;
+    stage.0.runner.ollama_wait = Duration::from_secs(20);
+    let starting = async {
+        sleep(Duration::from_millis(800)).await;
+        ollama.answer_at(socket.listen(8).expect("listen"));
+    };
+
+    let (end, ()) = tokio::join!(stage.run(local(open_job())), starting);
+
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+
+    // Not longer than that, and the step may be tried again.
+    stage.0.runner.ollama = NOBODY;
+    stage.0.runner.ollama_wait = Duration::from_millis(100);
+    let end = stage.run(local(open_job())).await;
+    let is_again = matches!(end.end, StepEnd::Failed { again: true, .. });
+    assert!(is_again, "{:?}", end.end);
+
+    stage.0.runner.ollama_wait = Duration::from_secs(60);
+    let stop = CancellationToken::new();
+    let place = stage.0.place();
+    let job = local(open_job());
+    let running = stage.0.runner.run(&WORK, &place, job, stop.clone());
+    let stopping = async {
+        sleep(Duration::from_millis(500)).await;
+        stop.cancel();
+    };
+    let both = async { tokio::join!(running, stopping) };
+    let (end, ()) = timeout(Duration::from_secs(20), both).await.expect("stops");
+    assert_eq!(end.end, StepEnd::Stopped);
+}
+
+/// The user can have taken it away after a step had it, and then nobody knows it any more.
+#[test]
+fn only_a_model_on_this_computer_excuses_a_missing_login() {
+    let stage = Open::playing("");
+    fs::remove_file(stage.login()).expect("remove");
+    assert!(stage.search(false, "x").is_err());
+    assert!(!stage.search(true, "x").expect("no login is fine"));
+
+    for login in ["not JSON", "{}", "[]", ""] {
+        write(&stage.login(), login);
+        for only_local in [false, true] {
+            assert!(stage.search(only_local, "x").is_err(), "{login}");
+        }
+    }
 }
 
 #[tokio::test]

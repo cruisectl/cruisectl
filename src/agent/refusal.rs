@@ -79,7 +79,8 @@ impl Refusal {
                 false,
             ),
             Self::Local(error) => match error {
-                LocalError::Off(_) => ("Ollama doesn't answer on this computer", false),
+                // It may just be starting, or getting an update.
+                LocalError::Off(_) => ("Ollama doesn't answer on this computer", true),
                 LocalError::Elsewhere { .. } => (
                     "The model in the settings doesn't run on this computer",
                     false,

@@ -8,19 +8,28 @@
 //! Ollama only takes for one on this computer.
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
 
 use super::command::key_from;
 use super::service::{Online, Service};
 use crate::agent::Runner;
 use crate::agent::refusal::Refusal;
-use crate::ai::local::{LocalModel, look_for_agent};
+use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::pty;
 
 /// The service before the name of a model. `OpenCode` calls it the same.
 pub(super) const OLLAMA: &str = "ollama";
+/// How long `OpenCode` waits until an answer begins, in milliseconds. Ollama first loads the
+/// model and reads the whole question. By itself, `OpenCode` would give up after 5 minutes and
+/// ask the same again, so a slow computer would never answer. The way out of the sandbox
+/// gives up after the same time.
+const UNTIL_FIRST_WORD: u32 = 15 * 60 * 1000;
+/// Before Ollama is asked again whether it is there.
+const PAUSE: Duration = Duration::from_secs(1);
 
 /// Where the model of one start runs. Only [`Runner::find_source`] makes a local one.
 #[derive(Clone, Debug)]
@@ -87,21 +96,43 @@ impl Local {
             "modelID": model.name_here(),
             "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
         });
-        // Then `OpenCode` sums up in time. Ollama would cut off the beginning, with the
-        // task, and say nothing.
+        // `OpenCode` sums up before the conversation is longer than that. If Ollama gives the
+        // model fewer, it still cuts off the beginning, with the task, and says nothing.
         if let Some(tokens) = model.known_tokens() {
             about["limit"] = json!({ "context": tokens });
         }
         json!({
             "name": "Ollama",
             "package": "@opencode/ai/providers/openai-compatible",
-            "settings": { "baseURL": format!("http://127.0.0.1:{port}/v1") },
+            "settings": {
+                "baseURL": format!("http://127.0.0.1:{port}/v1"),
+                "headerTimeout": UNTIL_FIRST_WORD,
+            },
             "models": { model.name.clone(): about },
         })
     }
 }
 
 impl Runner {
+    /// Like [`Runner::find_source`], for a step. Ollama can be starting just now, or getting
+    /// an update, and the next try of a step would come at once.
+    pub(super) async fn wait_for_source(
+        &self,
+        service: &Service,
+        stop: &CancellationToken,
+    ) -> Result<Source, Refusal> {
+        let end = Instant::now() + self.ollama_wait;
+        loop {
+            let found = self.find_source(service, stop).await;
+            let is_off = matches!(found, Err(Refusal::Local(LocalError::Off(_))));
+            if !is_off || Instant::now() >= end {
+                return found;
+            }
+            // After a stop, the next look ends at once.
+            let _ = stop.run_until_cancelled(sleep(PAUSE)).await;
+        }
+    }
+
     /// Looks where the model runs, before each start: since the last one, its name can
     /// have become the one of another model.
     pub(super) async fn find_source(

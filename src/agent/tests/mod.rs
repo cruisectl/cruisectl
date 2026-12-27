@@ -121,6 +121,7 @@ pub(crate) fn with_login(data: &Path, env: Vec<(String, String)>) -> Runner {
     // Not the one of this computer.
     runner.company = data.join("company");
     runner.ollama = NOBODY;
+    runner.ollama_wait = Duration::ZERO;
     let people = People::default();
     people.is_silent(true);
     runner.registry = Arc::new(people);
@@ -146,6 +147,7 @@ impl Stage {
         // Not the one of this computer.
         runner.company = fake.root.join("company");
         runner.ollama = NOBODY;
+        runner.ollama_wait = Duration::ZERO;
         runner.registry = Arc::clone(&people) as _;
         let stage = Self {
             runner,
@@ -192,7 +194,7 @@ impl Stage {
     fn holds(&self, work: WorkId, text: &str) -> bool {
         let found = self
             .runner
-            .holds_login(crate::ai::Program::Claude, &work, &[text], &[]);
+            .holds_login(crate::ai::Program::Claude, false, &work, &[text], &[]);
         found.expect("can be read")
     }
 

@@ -68,6 +68,8 @@ pub struct Runner {
     pub(super) company: PathBuf,
     /// The port of Ollama on this computer.
     pub(super) ollama: u16,
+    /// How long a step waits for an Ollama that doesn't answer.
+    pub(super) ollama_wait: Duration,
 }
 
 impl Runner {
@@ -85,6 +87,7 @@ impl Runner {
             room,
             company: company::PLACE.into(),
             ollama: OLLAMA_PORT,
+            ollama_wait: Duration::from_secs(30),
         }
     }
 
@@ -93,9 +96,12 @@ impl Runner {
     /// anything that an agent made is shown, committed or sent.
     ///
     /// It is an error if something can't be read, also the login itself. Then
-    /// nobody knows, so treat it like a yes. Only `OpenCode` can do without a login. The
-    /// answer says nothing else on purpose: don't tell where it was found together with
-    /// the text there.
+    /// nobody knows, so treat it like a yes. The answer says nothing else on purpose: don't
+    /// tell where it was found together with the text there.
+    ///
+    /// With `only_local`, there may be no login at all. Say so only if every step of the work
+    /// had a model on this computer. Otherwise a key can be in a result that the user has
+    /// taken away since, and nobody knows it any more.
     ///
     /// It knows the login of now, those with which steps of this runner began, and
     /// those that they renewed, so it helps an agent nothing to replace it. What an
@@ -108,15 +114,13 @@ impl Runner {
     pub fn holds_login(
         &self,
         program: ai::Program,
+        only_local: bool,
         work: &WorkId,
         texts: &[&str],
         files: &[PathBuf],
     ) -> io::Result<bool> {
         let now = match leak::in_use(&self.data_dir, program) {
-            // A model on this computer needs no login, so maybe there never was one.
-            Err(error)
-                if program == ai::Program::OpenCode && error.kind() == io::ErrorKind::NotFound =>
-            {
+            Err(error) if only_local && error.kind() == io::ErrorKind::NotFound => {
                 leak::Values::default()
             }
             now => now?,

@@ -219,7 +219,11 @@ fn opencode_knows_only_the_one_model() {
     let providers = json!({ "ollama": {
         "name": "Ollama",
         "package": "@opencode/ai/providers/openai-compatible",
-        "settings": { "baseURL": "http://127.0.0.1:11434/v1" },
+        "settings": {
+            "baseURL": "http://127.0.0.1:11434/v1",
+            // Without it, a slow computer is asked the same every 5 minutes.
+            "headerTimeout": 900_000,
+        },
         "models": { "qwen3:8b": {
             "modelID": "qwen3:8b:local",
             "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },

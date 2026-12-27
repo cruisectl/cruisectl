@@ -220,6 +220,7 @@ Claude Code and OpenCode can work by themselves. If you name a model, as in `"cl
 With `agents = ["opencode: ollama/qwen3:8b"]`, the agent works with this model of Ollama on your computer:
 
 - You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools.
+- An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. So start Ollama with `OLLAMA_CONTEXT_LENGTH=64000`.
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
 

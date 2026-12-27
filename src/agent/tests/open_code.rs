@@ -91,9 +91,12 @@ impl Open {
     }
 
     fn holds(&self, text: &str) -> bool {
+        self.search(false, text).expect("can be read")
+    }
+
+    fn search(&self, only_local: bool, text: &str) -> std::io::Result<bool> {
         let runner = &self.0.runner;
-        let found = runner.holds_login(Program::OpenCode, &WORK, &[text], &[]);
-        found.expect("can be read")
+        runner.holds_login(Program::OpenCode, only_local, &WORK, &[text], &[])
     }
 
     async fn run(&self, job: StepJob) -> AgentEnd {
