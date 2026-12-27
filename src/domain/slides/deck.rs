@@ -3,8 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Candidate, Material, PrLine, State};
-use crate::domain::report::one_line;
-use crate::domain::report::{StoryLine, Unread};
+use crate::domain::report::{StoryLine, Unread, one_line};
 
 /// How many criteria fit on a slide. The notes have all of them.
 const MOST_DETAILS: usize = 5;

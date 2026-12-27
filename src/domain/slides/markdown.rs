@@ -205,6 +205,9 @@ fn picture(path: &str) -> Option<String> {
 /// One line that stays only text for pandoc, which knows more signs than other readers.
 fn escaped(line: &str) -> String {
     let number = end_of_number(line);
+    let is_box = ["[ ] ", "[x] ", "[X] "]
+        .iter()
+        .any(|start| line.starts_with(start));
     let mut out = String::with_capacity(line.len());
     let mut before = ' ';
     for (at, c) in line.char_indices() {
@@ -219,6 +222,12 @@ fn escaped(line: &str) -> String {
             '.' | ')' => number == Some(at),
             c => r"\`*_[]<>|~&$^{}@".contains(c),
         };
+        // Else pandoc makes a box to tick, whatever is escaped in it.
+        if is_box && at == "[x]".len() {
+            out.push_str("&#32;");
+            before = c;
+            continue;
+        }
         if is_escaped {
             out.push('\\');
         }

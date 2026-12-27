@@ -245,6 +245,11 @@ fn signs_that_only_pandoc_knows_are_escaped() {
         // One long dash instead of two short ones.
         ("--demo", r"\-\-demo"),
         ("Use --demo", r"Use \-\-demo"),
+        // Boxes to tick.
+        ("[ ] todo", r"\[ \]&#32;todo"),
+        ("[x] done it", r"\[x\]&#32;done it"),
+        ("[X] done", r"\[X\]&#32;done"),
+        ("a [x] b", r"a \[x\] b"),
         // The end of a title.
         ("Learn C#", r"Learn C\#"),
         ("Learn C# now", "Learn C# now"),
