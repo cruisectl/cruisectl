@@ -466,6 +466,34 @@ async fn a_squashed_pull_request_counts_its_commits_once() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_commit_that_may_be_missing_in_its_pull_request_stays() {
+    let mut long = commits(vec![made("a1", &me(), NOON)]);
+    long["totalCount"] = json!(300);
+    let repo = Repo {
+        commits: vec![on_main(made("b1", &me(), NOON), &[(SHOP, 7)])],
+        ..mine(vec![with(pr(7, me()), "commits", long)])
+    };
+
+    let facts = read_one(repo).await;
+
+    assert_eq!(words(&facts), ["commit a1", "commit b1"]);
+    assert_eq!(gaps(&facts), [(Lacks::Commits, "shop/pay#7")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_review_with_more_than_we_read_is_one() {
+    let mut review = review("COMMENTED", "", NOON, vec![line(1, Some(lena()))]);
+    review["comments"]["totalCount"] = json!(60);
+    let pr = with(pr(7, lena()), "reviews", list(vec![review]));
+
+    let facts = read_one(mine(vec![pr])).await;
+
+    let expected = ["Commented shop/pay#7", "answer in shop/pay#7"];
+    assert_eq!(words(&facts), expected);
+    assert_eq!(gaps(&facts), [(Lacks::Answers, "shop/pay#7")]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_commit_on_the_default_branch_is_found() {
     let commit = |sha: &str, came_with: &[(&str, u32)]| on_main(made(sha, &me(), NOON), came_with);
     let repo = Repo {
@@ -514,14 +542,21 @@ async fn a_merge_for_somebody_else_is_found() {
             closed(7, me(), BEFORE),
             own.clone(),
         ],
-        commits: vec![on_main(made("b1", &me(), NOON), &[(SHOP, 9)])],
+        commits: vec![
+            on_main(made("b1", &me(), NOON), &[(SHOP, 9)]),
+            on_main(made("b2", &me(), NOON), &[(SHOP, 8)]),
+        ],
         ..mine(vec![own])
     };
 
-    let facts = read_one(repo).await;
+    let done = read_all(&[(SHOP, repo)]).await;
 
-    // The commit is only what that merge has made.
-    assert_eq!(words(&facts), ["merged shop/pay#6", "merged shop/pay#9"]);
+    // The first commit is only what that merge has made. The other one came with a pull
+    // request that says nothing about the user.
+    let expected = ["merged shop/pay#6", "merged shop/pay#9", "commit b2"];
+    assert_eq!(words(&done.facts), expected);
+    let prs: Vec<u32> = done.prs.iter().map(|pr| pr.id.number).collect();
+    assert_eq!(prs, [6, 9]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -729,17 +764,66 @@ async fn a_login_that_ends_in_between_is_an_error() {
 #[tokio::test(start_paused = true)]
 async fn a_slow_github_gives_what_it_has() {
     let opened = |number| mine(vec![with(pr(number, me()), "createdAt", json!(NOON))]);
-    let repos = [(SHOP, opened(7)), ("shop/web", opened(8))];
+    let repos = [
+        (SHOP, opened(7)),
+        ("shop/web", opened(8)),
+        ("shop/app", opened(9)),
+    ];
     let never = Reply::json(200, &json!({})).after(Duration::from_secs(3600));
     let data = with_repos(alex(), &repos).answers("DoneInRepo", move |_| never.clone());
-    let (_fake, cloud) = cloud(data, &[SHOP, "shop/web"]).await;
+    let (_fake, cloud) = cloud(data, &[SHOP, "shop/web", "shop/app"]).await;
 
     let facts = tokio::time::timeout(LOOK_LIMIT, cloud.activity(day())).await;
 
     let facts = facts.expect("in time").expect("facts").facts;
-    assert_eq!(words(&facts), ["opened shop/pay#7", "opened shop/web#8"]);
-    let expected = [(Lacks::Something, SHOP), (Lacks::Something, "shop/web")];
+    let expected = [
+        "opened shop/pay#7",
+        "opened shop/web#8",
+        "opened shop/app#9",
+    ];
+    assert_eq!(words(&facts), expected);
+    let expected = [SHOP, "shop/web", "shop/app"].map(|repo| (Lacks::Something, repo));
     assert_eq!(gaps(&facts), expected);
+    let why = "GitHub didn't answer in time. Try again.";
+    assert!(facts.unread.iter().all(|unread| unread.why == why));
+}
+
+#[tokio::test(start_paused = true)]
+async fn slow_approvals_are_named_once() {
+    let runs = (1..5).map(|run| waited("a", run, NOON, Some(NOON)));
+    let repo = Repo {
+        deployments: runs.collect(),
+        ..Repo::default()
+    };
+    let (fake, cloud) = cloud(with_repos(alex(), &[(SHOP, repo)]), &[SHOP]).await;
+    let never = Reply::json(200, &json!([])).after(Duration::from_secs(3600));
+    for run in 1..5 {
+        fake.on("GET", API, &approvals_path(run), never.clone());
+    }
+
+    let facts = tokio::time::timeout(LOOK_LIMIT, cloud.activity(day())).await;
+
+    let facts = facts.expect("in time").expect("facts").facts;
+    let whys: Vec<_> = facts.unread.iter().map(|x| x.why.as_str()).collect();
+    assert_eq!(whys, ["GitHub didn't answer in time. Try again."]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_was_done_first_comes_first() {
+    let late = with(pr(7, me()), "createdAt", json!("2026-12-23T13:00:00Z"));
+    let early = with(pr(8, me()), "createdAt", json!(NOON));
+    let repo = Repo {
+        deployments: vec![waited("a", 1, NOON, Some(NOON))],
+        ..mine(vec![late, early])
+    };
+    let yes = json!([approval("approved", 101, &["a"])]);
+    let data = with_repos(alex(), &[(SHOP, repo)]).page(&approvals_path(1), yes);
+    let (_fake, cloud) = cloud(data, &[SHOP]).await;
+
+    let facts = cloud.activity(day()).await.expect("facts").facts;
+
+    let expected = ["opened shop/pay#8", "opened shop/pay#7", "deployed 1 to a"];
+    assert_eq!(words(&facts), expected);
 }
 
 #[tokio::test(start_paused = true)]
@@ -976,13 +1060,15 @@ async fn texts_of_others_can_hide_nothing() {
     let mut own = with(pr(7, me()), "commits", commits(vec![commit.clone()]));
     own["title"] = json!(odd);
     own["createdAt"] = json!(NOON);
-    let mut waiting = waited(odd, 9, NOON, Some(NOON));
-    waiting["environment"] = json!(odd);
+    let waiting = waited(odd, 9, NOON, Some(NOON));
+    let seen = merged(with(pr(8, lena()), "title", json!(odd)), me(), NOON);
+    let yes = review("APPROVED", "", NOON, vec![]);
+    let seen = with(seen, "reviews", list(vec![yes]));
     commit["oid"] = json!("b1");
     let repo = Repo {
         commits: vec![on_main(commit, &[])],
         deployments: vec![waiting],
-        ..mine(vec![own])
+        ..mine(vec![own, seen])
     };
     let approvals = json!([approval("approved", 101, &[odd])]);
     let data = with_repos(alex(), &[(SHOP, repo)]).page(&approvals_path(9), approvals);
@@ -991,8 +1077,8 @@ async fn texts_of_others_can_hide_nothing() {
     let done = cloud.activity(day()).await.expect("facts");
 
     let text = format!("{done:?}");
-    assert_eq!(done.facts.items.len(), 4);
-    assert_eq!(text.matches("Fix[31m it").count(), 5, "{text}");
+    assert_eq!(done.facts.items.len(), 6);
+    assert_eq!(text.matches("Fix[31m it").count(), 8, "{text}");
 }
 
 #[tokio::test(start_paused = true)]
