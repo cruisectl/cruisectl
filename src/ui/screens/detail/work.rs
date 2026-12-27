@@ -161,6 +161,16 @@ fn draw_question(doc: &mut Doc, work: &WorkView) {
     if work.can_be_handed_back() && work.step.is_some() {
         doc.wrapped(Span::raw(""), STILL_IN_FOLDER, Style::new());
     }
+    if !work.conflict.is_empty() {
+        let files: Vec<_> = work.conflict.iter().map(|file| clean(file)).collect();
+        let text = format!(
+            "cruisectl was merging the main branch. Solve the marks of the conflict in {}, if \
+             there are any left.",
+            files.join(", ")
+        );
+        doc.gap();
+        doc.wrapped(Span::raw(""), &text, Style::new());
+    }
 }
 
 const STILL_IN_FOLDER: &str =

@@ -26,6 +26,13 @@ const NO_FOLDER_YET: &str =
     "There is no work folder yet that you could take over. Try again in a moment.";
 const NOTHING_MORE: &str = "The agent does nothing more here until you hand it back.";
 const STEP_IS_CUT: &str = "The step that runs is cut short.";
+const PUSH_MAY_GO_OUT: &str = "The push that runs may still go out.";
+const STEP_MAY_END: &str = "The step that runs may still come to its end.";
+const ONLY_ADD: &str =
+    "Add commits there if you like, but don't amend, rebase or remove those that are there.";
+const CLOSE_FIRST: &str = "Save and close what you have open in the work folder first: the agent can \
+    change the same files from then on.";
+const LEFT_OUT: &str = "Files that look like a key or a login are left out.";
 const TAKEN_BACK: &str = "cruisectl tests and commits all that is in the work folder now, looks \
     whether a check was weakened, and goes on from there as before, up to the push and the \
     reviews.";
@@ -544,11 +551,7 @@ fn ask_to_skip(work: &WorkView) -> Vec<String> {
 
 fn ask_to_take_over(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<String> {
     let mut lines = vec![format!("Take over {story} in {}?", clean(&work.repo))];
-    match work.step {
-        Some(step) if step.changes_files() => lines.push(CUT_SHORT.into()),
-        Some(_) => lines.push(STEP_IS_CUT.into()),
-        None => {}
-    }
+    lines.extend(work.step.map(|step| what_becomes_of(step).into()));
     lines.push(NOTHING_MORE.into());
     lines.push(match place {
         Place::Page(page) => match &page.folder {
@@ -559,12 +562,25 @@ fn ask_to_take_over(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Stri
         Place::Unread => NOBODY_SAW.into(),
         Place::List | Place::Loading => LOOK_THERE.into(),
     });
+    lines.push(ONLY_ADD.into());
     lines
+}
+
+/// Only a program can be stopped. All else that has begun comes to its end.
+fn what_becomes_of(step: Step) -> &'static str {
+    match step {
+        Step::Build | Step::Fix | Step::Test => CUT_SHORT,
+        _ if step.needs_agent() => STEP_IS_CUT,
+        Step::Push => PUSH_MAY_GO_OUT,
+        _ => STEP_MAY_END,
+    }
 }
 
 fn ask_to_hand_back(work: &WorkView, story: &str) -> Vec<String> {
     let question = format!("Hand {story} in {} back?", clean(&work.repo));
-    vec![question, TAKEN_BACK.into(), NO_PLAN.into()]
+    let lines = [CLOSE_FIRST, TAKEN_BACK, LEFT_OUT, NO_PLAN];
+    let lines = lines.map(String::from);
+    std::iter::once(question).chain(lines).collect()
 }
 
 /// What happens to all that there is of a work if it is dropped.
@@ -574,9 +590,10 @@ fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
     }
     let mut lines =
         vec!["The agent stops for good. Its branch stays, and so does what is on GitHub.".into()];
-    if work.step.is_some_and(Step::changes_files) {
-        lines.push(CUT_SHORT.into());
-    }
+    let step = work
+        .step
+        .filter(|step| step.changes_files() || *step == Step::Push);
+    lines.extend(step.map(|step| what_becomes_of(step).into()));
     lines.extend(what_is_left(work));
     lines.push(where_it_was(place));
     lines

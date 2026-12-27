@@ -153,6 +153,15 @@ impl Turn<'_> {
             }
             _ if is_left(&work, &record) => self.proceed(closed(work)),
             Found::Done(result) => self.done(work, &record, result),
+            Found::ReadyPr => {
+                let is_ready = true;
+                let work = closed(Work { is_ready, ..work });
+                if work.hold.is_some() {
+                    Next::rest(work)
+                } else {
+                    self.begin(work, step)
+                }
+            }
             Found::NotDone if record.attempt > 0 => {
                 let unknown = || "it didn't come to an end".into();
                 let why = record.why.clone().unwrap_or_else(unknown);

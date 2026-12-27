@@ -48,8 +48,8 @@ async fn a_commit_that_was_amended_is_a_question_with_a_way_out() {
     let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
     let failure = committed.expect_err("a question");
     let text = format!(
-        "The branch was rewritten: the commit {} is no longer part of it. Put it back, or drop \
-         this work",
+        "The branch was rewritten: the commit {0} is no longer part of it. To put it back and \
+         keep your files, run \"git reset --soft {0}\" in the work folder, or drop this work",
         head.0
     );
     assert_eq!((failure.why, failure.again), (text, false));
@@ -224,4 +224,85 @@ async fn of_two_folders_of_a_repo_the_one_for_the_story_has_the_settings() {
 
     // Git goes on with the folder that it has always used.
     assert!(site.folders.make(&place()).await.is_ok());
+}
+
+/// The work folder after one commit of a round.
+async fn begun() -> (Site, Sha, std::path::PathBuf) {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("new.rs", "new\n").await;
+    let head = site.commit(&base).await;
+    let folder = site.folder().await;
+    (site, head, folder)
+}
+
+/// The text says how to put it back, so that has to work.
+#[tokio::test]
+async fn a_rewritten_branch_is_not_given_back_before_it_is_put_right() {
+    let ways: [&[&str]; 2] = [
+        &["commit", "--quiet", "--amend", "-m", "better words"],
+        &["reset", "--quiet", "--hard", "HEAD~1"],
+    ];
+    for way in ways {
+        let (site, head, folder) = begun().await;
+        site.world.git_in(&folder, way);
+        let refused = site.folders.given_back(&place(), &head).await;
+        let why = refused.expect_err("a question").why;
+        let (_, rest) = why.split_once("run \"git ").expect("a command");
+        let (command, _) = rest.split_once('"').expect("its end");
+        let words: Vec<&str> = command.split(' ').collect();
+        site.world.git_in(&folder, &words);
+        let tree = site.folders.given_back(&place(), &head).await;
+        site.folders
+            .commit(&place(), &head, &tree.expect("the files"), "Round")
+            .await
+            .expect("a commit");
+    }
+}
+
+#[tokio::test]
+async fn commits_of_the_user_are_given_back() {
+    let (site, head, folder) = begun().await;
+    let same = site.folders.given_back(&place(), &head).await;
+    assert_eq!(same, site.folders.tree(&place()).await);
+    site.write("mine.rs", "mine\n").await;
+    site.world.git_in(&folder, &["add", "mine.rs"]);
+    site.world.git_in(&folder, &["commit", "-qm", "mine"]);
+    let tree = site.folders.given_back(&place(), &head).await;
+    assert_eq!(tree, site.folders.tree(&place()).await);
+    assert_ne!(tree, same);
+}
+
+/// The agent would write into the same files.
+#[tokio::test]
+async fn a_folder_with_an_open_terminal_is_not_given_back() {
+    let (site, head, folder) = begun().await;
+    let mut shell = std::process::Command::new("sleep")
+        .arg("60")
+        .current_dir(&folder)
+        .spawn()
+        .expect("a program");
+    let refused = site.folders.given_back(&place(), &head).await;
+    shell.kill().expect("its end");
+    shell.wait().expect("its end");
+    let text = format!(
+        "A terminal or another program is still open in the work folder {}",
+        folder.display()
+    );
+    let failure = refused.expect_err("a question");
+    assert_eq!((failure.why, failure.again), (text, false));
+    assert!(site.folders.given_back(&place(), &head).await.is_ok());
+}
+
+/// Nobody can say yes to it here.
+#[tokio::test]
+async fn a_new_large_file_is_a_question_with_a_way_out() {
+    let (site, head, _) = begun().await;
+    site.write("big.bin", &"x".repeat(6 * 1024 * 1024)).await;
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+    let failure = committed.expect_err("a question");
+    let text = "Look at these before they are committed: big.bin. You can't agree to them here, \
+                so take them out of the work folder or let Git ignore them, or drop this work";
+    assert_eq!((&*failure.why, failure.again), (text, false));
 }

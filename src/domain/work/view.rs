@@ -27,7 +27,8 @@ pub struct WorkView {
     /// The program that the user chose, as it is called in a terminal.
     pub agent: Option<String>,
     pub phase: Phase,
-    /// The step that runs or is being looked up.
+    /// The step that runs or is being looked up. While the user has the work, also one whose
+    /// program may still be in the work folder.
     pub step: Option<Step>,
     pub hold: Option<Hold>,
     pub wait: Option<Waiting>,
@@ -50,6 +51,9 @@ pub struct WorkView {
     pub wrong_words: Vec<Open>,
     /// What GitHub doesn't have of it. It is left behind if the work ends now.
     pub left: Option<LeftOver>,
+    /// While the user has the work: the files in which we have left the marks of a conflict
+    /// with the main branch. Git itself knows of no merge there.
+    pub conflict: Vec<String>,
 }
 
 /// Its texts must not get into a log.

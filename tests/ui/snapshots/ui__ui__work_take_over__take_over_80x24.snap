@@ -10,17 +10,17 @@ expression: ui.text()
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
 ▌claude   ● working   9m   shop/billing-api
-
- Story    ┌ Please confirm ──────────────────────────────────────────┐
- Step     │ Take over PAY-155 in shop/billing-api?                   │
- Branch   │ The step that runs is cut short. What it has changed so  │
- Work fold│ far stays in the work folder.                            │
-          │ The agent does nothing more here until you hand it back. │
- Last test│ The work folder is /home/alex/work/feat-PAY-155          │
- Command  │                                                          │
- Result   │ y Yes   n No                                             │
- ! It want└──────────────────────────────────────────────────────────┘
-
+          ┌ Please confirm ──────────────────────────────────────────┐
+ Story    │ Take over PAY-155 in shop/billing-api?                   │
+ Step     │ The step that runs is cut short. What it has changed so  │
+ Branch   │ far stays in the work folder.                            │
+ Work fold│ The agent does nothing more here until you hand it back. │
+          │ The work folder is /home/alex/work/feat-PAY-155          │
+ Last test│ Add commits there if you like, but don't amend, rebase   │
+ Command  │ or remove those that are there.                          │
+ Result   │                                                          │
+ ! It want│ y Yes   n No                                             │
+          └──────────────────────────────────────────────────────────┘
  │ test refund ... FAILED
  │ error: no route to host
 

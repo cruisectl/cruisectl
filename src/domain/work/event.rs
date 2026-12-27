@@ -53,6 +53,9 @@ pub enum Found {
     ForeignCommit,
     /// The branch has a pull request that somebody closed or merged.
     ClosedPr(PrId),
+    /// It was no push yet, and somebody has marked the pull request as ready for review
+    /// since the last facts.
+    ReadyPr,
 }
 
 /// All that is known about the pull request of a work.

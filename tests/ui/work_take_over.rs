@@ -107,6 +107,7 @@ fn a_work_is_taken_over_only_after_a_yes() {
         "The step that runs is cut short. What it has changed so far stays in the work folder.",
         "The agent does nothing more here until you hand it back.",
         &format!("The work folder is {FOLDER}"),
+        "Add commits there if you like, but don't amend, rebase or remove those that are there.",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }
@@ -124,6 +125,53 @@ fn a_step_that_changes_no_file_leaves_nothing_there() {
     let text = question(&ui);
     assert!(text.contains("The step that runs is cut short."), "{text}");
     assert!(!text.contains("changed so far"), "{text}");
+}
+
+/// Only a program that we can stop is cut short.
+#[test]
+fn a_step_that_may_still_arrive_is_not_called_cut_short() {
+    let push = "The push that runs may still go out.";
+    let rest = "The step that runs may still come to its end.";
+    let cases = [
+        (Step::Push, push),
+        (Step::Commit, rest),
+        (Step::Inspect, rest),
+        (Step::MergeMain, rest),
+        (Step::Open, rest),
+        (Step::AskCopilot, rest),
+        (Step::Describe, rest),
+        (Step::Rerun { run: 5, attempt: 1 }, rest),
+    ];
+    for (step, says) in cases {
+        let mut ui = opened(work(|x| x.step = Some(step)));
+        ui.keys("t");
+        let text = question(&ui);
+        assert!(text.contains(says), "{step:?}\n{text}");
+        assert!(!text.contains("cut short"), "{step:?}\n{text}");
+    }
+    for step in [Step::Plan, Step::Test, Step::Fix] {
+        let mut ui = opened(work(|x| x.step = Some(step)));
+        ui.keys("t");
+        assert!(question(&ui).contains("cut short"), "{step:?}");
+    }
+}
+
+/// Git says nothing about a merge there.
+#[test]
+fn the_page_explains_the_marks_of_our_own_merge() {
+    let with = |hold| {
+        opened(work(|x| {
+            x.hold = hold;
+            x.conflict = vec!["src/a.rs".into(), "src/\u{202e}b.rs".into()];
+        }))
+    };
+    let ui = with(Some(Hold::TakenOver));
+    let text = "cruisectl was merging the main branch. Solve the marks of the conflict in \
+                src/a.rs, src/b.rs, if there are any left.";
+    let shown = ui.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(shown.contains(text), "{shown}");
+    let ui = opened(held(Hold::TakenOver));
+    assert!(!ui.shows("was merging"), "{}", ui.text());
 }
 
 /// Nothing is cut short then.
@@ -194,7 +242,9 @@ fn what_was_taken_over_is_handed_back_after_a_yes() {
         let text = question(&ui);
         for part in [
             "Hand PAY-155 in shop/billing-api back?",
+            "Save and close what you have open in the work folder first",
             "tests and commits all that is in the work folder now",
+            "Files that look like a key or a login are left out.",
             "up to the push and the reviews",
             "The agent doesn't go on with its plan.",
         ] {

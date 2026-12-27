@@ -264,6 +264,28 @@ impl Work {
         self.step.as_ref().is_some_and(may_run)
     }
 
+    /// Whether the user has the work folder while a program of the last step may still be
+    /// in it.
+    pub fn may_be_in_folder(&self) -> bool {
+        let may_be = |record: &StepRecord| {
+            let is_there = !record.step.needs_login() && record.step != Step::Push;
+            is_there && !record.is_gone
+        };
+        self.hold == Some(Hold::TakenOver) && self.step.as_ref().is_some_and(may_be)
+    }
+
+    /// The files with the marks of a conflict that the user has to solve while they have the
+    /// folder.
+    pub fn conflict_for_user(&self) -> Vec<String> {
+        let files = |open: &Open| match open {
+            Open::Conflict(files) => files.clone(),
+            _ => Vec::new(),
+        };
+        let open = self.open.iter();
+        let open = open.filter(|_| self.hold == Some(Hold::TakenOver));
+        open.flat_map(files).collect()
+    }
+
     /// Whether it could go on at once if it had an agent.
     pub fn waits_for_agent(&self) -> bool {
         self.is_under_way() && self.wait.is_some_and(|wait| wait.why == Why::Slot)
