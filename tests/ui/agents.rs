@@ -217,7 +217,7 @@ fn account(site: &str, email: &str) -> JiraAccount {
     JiraAccount {
         site: site.into(),
         email: email.into(),
-        board: 7,
+        board: cruisectl::domain::BoardId::Jira(7),
     }
 }
 

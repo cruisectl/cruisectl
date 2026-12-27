@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::tidy::tidy;
 use super::{Field, Job, Shape};
-use crate::clean::clean;
+use crate::clean::{clean, cut_with};
 use crate::domain::{AiIdea, StoryKey};
 
 /// All that we say to the AI. Nothing from the user or from Jira may ever get in
@@ -208,11 +208,7 @@ fn without_unknown(text: &str, project: &str, known: impl Fn(&str) -> bool) -> S
 }
 
 fn cut(text: &str, most: usize) -> String {
-    if text.chars().count() <= most {
-        return text.into();
-    }
-    let start = text.chars().take(most.saturating_sub(CUT.len()));
-    start.chain(CUT.chars()).collect()
+    cut_with(text, most, CUT).0
 }
 
 fn line(text: &str) -> String {

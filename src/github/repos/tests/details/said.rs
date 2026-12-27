@@ -163,12 +163,17 @@ async fn a_comment_of_a_review_knows_when_it_was_sent() {
 
 #[tokio::test(start_paused = true)]
 async fn a_comment_that_was_sent_after_the_answer_still_waits() {
-    let mut ask = comment("1", &jonas(), EARLY);
-    ask["publishedAt"] = json!("2026-12-23T20:00:00Z");
-    let answer = comment("2", &lena(), LATE);
-    let threads = [thread(false, &[ask, answer])];
-    let world = world(with(&json!({"threads": threads}))).await;
+    let sent_at = |time: &str| {
+        let mut ask = comment("1", &jonas(), EARLY);
+        ask["publishedAt"] = json!(time);
+        let answer = comment("2", &lena(), LATE);
+        with(&json!({"threads": [thread(false, &[ask, answer])]}))
+    };
+    // In the same second, nobody knows which one came first.
+    let pr = read(sent_at(LATE)).await;
+    assert_eq!(open(&pr), [("1", true), ("2", false)]);
 
+    let world = world(sent_at("2026-12-23T20:00:00Z")).await;
     let pr = only(world.fetch(&whole()).await);
 
     assert_eq!(open(&pr), [("1", true), ("2", false)]);

@@ -92,7 +92,7 @@ impl<'a> Below<'a> {
         }
         let is_new = |head: &'a RemarkHead| {
             let last = last.get(&thread(head));
-            last.is_none_or(|last| shown(head) >= *last)
+            last.is_none_or(|last| shown(head).is_none_or(|shown| shown >= *last))
         };
         answers.retain(|head| !self.is_mine(head) && is_new(head));
         answers.retain(|head| !heard.contains(&as_seen(head)));
@@ -160,9 +160,10 @@ pub(super) fn newest(head: &RemarkHead) -> Timestamp {
 }
 
 /// When others could read that text. The comments of a review stay hidden until it is sent, so
-/// that can be long after they were written.
-pub(super) fn shown(head: &RemarkHead) -> Timestamp {
-    newest(head).max(head.shown_at())
+/// that can be long after they were written. `None` if GitHub doesn't say when that was: then
+/// nobody knows whether the user had read it.
+pub(super) fn shown(head: &RemarkHead) -> Option<Timestamp> {
+    Some(newest(head).max(head.sent?))
 }
 
 pub(super) fn as_seen(head: &RemarkHead) -> SeenRemark {

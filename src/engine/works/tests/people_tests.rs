@@ -519,8 +519,14 @@ async fn the_user_decides_about_an_answer_that_was_sent_after_theirs() {
         sent: Some(fixtures::at(9)),
         ..mine(5)
     };
+    let nobody_knows_when = Remark {
+        sent: None,
+        ..sent_late(7)
+    };
     for (theirs, mine) in [
         (sent_late(7), mine(5)),
+        (sent_late(5), mine(5)),
+        (nobody_knows_when, mine(5)),
         (changed_first, mine(5)),
         (sent_late(7), mine_waited),
     ] {

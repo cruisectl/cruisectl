@@ -10,10 +10,12 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use tokio::sync::mpsc::{Sender, channel};
+use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
 pub use self::desktop::Desktop;
 use super::Engine;
+use crate::config::Notifications;
 use crate::domain::{
     Call, Caller, CallsNow, JiraAccount, Person, Pipeline, Reason, Repo, Sha, Snapshot, calls,
 };
@@ -48,7 +50,7 @@ impl Engine {
         let mut updates = self.subscribe();
         let mut calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
         // Nobody knows before the settings were read once.
-        let mut is_wanted = false;
+        let mut wanted = Notifications::all(false);
         loop {
             let next = calls.next();
             let is_due = next.is_some_and(|due| due <= Instant::now());
@@ -59,8 +61,7 @@ impl Engine {
                     if changed.is_err() {
                         return;
                     }
-                    let now: Arc<Snapshot> = updates.borrow_and_update().clone();
-                    calls.look(&now, Instant::now(), Timestamp::now());
+                    look(&mut calls, &mut updates);
                     continue;
                 }
                 () = sleep_until(next.unwrap_or_else(Instant::now)), if next.is_some() && !is_due => {
@@ -72,11 +73,15 @@ impl Engine {
             let Ok(room) = room else {
                 return;
             };
-            let Some(text) = calls.take(Instant::now(), |call| self.is_seen(call)) else {
-                continue;
-            };
-            is_wanted = self.wants_notifications().await.unwrap_or(is_wanted);
-            if is_wanted {
+            // Not before there is room, because the user can change their mind while the
+            // desktop takes its time.
+            wanted = self.wanted_notifications().await.unwrap_or(wanted);
+            // That can take a while too.
+            if updates.has_changed().is_ok_and(|has_changed| has_changed) {
+                look(&mut calls, &mut updates);
+            }
+            let is_no_use = |call: &Call| self.is_seen(call) || !wanted.wants(call.why.kind());
+            if let Some(text) = calls.take(Instant::now(), is_no_use) {
                 room.send(text);
             }
         }
@@ -89,6 +94,11 @@ impl Engine {
             Caller::Work(_) | Caller::Pr(_) | Caller::DefaultBranch(_) => false,
         }
     }
+}
+
+fn look(calls: &mut Calls, updates: &mut watch::Receiver<Arc<Snapshot>>) {
+    let now: Arc<Snapshot> = updates.borrow_and_update().clone();
+    calls.look(&now, Instant::now(), Timestamp::now());
 }
 
 /// What calls the user, and what of it wasn't told yet.
@@ -344,18 +354,17 @@ impl Calls {
         self.all.iter().filter_map(|known| known.due).min()
     }
 
-    /// The next message, about one call or about all if there are many. What the user
-    /// sees anyway is never told.
-    fn take(&mut self, now: Instant, is_seen: impl Fn(&Call) -> bool) -> Option<String> {
+    /// The next message, about one call or about all if there are many. What is of no use
+    /// now is never told, also not later.
+    fn take(&mut self, now: Instant, is_no_use: impl Fn(&Call) -> bool) -> Option<String> {
         let is_due = |known: &&mut Known| known.due.is_some_and(|due| due <= now);
-        let mut due: Vec<_> = self.all.iter_mut().filter(is_due).collect();
-        due.retain_mut(|known| {
-            let is_news = !is_seen(&known.call);
-            if !is_news {
-                known.due = None;
-            }
-            is_news
+        let due = self.all.iter_mut().filter(is_due);
+        let (no_use, due): (Vec<_>, Vec<_>) = due.partition(|known| is_no_use(&known.call));
+        let no_use = no_use.into_iter().map(|known| {
+            known.due = None;
+            known.call.clone()
         });
+        let no_use: Vec<Call> = no_use.collect();
         let count = due.len();
         let at_once = if count > MOST { count } else { 1 };
         let all_agents = due.iter().all(|known| known.call.from.is_agent());
@@ -365,6 +374,9 @@ impl Calls {
             known.call.clone()
         });
         let told: Vec<Call> = told.collect();
+        for call in &no_use {
+            self.has_told(call);
+        }
         for call in &told {
             self.told.push((call.from.clone(), call.why, now));
             self.has_told(call);

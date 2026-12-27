@@ -1,6 +1,6 @@
 //! Makes text from outside safe to show.
 
-use crate::clean::clean;
+use crate::clean::{clean, cut_to};
 use crate::secrets::{Secret, redact, redact_cut};
 
 const LONGEST_TEXT: usize = 300;
@@ -17,11 +17,7 @@ pub(crate) fn presentable(text: &str, secrets: &[Secret]) -> String {
     } else {
         redact
     };
-    let text = redact(clean(start).trim(), secrets);
-    if text.chars().count() <= LONGEST_TEXT {
-        return text;
-    }
-    text.chars().take(LONGEST_TEXT - 1).chain(['…']).collect()
+    cut_to(&redact(clean(start).trim(), secrets), LONGEST_TEXT)
 }
 
 /// At most this many bytes, but only whole characters.

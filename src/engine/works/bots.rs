@@ -188,7 +188,7 @@ impl<'a> Below<'a> {
         let has_decided = || heard.is_some_and(|heard| heard.comment == Some(as_seen(head)));
         (self.echo(comment, people).is_possible() || is_public && self.can_repeat_unread(comment))
             && !has_decided()
-            && !self.has_answered(head, shown(head))
+            && !shown(head).is_some_and(|shown| self.has_answered(head, shown))
     }
 
     /// Those of these comments that no agent may get before the user has read them.

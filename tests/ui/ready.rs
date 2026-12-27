@@ -500,7 +500,7 @@ pub fn site(name: &str) -> Snapshot {
     let account = JiraAccount {
         site: name.into(),
         email: "alex@shop.example".into(),
-        board: 7,
+        board: cruisectl::domain::BoardId::Jira(7),
     };
     Snapshot {
         account: Some(account),
