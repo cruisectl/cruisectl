@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use tokio::sync::Mutex as TurnMutex;
 use tokio::task::spawn_blocking;
-use tokio::time::timeout;
+use tokio::time::{Instant, sleep, timeout};
 use tokio_util::task::AbortOnDropHandle;
 
 use super::findings::Findings;
-use super::outside::{Failure, Outside};
+use super::outside::{Failure, Folders};
 use super::test_run::{Named, named};
 use super::{GONE, Works};
 use crate::agent::tests_in;
@@ -27,7 +27,7 @@ use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnsw
 use crate::domain::weakened::Text;
 use crate::domain::work::{Tree, Work, WorkId, WorkPlace};
 use crate::domain::{Changes, Check, CheckState, Content, Pr, Row, Sha, Subject, newest};
-use crate::ports::LOOK_LIMIT;
+use crate::ports::{GitHub, LOOK_LIMIT};
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
 /// A large repo takes its time, and somebody waits.
@@ -57,6 +57,38 @@ const MISTAKE: &str = "Something went wrong in cruisectl. Please report this.";
 const CI_RUNS: &str = "CI still runs.";
 /// So many jobs are named for one proof. The others are counted.
 const MOST_NAMED: usize = 3;
+
+/// How long a text for people waits until everything is read, and the pause between two looks.
+const LONGEST_TEXT: Duration = Duration::from_secs(120);
+const PAUSE: Duration = Duration::from_secs(5);
+/// So often it tries to read the same thing.
+const TRIES: u32 = 3;
+
+/// Where proofs are looked for.
+#[derive(Clone)]
+pub(super) struct Eyes {
+    pub folders: Arc<dyn Folders>,
+    pub github: Arc<dyn GitHub>,
+}
+
+/// What proofs are looked for, and what is known before.
+pub(super) struct Wanted<'a> {
+    pub work: &'a Work,
+    /// The commit that the proofs have to be about.
+    pub head: Option<Sha>,
+    pub pr: Option<&'a Pr>,
+    pub criteria: Vec<CriterionId>,
+    pub proposals: Vec<Proposal>,
+    /// What our own tests said.
+    pub runs: &'a Loaded<Note>,
+}
+
+/// What came out of one look.
+struct Look {
+    facts: ProofFacts,
+    problems: Problems,
+    proofs: Vec<Proof>,
+}
 
 /// What the engine knows without asking anybody.
 #[derive(Clone, Default)]
@@ -90,6 +122,8 @@ struct Known {
     reading: Option<AbortOnDropHandle<Result<Commit, String>>>,
     commit: Option<Commit>,
     logs: HashMap<u64, ReadLog>,
+    /// Whether another look will likely find more in the logs.
+    waits_for_logs: bool,
 }
 
 /// What a commit says about the proposals.
@@ -203,7 +237,11 @@ impl Works {
         let known = self.proofs.of(id, &works.collect());
         let mut known = known.lock().await;
         let outside = &self.hub.outside;
-        let (head, unsure) = known.head(outside, work, around.pr.as_ref()).await;
+        let eyes = Eyes {
+            folders: outside.folders.clone(),
+            github: outside.github.clone(),
+        };
+        let (head, unsure) = known.head(&eyes, work, around.pr.as_ref()).await;
         let Some(criteria) = &around.criteria else {
             return Ok(ProofPage {
                 criteria: None,
@@ -216,32 +254,23 @@ impl Works {
         let review = findings.review();
         let answers = review.iter().flat_map(|review| &review.criteria);
         let proposals: Vec<Proposal> = answers.map(|answer| answer.proposal.clone()).collect();
-        known.is_about(head.as_ref(), &proposals);
-        let mut facts = ProofFacts {
-            head: head.clone().unwrap_or_else(|| Sha(String::new())),
+        let wanted = Wanted {
+            work,
+            head: head.clone(),
+            pr: around.pr.as_ref(),
             criteria: criteria.iter().map(|text| CriterionId::of(text)).collect(),
-            tests: None,
-            runs: Vec::new(),
-            has_all_runs: false,
-            has_unread_failure: false,
-            changes: None,
-            checks: checks(head.as_ref(), around.pr.as_ref()),
+            proposals,
+            runs: &notes,
         };
-        let mut problems = known.read_commit(outside, &work.place()).await;
-        if let Some(commit) = &known.commit {
-            facts.tests = Some(commit.tests.clone());
-            facts.changes = Some(commit.changes.clone());
-        }
-        facts.has_all_runs = known.add_own_run(&mut facts, &notes, &mut problems);
-        let is_shown = proofs(&proposals, &facts);
-        let is_shown = !is_shown.iter().any(|proof| lacks_run(proof, &facts));
-        known
-            .add_ci(outside, &work.repo, is_shown, &mut facts, &mut problems)
-            .await;
+        let Look {
+            facts,
+            problems,
+            proofs,
+        } = known.look(&eyes, &wanted).await;
 
         let is_lost = review.is_none() && !findings.is_complete;
         let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
-        let proofs = proofs(&proposals, &facts).into_iter().zip(criteria);
+        let proofs = proofs.into_iter().zip(criteria);
         let proofs = proofs.map(|(mut proof, text)| {
             if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
@@ -349,13 +378,64 @@ fn lacks_run(proof: &Proof, facts: &ProofFacts) -> bool {
             if found.any(|test| test.path == *path && test.name == *name))
 }
 
+/// All that can be told about these proofs now, for a text that nobody reads again soon. So it
+/// waits for what GitHub or the disk will have in a moment.
+pub(super) async fn proofs_for_text(eyes: &Eyes, wanted: &Wanted<'_>) -> Vec<Proof> {
+    let mut known = Known::default();
+    let began = Instant::now();
+    let mut unread = 0;
+    loop {
+        let look = known.look(eyes, wanted).await;
+        unread += u32::from(look.problems.commit.is_some());
+        let waits_for_commit = look.problems.commit.is_some() && unread < TRIES;
+        let is_open = waits_for_commit || known.waits_for_logs;
+        if !is_open || began.elapsed() >= LONGEST_TEXT {
+            return look.proofs;
+        }
+        sleep(PAUSE).await;
+    }
+}
+
 impl Known {
+    /// Compares the proposals with all that can be read now.
+    async fn look(&mut self, eyes: &Eyes, wanted: &Wanted<'_>) -> Look {
+        let Wanted {
+            head, proposals, ..
+        } = wanted;
+        self.is_about(head.as_ref(), proposals);
+        let mut facts = ProofFacts {
+            head: head.clone().unwrap_or_else(|| Sha(String::new())),
+            criteria: wanted.criteria.clone(),
+            tests: None,
+            runs: Vec::new(),
+            has_all_runs: false,
+            has_unread_failure: false,
+            changes: None,
+            checks: checks(head.as_ref(), wanted.pr),
+        };
+        let mut problems = self.read_commit(eyes, &wanted.work.place()).await;
+        if let Some(commit) = &self.commit {
+            facts.tests = Some(commit.tests.clone());
+            facts.changes = Some(commit.changes.clone());
+        }
+        facts.has_all_runs = self.add_own_run(&mut facts, wanted.runs, &mut problems);
+        let is_shown = proofs(proposals, &facts);
+        let is_shown = !is_shown.iter().any(|proof| lacks_run(proof, &facts));
+        self.add_ci(eyes, &wanted.work.repo, is_shown, &mut facts, &mut problems)
+            .await;
+        Look {
+            proofs: proofs(proposals, &facts),
+            facts,
+            problems,
+        }
+    }
+
     /// The commit that proofs have to be about, and why that isn't sure. Of a commit of
     /// somebody else, nobody has proven anything yet. But GitHub can still show the one from
     /// before our last push.
     async fn head(
         &mut self,
-        outside: &Outside,
+        eyes: &Eyes,
         work: &Work,
         pr: Option<&Pr>,
     ) -> (Option<Sha>, Option<String>) {
@@ -369,7 +449,7 @@ impl Known {
             Ok(*is_older)
         } else {
             let place = work.place();
-            let asked = outside.folders.is_before(&place, theirs, ours);
+            let asked = eyes.folders.is_before(&place, theirs, ours);
             let asked = timeout(LONGEST_READ, asked).await;
             asked.unwrap_or_else(|_| Err(slow()))
         };
@@ -408,7 +488,7 @@ impl Known {
 
     /// Waits for what the commit says. The reading goes on when nobody waits any more, so
     /// that a later look finds more. What fails is tried again then.
-    async fn read_commit(&mut self, outside: &Outside, place: &WorkPlace) -> Problems {
+    async fn read_commit(&mut self, eyes: &Eyes, place: &WorkPlace) -> Problems {
         let mut problems = Problems::default();
         let targets = self.targets();
         if self.commit.is_some() || targets.iter().all(|it| matches!(it, Target::Check { .. })) {
@@ -418,8 +498,8 @@ impl Known {
             return problems;
         };
         let reading = self.reading.get_or_insert_with(|| {
-            let (outside, place) = (outside.clone(), place.clone());
-            let read = read_commit(outside, place, head, self.proposals.clone());
+            let (eyes, place) = (eyes.clone(), place.clone());
+            let read = read_commit(eyes, place, head, self.proposals.clone());
             AbortOnDropHandle::new(tokio::spawn(read))
         });
         let read = timeout(LONGEST_READ, reading).await;
@@ -489,12 +569,13 @@ impl Known {
     /// speak against a proof. If our own run shows all of them, the others say nothing new.
     async fn add_ci(
         &mut self,
-        outside: &Outside,
+        eyes: &Eyes,
         repo: &str,
         is_shown: bool,
         facts: &mut ProofFacts,
         problems: &mut Problems,
     ) {
+        self.waits_for_logs = false;
         let tests = self.commit.as_ref().map(|commit| commit.tests.clone());
         let Some(tests) = tests.filter(|tests| !tests.found.is_empty()) else {
             return;
@@ -547,7 +628,7 @@ impl Known {
                 problems.unread_failures.push(why);
             }
         }
-        self.read_logs(outside, repo, &jobs, &tests).await;
+        self.read_logs(eyes, repo, &jobs, &tests).await;
         for job in jobs {
             self.add_job(job, facts, problems);
         }
@@ -555,12 +636,12 @@ impl Known {
     }
 
     /// Reads some that nobody has read to their end.
-    async fn read_logs(&mut self, outside: &Outside, repo: &str, jobs: &[Job], tests: &HeadTests) {
+    async fn read_logs(&mut self, eyes: &Eyes, repo: &str, jobs: &[Job], tests: &HeadTests) {
         let is_new = |job: &&Job| self.logs.get(&job.id).is_none_or(|log| !log.is_final);
         let mut new: Vec<&Job> = jobs.iter().filter(is_new).collect();
         new.sort_by_key(|job| self.logs.get(&job.id).map_or(0, |log| log.failed));
         for job in new.into_iter().take(LOGS_AT_ONCE) {
-            let (is_final, said) = read_log(outside, repo, job, tests).await;
+            let (is_final, said) = read_log(eyes, repo, job, tests).await;
             let log = self.logs.entry(job.id).or_insert(ReadLog {
                 failed: 0,
                 is_final,
@@ -570,6 +651,9 @@ impl Known {
             log.is_final = is_final;
             log.said = said.or(log.said.take());
         }
+        let is_open = |log: &ReadLog| !log.is_final && log.failed < TRIES;
+        let is_open = |job: &Job| self.logs.get(&job.id).is_none_or(is_open);
+        self.waits_for_logs = jobs.iter().any(is_open);
     }
 
     /// Adds what the log of this job says, and what nobody could read of it.
@@ -642,14 +726,14 @@ fn unfinished(checks: &[Check]) -> Option<String> {
 }
 
 async fn read_commit(
-    outside: Outside,
+    eyes: Eyes,
     place: WorkPlace,
     head: Sha,
     proposals: Vec<Proposal>,
 ) -> Result<Commit, String> {
-    let changed = outside.folders.changed(&place, &head).await;
+    let changed = eyes.folders.changed(&place, &head).await;
     let changed = changed.map_err(|failure| unread(&failure))?;
-    let tests = outside.folders.tests_at(&place, &head, &proposals).await;
+    let tests = eyes.folders.tests_at(&place, &head, &proposals).await;
     let tests = tests.map_err(|failure| unread(&failure))?;
     let compare = move || {
         let paths = proposals.iter().filter_map(|it| match &it.target {
@@ -669,19 +753,14 @@ async fn read_commit(
 
 /// Whether another look would bring nothing new, and what the log says about these tests.
 /// `None` if nobody can read it now.
-async fn read_log(
-    outside: &Outside,
-    repo: &str,
-    job: &Job,
-    tests: &HeadTests,
-) -> (bool, Option<Said>) {
+async fn read_log(eyes: &Eyes, repo: &str, job: &Job, tests: &HeadTests) -> (bool, Option<Said>) {
     let subject = Subject::Log {
         repo: repo.into(),
         run: job.run,
         job: job.id,
         step: None,
     };
-    let read = timeout(LOOK_LIMIT, outside.github.look(&subject)).await;
+    let read = timeout(LOOK_LIMIT, eyes.github.look(&subject)).await;
     let Ok(Ok(Content::Log(log))) = read else {
         return (false, None);
     };

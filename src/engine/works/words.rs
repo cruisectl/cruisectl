@@ -52,6 +52,10 @@ pub trait Sources: Send + Sync {
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
 
+    /// The criteria that the story has on the board now. `None` if the board doesn't show it.
+    /// This asks nobody, so it can be a moment old.
+    fn criteria(&self, saved: &SavedWork) -> Option<Vec<String>>;
+
     /// The work type of the story, such as "Bug", or nothing if its board doesn't have it
     /// any more.
     async fn kind(&self, saved: &SavedWork) -> Result<String, Failure>;

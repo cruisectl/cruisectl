@@ -276,6 +276,21 @@ pub enum TestEnd {
     Failed,
 }
 
+impl ProofState {
+    pub fn holds(&self) -> bool {
+        matches!(self, Self::Holds { .. })
+    }
+
+    /// What needs a look comes first: what isn't met or failed, then what has no proof.
+    pub fn rank(&self) -> u8 {
+        match self {
+            Self::Missing(Why::NotMet | Why::Failed) => 0,
+            Self::Missing(_) | Self::Old => 1,
+            Self::Holds { .. } => 2,
+        }
+    }
+}
+
 impl CriterionId {
     pub fn of(text: &str) -> Self {
         let text = ComposingNormalizerBorrowed::new_nfc().normalize(text);

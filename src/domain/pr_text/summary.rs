@@ -2,6 +2,7 @@
 
 use super::code::span;
 use super::private::Private;
+use super::proven::Proven;
 use super::said::{Said, said};
 use crate::domain::Sha;
 
@@ -19,6 +20,8 @@ pub struct SummaryFacts<'a> {
     pub commit: &'a Sha,
     pub tests: TestsRun,
     pub review: SecondReview,
+    /// `None` if there is no review, or if the story has no criteria.
+    pub proven: Option<&'a Proven>,
     /// The text of [`reviewed`](super::reviewed).
     pub reviewed: Option<&'a str>,
     /// Whether the settings ask Copilot too, and the work goes on without its review.
@@ -76,17 +79,21 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
     if facts.lacks_copilot {
         points.push(NO_COPILOT.into());
     }
-    // Small points don't hold it up, so they can be open in a clean one.
-    if facts.is_clean && open(facts.review) == 0 {
+    // Neither small points nor missing proofs hold it up, so a clean one can have them.
+    let lacks_proof = facts.proven.is_some_and(|proven| proven.missing > 0);
+    if facts.is_clean && open(facts.review) == 0 && !lacks_proof {
         points.push("cruisectl found nothing that is left to do.".into());
     }
     let points: String = points.iter().map(|point| format!("* {point}\n")).collect();
+    let proven = facts.proven.map(|proven| &proven.text);
+    let proven = proven.map(|text| format!("\n### Acceptance criteria\n\n{text}"));
+    let proven = proven.unwrap_or_default();
     let reviewed = facts.reviewed.filter(|text| !text.is_empty());
     let reviewed = reviewed
         .map(|reviewed| format!("\n### What the reviewing agent says\n\n{reviewed}"))
         .unwrap_or_default();
     let text = format!(
-        "### Checked at commit {}\n\n{points}{reviewed}",
+        "### Checked at commit {}\n\n{points}{proven}{reviewed}",
         span(&commit)
     );
     let words = match facts.said {
@@ -173,6 +180,7 @@ mod tests {
             commit: &commit,
             tests: TestsRun::Passed,
             review: SecondReview::NotYet,
+            proven: None,
             reviewed: None,
             lacks_copilot: false,
             is_clean: false,
@@ -264,6 +272,34 @@ Cards are checked by `@anna`.
     }
 
     #[test]
+    fn a_missing_proof_is_something_that_is_left() {
+        let nothing = "cruisectl found nothing that is left to do.";
+        for (missing, is_told) in [(0, true), (1, false)] {
+            let proven = Proven {
+                missing,
+                text: "* `Visa works`: so it is\n".into(),
+            };
+            let commit = Sha("c1".into());
+            let facts = SummaryFacts {
+                commit: &commit,
+                tests: TestsRun::Passed,
+                review: SecondReview::Done(Count::default()),
+                proven: Some(&proven),
+                reviewed: Some("It has checked:\n"),
+                lacks_copilot: false,
+                is_clean: true,
+                said: None,
+                is_withheld: false,
+            };
+            let text = summary(&facts, &nothing_private());
+            assert_eq!(text.contains(nothing), is_told, "{text}");
+            let parts = "\n\n### Acceptance criteria\n\n* `Visa works`: so it is\n\n\
+                ### What the reviewing agent says\n\nIt has checked:\n";
+            assert!(text.contains(parts), "{text}");
+        }
+    }
+
+    #[test]
     fn a_review_by_copilot_that_never_came_is_told() {
         let missing = "\n* Copilot was meant to review it too. This goes on without its review.\n";
         assert!(!with(|_| {}).contains("Copilot"));
@@ -350,6 +386,7 @@ Cards are checked by `@anna`.
             commit: &commit,
             tests: TestsRun::Passed,
             review: SecondReview::NotYet,
+            proven: None,
             reviewed: None,
             lacks_copilot: false,
             is_clean: false,

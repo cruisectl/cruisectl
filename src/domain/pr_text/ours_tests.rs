@@ -2,8 +2,8 @@ use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
 use crate::domain::pr_text::{
-    SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill, own_part,
-    summary,
+    Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
+    own_part, summary,
 };
 
 const PAGE: &str = "https://shop.example/browse/PAY-12";
@@ -186,11 +186,16 @@ fn the_longest_text_fits() {
     let above = fill(Template::Text(&above), &sections, &nothing_private());
     let commit = Sha("0".repeat(40));
     let line = format!("* `{}`\n", "a".repeat(60));
-    let reviewed = line.repeat(98);
+    let reviewed = line.repeat(66);
+    let proven = Proven {
+        missing: 1,
+        text: line.repeat(37),
+    };
     let facts = SummaryFacts {
         commit: &commit,
         tests: TestsRun::Passed,
         review: SecondReview::NotYet,
+        proven: Some(&proven),
         reviewed: Some(&reviewed),
         lacks_copilot: false,
         is_clean: true,
