@@ -1,6 +1,7 @@
 //! Asks an AI program that the user already has for one answer as JSON. There
 //! is no conversation, and the program gets no tools.
 
+mod about;
 mod address;
 mod claude;
 mod codex;
@@ -62,6 +63,7 @@ pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_jo
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
 pub(crate) use version::Version;
 
+use about::About;
 use place::Wanted;
 
 /// An AI program that cruisectl can ask, the default first.
@@ -75,36 +77,43 @@ pub enum Program {
 
 impl Program {
     pub const ALL: [Self; 4] = [Self::Claude, Self::Copilot, Self::OpenCode, Self::Codex];
-    /// Those that write stories if the settings name none. A newer one has to be named,
-    /// since it may be there for something else.
-    pub const USUAL: [Self; 3] = [Self::Claude, Self::Copilot, Self::OpenCode];
+
+    fn about(self) -> &'static About {
+        match self {
+            Self::Claude => &claude::ABOUT,
+            Self::Copilot => &copilot::ABOUT,
+            Self::OpenCode => &open_code::ABOUT,
+            Self::Codex => &codex::ABOUT,
+        }
+    }
+
+    /// Those that write stories if the settings name none.
+    pub fn usual() -> impl Iterator<Item = Self> {
+        let all = Self::ALL.into_iter();
+        all.filter(|program| program.about().is_usual)
+    }
 
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "Claude Code",
-            Self::Copilot => "GitHub Copilot CLI",
-            Self::OpenCode => "OpenCode",
-            Self::Codex => "Codex",
-        }
+        self.about().name
     }
 
     /// What it is called in a terminal.
     pub fn command(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Copilot => "copilot",
-            Self::OpenCode => "opencode",
-            Self::Codex => "codex",
-        }
+        self.about().command
     }
 
     pub fn login_command(self) -> &'static str {
-        match self {
-            Self::Claude => "claude auth login",
-            Self::Copilot => "copilot login",
-            Self::OpenCode => "opencode auth login",
-            Self::Codex => "codex login",
-        }
+        self.about().login_command
+    }
+
+    /// Who gets a text if nobody has set another service, in words for the user.
+    pub fn receiver(self) -> &'static str {
+        self.about().receiver
+    }
+
+    /// Whether the name of a model begins with the provider that gets the text.
+    pub fn has_providers(self) -> bool {
+        self.about().has_providers
     }
 
     /// Which program to offer if this one doesn't work. Whoever asks for it

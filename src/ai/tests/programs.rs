@@ -98,7 +98,7 @@ fn about(program: Program) -> String {
         format!("{program:?}: {}, {}", program.name(), program.command()),
         format!(
             "asked without being named: {}",
-            Program::USUAL.contains(&program)
+            Program::usual().any(|usual| usual == program)
         ),
         format!("login: {}", program.login_command()),
         format!("gets: {}", gets.join(" ")),
