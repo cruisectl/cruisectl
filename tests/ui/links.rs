@@ -188,7 +188,7 @@ fn a_link_that_was_refused_leaves_the_form_as_it_was() {
 #[test]
 fn a_guess_is_marked_as_one() {
     for (link, story, text) in [
-        (Link::Guess, Some(142), "PAY-142 ?   only its text names it"),
+        (Link::Guess, Some(142), "PAY-142 ~   only its text names it"),
         (Link::Manual, Some(142), "PAY-142, linked by you"),
         (Link::Manual, None, "None, as you said"),
         (Link::None, None, "None that it names"),

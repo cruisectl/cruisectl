@@ -45,7 +45,7 @@ pub(super) fn lines(
     };
     let top = Line::from(vec![
         Span::styled(key, theme.title()),
-        Span::styled(pending, theme.active()),
+        Span::raw(pending),
         Span::raw(GAP),
         Span::raw(pad(&beside, middle)),
         Span::styled(numbers, theme.dim()),

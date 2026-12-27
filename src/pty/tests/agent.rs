@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::super::sandbox::SYSTEM;
 use super::super::*;
-use super::fake::{Fake, SECRET, finish, has_sandbox, script, write};
+use super::fake::{Fake, SECRET, Shell, finish, has_sandbox, script, write};
 use super::outside::{not_its_own, picture};
 
 #[tokio::test]
@@ -291,5 +291,30 @@ async fn odd_names_open_nothing_else() {
         assert_ne!(ended, Ended::Code(0));
         assert_eq!(not_its_own(&fake), before, "{name:?}: {text}");
         assert!(fake.data().join("config").is_file(), "{name:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_variable_of_a_story_takes_the_place_of_no_other() {
+    let shell = Shell::new();
+    let mut launches = vec![shell.launch("env")];
+    let fake = Fake::new();
+    if has_sandbox() {
+        launches.push(fake.launch("env", fake.agent()));
+    }
+    for mut launch in launches {
+        // This one of the user isn't on our list.
+        launch.env.push(("CRUISECTL_PORT".into(), "1".into()));
+        let ours = ["PATH", "TERM", "TMPDIR", "CRUISECTL_PORT"];
+        launch.more = ours.map(|name| (name.into(), "20001".into())).into();
+        let is_agent = matches!(launch.limits, Limits::Agent { .. });
+        let running = start(launch).expect("should start");
+        let (text, _) = finish(&running).await;
+        assert!(text.contains("CRUISECTL_PORT=20001"), "{text}");
+        assert!(text.contains("PATH=/usr/bin:/bin"), "{text}");
+        assert!(text.contains("TERM=xterm-256color"), "{text}");
+        // Only an agent has this one anyway.
+        assert_eq!(text.contains("TMPDIR=20001"), !is_agent, "{text}");
+        assert_eq!(text.matches("20001").count(), if is_agent { 1 } else { 2 });
     }
 }

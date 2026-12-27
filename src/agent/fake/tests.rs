@@ -20,6 +20,7 @@ fn place(folder: &TempDir) -> AgentPlace {
         tools: Vec::new(),
         temp: folder.path().into(),
         network: Network::default(),
+        variables: Vec::new(),
     }
 }
 
