@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::time::Instant;
 
 use super::*;
 use crate::domain::Generated;
@@ -215,6 +214,20 @@ async fn slow_files_do_not_cost_the_owners() {
     let team = for_team(&on, &seven()).await.expect("notes");
     assert_eq!(team.owners, Owners::default());
     assert!(start.elapsed() < LOOK_LIMIT, "{:?}", start.elapsed());
+}
+
+/// Whether they come or not.
+#[tokio::test(start_paused = true)]
+async fn slow_owners_do_not_cost_the_size() {
+    let owned = || at_base([text("* @lena"), Value::Null, Value::Null]);
+    for (seconds, are_there) in [(14, true), (60, false)] {
+        let owners = owned().after(Duration::from_secs(seconds));
+        let (_fake, client) = github(owners, vec![file("a.rs")], 1).await;
+        let on = Reader::new(client).for_user();
+        let team = for_team(&on, &seven()).await.expect("notes");
+        assert_eq!(team.owners.unread.is_none(), are_there, "{:?}", team.owners);
+        assert!(matches!(team.size, HowBig::Known { .. }), "{:?}", team.size);
+    }
 }
 
 #[tokio::test(start_paused = true)]

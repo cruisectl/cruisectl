@@ -197,9 +197,14 @@ fn a_long_path_loses_its_start() {
     let forty = "a".repeat(40);
     let long = "é".repeat(41);
     let of_long = format!("…{}", "é".repeat(39));
+    let wide = "支".repeat(20);
+    let too_wide = "支".repeat(21);
+    let of_wide = format!("…{}", "支".repeat(19));
     for (path, shown) in [
         (&*forty, &*forty),
         (&*long, &*of_long),
+        (&*wide, &*wide),
+        (&*too_wide, &*of_wide),
         (
             "services/billing/src/payments/visa/Card.java",
             "…/billing/src/payments/visa/Card.java",

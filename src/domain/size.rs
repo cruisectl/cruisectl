@@ -4,6 +4,8 @@ use std::cmp::Reverse;
 use std::fmt::Display;
 
 use serde::{Deserialize, Serialize};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 use super::Changes;
 use super::quote::without_quotes;
@@ -12,7 +14,7 @@ use super::quote::without_quotes;
 pub const USUAL_MOST: u32 = 400;
 /// More don't help to see where it grew.
 const MOST_NAMED: usize = 3;
-/// In characters. With its lines, a path then fits into a row of the question.
+/// In columns. With its lines, a path then fits into a row of the question.
 const LONGEST: usize = 40;
 const UNREAD: &str = "cruisectl couldn't read how big the change is.";
 
@@ -170,14 +172,21 @@ impl HowBig {
 
 /// The name of a file says more than its first folders.
 fn end_of(path: &str) -> String {
-    let most = LONGEST - 1;
-    let Some((at, _)) = path.char_indices().rev().nth(most) else {
-        return path.into();
-    };
-    if at == 0 {
+    if path.width() <= LONGEST {
         return path.into();
     }
-    let end: String = path[at..].chars().skip(1).collect();
+    let mut left = LONGEST - 1;
+    let fits = |(_, part): &(usize, &str)| {
+        let room = left.checked_sub(part.width());
+        left = room.unwrap_or(left);
+        room.is_some()
+    };
+    let parts = path.grapheme_indices(true).rev();
+    let from = parts
+        .take_while(fits)
+        .last()
+        .map_or(path.len(), |(at, _)| at);
+    let end = &path[from..];
     let from = end.find('/').unwrap_or(0);
     format!("…{}", &end[from..])
 }

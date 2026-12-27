@@ -2,9 +2,11 @@
 
 use serde::Deserialize;
 use serde_json::json;
+use tokio::time::Instant;
 
 use super::changes;
 use super::error::Failed;
+use super::line::WHOLE_READ_OF_USER;
 use super::prs::{Account, person};
 use super::reader::Reader;
 use super::workflows::{owner_and_name, whole};
@@ -106,10 +108,12 @@ pub(super) async fn for_team(on: &Reader, pr: &PrId) -> Result<ToTeam, Failed> {
     })
 }
 
-/// Both at once, so that a slow one doesn't cost the other: nobody waits longer than for
-/// one of them.
+/// One after the other, since only one request of the user is out at a time. The files get
+/// the time that the owners leave, so whoever waits still gets the one that was there.
 async fn read(on: &Reader, pr: &PrId) -> (Result<Owners, Failed>, Result<ChangeSize, Failed>) {
-    let (file, changes) = tokio::join!(file_of_owners(on, pr), changes::read(on, pr));
+    let end = Instant::now() + WHOLE_READ_OF_USER;
+    let file = file_of_owners(on, pr).await;
+    let changes = changes::read_until(on, pr, end).await;
     let size = changes.as_ref().map(ChangeSize::of).map_err(Clone::clone);
     let owners = match file {
         Ok(Some(file)) => file.owners(changes).await,
