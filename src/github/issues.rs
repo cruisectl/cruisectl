@@ -15,6 +15,8 @@ use tokio::sync::Mutex;
 use self::list::Lists;
 use self::status::Preview;
 use super::client::Client;
+use super::error::Failed;
+use super::found::Missing;
 use super::reader::Reader;
 use crate::domain::{Status, StoryDetails, StoryKey};
 use crate::ports::{
@@ -87,6 +89,23 @@ impl Jira for Issues {
         self.client.try_login_again();
         self.preview.look_again();
         self.is_urgent.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Why this part of an answer can be wrong, if anything that GitHub says can be about it.
+/// An error without a place, or with one above this, can be about all that is in there.
+fn reason(missing: Option<&Missing>, path: &str) -> Option<String> {
+    let is_in = |one: &str, other: &str| {
+        let rest = one.strip_prefix(other);
+        rest.is_some_and(|rest| other.is_empty() || rest.is_empty() || rest.starts_with('.'))
+    };
+    match missing? {
+        Missing::Items => Some(Failed::Sso { link: None }.to_string()),
+        Missing::Denied(all) => {
+            let mut all = all.iter();
+            let found = all.find(|it| is_in(path, &it.path) || is_in(&it.path, path));
+            found.map(|denied| denied.why.to_string())
+        }
     }
 }
 

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
@@ -77,6 +78,8 @@ pub(super) struct Repo {
     pub errors: Vec<(&'static str, &'static str)>,
     /// These become `null` in the lists.
     pub left_out: Vec<u32>,
+    /// How long each page takes.
+    pub takes: Duration,
     /// GitHub always names this cursor for the next page.
     pub cursor: Option<&'static str>,
 }
@@ -90,6 +93,7 @@ impl Default for Repo {
             broken: None,
             errors: Vec::new(),
             left_out: Vec::new(),
+            takes: Duration::ZERO,
             cursor: None,
         }
     }
@@ -145,7 +149,8 @@ impl Repo {
             },
         }});
         let is_open = asked["states"][0] == "OPEN";
-        Reply::graph(&data, if is_open { &self.errors } else { &[] })
+        let errors = if is_open { &*self.errors } else { &[] };
+        Reply::graph(&data, errors).after(self.takes)
     }
 }
 
@@ -194,6 +199,11 @@ impl World {
                 .get_mut(name)
                 .expect("a repo"),
         );
+    }
+
+    /// After this, each repo gets another look.
+    pub async fn wait(&self) {
+        tokio::time::advance(Duration::from_secs(61)).await;
     }
 
     pub async fn all(&self) -> Fetched {

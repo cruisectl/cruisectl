@@ -101,6 +101,10 @@ struct Category {
 }
 
 impl Planning {
+    pub fn is(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+
     fn key(&self) -> &str {
         self.category.as_ref().map_or("", |category| &category.key)
     }

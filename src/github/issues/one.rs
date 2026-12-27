@@ -8,6 +8,7 @@ use serde_json::json;
 use tokio::time::Instant;
 
 use super::list::Named;
+use super::reason;
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use crate::clean::clean;
 use crate::domain::{
@@ -29,9 +30,10 @@ const LIMIT: Duration = Duration::from_secs(17);
 const NO_KEY: &str = "GitHub can't have an issue with this key, so nothing was asked.";
 const NO_TIME: &str = "GitHub has no place for logged time.";
 const LOCKED: &str = "This issue is locked, so only those who may write to the repo can comment.";
+const ARCHIVED: &str = "This repo is archived, so nobody can comment.";
 const LACKS_SOME: &str = "GitHub didn't give everything about this issue, such as all sub-issues \
                           and links. Open it on GitHub to see the rest.";
-const LACKS_COMMENTS: &str = "GitHub didn't give all comments.";
+const LACKS_COMMENTS: &str = "GitHub didn't give all comments, or not all about them.";
 const STOPPING: &str = "cruisectl is stopping.";
 
 /// Another issue in a list of this one.
@@ -59,6 +61,7 @@ macro_rules! whole_issue {
 ) {
   repository(owner: $owner, name: $name) {
     viewerPermission
+    isArchived
     issue(number: $number) {
       ...Whole @include(if: $isFirst)
       comments(last: $first, before: $before) {
@@ -99,9 +102,11 @@ use other;
 const WHOLE_ISSUE: [&str; 2] = with_and_without_preview!(whole_issue);
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct WithPage {
     #[serde(flatten)]
     about: About,
+    is_archived: bool,
     issue: Option<Page>,
 }
 
@@ -201,7 +206,7 @@ pub(super) async fn read(
             Ok(found) => page_of(found.split()),
             Err(error) => Err(error),
         };
-        let (about, mut page, has_all) = match page {
+        let mut page = match page {
             Ok(page) => page,
             Err(error) if whole.is_none() => return Err(error),
             Err(error) => {
@@ -210,11 +215,13 @@ pub(super) async fn read(
             }
         };
         if whole.is_none() {
-            let first = page.whole.take().ok_or_else(unreadable)?;
-            whole = Some((first, about.right(), has_all));
+            whole = Some(page.first.take().ok_or_else(unreadable)?);
+        }
+        if let Some(why) = page.lacks_comments {
+            thread.lacks(&why);
         }
         let Some(comments) = page.comments else {
-            thread.problem = Some(LACKS_COMMENTS.into());
+            thread.lacks("");
             break;
         };
         let cursor = comments.page_info.start_cursor.clone();
@@ -226,9 +233,9 @@ pub(super) async fn read(
         }
         before = cursor;
     }
-    let (whole, right, has_all) = whole.ok_or_else(unreadable)?;
-    let size = whole.body.len();
-    let details = move || details_of(whole, right, has_all);
+    let whole = whole.ok_or_else(unreadable)?;
+    let size = whole.issue.body.len();
+    let details = move || details_of(whole);
     let details = aside(size, details).await.ok_or_else(stopping)?;
     Ok(thread.with(details))
 }
@@ -250,28 +257,57 @@ fn stopping() -> Failed {
     Failed::NoAnswer(STOPPING.into())
 }
 
-/// What the repo says, the page, and whether GitHub gave all that this asked for beside
-/// the comments.
-fn page_of(
-    (answer, missing): (Answer<WithPage>, Option<Missing>),
-) -> Result<(About, Page, bool), Failed> {
-    const PATH: &str = "repository.issue";
+/// What a page of the comments brings.
+struct Found {
+    /// Only on the first page.
+    first: Option<First>,
+    comments: Option<Comments>,
+    /// Why some comments can be missing, or something about them.
+    lacks_comments: Option<String>,
+}
+
+/// Everything but the comments.
+struct First {
+    issue: Whole,
+    right: RepoRight,
+    is_archived: bool,
+    /// Whether GitHub gave all that we asked for.
+    has_all: bool,
+}
+
+fn page_of((answer, missing): (Answer<WithPage>, Option<Missing>)) -> Result<Found, Failed> {
+    const ISSUE: &str = "repository.issue";
+    const COMMENTS: &str = "repository.issue.comments";
     let missing = missing.as_ref();
     let repo = answer.repository;
-    let Some(issue) = repo.issue else {
-        let why = denied(missing, PATH).into_iter().next();
+    let Some(page) = repo.issue else {
+        let why = denied(missing, ISSUE).into_iter().next();
         return Err(why.map_or_else(unreadable, |denied| denied.why.clone()));
     };
-    let of_comments = denied(missing, "repository.issue.comments").len();
     let has_all = match missing {
         None => true,
         Some(Missing::Items) => false,
-        Some(Missing::Denied(all)) => all.len() == of_comments,
+        Some(Missing::Denied(all)) => all.len() == denied(missing, COMMENTS).len(),
     };
-    Ok((repo.about, issue, has_all))
+    Ok(Found {
+        first: page.whole.map(|issue| First {
+            issue,
+            right: repo.about.right(),
+            is_archived: repo.is_archived,
+            has_all,
+        }),
+        comments: page.comments,
+        lacks_comments: reason(missing, COMMENTS),
+    })
 }
 
-fn details_of(whole: Whole, right: RepoRight, mut has_all: bool) -> StoryDetails {
+fn details_of(first: First) -> StoryDetails {
+    let First {
+        issue: whole,
+        right,
+        is_archived,
+        mut has_all,
+    } = first;
     let mut linked = |others: Option<Others>, relation: &str| -> Vec<Linked> {
         let Some(others) = others else {
             return Vec::new();
@@ -300,6 +336,12 @@ fn details_of(whole: Whole, right: RepoRight, mut has_all: bool) -> StoryDetails
     }
     // GitHub refuses it for everybody else, and a right that nobody told may be there.
     let is_reader = matches!(right, RepoRight::Read | RepoRight::Triage);
+    let is_closed = whole.locked && is_reader;
+    let comments = if is_archived {
+        Some(ARCHIVED)
+    } else {
+        is_closed.then_some(LOCKED)
+    };
     StoryDetails {
         key: whole.named.key(),
         title: clean(&whole.title),
@@ -314,17 +356,17 @@ fn details_of(whole: Whole, right: RepoRight, mut has_all: bool) -> StoryDetails
         attachments: Vec::new(),
         url: clean(&whole.url),
         closed: Closed {
-            comments: (whole.locked && is_reader).then(|| LOCKED.into()),
+            comments: comments.map(Into::into),
             time: Some(NO_TIME.into()),
         },
         updated: Some(whole.updated_at),
     }
 }
 
-/// The text as the screen draws it. Whatever Markdown hides, such as a comment in HTML,
-/// is shown as it was typed: an agent would read it too.
+/// The text as the screen draws it. What Markdown hides, such as a comment in HTML or the
+/// title of a link, is shown: an agent could read it too.
 fn blocks(markdown: &str) -> Vec<Block> {
-    adf::read(&adf::from_markdown(markdown))
+    adf::read(&adf::from_github(markdown))
 }
 
 impl Other {
@@ -381,7 +423,7 @@ impl Thread {
         self.total.get_or_insert(page.total_count);
         self.count += page.nodes.len();
         if page.nodes.iter().any(Option::is_none) {
-            self.problem = Some(LACKS_COMMENTS.into());
+            self.lacks("");
         }
         let nodes: Vec<_> = page.nodes.into_iter().flatten().collect();
         let size = nodes.iter().map(|comment| comment.body.len()).sum();
@@ -399,6 +441,12 @@ impl Thread {
             self.comments.push(comment);
         }
         Ok(())
+    }
+
+    /// The first reason counts, as the others are the same most of the time.
+    fn lacks(&mut self, why: &str) {
+        let text = format!("{LACKS_COMMENTS} {why}");
+        self.problem.get_or_insert(text.trim_end().into());
     }
 
     fn is_full(&self) -> bool {

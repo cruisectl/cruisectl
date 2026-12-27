@@ -4,10 +4,10 @@ use serde_json::Value;
 use tokio::time::advance;
 
 use super::*;
-use crate::domain::{BoardKind, Status, StatusId};
+use crate::domain::{BoardKind, Column, Status, StatusId};
 use crate::github::fake::{Reply, Seen};
 use crate::github::issues::tests::{
-    Repo, World, closed, issue, planning, questions, time, user, with,
+    Repo, World, all_statuses, closed, issue, planning, questions, time, user, with,
 };
 use crate::ports::{Jira, PortError};
 
@@ -27,6 +27,13 @@ fn status(id: &str, name: &str) -> Status {
         id: StatusId(id.into()),
         name: name.into(),
     }
+}
+
+/// The answer of a repo with one open issue.
+fn one_list(repo: &str) -> Reply {
+    let asked =
+        json!({"states": ["OPEN"], "since": "1970-01-01T00:00:00Z", "after": null, "first": 50});
+    Repo::of(vec![issue(1)]).list(repo, &asked)
 }
 
 fn unknown_field() -> Reply {
@@ -205,15 +212,24 @@ async fn closed_issues_stay_for_two_weeks() {
     assert_eq!(keys(&world.all().await), ["shop/pay#2", "shop/pay#1"]);
 }
 
-/// It would be there twice, and the open one is wrong.
+/// It would be there twice, and the open one is wrong. GitHub's times have whole seconds,
+/// so both can have the same.
 #[tokio::test(start_paused = true)]
 async fn an_issue_that_is_closed_between_two_lists_is_shown_once() {
-    let world = World::pay(vec![
-        with(issue(1), &json!({"updatedAt": time(50)})),
-        with(closed(1, 0), &json!({"updatedAt": time(0)})),
-    ]);
-    let fetched = world.await.all().await;
-    assert_eq!(story(&fetched).status, status("closed", "Closed"));
+    for changed in [50, 0] {
+        let at = time(0);
+        let before = if changed == 0 {
+            at.clone()
+        } else {
+            time(changed)
+        };
+        let world = World::pay(vec![
+            with(issue(1), &json!({"updatedAt": before})),
+            with(closed(1, 0), &json!({"updatedAt": at})),
+        ]);
+        let fetched = world.await.all().await;
+        assert_eq!(story(&fetched).status, status("closed", "Closed"));
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -273,18 +289,18 @@ async fn an_issue_that_github_leaves_out_is_missed() {
     assert!(problem.contains("Something is FORBIDDEN"), "{problem}");
     // Also if GitHub gives no reason.
     world.edit(|repo| repo.errors.clear());
-    assert_eq!(world.all().await.cut, [ALL]);
+    world.wait().await;
+    let fetched = world.all().await;
+    assert_eq!(fetched.cut, [ALL]);
+    assert!(fetched.problems[0].ends_with("Open the repo on GitHub to see all of them."));
 }
 
 /// GitHub says only in a header that an organization wants another login.
 #[tokio::test(start_paused = true)]
 async fn issues_that_need_another_login_are_missed() {
     let world = World::pay(vec![issue(1)]).await;
-    let list = Repo::of(vec![issue(1)]).list(
-        "shop/pay",
-        &json!({"states": ["OPEN"], "since": "1970-01-01T00:00:00Z", "after": null, "first": 50}),
-    );
-    let partial = list.header("X-GitHub-SSO", "partial-results; organizations=21955855");
+    let partial =
+        one_list("shop/pay").header("X-GitHub-SSO", "partial-results; organizations=21955855");
     world.edit(|repo| repo.broken = Some(partial));
     let fetched = world.all().await;
     assert_eq!(keys(&fetched), ["shop/pay#1"]);
@@ -353,6 +369,7 @@ async fn without_any_repo_that_can_be_read_there_is_an_error() {
     let text = format!("shop/pay: {SWITCHED_OFF}");
     assert_eq!(error, Err(PortError::Refused(text)));
     world.edit(|repo| repo.broken = Some(Reply::says(500, "Oops")));
+    world.wait().await;
     let error = world.issues.fetch(&Ask::everything()).await;
     assert!(matches!(error, Err(PortError::NoAnswer(_))), "{error:?}");
     let nothing = World::new(Vec::new()).await;
@@ -454,7 +471,8 @@ async fn the_last_of_the_limit_is_for_the_user() {
         Reply::graph(&data, &[]).left("graphql", left, 2_800)
     };
     world.edit(|repo| repo.broken = Some(list(100)));
-    world.all().await;
+    world.wait().await;
+    world.next().await;
     let count = world.count();
     advance(Duration::from_secs(1_000)).await;
     let fetched = world.next().await;
@@ -467,4 +485,264 @@ async fn the_last_of_the_limit_is_for_the_user() {
     world.issues.try_login_again();
     world.next().await;
     assert_eq!(world.count(), count + 2);
+}
+
+/// Whatever it's about, the board would look complete.
+#[tokio::test(start_paused = true)]
+async fn an_error_without_a_known_place_is_said() {
+    for path in [
+        "",
+        "repository",
+        "repository.issues",
+        "repository.issues.nodes",
+        "repository.nameWithOwner",
+    ] {
+        let world = World::pay(vec![issue(1)]).await;
+        world.edit(|repo| repo.errors = vec![("FORBIDDEN", path)]);
+        let fetched = world.all().await;
+        assert_eq!(keys(&fetched), ["shop/pay#1"]);
+        assert_eq!(fetched.cut, [ALL], "{path}");
+        let problem = &fetched.problems[0];
+        assert!(problem.contains("Something is FORBIDDEN"), "{problem}");
+    }
+}
+
+/// The board would change as if the repo had no preview, or lose a column.
+#[tokio::test(start_paused = true)]
+async fn missing_statuses_are_said_wherever_the_error_is() {
+    let mut one_less = all_statuses();
+    one_less[2] = Value::Null;
+    for (statuses, errors) in [
+        (None, vec![("FORBIDDEN", "")]),
+        (None, vec![("FORBIDDEN", "repository")]),
+        (
+            Some(one_less.clone()),
+            vec![("FORBIDDEN", "repository.planningStatuses.nodes.2")],
+        ),
+        (Some(one_less), Vec::new()),
+    ] {
+        let has_reason = !errors.is_empty();
+        let world = World::pay(vec![issue(1)]).await;
+        world.edit(|repo| {
+            repo.statuses = statuses;
+            repo.errors = errors;
+        });
+        let fetched = world.all().await;
+        assert_eq!(fetched.missing, [Part::Columns]);
+        let data = fetched.data.as_ref().expect("data");
+        assert_eq!(data.board, BoardKind::BacklogColumn);
+        let said = |text: &String| text.contains("columns can be missing");
+        let problem = fetched.problems.iter().find(|text| said(text));
+        let problem = problem.expect("a problem with the columns");
+        assert_eq!(problem.contains("Something is FORBIDDEN"), has_reason);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repo_that_fails_keeps_its_last_list_and_the_others_go_on() {
+    let world = World::new(vec![
+        ("shop/pay", Repo::of(vec![issue(1)])),
+        ("shop/web", Repo::of(vec![issue(2)])),
+    ])
+    .await;
+    world.all().await;
+    world.edit_repo("shop/pay", |repo| {
+        repo.broken = Some(Reply::says(500, "Oops"));
+    });
+    world.edit_repo("shop/web", |repo| repo.issues.push(issue(3)));
+    world.wait().await;
+    let fetched = world.next().await;
+    assert_eq!(keys(&fetched), ["shop/web#3", "shop/web#2", "shop/pay#1"]);
+    assert!(fetched.missing.is_empty() && fetched.cut.is_empty());
+    let [problem] = &*fetched.problems else {
+        panic!("{:?}", fetched.problems)
+    };
+    assert!(problem.starts_with("shop/pay: "), "{problem}");
+    assert!(problem.contains("shown as they were at 20"), "{problem}");
+
+    // Nobody may see it any more.
+    world.edit_repo("shop/pay", |repo| {
+        repo.broken = Some(Reply::graph(
+            &json!({"repository": null}),
+            &[("NOT_FOUND", "repository")],
+        ));
+    });
+    world.wait().await;
+    let fetched = world.next().await;
+    assert_eq!(keys(&fetched), ["shop/web#3", "shop/web#2"]);
+    assert_eq!(fetched.cut, [ALL]);
+}
+
+/// The old list of a repo that fails doesn't have our change.
+#[tokio::test(start_paused = true)]
+async fn a_change_of_ours_is_missed_until_its_repo_is_read() {
+    let world = World::new(vec![
+        ("shop/pay", Repo::of(vec![issue(1)])),
+        ("shop/web", Repo::of(vec![issue(2)])),
+    ])
+    .await;
+    world.all().await;
+    world.edit(|repo| repo.broken = Some(Reply::says(500, "Oops")));
+    let ask = Ask {
+        changed: vec![IssueId("I_1".into())],
+        whole: false,
+    };
+    let fetched = world.issues.fetch(&ask).await.expect("an answer");
+    assert_eq!(fetched.missing, [ALL]);
+    world.wait().await;
+    let fetched = world.all().await;
+    assert_eq!(fetched.missing, [ALL]);
+    world.edit(|repo| repo.broken = None);
+    world.wait().await;
+    let fetched = world.next().await;
+    assert!(fetched.data.is_some() && fetched.missing.is_empty());
+}
+
+/// Only the repo with the change is read again.
+#[tokio::test(start_paused = true)]
+async fn a_change_brings_a_look_at_its_repo_only() {
+    let world = World::new(vec![
+        ("shop/pay", Repo::of(vec![issue(1)])),
+        ("shop/web", Repo::of(vec![issue(2)])),
+    ])
+    .await;
+    world.all().await;
+    for (id, count) in [("I_1", 2), ("I_77", 4)] {
+        let before = world.count();
+        let ask = Ask {
+            changed: vec![IssueId(id.into())],
+            whole: false,
+        };
+        world.issues.fetch(&ask).await.expect("an answer");
+        assert_eq!(world.count() - before, count, "{id}");
+    }
+}
+
+/// The engine gives up after five minutes, and all would be lost.
+#[tokio::test(start_paused = true)]
+async fn many_slow_repos_are_read_in_several_rounds() {
+    let names: Vec<_> = (0..12).map(|n| format!("shop/r{n:02}")).collect();
+    let slow = |number: u32| Repo {
+        takes: Duration::from_secs(5),
+        ..Repo::of(vec![issue(number)])
+    };
+    let repos = names.iter().zip(1..).map(|(name, n)| (&**name, slow(n)));
+    let world = World::new(repos.collect()).await;
+    let started = Instant::now();
+    let first = world.all().await;
+    assert!(started.elapsed() < Duration::from_secs(25));
+    assert_eq!(keys(&first).len(), 2);
+    assert_eq!(first.missing, [ALL]);
+    let expected = "The issues of 10 repos aren't read yet. They come next.";
+    assert_eq!(first.problems, [expected]);
+    // By the end, another look at the first ones is due too, but they waited less.
+    let mut last = first;
+    for _ in 0..5 {
+        last = world.next().await;
+    }
+    assert_eq!(keys(&last).len(), 12);
+    assert!(last.missing.is_empty() && last.problems.is_empty());
+}
+
+/// It would be the first one again each time, and no other would get its turn.
+#[tokio::test(start_paused = true)]
+async fn a_repo_that_takes_too_long_makes_room_for_the_others() {
+    let slow = Repo {
+        takes: Duration::from_secs(15),
+        ..Repo::of((1..=500).map(issue).collect())
+    };
+    let world = World::new(vec![
+        ("shop/pay", slow),
+        ("shop/web", Repo::of(vec![issue(2)])),
+    ])
+    .await;
+    let started = Instant::now();
+    let first = world.issues.fetch(&Ask::everything()).await;
+    assert!(started.elapsed() < Duration::from_secs(130));
+    assert!(matches!(first, Err(PortError::NoAnswer(_))), "{first:?}");
+    let second = world.all().await;
+    assert_eq!(keys(&second), ["shop/web#2"]);
+    assert_eq!(second.missing, [ALL]);
+}
+
+/// The engine asks for everything every 20 seconds as long as it has nothing.
+#[tokio::test(start_paused = true)]
+async fn after_a_failure_there_is_a_pause_too() {
+    let gone = Reply::graph(&json!({"repository": null}), &[("NOT_FOUND", "repository")]);
+    // With little left of the limit, the rest is for the user.
+    for (reply, count) in [(gone.clone(), 8), (gone.left("graphql", 100, 2_800), 2)] {
+        let repo = || Repo {
+            broken: Some(reply.clone()),
+            ..Repo::default()
+        };
+        let world = World::new(vec![("shop/pay", repo()), ("shop/web", repo())]).await;
+        for _ in 0..12 {
+            let error = world.issues.fetch(&Ask::everything()).await;
+            let Err(PortError::Refused(text)) = error else {
+                panic!("{error:?}")
+            };
+            assert!(text.contains("shop/pay: ") && text.contains("shop/web: "));
+            advance(Duration::from_secs(20)).await;
+        }
+        assert_eq!(world.count(), count);
+    }
+}
+
+/// 18 pages every minute would be a fifth of what GitHub allows.
+#[tokio::test(start_paused = true)]
+async fn many_pages_make_the_pause_longer() {
+    let many = || Repo::of((1..=400).map(issue).collect());
+    let world = World::new(vec![("shop/pay", many()), ("shop/web", many())]).await;
+    world.all().await;
+    assert_eq!(world.count(), 18);
+    advance(Duration::from_secs(70)).await;
+    world.next().await;
+    assert_eq!(world.count(), 18);
+    advance(Duration::from_secs(3)).await;
+    world.next().await;
+    assert_eq!(world.count(), 36);
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_less_of_the_limit_left_the_pause_is_twice_as_long() {
+    let world = World::pay(vec![issue(1)]).await;
+    let list = one_list("shop/pay").left("graphql", 1_400, 2_800);
+    world.edit(|repo| repo.broken = Some(list));
+    world.all().await;
+    advance(Duration::from_secs(110)).await;
+    world.next().await;
+    assert_eq!(world.count(), 2);
+    advance(Duration::from_secs(11)).await;
+    world.next().await;
+    assert_eq!(world.count(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repo_without_an_owner_is_named_and_the_others_are_shown() {
+    let world = World::new(vec![
+        ("shop/web", Repo::of(vec![issue(1)])),
+        ("pay", Repo::default()),
+    ]);
+    let fetched = world.await.all().await;
+    assert_eq!(keys(&fetched), ["shop/web#1"]);
+    assert_eq!(fetched.cut, [ALL]);
+    assert!(fetched.problems[0].starts_with("pay: "));
+    assert!(fetched.problems[0].contains(NO_OWNER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_status_that_was_renamed_meanwhile_has_one_column() {
+    let renamed = json!({"status": planning("S3", "Doing", "started", "OPEN")});
+    let world = World::pay(vec![with(issue(1), &renamed)]).await;
+    let columns = world.all().await.data.expect("data").columns;
+    let has_it = |column: &&Column| column.statuses.contains(&StatusId("S3".into()));
+    assert_eq!(columns.iter().filter(has_it).count(), 1);
+    assert!(columns.iter().all(|column| column.name != "Doing"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repo_can_not_hide_something_in_a_key() {
+    let world = World::pay(Vec::new()).await;
+    world.edit(|repo| repo.broken = Some(one_list("shop/p\u{202e}ay")));
+    assert_eq!(keys(&world.all().await), ["shop/pay#1"]);
 }

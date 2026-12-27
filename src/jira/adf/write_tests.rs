@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::from_markdown;
+use super::{from_github, from_markdown};
 use crate::jira::adf::schema_tests::problems;
 
 fn text(text: &str) -> Value {
@@ -334,4 +334,19 @@ fn very_deep_markdown_is_cut_flat() {
         assert!(json.contains("bottom"));
         serde_json::from_str::<Value>(&json).expect("not too deep to read again");
     }
+}
+
+/// Only text of GitHub has them, as Jira shows our Markdown like a file.
+#[test]
+fn a_line_break_of_a_file_is_a_space() {
+    let words = |document: &Value| document["content"][0]["content"].clone();
+    let text = "Open it\nClose it";
+    let one = json!([{"type": "text", "text": "Open it Close it"}]);
+    assert_eq!(words(&from_markdown(text)), one);
+    let two = json!([
+        {"type": "text", "text": "Open it"},
+        {"type": "hardBreak"},
+        {"type": "text", "text": "Close it"},
+    ]);
+    assert_eq!(words(&from_github(text)), two);
 }

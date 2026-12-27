@@ -65,6 +65,7 @@ struct Issue {
     whole: Value,
     comments: Vec<Value>,
     right: &'static str,
+    is_archived: bool,
     later: Option<Reply>,
     errors: Vec<(&'static str, &'static str)>,
 }
@@ -75,6 +76,7 @@ impl Default for Issue {
             whole: whole(),
             comments: Vec::new(),
             right: "WRITE",
+            is_archived: false,
             later: None,
             errors: Vec::new(),
         }
@@ -107,7 +109,11 @@ impl Issue {
         if asked["isFirst"] == true {
             issue = with(issue, &self.whole);
         }
-        let repo = json!({"viewerPermission": self.right, "issue": issue});
+        let repo = json!({
+            "viewerPermission": self.right,
+            "isArchived": self.is_archived,
+            "issue": issue,
+        });
         Reply::graph(&json!({"repository": repo}), &self.errors)
     }
 
@@ -168,6 +174,7 @@ async fn an_issue_is_read_as_a_whole() {
         comments: vec![comment(1), comment(2)],
         ..Issue::with(&json!({
             "title": "Round\u{1b}[2J the totals",
+            "url": "https://github.com/shop/pay/issues/\u{202e}12",
             "body": body,
             "subIssues": others(&[with(other("shop/pay", 13, "Cents"), &review)]),
             "blockedBy": others(&[other("shop/my-web", 7, "New\u{202e} form")]),
@@ -239,7 +246,7 @@ async fn what_markdown_hides_is_shown() {
 
 #[tokio::test(start_paused = true)]
 async fn a_comment_that_github_hides_says_why() {
-    let hidden = json!({"isMinimized": true, "minimizedReason": "spam"});
+    let hidden = json!({"isMinimized": true, "minimizedReason": "sp\u{202e}am", "fullDatabaseId": "\u{1b}1"});
     let silent = json!({"isMinimized": true, "author": null});
     let issue = Issue {
         comments: vec![with(comment(1), &hidden), with(comment(2), &silent)],
@@ -250,22 +257,25 @@ async fn a_comment_that_github_hides_says_why() {
         text(&comments[0].text),
         "Hidden on GitHub as spam:\nComment 1"
     );
+    assert_eq!(comments[0].id, "1");
     assert_eq!(text(&comments[1].text), "Hidden on GitHub:\nComment 2");
     // Its account was deleted.
     assert_eq!(comments[1].author.name, "ghost");
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_locked_issue_takes_no_comments_from_a_reader() {
-    for (locked, right, expected) in [
-        (true, "READ", Some(LOCKED)),
-        (true, "TRIAGE", Some(LOCKED)),
-        (true, "WRITE", None),
-        (true, "SOMETHING_NEW", None),
-        (false, "READ", None),
+async fn a_locked_issue_or_an_archived_repo_takes_no_comments() {
+    for (locked, is_archived, right, expected) in [
+        (true, false, "READ", Some(LOCKED)),
+        (true, false, "TRIAGE", Some(LOCKED)),
+        (true, false, "WRITE", None),
+        (true, false, "SOMETHING_NEW", None),
+        (false, false, "READ", None),
+        (false, true, "ADMIN", Some(ARCHIVED)),
     ] {
         let issue = Issue {
             right,
+            is_archived,
             ..Issue::with(&json!({"locked": locked}))
         };
         let details = issue.world().await.details().await;
@@ -363,7 +373,7 @@ async fn pages_that_never_move_on_end() {
         } else {
             comments
         };
-        let repo = json!({"viewerPermission": "WRITE", "issue": issue});
+        let repo = json!({"viewerPermission": "WRITE", "isArchived": false, "issue": issue});
         Reply::graph(&json!({"repository": repo}), &[])
     })
     .await;
@@ -400,8 +410,91 @@ async fn what_github_leaves_out_is_said() {
     };
     let details = issue.world().await.details().await;
     assert!(details.description.is_empty());
-    assert_eq!(details.comments_problem.as_deref(), Some(LACKS_COMMENTS));
+    let problem = details.comments_problem.expect("a problem");
+    assert!(problem.starts_with(LACKS_COMMENTS), "{problem}");
+    assert!(problem.contains("Something is FORBIDDEN"), "{problem}");
     assert_eq!(details.older_comments, 1);
+}
+
+/// An author that GitHub refuses would look like a deleted account.
+#[tokio::test(start_paused = true)]
+async fn whatever_may_be_wrong_with_the_comments_is_said() {
+    for path in [
+        "repository.issue.comments.nodes.0.author",
+        "repository.issue.comments",
+        "repository.issue",
+        "",
+    ] {
+        let issue = Issue {
+            comments: vec![with(comment(1), &json!({"author": null}))],
+            errors: vec![("FORBIDDEN", path)],
+            ..Issue::default()
+        };
+        let details = issue.world().await.details().await;
+        assert_eq!(details.comments.len(), 1);
+        let problem = details.comments_problem.expect("a problem");
+        assert!(problem.contains("Something is FORBIDDEN"), "{path}");
+        let is_about_comments = path.contains("comments");
+        assert_eq!(details.description.is_empty(), is_about_comments, "{path}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_missing_on_a_later_page_of_comments_is_said() {
+    let page = |errors: &[(&str, &str)]| {
+        let comments = json!({
+            "totalCount": 101,
+            "pageInfo": {"hasPreviousPage": false, "startCursor": "0"},
+            "nodes": [comment(1)],
+        });
+        let repo = json!({
+            "viewerPermission": "WRITE",
+            "isArchived": false,
+            "issue": {"comments": comments},
+        });
+        Reply::graph(&json!({"repository": repo}), errors)
+    };
+    let partial = "partial-results; organizations=21955855";
+    for (later, is_whole) in [
+        (page(&[]), true),
+        (page(&[("FORBIDDEN", "")]), false),
+        (page(&[]).header("X-GitHub-SSO", partial), false),
+    ] {
+        let issue = Issue {
+            comments: (1..=101).map(comment).collect(),
+            later: Some(later),
+            ..Issue::default()
+        };
+        let details = issue.world().await.details().await;
+        assert_eq!(details.comments.len(), 101);
+        assert_eq!(details.comments_problem.is_none(), is_whole);
+    }
+}
+
+/// Many people write their issues like this, and GitHub shows them so.
+#[tokio::test(start_paused = true)]
+async fn each_line_break_is_one() {
+    let body = "Steps:\nOpen it\nClose it\n\n**Browser:** Firefox\n**System:** Linux\n\n\
+                - one\n  two\n\n`a\nb`\n\n```\nlet x;\nlet y;\n```";
+    let issue = Issue {
+        comments: vec![with(comment(1), &json!({"body": "Yes\nNo"}))],
+        ..Issue::with(&json!({"body": body}))
+    };
+    let details = issue.world().await.details().await;
+    let expected = "Steps:\nOpen it\nClose it\nBrowser: Firefox\nSystem: Linux\n\
+                    one\ntwo\na b\nlet x;\nlet y;";
+    assert_eq!(text(&details.description), expected);
+    assert_eq!(text(&details.comments[0].text), "Yes\nNo");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_title_of_a_link_is_shown() {
+    let body = "[ok](https://example.com/a \"send \u{202e}keys\") and \
+                ![](https://example.com/b 'or files') and [x](https://example.com/c)";
+    let details = Issue::with(&json!({"body": body})).world().await;
+    let shown = text(&details.details().await.description);
+    let expected = "ok \"send keys\" and https://example.com/b \"or files\" and x";
+    assert_eq!(shown, expected);
 }
 
 #[tokio::test(start_paused = true)]
@@ -413,15 +506,19 @@ async fn a_moved_issue_has_its_new_key() {
 
 #[tokio::test(start_paused = true)]
 async fn an_issue_that_is_not_there_is_an_error() {
-    let gone = || {
-        let data = json!({"repository": {"viewerPermission": "READ", "issue": null}});
+    let none = || {
+        let repo = json!({"viewerPermission": "READ", "isArchived": false, "issue": null});
+        json!({"repository": repo})
+    };
+    let gone = move || {
+        let data = none();
         Reply::graph(&data, &[("NOT_FOUND", "repository.issue")])
     };
     let world = World::answering(move |_| gone()).await;
     let error = world.read(None).await;
     assert_eq!(error, Err(PortError::Refused(Failed::NotFound.to_string())));
     // Without a reason, nobody knows that it's gone.
-    let data = json!({"repository": {"viewerPermission": "READ", "issue": null}});
+    let data = none();
     let world = World::answering(move |_| Reply::graph(&data, &[])).await;
     let error = world.read(None).await;
     assert_eq!(error, Err(PortError::Refused(unreadable().to_string())));
