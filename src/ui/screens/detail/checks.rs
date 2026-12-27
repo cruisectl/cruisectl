@@ -172,7 +172,8 @@ fn draw_new_there(doc: &mut Doc, run: &Run, looks: &Looks, context: &Context) {
     let columns = context.width.saturating_sub(INDENT.len());
     for its in waiting.unwrap_or_default() {
         doc.gap();
-        for line in new_there::lines(its, context.now, columns, context.theme) {
+        let new = new_there::text(its, context.now, columns, context.theme);
+        for line in new.about.into_iter().chain(new.commits) {
             let style = line.style;
             let spans = line.spans.into_iter().map(|span| span.patch_style(style));
             doc.line([Span::raw(INDENT)].into_iter().chain(spans).collect());

@@ -96,7 +96,7 @@ pub(super) fn of(run: &Run) -> Failure {
         rest: rest.map(in_short).collect(),
         tests: tests(run),
         is_workflow_broken: false,
-        is_running: run.state == RunState::Running,
+        state: run.state,
         missing: None,
     }
 }
@@ -122,6 +122,7 @@ fn tests(run: &Run) -> FailedTests {
         shown: shown.collect(),
         more: 0,
         compared: 2,
+        in_part: 0,
     }
 }
 

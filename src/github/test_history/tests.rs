@@ -13,6 +13,7 @@ fn seen(run: u64, branch: &str, names: &[&str]) -> FailedRun {
             at: Timestamp::from_second(run.try_into().expect("a time")).expect("a time"),
         },
         names: names.iter().map(|name| (*name).into()).collect(),
+        knows_all: true,
     }
 }
 
@@ -129,6 +130,30 @@ fn an_earlier_attempt_is_told_beside_its_branch() {
     let tests = known.compare(again);
 
     assert_eq!(told(&tests), [("adds", vec![12, 9])]);
+}
+
+/// Whatever one of the two looks has read is known.
+#[test]
+fn two_looks_at_an_attempt_are_taken_together() {
+    let in_part = |names: &[&str]| FailedRun {
+        knows_all: false,
+        ..seen(3, "main", names)
+    };
+    for (first, second, unsure) in [
+        (in_part(&["adds"]), in_part(&["waits"]), 1),
+        (in_part(&["adds"]), seen(3, "main", &["adds", "waits"]), 0),
+        (seen(3, "main", &["adds", "waits"]), in_part(&[]), 0),
+    ] {
+        let known = TestHistory::default();
+        known.compare(first);
+        known.compare(second);
+
+        let tests = known.compare(seen(9, "main", &["adds", "waits", "new"]));
+
+        let expected = [("adds", vec![3]), ("waits", vec![3]), ("new", vec![])];
+        assert_eq!(told(&tests), expected);
+        assert_eq!((tests.compared, tests.in_part), (1, unsure));
+    }
 }
 
 #[test]

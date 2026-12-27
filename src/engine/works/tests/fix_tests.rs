@@ -61,7 +61,7 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
     WhyFailed {
         jobs,
         is_workflow_broken: false,
-        is_running: false,
+        state: crate::domain::RunState::Failed,
         rest: Vec::new(),
         tests: FailedTests::default(),
         missing: None,

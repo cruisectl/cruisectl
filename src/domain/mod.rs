@@ -127,7 +127,7 @@ pub use subject::{
     ChangeBody, ChangeKind, Changes, Content, Deployment, Deployments, FailedIn, FailedJob,
     FailedStep, FailedTest, FailedTests, Failure, FileChange, Inputs, Log, MergeMethod, MergePlan,
     MergeWay, NewCommit, NewPr, NewThere, NoJobs, NoLog, Remark, SeenRemark, Shipped, Subject,
-    Talk, Thread, ThreadId, ThreadKind, ThreadRights, Workflow, Workflows,
+    Talk, Thread, ThreadId, ThreadKind, ThreadRights, Unsure, Workflow, Workflows,
 };
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,

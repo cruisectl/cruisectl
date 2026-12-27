@@ -281,7 +281,7 @@ async fn a_run_that_waits_for_an_approval_is_not_over() {
 
     let read = failure(&client).await.expect("a failure");
 
-    assert!(read.is_running && !read.is_final());
+    assert!(read.is_running() && !read.is_final());
 }
 
 #[tokio::test(start_paused = true)]

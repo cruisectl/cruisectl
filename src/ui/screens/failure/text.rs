@@ -203,8 +203,8 @@ pub fn why(
         return text;
     };
     let mut jobs = failure.jobs.iter();
-    let has_ended_well = !failure.is_running && !run.state.has_failed();
-    if run.state == RunState::Passed && !failure.jobs.is_empty() {
+    let has_ended_well = failure.has_ended_well();
+    if failure.state == RunState::Passed && !failure.jobs.is_empty() {
         text.doc.note("The run passed, although a job failed.");
         text.doc.gap();
     }
@@ -216,7 +216,7 @@ pub fn why(
         reason(&mut text, first, |text| {
             tests(text, &failure.tests, run, now);
         });
-    } else if failure.is_running {
+    } else if failure.is_running() {
         text.doc.note("No job has failed so far.");
     } else if has_ended_well {
         if failure.rest.is_empty() && failure.missing.is_none() {
@@ -247,8 +247,8 @@ pub fn why(
     let has_failed = |job: &&Job| failure.jobs.iter().any(|failed| failed.id == job.id);
     let running = run.known_jobs().iter();
     let running = running.filter(|job| job.state == RunState::Running && !has_failed(job));
-    let running: Vec<&Job> = running.filter(|_| failure.is_running).collect();
-    let is_unknown = failure.is_running && run.jobs.is_none();
+    let running: Vec<&Job> = running.filter(|_| failure.is_running()).collect();
+    let is_unknown = failure.is_running() && run.jobs.is_none();
     if !running.is_empty() || is_unknown {
         text.doc.gap();
         text.doc.part("running");
@@ -261,7 +261,7 @@ pub fn why(
         }
     }
     // Those that run stand above, with what is newest about them.
-    let is_other = |job: &&Job| !failure.is_running || job.state != RunState::Running;
+    let is_other = |job: &&Job| !failure.is_running() || job.state != RunState::Running;
     let rest: Vec<&Job> = failure.rest.iter().filter(is_other).collect();
     if !rest.is_empty() {
         text.doc.gap();
@@ -360,8 +360,15 @@ fn tests(text: &mut Text, failed: &FailedTests, run: &Run, now: Timestamp) {
     let title = Span::styled(title, text.doc.theme.title());
     text.doc.line(vec![title]);
     for test in failed.shown.iter().take(MOST_TESTS) {
+        let is_sure = failed.in_part == 0;
+        let said = elsewhere(test, run, is_sure, now);
+        text.doc.wrapped(Span::raw(INDENT), &said, Style::new());
+    }
+    let shown = failed.shown.iter().take(MOST_TESTS);
+    if failed.in_part > 0 && shown.into_iter().any(|test| test.elsewhere.is_empty()) {
+        let unsure = "Not everything that failed in them was read, so that isn't sure.";
         text.doc
-            .wrapped(Span::raw(INDENT), &elsewhere(test, run, now), Style::new());
+            .wrapped(Span::raw(INDENT), unsure, text.doc.theme.dim());
     }
     let more = failed.shown.len().saturating_sub(MOST_TESTS) + failed.more;
     if more > 0 {
@@ -372,7 +379,7 @@ fn tests(text: &mut Text, failed: &FailedTests, run: &Run, now: Timestamp) {
 }
 
 /// `cart::adds also failed on main, 2d ago`
-fn elsewhere(test: &FailedTest, run: &Run, now: Timestamp) -> String {
+fn elsewhere(test: &FailedTest, run: &Run, is_sure: bool, now: Timestamp) -> String {
     let runs = test.elsewhere.iter().take(MOST_RUNS).map(|at| {
         let place = if at.run == run.id {
             format!("in attempt {} of this run", at.attempt)
@@ -393,7 +400,12 @@ fn elsewhere(test: &FailedTest, run: &Run, now: Timestamp) -> String {
         ));
     }
     if runs.is_empty() {
-        return format!("{} failed in none of them", test.name);
+        let not_there = if is_sure {
+            "failed in none of them"
+        } else {
+            "wasn't found in them"
+        };
+        return format!("{} {not_there}", test.name);
     }
     format!("{} also failed {}", test.name, runs.join(", and "))
 }

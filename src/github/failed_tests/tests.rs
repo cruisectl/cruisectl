@@ -226,3 +226,29 @@ fn a_log_full_of_failed_tests_stays_small() {
     );
     assert_eq!(names(&long), ["short"]);
 }
+
+/// `ERROR` and a path is how programs in Rust log, also with a time before it.
+#[test]
+fn a_line_of_a_log_is_no_test_of_pytest() {
+    for log in [
+        "ERROR cart::db: connection refused",
+        "2024-01-01T00:00:00Z ERROR hyper::client: no route",
+        "ERROR std::runtime_error: no config",
+        "FAILED cart::db - no connection",
+    ] {
+        assert_eq!(names(log), [""; 0], "{log}");
+    }
+}
+
+#[test]
+fn notes_of_jest_are_no_tests() {
+    let file = "FAIL src/cart.test.js\n";
+    for note in [
+        "Cannot log after tests are done. Did you forget to wait?",
+        "Validation Warning:",
+        "Deprecation Warning:",
+    ] {
+        assert_eq!(names(&format!("{file}  ● {note}")), [""; 0], "{note}");
+    }
+    assert_eq!(names(&format!("{file}  ● adds")).len(), 1);
+}

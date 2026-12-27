@@ -4,12 +4,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::time::Instant;
 
-use crate::domain::{Deployment, NewCommit, NewThere, Sha, Shipped};
+use crate::domain::{Deployment, NewCommit, NewThere, Sha, Shipped, Unsure};
 use crate::github::error::Failed;
 use crate::github::found::Found;
 use crate::github::log_text::tidy;
@@ -26,12 +26,18 @@ const MOST: usize = 5;
 const LIMIT: Duration = Duration::from_secs(10);
 /// So many commits are named, as many as GitHub has on a page.
 const PAGE: usize = 100;
-const NONE_WORKED: &str = "GitHub names no deployment that surely worked among the newest ones.";
+const NONE_WORKED: &str = "GitHub doesn't say which deployment there worked last.";
 const TOO_MANY: &str = "The run waits for too many environments to look at all of them.";
 const NOT_COMPARED: &str = "GitHub can't compare it with the commit that is there now.";
 
+/// So many of the newest deployments are read.
+const NEWEST: usize = 100;
+/// After this time GitHub ends a run, also one that still waits for an approval.
+const LONGEST_RUN: SignedDuration = SignedDuration::from_hours(35 * 24);
+
 /// GitHub adds a state each time, and calls a deployment inactive once another one took
-/// its place. So one of all its states says whether it worked.
+/// its place. So one of all its states says whether it worked. The deployment itself is
+/// made when its run begins to wait, so only the state says when it went out.
 const DEPLOYED: &str = "query Deployed(
   $owner: String!, $name: String!, $environment: String!, $first: Int!
 ) {
@@ -43,7 +49,7 @@ const DEPLOYED: &str = "query Deployed(
       pageInfo { hasNextPage }
       nodes {
         commitOid createdAt
-        statuses(first: 20) { pageInfo { hasNextPage } nodes { state } }
+        statuses(first: 50) { pageInfo { hasNextPage } nodes { state createdAt } }
       }
     }
   }
@@ -76,8 +82,23 @@ struct RawDeployment {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawStatus {
     state: String,
+    created_at: Timestamp,
+}
+
+/// A deployment with all of its states.
+struct Known {
+    commit: Sha,
+    states: Vec<RawStatus>,
+}
+
+/// The one that went out last.
+struct Last {
+    commit: Sha,
+    at: Timestamp,
+    doubt: Option<Unsure>,
 }
 
 #[derive(Deserialize)]
@@ -141,14 +162,14 @@ async fn read(on: &Reader, repo: &str, head: &Sha, environment: &str) -> Result<
         "owner": owner,
         "name": name,
         "environment": environment,
-        "first": 30,
+        "first": NEWEST,
     });
     let read = on.ask::<Answer<WithDeployments>>(DEPLOYED, variables);
     let list = whole(read.await?)?.repository.deployments;
     let Some(last) = last_that_worked(list)? else {
         return Ok(NewThere::First);
     };
-    let from = Sha(last.commit_oid);
+    let from = last.commit;
     let new = if from == *head {
         Arc::new(Difference {
             ahead: 0,
@@ -160,34 +181,82 @@ async fn read(on: &Reader, repo: &str, head: &Sha, environment: &str) -> Result<
     };
     Ok(NewThere::Since(Shipped {
         from,
-        at: last.created_at,
+        at: last.at,
+        doubt: last.doubt,
         ahead: new.ahead,
         behind: new.behind,
         commits: new.commits.clone(),
     }))
 }
 
-/// `None` if there is surely none. An error means that a newer one, or any at all, could
-/// have worked.
-fn last_that_worked(list: List<RawDeployment>) -> Result<Option<RawDeployment>, Failed> {
-    let unclear = || Err(Failed::Refused(NONE_WORKED.into()));
-    for deployment in list.nodes {
-        let Some(deployment) = deployment else {
-            return unclear();
-        };
-        let states = &deployment.statuses;
-        let mut known = states.nodes.iter().flatten();
-        if known.any(|status| status.state == "SUCCESS") {
-            return Ok(Some(deployment));
-        }
-        if states.page_info.has_next_page || states.nodes.iter().any(Option::is_none) {
-            return unclear();
-        }
+impl Known {
+    /// An error means that something about it is missing.
+    fn new(raw: Option<RawDeployment>) -> Result<Self, Failed> {
+        let states = raw.and_then(|raw| {
+            let is_whole = !raw.statuses.page_info.has_next_page;
+            let states: Option<Vec<_>> = raw.statuses.nodes.into_iter().collect();
+            let commit = Sha(raw.commit_oid);
+            Some(Self {
+                commit,
+                states: states.filter(|_| is_whole)?,
+            })
+        });
+        states.ok_or_else(unclear)
     }
-    if list.page_info.has_next_page {
-        return unclear();
+
+    /// When it last had one of these states.
+    fn last(&self, wanted: &[&str]) -> Option<Timestamp> {
+        let states = self.states.iter();
+        let states = states.filter(|status| wanted.contains(&&status.state[..]));
+        states.map(|status| status.created_at).max()
     }
-    Ok(None)
+
+    /// Whether it changes something right now.
+    fn is_running(&self) -> bool {
+        let ended = self.last(&["SUCCESS", "FAILURE", "ERROR", "INACTIVE"]);
+        let began = self.last(&["IN_PROGRESS"]);
+        began.is_some() && began > ended
+    }
+
+    /// Whether it failed after this time. One that was rejected never began.
+    fn failed_after(&self, at: Timestamp) -> bool {
+        let has_begun = self.last(&["WAITING"]).is_none() || self.last(&["IN_PROGRESS"]).is_some();
+        has_begun && self.last(&["FAILURE", "ERROR"]) > Some(at)
+    }
+}
+
+fn unclear() -> Failed {
+    Failed::Refused(NONE_WORKED.into())
+}
+
+/// `None` if there is surely none. An error means that one could have worked of which
+/// nobody knows.
+fn last_that_worked(list: List<RawDeployment>) -> Result<Option<Last>, Failed> {
+    let is_cut = list.page_info.has_next_page;
+    let count = list.nodes.len();
+    let oldest = list.nodes.iter().flatten().map(|raw| raw.created_at).min();
+    let known = list.nodes.into_iter().map(Known::new);
+    let known = known.collect::<Result<Vec<_>, _>>()?;
+    let worked = known.iter();
+    let worked = worked.filter_map(|its| Some((its.last(&["SUCCESS"])?, &its.commit)));
+    let Some((at, commit)) = worked.max_by_key(|(at, _)| *at) else {
+        return if is_cut { Err(unclear()) } else { Ok(None) };
+    };
+    let can_be_later = |oldest: Timestamp| oldest + LONGEST_RUN > at;
+    let doubt = if known.iter().any(Known::is_running) {
+        Some(Unsure::Running)
+    } else if known.iter().any(|its| its.failed_after(at)) {
+        Some(Unsure::Failed)
+    } else if is_cut && oldest.is_some_and(can_be_later) {
+        Some(Unsure::Unread(count))
+    } else {
+        None
+    };
+    Ok(Some(Last {
+        commit: commit.clone(),
+        at,
+        doubt,
+    }))
 }
 
 async fn difference(

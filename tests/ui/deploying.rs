@@ -675,6 +675,7 @@ fn shipped(ahead: usize, behind: usize) -> NewThere {
     NewThere::Since(Shipped {
         from: Sha("1d2c3b4a5".into()),
         at: ago(2 * 24 * 60),
+        doubt: None,
         ahead,
         behind,
         commits: commits(ahead.min(100)),
@@ -840,6 +841,7 @@ fn a_commit_is_shown_as_what_it_is() {
     let odd = NewThere::Since(Shipped {
         from: Sha("1d2c3b4a5".into()),
         at: ago(5),
+        doubt: None,
         ahead: 2,
         behind: 0,
         commits: vec![
@@ -871,6 +873,7 @@ fn signs_that_nobody_sees_are_left_out() {
     let since = NewThere::Since(Shipped {
         from: Sha("1d2c3b4a5".into()),
         at: ago(5),
+        doubt: None,
         ahead: 1,
         behind: 0,
         commits: vec![NewCommit {
@@ -934,14 +937,18 @@ fn nobody_gets_lost_below_the_last_commit() {
     );
 }
 
-/// What GitHub says about another attempt is not about this page.
+/// What GitHub says about another attempt or commit is not about this page.
 #[test]
 fn the_page_shows_no_changes_of_another_attempt() {
-    let ui = page_with(|found| {
-        found.waiting = vec![changing(shipped(2, 0))];
-        found.attempt += 1;
-    });
-    assert!(!ui.shows("Change 2"), "{}", ui.text());
+    let other_attempt = |found: &mut Deployments| found.attempt += 1;
+    let other_commit = |found: &mut Deployments| found.head = Sha("fff".into());
+    for change in [&other_attempt as &dyn Fn(&mut Deployments), &other_commit] {
+        let ui = page_with(|found| {
+            found.waiting = vec![changing(shipped(2, 0))];
+            change(found);
+        });
+        assert!(!ui.shows("Change 2"), "{}", ui.text());
+    }
 }
 
 #[test]
@@ -957,4 +964,103 @@ fn the_form_to_approve_with_changes() {
     (staging.environment, staging.name) = (8, "staging".into());
     let ui = form("a", &[changing(shipped(12, 2)), staging]);
     insta::assert_snapshot!(ui.text());
+}
+
+/// The commits below them move.
+#[test]
+fn the_warnings_stay_in_view() {
+    let unsure = with_doubt(shipped(50, 2), Unsure::Failed);
+    let mut ui = form("a", &[changing(shipped(50, 0))]);
+    ui.key(KeyCode::PageDown);
+    // They can also come while the user reads.
+    later(&mut ui, |found| {
+        found.waiting = vec![changing(unsure.clone())];
+    });
+    for _ in 0..2 {
+        for text in [
+            "New in \"production\": 50 commits.",
+            "! 2 commits that it got before would be gone.",
+            "! A later deployment there failed.",
+        ] {
+            assert!(ui.shows(text), "{text}\n{}", ui.text());
+        }
+        assert!(!ui.shows("Change 50"), "{}", ui.text());
+        ui.key(KeyCode::PageDown);
+    }
+}
+
+/// Nothing gets lost if they need more room than there is.
+#[test]
+fn long_warnings_can_be_read_to_the_end() {
+    let mut production = changing(NewThere::Unknown("GitHub is slow. ".repeat(60)));
+    production.reviewers = (0..90).map(|at| format!("reviewer-{at}")).collect();
+    let mut ui = form("a", &[production]);
+    assert!(ui.shows("PgDn Read on"), "{}", ui.text());
+    for _ in 0..30 {
+        ui.key(KeyCode::PageDown);
+    }
+    assert!(!ui.shows("What would be new"), "{}", ui.text());
+    assert!(!ui.shows("PgDn"), "{}", ui.text());
+}
+
+fn with_doubt(new: NewThere, doubt: Unsure) -> NewThere {
+    match new {
+        NewThere::Since(new) => NewThere::Since(Shipped {
+            doubt: Some(doubt),
+            ..new
+        }),
+        other => other,
+    }
+}
+
+/// Then nobody knows what is there now.
+#[test]
+fn a_doubt_about_what_is_there_is_told() {
+    for (ahead, behind, expected) in [
+        (3, 0, "3 commits. It got 1d2c3b4 last, deployed 2d ago."),
+        (
+            0,
+            0,
+            "\"production\" got this commit already, deployed 2d ago.",
+        ),
+        (
+            0,
+            4,
+            "\"production\" got 1d2c3b4 last, deployed 2d ago. ! This is older than what \
+             \"production\" got last. 4 commits would be gone.",
+        ),
+    ] {
+        for (doubt, why) in [
+            (
+                Unsure::Running,
+                "! Another deployment there is still running.",
+            ),
+            (
+                Unsure::Failed,
+                "! A later deployment there failed. Look on GitHub how far it got.",
+            ),
+            (
+                Unsure::Unread(100),
+                "! Only the newest 100 deployments were read. An older one can have gone out \
+                 later.",
+            ),
+        ] {
+            for ui in both(&with_doubt(shipped(ahead, behind), doubt)) {
+                let text = in_one_line(&ui);
+                assert!(text.contains(expected), "{expected}\n{}", ui.text());
+                assert!(text.contains(why), "{why}\n{}", ui.text());
+                assert!(!text.contains(" now"), "{}", ui.text());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_long_name_leaves_room_for_the_commits() {
+    let mut long = changing(shipped(3, 2));
+    long.name = "production-".repeat(20);
+    let ui = form("a", &[long]);
+    for text in ["2 commits that are there now", "Change 3  lena"] {
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
 }

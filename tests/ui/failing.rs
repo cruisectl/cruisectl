@@ -126,6 +126,7 @@ fn a_test_that_failed_elsewhere_too_says_where_before_the_log() {
             shown: vec![two, again, new],
             more: 0,
             compared: 4,
+            in_part: 0,
         };
     });
     assert_order(
@@ -142,6 +143,32 @@ fn a_test_that_failed_elsewhere_too_says_where_before_the_log() {
     );
 }
 
+#[test]
+fn runs_that_were_read_in_part_prove_nothing() {
+    let unsure = "Not everything that failed in them was read, so that isn't sure.";
+    let ui = |in_part, elsewhere: &[(u64, &str, i64)]| {
+        let shown = vec![failed_test("cart::adds", elsewhere)];
+        why_with(FAILED, move |failure| {
+            failure.tests = FailedTests {
+                shown: shown.clone(),
+                more: 0,
+                compared: 4,
+                in_part,
+            };
+        })
+    };
+    let part = ui(1, &[]);
+    assert_order(&part, &["cart::adds wasn't found in them", unsure]);
+    assert!(!part.shows("none of them"), "{}", part.text());
+
+    // Where it failed is sure.
+    let found = ui(1, &[(8, "main", 50)]);
+    assert!(!found.shows(unsure), "{}", found.text());
+    let whole = ui(0, &[]);
+    assert_shows(&whole, &["cart::adds failed in none of them"]);
+    assert!(!whole.shows(unsure), "{}", whole.text());
+}
+
 /// "New" would be a guess then.
 #[test]
 fn without_another_run_nothing_is_said_about_the_tests() {
@@ -150,6 +177,7 @@ fn without_another_run_nothing_is_said_about_the_tests() {
             shown: vec![failed_test("cart::adds", &[])],
             more: 0,
             compared: 0,
+            in_part: 0,
         };
     });
     assert_shows(
@@ -175,6 +203,7 @@ fn many_failed_tests_leave_room_for_the_log() {
             shown: [first].into_iter().chain(others).collect(),
             more: 30,
             compared: 1,
+            in_part: 0,
         };
     });
     assert_order(
@@ -614,7 +643,7 @@ fn a_running_job_shows_its_finished_steps() {
 /// The list of runs can be older than the answer about this one.
 #[test]
 fn no_job_still_runs_in_a_run_that_is_over() {
-    let ui = why_with(RUNNING, |failure| failure.is_running = false);
+    let ui = why_with(RUNNING, |failure| failure.state = RunState::Passed);
 
     assert!(!ui.shows("Still running"), "{}", ui.text());
 }
@@ -734,4 +763,17 @@ fn it_looks_tidy() {
             insta::assert_snapshot!(format!("{name}_{width}x{height}"), ui.text());
         }
     }
+}
+
+/// The list still has it as running, and GitHub says that it is over and has failed.
+/// Then the engine sends no other jobs.
+#[test]
+fn a_run_that_failed_meanwhile_has_jobs() {
+    let ui = why_with(RUNNING, |failure| {
+        failure.jobs.clear();
+        failure.rest.clear();
+        failure.state = RunState::Failed;
+        failure.missing = None;
+    });
+    assert!(!ui.shows("This run has no jobs."), "{}", ui.text());
 }

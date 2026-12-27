@@ -51,7 +51,7 @@ On a run, `r` runs the failed jobs, all of them or a single one again, on the sa
 
 On a run that waits for an approval, `a` approves and `x` rejects it. You see the run and its attempt, the commit, who started it and who may approve, and to approve you type the name of the environment. For environments in the setting `quick_environments`, a yes is enough.
 
-Before you answer, you see what is new for the environment: the commits since the last deployment to it that worked, and a warning if commits that are there now would be gone. `PgDn` reads on. If GitHub doesn't tell, it says so. The Checks tab shows the same.
+Before you answer, you see what is new for the environment: the commits since the last deployment to it that worked, and a warning if commits that are there now would be gone, or if a later deployment failed or still runs. `PgDn` shows more commits. If GitHub doesn't tell, it says so. The Checks tab shows the same.
 
 In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. The [guide](guide.md#comments-on-a-pull-request) says more.
 
@@ -61,7 +61,7 @@ In a story, `Enter` also opens the link in the selected row, and `Esc` then goes
 
 On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done. On a run that has begun and didn't fail, `Enter` lists its jobs, and `Enter` on a job shows its log.
 
-If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only runs whose failure you opened since the engine started, so "in none of them" doesn't mean that a test never failed before.
+If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only with runs whose failure it has read since the engine started, so "in none of them" doesn't mean that a test never failed before.
 
 | Command | What it does |
 |---|---|

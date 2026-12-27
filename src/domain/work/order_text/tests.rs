@@ -168,7 +168,7 @@ fn failure(jobs: Vec<FailedJob>) -> Failure {
         rest: Vec::new(),
         tests: FailedTests::default(),
         is_workflow_broken: false,
-        is_running: false,
+        state: crate::domain::RunState::Failed,
         missing: None,
     }
 }

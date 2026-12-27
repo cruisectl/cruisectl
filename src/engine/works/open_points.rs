@@ -365,7 +365,7 @@ mod tests {
         let why = |jobs: &[u64]| WhyFailed {
             jobs: jobs.iter().copied().map(job).collect(),
             is_workflow_broken: false,
-            is_running: false,
+            state: crate::domain::RunState::Failed,
             rest: Vec::new(),
             tests: FailedTests::default(),
             missing: None,

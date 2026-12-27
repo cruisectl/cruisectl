@@ -53,6 +53,7 @@ fn new_since_last_time(run: &Run) -> Shipped {
     Shipped {
         from: Sha(DEPLOYED.into()),
         at: run.at - 72.hours(),
+        doubt: None,
         ahead: commits.len(),
         behind: 0,
         commits,

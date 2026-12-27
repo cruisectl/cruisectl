@@ -79,7 +79,8 @@ async fn the_commits_since_the_last_deployment_that_worked_are_named() {
     };
     let expected = Shipped {
         from: Sha("ccc".into()),
-        at: "2026-12-18T10:00:00Z".parse().expect("a time"),
+        at: "2026-12-18T11:00:00Z".parse().expect("a time"),
+        doubt: Some(Unsure::Failed),
         ahead: 2,
         behind: 1,
         commits: vec![
@@ -124,7 +125,7 @@ async fn a_list_that_is_cut_proves_nothing() {
         let (_fake, new) = of(data).await;
         let why = unknown(new);
         assert!(
-            why.starts_with("GitHub names no deployment that surely worked"),
+            why.starts_with("GitHub doesn't say which deployment"),
             "{why}"
         );
     }
@@ -262,4 +263,73 @@ async fn of_many_environments_only_the_first_are_compared() {
         .into_iter()
         .filter(|seen| seen.url.path() == "/graphql");
     assert_eq!(asked.count(), MOST);
+}
+
+/// With the day and the hour of each state.
+fn states(commit: &str, day: u32, states: &[(&str, u32, u32)]) -> Value {
+    let mut deployment = deployed(commit, day, &[]);
+    let state = |(state, day, hour): &(&str, u32, u32)| json!({"state": state, "createdAt": format!("2026-12-{day:02}T{hour:02}:00:00Z")});
+    deployment["statuses"]["nodes"] = states.iter().map(state).collect();
+    deployment
+}
+
+/// GitHub makes a deployment when a run begins to wait. The one of the 17th was let
+/// through on the 20th, after the one of the 19th.
+#[tokio::test(start_paused = true)]
+async fn what_went_out_last_is_there() {
+    let data = github(1).deployed(&[
+        states("bbb", 19, &[("SUCCESS", 19, 10)]),
+        states("aaa", 17, &[("SUCCESS", 20, 10), ("WAITING", 17, 10)]),
+    ]);
+    let (_fake, new) = of(data.page(&compare("aaa"), compared(0, &[]))).await;
+    let new = since(new);
+    let at = "2026-12-20T10:00:00Z".parse().expect("a time");
+    assert_eq!((&new.from.0[..], new.at, new.doubt), ("aaa", at, None));
+}
+
+/// Then something else can be there by now.
+#[tokio::test(start_paused = true)]
+async fn what_happened_after_the_last_success_is_told() {
+    let worked = || states("ccc", 18, &[("SUCCESS", 18, 10)]);
+    let failed = ("FAILURE", 19, 10);
+    for (other, doubt) in [
+        (&[("IN_PROGRESS", 19, 9)][..], Some(Unsure::Running)),
+        (&[failed, ("IN_PROGRESS", 19, 9)], Some(Unsure::Failed)),
+        (&[("ERROR", 19, 10)], Some(Unsure::Failed)),
+        // It waited, and somebody said no.
+        (&[failed, ("WAITING", 19, 9)], None),
+        (
+            &[failed, ("IN_PROGRESS", 19, 9), ("WAITING", 19, 8)],
+            Some(Unsure::Failed),
+        ),
+        // The one that worked came later.
+        (&[("FAILURE", 18, 9), ("IN_PROGRESS", 18, 8)], None),
+        (&[("QUEUED", 19, 9)], None),
+        // The two can have the same second.
+        (&[("INACTIVE", 17, 9), ("IN_PROGRESS", 17, 9)], None),
+    ] {
+        let data = github(1).deployed(&[states("bbb", 19, other), worked()]);
+        let (_fake, new) = of(data.page(&compare("ccc"), compared(0, &[]))).await;
+        let new = since(new);
+        assert_eq!((&new.from.0[..], new.doubt), ("ccc", doubt), "{other:?}");
+    }
+}
+
+/// A run ends after 35 days, also one that waits.
+#[tokio::test(start_paused = true)]
+async fn an_older_deployment_that_nobody_read_can_have_gone_out_later() {
+    for (oldest, doubt) in [
+        ("2026-11-20T10:00:00Z", Some(Unsure::Unread(2))),
+        ("2026-11-10T10:00:00Z", None),
+    ] {
+        let mut old = deployed("bbb", 1, &["FAILURE"]);
+        old["createdAt"] = oldest.into();
+        let list = json!({"repository": {"deployments": {
+            "pageInfo": {"hasNextPage": true},
+            "nodes": [states("ccc", 18, &[("SUCCESS", 18, 10)]), old],
+        }}});
+        let data = github(1).query("Deployed", Reply::graph(&list, &[]));
+        let (_fake, new) = of(data.page(&compare("ccc"), compared(0, &[]))).await;
+        assert_eq!(since(new).doubt, doubt, "{oldest}");
+    }
 }

@@ -162,3 +162,37 @@ fn a_failure_with_known_tests_is_compared_again() {
     });
     assert_eq!(asks(&mut ui, 900), Some(failure(1)));
 }
+
+/// Each answer takes 11 seconds, such as when GitHub is slow with a comparison.
+#[test]
+fn slow_answers_keep_nobody_out() {
+    let mut data = snapshot();
+    let failed = data.runs[0].clone();
+    for id in 0..4_u64 {
+        data.runs.push(Run {
+            id: 900 + id,
+            workflow: format!("Deploy {id}"),
+            series: format!("{id}"),
+            pr: failed.pr.clone(),
+            head: failed.head.clone(),
+            branch: failed.branch.clone(),
+            ..data.runs[2].clone()
+        });
+    }
+    let mut ui = detail(data, story(148));
+    ui.keys("6");
+    let mut asked = std::collections::BTreeSet::new();
+    for round in 0..14_i64 {
+        let at = now() + SignedDuration::from_secs(round * 11);
+        let Some((ask, at)) = ui.looks_for(at) else {
+            continue;
+        };
+        asked.insert(format!("{at:?}"));
+        ui.app.on_message(ToUi::Look {
+            ask,
+            at,
+            answer: Err(OFFLINE.into()),
+        });
+    }
+    assert_eq!(asked.len(), 5, "{asked:#?}");
+}

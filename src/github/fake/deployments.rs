@@ -53,9 +53,12 @@ pub(crate) fn answer(by: u64, state: &str, comment: &str, environments: &[u64]) 
     })
 }
 
-/// A deployment to an environment, and all the states it has had.
+/// A deployment to an environment, and all the states it has had, the newest first. The
+/// first of them came with the deployment, and each of the others an hour later.
 pub(crate) fn deployed(commit: &str, day: u32, states: &[&str]) -> Value {
-    let states: Vec<Value> = states.iter().map(|state| json!({"state": state})).collect();
+    let hours = (10..10 + states.len()).rev();
+    let state = |(state, hour): (&&str, usize)| json!({"state": state, "createdAt": format!("2026-12-{day:02}T{hour}:00:00Z")});
+    let states: Vec<Value> = states.iter().zip(hours).map(state).collect();
     json!({
         "commitOid": commit,
         "createdAt": format!("2026-12-{day:02}T10:00:00Z"),

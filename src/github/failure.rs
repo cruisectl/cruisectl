@@ -8,7 +8,7 @@ use serde::Deserialize;
 use tokio::time::Instant;
 
 use super::error::{Failed, read_failed};
-use super::failed_tests::failed_tests;
+use super::failed_tests::{MOST as MOST_TESTS, failed_tests};
 use super::first_error::{Annotation, Level, first_error, guess_from_end};
 use super::found::Found;
 use super::line::WHOLE_READ_OF_USER;
@@ -79,14 +79,10 @@ pub(super) async fn read(
     let (state, origin) = asking.attempt(&at).await?;
     let (jobs, is_whole) = asking.jobs(&[&at[..], &["jobs"]].concat()).await?;
     let count = jobs.len();
-    let is_running = matches!(
-        state,
-        RunState::Queued | RunState::Running | RunState::WaitingForApproval
-    );
     let (mut failed, rest): (Vec<JobAt>, Vec<JobAt>) =
         jobs.into_iter().partition(JobAt::has_failed);
+    let has_ended_well = !state.is_going_on() && !state.has_failed();
     // A run that passed has nothing to explain, so the jobs that came are enough.
-    let has_ended_well = !is_running && !state.has_failed();
     if failed.is_empty() && !is_whole && (!has_ended_well || rest.is_empty()) {
         let text = "GitHub didn't send all jobs of this run. Try again, or open it on GitHub.";
         return Err(Failed::NoAnswer(text.into()));
@@ -95,12 +91,20 @@ pub(super) async fn read(
     failed.sort_by_key(|job| (job.ended.is_none(), job.ended, job.job.id));
     let mut read = Vec::new();
     let mut names: Vec<String> = Vec::new();
+    // Otherwise a test can have failed in it that nobody read.
+    let mut knows_all = is_whole && !state.may_go_on();
     for (index, job) in failed.iter().enumerate() {
         if index >= MOST_READ {
+            knows_all = false;
             read.push(job.unread());
             continue;
         }
-        let ReadJob { job, tests } = asking.failed_job(job).await?;
+        let ReadJob {
+            job,
+            tests,
+            has_all_tests,
+        } = asking.failed_job(job).await?;
+        knows_all &= has_all_tests;
         read.push(job);
         // The same tests often run in several jobs.
         let new = tests.into_iter().filter(|name| !names.contains(name));
@@ -116,6 +120,7 @@ pub(super) async fn read(
                 at: started,
             },
             names,
+            knows_all,
         })
     });
     Ok(Failure {
@@ -127,7 +132,7 @@ pub(super) async fn read(
         },
         tests: tests.unwrap_or_default(),
         is_workflow_broken: count == 0 && state.has_failed(),
-        is_running,
+        state,
         missing: (!is_whole).then_some(if count < MOST_JOBS {
             NoJobs::Failed
         } else {
@@ -224,6 +229,8 @@ impl JobAt {
 struct ReadJob {
     job: FailedJob,
     tests: Vec<String>,
+    /// Whether the log was read to its end, and all of its tests fit.
+    has_all_tests: bool,
 }
 
 /// The bytes of a log, or of its end.
@@ -309,6 +316,7 @@ impl<'a> Asking<'a> {
         if let Some(finding) = &mut finding {
             finding.is_sure &= !lacks_notes;
         }
+        let has_all_tests = log.missing.is_none() && tests.len() < MOST_TESTS;
         let read = FailedJob {
             finding,
             lacks_notes,
@@ -323,10 +331,15 @@ impl<'a> Asking<'a> {
             let read = ReadJob {
                 job: read.clone(),
                 tests: tests.clone(),
+                has_all_tests,
             };
             self.on.keep(&kept_at, "", Arc::new(read), size);
         }
-        Ok(ReadJob { job: read, tests })
+        Ok(ReadJob {
+            job: read,
+            tests,
+            has_all_tests,
+        })
     }
 
     /// Empty if the login may not read them: tokens for single repos never may.

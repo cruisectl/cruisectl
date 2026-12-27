@@ -70,6 +70,14 @@ pub enum RunState {
 }
 
 impl RunState {
+    /// Whether more can still happen in it.
+    pub fn is_going_on(self) -> bool {
+        matches!(
+            self,
+            Self::Queued | Self::Running | Self::WaitingForApproval
+        )
+    }
+
     /// Whether it is not over, or waits for somebody, as far as anybody knows.
     pub fn may_go_on(self) -> bool {
         matches!(
@@ -134,9 +142,8 @@ impl Job {
     /// What it does right now. `None` also if nobody asked for its steps, or if it is
     /// between two of them.
     pub fn current_step(&self) -> Option<&StepState> {
-        let is_running = |step: &&StepState| step.state == RunState::Running;
         let mut steps = self.steps.iter();
-        let step = steps.rfind(is_running);
+        let step = steps.find(|step| step.state == RunState::Running);
         step.filter(|_| self.state == RunState::Running)
     }
 }

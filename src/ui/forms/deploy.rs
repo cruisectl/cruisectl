@@ -5,7 +5,7 @@ use std::cell::Cell;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::text::Line;
+use ratatui::text::Text;
 
 use super::start::list::{draw_input, row_line, scrolled};
 use super::start::page::{Page, draw_long_trouble, hint};
@@ -58,8 +58,8 @@ struct DeployForm {
     comment: Input,
     problem: Option<String>,
     top: Cell<usize>,
-    /// Which part of the changes is visible.
-    changes: Scroll,
+    /// Which of the new commits are visible.
+    commits: Scroll,
 }
 
 /// How far the user has read in something that is longer than its place.
@@ -116,7 +116,7 @@ impl DeployForm {
             comment: Input::default(),
             problem: None,
             top: Cell::default(),
-            changes: Scroll::default(),
+            commits: Scroll::default(),
         }
     }
 
@@ -159,7 +159,7 @@ impl DeployForm {
         let its = its.map(|its| (its.environment, its.name.clone()));
         let id = |chosen: &Option<Choice>| chosen.as_ref().map(|(id, _)| *id);
         if its.is_some() && id(&its) != id(&self.chosen) {
-            self.changes.top.set(0);
+            self.commits.top.set(0);
         }
         self.chosen = its.or(self.chosen.take());
         self.problem = None;
@@ -252,8 +252,8 @@ impl DeployForm {
         let what = if self.approve { "Approve" } else { "Reject" };
         let can_send = self.chosen().is_some_and(|its| self.refusal(its).is_none());
         let moves = self.waiting().len() > 1 || self.chosen().is_none() && self.has_say();
-        let top = self.changes.top.get();
-        let below = top < self.changes.last_top.get();
+        let top = self.commits.top.get();
+        let below = top < self.commits.last_top.get();
         let hints = [
             (can_send, hint("Enter", what, KeyCode::Enter)),
             (below, hint("PgDn", "Read on", KeyCode::PageDown)),
@@ -268,7 +268,7 @@ impl DeployForm {
 
     /// Where the comment, the environments and the changes go. The environments leave at
     /// least half of the room to the changes.
-    fn parts(&self, inside: Rect, changes: &[Line]) -> [Rect; 3] {
+    fn parts(&self, inside: Rect, has_changes: bool) -> [Rect; 3] {
         let has_say = u16::from(self.has_say());
         let [comment, _, rest] = Layout::vertical([
             Constraint::Length(has_say),
@@ -276,7 +276,7 @@ impl DeployForm {
             Constraint::Fill(1),
         ])
         .areas(inside);
-        if changes.is_empty() {
+        if !has_changes {
             return [comment, rest, Rect::default()];
         }
         let list = u16::try_from(self.waiting().len()).unwrap_or(u16::MAX);
@@ -328,12 +328,20 @@ impl Form for DeployForm {
             hints: &[],
         };
         let columns = usize::from(area.width);
-        let changes = self.chosen();
-        let changes = changes.map(|its| new_there::lines(its, view.now, columns, view.theme));
-        let changes = changes.unwrap_or_default();
-        let [comment, list, place] = self.parts(page.inside(area), &changes);
+        let new = self.chosen();
+        let new = new.map(|its| new_there::text(its, view.now, columns, view.theme));
+        let new = new.unwrap_or_default();
+        let [comment, list, changes] = self.parts(page.inside(area), !new.about.is_empty());
+        // Whoever answers has to see the warnings, wherever they are in the commits.
+        // Without room for a commit below them, all of it moves.
+        let about = u16::try_from(new.about.len()).unwrap_or(u16::MAX);
+        let fixed = if about < changes.height { about } else { 0 };
+        let mut lines = [new.about, new.commits].concat();
+        let moving = lines.split_off(usize::from(fixed));
+        let [about, commits] =
+            Layout::vertical([Constraint::Length(fixed), Constraint::Fill(1)]).areas(changes);
         // The keys depend on whether all of it is visible.
-        let top = self.changes.fit(changes.len(), place.height);
+        let top = self.commits.fit(moving.len(), commits.height);
         let hints = self.hints();
         page.hints = &hints;
         let inside = page.draw(frame, area, view);
@@ -345,20 +353,19 @@ impl Form for DeployForm {
             draw_input(frame, comment, "Comment > ", &self.comment, view);
         }
         self.draw_list(frame, list, view);
-        for (line, row) in changes.into_iter().skip(top).zip(place.rows()) {
-            frame.render_widget(line, row);
-        }
+        frame.render_widget(Text::from(lines), about);
+        frame.render_widget(Text::from_iter(moving.into_iter().skip(top)), commits);
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         match key.code {
             KeyCode::Esc => return FormStep::Close,
             KeyCode::Enter => return self.send(),
-            KeyCode::PageDown => self.changes.down(self.changes.page()),
-            KeyCode::PageUp => self.changes.up(self.changes.page()),
+            KeyCode::PageDown => self.commits.down(self.commits.page()),
+            KeyCode::PageUp => self.commits.up(self.commits.page()),
             // The wheel sends these, and there is nothing else to move.
-            KeyCode::Down if self.is_alone() => self.changes.down(1),
-            KeyCode::Up if self.is_alone() => self.changes.up(1),
+            KeyCode::Down if self.is_alone() => self.commits.down(1),
+            KeyCode::Up if self.is_alone() => self.commits.up(1),
             KeyCode::Down => {
                 let last = self.waiting().len().saturating_sub(1);
                 self.choose(self.place().map_or(0, |place| (place + 1).min(last)));

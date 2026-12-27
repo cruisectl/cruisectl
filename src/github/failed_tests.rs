@@ -7,9 +7,20 @@ use crate::domain::{LineKind, LogLine};
 mod tests;
 
 /// So many of one log.
-const MOST: usize = 500;
+pub const MOST: usize = 500;
 /// Of a name. A cut one could stand for several tests, so longer ones are left out.
 const MAX_CHARS: usize = 300;
+/// Tests, and the texts whose examples pytest runs.
+const PYTEST_FILES: [&str; 5] = [".py", ".txt", ".rst", ".md", ".ipynb"];
+/// What Jest marks like a test, and what isn't one.
+const JEST_NOTES: [&str; 6] = [
+    "Console",
+    "Test suite failed to run",
+    "Cannot log after tests are done.",
+    "Validation Warning:",
+    "Validation Error:",
+    "Deprecation Warning:",
+];
 
 /// Every test once, in the order of the log.
 pub fn failed_tests(lines: &[LogLine]) -> Vec<String> {
@@ -110,7 +121,7 @@ impl Found {
             self.of_jest = None;
         }
         let name = text.strip_prefix("● ")?;
-        let is_test = !["Console", "Test suite failed to run"].contains(&name);
+        let is_test = !JEST_NOTES.iter().any(|note| name.starts_with(note));
         let file = self.of_jest.as_ref().filter(|_| is_test)?;
         Some(format!("{file} › {name}"))
     }
@@ -188,7 +199,9 @@ fn pytest(text: &str) -> Option<String> {
     let rest = text.strip_prefix("FAILED ");
     let rest = rest.or_else(|| text.strip_prefix("ERROR "))?;
     let (file, _) = rest.split_once("::")?;
-    if file.is_empty() || file.contains(' ') {
+    // Programs log `ERROR cart::db: no connection`, and that is no test.
+    let is_file = PYTEST_FILES.iter().any(|end| file.ends_with(end));
+    if !is_file || file.contains(' ') {
         return None;
     }
     // The values of a test stand in brackets, with any text in them.

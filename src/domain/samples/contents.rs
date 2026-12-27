@@ -444,9 +444,10 @@ fn failure() -> Failure {
             }],
             more: 2,
             compared: 3,
+            in_part: 1,
         },
         is_workflow_broken: true,
-        is_running: true,
+        state: RunState::Running,
         missing: Some(NoJobs::Failed),
     }
 }
@@ -457,15 +458,26 @@ fn deployments() -> Vec<Deployment> {
         title: "Add card form".into(),
         author,
     };
-    let since = NewThere::Since(Shipped {
-        from: sha(),
-        at: at(5),
-        ahead: 3,
-        behind: 1,
-        commits: vec![commit(Some("lena".into())), commit(None)],
-    });
+    let since = |doubt| {
+        Some(NewThere::Since(Shipped {
+            from: sha(),
+            at: at(5),
+            doubt,
+            ahead: 3,
+            behind: 1,
+            commits: vec![commit(Some("lena".into())), commit(None)],
+        }))
+    };
     let unknown = NewThere::Unknown("You're offline.".into());
-    let all = [Some(since), Some(NewThere::First), Some(unknown), None];
+    let all = [
+        since(None),
+        since(Some(Unsure::Running)),
+        since(Some(Unsure::Failed)),
+        since(Some(Unsure::Unread(100))),
+        Some(NewThere::First),
+        Some(unknown),
+        None,
+    ];
     let deployment = |new_there| Deployment {
         environment: 5,
         name: "production".into(),

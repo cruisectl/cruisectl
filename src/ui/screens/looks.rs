@@ -68,7 +68,10 @@ impl Looks {
             return None;
         }
         let is_due = |at: &Subject| self.find(at).is_none_or(|look| look.is_due(now));
-        wanted.into_iter().find(is_due)
+        let due = wanted.into_iter().filter(is_due);
+        // Answers can take longer than it takes until the first one is due again. So
+        // whoever waits longest goes first, and before all that nobody asked for yet.
+        due.min_by_key(|at| self.find(at).map(|look| look.asked))
     }
 
     pub fn ask(&mut self, number: u64, at: Subject, now: Timestamp) {
@@ -290,7 +293,7 @@ pub fn reasons(failure: &Failure) -> Vec<Reason> {
     if failure.is_workflow_broken {
         return vec![alone(BROKEN)];
     }
-    if failure.jobs.is_empty() && !failure.is_running {
+    if failure.jobs.is_empty() && !failure.is_running() {
         return vec![alone(NO_FAILED_JOB)];
     }
     failure.jobs.iter().filter_map(reason).collect()

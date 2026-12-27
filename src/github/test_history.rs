@@ -28,6 +28,8 @@ pub struct FailedRun {
     pub repo: String,
     pub at: FailedIn,
     pub names: Vec<String>,
+    /// Whether these are all, as far as the logs name them.
+    pub knows_all: bool,
 }
 
 impl TestHistory {
@@ -35,9 +37,12 @@ impl TestHistory {
     pub fn compare(&self, this: FailedRun) -> FailedTests {
         let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let tests = found_in(&known, &this);
-        // GitHub can have deleted the logs since the last look.
+        let old = known.iter().position(|run| run.is_same(&this));
+        let this = match old.and_then(|at| known.remove(at)) {
+            Some(old) => old.and(this),
+            None => this,
+        };
         if !this.names.is_empty() {
-            known.retain(|run| !run.is_same(&this));
             known.push_back(this);
         }
         let mut count: usize = known.iter().map(|run| run.names.len()).sum();
@@ -50,6 +55,17 @@ impl TestHistory {
 }
 
 impl FailedRun {
+    /// What two looks at the same attempt have found. The second one can lack a log that
+    /// GitHub has deleted since, and what failed once in an attempt stays failed.
+    fn and(mut self, newer: Self) -> Self {
+        let known: HashSet<&String> = self.names.iter().collect();
+        let new = newer.names.into_iter().filter(|name| !known.contains(name));
+        let new: Vec<String> = new.collect();
+        self.names.extend(new);
+        self.knows_all |= newer.knows_all;
+        self
+    }
+
     fn is_of_repo(&self, repo: &str) -> bool {
         self.repo.eq_ignore_ascii_case(repo)
     }
@@ -63,10 +79,11 @@ impl FailedRun {
 fn found_in(known: &VecDeque<FailedRun>, this: &FailedRun) -> FailedTests {
     let others = known.iter();
     let others = others.filter(|run| run.is_of_repo(&this.repo) && !run.is_same(this));
-    let mut compared = 0;
+    let (mut compared, mut in_part) = (0, 0);
     let mut failed_in: HashMap<&str, Vec<&FailedIn>> = HashMap::new();
     for run in others {
         compared += 1;
+        in_part += usize::from(!run.knows_all);
         for name in &run.names {
             failed_in.entry(name).or_default().push(&run.at);
         }
@@ -91,5 +108,6 @@ fn found_in(known: &VecDeque<FailedRun>, this: &FailedRun) -> FailedTests {
         shown,
         more,
         compared,
+        in_part,
     }
 }

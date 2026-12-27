@@ -15,7 +15,7 @@ mod plan;
 mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
-pub use deployments::{Deployment, Deployments, NewCommit, NewThere, Shipped};
+pub use deployments::{Deployment, Deployments, NewCommit, NewThere, Shipped, Unsure};
 pub use failure::{
     FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, Log, NoJobs, NoLog,
 };

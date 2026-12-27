@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::fixtures::{at, pr_id};
-use crate::domain::{FailedTests, Finding, Source};
+use crate::domain::{FailedTests, Finding, RunState, Source};
 
 fn talk(number: u32) -> Subject {
     Subject::Talk(pr_id(number))
@@ -88,7 +88,7 @@ fn without_log(missing: NoLog) -> Failure {
         rest: Vec::new(),
         tests: FailedTests::default(),
         is_workflow_broken: false,
-        is_running: false,
+        state: RunState::Failed,
         missing: None,
     }
 }
@@ -191,7 +191,7 @@ fn a_broken_workflow_file_is_named_as_the_reason() {
     let without_jobs = |is_workflow_broken| Failure {
         jobs: Vec::new(),
         is_workflow_broken,
-        is_running: false,
+        state: RunState::Failed,
         rest: Vec::new(),
         tests: FailedTests::default(),
         missing: None,

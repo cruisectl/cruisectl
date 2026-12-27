@@ -5,7 +5,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::words::{age, count};
-use crate::domain::{Deployment, NewCommit, NewThere, Sha, Shipped, in_quotes};
+use crate::domain::{Deployment, NewCommit, NewThere, Sha, Shipped, Unsure, in_quotes};
 use crate::ui::text::{clean, fit, width, wrap};
 use crate::ui::theme::Theme;
 
@@ -14,62 +14,109 @@ const GAP: &str = "  ";
 const SHORT: usize = 7;
 /// An author gets no more of a row.
 const MOST_OF_AUTHOR: usize = 20;
+/// The whole name of the environment stands elsewhere.
+const MOST_OF_NAME: usize = 40;
+
+/// What a deployment would change, with what matters most first.
+#[derive(Debug, Default)]
+pub struct Text {
+    /// What it is compared with, and what speaks against it.
+    pub about: Vec<Line<'static>>,
+    pub commits: Vec<Line<'static>>,
+}
 
 /// Nothing if nobody asked GitHub for it.
-pub fn lines(its: &Deployment, now: Timestamp, columns: usize, theme: Theme) -> Vec<Line<'static>> {
-    let name = in_quotes(&its.name);
+pub fn text(its: &Deployment, now: Timestamp, columns: usize, theme: Theme) -> Text {
+    let name = in_quotes(&fit(&clean(&its.name), MOST_OF_NAME));
     let said = |text: String, style: Style| {
         let rows = wrap(&text, columns.max(1)).into_iter();
         rows.map(move |row| Line::styled(row, style))
     };
+    let only = |text, style| Text {
+        about: said(text, style).collect(),
+        commits: Vec::new(),
+    };
     match &its.new_there {
-        None => Vec::new(),
+        None => Text::default(),
         Some(NewThere::First) => {
             let text = format!("GitHub names no earlier deployment to {name} that worked.");
-            said(text, theme.dim()).collect()
+            only(text, theme.dim())
         }
         Some(NewThere::Unknown(why)) => {
             let text = format!("! What would be new in {name} isn't known. {}", clean(why));
-            said(text, theme.warning()).collect()
+            only(text, theme.warning())
         }
         Some(NewThere::Since(new)) => {
-            let (title, warning) = about(new, &name, now);
-            let title = said(title, theme.title());
-            let warning = warning.into_iter();
-            let warning = warning.flat_map(|text| said(text, theme.warning()));
+            let title = said(title(new, &name, now), theme.title());
+            let warnings = [lost(new, &name), new.doubt.map(doubt)];
+            let warnings = warnings.into_iter().flatten();
+            let warnings = warnings.flat_map(|text| said(text, theme.warning()));
             let commits = new.commits.iter();
             let commits = commits.map(|commit| line(commit, columns, theme));
             let left_out = new.ahead.saturating_sub(new.commits.len());
             let more = count(left_out, "older commit", "older commits");
             let more = Line::styled(format!("{GAP}and {more}"), theme.dim());
             let more = (left_out > 0).then_some(more);
-            title.chain(warning).chain(commits).chain(more).collect()
+            Text {
+                about: title.chain(warnings).collect(),
+                commits: commits.chain(more).collect(),
+            }
         }
     }
 }
 
-/// How the commit differs from what is there, and what speaks against it.
-fn about(new: &Shipped, name: &str, now: Timestamp) -> (String, Option<String>) {
+/// How the commit differs from the one that went out last.
+fn title(new: &Shipped, name: &str, now: Timestamp) -> String {
     let deployed = match age(now, new.at).as_str() {
         "now" => "deployed just now".into(),
         age => format!("deployed {age} ago"),
     };
     let from = short(&new.from);
-    let has = |who: &str| format!("{who} has {from} now, {deployed}.");
-    let gone = count(new.behind, "commit", "commits");
+    let is_sure = new.doubt.is_none();
     match (new.ahead, new.behind) {
-        (0, 0) => (format!("{name} already has this commit, {deployed}."), None),
-        (0, _) => {
-            let old = format!("! This is older than what {name} has now. {gone} would be gone.");
-            (has(name), Some(old))
-        }
-        (ahead, behind) => {
+        (0, 0) if is_sure => format!("{name} already has this commit, {deployed}."),
+        (0, 0) => format!("{name} got this commit already, {deployed}."),
+        (0, _) if is_sure => format!("{name} has {from} now, {deployed}."),
+        (0, _) => format!("{name} got {from} last, {deployed}."),
+        (ahead, _) => {
             let commits = count(ahead, "commit", "commits");
-            let are = if behind == 1 { "is" } else { "are" };
-            let lost = format!("! {gone} that {are} there now would be gone.");
-            let title = format!("New in {name}: {commits}. {}", has("It"));
-            (title, (behind > 0).then_some(lost))
+            let there = if is_sure {
+                format!("It has {from} now")
+            } else {
+                format!("It got {from} last")
+            };
+            format!("New in {name}: {commits}. {there}, {deployed}.")
         }
+    }
+}
+
+/// What would be gone.
+fn lost(new: &Shipped, name: &str) -> Option<String> {
+    let gone = count(new.behind, "commit", "commits");
+    let is_sure = new.doubt.is_none();
+    match (new.ahead, new.behind) {
+        (_, 0) => None,
+        (0, _) if is_sure => Some(format!(
+            "! This is older than what {name} has now. {gone} would be gone."
+        )),
+        (0, _) => Some(format!(
+            "! This is older than what {name} got last. {gone} would be gone."
+        )),
+        (_, 1) if is_sure => Some(format!("! {gone} that is there now would be gone.")),
+        _ if is_sure => Some(format!("! {gone} that are there now would be gone.")),
+        _ => Some(format!("! {gone} that it got before would be gone.")),
+    }
+}
+
+fn doubt(why: Unsure) -> String {
+    match why {
+        Unsure::Running => "! Another deployment there is still running.".into(),
+        Unsure::Failed => {
+            "! A later deployment there failed. Look on GitHub how far it got.".into()
+        }
+        Unsure::Unread(count) => format!(
+            "! Only the newest {count} deployments were read. An older one can have gone out later."
+        ),
     }
 }
 

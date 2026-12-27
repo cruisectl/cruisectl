@@ -54,15 +54,29 @@ pub enum NewThere {
 /// How the commit differs from the one of the last deployment that worked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shipped {
-    /// The commit that is there now, and since when.
+    /// The commit of the deployment that went out last and worked, and when it had.
     pub from: Sha,
     pub at: Timestamp,
+    /// Why something else can be there by now.
+    pub doubt: Option<Unsure>,
     /// So many commits would be new there.
     pub ahead: usize,
     /// So many commits that are there now would be gone.
     pub behind: usize,
     /// The newest first. Of many, the oldest are left out.
     pub commits: Vec<NewCommit>,
+}
+
+/// What speaks against it that the last deployment that worked is still there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Unsure {
+    /// Another one runs.
+    Running,
+    /// A later one failed, and nobody knows how far it got.
+    Failed,
+    /// Only so many of the newest were read. An older one can have waited long and gone
+    /// out later.
+    Unread(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
