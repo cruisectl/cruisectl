@@ -28,6 +28,8 @@ fn code_for_tests_ends_with_what_is_around_it() {
     let was = "struct A {\n#[cfg(test)]\na: u8 }\nfn b() { 1 }\n";
     assert!(!changes("src/a.rs", was, &was.replace('1', "2")));
     assert!(changes("src/a.rs", was, &was.replace("u8", "u16")));
+    let was = "#[cfg(test)]\nfn a() {}\nfn b() { 1; }\n";
+    assert!(!changes("src/a.rs", was, &was.replace('1', "2")));
 }
 
 #[test]
