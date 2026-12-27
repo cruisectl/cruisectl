@@ -247,6 +247,20 @@ async fn a_stop_just_before_a_call_keeps_it_from_jira() {
     assert_eq!(saved_log(&t).await, [text]);
 }
 
+/// The next start knows nothing that could be undone.
+#[tokio::test(start_paused = true)]
+async fn a_stop_just_before_an_undo_does_not_say_to_try_again() {
+    let t = synced_engine().await;
+    t.act(move_to("PAY-142", "Done")).await;
+    let id = begin(&t, t.latest_undo());
+
+    t.engine.give_up_running();
+
+    let text = "This wasn't sent to Jira. Nothing was changed. If you still want that, change it \
+                back yourself.";
+    assert_eq!(t.engine.finish(id, Round::default()), failed(text));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_change_that_jira_took_completely_ends_as_done() {
     let t = synced_engine().await;

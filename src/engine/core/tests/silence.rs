@@ -68,6 +68,21 @@ async fn if_jira_hangs_all_that_waits_for_the_same_place_is_named_and_logged() {
     assert_eq!(elsewhere.await.expect("act"), failed(text));
 }
 
+/// Another try would undo an older change.
+#[tokio::test(start_paused = true)]
+async fn if_jira_hangs_an_undo_that_waits_does_not_say_to_try_again() {
+    let t = synced_engine().await;
+    t.fake.on_fetch(after(60));
+    t.fake.on_change(after(60));
+    t.start(move_to("PAY-155", "In Progress")).await;
+
+    let undo = t.start(t.latest_undo()).await;
+
+    let text = "The undo of PAY-155 wasn't sent, because Jira didn't answer. Look at the board \
+                later.";
+    assert_eq!(undo.await.expect("act"), failed(text));
+}
+
 /// Each client hears of its own changes.
 #[tokio::test(start_paused = true)]
 async fn if_jira_hangs_every_client_hears_of_its_changes() {
