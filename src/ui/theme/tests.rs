@@ -74,8 +74,7 @@ fn the_cursor_in_the_text_of_a_program_can_be_read_too() {
         for depth in DEPTHS {
             let style = Theme::new(true).fitted(&colors, depth).pointer();
             let [fg, bg] = [style.fg, style.bg].map(|x| seen(x.expect("a color"), &colors));
-            // The colors of the background are rounded for the 256.
-            assert!(contrast(fg, bg) >= least - 0.05, "{name}, {depth:?}");
+            assert!(contrast(fg, bg) >= least, "{name}, {depth:?}");
         }
     }
 }
@@ -139,6 +138,11 @@ fn without_all_colors_only_those_with_a_fixed_look_are_used() {
             let is_fixed = matches!(color, Color::Indexed(16..));
             let is_own = [Color::Red, Color::Green, Color::Magenta, Color::Cyan].contains(&color);
             assert!(is_fixed || is_own, "{name}, {what}: {color:?}");
+        }
+        let pointer = theme.pointer();
+        for color in [pointer.fg, pointer.bg] {
+            let is_fixed = matches!(color, Some(Color::Indexed(16..)));
+            assert!(is_fixed, "{name}, the pointer: {color:?}");
         }
     }
 }
