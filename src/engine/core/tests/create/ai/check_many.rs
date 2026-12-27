@@ -357,6 +357,7 @@ async fn reading_the_stories_can_be_stopped_too() {
     a.w.t.fake.on_story(after(30));
     let reading = a.begin(many(&[FIRST, SECOND]));
     wait_ms(10).await;
+    a.w.t.engine.sync().await;
     assert_eq!(a.w.t.now().checks, None, "nothing is checked yet");
 
     done(a.ask(AiRequest::StopChecks).await);

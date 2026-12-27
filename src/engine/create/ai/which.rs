@@ -42,12 +42,11 @@ impl Engine {
 
     /// Whether the board says that somebody has started or finished this story.
     pub(super) fn has_begun(&self, key: &StoryKey) -> bool {
-        let board = self.lock().snapshot();
-        board.first_column().is_some() && is_begun(&board, key)
+        is_begun(&self.lock().snapshot(), key)
     }
 }
 
-/// What the board doesn't have is read from Jira anyway.
+/// What the board doesn't have is read from Jira anyway. Without columns no story has begun.
 fn is_begun(board: &Snapshot, key: &StoryKey) -> bool {
     let mut stories = board.stories.iter();
     let story = stories.find(|story| story.key == *key);
