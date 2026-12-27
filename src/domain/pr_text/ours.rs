@@ -56,7 +56,8 @@ fn story(key: &str, address: Option<&str>) -> String {
     }
 }
 
-fn is_harmless(address: &str) -> bool {
+/// Whether it is an address on the web that can do nothing else to the text around it.
+pub fn is_harmless(address: &str) -> bool {
     let is_part = |c: char| c.is_ascii_alphanumeric() || "-_.~/%?=&#:".contains(c);
     let rest = address.strip_prefix("https://");
     rest.is_some_and(|rest| !rest.is_empty() && rest.chars().all(is_part))

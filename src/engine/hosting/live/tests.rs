@@ -3,6 +3,7 @@
 mod after;
 mod before;
 mod real;
+mod resume;
 mod shells;
 mod stage;
 mod together;

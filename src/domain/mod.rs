@@ -32,6 +32,7 @@ pub mod proof;
 mod quote;
 mod ready;
 mod repo;
+pub mod report;
 pub mod review;
 pub mod review_column;
 mod rich;
@@ -91,7 +92,7 @@ pub use entries::{Entries, valid_line, valid_row};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    Reviewer,
+    OpenWork, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
@@ -103,7 +104,7 @@ pub use post::{
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
-pub use quote::{BAR, in_line, in_quotes, named, quoted};
+pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
 };

@@ -563,6 +563,32 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Improve": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "note": "Shorter",
+                "story": "PAY-1"
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -2133,6 +2159,28 @@
           "request": {
             "Tell": {
               "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "Pick": {
+                  "is_cut": false,
+                  "place": {
+                    "line": 4,
+                    "path": "src/pay.rs"
+                  },
+                  "remark": "IC_2",
+                  "text": "Name it after the card."
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
               "what": "Drop",
               "work": "00000000-0000-0000-0000-000000000001"
             }
@@ -2777,6 +2825,40 @@
               "story": "PAY-1",
               "task": "# Rules"
             }
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Resume": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "OpenWork": "00000000-0000-0000-0000-000000000000"
           },
           "size": {
             "columns": 80,
@@ -9936,6 +10018,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9951,6 +10034,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9971,6 +10055,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9988,6 +10073,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10003,6 +10089,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10071,6 +10158,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10086,6 +10174,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10106,6 +10195,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10123,6 +10213,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10138,6 +10229,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10206,6 +10298,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10221,6 +10314,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10241,6 +10335,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10258,6 +10353,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10273,6 +10369,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -12740,6 +12837,142 @@
       {
         "NewStory": {
           "answer": {
+            "Improved": {
+              "page": {
+                "edit": {
+                  "held_back": [
+                    "summary"
+                  ],
+                  "is_changed": true,
+                  "key": "PAY-1",
+                  "locked": {
+                    "summary": "No."
+                  },
+                  "may_arrive": true,
+                  "url": "https://example.com/browse/PAY-1"
+                },
+                "form": {
+                  "cannot": [
+                    "Region"
+                  ],
+                  "fields": [
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Text",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "LongText",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Number",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Date",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": {
+                        "One": [
+                          {
+                            "label": "Cards",
+                            "via": "1"
+                          }
+                        ]
+                      },
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": {
+                        "Many": [
+                          {
+                            "label": "Cards",
+                            "via": "1"
+                          }
+                        ]
+                      },
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": {
+                        "Person": [
+                          {
+                            "label": "Cards",
+                            "via": "1"
+                          }
+                        ]
+                      },
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Labels",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Parent",
+                      "name": "Team"
+                    }
+                  ],
+                  "has_estimate": true,
+                  "kind": "Story",
+                  "kinds": [
+                    "Story"
+                  ],
+                  "project": "PAY",
+                  "text": "## Why"
+                },
+                "found": {
+                  "field": "customfield_1",
+                  "file": "00000000-0000-0000-0000-000000000004",
+                  "text": "Found"
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "input": {
+                  "estimate": 2.5,
+                  "fields": {
+                    "labels": [
+                      "cards"
+                    ]
+                  },
+                  "kind": "Story",
+                  "project": "PAY",
+                  "sprint": 1,
+                  "text": "## Why",
+                  "title": "Pay by card"
+                },
+                "notes": [
+                  "A note."
+                ],
+                "version": "00000000-0000-0000-0000-000000000002"
+              },
+              "question": "Save this in Jira?"
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
             "Page": {
               "edit": {
                 "held_back": [
@@ -13486,6 +13719,19 @@
         "Agent": {
           "answer": {
             "Started": "00000000-0000-0000-0000-000000000000"
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "OpenWork": {
+              "commits": 1,
+              "files": 2,
+              "has_more": true,
+              "has_repos": true
+            }
           },
           "ask": 1
         }

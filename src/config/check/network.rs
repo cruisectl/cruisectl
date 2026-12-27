@@ -23,6 +23,7 @@ impl Checker<'_> {
         Network {
             hosts,
             local_port: self.local_port(repo),
+            model: None,
         }
     }
 

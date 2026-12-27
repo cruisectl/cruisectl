@@ -14,6 +14,8 @@ mod dialogs;
 mod dragging;
 mod engine;
 mod frame;
+mod giving;
+mod going_on;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
@@ -49,6 +51,7 @@ mod split_mouse;
 mod split_stories;
 mod sprints;
 mod start_agent;
+mod stopping;
 mod subject;
 mod terminals;
 mod together;
@@ -431,6 +434,7 @@ impl App {
                 self.follow_notes();
                 self.follow_story_held();
                 self.follow_session_held();
+                self.close_old_stops();
                 self.follow_names();
                 self.follow_deeds();
             }

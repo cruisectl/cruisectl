@@ -328,6 +328,12 @@ pub enum StoryAnswer {
     AiEnded(AiResult),
     /// What an AI suggests. Nothing was created.
     Ideas(AiIdeas),
+    /// An AI has rewritten a story. Jira doesn't have it: the question shows the change,
+    /// and a yes sends what the page has. Without one, it waits like any other change.
+    Improved {
+        question: String,
+        page: Box<StoryPage>,
+    },
 }
 
 #[cfg(test)]

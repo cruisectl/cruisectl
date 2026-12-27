@@ -25,6 +25,8 @@ const CHECKS: &str = "The story is being checked. Type :ready on it again to sto
 const READS: &str = "The stories are being read, to see which ones need a check.";
 const CHECKS_MANY: &str =
     "The stories are being checked, one after the other. :ready stop ends that.";
+const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
+                             ask again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
@@ -59,11 +61,15 @@ pub(super) struct Request {
 }
 
 impl Request {
-    /// Nothing of the user's is in it, so nothing gets lost without an answer.
-    pub fn is_check(&self) -> bool {
+    /// Whether it is about stories of Jira. Nothing of it is a draft, so nothing on this
+    /// computer gets lost without an answer.
+    pub fn is_about_story(&self) -> bool {
         matches!(
             self.wanted,
-            AiRequest::Check { .. } | AiRequest::CountChecks { .. } | AiRequest::CheckMany { .. }
+            AiRequest::Check { .. }
+                | AiRequest::CountChecks { .. }
+                | AiRequest::CheckMany { .. }
+                | AiRequest::Improve { .. }
         )
     }
 }
@@ -97,13 +103,17 @@ impl App {
             self.note = Some(Note::NoEngine);
             return Vec::new();
         }
-        self.messages.inform(match request {
-            AiRequest::Suggest { .. } => LOOKS,
-            AiRequest::Check { .. } => CHECKS,
-            AiRequest::CountChecks { .. } => READS,
-            AiRequest::CheckMany { .. } => CHECKS_MANY,
-            _ => STARTS,
-        });
+        match &request {
+            AiRequest::Suggest { .. } => self.messages.inform(LOOKS),
+            AiRequest::Check { .. } => self.messages.inform(CHECKS),
+            AiRequest::CountChecks { .. } => self.messages.inform(READS),
+            AiRequest::CheckMany { .. } => self.messages.inform(CHECKS_MANY),
+            AiRequest::Improve { story, .. } => self.messages.inform(&format!(
+                "The AI rewrites {story}. You see the change before Jira gets it. Type :improve on \
+                 it again to stop."
+            )),
+            _ => self.messages.inform(STARTS),
+        }
         let story = StoryRequest::Ai(request.clone());
         let effect = self.ask(account.clone(), story, What::Ai, "The story");
         self.ai.asked.push(Request {
@@ -139,9 +149,7 @@ impl App {
 
     /// The check of this story that has no answer yet.
     pub(in crate::ui::app) fn check_under_way(&self, key: &StoryKey) -> Option<Uuid> {
-        let account = self.account();
-        let mut mine = self.ai.asked.iter().filter(|one| one.account == account);
-        mine.find_map(|one| match &one.wanted {
+        self.request_under_way(|wanted| match wanted {
             AiRequest::Check { id, story, .. } if story == key => Some(*id),
             _ => None,
         })
@@ -205,6 +213,16 @@ impl App {
         self.on_ai_consent(Some(asked), question, target, &[]);
     }
 
+    /// The first request of this account that `find` knows and that has no answer yet.
+    pub(super) fn request_under_way(
+        &self,
+        find: impl Fn(&AiRequest) -> Option<Uuid>,
+    ) -> Option<Uuid> {
+        let account = self.account();
+        let mut mine = self.ai.asked.iter().filter(|one| one.account == account);
+        mine.find_map(|one| find(&one.wanted))
+    }
+
     /// The epic of the story that the user looks at.
     fn epic_here(&self) -> Option<StoryKey> {
         let snapshot = self.snapshot.as_ref()?;
@@ -239,6 +257,10 @@ impl App {
         if list.is_some() {
             return list.map(Into::into);
         }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Improve { .. })) {
+            return Some("AI rewrites a story".into());
+        }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
         is_writing.then(|| "AI is writing".into())
@@ -257,6 +279,7 @@ impl App {
                 target,
                 stories,
             } => self.on_checks_question(asked, &question, *target, stories),
+            StoryAnswer::Improved { question, page } => self.on_improved(asked, &question, page),
             StoryAnswer::Ideas(ideas) => self.on_ideas(asked.and_then(|one| one.account), ideas),
             StoryAnswer::AiEnded(result) => self.on_ai_ended(asked.as_ref(), result),
             _ => {}
@@ -489,6 +512,8 @@ impl App {
             AiRequest::CountChecks { .. } | AiRequest::CheckMany { .. }
         ) {
             LOST_CHECKS
+        } else if matches!(request, AiRequest::Improve { .. }) {
+            LOST_IMPROVED
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {
@@ -547,6 +572,14 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         AiRequest::Check { id, story, .. } => AiRequest::Check {
             id,
             story,
+            agreed: Some(target),
+        },
+        AiRequest::Improve {
+            id, story, note, ..
+        } => AiRequest::Improve {
+            id,
+            story,
+            note,
             agreed: Some(target),
         },
         other => other,

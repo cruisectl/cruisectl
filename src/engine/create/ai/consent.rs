@@ -33,6 +33,7 @@ pub(super) enum Purpose {
     Write,
     /// Whether a story can be started.
     Check,
+    Improve,
 }
 
 impl Purpose {
@@ -52,6 +53,11 @@ impl Purpose {
                 "May {name} check whether stories of {project} are ready? It gets each story that \
                  you check from Jira: its text, its comments, and the names of its files, \
                  subtasks and linked stories. Each check counts towards your usage."
+            ),
+            Self::Improve => format!(
+                "May {name} rewrite stories of {project}? It gets each story that you want to \
+                 improve: its title and its description from Jira. It also gets your note and \
+                 your template. You see each change before Jira gets it."
             ),
         }
     }

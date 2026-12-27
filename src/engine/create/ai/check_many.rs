@@ -107,7 +107,8 @@ impl Engine {
         let state = self.lock();
         let looks = state.new_stories.looks.iter();
         let mut is_any = false;
-        for look in looks.filter(|look| look.kind != LookKind::Ideas) {
+        let is_check = |kind| matches!(kind, LookKind::Check | LookKind::Checks(_));
+        for look in looks.filter(|look| is_check(look.kind)) {
             look.cancel.cancel();
             is_any = true;
         }
@@ -250,7 +251,7 @@ impl Entries {
     pub(in crate::engine) fn checks(&self) -> Option<ChecksUnderWay> {
         self.looks.iter().find_map(|look| match look.kind {
             LookKind::Checks(how_far) => how_far,
-            LookKind::Ideas | LookKind::Check => None,
+            LookKind::Ideas | LookKind::Check | LookKind::Improve => None,
         })
     }
 

@@ -9,6 +9,7 @@ mod check;
 mod check_many;
 mod compare;
 mod consent;
+mod improve;
 mod notes;
 mod older;
 mod outcome;
@@ -36,6 +37,7 @@ use crate::engine::lifecycle::REJECTED;
 use crate::engine::text::REPORT;
 use crate::story_draft::Draft;
 
+pub(in crate::engine) use self::improve::Wanted;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
@@ -97,6 +99,8 @@ impl Engine {
                 agreed,
             } => self.check_stories(account, id, stories, &agreed).await,
             AiRequest::StopChecks => Ok(self.stop_checks()),
+            // It becomes a change, and those know which window it belongs to.
+            AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,
             AiRequest::Restore { title } => self.reject(account, &title, false).await,
             AiRequest::Stop { id } => self.stop_ai(account, id),

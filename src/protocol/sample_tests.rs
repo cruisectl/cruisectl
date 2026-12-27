@@ -20,22 +20,6 @@ const WHAT_TO_DO: &str = "The format of the messages changed, so other versions 
     understand them. Replace src/protocol/sample.json with this, and PROTOCOL \
     changes by itself:";
 
-/// The same as [`check_that_the_sample_has_all_variants`], for an AI.
-fn check_that_the_sample_has_it(request: &AiRequest) {
-    match request {
-        AiRequest::Write { .. }
-        | AiRequest::Check { .. }
-        | AiRequest::CountChecks { .. }
-        | AiRequest::CheckMany { .. }
-        | AiRequest::StopChecks
-        | AiRequest::Suggest { .. }
-        | AiRequest::Reject { .. }
-        | AiRequest::Restore { .. }
-        | AiRequest::Stop { .. }
-        | AiRequest::TakeBack { .. } => {}
-    }
-}
-
 /// Fails to compile when a variant is added. Then add it to the sample too.
 fn check_that_the_sample_has_all_variants() {
     let _ = |request: StoryRequest, answer: StoryAnswer, stage: UnsavedStage, kind: FormKind| {
@@ -50,8 +34,8 @@ fn check_that_the_sample_has_all_variants() {
             | StoryRequest::CreateAnyway { .. }
             | StoryRequest::Drop { .. }
             | StoryRequest::Shown { .. }
-            | StoryRequest::SayReady { .. } => {}
-            StoryRequest::Ai(request) => check_that_the_sample_has_it(&request),
+            | StoryRequest::SayReady { .. }
+            | StoryRequest::Ai(_) => {}
         }
         match answer {
             StoryAnswer::Partly { .. }
@@ -66,6 +50,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
+            | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
             | StoryAnswer::Replaced(_)
@@ -129,6 +114,22 @@ fn check_that_the_sample_has_all_variants() {
             | ActionOutcome::NeedsFields(_)
             | ActionOutcome::Busy(_) => {}
         }
+    };
+}
+
+fn check_that_the_sample_has_all_ai_requests() {
+    let _ = |request: AiRequest| match request {
+        AiRequest::Write { .. }
+        | AiRequest::Check { .. }
+        | AiRequest::CountChecks { .. }
+        | AiRequest::CheckMany { .. }
+        | AiRequest::StopChecks
+        | AiRequest::Improve { .. }
+        | AiRequest::Suggest { .. }
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. } => {}
     };
 }
 
@@ -271,7 +272,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 11] {
+fn ai_requests() -> [AiRequest; 12] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -307,6 +308,12 @@ fn ai_requests() -> [AiRequest; 11] {
             agreed: target(),
         },
         AiRequest::StopChecks,
+        AiRequest::Improve {
+            id,
+            story: key(),
+            note: Some("Shorter".into()),
+            agreed: Some(target()),
+        },
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -405,8 +412,7 @@ fn needs_checks() -> StoryAnswer {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 16] {
-    let id = Uuid::from_u128(1);
+fn story_form() -> StoryForm {
     let options = || {
         vec![Choice {
             via: "1".into(),
@@ -430,7 +436,7 @@ fn story_answers() -> [StoryAnswer; 16] {
         kind,
         is_required: true,
     };
-    let form = StoryForm {
+    StoryForm {
         project: "PAY".into(),
         kinds: vec!["Story".into()],
         kind: "Story".into(),
@@ -438,11 +444,15 @@ fn story_answers() -> [StoryAnswer; 16] {
         cannot: vec!["Region".into()],
         text: Some("## Why".into()),
         has_estimate: true,
-    };
+    }
+}
+
+fn story_answers() -> [StoryAnswer; 17] {
+    let id = Uuid::from_u128(1);
     let page = StoryPage {
         id,
         version: Uuid::from_u128(2),
-        form,
+        form: story_form(),
         input: input(),
         notes: vec!["A note.".into()],
         found: Some(FoundText {
@@ -464,6 +474,10 @@ fn story_answers() -> [StoryAnswer; 16] {
         StoryAnswer::Partly {
             page: Box::new(page.clone()),
             replaced: Some(notice()),
+        },
+        StoryAnswer::Improved {
+            question: "Save this in Jira?".into(),
+            page: Box::new(page.clone()),
         },
         StoryAnswer::Page(Box::new(page)),
         StoryAnswer::Kept {
@@ -663,6 +677,7 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
 #[test]
 fn a_changed_format_needs_a_new_sample() {
     check_that_the_sample_has_all_variants();
+    check_that_the_sample_has_all_ai_requests();
     check_that_the_sample_has_all_drafts();
     let acts = actions().map(|action| ToEngine::Act {
         id: 1,
