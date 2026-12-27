@@ -6,13 +6,13 @@ use super::super::*;
 use super::watcher::Running;
 use crate::ports::PortError;
 
-/// How often each kind of ending was seen.
 /// Nothing is left to undo after a stop.
 const CHANGE_BACK: [&str; 2] = [
     " If you still want that, change it back yourself.",
     " If you still want that, change them back yourself.",
 ];
 
+/// How often each kind of ending was seen.
 #[derive(Debug, Default)]
 pub struct Endings {
     pub done: usize,
