@@ -123,6 +123,16 @@ pub enum DraftRequest {
         was: Box<ReviewDraft>,
         now: Box<ReviewDraft>,
     },
+    /// These went into the terminal of an agent.
+    Give {
+        pr: PrId,
+        notes: Vec<LineRemark>,
+    },
+    /// The user doesn't need this one any more, which an agent got.
+    Forget {
+        pr: PrId,
+        note: Uuid,
+    },
     /// The user leaves the form of this text, but wants to go on with it later.
     KeepText {
         text: TextRef,

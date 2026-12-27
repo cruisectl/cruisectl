@@ -363,6 +363,7 @@ pub fn review_draft() -> ReviewDraft {
         body: "Almost there.".into(),
         lines: vec![remark(Side::Old, None), remark(Side::New, Some(1))],
         lost: vec![remark(Side::New, None)],
+        given: Vec::new(),
         at: at(6),
     }
 }

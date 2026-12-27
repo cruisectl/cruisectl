@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use super::{ChangeBody, Changes, FileChange, Hunk, PrId, Row, RowKind, Sha};
+use super::{ChangeBody, Changes, FileChange, GivenNote, Hunk, PrId, Row, RowKind, Sha};
 use crate::clean::clean;
 
 #[cfg(test)]
@@ -25,6 +25,10 @@ pub struct ReviewDraft {
     /// so the user decides what becomes of each.
     #[serde(default)]
     pub lost: Vec<LineRemark>,
+    /// Those that went into the terminal of an agent, the newest last. They never go to
+    /// GitHub, unless the user writes them again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub given: Vec<GivenNote>,
     /// When it was changed last.
     pub at: Timestamp,
 }
@@ -233,7 +237,7 @@ impl LineRemark {
         self.path == path && self.side.number(row) == Some(self.line)
     }
 
-    fn found_in(&self, changes: &Changes) -> Option<Self> {
+    pub(super) fn found_in(&self, changes: &Changes) -> Option<Self> {
         let mut files = changes.files.iter();
         let same = files.find(|file| file.path == self.path);
         let mut files = changes.files.iter();
