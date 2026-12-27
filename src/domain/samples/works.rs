@@ -109,6 +109,7 @@ pub fn holds() -> Vec<Hold> {
         Need::PriceUnknown {
             step: Step::Fix,
             why: "it stopped".into(),
+            is_limited: true,
         },
         Need::StepLimit {
             step: Step::Build,

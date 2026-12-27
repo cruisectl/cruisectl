@@ -53,6 +53,8 @@ pub enum Need {
     PriceUnknown {
         step: Step,
         why: String,
+        /// It reached a usage limit, so another try at once would only do the same.
+        is_limited: bool,
     },
     /// One step reached its limit.
     StepLimit {

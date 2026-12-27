@@ -9,16 +9,24 @@ use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha, samples};
 /// Without that, it looks like any other failure, and nobody sees what going on can cost.
 #[test]
 fn a_question_about_an_unknown_price_says_so() {
-    let question = |step| {
+    let question = |step, is_limited| {
         let why = "the agent stalled".into();
-        Need::PriceUnknown { step, why }.to_string()
+        let need = Need::PriceUnknown {
+            step,
+            why,
+            is_limited,
+        };
+        need.to_string()
     };
     let text = "Building the story ended early: \"the agent stalled\". Nobody knows what that \
         cost, and another try can use up all the money that is left. Go on to try again, or drop \
         the work.";
-    assert_eq!(question(Step::Build), text);
+    assert_eq!(question(Step::Build, false), text);
+    let limited = text.replace("to try again", "when you can use it again");
+    assert_eq!(question(Step::Build, true), limited);
     assert!(
-        question(Step::Review).ends_with("another \"reviewer\" for this repo in your settings.")
+        question(Step::Review, false)
+            .ends_with("another \"reviewer\" for this repo in your settings.")
     );
 }
 

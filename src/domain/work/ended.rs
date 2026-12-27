@@ -57,16 +57,16 @@ impl Turn<'_> {
             StepEnd::Failed { why, again } => {
                 let why = why.clone();
                 if *again && is_unpriced {
-                    self.ask_for_price(work, step, why)
+                    self.ask_for_price(work, step, why, false)
                 } else {
                     self.failed(work, &record, Need::StepFailed { step, why }, *again)
                 }
             }
             StepEnd::Stalled if is_unpriced => {
-                self.ask_for_price(work, step, "the agent stalled".into())
+                self.ask_for_price(work, step, "the agent stalled".into(), false)
             }
             StepEnd::UsageLimit { .. } if is_unpriced => {
-                self.ask_for_price(work, step, "the agent reached its usage limit".into())
+                self.ask_for_price(work, step, "the agent reached its usage limit".into(), true)
             }
             StepEnd::Stalled => self.failed(work, &record, Need::Stalled(step), true),
             StepEnd::Limit(kind) => {
@@ -196,13 +196,18 @@ impl Turn<'_> {
     }
 
     /// The limit can't count such a run, so each new one could spend all that is left.
-    fn ask_for_price(self, work: Work, step: Step, why: String) -> Next {
+    fn ask_for_price(self, work: Work, step: Step, why: String, is_limited: bool) -> Next {
         let work = Work {
             step: None,
             wait: None,
             ..work
         };
-        self.ask(work, without_check(step, Need::PriceUnknown { step, why }))
+        let need = Need::PriceUnknown {
+            step,
+            why,
+            is_limited,
+        };
+        self.ask(work, without_check(step, need))
     }
 
     fn failed(self, work: Work, record: &StepRecord, need: Need, again: bool) -> Next {

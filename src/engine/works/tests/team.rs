@@ -25,6 +25,8 @@ pub struct Turn {
     pub micro_dollars: Option<u64>,
     /// It doesn't tell what it has cost.
     pub is_unpriced: bool,
+    /// The program didn't start, so no agent did anything.
+    pub has_no_start: bool,
 }
 
 impl Turn {
@@ -37,6 +39,7 @@ impl Turn {
             is_lost: false,
             micro_dollars: None,
             is_unpriced: false,
+            has_no_start: false,
         }
     }
 
@@ -84,6 +87,7 @@ impl Turn {
             is_lost: false,
             micro_dollars: None,
             is_unpriced: false,
+            has_no_start: false,
         }
     }
 }
@@ -275,6 +279,7 @@ impl StepRunner for Crew {
         } else {
             &team.jobs
         };
+        let is_new = !job.conversation.is_started;
         jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
@@ -289,18 +294,25 @@ impl StepRunner for Crew {
         let spent = Spent {
             seconds: LONG.as_secs(),
             turns: Some(3),
-            micro_dollars: turn.micro_dollars.or(Some(0)).filter(|_| !turn.is_unpriced),
+            micro_dollars: match turn.micro_dollars {
+                _ if turn.is_unpriced => None,
+                Some(all) => is_new.then_some(all),
+                None => Some(0),
+            },
             ..Spent::default()
         };
-        let price_of = match turn.micro_dollars {
-            Some(_) => PriceOf::Conversation,
-            None => PriceOf::Step,
+        let (spent, price_of) = match turn.micro_dollars {
+            _ if turn.has_no_start => (Spent::NO_AGENT, PriceOf::Step),
+            Some(_) => (spent, PriceOf::Conversation),
+            None => (spent, PriceOf::Step),
         };
         let is_lost = turn.is_lost;
         AgentEnd {
             answer: turn.answer,
             spent,
             price_of,
+            conversation_micro_dollars: turn.micro_dollars,
+            is_total_saved: turn.micro_dollars.is_some(),
             is_conversation_lost: is_lost,
             ..Act::ending(turn.end).end
         }

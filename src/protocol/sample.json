@@ -8271,6 +8271,7 @@
             "hold": {
               "Needs": {
                 "PriceUnknown": {
+                  "is_limited": true,
                   "step": "Fix",
                   "why": "it stopped"
                 }

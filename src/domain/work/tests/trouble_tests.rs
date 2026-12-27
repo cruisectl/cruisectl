@@ -111,10 +111,10 @@ fn an_agent_that_broke_off_without_a_price_is_not_started_again_by_itself() {
         until: Some(minutes(1)),
     };
     for step in [Step::Plan, Step::Build, Step::Review] {
-        for (end, expected) in [
-            (failed(true), "the disk is full"),
-            (StepEnd::Stalled, "the agent stalled"),
-            (limit.clone(), "the agent reached its usage limit"),
+        for (end, expected, is_limited) in [
+            (failed(true), "the disk is full", false),
+            (StepEnd::Stalled, "the agent stalled", false),
+            (limit.clone(), "the agent reached its usage limit", true),
         ] {
             let work = until(queued(), step);
             let id = work.step.as_ref().expect("a step").id;
@@ -129,7 +129,14 @@ fn an_agent_that_broke_off_without_a_price_is_not_started_again_by_itself() {
 
             assert_eq!(next.order, None);
             let why = expected.into();
-            assert_eq!(need(&next.work), &Need::PriceUnknown { step, why });
+            assert_eq!(
+                need(&next.work),
+                &Need::PriceUnknown {
+                    step,
+                    why,
+                    is_limited
+                }
+            );
             assert!(looked(wish(&next.work, Wish::Go)).work.waits_for_agent());
         }
     }
