@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 
 use serde_json::{Value, json};
 
+use super::folders::COPY;
 use super::*;
 use crate::agent::PriceOf;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
@@ -172,6 +173,26 @@ impl Team {
     pub fn change_rules(&self, change: impl FnOnce(&mut LoopRules)) {
         let mut means = self.means.lock().expect("means");
         change(&mut means.as_mut().expect("means").rules);
+    }
+
+    /// The settings change to these while the agent with this number gets its folder ready.
+    /// With `is_review`, only the copies for reviews count.
+    pub fn change_at_place(
+        self: &Arc<Self>,
+        world: &World,
+        (mut number, is_review): (usize, bool),
+        next: Result<Means, Failure>,
+    ) {
+        let team = self.clone();
+        world.truth().at_place = Some(Box::new(move |name| {
+            if is_review && !name.starts_with(COPY) {
+                return;
+            }
+            number = number.wrapping_sub(1);
+            if number == 0 {
+                *team.means.lock().expect("means") = next.clone();
+            }
+        }));
     }
 
     /// These come after the others.

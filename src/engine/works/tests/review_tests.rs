@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::ai::Program;
 use crate::domain::RemarkId;
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::engine::works::review::MOST_OF_DESCRIPTION;
@@ -627,6 +628,47 @@ async fn what_the_user_forbids_while_the_story_is_read_never_starts() {
 
     assert!(text.contains(why), "{text}");
     assert_eq!(jobs(&stage).len(), 2, "no reviewer has begun");
+}
+
+/// Git can take minutes for the copy too.
+#[tokio::test(start_paused = true)]
+async fn a_reviewer_that_is_forbidden_while_the_copy_is_made_never_starts() {
+    let (stage, id) = office([finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let (step, why) = (
+        Step::Review,
+        "Your settings don't allow it any more".to_string(),
+    );
+    let forbidden = Failure {
+        why: why.clone(),
+        again: false,
+    };
+    team.change_at_place(&stage.world, (1, true), Err(forbidden));
+
+    let hold = stage.until_held(id).await;
+
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+    assert_eq!(jobs(&stage).len(), 2, "no reviewer has begun");
+    assert_eq!(stage.world.truth().places, 0, "the copy is gone");
+}
+
+/// It has to get the whole job, and the review has to name it.
+#[tokio::test(start_paused = true)]
+async fn another_reviewer_begins_anew() {
+    let (stage, id) = office([finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let mut next = team.means.lock().expect("means").clone().expect("means");
+    next.choice.program = Program::OpenCode;
+    team.change_at_place(&stage.world, (1, true), Ok(next));
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 3, "the first one never began");
+    assert_eq!(jobs[2].choice.program, Program::OpenCode);
+    let notes = notes(&stage, id);
+    let review = notes.iter().find(|note| note.id == "review");
+    assert_eq!(review.expect("a review").json["by"], "opencode");
 }
 
 /// The same for a word about a finding.

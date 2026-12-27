@@ -6,7 +6,7 @@ use crate::domain::proof::{self, Form, Written};
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
-const COPY: &str = "copy of ";
+pub const COPY: &str = "copy of ";
 /// The only file that has changed.
 const PAY: &str = "src/pay.rs";
 
@@ -73,6 +73,13 @@ impl Truth {
     fn folder(&mut self, work: &WorkPlace) -> &mut world::Folder {
         self.folders.get_mut(&work.branch).expect("a folder")
     }
+
+    fn take_place(&mut self, name: &str) {
+        self.places += 1;
+        if let Some(happens) = &mut self.at_place {
+            happens(name);
+        }
+    }
 }
 
 #[async_trait]
@@ -125,7 +132,7 @@ impl Folders for World {
     }
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
-        self.truth().places += 1;
+        self.truth().take_place(&work.branch);
         Ok(AgentPlace {
             folder: work.branch.clone().into(),
             git: "git".into(),
@@ -147,7 +154,7 @@ impl Folders for World {
             let mut copy = Folder::default();
             copy.files = its.files;
             truth.folders.insert(name.clone(), copy);
-            truth.places += 1;
+            truth.take_place(&name);
             Ok(name)
         };
         let name = self.in_folder(work, copy).await?;

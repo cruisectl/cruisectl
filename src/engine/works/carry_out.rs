@@ -13,7 +13,7 @@ use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
-use crate::agent::{AgentEnd, PriceBefore, Rights};
+use crate::agent::{AgentEnd, AgentPlace, PriceBefore, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::Sha;
 use crate::domain::weakened::SeenChange;
@@ -458,17 +458,36 @@ impl Task {
             }
             _ => outside.folders.agent_place(place).await?,
         };
-        let id = self.saved.work.id;
-        let run = outside
-            .runner
-            .run(&id, &agent_place, job, self.stop.clone());
-        let mut end = run.await;
+        let mut end = self.run_job(&agent_place, job).await?;
         // The user has handed the story to another program, maybe, and it isn't that one.
         if let (Step::Review, StepEnd::Failed { why, .. }) = (record.step, &mut end.end) {
             *why = format!("{}: {why}", program.name());
         }
-        outside.folders.leave_place(&agent_place).await;
         Ok((end, Told { story, given }))
+    }
+
+    /// Gives the place back. An error means that no agent has seen anything.
+    pub(super) async fn run_job(
+        &self,
+        place: &AgentPlace,
+        job: StepJob,
+    ) -> Result<AgentEnd, Failure> {
+        let outside = &self.hub.outside;
+        let work = &self.saved.work;
+        // Getting the place ready can take minutes, and the user may change something meanwhile.
+        let job = outside
+            .script
+            .renew(&self.saved, self.record.step, job)
+            .await;
+        let end = match job {
+            Ok(job) => {
+                let run = outside.runner.run(&work.id, place, job, self.stop.clone());
+                Ok(run.await)
+            }
+            Err(failure) => Err(failure),
+        };
+        outside.folders.leave_place(place).await;
+        end
     }
 
     /// What the step has given, as Git and the answer show it. That the program

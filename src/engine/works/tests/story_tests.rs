@@ -957,6 +957,65 @@ async fn a_program_that_is_forbidden_while_the_story_is_read_never_starts() {
     }
 }
 
+/// Git can take minutes for the folder, and until then the user can change their mind.
+#[tokio::test(start_paused = true)]
+async fn a_program_that_is_forbidden_while_its_folder_gets_ready_never_starts() {
+    let steps = [Step::Readiness, Step::Plan, Step::Build];
+    for (before, step) in steps.into_iter().enumerate() {
+        let turns = [Turn::plans(), Turn::builds("+form")];
+        let (stage, id) = office(plan(), turns).await;
+        let team = stage.team.as_ref().expect("a team");
+        let why = "Your settings don't allow it any more".to_string();
+        let forbidden = Failure {
+            why: why.clone(),
+            again: false,
+        };
+        team.change_at_place(&stage.world, (before + 1, false), Err(forbidden));
+
+        let hold = stage.until_held(id).await;
+
+        assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+        let begun = team.check_jobs().len() + jobs(&stage).len();
+        assert_eq!(begun, before, "{step:?} has begun");
+        assert_eq!(stage.world.truth().places, 0, "it is given back");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_gets_the_model_and_the_limits_of_now() {
+    for number in [1, 2] {
+        let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
+        let team = stage.team.as_ref().expect("a team");
+        let mut next = team.means.lock().expect("means").clone().expect("means");
+        next.choice.model = Some("small".into());
+        next.turns = 7;
+        next.rules.step_seconds = 300;
+        next.rules.micro_dollars = 8_000_000;
+        team.change_at_place(&stage.world, (number, false), Ok(next));
+
+        stage.until_step(id, Step::Build).await;
+
+        let is_check = number == 1;
+        let of = if is_check {
+            team.check_jobs()
+        } else {
+            jobs(&stage)
+        };
+        let StepJob { choice, limits, .. } = &of[0];
+        assert_eq!(choice.model.as_deref(), Some("small"));
+        // A check gets a quarter of the money.
+        let dollars = if is_check { 2.0 } else { 8.0 };
+        let time = Duration::from_secs(300);
+        let expected = StepLimits {
+            time,
+            quiet: time,
+            turns: 7,
+            dollars: Some(dollars),
+        };
+        assert_eq!(*limits, expected);
+    }
+}
+
 fn weak(id: &str, words: &str) -> WeakChange {
     WeakChange::Check(Weakened {
         id: WeakId(id.into()),

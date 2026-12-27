@@ -352,6 +352,10 @@ pub trait Script: Judge {
     /// answer, and ends at once if nobody waits for it any more.
     async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob>;
 
+    /// This job with the model and the limits that the settings have now. An error if they
+    /// don't let its program see the code any more, or name another one for this step.
+    async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, Failure>;
+
     /// What the agent has said after it came to its end. `given` comes from its assignment.
     async fn read(
         &self,
