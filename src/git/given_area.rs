@@ -93,6 +93,11 @@ impl List {
         self.placed.remove(&key(path));
     }
 
+    /// The copies that are there, by their path.
+    pub fn placed_ids(self) -> BTreeMap<String, Vec<String>> {
+        self.placed
+    }
+
     pub fn placed(&self) -> impl Iterator<Item = PathBuf> {
         self.placed.keys().map(PathBuf::from)
     }

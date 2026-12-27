@@ -23,7 +23,7 @@ use super::files::{is_missing, on_disk, private_folder};
 use super::fresh::raw_ids;
 use super::given_area::{Area, open, other_form};
 use super::nested::READ_BY_GIT;
-use super::not_given::WhyNot;
+use super::not_given::{NotGiven, WhyNot};
 use super::originals::{START, copy_all, has_git};
 use super::private::is_private;
 use super::repo::Commit;
@@ -77,6 +77,24 @@ impl WorkFolders {
         // Also what was moved away by then is put back.
         area.tidy().await?;
         given
+    }
+
+    /// Whether [`WorkFolders::give`] could copy these, as far as Git has a say. For those who
+    /// only copy them somewhere else, see [`give_copy`]: a file that Git sees would be there
+    /// although the next commit doesn't have it.
+    pub async fn check_given(&self, folder: &WorkFolder, names: &[String]) -> Result<(), GitError> {
+        if names.is_empty() {
+            return Ok(());
+        }
+        let _lock = self.enter(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let tip = tip_of(&own, folder).await?;
+        let (paths, mut not) = paths_of(names);
+        not.extend(self.not_only_here(&own, &tip, &paths).await?);
+        if !not.is_empty() {
+            return Err(NotGiven(not).into());
+        }
+        Ok(())
     }
 
     async fn give_into(
