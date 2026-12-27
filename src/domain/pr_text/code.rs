@@ -1,6 +1,6 @@
 //! Puts foreign text into code, where GitHub does nothing with it.
 
-use crate::clean::show_hidden;
+use crate::clean::{cut_after, show_hidden};
 use crate::domain::closes_nothing;
 
 /// How many characters of a name or a reason are shown.
@@ -26,10 +26,7 @@ pub(super) fn span(text: &str) -> String {
     // More of a long word isn't even looked at.
     let end = text.char_indices().nth(MAX_SHOWN + 1);
     let line = line(end.map_or(text, |(end, _)| &text[..end]));
-    let text = match line.char_indices().nth(MAX_SHOWN) {
-        Some((end, _)) => format!("{}…", &line[..end]),
-        None => line,
-    };
+    let text = cut_after(&line, MAX_SHOWN);
     let ticks = "`".repeat(longest_run(&text) + 1);
     // GitHub takes one space off each side again.
     let is_apart = text.is_empty() || text.starts_with('`') || text.ends_with('`');

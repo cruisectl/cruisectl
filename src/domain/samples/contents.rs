@@ -441,6 +441,7 @@ pub fn talk() -> Talk {
         author: alex(),
         from_ai: true,
         is_bot: true,
+        edited_by: Some(alex()),
         kind: RemarkKind::Thread,
         at: at(1),
         text: "Why twice?".into(),

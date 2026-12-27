@@ -199,6 +199,7 @@ fn remark() -> RemarkHead {
         author: alex(),
         from_ai: true,
         is_bot: false,
+        edited_by: None,
         kind: RemarkKind::ChangesRequested,
         at: at(1),
         sent: None,

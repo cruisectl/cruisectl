@@ -51,6 +51,7 @@ fn remark(id: &str, text: &str) -> Remark {
         kind: RemarkKind::Thread,
         at: jiff::Timestamp::UNIX_EPOCH,
         edited: None,
+        edited_by: None,
         text: text.into(),
         is_cut: false,
         answer: None,

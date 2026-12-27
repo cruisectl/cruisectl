@@ -2,6 +2,7 @@
 
 use super::page::Line;
 use super::titles::{Kind, is_bold, text_of};
+use crate::clean::cut_to;
 use crate::domain::{
     Block, Entries, FILE, IMAGE, LINK, Missing, Span, SpanKind, valid_line, valid_row,
 };
@@ -331,12 +332,7 @@ pub(super) fn text(line: &Line) -> String {
 fn short(text: &str) -> String {
     let words: Vec<_> = text.split_whitespace().collect();
     let text = words.join(" ");
-    let text = text.trim_end_matches([':', ' ']);
-    if text.chars().count() <= LONGEST_NAME {
-        return text.into();
-    }
-    let start = text.chars().take(LONGEST_NAME - 1);
-    start.chain(['…']).collect()
+    cut_to(text.trim_end_matches([':', ' ']), LONGEST_NAME)
 }
 
 /// Whether there is more than numbers.

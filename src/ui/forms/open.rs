@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::fields::{EDIT, Fields, SEND, short};
+use super::fields::{EDIT, Fields, SEND};
 use super::start::list::{Entry, List};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{Form, FormStep, NO_REPO, Opened};
@@ -260,7 +260,7 @@ impl OpenPrForm {
             Step::Texts => {
                 let branch = self.branch.as_deref().map(in_quotes).unwrap_or_default();
                 let head = self.plan.as_ref().and_then(|plan| plan.head.as_ref());
-                let head = head.map(|head| format!(", now at {}", short(head)));
+                let head = head.map(|head| format!(", now at {}", head.short()));
                 let head = head.unwrap_or_default();
                 vec![format!("In {repo}, from {branch}{head}.")]
             }

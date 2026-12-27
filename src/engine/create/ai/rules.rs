@@ -60,7 +60,13 @@ impl Rules {
             folders.iter().all(|(_, agents)| may_see(agents))
         });
         if rules.programs.is_empty() {
-            rules.refusal = Some(not_for_repo(repo));
+            let is_named = folders.iter().all(|(_, agents)| !agents.is_empty());
+            let why = if is_named {
+                not_in_both(repo)
+            } else {
+                not_for_repo(repo)
+            };
+            rules.refusal = Some(why);
         }
         for project in projects {
             let of_project = Self::of(config, project);
@@ -91,8 +97,16 @@ fn unknown(repo: &str) -> String {
 fn not_for_repo(repo: &str) -> String {
     format!(
         "Your settings let no AI program see the code of {repo}, so nothing was sent. Name one \
-         under \"agents\" of each folder of this repo. If you name its model there, or have \
-         \"programs\" under [ai], add it to those too, with the same model."
+         under \"agents\" of each folder of this repo."
+    )
+}
+
+fn not_in_both(repo: &str) -> String {
+    let [first, second, third] = Program::USUAL.map(Program::command);
+    format!(
+        "No AI program is both under \"agents\" of each folder of {repo} and in \"programs\" \
+         under [ai], so nothing was sent. Name one in both, with the same model. Without \
+         \"programs\", only {first}, {second} and {third} count, without a model."
     )
 }
 

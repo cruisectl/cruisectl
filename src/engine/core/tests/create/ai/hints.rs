@@ -357,6 +357,11 @@ async fn nothing_is_sent_as_long_as_nobody_knows_the_board() {
     assert_eq!(a.asks().await, done(LOOKED));
 }
 
+const NOT_IN_BOTH: &str = "No AI program is both under \"agents\" of each folder of \
+                           shop/billing-api and in \"programs\" under [ai], so nothing was sent. \
+                           Name one in both, with the same model. Without \"programs\", only \
+                           claude, copilot and opencode count, without a model.";
+
 /// What to do is something else in each case.
 #[tokio::test(start_paused = true)]
 async fn a_refusal_names_what_stops_it() {
@@ -382,10 +387,15 @@ async fn a_refusal_names_what_stops_it() {
              repos of PAY.",
         ),
         (
-            repo("/nowhere", "\"codex\""),
+            claude.clone() + &repo("/elsewhere", ""),
             "Your settings let no AI program see the code of shop/billing-api, so nothing was \
-             sent. Name one under \"agents\" of each folder of this repo. If you name its model \
-             there, or have \"programs\" under [ai], add it to those too, with the same model.",
+             sent. Name one under \"agents\" of each folder of this repo.",
+        ),
+        (repo("/nowhere", "\"codex\""), NOT_IN_BOTH),
+        (repo("/nowhere", "\"claude: opus\""), NOT_IN_BOTH),
+        (
+            claude.clone() + &repo("/elsewhere", "\"codex\""),
+            NOT_IN_BOTH,
         ),
     ] {
         let a = reviewer_with(&settings).await;
