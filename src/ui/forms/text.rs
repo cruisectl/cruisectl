@@ -404,6 +404,7 @@ pub(super) fn draw_text(
     area: Rect,
     text: &Area,
     empty: &'static str,
+    has_focus: bool,
     view: &View,
 ) {
     // The cursor behind the last letter needs a column too.
@@ -423,6 +424,9 @@ pub(super) fn draw_text(
         frame.render_widget(Line::raw(text.shown(&rows[at])), line);
         view.hits.add(line, row_at(at));
     }
+    if !has_focus {
+        return;
+    }
     let place = text.place();
     let to_u16 = |number: usize| u16::try_from(number).unwrap_or(0);
     let y = area.y + to_u16(place.row.saturating_sub(visible.start));
@@ -436,10 +440,10 @@ fn draw_long_text(frame: &mut Frame, area: Rect, text: &Area, empty: &'static st
     let columns = usize::from(area.width).saturating_sub(1);
     let all = text.count_rows(columns);
     if all <= usize::from(area.height) || area.height < 2 {
-        return draw_text(frame, area, text, empty, view);
+        return draw_text(frame, area, text, empty, true, view);
     }
     let [area, last] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
-    draw_text(frame, area, text, empty, view);
+    draw_text(frame, area, text, empty, true, view);
     let below = all - text.view(columns, usize::from(area.height)).end;
     let more = match below {
         0 => return,
