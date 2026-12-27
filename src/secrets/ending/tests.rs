@@ -1,3 +1,9 @@
+#![expect(
+    clippy::unused_self,
+    clippy::used_underscore_binding,
+    reason = "zbus needs all arguments, also those that nobody uses"
+)]
+
 use std::collections::HashMap;
 use std::future::ready;
 use std::os::unix::net::UnixListener;
@@ -61,7 +67,7 @@ struct Bus;
 
 #[interface(name = "org.freedesktop.DBus")]
 impl Bus {
-    fn hello(&self) -> &str {
+    fn hello(&self) -> &'static str {
         ":1.2"
     }
 
@@ -69,7 +75,7 @@ impl Bus {
 
     fn remove_match(&self, _rule: &str) {}
 
-    fn get_name_owner(&self, name: &str) -> &str {
+    fn get_name_owner(&self, name: &str) -> &'static str {
         if name == BUS { BUS } else { FIRST }
     }
 }

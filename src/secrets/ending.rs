@@ -51,7 +51,7 @@ async fn until_it_ends(ends: Option<NameOwnerChangedStream>) {
     {
         return;
     }
-    pending().await
+    pending::<()>().await;
 }
 
 async fn unless<T: Send + 'static>(
