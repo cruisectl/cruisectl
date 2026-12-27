@@ -263,6 +263,39 @@ fn a_finding_about_the_description_is_not_for_the_writer() {
     assert!(needs_code(&finding("f", "Leaks.")));
 }
 
+/// Nobody needs the files changed for these.
+#[test]
+fn an_order_for_other_words_has_only_what_is_about_them() {
+    let words = |id: &str, weight| AiFinding {
+        about: About::NotDescribed,
+        weight,
+        ..finding(id, "Refunds are missing.")
+    };
+    let findings = vec![
+        words("small", Weight::Low),
+        finding("code", "Leaks."),
+        words("big", Weight::High),
+    ];
+    let mut case = Case::with_findings(findings);
+    case.told.retain(|point| *point != finding_point("small"));
+
+    let order = case.words_order();
+
+    assert_eq!(order.asked, [finding_point("big"), finding_point("small")]);
+    let comments = order.data["comments"].as_array().expect("comments");
+    assert_eq!(comments.len(), 2);
+    assert_eq!(
+        (&comments[0]["number"], &comments[1]["number"]),
+        (&json!(1), &json!(2))
+    );
+    assert!(order.task.contains("change none of them"), "{}", order.task);
+
+    // Without a big one, there is nothing to do.
+    case.told = vec![finding_point("code")];
+    let nothing = case.words_order();
+    assert!(nothing.asked.is_empty() && nothing.data.is_empty());
+}
+
 #[test]
 fn what_the_reviewer_adds_belongs_to_the_order() {
     let again = AiFinding {

@@ -31,6 +31,7 @@ use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
 use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
 use crate::engine::log::Hidden;
+use crate::ports::PrTexts;
 use crate::store::{NoteKind, SavedWork};
 
 /// In bytes, of the changes of one file and of all together, as the agent gets them. An agent hardly keeps more in
@@ -104,6 +105,16 @@ pub struct Given {
     fixed_before: Vec<RemarkId>,
 }
 
+/// The title and the description of a pull request for an agent. Says what is left out.
+pub(super) fn shown_texts(texts: &PrTexts, briefing: &mut Briefing) -> Value {
+    let body = start_of(&texts.body, MOST_OF_DESCRIPTION);
+    if body.len() < texts.body.len() {
+        let what = "the end of the description of the pull request, which is too long";
+        briefing.left_out.push(what.into());
+    }
+    json!({ "title": texts.title, "description": body })
+}
+
 impl Words {
     pub(super) async fn review_job(
         &self,
@@ -160,14 +171,7 @@ impl Words {
             numbered(&given.criteria, |text| json!({ "text": text })),
         );
         briefing.add_guide(guide);
-        let mut body = texts.body;
-        let kept = start_of(&body, MOST_OF_DESCRIPTION).len();
-        if kept < body.len() {
-            body.truncate(kept);
-            let what = "the end of the description of the pull request, which is too long";
-            briefing.left_out.push(what.into());
-        }
-        let texts = json!({ "title": texts.title, "description": body });
+        let texts = shown_texts(&texts, &mut briefing);
         briefing.add("pull_request", texts);
         let (given, changes) = in_background(move || {
             let changes = changes_of(&given.changes);

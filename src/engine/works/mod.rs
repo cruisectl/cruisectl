@@ -29,6 +29,7 @@ mod proofs;
 mod questions;
 mod readiness;
 mod review;
+mod reword;
 mod saying;
 mod sent;
 mod settle;

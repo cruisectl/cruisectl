@@ -510,8 +510,9 @@ impl Task {
         } = assignment;
         // These two are never a matter of words.
         job.conversation = conversation;
+        let is_about_words = matches!(&given, Some(Given::Fix(given)) if given.is_about_words());
         job.rights = match record.step {
-            Step::Build | Step::Fix => Rights::Write,
+            Step::Build | Step::Fix if !is_about_words => Rights::Write,
             _ => Rights::Read,
         };
         let program = job.choice.program;
@@ -577,6 +578,19 @@ impl Task {
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
             Reading::Plan(text) => done(Yield::Plan(text)),
+            Reading::Reworded(built) => match outside.folders.tree(place).await {
+                Ok(tree) => {
+                    let answers = built.answers;
+                    let mut notes = about_findings(built.notes);
+                    notes.extend(script.notes(&self.record, end));
+                    (StepEnd::Done(Yield::Reworded { tree, answers }), notes)
+                }
+                Err(failure) => (failed(failure), nothing),
+            },
+            Reading::NoWords(points) => match outside.folders.tree(place).await {
+                Ok(tree) => done(Yield::OnlyWords { tree, points }),
+                Err(failure) => (failed(failure), nothing),
+            },
             Reading::Built(built) => match outside.folders.tree(place).await {
                 Ok(tree) => {
                     let result = Yield::Files {

@@ -143,6 +143,11 @@ impl GitHub for World {
         if truth.plan.hides_texts {
             return Err(PortError::Refused("GitHub doesn't show it.".into()));
         }
+        if let Some(times) = &mut truth.plan.shows_texts {
+            *times = times
+                .checked_sub(1)
+                .ok_or_else(|| PortError::Refused("GitHub doesn't show it.".into()))?;
+        }
         let pr = truth.pr(pr);
         Ok(PrTexts {
             title: pr.title.clone(),
@@ -398,6 +403,10 @@ impl Truth {
                 let pr = self.pr(pr);
                 let now = pr.part.as_deref().map_or(PartHash(None), part_hash);
                 assert_eq!(now, *was, "somebody else changed it");
+                // The body can be one that a test has written.
+                if let Ok(body) = replace_part(&pr.body, part) {
+                    pr.body = body;
+                }
                 pr.part = Some(part.clone());
             }
             LoopDeed::AskCopilot { pr, head, .. } => {

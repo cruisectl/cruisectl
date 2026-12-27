@@ -122,6 +122,8 @@ pub struct Plan {
     pub hides_texts: bool,
     /// How the next looks at these texts end, the last one first.
     pub bad_texts: Vec<PortError>,
+    /// After so many times, GitHub hides them.
+    pub shows_texts: Option<usize>,
     /// GitHub names a pull request, but doesn't show it.
     pub hides_prs: bool,
     /// So many pushes are refused by a hook of the repo.

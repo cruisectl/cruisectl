@@ -105,7 +105,7 @@ pub use judge::{Verdict, judge};
 pub use next::next;
 pub use order_text::{
     FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
-    answers_shape, fix_order, needs_code, read_answers, settle_findings,
+    answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
 };
 pub use own_words::OwnWords;
 pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};

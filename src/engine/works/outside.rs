@@ -318,6 +318,10 @@ pub enum Reading {
     /// The text of the plan.
     Plan(String),
     Built(Built),
+    /// The writer has only changed the words of the pull request.
+    Reworded(Built),
+    /// It has found no other words for these.
+    NoWords(Vec<Open>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -359,7 +363,7 @@ pub enum NoJob {
         not_told: Vec<Open>,
     },
     /// The same, but these points are about the title or the description of the pull request,
-    /// which no agent can change.
+    /// and an agent has already tried to find other words.
     OnlyWords {
         tree: Tree,
         points: Vec<Open>,

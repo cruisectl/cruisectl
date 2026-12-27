@@ -265,6 +265,7 @@ impl Turn<'_> {
             // order that a try before has left.
             (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
             (_, Yield::OnlyWords { points, .. }) => self.ask_for_words(work, points),
+            (_, Yield::Reworded { .. }) => self.reworded(work),
             (Step::Build | Step::Fix, _) => self.built(work, seen, &later),
             _ if seen == Seen::Old => self.stands_still(work, Standstill::OldTree, &later),
             _ if seen == Seen::MaybeOld => {
@@ -302,6 +303,19 @@ impl Turn<'_> {
         let work = self.enter(Work { open, ..work }, Phase::Checking);
         let (step, why) = (Step::Fix, WRONG_WORDS.into());
         self.ask(work, Need::StepFailed { step, why })
+    }
+
+    /// Sends the new words. The commit is the same, so only another review can tell whether they
+    /// are right now, or whether the agent has rejected a finding with good reason.
+    fn reworded(self, work: Work) -> Next {
+        let orders = work.open.iter().filter(|open| open.order().is_some());
+        let open = orders.cloned().collect();
+        let work = Work {
+            open,
+            reviewed: None,
+            ..work
+        };
+        self.go_to(work, Step::Describe)
     }
 
     fn reviewed(self, work: Work) -> Next {

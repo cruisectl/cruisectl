@@ -158,12 +158,20 @@ pub enum Yield {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to_know: Option<String>,
     },
-    /// No agent began, since these points are all that is left, and they are about the title
-    /// or the description of the pull request. No change of the files helps there.
+    /// These points are all that is left, and they are about the title or the description of
+    /// the pull request. No change of the files helps there, and an agent has already tried to
+    /// find other words, or can't.
     OnlyWords {
         /// The files that the folder has.
         tree: Tree,
         points: Vec<Open>,
+    },
+    /// An agent has written the title and the description of the pull request anew, or says why
+    /// the reviewer is wrong about them. It may only read the files.
+    Reworded {
+        /// The files that the folder has.
+        tree: Tree,
+        answers: Vec<Answer>,
     },
     Tested {
         /// The files as the tests have left them.

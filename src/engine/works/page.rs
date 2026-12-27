@@ -206,6 +206,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
             ..
         } => HowEnded::Found(clean_lines(words)),
         Yield::OnlyWords { .. } => HowEnded::Found("the title or the description is wrong".into()),
+        Yield::Reworded { .. } => HowEnded::Found("new words for the description".into()),
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))

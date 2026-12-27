@@ -55,6 +55,13 @@ fn ends_of_steps_are_kept() {
             tree: tree(),
             points: vec![Open::Finding(FindingId("f".into()))],
         },
+        Yield::Reworded {
+            tree: tree(),
+            answers: vec![Answer {
+                point: Open::Finding(FindingId("f".into())),
+                how: Settled::Fixed,
+            }],
+        },
         Yield::Tested {
             tree: tree(),
             passed: false,

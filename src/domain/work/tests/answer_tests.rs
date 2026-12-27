@@ -189,6 +189,32 @@ fn only_what_is_about_the_words_can_be_left() {
     assert_eq!(other.wrong_words(), []);
 }
 
+/// The files are the same, so nothing has to be tested or pushed again.
+#[test]
+fn new_words_are_sent_and_reviewed_once_more() {
+    let wished = order(1, "Use the old form");
+    let work = Work {
+        open: vec![points()[1].clone(), wished.clone()],
+        ..commented()
+    };
+    assert!(work.reviewed.is_some());
+    let result = Yield::Reworded {
+        tree: last_files(&work),
+        answers: vec![Answer {
+            point: points()[1].clone(),
+            how: Settled::Rejected(REASON.into()),
+        }],
+    };
+
+    let work = send(&work, &ends(&work, StepEnd::Done(result))).work;
+
+    assert_eq!(work.phase, Phase::Doing(Step::Describe));
+    assert_eq!((&work.hold, &work.open), (&None, &vec![wished]));
+    assert_eq!(work.reviewed, None);
+    let rejected: Vec<_> = work.rejected.iter().map(|one| &one.point).collect();
+    assert_eq!(rejected, [&points()[1]]);
+}
+
 /// Nothing in the folder can settle such a point.
 #[test]
 fn a_question_about_the_description_keeps_the_orders() {

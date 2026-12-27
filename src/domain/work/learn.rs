@@ -83,7 +83,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             },
             ..work
         },
-        (Step::Build | Step::Fix, Yield::Files { answers, .. }) => Work {
+        (Step::Build | Step::Fix, Yield::Files { answers, .. })
+        | (Step::Fix, Yield::Reworded { answers, .. }) => Work {
             rejected: rejected(&work, record, answers),
             ..work
         },

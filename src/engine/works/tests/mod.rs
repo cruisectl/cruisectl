@@ -26,6 +26,7 @@ mod proof_tests;
 mod readiness_tests;
 mod review_tests;
 mod reviewed_tests;
+mod reword_tests;
 mod saving_tests;
 mod settle_tests;
 pub(in crate::engine) mod stage;
@@ -60,7 +61,7 @@ use crate::agent::{
 };
 use crate::ai;
 use crate::domain::fixtures;
-use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash};
+use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash, replace_part};
 use crate::domain::proof::{HeadTests, Proposal, WantedFiles};
 use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, WeakKind, Weakened};
 use crate::domain::work::*;
