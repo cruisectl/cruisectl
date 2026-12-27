@@ -239,7 +239,7 @@ async fn a_step_can_not_change_the_login() {
     let stage = Codex::in_terminal(
         "cd \"$CODEX_HOME\"; cp config.toml \"$TMPDIR/before\"
          for file in auth.json config.toml; do
-             echo bad >$file; rm -f $file; mv $file other; echo bad >$file.new; mv $file.new $file
+             echo bad >$file; rm -f $file; mv -f $file other; echo bad >$file.new; mv -f $file.new $file
          done
          cat auth.json >\"$TMPDIR/left\"; cat config.toml >\"$TMPDIR/after\"",
     );
