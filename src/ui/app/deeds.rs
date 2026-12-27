@@ -15,12 +15,14 @@ pub(super) use form::OpenForm;
 use form::TRY_AGAIN;
 pub(super) use offers::Offer;
 
-use super::dialogs::{Dialog, UNCHANGED};
+use super::dialogs::{Dialog, NOT_FOR_THIS_ACCOUNT, UNCHANGED};
 use super::questions::Question;
 use super::shown::Shown;
 use super::typed::{TypedWord, Word};
 use super::{App, Effect, Engine, Note};
-use crate::domain::{Consent, Content, Deed, Doubt, Errand, ItemRef, MadeItem, PrId, Subject};
+use crate::domain::{
+    Consent, Content, Deed, Doubt, Errand, ItemRef, MadeItem, PrId, ReviewTrip, Subject,
+};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
 use crate::ui::editor::Edited;
@@ -249,6 +251,20 @@ impl App {
             }
             FormStep::Tell(request) => return self.tell_from_form(*request),
             FormStep::Send(errand) => return self.send_from_form(*errand),
+            FormStep::Move(trip) => return self.move_from_form(&trip),
+        }
+        Vec::new()
+    }
+
+    /// Whatever Jira asks about it, the user hears like after a move on the board.
+    fn move_from_form(&mut self, trip: &ReviewTrip) -> Vec<Effect> {
+        if self.engine != Engine::Connected {
+            self.note = Some(Note::NoEngine);
+        } else if trip.account != self.account() {
+            self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+        } else {
+            self.close_form();
+            return self.dispatch(vec![Effect::act(trip.action())]);
         }
         Vec::new()
     }

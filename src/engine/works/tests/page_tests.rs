@@ -92,6 +92,54 @@ async fn a_work_shows_its_steps_its_plan_and_its_story() {
     assert_eq!(tests.how, TestsEnd::Passed);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_work_shows_what_the_user_told_its_agent() {
+    let stage = Stage::new(Plan::default(), settings());
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(crate::domain::samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = page(&stage, id).await.words;
+
+    assert_eq!(words.as_deref(), Some("Only Visa for now.\nNo new form."));
+}
+
+/// Without that, it would look as if they had told it nothing.
+#[tokio::test(start_paused = true)]
+async fn a_work_says_that_the_words_for_its_agent_are_lost() {
+    let stage = Stage::new(Plan::default(), settings());
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.are_words_lost = true;
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let page = page(&stage, id).await;
+
+    assert_eq!(page.words, None);
+    let why = "What you told the agent when you handed the story over can't be read any more, so \
+         no agent gets it.";
+    assert_eq!(page.unread, [why]);
+}
+
+/// Somebody else could have written into the database.
+#[tokio::test(start_paused = true)]
+async fn what_a_work_shows_of_the_words_can_not_control_the_terminal() {
+    let stage = Stage::new(Plan::default(), settings());
+    stage.start().await;
+    let mut new = new_work(1);
+    let words = serde_json::json!("Only \u{1b}[31m\u{202e}Visa\nNo form");
+    new.beside.words = Some(serde_json::from_value(words).expect("words"));
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = page(&stage, id).await.words;
+
+    assert_eq!(words.as_deref(), Some("Only [31mVisa\nNo form"));
+}
+
 /// Nobody is asked about it, so it is shown nowhere else.
 #[tokio::test(start_paused = true)]
 async fn a_word_about_the_description_is_on_the_page() {

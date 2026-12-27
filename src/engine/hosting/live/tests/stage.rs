@@ -21,7 +21,8 @@ use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, Session, Sha, Snapshot,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, OpenWork, Session, Sha,
+    Snapshot,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{LiveFolders, Look, Opening};
@@ -66,6 +67,9 @@ pub struct Now {
     pub opens: Result<(), Failure>,
     pub login_opens: Result<(), NotOpened>,
     pub looks: Result<Look, Failure>,
+    /// What isn't saved while an agent works.
+    pub open_work: Result<OpenWork, Failure>,
+    pub open_work_hangs: bool,
     pub takes_over: Result<Option<String>, Failure>,
     pub about_login: Option<String>,
     pub is_slow: bool,
@@ -99,6 +103,8 @@ impl Fake {
                 commit: Some(commit()),
                 remarks: Vec::new(),
             }),
+            open_work: Ok(OpenWork::default()),
+            open_work_hangs: false,
             takes_over: Ok(None),
             about_login: None,
             is_slow: false,
@@ -135,11 +141,15 @@ impl Fake {
         did.iter().filter(|what| *what == "look").count()
     }
 
-    /// The only agent that was prepared.
+    /// The only agent that was prepared since the last call.
     pub fn job(&self) -> LiveJob {
         let mut jobs = self.jobs.lock().expect("no panic");
         assert_eq!(jobs.len(), 1);
         jobs.remove(0)
+    }
+
+    pub fn has_job(&self) -> bool {
+        !self.jobs.lock().expect("no panic").is_empty()
     }
 }
 
@@ -181,6 +191,15 @@ impl LiveFolders for Fake {
     async fn look(&self, _: &WorkPlace) -> Result<Look, Failure> {
         self.note("look");
         self.now().looks.clone()
+    }
+
+    async fn open_work(&self, work: &WorkPlace) -> Result<OpenWork, Failure> {
+        self.note(format!("open work {}", on(work)));
+        let hangs = self.now().open_work_hangs;
+        if hangs {
+            std::future::pending::<()>().await;
+        }
+        self.now().open_work.clone()
     }
 
     async fn take_over(&self, work: &WorkPlace) -> Result<Option<String>, Failure> {
@@ -405,6 +424,7 @@ impl Stage {
                 name: "Claude Code".into(),
                 model: None,
             },
+            words: None,
             asks_copilot: false,
         }
     }

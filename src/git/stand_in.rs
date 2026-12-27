@@ -35,8 +35,9 @@ const ALONE: &str = "alone";
 pub(super) struct StandIn<'a> {
     store: &'a Store,
     data: PathBuf,
-    /// Where the files are. The Git folder of an agent has none for us.
+    /// Where the files are. The Git folder of an agent only has some for a look.
     files: Option<PathBuf>,
+    is_of_agent: bool,
     temp: Arc<Temp>,
 }
 
@@ -45,24 +46,41 @@ impl<'a> StandIn<'a> {
     /// usual, with settings of ours: those of the user can name programs that
     /// lie among the files.
     pub async fn of_folder(store: &'a Store, folder: &Path) -> Result<Self, GitError> {
-        Self::new(store, folder.join(".git"), Some(folder.to_path_buf())).await
+        Self::new(
+            store,
+            folder.join(".git"),
+            Some(folder.to_path_buf()),
+            false,
+        )
+        .await
     }
 
     /// For the Git folder of an agent, in the sandbox.
     pub async fn of_agent(store: &'a Store, data: &Path) -> Result<Self, GitError> {
-        Self::new(store, data.to_path_buf(), None).await
+        Self::new(store, data.to_path_buf(), None, true).await
+    }
+
+    /// The same with the files of its work folder, to see what the agent has not committed.
+    /// The Git folder of the user lies among them, but it can't be changed from there.
+    pub async fn of_agent_at_work(
+        store: &'a Store,
+        data: &Path,
+        folder: &Path,
+    ) -> Result<Self, GitError> {
+        Self::new(store, data.to_path_buf(), Some(folder.to_path_buf()), true).await
     }
 
     async fn new(
         store: &'a Store,
         data: PathBuf,
         files: Option<PathBuf>,
+        is_of_agent: bool,
     ) -> Result<Self, GitError> {
         let temp = Arc::new(store.scratch.folder()?);
         let (place, from) = (temp.path.clone(), data.clone());
         let settings = core(files.is_none(), store.format);
         let ignored = store.git.ignored_by_user();
-        let agent_borrows = files.is_none().then(|| store.objects());
+        let agent_borrows = is_of_agent.then(|| store.objects());
         on_disk(move || {
             if agent_borrows.is_some() {
                 check_files(&from)?;
@@ -76,6 +94,7 @@ impl<'a> StandIn<'a> {
             store,
             data,
             files,
+            is_of_agent,
             temp,
         })
     }
@@ -95,13 +114,18 @@ impl<'a> StandIn<'a> {
             .with("GIT_DIR", &self.data)
             .with("GIT_COMMON_DIR", &self.temp.path)
             .keep(&self.temp);
-        match &self.files {
+        let call = match &self.files {
             Some(files) => call.with("GIT_WORK_TREE", files),
-            None => call.inside(View {
-                folder: self.temp.path.clone(),
-                others: vec![self.data.clone(), self.store.objects()],
-            }),
+            None => call,
+        };
+        if !self.is_of_agent {
+            return call;
         }
+        let more = [self.data.clone(), self.store.objects()];
+        call.inside(View {
+            folder: self.temp.path.clone(),
+            others: self.files.iter().cloned().chain(more).collect(),
+        })
     }
 
     /// Where the objects of this Git folder are.

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::answers::Here;
 use super::folders::{Beside, GitFolders};
 use super::live::Live;
 use super::sources::Now;
@@ -37,6 +38,7 @@ impl Host {
             folders: folders.clone(),
             book: book.clone(),
             github: ports.github.clone(),
+            answers: Arc::new(Here::new(engine)),
             clock: Arc::new(RealClock),
             hidden,
         };

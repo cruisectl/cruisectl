@@ -1,6 +1,6 @@
 //! What is only read while somebody looks at it, with every variant.
 
-use super::{alex, at, place, pr_id, settling, sha, spent};
+use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review};
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
@@ -25,7 +25,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Deployments { .. }
         | Subject::Work(_)
         | Subject::Proofs(_)
-        | Subject::Proof(..) => {}
+        | Subject::Proof(..)
+        | Subject::ToReview { .. } => {}
     }
     match content {
         Content::Changes(_)
@@ -39,7 +40,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Deployments(_)
         | Content::Work(_)
         | Content::Proofs(_)
-        | Content::Proof(_) => {}
+        | Content::Proof(_)
+        | Content::ToReview(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -140,6 +142,10 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Work(WorkId(Uuid::from_u128(1))),
         Subject::Proofs(WorkId(Uuid::from_u128(1))),
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
+        Subject::ToReview {
+            story: key(),
+            repo: REPO.into(),
+        },
     ]
 }
 
@@ -190,6 +196,7 @@ pub fn contents() -> Vec<Content> {
             .map(|page| Content::Work(Box::new(page))),
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
+    .chain(to_review().map(Content::ToReview))
     .collect()
 }
 
@@ -320,6 +327,7 @@ fn work_pages() -> Vec<WorkPage> {
         story_changed: Some(at(3)),
         steps: steps.collect(),
         earlier: 2,
+        words: Some("Only Visa".into()),
         to_settle: None,
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
@@ -405,6 +413,7 @@ fn talk() -> Talk {
         Some(Answered::Seen),
     ];
     let remarks = answers.map(|answer| Remark {
+        by_agent: false,
         id: RemarkId("IC_1".into()),
         author: alex(),
         from_ai: true,

@@ -153,6 +153,10 @@ pub enum Yield {
         /// settled meanwhile. They stay open, and nobody expects a change for them.
         #[serde(default)]
         not_told: Vec<Open>,
+        /// What the user should know about it, but doesn't have to do anything about. For
+        /// people only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_know: Option<String>,
     },
     /// No agent began, since these points are all that is left, and they are about the title
     /// or the description of the pull request. No change of the files helps there.

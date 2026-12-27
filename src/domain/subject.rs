@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::work::{WorkId, WorkPage};
-use super::{Input, PrId};
+use super::{Input, PrId, StoryKey, ToReview};
 
 mod changes;
 mod deployments;
@@ -61,6 +61,12 @@ pub enum Subject {
     Proofs(WorkId),
     /// The file with one of these proofs.
     Proof(WorkId, CriterionId),
+    /// Where the story goes once a pull request of this repo is with the team. The engine
+    /// asks Jira.
+    ToReview {
+        story: StoryKey,
+        repo: String,
+    },
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -78,6 +84,7 @@ pub enum Content {
     Work(Box<WorkPage>),
     Proofs(ProofPage),
     Proof(ProofFile),
+    ToReview(ToReview),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

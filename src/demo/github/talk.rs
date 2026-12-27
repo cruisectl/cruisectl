@@ -69,6 +69,7 @@ pub(super) fn open_threads(talk: &Talk) -> u32 {
 /// A remark of a person.
 pub(super) fn remark(author: Person, at: Timestamp, text: &str) -> Remark {
     Remark {
+        by_agent: false,
         id: RemarkId(String::new()),
         author,
         from_ai: false,

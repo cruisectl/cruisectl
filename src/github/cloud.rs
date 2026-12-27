@@ -94,6 +94,7 @@ impl GitHubCloud {
             Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) => {
                 Err(Failed::NotSent("GitHub doesn't know works.".into()))
             }
+            Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
         }
     }
 }

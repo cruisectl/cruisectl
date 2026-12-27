@@ -11,6 +11,33 @@
           },
           "action": {
             "MoveStory": {
+              "exactly": {
+                "from": {
+                  "id": "in-progress",
+                  "name": "In Progress"
+                },
+                "name": "In Review"
+              },
+              "fields": [],
+              "key": "PAY-1",
+              "to": "in-review",
+              "via": null
+            }
+          },
+          "confirmed": true,
+          "id": 1
+        }
+      },
+      {
+        "Act": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "action": {
+            "MoveStory": {
+              "exactly": null,
               "fields": [
                 {
                   "id": "resolution",
@@ -799,6 +826,17 @@
             ]
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "ToReview": {
+              "repo": "shop/pay",
+              "story": "PAY-1"
+            }
+          }
+        }
       }
     ],
     [
@@ -816,6 +854,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -836,6 +875,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -861,6 +901,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -882,6 +923,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -904,6 +946,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -929,6 +972,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -980,6 +1024,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1031,6 +1076,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1084,6 +1130,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1106,6 +1153,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1130,6 +1178,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1154,6 +1203,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1176,6 +1226,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1201,6 +1252,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1225,6 +1277,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1247,6 +1300,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1269,6 +1323,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1293,6 +1348,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1315,6 +1371,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1337,6 +1394,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1359,6 +1417,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1384,6 +1443,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1404,6 +1464,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1426,6 +1487,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1448,6 +1510,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1476,6 +1539,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1506,6 +1570,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1527,6 +1592,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1550,6 +1616,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1580,6 +1647,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1605,6 +1673,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": {
               "id": "00000000-0000-0000-0000-000000000000",
               "instead": [],
@@ -1649,6 +1718,44 @@
               ],
               "workflow": "Deploy"
             },
+            "story": null,
+            "text": null,
+            "then": null
+          },
+          "id": 1,
+          "me": "a1"
+        }
+      },
+      {
+        "Do": {
+          "consent": "Yes",
+          "errand": {
+            "deed": {
+              "SetDraft": {
+                "draft": false,
+                "head": "a1b2c3",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            },
+            "start": null,
+            "story": {
+              "Goes": {
+                "account": null,
+                "column": "Review",
+                "from": {
+                  "id": "in-progress",
+                  "name": "In Progress"
+                },
+                "key": "PAY-1",
+                "to": {
+                  "id": "in-review",
+                  "name": "In Review"
+                }
+              }
+            },
             "text": null,
             "then": null
           },
@@ -1686,7 +1793,8 @@
                 "model": "openai/gpt-5",
                 "name": "OpenCode"
               },
-              "story": "PAY-2"
+              "story": "PAY-2",
+              "words": "Only Visa for now.\nNo new form."
             }
           }
         }
@@ -1708,7 +1816,8 @@
                 "model": null,
                 "name": "OpenCode"
               },
-              "story": "PAY-2"
+              "story": "PAY-2",
+              "words": null
             }
           }
         }
@@ -1949,6 +2058,28 @@
               "seen": "1970-01-01T00:00:01Z",
               "what": {
                 "SendBack": "Also for Visa"
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "Pick": {
+                  "is_cut": false,
+                  "place": {
+                    "line": 4,
+                    "path": "src/pay.rs"
+                  },
+                  "remark": "IC_2",
+                  "text": "Name it after the card."
+                }
               },
               "work": "00000000-0000-0000-0000-000000000001"
             }
@@ -2605,6 +2736,40 @@
               "story": "PAY-1",
               "task": "# Rules"
             }
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Resume": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "OpenWork": "00000000-0000-0000-0000-000000000000"
           },
           "size": {
             "columns": 80,
@@ -9760,6 +9925,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9775,6 +9941,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9795,6 +9962,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9812,6 +9980,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9827,6 +9996,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9895,6 +10065,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9910,6 +10081,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9930,6 +10102,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9947,6 +10120,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9962,6 +10136,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10030,6 +10205,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10045,6 +10221,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10065,6 +10242,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10082,6 +10260,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10097,6 +10276,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10727,7 +10907,8 @@
                 "to_settle": null,
                 "unread": [
                   "Something is missing."
-                ]
+                ],
+                "words": "Only Visa"
               }
             }
           },
@@ -10763,7 +10944,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10799,7 +10981,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10835,7 +11018,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10871,7 +11055,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10961,7 +11146,8 @@
                     ]
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11184,7 +11370,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11407,7 +11594,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11630,7 +11818,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11853,7 +12042,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -12076,7 +12266,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -12555,6 +12746,78 @@
                   "fn takes_visa() {}"
                 ],
                 "path": "src/pay.rs"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToReview": {
+                "Goes": {
+                  "account": null,
+                  "column": "Review",
+                  "from": {
+                    "id": "in-progress",
+                    "name": "In Progress"
+                  },
+                  "key": "PAY-1",
+                  "to": {
+                    "id": "in-review",
+                    "name": "In Review"
+                  }
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToReview": {
+                "There": {
+                  "key": "PAY-1",
+                  "status": "In Review"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToReview": {
+                "Stays": {
+                  "key": "PAY-1",
+                  "why": "Nobody can tell where it goes."
+                }
               }
             }
           },
@@ -13685,6 +13948,19 @@
         "Agent": {
           "answer": {
             "Started": "00000000-0000-0000-0000-000000000000"
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "OpenWork": {
+              "commits": 1,
+              "files": 2,
+              "has_more": true,
+              "has_repos": true
+            }
           },
           "ask": 1
         }
