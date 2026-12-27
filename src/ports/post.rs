@@ -88,6 +88,8 @@ pub struct LostPost {
     pub key: StoryKey,
     pub kind: PostKind,
     pub mark: Uuid,
+    /// As it was sent, for a service that keeps no marks.
+    pub text: String,
     /// When it was sent first.
     pub since: Timestamp,
     /// For logged time.

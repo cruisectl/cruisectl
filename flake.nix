@@ -29,12 +29,15 @@
                 ./Cargo.lock
                 ./Cargo.toml
                 ./README.md
+                ./build.rs
                 ./docs
                 ./src
                 ./tests
               ];
             };
             cargoLock.lockFile = ./Cargo.lock;
+            # The build doesn't see the repo. With changes of your own there is no commit.
+            env.CRUISECTL_COMMIT = self.rev or "";
             # Nixpkgs asks for its own AWS-LC and SQLite. We want the versions
             # that we test.
             preBuild = "unset AWS_LC_SYS_USE_SYSTEM LIBSQLITE3_SYS_USE_PKG_CONFIG";

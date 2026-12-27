@@ -163,6 +163,7 @@ async fn each_agent_can_have_a_patience_of_its_own() {
         launch: launch("echo Building; read -r x", world.folder.path()),
         size: SIZE,
         colors: crate::terminal::Colors::default(),
+        notes: Vec::new(),
     };
 
     let mut news = world.terminals.start(start).await.expect("starts");
@@ -311,6 +312,7 @@ async fn a_program_that_cannot_start_says_why() {
         launch,
         size: SIZE,
         colors: crate::terminal::Colors::default(),
+        notes: Vec::new(),
     };
 
     let refused = world.terminals.start(start).await.expect_err("no program");

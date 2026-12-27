@@ -12,6 +12,8 @@ use super::services::Service;
 pub enum AiError {
     #[error("Your settings don't allow {}. Choose another AI program.", .0.name())]
     NotAllowed(Program),
+    #[error("{} can't write stories yet. Choose another AI program.", .0.name())]
+    NotYet(Program),
     #[error(
         "{} isn't installed, or its folder isn't in PATH. Install it, or choose another AI program.",
         .0.name()
@@ -50,6 +52,12 @@ pub enum AiError {
         program: Program,
         services: Vec<Service>,
     },
+    /// Something changed after the user has agreed.
+    #[error(
+        "{model} may hand on your text to another place than the one you agreed to, so nothing \
+         was sent. Try again to see where it would go now."
+    )]
+    Moved { model: String },
     #[error(
         "It isn't clear where {} would send your text, because of {setting}. Nothing was sent. \
          Write addresses there in full, such as https://ai.example.com, and names of accounts and \

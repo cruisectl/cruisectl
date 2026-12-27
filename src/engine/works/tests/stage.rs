@@ -266,6 +266,17 @@ impl Stage {
         }
     }
 
+    /// The same for what no change of a work tells.
+    pub async fn until_soon(&self, id: WorkId, is_true: impl Fn(&WorkState) -> bool) {
+        let wait = async {
+            while !is_true(&self.state(id)) {
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let end = tokio::time::timeout(FOREVER, wait).await;
+        end.expect("it never came");
+    }
+
     pub async fn until_step(&self, id: WorkId, step: Step) {
         let is_there = |state: &WorkState| {
             let open = state.saved.work.step.as_ref();

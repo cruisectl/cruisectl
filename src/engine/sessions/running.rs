@@ -15,6 +15,7 @@ use super::{Told, pty_size};
 use crate::clean::clean;
 use crate::engine::Engine;
 use crate::engine::state::State;
+use crate::git::{ForShell, variables_for_shell};
 use crate::ports::DemoAgent;
 use crate::pty::{Launch, Limits};
 use crate::store::{Program, SavedSession};
@@ -41,6 +42,8 @@ pub struct NewSession {
     pub resumes: Option<Uuid>,
     /// How long an agent may be silent, if it needs more patience than others.
     pub stalled: Option<Duration>,
+    /// What the user has to know about it from the start.
+    pub notes: Vec<String>,
     /// A script that plays an agent, so it needs no sandbox.
     #[cfg(test)]
     pub is_fake: bool,
@@ -58,6 +61,7 @@ impl NewSession {
             conversation: None,
             resumes: None,
             stalled: None,
+            notes: Vec::new(),
             #[cfg(test)]
             is_fake: false,
         }
@@ -80,6 +84,7 @@ impl Engine {
             conversation,
             resumes,
             stalled,
+            notes,
             ..
         } = new;
         let account = {
@@ -104,6 +109,7 @@ impl Engine {
             launch,
             size,
             colors,
+            notes,
         };
         let started = self.terminals().start(start).await;
         if let (Err(_), Some(old)) = (&started, resumes) {
@@ -185,10 +191,17 @@ impl Engine {
         let root = self.work_root();
         let real = spawn_blocking(move || {
             let folder = real_folder(&folder)?;
-            let is_near = root.is_some_and(|root| is_near_work_folders(&folder, &root));
-            Ok::<_, String>((folder, is_near))
+            let is_near = root.as_ref();
+            let is_near = is_near.is_some_and(|root| is_near_work_folders(&folder, root));
+            Ok::<_, String>((folder, is_near, root))
         });
-        let (folder, is_near) = real.await.map_err(|_| CRASHED.to_string())??;
+        let (folder, is_near, root) = real.await.map_err(|_| CRASHED.to_string())??;
+        let own = match &root {
+            Some(root) => variables_for_shell(root, &folder).await,
+            None => ForShell::default(),
+        };
+        // Somebody who wants a shell is helped more by one without a port than by none.
+        let notes = missing_note(&own).into_iter().collect();
         let had_agent = self.lock().own.has_agent_in(&folder);
         let is_set = |(name, value): &&(String, String)| name == "SHELL" && !value.is_empty();
         let shell = env.iter().find(is_set).map(|(_, value)| value.as_str());
@@ -201,9 +214,11 @@ impl Engine {
             },
             folder,
             env,
+            more: own.variables,
         };
         let new = NewSession {
             colors,
+            notes,
             ..NewSession::new(Program::Shell, launch, size)
         };
         self.start_session(new).await
@@ -279,6 +294,14 @@ impl Engine {
         self.terminals().give_up();
         self.terminals().end_thread(LAST_KILL).await;
     }
+}
+
+fn missing_note(own: &ForShell) -> Option<String> {
+    let why = own.lacks.as_ref()?;
+    let names = own.missing().join(" and $");
+    Some(format!(
+        "This shell lacks ${names}: {why} Once that is solved, open a new shell."
+    ))
 }
 
 /// Those of the engine, which has them from the UI that started it.

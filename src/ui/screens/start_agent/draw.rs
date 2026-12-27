@@ -1,5 +1,6 @@
 //! How the form before the start of an agent looks.
 
+use crate::ui::signs::CURSOR;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
@@ -15,7 +16,6 @@ use crate::ui::screens::new_story::draw_frame;
 use crate::ui::text::{clean, cut_rows, fit, pad, width, wrap};
 use crate::ui::theme::Theme;
 
-const CURSOR: &str = "▌";
 /// Columns for the names of the rows, with the cursor.
 const LABELS: usize = 10;
 /// Rows of the reason why something isn't possible.
@@ -174,7 +174,7 @@ impl AgentSheet {
             let close: usize = hints.iter().map(|hint| hint.width() + 3).sum();
             let text = fit(doing, columns.saturating_sub(close)) + "   ";
             used = width(&text);
-            line.push_span(Span::styled(text, theme.active()));
+            line.push_span(Span::styled(text, Style::new()));
         }
         line.extend(hints.iter().flat_map(|hint| hint.draw(theme)));
         frame.render_widget(line, keys);
@@ -373,9 +373,9 @@ impl AgentSheet {
     fn label(&self, row: Row, name: &str, theme: Theme) -> [Span<'static>; 2] {
         let has_focus = self.focus == row;
         let sign = if has_focus { CURSOR } else { " " };
-        let style = if has_focus { theme.key() } else { theme.dim() };
+        let style = if has_focus { theme.here() } else { theme.dim() };
         [
-            Span::styled(sign, theme.key()),
+            Span::styled(sign, theme.here()),
             Span::styled(pad(name, LABELS - 1), style),
         ]
     }
@@ -403,10 +403,10 @@ impl AgentSheet {
 
     fn draw_name(&self, frame: &mut Frame, area: Rect, row: Row, name: &str, theme: Theme) {
         let has_focus = self.focus == row;
-        let style = if has_focus { theme.key() } else { theme.dim() };
+        let style = if has_focus { theme.here() } else { theme.dim() };
         let sign = if has_focus { CURSOR } else { " " };
         let line = Line::from(vec![
-            Span::styled(sign, theme.key()),
+            Span::styled(sign, theme.here()),
             Span::styled(fit(name, usize::from(area.width).saturating_sub(1)), style),
         ]);
         frame.render_widget(line, area);
@@ -568,7 +568,7 @@ pub(in crate::ui) fn draw_waiting(
 ) {
     let inside = draw_frame(frame, body, theme, &title(story));
     hits.add(inside, Target::Pane(Pane::Dialog));
-    draw_alone(frame, inside, hits, (text, theme.active()), theme);
+    draw_alone(frame, inside, hits, (text, Style::new()), theme);
 }
 
 /// Only a text and the way out.

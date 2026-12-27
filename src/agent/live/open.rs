@@ -173,6 +173,7 @@ impl Runner {
                 opened.map(|(home, step)| (home, Care::Key(step)))
             }
             Program::Copilot => Err(unusable(&LiveError::UnknownRights(choice.program))),
+            Program::Codex => Err(unusable(&LiveError::NotYet(choice.program.name().into()))),
         }
     }
 

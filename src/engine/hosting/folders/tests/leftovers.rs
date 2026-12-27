@@ -42,6 +42,7 @@ fn agent_place(folder: PathBuf, temp: PathBuf) -> AgentPlace {
         tools: Vec::new(),
         temp,
         network: Network::default(),
+        variables: Vec::new(),
     }
 }
 

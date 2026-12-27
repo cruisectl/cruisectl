@@ -313,6 +313,9 @@ fn may_start(
         Some(Program::Copilot) => {
             return Err(LiveError::UnknownRights(Program::Copilot).to_string());
         }
+        Some(Program::Codex) => {
+            return Err(LiveError::NotYet(Program::Codex.name().into()).to_string());
+        }
         None => return Err(LiveError::NotYet(clean(id)).to_string()),
     };
     agent_of(config, repo, Some(id))?;

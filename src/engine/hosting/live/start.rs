@@ -321,6 +321,7 @@ mod tests {
             args: Vec::new(),
             folder: "/work".into(),
             env: Vec::new(),
+            more: Vec::new(),
             size: pty::Size {
                 rows: 24,
                 columns: 80,

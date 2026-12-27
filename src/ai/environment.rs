@@ -47,7 +47,7 @@ fn own(program: Program) -> &'static [&'static str] {
             // It can use the login of the GitHub CLI.
             "GH_CONFIG_DIR",
         ],
-        Program::OpenCode => &[],
+        Program::OpenCode | Program::Codex => &[],
     }
 }
 
@@ -94,6 +94,7 @@ fn risky(program: Program) -> &'static [&'static str] {
             "OPENCODE_CONFIG_CONTENT",
             "OPENCODE_PERMISSION",
         ],
+        Program::Codex => &[],
     }
 }
 
@@ -164,6 +165,18 @@ impl Environment {
         values.collect()
     }
 
+    /// So that no proxy gets what goes to an address of this computer.
+    pub(super) fn no_proxy_here(&self) -> Vec<(&'static str, OsString)> {
+        // A program looks at one of them, and nobody knows at which one.
+        let known = ["no_proxy", "NO_PROXY"].map(|name| self.get(name).unwrap_or_default());
+        let mut all: OsString = "127.0.0.1,localhost".into();
+        for value in known.into_iter().filter(|value| !value.is_empty()) {
+            all.push(",");
+            all.push(value);
+        }
+        vec![("no_proxy", all.clone()), ("NO_PROXY", all)]
+    }
+
     /// What is set and would change the login or the safeguards of the program.
     pub(super) fn left_out(&self, program: Program, passed: &[String]) -> Vec<&'static str> {
         let is_set = |name: &str| self.get(name).is_some_and(|value| !value.is_empty());
@@ -187,10 +200,10 @@ impl Environment {
         values.any(|value| !value.is_empty())
     }
 
-    /// The full path of the program. Relative folders in `PATH` don't count.
-    pub(super) fn find(&self, program: Program) -> Option<PathBuf> {
+    /// The full path of the program with this command. Relative folders in `PATH` don't count.
+    pub(crate) fn find(&self, command: &str) -> Option<PathBuf> {
         let folders = std::env::split_paths(self.get("PATH")?);
-        let files = folders.map(|folder| folder.join(program.command()));
+        let files = folders.map(|folder| folder.join(command));
         let mut files = files.filter(|file| file.is_absolute());
         files.find(|file| {
             let metadata = file.metadata();

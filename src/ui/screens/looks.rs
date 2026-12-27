@@ -1,6 +1,8 @@
 //! What is read from GitHub only while somebody looks at it: when to ask for it,
 //! and the last answers.
 
+use std::cell::OnceCell;
+
 use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
@@ -8,9 +10,11 @@ use super::words::{LOADING, age};
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
-    Since, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, Person, PrId,
+    Run, Since, Subject, Talk,
 };
+use crate::ui::forms::posting::{Names, Posted};
+use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -33,6 +37,8 @@ struct Look {
     asked: Timestamp,
     /// With the time that it is from.
     content: Option<(Box<Content>, Timestamp)>,
+    /// Those of the talk in `content`, once somebody has asked for them.
+    names: OnceCell<Names>,
     /// Why the last question brought nothing.
     problem: Option<String>,
 }
@@ -64,36 +70,58 @@ pub struct Looks {
 
 impl Looks {
     /// What to ask for now. There is one question at a time, because the engine
-    /// answers only the last one for sure.
-    pub fn due(&self, wanted: Vec<Subject>, now: Timestamp) -> Option<Subject> {
-        let is_coming = |at: &Subject| matches!(&self.open, Some((_, open)) if open == at);
-        if wanted.iter().any(is_coming) {
-            return None;
-        }
-        let is_due = |at: &Subject| self.find(at).is_none_or(|look| look.is_due(now));
-        let due = wanted.into_iter().filter(is_due);
-        // Answers can take longer than it takes until the first one is due again. So
-        // whoever waits longest goes first, and before all that nobody asked for yet.
-        due.min_by_key(|at| self.find(at).map(|look| look.asked))
+    /// answers only the last one for sure. What has waited longest comes first.
+    pub fn due(&self, wanted: &[Subject], now: Timestamp) -> Option<Subject> {
+        let is_due = |at: &&Subject| self.find(at).is_none_or(|look| look.is_due(now));
+        let next = wanted.iter().filter(is_due);
+        let next = next.min_by_key(|at| self.asked_at(at))?;
+        self.lets_in(wanted, self.asked_at(next))
+            .then(|| next.clone())
     }
 
-    pub fn ask(&mut self, number: u64, at: Subject, now: Timestamp) {
+    /// Whether a question about something else may end the one on its way. `asked` is when
+    /// that was asked for last. An answer that somebody waits for is only given up for what
+    /// nobody has asked for yet, and only if the page still shows the old one.
+    pub fn lets_in(&self, wanted: &[Subject], asked: Option<Timestamp>) -> bool {
+        let open = self.awaited().filter(|open| wanted.contains(open));
+        open.is_none_or(|open| asked.is_none() && self.read_at(open).is_some())
+    }
+
+    /// When somebody last asked about it.
+    pub fn asked_at(&self, at: &Subject) -> Option<Timestamp> {
+        self.find(at).map(|look| look.asked)
+    }
+
+    /// `wanted` is all that the page shows.
+    pub fn ask(&mut self, number: u64, at: Subject, wanted: &[Subject], now: Timestamp) {
+        // The engine answers only the last one.
+        self.forget_question();
         let old = self.known.iter().position(|look| look.at == at);
         let old = old.map(|index| self.known.remove(index));
         let look = Look {
             at: at.clone(),
             asked: now,
             content: None,
+            names: OnceCell::new(),
             problem: None,
         };
         self.known.push(Look {
             asked: now,
             ..old.unwrap_or(look)
         });
-        let extra = self.known.len().saturating_sub(KEPT);
-        self.known.drain(..extra);
+        self.drop_old(wanted);
         self.drop_logs();
         self.open = Some((number, at));
+    }
+
+    /// Only the newest stay, and what the page shows: it would be asked for again at once.
+    fn drop_old(&mut self, wanted: &[Subject]) {
+        let mut extra = self.known.len().saturating_sub(KEPT);
+        self.known.retain(|look| {
+            let goes = extra > 0 && !wanted.contains(&look.at);
+            extra -= usize::from(goes);
+            !goes
+        });
     }
 
     /// Only the newest logs stay.
@@ -131,6 +159,9 @@ impl Looks {
                 let had_problem = look.problem.take().is_some();
                 let is_same = matches!(&look.content, Some((old, _)) if *old == content);
                 look.content = Some((content, look.asked));
+                if !is_same {
+                    look.names = OnceCell::new();
+                }
                 had_problem || !is_same
             }
             Err(why) => {
@@ -203,6 +234,17 @@ impl Looks {
         }
     }
 
+    /// The same talk, to see what this user has answered there.
+    pub fn posted<'a>(&'a self, pr: &PrId, me: Option<&'a Person>) -> Option<Posted<'a>> {
+        let talk = self.talk(pr)?;
+        let names = &self.find(&Subject::Talk(pr.clone()))?.names;
+        Some(Posted {
+            talk,
+            names: names.get_or_init(|| Names::of(talk)),
+            me,
+        })
+    }
+
     pub fn failure(&self, run: &Run) -> Option<&Failure> {
         match self.content(&failure_of(run))? {
             Content::Failure(failure) => Some(failure),
@@ -263,13 +305,13 @@ impl Looks {
         match (content, problem) {
             (Some(_), None) => None,
             (None, None) => Some((LOADING.into(), theme.dim())),
-            (None, Some(why)) => Some((format!("! {why}"), theme.warning())),
+            (None, Some(why)) => Some((format!("{LOOK} {why}"), theme.warning())),
             (Some((_, from)), Some(why)) => {
                 let age = match age(now, *from).as_str() {
                     "now" => "just now".into(),
                     age => format!("{age} ago"),
                 };
-                Some((format!("! This is from {age}. {why}"), theme.warning()))
+                Some((format!("{LOOK} This is from {age}. {why}"), theme.warning()))
             }
         }
     }

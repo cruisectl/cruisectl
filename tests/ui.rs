@@ -57,6 +57,7 @@ mod ui {
     mod log;
     mod long_messages;
     mod looking;
+    mod looking_side_by_side;
     mod looks;
     mod marks;
     mod merging;
@@ -69,6 +70,7 @@ mod ui {
     mod pauses;
     mod pipelines;
     mod planning;
+    mod posting_answers;
     mod posts;
     mod posts_care;
     mod posts_guards;
@@ -93,6 +95,7 @@ mod ui {
     mod session_notes;
     mod settling;
     mod shell;
+    mod signs;
     mod since;
     mod size;
     mod skipped;

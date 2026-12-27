@@ -40,6 +40,11 @@ impl Key {
         Self { code, ctrl, alt }
     }
 
+    /// Whether it is pressed together with Ctrl or Alt.
+    pub fn has_modifier(self) -> bool {
+        self.ctrl || self.alt
+    }
+
     /// `None` for key releases and for keys that cannot be bound.
     pub fn from_event(event: KeyEvent) -> Option<Self> {
         if event.kind == KeyEventKind::Release {

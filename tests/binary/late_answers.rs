@@ -1,4 +1,4 @@
-//! A terminal that answers our questions only after we have stopped waiting.
+//! What a terminal answers to our questions, in time and only after we have stopped waiting.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -23,6 +23,23 @@ fn unanswered(home: &Home) -> Ui {
     let ui = Ui::start_unanswered(home.program(), &["--demo"], &home.env());
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui
+}
+
+/// Black on white, where the terminal's own dim text and green are too pale.
+#[test]
+fn a_terminal_that_tells_its_colors_gets_readable_ones() {
+    const COLORS: &[u8] = b"\x1b]10;rgb:0000/0000/0000\x1b\\\x1b]11;rgb:ffff/ffff/ffff\x1b\\\
+        \x1b]4;2;rgb:0000/cdcd/0000\x1b\\\x1b[?0u\x1b[?62;22c";
+    let home = Home::new();
+    let mut env = home.env();
+    env.push(("COLORTERM", "truecolor".into()));
+
+    let ui = Ui::start_answering(home.program(), &["--demo"], &env, COLORS);
+    ui.wait_for(&["DEMO", "PAY-155"]);
+
+    // Only a mixed color is sent as red, green and blue.
+    assert!(ui.written().contains("38;2;"), "{:?}", ui.written());
+    ui.quit();
 }
 
 /// The `r` in it would open "Run again", which then takes the next keys.

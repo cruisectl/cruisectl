@@ -1,0 +1,212 @@
+//! That an agent has fixed what an AI wrote, as an answer that the user can post on GitHub.
+//! It stays on this computer until they do that.
+//!
+//! The reasons of an agent aren't offered. It wrote them for the user, and they can tell
+//! something about the story or this computer.
+
+use std::collections::HashMap;
+
+use pulldown_cmark::{Event, Options, Parser, TagEnd};
+
+use crate::clean::clean;
+use crate::domain::{Answered, Person, Remark, RemarkId, Sha, Talk, Thread, ThreadKind, in_quotes};
+
+/// So many characters of a remark are enough to find its first words.
+const READ: usize = 2_000;
+
+/// How the general comments of a talk are named, worked out once. Reading the Markdown of all
+/// of them takes too long to do it for each frame.
+#[derive(Debug)]
+pub struct Names(HashMap<RemarkId, General>);
+
+#[derive(Debug)]
+struct General {
+    /// See [`name`].
+    name: Option<String>,
+    /// All that it says, on one line.
+    text: String,
+}
+
+impl Names {
+    pub fn of(talk: &Talk) -> Self {
+        let general = |remark: &Remark| General {
+            name: name(remark),
+            text: one_line(&remark.text),
+        };
+        let remarks = general_ones(talk).map(|remark| (remark.id.clone(), general(remark)));
+        Self(remarks.collect())
+    }
+
+    fn name(&self, remark: &Remark) -> Option<&str> {
+        self.0.get(&remark.id)?.name.as_deref()
+    }
+
+    fn text(&self, remark: &Remark) -> &str {
+        self.0.get(&remark.id).map_or("", |one| &one.text)
+    }
+}
+
+/// Those without a conversation on GitHub.
+fn general_ones(talk: &Talk) -> impl Iterator<Item = &Remark> {
+    let threads = talk.threads.iter();
+    let general = threads.filter(|thread| thread.kind != ThreadKind::Lines);
+    general.flat_map(|thread| &thread.remarks)
+}
+
+/// What there is on GitHub, and whose answers count.
+#[derive(Clone, Copy)]
+pub struct Posted<'a> {
+    pub talk: &'a Talk,
+    pub names: &'a Names,
+    pub me: Option<&'a Person>,
+}
+
+impl Posted<'_> {
+    /// The answer to this remark as GitHub would get it. `None` if no agent has fixed it, or
+    /// if the user may have answered already.
+    pub fn answer_to(&self, remark: &Remark, thread: &Thread) -> Option<String> {
+        let fixed = fixed_by_agent(remark)?;
+        if self.may_be_answered(remark, thread) {
+            return None;
+        }
+        if thread.kind == ThreadKind::Lines {
+            return Some(fixed);
+        }
+        Some(format!("{}:\n\n{fixed}", self.names.name(remark)?))
+    }
+
+    /// Whether the user has written something on GitHub since that can be an answer, also if
+    /// nobody knows.
+    pub fn may_be_answered(&self, remark: &Remark, thread: &Thread) -> bool {
+        let Some(me) = self.me else {
+            return true;
+        };
+        let is_mine = |one: &Remark| one.author.id == me.id && !one.from_ai;
+        if thread.kind == ThreadKind::Lines {
+            let mut below = thread.remarks.iter().skip_while(|one| one.id != remark.id);
+            return thread.unread > 0 || below.any(is_mine);
+        }
+        let Some(name) = self.names.name(remark) else {
+            return true;
+        };
+        let mut others = general_ones(self.talk).filter(|one| one.id != remark.id);
+        self.talk.is_cut
+            || others.any(|one| {
+                if is_mine(one) {
+                    self.names.text(one).contains(name)
+                } else {
+                    // An answer that names both could be about either of them.
+                    self.names.name(one) == Some(name)
+                }
+            })
+    }
+}
+
+/// The commit is the newest one in which a reviewer has seen the fix, and not always the one
+/// that made it.
+fn fixed_by_agent(remark: &Remark) -> Option<String> {
+    match remark.answer.as_ref().filter(|_| remark.by_agent)? {
+        // Others can only look at a commit that the branch has.
+        Answered::Fixed {
+            commit,
+            in_branch: Some(true),
+        } => Some(format!("This is fixed as of {}.", short(commit))),
+        _ => None,
+    }
+}
+
+/// Whether this text for the whole pull request names another remark than this one.
+pub fn names_another(text: &str, remark: &Remark) -> bool {
+    let first = text.lines().next().unwrap_or_default();
+    let is_name = first.starts_with("About `") && first.contains("` by `");
+    is_name && !name(remark).is_some_and(|name| one_line(first).contains(&name))
+}
+
+/// How an answer below the pull request names the remark that it is about. `None` if a reader
+/// on GitHub sees no words in it. In code, GitHub tells nobody that their name is in it.
+fn name(remark: &Remark) -> Option<String> {
+    let quote = |text: &str| {
+        let text = in_quotes(text).replace('`', "'");
+        Some(one_line(text.trim_matches('"'))).filter(|text| !text.is_empty())
+    };
+    let words = quote(&shown(&remark.text))?;
+    Some(format!(
+        "About `{words}` by `{}`",
+        quote(&remark.author.name)?
+    ))
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The words at the start of this Markdown that GitHub shows. Many bots begin each of their
+/// comments with the same hidden line.
+fn shown(markdown: &str) -> String {
+    let end = markdown.char_indices().nth(READ);
+    let markdown = end.map_or(markdown, |(end, _)| &markdown[..end]);
+    let mut words = String::new();
+    let mut html = Html::Words;
+    for event in Parser::new_ext(markdown, Options::ENABLE_TABLES) {
+        match event {
+            Event::Text(text) | Event::Code(text) => words.push_str(&text),
+            Event::Html(text) | Event::InlineHtml(text) => html.read(&text, &mut words),
+            Event::SoftBreak | Event::HardBreak => words.push(' '),
+            Event::End(TagEnd::HtmlBlock) => html = Html::Words,
+            Event::End(end) if is_block(end) => words.push(' '),
+            _ => {}
+        }
+    }
+    words
+}
+
+fn is_block(end: TagEnd) -> bool {
+    !matches!(
+        end,
+        TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image
+    )
+}
+
+/// Where one is in a piece of HTML. It can come in several parts.
+#[derive(Clone, Copy)]
+enum Html {
+    Words,
+    Tag,
+    Comment,
+}
+
+impl Html {
+    /// Adds what stands between the tags.
+    fn read(&mut self, text: &str, words: &mut String) {
+        let mut rest = text;
+        loop {
+            let end = match self {
+                Self::Words => "<",
+                Self::Tag => ">",
+                Self::Comment => "-->",
+            };
+            let Some((before, after)) = rest.split_once(end) else {
+                if matches!(self, Self::Words) {
+                    words.push_str(rest);
+                }
+                return;
+            };
+            rest = after;
+            *self = match self {
+                Self::Words => {
+                    words.push_str(before);
+                    if after.starts_with("!--") {
+                        Self::Comment
+                    } else {
+                        Self::Tag
+                    }
+                }
+                Self::Tag | Self::Comment => Self::Words,
+            };
+        }
+    }
+}
+
+fn short(commit: &Sha) -> String {
+    clean(&commit.0).chars().take(7).collect()
+}

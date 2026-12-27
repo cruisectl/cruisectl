@@ -192,6 +192,7 @@ impl LiveFolders for Fake {
                 reads: Vec::new(),
                 tools: now.tools.clone(),
                 temp: "/temp".into(),
+                variables: Vec::new(),
                 network: Network {
                     hosts: now.servers.clone(),
                     ..Network::default()
@@ -246,6 +247,7 @@ impl LiveAgents for Arc<Fake> {
             args: vec!["-c".into(), now.script.clone().into()],
             folder: place.folder.clone(),
             env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+            more: Vec::new(),
             size: pty::Size {
                 rows: 1,
                 columns: 1,
