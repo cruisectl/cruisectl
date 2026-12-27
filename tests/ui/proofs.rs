@@ -1,0 +1,606 @@
+//! What shows that each criterion of a story is met, in the tab Overview, and the file or the
+//! log that opens from there.
+
+use cruisectl::domain::proof::{
+    CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
+    SeenProof, Target, Why,
+};
+use cruisectl::domain::work::Phase;
+use cruisectl::domain::{Content, Log, Sha, Snapshot, Subject};
+use cruisectl::protocol::ToUi;
+use ratatui::style::Color;
+
+use super::detail_support::*;
+use super::failing::numbered;
+use super::lists::{assert_order, assert_shows};
+use super::signs::{in_colors, look_of, on_white};
+use super::support::*;
+use super::works_support::*;
+
+const JOB_PAGE: &str = "https://github.com/shop/billing-api/actions/runs/7/job/9";
+
+/// A criterion that the test `refunds_a_part` shows.
+fn proof(text: &str, change: impl FnOnce(&mut SeenProof)) -> SeenProof {
+    let mut proof = SeenProof {
+        criterion: CriterionId::of(text),
+        text: text.into(),
+        target: Some(test()),
+        state: seen_by(RunBy::Us),
+        words: None,
+        doubt: None,
+        disputes: Vec::new(),
+        opens: Some(Opens::File),
+    };
+    change(&mut proof);
+    proof
+}
+
+fn test() -> Target {
+    Target::Test {
+        path: "src/refund.rs".into(),
+        name: "refunds_a_part".into(),
+    }
+}
+
+fn seen_by(by: RunBy) -> ProofState {
+    let where_seen = Seen::Test { line: 3, by };
+    ProofState::Holds { where_seen }
+}
+
+fn ci() -> CiJob {
+    CiJob {
+        check: "unit tests".into(),
+        job: Some(9),
+        url: Some(JOB_PAGE.into()),
+    }
+}
+
+fn missing(text: &str, why: Why) -> SeenProof {
+    proof(text, |x| x.state = ProofState::Missing(why))
+}
+
+fn by_check(text: &str) -> SeenProof {
+    proof(text, |x| {
+        x.target = Some(Target::Check {
+            name: "unit tests".into(),
+        });
+        x.state = ProofState::Holds {
+            where_seen: Seen::Check(ci()),
+        };
+        x.opens = Some(Opens::Log {
+            repo: REPO.into(),
+            run: 7,
+            job: 9,
+            url: Some(JOB_PAGE.into()),
+        });
+    })
+}
+
+fn dispute(is_settled: bool, how: &str) -> SeenDispute {
+    SeenDispute {
+        words: "It forgets yen".into(),
+        is_settled,
+        how: how.into(),
+        reason: None,
+    }
+}
+
+fn page(criteria: Vec<SeenProof>) -> ProofPage {
+    ProofPage {
+        criteria: Some(criteria),
+        commit: Some(Sha("1a2b3c4d5e6f".into())),
+        unread: Vec::new(),
+    }
+}
+
+/// One of each kind, in the order of the story.
+fn mixed() -> ProofPage {
+    page(vec![
+        proof("Part of a payment can be refunded", |x| {
+            x.words = Some("The test asks for half of it".into());
+        }),
+        proof("Refunds work in every currency", |x| {
+            x.disputes = vec![dispute(false, "It is still open.")];
+        }),
+        proof("The customer gets a mail", |x| {
+            x.state = ProofState::Missing(Why::NoTarget);
+            (x.target, x.opens) = (None, None);
+        }),
+        missing("Nobody can refund twice", Why::NotMet),
+        by_check("All pages still load"),
+    ])
+}
+
+/// The tab Overview of PAY-155, whose work has these proofs.
+fn overview(page: Result<ProofPage, &str>) -> Ui {
+    overview_of(one(|_| {}), page)
+}
+
+fn overview_of(s: Snapshot, page: Result<ProofPage, &str>) -> Ui {
+    let mut ui = detail(s, story(155));
+    ui.size = (80, 60);
+    ui.keys("1");
+    tell_proofs(&mut ui, page);
+    ui
+}
+
+fn tell_proofs(ui: &mut Ui, page: Result<ProofPage, &str>) {
+    let asked = tell(ui, page.map(Content::Proofs));
+    assert!(matches!(asked, Subject::Proofs(_)), "{asked:?}");
+}
+
+fn tell(ui: &mut Ui, answer: Result<Content, &str>) -> Subject {
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = answer.map(Box::new).map_err(String::from);
+    let asked = at.clone();
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    asked
+}
+
+fn file() -> ProofFile {
+    let code = [
+        "use super::*;",
+        "",
+        "#[test]",
+        "fn refunds_a_part() {",
+        "    assert_eq!(refund(half()), Ok(()));",
+        "}",
+    ];
+    ProofFile {
+        path: "src/refund.rs".into(),
+        commit: Sha("1a2b3c4d5e6f".into()),
+        line: Some(4),
+        before: 0,
+        lines: code.map(String::from).to_vec(),
+        after: 0,
+    }
+}
+
+/// The rows as one text, so that a line break doesn't matter.
+fn words(ui: &Ui) -> String {
+    let text = ui.text().replace(['│', '▌'], " ");
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn the_overview_lists_each_criterion_and_what_needs_a_look_comes_first() {
+    let ui = overview(Ok(mixed()));
+
+    assert_order(
+        &ui,
+        &[
+            "Proof",
+            "✗ Nobody can refund twice",
+            "~ The customer gets a mail",
+            "! Refunds work in every currency",
+            "✓ Part of a payment can be refunded",
+            "✓ All pages still load",
+        ],
+    );
+    let words = words(&ui);
+    for text in [
+        "3 of 5 criteria have a proof at 1a2b3c4",
+        "The reviewing agent says that it isn't met, and names the test",
+        "names nothing that shows it",
+        "The test \"refunds_a_part\" in src/refund.rs:3 passed on this computer.",
+        "The test asks for half of it",
+        "The check \"unit tests\" passed.",
+    ] {
+        assert!(words.contains(text), "no {text:?} in\n{}", ui.text());
+    }
+    insta::assert_snapshot!("proofs_80x60", ui.text());
+}
+
+/// Nobody has to do anything about a criterion only because its proof isn't known yet.
+#[test]
+fn only_what_is_wrong_or_disputed_colors_its_words() {
+    let theme = on_white();
+    let ui = in_colors(overview(Ok(mixed())));
+    let text = Some(Color::Reset);
+    for (sign, of_sign, words, of_words) in [
+        (
+            "✗ Nobody",
+            theme.danger().fg,
+            "The reviewing agent says that it isn't",
+            theme.danger().fg,
+        ),
+        (
+            "~ The customer",
+            theme.dim().fg,
+            "The reviewing agent says that it is met",
+            theme.dim().fg,
+        ),
+        (
+            "! Refunds",
+            theme.warning().fg,
+            "Disputed:",
+            theme.warning().fg,
+        ),
+        (
+            "✓ Part of",
+            theme.good().fg,
+            "The test \"refunds_a_part\"",
+            text,
+        ),
+    ] {
+        assert_eq!(look_of(&ui, sign).0, of_sign, "{sign}");
+        assert_eq!(look_of(&ui, words).0, of_words, "{words}");
+    }
+}
+
+/// Otherwise somebody presses the key again and again.
+#[test]
+fn a_criterion_without_a_proof_says_that_nothing_opens() {
+    let mut ui = overview(Ok(mixed()));
+    assert_eq!(ui.places_of("Nothing to open.").len(), 1, "{}", ui.text());
+
+    ui.click("The customer gets a mail");
+    assert!(!ui.shows("Enter Proof"), "{}", ui.text());
+    ui.key(ENTER);
+
+    assert!(ui.shows("There is nothing to open here."), "{}", ui.text());
+    assert_eq!(ui.looks_for(now()), None);
+}
+
+#[test]
+fn a_dispute_stands_beside_the_proof_with_how_it_was_settled() {
+    let settled = "Fixed in 9f8e7d6. The reviewing agent doesn't see it any more.";
+    let open = overview(Ok(mixed()));
+    assert!(words(&open).contains("Disputed: It forgets yen"));
+    assert!(words(&open).contains("It is still open."));
+
+    let done = proof("Refunds work in every currency", |x| {
+        x.disputes = vec![dispute(true, settled)];
+    });
+    let ui = overview(Ok(page(vec![done])));
+
+    assert_shows(&ui, &["✓ Refunds work in every currency"]);
+    assert!(words(&ui).contains("Was disputed: It forgets yen"));
+    assert!(words(&ui).contains(settled), "{}", ui.text());
+}
+
+/// Each has words of its own, and what to know about it.
+#[test]
+fn every_missing_proof_says_why() {
+    let on = |target: Target, why: Why| {
+        proof("Refunds work", |x| {
+            x.target = Some(target);
+            x.state = ProofState::Missing(why);
+            x.doubt = Some("The log of build can't be read.".into());
+        })
+    };
+    let change = || Target::Change {
+        path: "src/refund.rs".into(),
+        line: 4,
+    };
+    let check = || Target::Check {
+        name: "build".into(),
+    };
+    let all = [
+        (
+            test(),
+            Why::NotReviewed,
+            "No review has looked at this text yet.",
+        ),
+        (test(), Why::Unsure, "can't tell whether it is met"),
+        (
+            test(),
+            Why::NotThere,
+            "The commit doesn't have the test \"refunds_a_part\"",
+        ),
+        (
+            change(),
+            Why::NotThere,
+            "The pull request doesn't change line 4 of src/refund.rs.",
+        ),
+        (
+            check(),
+            Why::NotThere,
+            "The commit doesn't have the check \"build\".",
+        ),
+        (test(), Why::Skipped, "in src/refund.rs was skipped."),
+        (check(), Why::Skipped, "The check \"build\" was skipped."),
+        (test(), Why::Failed, "in src/refund.rs failed."),
+        (check(), Why::Failed, "The check \"build\" failed."),
+        (
+            test(),
+            Why::NotSeen,
+            "in src/refund.rs pass on this commit.",
+        ),
+        (test(), Why::SeveralTests, "Several tests can be the test"),
+        (
+            test(),
+            Why::NotRead,
+            "cruisectl can't tell whether the test",
+        ),
+    ];
+    for (target, why, text) in all {
+        let ui = overview(Ok(page(vec![on(target, why)])));
+        let words = words(&ui);
+        assert!(words.contains(text), "{why:?}\n{}", ui.text());
+        assert!(words.contains("The log of build can't be read."), "{why:?}");
+        assert!(words.contains("0 of 1 criterion"), "{}", ui.text());
+    }
+    let old = proof("Refunds work", |x| x.state = ProofState::Old);
+    let ui = overview(Ok(page(vec![old])));
+    assert!(
+        words(&ui).contains("was for an older commit"),
+        "{}",
+        ui.text()
+    );
+}
+
+#[test]
+fn it_says_which_job_saw_the_test_pass() {
+    let ci = proof("Refunds work", |x| x.state = seen_by(RunBy::Ci(ci())));
+
+    let ui = overview(Ok(page(vec![ci])));
+
+    let text = "passed in the CI job \"unit tests\".";
+    assert!(words(&ui).contains(text), "{}", ui.text());
+}
+
+#[test]
+fn enter_opens_the_file_at_the_proof() {
+    let mut ui = overview(Ok(mixed()));
+    ui.click("Part of a payment can be refunded");
+    assert!(ui.shows("Enter Proof"), "{}", ui.text());
+
+    ui.key(ENTER);
+    let asked = tell(&mut ui, Ok(Content::Proof(file())));
+
+    let criterion = CriterionId::of("Part of a payment can be refunded");
+    assert!(matches!(asked, Subject::Proof(_, at) if at == criterion));
+    assert_order(
+        &ui,
+        &[
+            "Part of a payment can be refunded",
+            "src/refund.rs",
+            "1 use super::*;",
+            "> 4 fn refunds_a_part() {",
+            "6 }",
+        ],
+    );
+    assert_shows(&ui, &["1a2b3c4"]);
+    // The commit can't change.
+    let later = now() + jiff::SignedDuration::from_mins(5);
+    assert_eq!(ui.looks_for(later), None);
+    insta::assert_snapshot!("proof_file_80x60", ui.text());
+
+    ui.key(ESC);
+    assert!(ui.shows("3 of 5 criteria"), "{}", ui.text());
+}
+
+/// Every row about a criterion belongs to it.
+#[test]
+fn a_double_click_opens_it_too() {
+    for text in ["Part of a payment", "The test asks for half of it"] {
+        let mut ui = overview(Ok(mixed()));
+        ui.double_click(text);
+        let asked = tell(&mut ui, Ok(Content::Proof(file())));
+        assert!(matches!(asked, Subject::Proof(..)), "{asked:?}");
+        assert!(ui.shows("fn refunds_a_part() {"), "{}", ui.text());
+    }
+}
+
+/// The line of the proof is in sight, however long the file is.
+#[test]
+fn a_long_file_opens_where_the_proof_is() {
+    let mut ui = overview(Ok(mixed()));
+    ui.size = (80, 24);
+    ui.double_click("Nobody can refund twice");
+    let lines: Vec<String> = (1001..=1600).map(|n| format!("line no {n}")).collect();
+    let long = ProofFile {
+        line: Some(1400),
+        before: 1000,
+        lines,
+        after: 7,
+        ..file()
+    };
+
+    tell(&mut ui, Ok(Content::Proof(long)));
+
+    assert_shows(&ui, &["> 1400 line no 1400", "1399 line no 1399"]);
+    ui.keys("g");
+    assert_shows(&ui, &["1000 lines before", "1001 line no 1001"]);
+    ui.keys("G");
+    assert_shows(&ui, &["1600 line no 1600", "7 lines after"]);
+    ui.keys("/no 1234");
+    ui.key(ENTER);
+    assert_shows(&ui, &["1234 line no 1234", "Search: no 1234"]);
+}
+
+#[test]
+fn a_file_without_a_known_line_says_so() {
+    let mut ui = overview(Ok(mixed()));
+    ui.double_click("Nobody can refund twice");
+
+    let unknown = ProofFile {
+        line: None,
+        ..file()
+    };
+    tell(&mut ui, Ok(Content::Proof(unknown)));
+
+    let text = "This file doesn't have the test or the line of the proof.";
+    assert!(words(&ui).contains(text), "{}", ui.text());
+    assert_shows(&ui, &["1 use super::*;"]);
+}
+
+#[test]
+fn an_empty_file_says_so() {
+    let mut ui = overview(Ok(mixed()));
+    ui.double_click("Nobody can refund twice");
+
+    let empty = ProofFile {
+        line: None,
+        lines: Vec::new(),
+        ..file()
+    };
+    tell(&mut ui, Ok(Content::Proof(empty)));
+
+    assert_shows(&ui, &["The file is empty."]);
+}
+
+#[test]
+fn a_file_that_cannot_be_read_says_why() {
+    let mut ui = overview(Ok(mixed()));
+    ui.double_click("Nobody can refund twice");
+
+    tell(
+        &mut ui,
+        Err("The commit 1a2b3c4 has no file src/refund.rs."),
+    );
+
+    let text = "The commit 1a2b3c4 has no file src/refund.rs.";
+    assert!(words(&ui).contains(text), "{}", ui.text());
+}
+
+#[test]
+fn a_check_opens_its_log() {
+    let mut ui = overview(Ok(mixed()));
+    ui.double_click("All pages still load");
+    let log = Log {
+        lines: numbered(30),
+        before: Some(0),
+        missing: None,
+    };
+
+    let asked = tell(&mut ui, Ok(Content::Log(log)));
+
+    let wanted = Subject::Log {
+        repo: REPO.into(),
+        run: 7,
+        job: 9,
+        step: None,
+    };
+    assert_eq!(asked, wanted);
+    assert_shows(&ui, &["All pages still load", "unit tests", "log line 30"]);
+}
+
+/// None at all is something else than none that anybody knows.
+#[test]
+fn unknown_criteria_do_not_look_like_none() {
+    let why = "The story isn't on this board now, so nobody knows its acceptance criteria.";
+    let unknown = ProofPage {
+        criteria: None,
+        unread: vec![why.into()],
+        ..page(Vec::new())
+    };
+    let ui = overview(Ok(unknown));
+    assert!(words(&ui).contains(why), "{}", ui.text());
+    assert!(!ui.shows("0 of 0") && !ui.shows("has no"), "{}", ui.text());
+
+    let ui = overview(Ok(page(Vec::new())));
+    let none = "The story has no acceptance criteria";
+    assert!(words(&ui).contains(none), "{}", ui.text());
+    assert!(!ui.shows("0 of 0"), "{}", ui.text());
+}
+
+#[test]
+fn proofs_that_are_not_here_yet_say_so() {
+    let mut ui = detail(one(|_| {}), story(155));
+    ui.size = (80, 60);
+    ui.keys("1");
+    assert_order(&ui, &["Proof", "Loading"]);
+
+    let ui = overview(Err("The disk is full."));
+    assert_order(&ui, &["Proof", "The disk is full."]);
+}
+
+/// Without an agent, nobody has collected any.
+#[test]
+fn a_story_without_a_work_has_no_proofs() {
+    let mut ui = detail(real_snapshot(), story(155));
+    ui.size = (80, 60);
+    ui.keys("1");
+    assert!(!ui.shows("Proof"), "{}", ui.text());
+    assert_eq!(ui.looks_for(now()), None);
+
+    // Dropped work has nothing to show either.
+    let mut ui = detail(one(|x| x.phase = Phase::Dropped), story(155));
+    ui.size = (80, 60);
+    ui.keys("1");
+    assert!(!ui.shows("Proof"), "{}", ui.text());
+    assert_eq!(ui.looks_for(now()), None);
+}
+
+/// A story can need changes in several repos. Each work has a review of its own.
+#[test]
+fn each_repo_has_its_own_proofs() {
+    let mut s = one(|_| {});
+    let mut other = works_in(&mut s)[0].clone();
+    other.id = id(77);
+    other.repo = "shop/website".into();
+    let mut earlier = other.clone();
+    earlier.id = id(78);
+    earlier.phase = Phase::Merged;
+    works_in(&mut s).extend([other, earlier]);
+
+    let mut ui = overview_of(s, Ok(page(vec![proof("Refunds work", |_| {})])));
+    let shown = proof("The page has a button", |_| {});
+    tell_proofs(&mut ui, Ok(page(vec![shown])));
+
+    assert_eq!(ui.looks_for(now()), None, "the newest one of a repo counts");
+    assert_eq!(ui.places_of("1 of 1 criterion").len(), 2, "{}", ui.text());
+    assert_shows(&ui, &["The page has a button"]);
+    // Beside the agent and above its proofs.
+    assert_eq!(ui.places_of("shop/website").len(), 3, "{}", ui.text());
+    ui.double_click("The page has a button");
+    let (_, at) = ui.looks_for(now()).expect("a question");
+    let asked = CriterionId::of("The page has a button");
+    assert_eq!(at, Subject::Proof(id(77), asked));
+}
+
+/// Two criteria can say the same. They have the same proof.
+#[test]
+fn the_same_criterion_twice_opens_the_same() {
+    let same = || proof("Refunds work", |_| {});
+    let mut ui = overview(Ok(page(vec![same(), same()])));
+    assert_eq!(ui.places_of("✓ Refunds work").len(), 2, "{}", ui.text());
+    ui.key(ENTER);
+    ui.keys("G");
+    ui.key(ENTER);
+    let (_, at) = ui.looks_for(now()).expect("a question");
+    assert!(matches!(at, Subject::Proof(..)), "{at:?}");
+}
+
+/// The words of a criterion and of an agent can be long.
+#[test]
+fn long_words_are_all_there_in_a_small_window() {
+    let text = format!("{}and that is all", "a long criterion ".repeat(12));
+    let long = proof(&text, |x| {
+        x.words = Some(format!("{}I am sure", "It is so ".repeat(30)));
+    });
+    let mut ui = overview(Ok(page(vec![long])));
+    ui.size = (80, 60);
+    let shown = words(&ui);
+    assert!(shown.contains(&text), "{}", ui.text());
+    assert!(shown.contains("I am sure"), "{}", ui.text());
+
+    ui.size = (80, 24);
+    ui.keys("G");
+    assert!(ui.shows("I am sure"), "{}", ui.text());
+    ui.key(ENTER);
+    tell(&mut ui, Ok(Content::Proof(file())));
+    assert_shows(&ui, &["fn refunds_a_part() {", "Esc Close"]);
+}
+
+/// The place stays while newer proofs come in.
+#[test]
+fn the_cursor_stays_on_its_criterion() {
+    let mut ui = overview(Ok(mixed()));
+    ui.click("All pages still load");
+    let mut newer = mixed();
+    if let Some(criteria) = &mut newer.criteria {
+        criteria.remove(2);
+    }
+    let later = now() + jiff::SignedDuration::from_secs(30);
+    let (ask, at) = ui.looks_for(later).expect("a question");
+    let answer = Ok(Box::new(Content::Proofs(newer)));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+
+    ui.key(ENTER);
+
+    let (_, at) = ui.looks_for(later).expect("a question");
+    assert!(matches!(at, Subject::Log { .. }), "{at:?}");
+}

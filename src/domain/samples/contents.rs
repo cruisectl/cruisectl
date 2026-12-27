@@ -1,6 +1,10 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review};
+use crate::domain::proof::{
+    CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
+    SeenProof, Target, Why,
+};
 use crate::domain::work::{
     HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
 };
@@ -21,6 +25,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Inputs { .. }
         | Subject::Deployments { .. }
         | Subject::Work(_)
+        | Subject::Proofs(_)
+        | Subject::Proof(..)
         | Subject::ToReview { .. } => {}
     }
     match content {
@@ -35,6 +41,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Inputs(_)
         | Content::Deployments(_)
         | Content::Work(_)
+        | Content::Proofs(_)
+        | Content::Proof(_)
         | Content::ToReview(_) => {}
     }
     match body {
@@ -139,6 +147,8 @@ pub fn subjects() -> Vec<Subject> {
             run: 7,
         },
         Subject::Work(WorkId(Uuid::from_u128(1))),
+        Subject::Proofs(WorkId(Uuid::from_u128(1))),
+        Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -189,8 +199,92 @@ pub fn contents() -> Vec<Content> {
             .into_iter()
             .map(|page| Content::Work(Box::new(page))),
     )
+    .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain(to_review().map(Content::ToReview))
     .collect()
+}
+
+/// Every state of a proof, with every target.
+fn proof_page() -> ProofPage {
+    let check = Target::Check {
+        name: "build".into(),
+    };
+    let test = || Target::Test {
+        path: "src/pay.rs".into(),
+        name: "takes_visa".into(),
+    };
+    let change = Target::Change {
+        path: "src/pay.rs".into(),
+        line: 4,
+    };
+    let ci = || CiJob {
+        check: "build".into(),
+        job: Some(9),
+        url: Some("https://github.com/shop/pay/actions/runs/7/job/9".into()),
+    };
+    let holds = |where_seen| ProofState::Holds { where_seen };
+    let log = Opens::Log {
+        repo: REPO.into(),
+        run: 7,
+        job: 9,
+        url: ci().url,
+    };
+    let by = |by| holds(Seen::Test { line: 2, by });
+    let mut proofs = vec![
+        proof(Some(test()), by(RunBy::Us), Some(Opens::File)),
+        proof(Some(test()), by(RunBy::Ci(ci())), Some(Opens::File)),
+        proof(Some(change), holds(Seen::Change), Some(Opens::File)),
+        proof(Some(check), holds(Seen::Check(ci())), Some(log)),
+        proof(None, ProofState::Old, None),
+    ];
+    let why = [
+        Why::NotReviewed,
+        Why::NotMet,
+        Why::Unsure,
+        Why::NoTarget,
+        Why::NotThere,
+        Why::Skipped,
+        Why::Failed,
+        Why::NotSeen,
+        Why::SeveralTests,
+        Why::NotRead,
+    ];
+    proofs.extend(why.map(|why| proof(None, ProofState::Missing(why), None)));
+    ProofPage {
+        criteria: Some(proofs),
+        commit: Some(sha()),
+        unread: vec!["Some of what the review has said can't be read any more.".into()],
+    }
+}
+
+fn proof(target: Option<Target>, state: ProofState, opens: Option<Opens>) -> SeenProof {
+    let dispute = |is_settled| SeenDispute {
+        words: "It forgets yen".into(),
+        is_settled,
+        how: "It is still open.".into(),
+        reason: is_settled.then(|| "Nobody has yen".into()),
+    };
+    SeenProof {
+        criterion: CriterionId::of("Visa works"),
+        text: "Visa works".into(),
+        target,
+        state,
+        words: Some("The form takes one".into()),
+        doubt: Some("CI still runs.".into()),
+        disputes: vec![dispute(true), dispute(false)],
+        opens,
+    }
+}
+
+fn proof_file() -> ProofFile {
+    ProofFile {
+        path: "src/pay.rs".into(),
+        commit: sha(),
+        line: Some(2),
+        before: 0,
+        lines: vec!["#[test]".into(), "fn takes_visa() {}".into()],
+        after: 3,
+    }
 }
 
 /// One for each way in which tests can end. The first has every way in which a step can.

@@ -68,6 +68,7 @@ fn prove(proposal: &Proposal, tests: HeadTests, passed: &[&str]) -> ProofState {
         tests: Some(tests),
         runs: vec![run],
         has_all_runs: true,
+        has_unread_failure: false,
         changes: None,
         checks: None,
     };

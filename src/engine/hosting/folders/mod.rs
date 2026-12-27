@@ -13,6 +13,7 @@ mod quiet;
 mod review;
 mod temp;
 mod template;
+mod tests_at;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,7 +36,8 @@ use crate::clean::clean;
 use crate::config::{HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
-use crate::domain::weakened::WeakChange;
+use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
@@ -86,28 +88,31 @@ impl GitFolders {
         &self,
         work: &WorkPlace,
         [copy, git, temp]: &[PathBuf; 3],
-        test: (&str, &RepoConfig),
-        limit: Duration,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
         let (folders, folder) = self.open(work).await?;
         if !folders.store().has_sandbox() {
             return Err(failed(GitError::NoSandbox));
         }
-        let (command, repo) = test;
-        let tools = tools_of(repo).await?;
         let copied = folders.copy(&folder, copy, git).await.map_err(failed)?;
+        let tree = tree_of(&copied.tree);
+        // Only now: the copy can take minutes, and the user may change something meanwhile.
+        let (config, repo) = self.linked.settings_of(work).await?;
+        let Some(command) = &repo.test else {
+            return Ok(Cut::Done(Tested { tree, run: None }));
+        };
         let place = AgentPlace {
-            network: repo.network.clone(),
-            tools,
+            tools: tools_of(&repo).await?,
+            network: repo.network,
             ..AgentPlace::new(&copied.git, temp.clone())
         };
+        let limit = Duration::from_secs(u64::from(config.of_loop.minutes) * 60);
         let run = self.runner.run_test(&place, command, limit, stop).await;
         let end = run.map_err(|why| Failure {
             why: without_stop(&why),
             again: true,
         })?;
-        result_of(tree_of(&copied.tree), command, end)
+        result_of(tree, command, end)
     }
 
     /// The folder of a work that has one.
@@ -171,9 +176,10 @@ impl Folders for GitFolders {
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
         let (folders, folder) = self.open(work).await?;
+        let git = folders.prepare_unattended(&folder).await.map_err(failed)?;
+        // Only now: Git can take minutes, and the user may take something out meanwhile.
         let (_, repo) = self.linked.settings_of(work).await?;
         let tools = tools_of(&repo).await?;
-        let git = folders.prepare_unattended(&folder).await.map_err(failed)?;
         let temp = self.temps.create().await?;
         Ok(AgentPlace {
             network: repo.network,
@@ -188,6 +194,28 @@ impl Folders for GitFolders {
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         self.changed_by(work, commit).await
+    }
+
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure> {
+        self.find_tests(work, commit, proposals).await
+    }
+
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure> {
+        self.read_text(work, commit, path).await
+    }
+
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        self.comes_before(work, old, new).await
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
@@ -207,15 +235,15 @@ impl Folders for GitFolders {
         work: &WorkPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
-        let (config, repo) = self.linked.settings_of(work).await?;
-        let Some(command) = &repo.test else {
+        let (_, repo) = self.linked.settings_of(work).await?;
+        if repo.test.is_none() {
             let tree = self.tree(work).await?;
             return Ok(Cut::Done(Tested { tree, run: None }));
-        };
-        let limit = Duration::from_secs(u64::from(config.of_loop.minutes) * 60);
+        }
+        // A missing one is said before the copy, which can take minutes.
+        tools_of(&repo).await?;
         let temps = self.temps.several().await?;
-        let test = (command.as_str(), &repo);
-        let tested = self.test_copy(work, &temps, test, limit, stop).await;
+        let tested = self.test_copy(work, &temps, stop).await;
         self.temps.delete_all(&temps).await;
         tested
     }

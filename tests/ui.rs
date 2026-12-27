@@ -57,6 +57,7 @@ mod ui {
     mod log;
     mod long_messages;
     mod looking;
+    mod looking_side_by_side;
     mod looks;
     mod marks;
     mod merging;
@@ -76,6 +77,7 @@ mod ui {
     mod posts_mouse;
     mod posts_support;
     mod prompt;
+    mod proofs;
     mod pull_requests;
     mod questions;
     mod read_after_change;
@@ -93,6 +95,7 @@ mod ui {
     mod session_notes;
     mod settling;
     mod shell;
+    mod signs;
     mod since;
     mod size;
     mod skipped;

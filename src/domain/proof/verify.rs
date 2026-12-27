@@ -109,6 +109,9 @@ fn who_saw(path: &str, name: &str, tests: &HeadTests, facts: &ProofFacts) -> Res
     if doubtful.any(|result| result.end == TestEnd::Failed) {
         return Err(Why::SeveralTests);
     }
+    if facts.has_unread_failure {
+        return Err(Why::NotRead);
+    }
     let results = parts.iter().flat_map(Part::all);
     let cases: BTreeSet<Option<&str>> = results.map(|result| result.case.as_deref()).collect();
     let passes = |case| parts.iter().any(|part| part.passes(case));

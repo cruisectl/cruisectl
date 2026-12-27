@@ -6,6 +6,7 @@ use ratatui::text::{Line, Span};
 
 use super::words::{age, count};
 use crate::domain::{Deployment, NewCommit, NewThere, Sha, Shipped, Unsure, in_quotes};
+use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width, wrap};
 use crate::ui::theme::Theme;
 
@@ -43,7 +44,10 @@ pub fn text(its: &Deployment, now: Timestamp, columns: usize, theme: Theme) -> T
             only(text, theme.dim())
         }
         Some(NewThere::Unknown(why)) => {
-            let text = format!("! What would be new in {name} isn't known. {}", clean(why));
+            let text = format!(
+                "{LOOK} What would be new in {name} isn't known. {}",
+                clean(why)
+            );
             only(text, theme.warning())
         }
         Some(NewThere::Since(new)) => {
@@ -97,29 +101,30 @@ fn lost(new: &Shipped, name: &str) -> Option<String> {
     match (new.ahead, new.behind) {
         (_, 0) => None,
         (0, _) if is_sure => Some(format!(
-            "! This is older than what {name} has now. {gone} would be gone."
+            "{LOOK} This is older than what {name} has now. {gone} would be gone."
         )),
         (0, _) => Some(format!(
-            "! This is older than what {name} got last. {gone} would be gone."
+            "{LOOK} This is older than what {name} got last. {gone} would be gone."
         )),
-        (_, 1) if is_sure => Some(format!("! {gone} that is there now would be gone.")),
-        _ if is_sure => Some(format!("! {gone} that are there now would be gone.")),
-        _ => Some(format!("! {gone} that it got before would be gone.")),
+        (_, 1) if is_sure => Some(format!("{LOOK} {gone} that is there now would be gone.")),
+        _ if is_sure => Some(format!("{LOOK} {gone} that are there now would be gone.")),
+        _ => Some(format!("{LOOK} {gone} that it got before would be gone.")),
     }
 }
 
 fn doubt(why: Unsure) -> String {
     match why {
-        Unsure::Running => "! Another deployment there is still running.".into(),
+        Unsure::Running => format!("{LOOK} Another deployment there is still running."),
         Unsure::Failed => {
-            "! A later deployment there failed. Look on GitHub how far it got.".into()
+            format!("{LOOK} A later deployment there failed. Look on GitHub how far it got.")
         }
         Unsure::Ended => {
-            "! GitHub calls that deployment inactive. Look there if another one took its place."
-                .into()
+            format!(
+                "{LOOK} GitHub calls that deployment inactive. Look there if another one took its place."
+            )
         }
         Unsure::Unread(count) => format!(
-            "! Only the newest {count} deployments were read. An older one can have gone out later."
+            "{LOOK} Only the newest {count} deployments were read. An older one can have gone out later."
         ),
     }
 }

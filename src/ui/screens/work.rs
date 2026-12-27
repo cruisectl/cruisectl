@@ -19,6 +19,7 @@ use crate::domain::{
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
+use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width};
 use crate::ui::theme::Theme;
 
@@ -332,7 +333,7 @@ fn pr_key(id: &PrId) -> String {
 fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
     let is_late = row.is_asked && row.since < view.too_long_ago();
     let (mark, waited_style) = if is_late {
-        ("!", view.theme.warning())
+        (LOOK, view.theme.warning())
     } else {
         ("", view.theme.dim())
     };
@@ -352,7 +353,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
 fn style(kind: Kind, theme: Theme) -> Style {
     match kind {
         Kind::NeedsYou => theme.warning(),
-        Kind::Agents => theme.active(),
+        Kind::Agents => Style::new(),
         Kind::Waiting | Kind::ToDo => theme.dim(),
     }
 }

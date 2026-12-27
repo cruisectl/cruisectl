@@ -1,7 +1,7 @@
 //! Why a run failed, on the whole screen, and the log of a step.
 
-mod page;
-mod text;
+pub(super) mod page;
+pub(super) mod text;
 
 use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
@@ -147,7 +147,7 @@ impl Why {
             }
         };
         let mark = run_mark(state, theme);
-        let symbol = Span::styled(format!("{} ", mark.symbol), mark.style);
+        let symbol = mark.sign();
         let name = Span::styled(clean(name), theme.title());
         fit_line(vec![symbol, name, dim(about)], width).0
     }
@@ -179,7 +179,7 @@ impl Form for Why {
         match &self.log {
             Some((log, page)) => {
                 let at = self.log_subject(log);
-                let make = || whole(view.looks.log(&at), log, run, width, theme);
+                let make = || whole(view.looks.log(&at), log, Some(&run.url), width, theme);
                 page.draw(frame, body, with, (basis(&at), make));
             }
             None => {

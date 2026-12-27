@@ -26,7 +26,7 @@ impl<'a> Talk<'a> {
         program: Program,
         cancel: &'a CancellationToken,
     ) -> Result<Self, AiError> {
-        let file = host.environment.find(program);
+        let file = host.environment.find(program.command());
         Ok(Self {
             host,
             program,

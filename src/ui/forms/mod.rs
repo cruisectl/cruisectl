@@ -24,7 +24,8 @@ use ratatui::layout::Rect;
 pub(super) use self::fields::SEND;
 use super::Cmd;
 use super::screens::detail::Tab;
-use super::screens::{View, failure};
+use super::screens::proof::Proven;
+use super::screens::{View, failure, proof};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
     Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, ReviewTrip,
@@ -209,6 +210,8 @@ pub struct Place {
     pub seen: Option<Box<review::Seen>>,
     /// The remark under the cursor.
     pub said: Option<Box<text::Said>>,
+    /// The proof under the cursor, if it opens.
+    pub proof: Option<Box<Proven>>,
 }
 
 /// What a command is about. Each part belongs to one file.
@@ -227,6 +230,8 @@ pub enum Wanted {
     Deploy(u64, bool),
     /// Why this run failed, or its logs so far.
     Failure(u64),
+    /// What shows that a criterion is met.
+    Proof(Box<Proven>),
     /// It isn't clear what the command is for. The text says what to do.
     Nothing(&'static str),
 }
@@ -238,6 +243,9 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
     }
     if let Cmd::StartRun = cmd {
         return Some(Wanted::Start(start::Wish::New(place.pr.clone())));
+    }
+    if let (Cmd::Open, Some(proof)) = (cmd, &place.proof) {
+        return Some(Wanted::Proof(proof.clone()));
     }
     if let Some(wanted) = place.run.and_then(|id| for_run(cmd, id, place.tab, s)) {
         return Some(wanted);
@@ -353,6 +361,7 @@ pub fn open(wanted: &Wanted, s: &Snapshot) -> Result<Opened, String> {
         Wanted::Start(wish) => start::open(wish, s),
         Wanted::Deploy(run, approve) => deploy::open(*run, *approve, s),
         Wanted::Failure(run) => failure::open(*run, s),
+        Wanted::Proof(proven) => proof::open(proven),
         Wanted::Nothing(why) => Err((*why).into()),
     }
 }

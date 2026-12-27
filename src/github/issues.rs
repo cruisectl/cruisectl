@@ -1,14 +1,15 @@
 //! Issues of GitHub as stories, for boards without Jira.
 //!
-//! So far they can only be read. A Project can give them columns, sprints, estimates and an
-//! order. Without one, GitHub has no sprints and no order that somebody chose, so the newest
-//! issue comes first.
+//! So far they can be read and commented on. A Project can give them columns, sprints,
+//! estimates and an order. Without one, GitHub has no sprints and no order that somebody
+//! chose, so the newest issue comes first.
 
 mod list;
 mod look;
 mod one;
 mod project;
 mod status;
+mod talk;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -22,10 +23,11 @@ use self::status::Preview;
 use super::client::Client;
 use super::error::Failed;
 use super::found::Missing;
-use super::reader::Reader;
-use crate::domain::{Status, StoryDetails, StoryKey};
+use super::reader::{Hands, Reader};
+use crate::domain::{PostKind, Status, StoryDetails, StoryKey};
 use crate::ports::{
-    Ask, Fetched, Jira, PortError, RankMove, Refusal, SprintMove, StatusMove, Unplanned,
+    Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
+    Refusal, SprintMove, StatusMove, Unplanned,
 };
 
 /// The issues of some repos, with one login.
@@ -136,6 +138,19 @@ impl Jira for Issues {
 
     async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
         Err(only_read().into())
+    }
+
+    async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
+        Ok(talk::open(&self.reader().for_user(), key, kind).await?)
+    }
+
+    async fn post(&self, post: &NewPost) -> Result<Posted, NotPosted> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        talk::post(&hands, post).await
+    }
+
+    async fn find_post(&self, lost: &LostPost) -> Result<Option<Posted>, PortError> {
+        Ok(talk::find(&self.reader().for_user(), lost).await?)
     }
 
     fn try_login_again(&self) {

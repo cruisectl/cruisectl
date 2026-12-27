@@ -33,13 +33,21 @@ password-manager show jira | cruisectl login jira --token-stdin
 
 Without a keyring, put the token into the variable `CRUISECTL_JIRA_TOKEN`. The keyring goes first if it has a token for this account too. An engine that runs already only knows the variable if it was started with it; `cruisectl stop` ends it.
 
-A normal token works without choosing any scopes. If you want a limited one, these are the scopes that [Atlassian's documentation](https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/) names for what cruisectl asks:
+A normal token works without choosing any scopes. If you want a limited one, these are the scopes that [Atlassian's documentation](https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/) names for what cruisectl does. A token with exactly these scopes hasn't been tried yet.
+
+To read:
 
 - `read:jira-user` and `read:jira-work`
-- `read:board-scope:jira-software`, `read:board-scope.admin:jira-software` and `read:sprint:jira-software`
+- `read:board-scope:jira-software`, `read:board-scope.admin:jira-software`, `read:sprint:jira-software` and `read:issue:jira-software`
 - `read:project:jira`, `read:issue-details:jira` and `read:jql:jira`
 
-cruisectl reads the board, its sprints and its stories, your name, and what you may do in the project. It sends your token only to your site and to `api.atlassian.com`.
+To change something. Without these, cruisectl can only show what is in Jira:
+
+- `write:jira-work` for stories, comments and logged time
+- `write:issue:jira-software` for the order of stories and their estimates
+- `write:sprint:jira-software` and `write:board-scope:jira-software` for sprints and the backlog
+
+cruisectl reads the board, its sprints and its stories, your name, and what you may do in the project. It changes stories, comments, logged time and sprints when you tell it to. It sends your token only to your site and to `api.atlassian.com`. What it stores and sends is in [Data and access](data-and-access.md).
 
 ## Connect GitHub
 
