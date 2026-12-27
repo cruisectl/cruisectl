@@ -429,6 +429,57 @@ fn what_was_not_wanted_is_not_told_later_either() {
     }
 }
 
+/// The first ones fail while the user wants to hear nothing.
+fn told_after_the_quiet(before: &Snapshot, quiet: &Snapshot, after: &[Snapshot]) -> Vec<String> {
+    let mut now = Instant::now();
+    let mut calls = Calls::new(before, at(BEGIN));
+    calls.look(quiet, now, at(BEGIN + 1));
+    now += SETTLES;
+    assert!(calls.take(now, |_| true).is_none());
+    let mut told = Vec::new();
+    for s in after {
+        calls.look(s, now, at(BEGIN + 2));
+        now += SETTLES;
+        told.extend(texts(&mut calls, now));
+    }
+    told
+}
+
+#[test]
+fn a_failure_that_was_not_wanted_does_not_hide_the_next_one_of_its_commit() {
+    let both = |second| Snapshot {
+        runs: vec![run_of("1", 1001, 1001), run_of("2", 1001, second)],
+        ..empty()
+    };
+    let quiet = on_main(&[("1", Failed, 1001)]);
+    let quiet = Snapshot {
+        runs: vec![run_of("1", 1001, 1001)],
+        ..quiet
+    };
+    let after = [quiet.clone(), both(1001), both(1001)];
+    assert_eq!(told_after_the_quiet(&empty(), &quiet, &after), [ON_MAIN]);
+
+    // One push starts them in the same second, and GitHub doesn't say when they fail.
+    for second in [1000, 1001, 1002] {
+        let quiet = on_pr(&[(Failed, 1001), (Running, second)]);
+        let fine = on_pr(&[(Failed, 1001), (Passed, second)]);
+        let failed = on_pr(&[(Failed, 1001), (Failed, second)]);
+        let before = on_pr(&[]);
+        let told = |after: &[Snapshot]| told_after_the_quiet(&before, &quiet, after);
+        assert!(told(&[quiet.clone(), fine]).is_empty(), "{second}");
+        let after = [quiet.clone(), failed.clone(), quiet.clone(), failed];
+        assert_eq!(told(&after), [PIPELINE], "{second}");
+    }
+
+    // The same one again fails in a second try.
+    let quiet = on_pr(&[(Failed, 1001)]);
+    let again = [(Running, 1050), (Failed, 1050)].map(|run| on_pr(&[run]));
+    assert_eq!(
+        told_after_the_quiet(&on_pr(&[]), &quiet, &again),
+        [PIPELINE]
+    );
+}
+
 #[test]
 fn pipelines_of_one_commit_that_fail_are_one_message() {
     let all = [
