@@ -59,9 +59,11 @@ From the top to the bottom:
 | Demo | `src/demo` | All layers below. It stands in for Jira, GitHub and the agents, and the engine puts it in when it starts |
 | Agents | `src/agent`, `src/ready`, `src/replies` | `src/ai`, `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
 | Questions to an AI | `src/ai` | `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
-| Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft`, `src/pty` | `src/http`, ports and rules. `src/git` also uses `src/pty` |
+| Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft` | `src/http`, `src/adf`, ports and rules |
 | Web | `src/http` | Ports |
-| Ports | `src/ports` | Rules |
+| Ports | `src/ports` | `src/pty` and rules |
+| Programs and their sandbox | `src/pty` | Only the helpers |
+| Long texts of Jira | `src/adf` | Rules |
 | Messages | `src/protocol.rs` | `src/terminal` and rules |
 | Screens of programs | `src/terminal` | Only `src/clean.rs` |
 | Rules and types | `src/domain` | Only `crates/weakened`, `src/clean.rs` and `src/columns.rs` |
@@ -73,7 +75,7 @@ All layers but the last two may also use the helpers, such as `src/clean.rs`, `s
 - The engine reaches Jira and GitHub through the traits in `src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `src/agent/runner.rs`, and Git through `Folders` in `src/engine/works/outside.rs`. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
 
-This isn't true everywhere yet. Some services use a small thing of the engine or of each other: for example, `src/github/line.rs` uses the engine's list of texts to keep out of the log, and `src/github/issues/one.rs` a text format of Jira. The UI takes one text from the ports. The compiler doesn't notice such a step in the wrong direction. Please don't add any, and if you need something from above, move it down.
+This isn't true everywhere yet. What a company sets for Codex is in `src/agent`, and `src/ai` uses it from there. The settings and the tokens need each other, and the UI takes one text from the ports. The compiler doesn't notice such a step in the wrong direction. Please don't add any, and if you need something from above, move it down.
 
 ## Words
 
