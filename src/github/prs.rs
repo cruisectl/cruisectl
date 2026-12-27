@@ -15,7 +15,8 @@ use crate::clean::clean;
 use crate::domain::{
     AiReview, Check, Cleanliness, Evidence, Gap, Link, MergeBlock, MergeFacts, MergeQueue,
     MergeState, MergeStatus, Need, Person, Pr, PrId, PrState, RepoRight, Review, ReviewDecision,
-    Sha, StoryKey, UNREAD_PR, UNREAD_REVIEWERS, Verdict, cleanliness, is_copilot, merge_state,
+    Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict, cleanliness, is_copilot,
+    merge_state,
 };
 use checks::{Checks, Commits};
 
@@ -523,7 +524,7 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
     let requests = part(node.review_requests.take(), UNREAD_REVIEWERS, &mut gaps);
     let given = part(
         node.latest_opinionated_reviews.take(),
-        "all reviews",
+        UNREAD_APPROVALS,
         &mut gaps,
     );
     let is_owner_missing = requests.iter().any(|request| request.as_code_owner);
@@ -648,9 +649,23 @@ fn evidence(
         gaps,
     };
     // Every reason against it can be told at once. That there is none takes a look at
-    // everything.
+    // everything, also if the engine takes away the reasons that can be settled there. A work
+    // can do without the review of an AI, too.
     let is_doubtful = !is_proven || around.is_early;
-    if is_doubtful && matches!(cleanliness(&evidence), Cleanliness::Clean(_)) {
+    let is_of_ai = |gap: &Gap| {
+        matches!(
+            gap,
+            Gap::AiReviewPending(_) | Gap::AiReviewOutdated(_) | Gap::AiReviewUnclear { .. }
+        )
+    };
+    let gaps = evidence.gaps.iter().filter(|gap| !is_of_ai(gap));
+    let without_these = Evidence {
+        ai_remarks: Vec::new(),
+        changed_checks: Vec::new(),
+        gaps: gaps.cloned().collect(),
+        ..evidence.clone()
+    };
+    if is_doubtful && matches!(cleanliness(&without_these), Cleanliness::Clean(_)) {
         evidence.gaps.push(Gap::NotReadYet);
     }
     evidence

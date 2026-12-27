@@ -552,6 +552,7 @@ fn stays(why: &Failed) -> bool {
             | Failed::Conflict(_)
             | Failed::Theirs(_)
             | Failed::Refused(_)
+            | Failed::NoCopilot { .. }
             | Failed::Unreadable(_)
     )
 }

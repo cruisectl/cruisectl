@@ -5,7 +5,7 @@ use super::outside::{Failure, NoJob};
 use super::shelf::Hub;
 use crate::clean::clean;
 use crate::domain::Made;
-use crate::domain::work::{Found, Step, StepRecord, Work, Yield};
+use crate::domain::work::{Found, Refusal, Step, StepRecord, Work, Yield};
 use crate::ports::{LoopDeed, PortError};
 use crate::store::SavedWork;
 
@@ -111,12 +111,27 @@ pub(super) fn made(record: &StepRecord, repo: &str, answer: Result<Made, PortErr
         let why = reason(&error);
         Answered::Failed(Failure { why, again })
     };
+    let refused = |error: &PortError, refusal| {
+        let why = clean(&error.to_string());
+        Answered::Done(Yield::CopilotRefused { why, refusal })
+    };
+    let is_copilot = record.step == Step::AskCopilot;
     match answer {
         Ok(made) => result_of(record.step, repo, made).map_or(Answered::Unclear, Answered::Done),
         Err(PortError::Offline | PortError::Busy { .. } | PortError::NotYet(_)) => {
             Answered::NotSent
         }
         Err(PortError::NoAnswer(_) | PortError::Other(_)) => Answered::Unclear,
+        // The work can do without that review, so nobody has to be asked.
+        Err(error @ PortError::NoCopilot { is_lasting, .. }) if is_copilot => {
+            let lasting = if is_lasting {
+                Refusal::Lasting
+            } else {
+                Refusal::ForNow
+            };
+            refused(&error, lasting)
+        }
+        Err(error @ PortError::Refused(_)) if is_copilot => refused(&error, Refusal::Unknown),
         Err(PortError::Theirs(why)) => Answered::Theirs(clean(&why)),
         // Another login is one of many reasons not to send it. The next look finds
         // that out, and asks.
@@ -124,6 +139,7 @@ pub(super) fn made(record: &StepRecord, repo: &str, answer: Result<Made, PortErr
         Err(
             error @ (PortError::NotConnected { .. }
             | PortError::Refused(_)
+            | PortError::NoCopilot { .. }
             | PortError::Login { .. }
             | PortError::Choose(_)
             | PortError::NeedsFields(_)),
@@ -142,7 +158,10 @@ pub(super) fn no_look(error: &PortError) -> Found {
         | PortError::Changed { .. }
         | PortError::Other(_) => return Found::Unclear,
         // Also a full line of requests, or no way to GitHub for a moment.
-        PortError::NotSent(_) | PortError::Refused(_) | PortError::Theirs(_) => true,
+        PortError::NotSent(_)
+        | PortError::Refused(_)
+        | PortError::NoCopilot { .. }
+        | PortError::Theirs(_) => true,
         PortError::NotConnected { .. }
         | PortError::Login { .. }
         | PortError::Choose(_)
@@ -187,9 +206,8 @@ pub(super) fn result_of(step: Step, repo: &str, made: Made) -> Option<Yield> {
         (Step::Open, Made::Opened(pr)) if pr.repo.eq_ignore_ascii_case(repo) => {
             Some(Yield::Opened(pr))
         }
-        (Step::Describe | Step::Retitle | Step::AskCopilot | Step::Rerun { .. }, Made::Done) => {
-            Some(Yield::Nothing)
-        }
+        (Step::Describe | Step::Retitle | Step::Rerun { .. }, Made::Done) => Some(Yield::Nothing),
+        (Step::AskCopilot, Made::Done) => Some(Yield::CopilotAsked),
         (Step::Describe, Made::DoneOver) => Some(Yield::Noted(CHANGED_TOO.into())),
         (Step::Retitle, Made::DoneOver) => Some(Yield::Noted(TITLE_TOO.into())),
         _ => None,

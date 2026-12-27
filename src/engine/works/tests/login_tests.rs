@@ -5,7 +5,7 @@ use super::*;
 use crate::ports::LoginProblem;
 
 /// Asked soon, and with the reason.
-async fn assert_asked(stage: &Stage, id: WorkId, reason: &str) {
+pub async fn assert_asked(stage: &Stage, id: WorkId, reason: &str) {
     let began = Instant::now();
     let hold = stage.until_held(id).await;
     let text = hold.to_string();
@@ -113,14 +113,14 @@ async fn a_login_that_ends_before_the_pr_is_read_is_a_question() {
 }
 
 /// Lets the user log in as somebody else.
-fn log_in_as(stage: &Stage, me: &str) {
+pub fn log_in_as(stage: &Stage, me: &str) {
     let mut truth = stage.world.truth();
     truth.plan.me = Some(me.into());
     truth.plan.has_other_login = false;
 }
 
 /// The answer to the question that the work asks now.
-fn go_as(stage: &Stage, id: WorkId, me: &str) -> Wish {
+pub fn go_as(stage: &Stage, id: WorkId, me: &str) -> Wish {
     Wish::GoAs {
         me: me.into(),
         seen: stage.work(id).since,

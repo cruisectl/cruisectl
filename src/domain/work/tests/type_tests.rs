@@ -29,6 +29,7 @@ fn ends_of_steps_are_kept() {
     let tree = || Tree("t1".into());
     let yields = [
         Yield::Nothing,
+        Yield::CopilotAsked,
         Yield::Folder {
             base: sha(),
             tree: tree(),
@@ -63,6 +64,10 @@ fn ends_of_steps_are_kept() {
         Yield::Opened(pr_id(1)),
         Yield::Reviewed,
         Yield::Noted("Look at it.".into()),
+        Yield::CopilotRefused {
+            why: "No reviews are left.".into(),
+            refusal: Refusal::Lasting,
+        },
         Yield::MergedMain(Merged::Nothing),
         Yield::MergedMain(Merged::Conflict {
             files: vec!["a.rs".into()],

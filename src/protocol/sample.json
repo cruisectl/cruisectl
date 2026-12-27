@@ -1,5 +1,5 @@
 {
-  "protocol": 41,
+  "new_meanings": [],
   "to_engine": [
     [
       {
@@ -1657,6 +1657,7 @@
                 "site": "example.atlassian.net"
               },
               "agent": "claude",
+              "asks_copilot": true,
               "branch": "feat/PAY-2",
               "me": "a1",
               "model": "opus",
@@ -1678,6 +1679,7 @@
             "Start": {
               "account": null,
               "agent": null,
+              "asks_copilot": false,
               "branch": "feat/PAY-2",
               "me": null,
               "model": null,
@@ -1891,6 +1893,30 @@
             "Tell": {
               "seen": "1970-01-01T00:00:01Z",
               "what": "Undo",
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": "AskCopilot",
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": "WithoutCopilot",
               "work": "00000000-0000-0000-0000-000000000001"
             }
           }
@@ -5715,6 +5741,416 @@
             "title": "Add card form",
             "updated": "1970-01-01T00:00:03Z",
             "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "Waiting",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "Running",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "Passed",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "Skipped",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "Neutral",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "Failed",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "TimedOut",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "Cancelled",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "ActionRequired",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "StartupFailure",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "AwaitingApproval",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "Stale",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "Other",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              }
+            ],
+            "clean": {
+              "NotClean": {
+                "flaws": [
+                  {
+                    "Weakened": "w1"
+                  }
+                ],
+                "gaps": []
+              }
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 19,
+              "repo": "shop/pay"
+            },
+            "link": "Branch",
+            "merge": {
+              "Blocked": {
+                "by": [
+                  "NoRight",
+                  "InQueue",
+                  "Draft",
+                  "Conflict",
+                  "Behind",
+                  "ChangesRequested",
+                  {
+                    "CheckFailed": "build"
+                  },
+                  {
+                    "CheckMissing": "build"
+                  },
+                  {
+                    "CheckStale": "build"
+                  },
+                  {
+                    "CheckNeedsApproval": "build"
+                  },
+                  "NotSigned",
+                  {
+                    "OpenThreads": 2
+                  },
+                  "ReviewMissing",
+                  "CodeOwnerMissing",
+                  "LastPushNotApproved",
+                  {
+                    "CheckRunning": "build"
+                  },
+                  "UnknownReason"
+                ],
+                "gaps": [
+                  "NotReadYet",
+                  "ChecksNotReadable",
+                  {
+                    "SourceFailed": "the rules of shop/pay"
+                  },
+                  {
+                    "MoreThanWeRead": "comments"
+                  },
+                  {
+                    "ChecksChanged": ".github/workflows/ci.yml"
+                  },
+                  {
+                    "MaybeReplaced": "build"
+                  },
+                  "RequiredUnknown",
+                  {
+                    "RequiredMissing": "build"
+                  },
+                  {
+                    "RequiredAppUnknown": "build"
+                  },
+                  "NoCheckRan",
+                  {
+                    "CheckUnclear": "build"
+                  },
+                  {
+                    "ApprovalPending": "build"
+                  },
+                  {
+                    "FixUnconfirmed": "IC_1"
+                  },
+                  "RightUnknown",
+                  "QueueUnknown",
+                  "MergeStateUnclear",
+                  {
+                    "CancelledThenSkipped": {
+                      "check": "build",
+                      "run": 7
+                    }
+                  },
+                  {
+                    "CheckStale": "build"
+                  },
+                  {
+                    "StillRunning": "build"
+                  },
+                  {
+                    "AiReviewPending": "copilot"
+                  },
+                  "MergeStatePending"
+                ]
+              }
+            },
+            "open_threads": 2,
+            "remarks": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "edited": null,
+                "from_ai": true,
+                "id": "IC_1",
+                "kind": "ChangesRequested",
+                "open": true,
+                "place": {
+                  "line": 3,
+                  "path": "src/card.rs"
+                },
+                "thread": null
+              }
+            ],
+            "resolved": [],
+            "reviewers": [
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Waiting"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Approved"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "ChangesRequested"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Commented"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Dismissed"
+              }
+            ],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
           }
         ],
         "putting_back": [
@@ -6866,6 +7302,12 @@
             },
             "agent": "claude",
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": true,
+              "part": "Asks"
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000001",
@@ -6973,6 +7415,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000002",
@@ -7002,6 +7452,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000003",
@@ -7031,6 +7489,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000004",
@@ -7060,6 +7526,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000005",
@@ -7089,6 +7561,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000006",
@@ -7118,6 +7591,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": null,
             "id": "00000000-0000-0000-0000-000000000007",
@@ -7147,6 +7628,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": "Paused",
             "id": "00000000-0000-0000-0000-000000000008",
@@ -7176,6 +7665,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": "TakenOver",
             "id": "00000000-0000-0000-0000-000000000009",
@@ -7205,6 +7702,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": "AskPush",
             "id": "00000000-0000-0000-0000-00000000000a",
@@ -7234,6 +7737,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Weakened": [
@@ -7267,6 +7771,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7303,6 +7815,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7336,6 +7856,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7372,6 +7900,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "UsageLimit"
@@ -7403,6 +7937,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7436,6 +7971,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7469,6 +8012,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7502,6 +8053,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": "TestsRed"
@@ -7533,6 +8092,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "NoChange"
@@ -7564,6 +8129,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7597,6 +8163,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7664,6 +8238,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7734,6 +8316,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7769,6 +8359,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": "MergesUsed"
@@ -7800,6 +8396,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": "ReviewsUsed"
@@ -7831,6 +8428,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -7898,6 +8503,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8014,6 +8627,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": "ForeignCommit"
@@ -8045,6 +8666,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8081,6 +8708,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": "ConflictUnclear"
@@ -8112,6 +8740,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8145,6 +8781,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8182,6 +8826,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8249,6 +8901,12 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8282,6 +8940,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8317,6 +8976,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8350,6 +9017,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8390,6 +9065,14 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
             "has_begun": true,
             "hold": {
               "Needs": {
@@ -8397,6 +9080,45 @@
               }
             },
             "id": "00000000-0000-0000-0000-000000000027",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "CopilotReview"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000028",
             "last_run": null,
             "left": null,
             "me": null,
@@ -12363,6 +13085,7 @@
                       "why_not": null
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
@@ -12381,6 +13104,7 @@
                       "why_not": "Not yet."
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Err": "That can't be a branch."
                   },
@@ -12425,6 +13149,7 @@
                       "why_not": null
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
@@ -12443,6 +13168,7 @@
                       "why_not": "Not yet."
                     }
                   ],
+                  "asks_copilot": true,
                   "branch": {
                     "Err": "That can't be a branch."
                   },

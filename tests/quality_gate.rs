@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 const WORKFLOW: &str = include_str!("../.github/workflows/ci.yml");
 const PLAIN_TESTS: &str = include_str!("../.github/workflows/plain-tests.yml");
+const PR_TITLE: &str = include_str!("../.github/workflows/pr-title.yml");
 const GATE: &str = "quality-gate";
 
 /// The names of all jobs, and of those that the gate waits for.
@@ -36,6 +37,23 @@ fn runs_every_part_once(workflow: &str) -> bool {
     };
     let numbers = 1..=parts.len();
     numbers.map(|number| number.to_string()).eq(parts)
+}
+
+/// Whether the workflow also starts for GitHub's merge queue.
+fn runs_in_the_queue(workflow: &str) -> bool {
+    let (_, triggers) = workflow.split_once("\non:\n").expect("its triggers");
+    triggers
+        .lines()
+        .take_while(|line| line.is_empty() || line.starts_with(' '))
+        .any(|line| line == "  merge_group:")
+}
+
+/// The queue waits in vain for a required check that never starts.
+#[test]
+fn every_required_check_runs_in_the_queue_too() {
+    assert!(runs_in_the_queue(WORKFLOW));
+    assert!(runs_in_the_queue(PR_TITLE));
+    assert!(!runs_in_the_queue(PLAIN_TESTS));
 }
 
 #[test]

@@ -2,6 +2,7 @@
 
 use jiff::{SignedDuration, Timestamp};
 
+use super::copilot::Missing;
 use super::files::Seen;
 use super::judge::{disputes, fingerprints, is_running, points};
 use super::points::{all_points, each_once};
@@ -12,6 +13,7 @@ use super::{
     Counts, Event, Facts, Hold, LoopRules, Need, Next, Open, Phase, PrState, RoundMark, Standstill,
     Step, Verdict, Why, Work, judge, title,
 };
+use crate::domain::{CopilotReview, Gap};
 
 /// The work after the event, and what to do now. An event that doesn't fit
 /// changes nothing.
@@ -99,12 +101,15 @@ impl Turn<'_> {
 
     /// Does what the verdict says.
     fn follow(self, work: Work, facts: &Facts) -> Next {
-        let work = title::remember(work, facts);
+        let work = title::remember(with_review(work, facts), facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
             return self.clean(work);
         }
         let work = self.enter(work, Phase::Checking);
+        if verdict == Verdict::AskCopilot {
+            return self.ask_copilot_again(work, facts);
+        }
         if let Verdict::Wait(why) = verdict {
             return self.wait_on(without_past_waits(work, why, facts), why);
         }
@@ -119,6 +124,7 @@ impl Turn<'_> {
         };
         match verdict {
             Verdict::Weakened(ids) => self.hold(work, Hold::Weakened(ids)),
+            Verdict::Review if work.reviewed == work.pushed => self.go_to(work, Step::Review),
             Verdict::Review => self.go_to(work, Step::AskCopilot),
             Verdict::Retitle => self.go_to(title::with_try(work, facts), Step::Retitle),
             Verdict::Rerun { run, attempt } => self.go_to(work, Step::Rerun { run, attempt }),
@@ -137,8 +143,33 @@ impl Turn<'_> {
                 }
                 _ => self.ask(work, need),
             },
-            Verdict::Wait(_) | Verdict::Clean => Next::rest(work),
+            Verdict::Wait(_) | Verdict::AskCopilot | Verdict::Clean => Next::rest(work),
         }
+    }
+
+    /// Asks for the review by Copilot that is missing, or goes on without it.
+    fn ask_copilot_again(self, work: Work, facts: &Facts) -> Next {
+        let head = work.pushed.clone();
+        let copilot = work.copilot.clone();
+        let copilot = if self.rules.copilot {
+            match copilot.missing(&facts.copilot, self.now) {
+                Missing::Wait => return self.wait_on(work, Why::CopilotReview),
+                Missing::Ask => {
+                    let waited = Vec::new();
+                    return self.go_to(Work { waited, ..work }, Step::AskCopilot);
+                }
+                Missing::Judge(says) => {
+                    let who = "Copilot".into();
+                    let gap = Gap::AiReviewUnclear { who, says };
+                    return self.ask(work, Need::Unproven(vec![gap]));
+                }
+                Missing::LeaveOut(why) => copilot.left_out(head.as_ref(), why),
+            }
+        } else {
+            copilot.not_in_settings(head.as_ref())
+        };
+        // Nothing is expected of Copilot now, so this doesn't lead back here.
+        self.follow(Work { copilot, ..work }, facts)
     }
 
     /// The text of the pull request says it first, then the work is clean.
@@ -225,6 +256,25 @@ impl Turn<'_> {
     }
 }
 
+/// A review can come after the work has given up on it, or because somebody asked for it by
+/// hand. Then the pull request may no longer say that there is none.
+fn with_review(work: Work, facts: &Facts) -> Work {
+    let head = Some(&facts.evidence.head).filter(|head| work.pushed.as_ref() == Some(head));
+    if head.is_some() && facts.copilot == CopilotReview::Waiting {
+        let copilot = work.copilot.with_running();
+        return Work { copilot, ..work };
+    }
+    let head = head.filter(|_| facts.copilot == CopilotReview::Finished);
+    match head.and_then(|head| work.copilot.has_come(head)) {
+        Some(copilot) => Work {
+            copilot,
+            described: None,
+            ..work
+        },
+        None => work,
+    }
+}
+
 /// Without the waits that this look shows to be over. While GitHub doesn't
 /// answer, nobody knows whether the checks have ended.
 fn without_past_waits(work: Work, why: Why, facts: &Facts) -> Work {
@@ -243,7 +293,7 @@ fn without_past_waits(work: Work, why: Why, facts: &Facts) -> Work {
 }
 
 fn waits_for_review(work: &Work) -> bool {
-    let is_review = |why| matches!(why, Why::AiReview | Why::OwnReview);
+    let is_review = |why| matches!(why, Why::AiReview | Why::CopilotReview | Why::OwnReview);
     work.waited.iter().any(|waited| is_review(waited.why))
 }
 

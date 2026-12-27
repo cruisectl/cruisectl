@@ -45,7 +45,7 @@ One program, two processes. The engine in the background owns all state and talk
 ## Easy to get wrong
 
 - The engine keeps running after the UI closes. Stop it before you try a new build.
-- If a message between the UI and the engine changes, raise `PROTOCOL`.
+- If a message between the UI and the engine changes, a test shows the new `src/protocol/sample.json`. `PROTOCOL` comes from that file, so there is no number to raise. If a message keeps its shape but means something else, no test notices: add a line to `new_meanings` in the test and in the sample.
 - Never change an existing migration, add a new one. Old entries of the action log must stay readable.
 - Keys are in `src/ui/actions.rs`, and a test compares `docs/reference.md` and `docs/guide.md` with them.
 - The README stays short. Details for users go into `docs/`.

@@ -57,6 +57,7 @@ impl Engine {
             branch: branch.clone(),
             agents: vec![claude.clone()],
             has_tests: false,
+            asks_copilot: false,
         };
         let names: Vec<_> = {
             let snapshot = self.updates().borrow();

@@ -109,6 +109,8 @@ pub enum Cmd {
     Edit,
     Status,
     Rerun,
+    /// The work of an agent goes on without a review by Copilot.
+    WithoutCopilot,
     Reload,
     TakeOver,
     SendToTeam,
