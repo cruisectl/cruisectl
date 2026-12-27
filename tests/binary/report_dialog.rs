@@ -13,6 +13,8 @@ use super::home::{Home, until};
 use super::ui::Ui;
 
 const QUESTION: &str = "Letter and Enter:";
+/// Until a test says that the script can go on.
+const WAIT: &str = "until [ -e \"$HOME/go\" ]; do sleep 0.01; done";
 
 /// A computer with programs of its own.
 struct Desk {
@@ -154,11 +156,9 @@ fn ctrl_c_ends_a_waiting_editor_and_not_the_report() {
     until("the editor is gone", || desk.home.running().is_empty());
 }
 
-/// They typed it without having seen the report, or the text that the editor has changed.
+/// Whoever types this hasn't seen the report yet.
 #[test]
-fn an_answer_that_was_typed_too_early_does_not_count() {
-    const WAIT: &str = "until [ -e \"$HOME/go\" ]; do sleep 0.01; done";
-    // While the report is made.
+fn an_answer_that_was_typed_while_the_report_is_made_does_not_count() {
     let desk = Desk::new();
     let mut ui = desk.browser().program("git", WAIT).open();
     ui.press("o\ry\r");
@@ -168,8 +168,11 @@ fn an_answer_that_was_typed_too_early_does_not_count() {
     ui.press("q\r");
     assert_eq!(ui.ended(), 0);
     assert!(!desk.mark("page").exists());
+}
 
-    // While an editor has a window of its own.
+/// Such as beside an editor with a window of its own, so before the changed text is there.
+#[test]
+fn an_answer_that_was_typed_during_the_editor_does_not_count() {
     let desk = Desk::new();
     let script = format!("echo Changed. >\"$1\"; echo Waits.; {WAIT}");
     let mut ui = desk.browser().program("editor", &script).open();
