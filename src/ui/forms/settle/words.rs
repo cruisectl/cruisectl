@@ -9,7 +9,7 @@ use crate::domain::review::{
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
 use crate::domain::work::{
-    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers,
+    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, RefusedNote,
 };
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
@@ -77,6 +77,24 @@ fn quoted(text: &str) -> Vec<Text> {
 fn code(text: &str) -> Vec<Text> {
     let text = clean_code(text);
     text.lines().map(|line| Text::Code(line.into())).collect()
+}
+
+/// A note of the user, and why the agent did nothing about it.
+pub fn of_note(refused: &RefusedNote, writer: Option<&str>) -> Vec<Text> {
+    let RefusedNote { note, reason, .. } = refused;
+    let place = clean_code(&note.note.place());
+    let mut texts = vec![ours(format!("You wrote this at {place}{}:", note.doubt()))];
+    texts.extend(quoted(&note.note.body));
+    texts.push(Text::Gap);
+    let agent = named("The agent", writer.map(str::to_owned).as_ref());
+    match reason {
+        Some(reason) => {
+            texts.push(ours(format!("{agent} says why it did nothing:")));
+            texts.extend(quoted(reason));
+        }
+        None => texts.push(ours(format!("{agent} didn't say what it did about it."))),
+    }
+    texts
 }
 
 /// `folder` is the work folder, if it is known.

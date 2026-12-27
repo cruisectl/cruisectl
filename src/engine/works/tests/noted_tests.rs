@@ -128,7 +128,12 @@ async fn a_note_that_the_user_still_wants_is_done_in_the_next_round() {
     assert!(stage.works.decide_note(id, point, true).await.is_err());
 
     stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(fix(&stage).data["line_comments"][0]["user_wants"], true);
+    let told = jobs(&stage).into_iter().map(|job| job.data);
+    let told = told.filter_map(|data| data.get("line_comments").cloned());
+    let wants: Vec<_> = told
+        .map(|notes| notes[0].get("user_wants").cloned())
+        .collect();
+    assert_eq!(wants, [None, Some(true.into())]);
     let ends = seen(&stage, id).await;
     let commit = stage.work(id).pushed.map(|commit| commit.short());
     let words = Some("Named it.".into());

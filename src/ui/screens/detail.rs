@@ -13,6 +13,7 @@ mod flow;
 pub(super) mod frame;
 mod look;
 mod mouse;
+mod notes;
 mod overview;
 pub(super) mod pager;
 mod picking;

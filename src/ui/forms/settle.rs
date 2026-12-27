@@ -1,6 +1,6 @@
 //! Where the user settles what a work can't go on without: a check that an agent has
 //! weakened, a finding about which two agents disagree, or one about the title or the
-//! description, which no agent can change. It shows one after the other.
+//! description, which no agent can change, or a note of theirs that an agent hasn't done. It shows one after the other.
 
 mod words;
 
@@ -12,15 +12,17 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
-use self::words::{Agents, Text, is_answered, last_words, of_change, of_point, of_wrong_words};
+use self::words::{
+    Agents, Text, is_answered, last_words, of_change, of_note, of_point, of_wrong_words,
+};
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::pr_text::fits_as_reason;
 use crate::domain::weakened::WeakChange;
 use crate::domain::work::{
-    AskedPoint, Dispute, Hold, Need, Open, ToSettle, Unsettled, UserWish, WeakId, WorkId, WorkPage,
-    WorkRequest, WorkView,
+    AskedPoint, Dispute, Hold, Need, Open, RefusedNote, ToSettle, Unsettled, UserWish, WeakId,
+    WorkId, WorkPage, WorkRequest, WorkView,
 };
 use crate::domain::{Content, Subject};
 use crate::ui::app::hints::Hint;
@@ -57,6 +59,7 @@ const SETTLED_WITH_REASON: &str =
 const SURE_UNDO: &str = "Have it undone? The agent starts with that.";
 const SURE_UNDO_ALL: &str = "Have all of them undone? The agent starts with that.";
 const SURE_FIX: &str = "Have it fixed? The agent starts once all points are decided.";
+const SURE_DO: &str = "Have it done all the same? The agent starts once all notes are decided.";
 const SURE_CORRECTED: &str = "Is all of it corrected on GitHub? The reviewer looks once more.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +68,8 @@ enum Point {
     Dispute(Open),
     /// About the title or the description.
     Words(Open),
+    /// A note of the user.
+    Note(Open),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +96,7 @@ enum Known<'a> {
     Lost,
     Change(&'a WeakChange),
     Dispute(&'a AskedPoint, &'a Dispute),
+    Note(&'a RefusedNote),
 }
 
 #[derive(Debug)]
@@ -176,6 +182,9 @@ fn points(work: &WorkView) -> Vec<Point> {
         Some(Hold::Needs(Need::Disputed(open))) => {
             open.iter().cloned().map(Point::Dispute).collect()
         }
+        Some(Hold::Needs(Need::NotesRefused(open))) => {
+            open.iter().cloned().map(Point::Note).collect()
+        }
         _ => work.wrong_words.iter().cloned().map(Point::Words).collect(),
     }
 }
@@ -211,6 +220,10 @@ impl SettleForm {
                 let one = all.find(|one| one.point == *point);
                 one.map_or(Known::NotYet, |one| Known::Dispute(one, dispute))
             }
+            (Unsettled::Notes(all), Point::Note(point)) => {
+                let one = all.iter().find(|one| one.point() == *point);
+                one.map_or(Known::NotYet, Known::Note)
+            }
             _ => Known::NotYet,
         }
     }
@@ -242,6 +255,7 @@ impl SettleForm {
                 };
                 of(point, dispute, &agents)
             }
+            Known::Note(note) => of_note(note, self.writer.as_deref()),
         }
     }
 
@@ -351,6 +365,18 @@ impl SettleForm {
         }
     }
 
+    /// It is only between the user and the agent, so it needs no reason.
+    fn leave_note(&mut self) -> FormStep {
+        self.problem = self.why_not_fine();
+        match self.point() {
+            Point::Note(point) if self.problem.is_none() => {
+                let (point, leave) = (point.clone(), Some(String::new()));
+                self.tell(UserWish::Decide { point, leave })
+            }
+            _ => FormStep::Stay,
+        }
+    }
+
     fn ask_if_sure(&mut self) {
         self.problem = match self.known() {
             _ if self.has_reason() => Some(HAS_REASON),
@@ -380,6 +406,7 @@ impl SettleForm {
             Point::Check(_) => SURE_UNDO,
             Point::Dispute(_) => SURE_FIX,
             Point::Words(_) => SURE_CORRECTED,
+            Point::Note(_) => SURE_DO,
         })
     }
 
@@ -400,7 +427,7 @@ impl SettleForm {
         self.problem = None;
         self.tell(match self.point() {
             Point::Check(_) => UserWish::Undo,
-            Point::Dispute(point) => UserWish::Decide {
+            Point::Dispute(point) | Point::Note(point) => UserWish::Decide {
                 point: point.clone(),
                 leave: None,
             },
@@ -422,10 +449,12 @@ impl SettleForm {
                     checks: vec![id.clone()],
                     reason,
                 },
-                Point::Dispute(point) | Point::Words(point) => UserWish::Decide {
-                    point: point.clone(),
-                    leave: Some(reason),
-                },
+                Point::Dispute(point) | Point::Words(point) | Point::Note(point) => {
+                    UserWish::Decide {
+                        point: point.clone(),
+                        leave: Some(reason),
+                    }
+                }
             });
         };
         FormStep::Stay
@@ -440,6 +469,7 @@ impl SettleForm {
             }
             Point::Dispute(_) => "Disagreement of the agents",
             Point::Words(_) => "Wrong title or description",
+            Point::Note(_) => "Note that isn't done",
         };
         let place = match self.points.len() {
             1 => String::new(),
@@ -461,6 +491,7 @@ impl SettleForm {
             Point::Check(_) => ("Accept", "Undo"),
             Point::Dispute(_) => ("Leave it", "Fix"),
             Point::Words(_) => ("Leave it", "Go on"),
+            Point::Note(_) => ("Leave it", "Do it"),
         };
         let hints = match self.stage {
             _ if self.is_over => vec![
@@ -519,6 +550,9 @@ impl SettleForm {
 
     fn on_read_key(&mut self, code: KeyCode) -> FormStep {
         match code {
+            KeyCode::Char('a') if matches!(self.point(), Point::Note(_)) => {
+                return self.leave_note();
+            }
             KeyCode::Char('a') => self.begin_reason(),
             KeyCode::Char('x') => self.ask_if_sure(),
             KeyCode::Right => self.move_to(Some(self.current + 1)),
@@ -618,7 +652,10 @@ impl Form for SettleForm {
     }
 
     fn is_answer(&self, key: KeyEvent) -> bool {
+        // Leaving a note is an answer too, and one key is enough for it.
+        let leaves_note = self.stage == Stage::Read && matches!(self.point(), Point::Note(_));
         self.stage == Stage::Sure && key.code == KeyCode::Char('y')
+            || leaves_note && key.code == KeyCode::Char('a')
     }
 
     fn asks_anew(&mut self) -> bool {

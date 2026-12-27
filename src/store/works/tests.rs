@@ -328,6 +328,23 @@ fn is_elsewhere(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::CheckElsewhere { .. }))
 }
 
+fn is_about_notes(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NotesRefused(_)))
+}
+
+/// It asks about notes that its agent did nothing about.
+fn with_refused_notes() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_notes),
+            refused_notes: refused_notes(),
+            ..queued(117)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_story(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
 }
@@ -416,7 +433,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     };
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
     let is_later = |hold: &Hold| {
-        let is_alone = is_about_price(hold) || is_elsewhere(hold);
+        let is_alone = is_about_price(hold) || is_elsewhere(hold) || is_about_notes(hold);
         is_about_story(hold) || is_alone || *hold == about_copilot
     };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
@@ -472,6 +489,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_price(),
         failed_elsewhere(),
         with_note(),
+        with_refused_notes(),
     ];
     works.chain(last).collect()
 }
@@ -512,6 +530,19 @@ fn told_fix() -> (Step, Yield) {
         answers: Vec::new(),
         not_told: Vec::new(),
         to_know: Some("Somebody has answered".into()),
+    };
+    (Step::Fix, files)
+}
+
+/// A fix that says what has become of a note.
+fn noted_fix() -> (Step, Yield) {
+    let point = refused_notes()[0].point();
+    let how = Settled::Changed("Named after the card".into());
+    let files = Yield::Files {
+        tree: Tree("t1".into()),
+        answers: vec![Answer { point, how }],
+        not_told: Vec::new(),
+        to_know: None,
     };
     (Step::Fix, files)
 }
@@ -589,7 +620,7 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let later = later.chain([told_fix()]);
+    let later = later.chain([told_fix(), noted_fix()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

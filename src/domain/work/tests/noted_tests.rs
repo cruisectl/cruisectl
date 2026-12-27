@@ -277,7 +277,10 @@ fn a_note_that_the_agent_refuses_is_a_question_once_the_rest_is_pushed() {
         (fixed.phase, &fixed.hold),
         (Phase::Doing(Step::Test), &None)
     );
-    assert_eq!((&fixed.open[..], &fixed.begun[..]), (&[][..], &[][..]));
+    assert_eq!(
+        (&fixed.open[..], &fixed.begun[..]),
+        (&[][..], &[OrderId(2)][..])
+    );
     assert_eq!(fixed.carried_out, [point(2, 8)]);
 
     let work = checking(fixed);

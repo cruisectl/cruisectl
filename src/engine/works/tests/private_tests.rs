@@ -395,7 +395,8 @@ async fn own_words_stay_out_of_a_public_title_and_commit() {
 async fn public_after_a_note(title: &str, summary: &str) -> FakePr {
     let first = json!({ "title": NAMELESS, "summary": "It has a form.", "sections": [] });
     let said = json!({ "title": title, "summary": summary, "sections": [] });
-    let answer = json!({ "answers": [], "pull_request": said, "cannot": null });
+    let answers = json!([{ "number": 1, "how": "fixed", "reason": OWN_WORDS }]);
+    let answer = json!({ "answers": answers, "pull_request": said, "cannot": null });
     let fix = Turn {
         adds: "+visa",
         ..Turn::answers(answer)
