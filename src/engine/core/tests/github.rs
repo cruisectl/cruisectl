@@ -117,6 +117,7 @@ fn with_open_remarks(data: GitHubData) -> GitHubData {
             edited_by: None,
             kind: RemarkKind::Thread,
             at: pr.updated,
+            sent: None,
             place: None,
             open: true,
             edited: None,

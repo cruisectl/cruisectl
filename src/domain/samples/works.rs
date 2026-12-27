@@ -212,6 +212,7 @@ pub fn work_views() -> Vec<WorkView> {
         has_begun: true,
         wrong_words: vec![points()[4].clone()],
         left: Some(left_over()),
+        conflict: vec!["src/pay.rs".into()],
     };
     let phases = [
         Phase::Queued,
@@ -260,6 +261,7 @@ pub fn work_views() -> Vec<WorkView> {
         last_run: None,
         wrong_words: Vec::new(),
         left: None,
+        conflict: Vec::new(),
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
@@ -289,6 +291,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
             },
             words: is_known.then(own_words),
             asks_copilot: is_known,
+            only_here: is_known,
         })
     };
     let wishes = [

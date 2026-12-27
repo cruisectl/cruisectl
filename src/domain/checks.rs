@@ -11,6 +11,11 @@ use super::quote::without_quotes;
 pub use newest::newest;
 pub(super) use newest::{Weighed, weigh};
 
+/// How a gap calls the checks if they couldn't be read.
+pub const UNREAD_CHECKS: &str = "the checks";
+/// The same if there are more of them than were read.
+pub const MORE_CHECKS: &str = "checks";
+
 /// A text shows at most this many characters of a name.
 const MAX_NAME: usize = 100;
 

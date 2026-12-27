@@ -1935,6 +1935,7 @@
               "branch": "feat/PAY-2",
               "me": "a1",
               "model": "opus",
+              "only_here": true,
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -1958,6 +1959,7 @@
               "branch": "feat/PAY-2",
               "me": null,
               "model": null,
+              "only_here": false,
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -7798,6 +7800,9 @@
             },
             "agent": "claude",
             "branch": "feat/pay-1",
+            "conflict": [
+              "src/pay.rs"
+            ],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -7911,6 +7916,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -7948,6 +7954,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -7985,6 +7992,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8022,6 +8030,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8057,6 +8066,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": null,
@@ -8087,6 +8097,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -8124,6 +8135,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -8161,6 +8173,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8198,6 +8211,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8233,6 +8247,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": {
@@ -8267,6 +8282,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -8311,6 +8327,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -8352,6 +8369,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8397,6 +8415,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8439,6 +8458,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": {
@@ -8471,6 +8491,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -8512,6 +8533,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -8553,6 +8575,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8594,6 +8617,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8631,6 +8655,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": {
@@ -8663,6 +8688,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -8704,6 +8730,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -8779,6 +8806,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8857,6 +8885,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -8898,6 +8927,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": {
@@ -8930,6 +8960,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -8969,6 +9000,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -9044,6 +9076,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -9168,6 +9201,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -9205,6 +9239,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": {
@@ -9242,6 +9277,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -9281,6 +9317,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -9322,6 +9359,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -9367,6 +9405,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -9440,6 +9479,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": {
@@ -9474,6 +9514,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -9517,6 +9558,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": true,
@@ -9558,6 +9600,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -9606,6 +9649,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": true,
               "can_skip": false,
@@ -9645,6 +9689,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": null,
             "has_begun": true,
             "hold": {
@@ -9679,6 +9724,7 @@
             "account": null,
             "agent": null,
             "branch": "feat/pay-1",
+            "conflict": [],
             "copilot": {
               "can_ask": false,
               "can_skip": true,
@@ -15634,6 +15680,15 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "advice": "Choose another model.",
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -15698,6 +15753,15 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "advice": "Choose another model.",
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [

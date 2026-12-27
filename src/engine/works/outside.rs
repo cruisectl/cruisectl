@@ -210,6 +210,11 @@ pub trait Folders: Send + Sync {
     /// The files that are there now.
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure>;
 
+    /// The files that are there once the user gives the folder back. Fails, with what to do
+    /// about it, as long as no step can go on from there: a program of the user is still open
+    /// in it, Git is in the middle of something, or `since` isn't part of the branch any more.
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
+
     /// What an agent gets to see, with an empty folder for this step. Give it back with
     /// [`Folders::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
@@ -539,6 +544,15 @@ impl Settings {
         let mut repos = self.of_repos.iter();
         let own = repos.find(|(name, _)| name.eq_ignore_ascii_case(repo));
         own.map_or(self.rules, |(_, rules)| *rules)
+    }
+
+    /// The same for a work. Copilot never gets code that was only for this computer.
+    pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
+        let rules = self.rules_of(&saved.work.repo);
+        LoopRules {
+            copilot: rules.copilot && !saved.beside.only_here,
+            ..rules
+        }
     }
 
     /// The program that reviews what this one has written.

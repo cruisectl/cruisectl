@@ -6,7 +6,8 @@ use jiff::Timestamp;
 
 use super::{AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, RemarkId, RemarkKind, Standing};
 use super::{has_read_all, in_order, judged, standing_after};
-use crate::domain::{Pr, Remark, RemarkHead, Sha, Talk, Thread};
+use crate::domain::checks::{MORE_CHECKS, UNREAD_CHECKS};
+use crate::domain::{Pr, Remark, RemarkHead, Sha, Talk, Thread, UNREAD_PR};
 
 /// What the user or their agent said here about a remark.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +51,17 @@ impl Cleanliness {
     /// Whether there may be checks that nobody has seen.
     pub fn hides_checks(&self) -> bool {
         !has_read_all(self.gaps())
+    }
+
+    /// Whether the checks themselves weren't read, or only some of them. Other gaps can stay
+    /// for good, such as the name of a team, and say nothing about them.
+    pub fn lacks_checks(&self) -> bool {
+        let parts = [UNREAD_CHECKS, MORE_CHECKS, UNREAD_PR];
+        self.gaps().iter().any(|gap| match gap {
+            Gap::ChecksNotReadable => true,
+            Gap::SourceFailed(what) | Gap::MoreThanWeRead(what) => parts.contains(&what.as_str()),
+            _ => false,
+        })
     }
 
     /// The same with one more thing that nobody knows.

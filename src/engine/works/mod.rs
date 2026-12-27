@@ -339,10 +339,15 @@ impl Works {
         let place = work.place();
         // The step that the user has cut short can still be at its end.
         let _folder = self.hub.folder(&place).await;
-        let tree = self.hub.outside.folders.tree(&place).await;
+        let since = work
+            .head
+            .as_ref()
+            .or(work.base.as_ref())
+            .ok_or(NOTHING_CHANGED)?;
+        let tree = self.hub.outside.folders.given_back(&place, since).await;
         let tree = tree.map_err(|failure| {
             let why = clean(&failure.why);
-            format!("Could not look at the work folder: {why}. Nothing was changed.")
+            format!("{why}. You still have the work. Put that right, then hand it back again.")
         })?;
         self.wish(id, Wish::HandBack(tree)).await
     }
@@ -418,9 +423,9 @@ impl Works {
         self.hub.changed.subscribe()
     }
 
-    /// What the settings say about this repo now.
-    pub fn rules_of(&self, repo: &str) -> LoopRules {
-        self.hub.rules_of(repo)
+    /// What counts for this work now.
+    pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
+        self.hub.rules_for(saved)
     }
 
     pub fn set_settings(&self, settings: Settings) {

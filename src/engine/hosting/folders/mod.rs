@@ -188,6 +188,21 @@ impl Folders for GitFolders {
         Ok(tree_of(&tree))
     }
 
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+        let (folders, folder) = self.open(work).await?;
+        let path = clean(&folder.path().to_string_lossy());
+        if look_at_programs(&folder, quiet::has_visitor).await? {
+            return Err(question(format!(
+                "A terminal or another program is still open in the work folder {path}"
+            )));
+        }
+        // The commit would refuse a rewritten branch too, but only after the tests.
+        let checked = folders.check_since(&folder, &commit_of(since)?).await;
+        checked.map_err(failed)?;
+        let tree = folders.tree(&folder).await.map_err(failed)?;
+        Ok(tree_of(&tree))
+    }
+
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
         let (folders, folder) = self.open(work).await?;
         let git = folders.prepare_unattended(&folder).await.map_err(failed)?;

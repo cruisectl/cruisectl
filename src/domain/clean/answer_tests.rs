@@ -21,6 +21,7 @@ fn head_of(name: &str, from_ai: bool, kind: RemarkKind) -> RemarkHead {
         edited_by: None,
         kind,
         at: at(1),
+        sent: None,
         place: None,
         open: true,
         edited: None,

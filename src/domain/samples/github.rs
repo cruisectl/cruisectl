@@ -202,6 +202,7 @@ fn remark() -> RemarkHead {
         edited_by: None,
         kind: RemarkKind::ChangesRequested,
         at: at(1),
+        sent: None,
         place: Some(place()),
         open: true,
         edited: None,

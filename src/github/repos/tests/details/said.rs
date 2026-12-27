@@ -139,6 +139,28 @@ async fn a_draft_is_no_answer() {
     assert!(world.talk().await.has_pending_review);
 }
 
+/// Nobody could read it before that, however long ago it was written.
+#[tokio::test(start_paused = true)]
+async fn a_comment_of_a_review_knows_when_it_was_sent() {
+    let mut of_review = comment("1", &jonas(), EARLY);
+    of_review["publishedAt"] = json!(LATE);
+    let unknown = comment("2", &jonas(), EARLY);
+    let threads = [thread(false, &[of_review, unknown])];
+
+    let world = world(with(&json!({"threads": threads}))).await;
+    let pr = only(world.fetch(&whole()).await);
+
+    let at = |text: &str| text.parse::<Timestamp>().expect("a time");
+    let remarks = pr.remarks.expect("they were read");
+    let times: Vec<_> = remarks.iter().map(|x| (x.at, x.sent)).collect();
+    assert_eq!(times, [(at(EARLY), Some(at(LATE))), (at(EARLY), None)]);
+    let asked = world.fake.seen().into_iter();
+    let asked = asked.filter(|seen| seen.url.path() == "/graphql");
+    let asked = asked.filter(|seen| seen.operation().as_deref() == Some("WholePr"));
+    let mut queries = asked.map(|seen| seen.json()["query"].to_string());
+    assert!(queries.all(|query| query.contains("publishedAt")));
+}
+
 /// Whoever approves has seen what became of their words.
 #[tokio::test(start_paused = true)]
 async fn an_approval_settles_what_its_author_said_before() {

@@ -29,7 +29,9 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     }
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
         assert_eq!(after.step.as_ref(), Some(record), "{}", context());
-        assert_eq!(after.hold, None, "{}", context());
+        // The user has to know when their folder is free.
+        let is_for_user = matches!(next.order, Some(Order::LookUp(_))) && after.may_be_in_folder();
+        assert!(after.hold.is_none() || is_for_user, "{}", context());
         assert!(!after.phase.is_over(), "{}", context());
     }
     let is_user = matches!(event, Event::User(_));

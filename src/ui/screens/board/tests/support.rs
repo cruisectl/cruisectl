@@ -74,6 +74,7 @@ pub fn alarming_sprint(name: &str, commenter: &str) -> Snapshot {
                 edited_by: None,
                 kind: RemarkKind::Thread,
                 at: now(),
+                sent: None,
                 place: None,
                 open: true,
                 edited: None,

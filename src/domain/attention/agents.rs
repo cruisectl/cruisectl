@@ -1,77 +1,27 @@
-//! When an agent needs the user, in words for a message outside of cruisectl. Others can
-//! read it there, so it has no word of a story and none that an agent wrote.
+//! When an agent calls the user.
 
-use std::fmt;
-
-use jiff::Timestamp;
-use uuid::Uuid;
-
+use super::calls::{Call, Caller, Reason};
 use super::newest_sessions;
 use super::works::open_works;
-use crate::clean::clean;
-use crate::domain::work::{Hold, Need, Phase, WorkId, WorkView};
-use crate::domain::{How, Limit, Session, SessionState, Snapshot, StoryKey, Wants};
-
-/// Who calls the user.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Caller {
-    Session(Uuid),
-    Work(WorkId),
-}
-
-/// An agent that needs the user. The same one again is no news.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentCall {
-    pub from: Caller,
-    pub story: StoryKey,
-    pub agent: String,
-    pub why: Reason,
-    pub since: Timestamp,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reason {
-    Asks,
-    Turn,
-    Limit,
-    LimitOver,
-    Failed,
-    Stalled,
-    Finished,
-}
-
-impl fmt::Display for AgentCall {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let why = match self.why {
-            Reason::Asks => "asks you",
-            Reason::Turn => "is done with its turn",
-            Reason::Limit => "stopped at its usage limit",
-            Reason::LimitOver => "waits for you after its usage limit",
-            Reason::Failed => "failed",
-            Reason::Stalled => "has stalled",
-            Reason::Finished => "has finished",
-        };
-        let (story, agent) = (clean(&self.story.0), clean(&self.agent));
-        write!(f, "{story}: {agent} {why}")
-    }
-}
+use crate::domain::work::{Hold, Need, Phase, WorkView};
+use crate::domain::{How, Limit, Session, SessionState, Snapshot, Wants};
 
 /// All agents that need the user right now. They are also in "Needs you".
-pub fn agent_calls(s: &Snapshot) -> Vec<AgentCall> {
+pub(super) fn agent_calls(s: &Snapshot) -> Vec<Call> {
     let sessions = newest_sessions(s).filter_map(|session| {
-        Some(AgentCall {
+        Some(Call {
             from: Caller::Session(session.id),
-            story: session.story.clone(),
-            agent: session.agent.clone(),
+            about: session.story.0.clone(),
+            agent: Some(session.agent.clone()),
             why: reason_of_session(session)?,
             since: session.since,
         })
     });
     let works = open_works(s).filter_map(|work| {
-        Some(AgentCall {
+        Some(Call {
             from: Caller::Work(work.id),
-            story: work.story.clone(),
-            agent: work.agent.clone().unwrap_or_else(|| "an agent".into()),
+            about: work.story.0.clone(),
+            agent: work.agent.clone(),
             why: reason_of_work(work)?,
             since: work.since,
         })
@@ -99,7 +49,7 @@ fn reason_of_session(session: &Session) -> Option<Reason> {
     }
 }
 
-fn reason_of_work(work: &WorkView) -> Option<Reason> {
+pub(super) fn reason_of_work(work: &WorkView) -> Option<Reason> {
     if work.trouble.is_some() {
         return Some(Reason::Stalled);
     }

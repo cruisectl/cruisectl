@@ -4,17 +4,16 @@
 //! at all, only the key for the one service that it uses, as a file that it can't change.
 //! There is nothing to take back from it: a key is never renewed.
 
-use std::fs::{self, TryLockError};
+use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use uuid::Uuid;
-
 use super::key;
-use crate::agent::copy::{delete, digest, lock_file};
+use crate::agent::copy::{delete, digest};
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
 use crate::agent::leak::{self, Values};
 use crate::agent::plain::{self, is_file_with_text};
+use crate::agent::steps;
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
 use crate::files;
@@ -83,24 +82,18 @@ pub(super) fn open(
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::OpenCode)?;
     let all = folders.lock()?;
-    tidy(&folders)?;
+    steps::tidy(&folders)?;
     take_new_login(&folders)?;
     let key = service.map(|service| key_for(&folders, service));
     let key = key.transpose()?;
     let own = folders.own(work, conversation.id);
     begin_or_go_on(&own, conversation)?;
 
-    let folder = folders.steps.join(Uuid::new_v4().to_string());
-    let home = folder.join("home");
-    if key.is_some() && home.to_string_lossy().contains('}') {
+    if key.is_some() && folders.steps.to_string_lossy().contains('}') {
         let why = "OpenCode can't use a key in a folder with a } in its name.";
         return Err(HomeError::Unusable(why.into()));
     }
-    create_private_dir(&home)?;
-    let lock = lock_file(&folder)?;
-    lock.try_lock()
-        .map_err(|_| io::Error::other("a new folder is locked"))?;
-    let lock = HomeLock::new(lock);
+    let (folder, lock) = steps::begin(&folders)?;
     drop(all);
     let step = StepHome {
         folders,
@@ -135,7 +128,7 @@ fn key_for(folders: &Folders, service: &'static str) -> Result<(String, Values),
 }
 
 fn fill(folder: &Path, key: Option<&str>, own: PathBuf) -> io::Result<AgentHome> {
-    let home = folder.join("home");
+    let home = folder.join(steps::HOME);
     let mut fixed = Vec::new();
     if let Some(key) = key {
         files::create(&folder.join(KEY), key)?;
@@ -185,36 +178,4 @@ fn take_new_login(folders: &Folders) -> io::Result<()> {
         fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
-}
-
-/// Deletes the homes of steps that nobody ended, such as after a crash. They have a key.
-pub(in crate::agent) fn tidy_up(folders: &Folders) -> io::Result<()> {
-    let _all = folders.lock()?;
-    tidy(folders)
-}
-
-/// The lock has to be held. What can't be deleted holds nobody up, and is tried again.
-fn tidy(folders: &Folders) -> io::Result<()> {
-    for entry in folders.steps.read_dir()? {
-        let folder = entry?.path();
-        match is_running(&folder) {
-            Ok(true) => {}
-            Ok(false) => delete(&folder),
-            Err(error) => {
-                tracing::warn!("could not look at the home of a step: {}", error.kind());
-            }
-        }
-    }
-    Ok(())
-}
-
-fn is_running(folder: &Path) -> io::Result<bool> {
-    if !folder.symlink_metadata()?.is_dir() {
-        return Ok(false);
-    }
-    match lock_file(folder)?.try_lock() {
-        Ok(()) => Ok(false),
-        Err(TryLockError::WouldBlock) => Ok(true),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
 }

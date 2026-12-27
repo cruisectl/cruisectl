@@ -149,6 +149,7 @@ pub fn remark(author: Person, second: i64) -> RemarkHead {
         edited_by: None,
         kind: RemarkKind::Thread,
         at: at(second),
+        sent: None,
         place: None,
         open: true,
         edited: None,
@@ -237,5 +238,6 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         has_begun: phase != Phase::Queued,
         wrong_words: Vec::new(),
         left: None,
+        conflict: Vec::new(),
     }
 }

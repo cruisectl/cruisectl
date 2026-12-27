@@ -13,7 +13,8 @@ use super::folders::repo_in;
 use super::requests::{agent_of, model_of, program_of};
 use super::reviewer::reviewer_of;
 use super::settings::{Reader, copilot_effort};
-use crate::ai::Choice;
+use crate::agent::local_model;
+use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::Config;
 use crate::domain::work::{Step, WorkId};
@@ -174,6 +175,9 @@ impl Sources for Now {
         let agent = agent.map_err(|why| question(&why))?;
         let program = program_of(&agent).map_err(|why| question(&why))?;
         let model = model_of(&config, repo, &agent).map_err(|why| question(&why))?;
+        if saved.beside.only_here && local_model(&agent, model.as_deref()).is_none() {
+            return Err(question(&not_here(program, model.as_deref())));
+        }
         Ok(Means {
             choice: Choice {
                 program,
@@ -182,7 +186,7 @@ impl Sources for Now {
                 services: Vec::new(),
                 variables: Vec::new(),
             },
-            rules: settings.rules_of(name),
+            rules: settings.rules_for(saved),
             turns: config.of_loop.turns,
             test: repo.test.clone(),
         })
@@ -203,7 +207,7 @@ impl Sources for Now {
             pattern: repo.pr_title.clone(),
             template: repo.pr_template.clone(),
             public_story: tells_everybody(&config, name),
-            copilot: copilot_effort(&config, name),
+            copilot: copilot_effort(&config, name).filter(|_| !saved.beside.only_here),
             model,
         })
     }
@@ -252,6 +256,18 @@ pub(super) fn tells_everybody(config: &Config, repo: &str) -> bool {
         .peekable();
     let is_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
     of_repo.peek().is_some() && !is_missing && of_repo.all(|of| of.public_story)
+}
+
+/// The settings can change while the story is at work, also because the disk of a folder is
+/// connected again.
+fn not_here(program: Program, model: Option<&str>) -> String {
+    let model = model.map_or_else(String::new, |model| format!(", model {model}"));
+    format!(
+        "You handed this story over while only models on this computer would get your code. By \
+         your settings of now, {}{model} would get it too. Change that in your settings, or drop \
+         this work and hand the story over again",
+        program.name()
+    )
 }
 
 fn stopping() -> Failure {

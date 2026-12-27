@@ -1,6 +1,8 @@
 //! What people and AIs said about a pull request, and what each of them still
 //! waits for.
 
+use std::collections::HashMap;
+
 use jiff::Timestamp;
 use serde::Deserialize;
 
@@ -38,7 +40,8 @@ macro_rules! lists_of_said {
           comments(first: 50) {
             totalCount
             nodes {
-              id body createdAt lastEditedAt state isCopilotCodeReview diffHunk
+              id body createdAt publishedAt lastEditedAt state isCopilotCodeReview
+              diffHunk
               author { ...Who }
               editor { ...Who }
             }
@@ -134,7 +137,9 @@ pub(in crate::github) struct Comment {
     last_edited_at: Option<Timestamp>,
     author: Option<Account>,
     editor: Option<Account>,
-    /// Only about lines, as is all that follows.
+    /// Only about lines, as is all that follows. A review brings all of its comments at
+    /// once, which can be long after they were written.
+    published_at: Option<Timestamp>,
     state: Option<String>,
     #[serde(default)]
     is_copilot_code_review: bool,
@@ -235,6 +240,10 @@ impl Said {
         let approvals: Vec<_> = approvals.map(|x| (x.author(), x.at())).collect();
         let given = who_only_commented(&reviews, around);
         let texts = texts_of(&reviews, doubts.is_empty(), around);
+        let sent = threads.iter().flat_map(|thread| &thread.comments.nodes);
+        let sent = sent.flatten();
+        let sent = sent.filter_map(|x| Some((x.id.clone(), x.published_at?)));
+        let sent: HashMap<String, Timestamp> = sent.collect();
         let threads = threads.into_iter().filter_map(|x| of_lines(x, around));
         let comments = comments.into_iter().map(|x| below(x, around));
         let mut threads: Vec<_> = threads.chain(comments).chain(texts).collect();
@@ -246,8 +255,12 @@ impl Said {
             is_refused: false,
         };
         let talk = talk.with_open(&around.author, &approvals);
+        let mut heads = talk.heads();
+        for head in &mut heads {
+            head.sent = sent.get(&head.id.0).copied();
+        }
         Self {
-            heads: talk.heads(),
+            heads,
             repeats: talk.repeats(),
             ai_remarks: talk.ai_remarks(),
             talk,

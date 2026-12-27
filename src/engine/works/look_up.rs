@@ -6,7 +6,7 @@ use super::outside::Failure;
 use super::sent::sought;
 use super::shelf::Hub;
 use crate::clean::clean;
-use crate::domain::work::{Found, Merged, Step, StepRecord, WorkPlace, Yield};
+use crate::domain::work::{Found, Hold, Merged, Phase, Step, StepRecord, WorkPlace, Yield};
 use crate::domain::{Pr, PrId, PrState, Sha};
 use crate::ports::{self, Sent};
 use crate::store::{SavedWork, SentDeed};
@@ -56,7 +56,18 @@ impl Look<'_> {
             // again. What an agent has changed is still there.
             _ => Ok(Found::NotDone),
         };
-        found.unwrap_or_else(|failure| later(&failure))
+        match found {
+            // All of it is tested and committed anew, and the next push looks again.
+            Ok(Found::Unclear) if self.is_with_user() => Found::NotDone,
+            found => found.unwrap_or_else(|failure| later(&failure)),
+        }
+    }
+
+    /// Whether the user has the folder, or has given it back while this step was still open.
+    fn is_with_user(&self) -> bool {
+        let work = &self.saved.work;
+        let goes_on = matches!(work.phase, Phase::Doing(_));
+        work.hold == Some(Hold::TakenOver) || self.record.is_left && goes_on
     }
 
     async fn for_the_folder(&self, place: &WorkPlace) -> Result<Found, Failure> {
@@ -96,16 +107,48 @@ impl Look<'_> {
     }
 
     async fn for_the_push(&self, place: &WorkPlace) -> Result<Found, Failure> {
-        let remote = self.hub.outside.folders.remote(place).await?;
-        Ok(match (remote, &self.record.before.head) {
-            (Some(remote), Some(head)) if remote == *head => Found::Done(Yield::Pushed(remote)),
-            (Some(remote), _) if Some(&remote) != self.saved.work.pushed.as_ref() => {
-                Found::ForeignCommit
+        let folders = &self.hub.outside.folders;
+        let work = &self.saved.work;
+        let remote = folders.remote(place).await?;
+        let head = self.record.before.head.as_ref();
+        let Some(remote) = remote else {
+            return Ok(if work.pushed.is_some() {
+                // GitHub deletes the branch of a merged pull request.
+                self.without_branch().await
+            } else {
+                Found::NotDone
+            });
+        };
+        if Some(&remote) == head {
+            return Ok(Found::Done(Yield::Pushed(remote)));
+        }
+        if Some(&remote) != work.pushed.as_ref() {
+            // The user can have pushed it by hand, or have merged what somebody else has
+            // pushed.
+            let is_ours = match head {
+                Some(head) => folders.is_before(place, &remote, head).await?,
+                None => false,
+            };
+            if !is_ours {
+                return Ok(Found::ForeignCommit);
             }
-            // GitHub deletes the branch of a merged pull request.
-            (None, _) if self.saved.work.pushed.is_some() => self.without_branch().await,
-            _ => Found::NotDone,
-        })
+        }
+        Ok(self.before_the_push().await)
+    }
+
+    /// Nobody looks at GitHub while the work is with the user or in a step, and the pull
+    /// request can be with other people by now.
+    async fn before_the_push(&self) -> Found {
+        let work = &self.saved.work;
+        let Some(id) = &work.pr else {
+            return Found::NotDone;
+        };
+        match self.pr(id).await {
+            Ok(pr) if pr.state != PrState::Open => Found::ClosedPr(id.clone()),
+            Ok(pr) if !pr.draft => Found::ReadyPr,
+            Ok(_) => Found::NotDone,
+            Err(found) => found,
+        }
     }
 
     /// We have pushed the branch, and somebody has deleted it.

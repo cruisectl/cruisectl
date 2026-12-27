@@ -1,17 +1,22 @@
-//! Tells the user on the desktop when an agent needs them, also while no window of
-//! cruisectl is open.
+//! Tells the user on the desktop when an agent needs them, when a colleague wants
+//! something or has answered, and when a pipeline failed. Also while no window of cruisectl
+//! is open.
 
 mod desktop;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use jiff::Timestamp;
 use tokio::sync::mpsc::{Sender, channel};
 use tokio::time::{Instant, sleep_until};
 
 pub use self::desktop::Desktop;
 use super::Engine;
-use crate::domain::{AgentCall, Caller, JiraAccount, Reason, Snapshot, agent_calls};
+use crate::domain::{
+    Call, Caller, CallsNow, JiraAccount, Person, Pipeline, Reason, Repo, Sha, Snapshot, calls,
+};
 
 /// How long an agent has to need the user before they hear of it. Some states only last
 /// for a moment, such as the one between two turns.
@@ -21,7 +26,6 @@ const MOST: usize = 3;
 /// So long, an agent isn't told again for the same reason. One that stalls and works in turn
 /// would never let the user alone.
 const PAUSE: Duration = Duration::from_secs(2 * 60);
-
 impl Engine {
     /// Shows them on this desktop until the engine stops.
     pub(super) async fn tell_desktop(&self, desktop: &Desktop) {
@@ -31,8 +35,8 @@ impl Engine {
         tokio::join!(self.run_notifications(send), desktop.show_all(receive));
     }
 
-    /// Sends a message for each agent that needs the user from now on, until the engine
-    /// stops. What was so before is no news.
+    /// Sends a message for all that calls the user from now on, until the engine stops.
+    /// What was so before is no news.
     pub(super) async fn run_notifications(&self, messages: Sender<String>) {
         tokio::select! {
             () = self.wait_for_stop() => {}
@@ -42,7 +46,7 @@ impl Engine {
 
     async fn notify(&self, messages: Sender<String>) {
         let mut updates = self.subscribe();
-        let mut calls = Calls::new(&updates.borrow_and_update());
+        let mut calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
         // Nobody knows before the settings were read once.
         let mut is_wanted = false;
         loop {
@@ -56,7 +60,7 @@ impl Engine {
                         return;
                     }
                     let now: Arc<Snapshot> = updates.borrow_and_update().clone();
-                    calls.look(&now, Instant::now());
+                    calls.look(&now, Instant::now(), Timestamp::now());
                     continue;
                 }
                 () = sleep_until(next.unwrap_or_else(Instant::now)), if next.is_some() && !is_due => {
@@ -79,77 +83,270 @@ impl Engine {
     }
 
     /// Whether the user has the agent before them.
-    fn is_seen(&self, call: &AgentCall) -> bool {
+    fn is_seen(&self, call: &Call) -> bool {
         match call.from {
             Caller::Session(id) => self.terminals().has_focus(id),
-            Caller::Work(_) => false,
+            Caller::Work(_) | Caller::Pr(_) | Caller::DefaultBranch(_) => false,
         }
     }
 }
 
-/// Who needs the user, and who of them wasn't told yet.
+/// What calls the user, and what of it wasn't told yet.
 struct Calls {
     account: Option<JiraAccount>,
+    /// The last one that was known.
+    github_me: Option<Person>,
     /// Whether the works were read.
     has_works: bool,
     all: Vec<Known>,
     /// What was told during the last [`PAUSE`].
     told: Vec<(Caller, Reason, Instant)>,
+    /// When the engine started.
+    begin: Timestamp,
+    /// Since when each repo is read with this login, but not before the start. What
+    /// happened there before is old, whenever it gets here.
+    read: HashMap<String, Timestamp>,
+    /// The newest of each kind that was told. It stays when the call is gone, since data
+    /// can be missing once and come back.
+    newest: HashMap<(Caller, Reason), Timestamp>,
+    /// By what fails or is fine there. Those that are missing now stay as they were.
+    pipelines: HashMap<(Caller, String), Seen>,
 }
 
 struct Known {
-    call: AgentCall,
+    call: Call,
     /// When to tell it. `None` if it was told, or if there is no need to.
     due: Option<Instant>,
 }
 
+/// How a pipeline stood when it was seen last.
+#[derive(PartialEq, Eq)]
+enum Seen {
+    /// This engine has read it itself, so it fails afterwards.
+    Fine,
+    /// Until it is fine again, another failure is no news.
+    /// The commit is the one that it failed for first.
+    Red(Sha, News),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum News {
+    Old,
+    Waits,
+    Told,
+}
+
 impl Calls {
-    fn new(s: &Snapshot) -> Self {
-        let known = |call| Known { call, due: None };
-        Self {
+    fn new(s: &Snapshot, begin: Timestamp) -> Self {
+        let mut new = Self {
             account: s.account.clone(),
+            github_me: s.github_me.clone(),
             has_works: s.works.is_some(),
-            all: agent_calls(s).into_iter().map(known).collect(),
+            all: Vec::new(),
             told: Vec::new(),
+            begin,
+            read: HashMap::new(),
+            newest: HashMap::new(),
+            pipelines: HashMap::new(),
+        };
+        new.look(s, Instant::now(), begin);
+        let due = new.all.iter_mut().filter(|known| known.due.is_some());
+        let due: Vec<Call> = due
+            .map(|known| {
+                known.due = None;
+                known.call.clone()
+            })
+            .collect();
+        for call in &due {
+            new.has_told(call);
+        }
+        new
+    }
+
+    /// `clock` is the same moment as `now`, to compare with what GitHub says.
+    fn look(&mut self, s: &Snapshot, now: Instant, clock: Timestamp) {
+        // Those of another account may have waited for long.
+        let is_other_account = self.account != s.account;
+        let has_read_works = s.works.is_some() && !self.has_works;
+        self.account.clone_from(&s.account);
+        self.has_works = s.works.is_some();
+        self.told.retain(|(.., at)| *at + PAUSE > now);
+        self.look_at_repos(s, clock);
+
+        let CallsNow { mut all, pipelines } = calls(s);
+        all.extend(self.failures(s, pipelines));
+        let mut before = std::mem::take(&mut self.all);
+        for call in all {
+            let is_same =
+                |known: &Known| (&known.call.from, known.call.why) == (&call.from, call.why);
+            let old = before.iter().position(is_same);
+            let old = old.map(|at| before.swap_remove(at));
+            let is_the_same = old.as_ref().is_some_and(|old| old.call == call);
+            let due = old.and_then(|old| old.due);
+            let new_due = || Some((now + SETTLES).max(self.end_of_pause(&call).unwrap_or(now)));
+            let due = if call.from.is_agent() {
+                let is_old =
+                    is_other_account || (has_read_works && matches!(call.from, Caller::Work(_)));
+                if is_old || is_the_same {
+                    due
+                } else {
+                    new_due()
+                }
+            } else if self.is_news(&call) {
+                // Another one of the same kind doesn't put it off.
+                due.or_else(new_due)
+            } else {
+                None
+            };
+            self.all.push(Known { call, due });
         }
     }
 
-    fn look(&mut self, s: &Snapshot, now: Instant) {
-        if self.account != s.account {
-            // The agents of another account, who may have waited for long.
-            *self = Self::new(s);
+    /// Notes since when each repo is read. With another login, all begins anew.
+    fn look_at_repos(&mut self, s: &Snapshot, clock: Timestamp) {
+        // The login is unknown for a while after the start, and after a logout.
+        if let Some(me) = &s.github_me {
+            let before = self.github_me.replace(me.clone());
+            if before.is_some_and(|before| before.id != me.id) {
+                self.read.clear();
+                self.newest.clear();
+                self.pipelines.clear();
+            }
+        }
+        // One that was taken out of the settings can come back much later.
+        self.read
+            .retain(|id, _| s.repos.iter().any(|repo| repo.id == *id));
+        let is_read = |repo: &&Repo| repo.knows_prs || repo.synced_at.is_some();
+        for repo in s.repos.iter().filter(is_read) {
+            self.read.entry(repo.id.clone()).or_insert(clock);
+        }
+    }
+
+    /// Whether nobody could have heard of it yet.
+    fn is_news(&self, call: &Call) -> bool {
+        if call.why == Reason::Pipeline {
+            // Only those that wait to be told call at all.
+            return true;
+        }
+        let told = self.newest.get(&(call.from.clone(), call.why));
+        self.is_since_begin(&call.from, call.since) && told.is_none_or(|told| call.since > *told)
+    }
+
+    fn is_since_begin(&self, from: &Caller, at: Timestamp) -> bool {
+        let begin = from.repo().and_then(|repo| self.read.get(repo));
+        begin.is_some_and(|begin| at > *begin)
+    }
+
+    /// Notes how the pipelines stand. Those that failed and still have to be told call the
+    /// user, once for each pull request or default branch.
+    fn failures(&mut self, s: &Snapshot, pipelines: Vec<Pipeline>) -> Vec<Call> {
+        let is_read_now = |caller: &Caller| {
+            // The saved data of the last time are shown until GitHub has answered.
+            let repo = s
+                .repos
+                .iter()
+                .find(|x| Some(x.id.as_str()) == caller.repo());
+            let synced = repo.and_then(|repo| repo.synced_at);
+            synced.is_some_and(|at| at > self.begin)
+        };
+        let mut all: Vec<Call> = Vec::new();
+        for pipeline in pipelines {
+            let Pipeline {
+                from,
+                about,
+                what,
+                commit,
+                has_failed,
+                since,
+            } = pipeline;
+            let key = (from, what);
+            if !has_failed {
+                if is_read_now(&key.0) {
+                    self.pipelines.insert(key, Seen::Fine);
+                } else {
+                    self.pipelines.remove(&key);
+                }
+                continue;
+            }
+            let is_late = since.is_some_and(|since| self.is_since_begin(&key.0, since));
+            let (was_red, is_new) = match self.pipelines.get(&key) {
+                // GitHub only says when it started, but it was seen before it failed.
+                Some(Seen::Fine) => (false, true),
+                // All that runs for a commit of a pull request is one here, and the user
+                // has heard nothing of it yet.
+                Some(Seen::Red(_, News::Old)) if matches!(key.0, Caller::Pr(_)) => {
+                    (!is_late, is_late)
+                }
+                Some(Seen::Red(..)) => (true, false),
+                None => (false, is_late),
+            };
+            if !was_red {
+                let news = if !is_new {
+                    News::Old
+                } else if self.was_told_of(&key.0, &commit) {
+                    News::Told
+                } else {
+                    News::Waits
+                };
+                self.pipelines.insert(key.clone(), Seen::Red(commit, news));
+            }
+            let waits = |seen: &Seen| matches!(seen, Seen::Red(_, News::Waits));
+            let is_first = all.iter().all(|call| call.from != key.0);
+            if is_first && self.pipelines.get(&key).is_some_and(waits) {
+                all.push(Call {
+                    from: key.0,
+                    about,
+                    agent: None,
+                    why: Reason::Pipeline,
+                    since: since.unwrap_or(self.begin),
+                });
+            }
+        }
+        all
+    }
+
+    /// Whether the user has heard that something else fails for this commit, and it still
+    /// does. A push can fail in many places.
+    fn was_told_of(&self, caller: &Caller, commit: &Sha) -> bool {
+        let mut own = self
+            .pipelines
+            .iter()
+            .filter(|((from, _), _)| from == caller);
+        own.any(|(_, seen)| matches!(seen, Seen::Red(of, News::Told) if of == commit))
+    }
+
+    /// The user knows it from now on.
+    fn has_told(&mut self, call: &Call) {
+        if call.from.is_agent() {
             return;
         }
-        let has_read_works = s.works.is_some() && !self.has_works;
-        self.has_works = s.works.is_some();
-        self.told.retain(|(.., at)| *at + PAUSE > now);
-        let told = &self.told;
-        let after_pause = |call: &AgentCall| {
-            let same = told.iter().filter(|x| (x.0, x.1) == (call.from, call.why));
-            same.map(|(.., at)| *at + PAUSE).max()
-        };
-        let mut before = std::mem::take(&mut self.all);
-        let known = |call: AgentCall| {
-            if let Some(at) = before.iter().position(|known| known.call == call) {
-                return before.swap_remove(at);
+        if call.why != Reason::Pipeline {
+            self.newest
+                .insert((call.from.clone(), call.why), call.since);
+            return;
+        }
+        let own = self.pipelines.iter_mut();
+        for (_, seen) in own.filter(|((from, _), _)| *from == call.from) {
+            if let Seen::Red(_, news @ News::Waits) = seen {
+                *news = News::Told;
             }
-            let is_old = has_read_works && matches!(call.from, Caller::Work(_));
-            let due = (now + SETTLES).max(after_pause(&call).unwrap_or(now));
-            Known {
-                call,
-                due: (!is_old).then_some(due),
-            }
-        };
-        self.all = agent_calls(s).into_iter().map(known).collect();
+        }
+    }
+
+    /// When the same may be told again.
+    fn end_of_pause(&self, call: &Call) -> Option<Instant> {
+        let same = |x: &&(Caller, Reason, Instant)| (&x.0, x.1) == (&call.from, call.why);
+        let told = self.told.iter().filter(same);
+        told.map(|(.., at)| *at + PAUSE).max()
     }
 
     fn next(&self) -> Option<Instant> {
         self.all.iter().filter_map(|known| known.due).min()
     }
 
-    /// The next message, about one agent or about all if there are many. What the user
+    /// The next message, about one call or about all if there are many. What the user
     /// sees anyway is never told.
-    fn take(&mut self, now: Instant, is_seen: impl Fn(&AgentCall) -> bool) -> Option<String> {
+    fn take(&mut self, now: Instant, is_seen: impl Fn(&Call) -> bool) -> Option<String> {
         let is_due = |known: &&mut Known| known.due.is_some_and(|due| due <= now);
         let mut due: Vec<_> = self.all.iter_mut().filter(is_due).collect();
         due.retain_mut(|known| {
@@ -161,18 +358,22 @@ impl Calls {
         });
         let count = due.len();
         let at_once = if count > MOST { count } else { 1 };
-        let mut told = due.into_iter().take(at_once).map(|known| {
+        let all_agents = due.iter().all(|known| known.call.from.is_agent());
+        let who = if all_agents { "agents" } else { "things" };
+        let told = due.into_iter().take(at_once).map(|known| {
             known.due = None;
-            self.told.push((known.call.from, known.call.why, now));
-            known.call.to_string()
+            known.call.clone()
         });
-        let first = told.next()?;
-        // They are only marked once somebody looks at them.
-        let others = told.count();
-        Some(if others == 0 {
+        let told: Vec<Call> = told.collect();
+        for call in &told {
+            self.told.push((call.from.clone(), call.why, now));
+            self.has_told(call);
+        }
+        let first = told.first()?.to_string();
+        Some(if told.len() == 1 {
             first
         } else {
-            format!("{count} agents need you")
+            format!("{count} {who} need you")
         })
     }
 }

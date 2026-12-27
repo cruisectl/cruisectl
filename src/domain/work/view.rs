@@ -27,7 +27,8 @@ pub struct WorkView {
     /// The program that the user chose, as it is called in a terminal.
     pub agent: Option<String>,
     pub phase: Phase,
-    /// The step that runs or is being looked up.
+    /// The step that runs or is being looked up. While the user has the work, also one whose
+    /// program may still be in the work folder.
     pub step: Option<Step>,
     pub hold: Option<Hold>,
     pub wait: Option<Waiting>,
@@ -50,6 +51,9 @@ pub struct WorkView {
     pub wrong_words: Vec<Open>,
     /// What GitHub doesn't have of it. It is left behind if the work ends now.
     pub left: Option<LeftOver>,
+    /// While the user has the work: the files in which we have left the marks of a conflict
+    /// with the main branch. Git itself knows of no merge there.
+    pub conflict: Vec<String>,
 }
 
 /// Its texts must not get into a log.
@@ -126,6 +130,26 @@ impl WorkView {
         !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
+    /// Whether it goes on by itself and could wait until the user lets it.
+    pub fn can_pause(&self) -> bool {
+        let goes_on = matches!(
+            self.phase,
+            Phase::Queued | Phase::Doing(_) | Phase::Checking
+        );
+        goes_on && self.hold.is_none()
+    }
+
+    /// Whether it has a work folder in which the user can go on by hand.
+    pub fn can_be_taken_over(&self) -> bool {
+        let has_none = matches!(self.phase, Phase::Queued | Phase::Doing(Step::Folder));
+        !has_none && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+    }
+
+    /// Whether the user has its work folder.
+    pub fn can_be_handed_back(&self) -> bool {
+        !self.phase.is_over() && self.hold == Some(Hold::TakenOver)
+    }
+
     /// Whether it begins by itself as soon as there is a place for it.
     pub fn waits_to_begin(&self) -> bool {
         self.phase == Phase::Queued && self.hold.is_none()
@@ -198,6 +222,8 @@ pub struct HandOver {
     pub words: Option<OwnWords>,
     /// Whether Copilot reviews too, which can cost money.
     pub asks_copilot: bool,
+    /// Whether they were told that only models on this computer get the code.
+    pub only_here: bool,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.
