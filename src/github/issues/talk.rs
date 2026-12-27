@@ -28,6 +28,11 @@ use crate::ports::{
 const MOST_PEOPLE: usize = 500;
 /// For so long, what was read right before a change counts as true.
 const FRESH: Duration = Duration::from_secs(3);
+/// For what is read before a change. The engine waits for 20 seconds, and after that nobody
+/// would know that nothing was sent.
+const READ: Duration = Duration::from_secs(8);
+/// An answer that waited longer than this since the start isn't sent any more.
+const SEND: Duration = Duration::from_secs(14);
 /// GitHub names whole seconds only, and its time and ours are compared over the network.
 const SLACK: SignedDuration = SignedDuration::from_secs(5);
 const LINK: &str = "In answer to [this comment](";
@@ -290,8 +295,10 @@ async fn add(hands: &Hands<'_>, new: &NewComment) -> Result<Posted, NotPosted> {
         return Err(NotPosted::Audience(None));
     }
     let (owner, name, number) = place(&new.key).map_err(not_sent)?;
+    let start = Instant::now();
+    let on = hands.reader().until(start + READ);
     let answered = match &new.answers {
-        Some(id) => one(&hands.reader(), &new.key, id).await,
+        Some(id) => one(&on, &new.key, id).await,
         None => Ok(None),
     };
     let answered = answered.map_err(not_sent)?;
@@ -301,7 +308,8 @@ async fn add(hands: &Hands<'_>, new: &NewComment) -> Result<Posted, NotPosted> {
     let number = number.to_string();
     let at = ["repos", owner, name, "issues", &number, "comments"];
     let body = json!({"body": format!("{link}{}", new.text)});
-    let sent = hands.send(Method::POST, &at, &body).await;
+    let sent = hands.send_until(start + SEND, Method::POST, &at, &body);
+    let sent = sent.await;
     made(sent.map_err(of_change)?.body)
 }
 
@@ -311,7 +319,7 @@ async fn change(hands: &Hands<'_>, edit: &CommentEdit) -> Result<Posted, NotPost
         return Err(NotPosted::Audience(None));
     }
     let (owner, name, _) = place(&edit.key).map_err(not_sent)?;
-    let on = hands.reader();
+    let on = hands.reader().until(Instant::now() + READ);
     let now = one(&on, &edit.key, &edit.comment).await;
     let latest = Instant::now() + FRESH;
     let now = now.map_err(not_sent)?;

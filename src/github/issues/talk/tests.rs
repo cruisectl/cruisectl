@@ -477,6 +477,45 @@ async fn a_change_is_not_sent_if_the_comment_cannot_be_read() {
     assert_eq!(world.sent().len(), 0);
 }
 
+/// After 20 seconds the engine would no longer know that nothing was sent.
+#[tokio::test(start_paused = true)]
+async fn slow_reading_ends_before_the_engine_gives_up() {
+    let posts = [
+        new("Both.", Some("502")),
+        NewPost::Edit(edit("Now.", "Soon.")),
+    ];
+    for post in posts {
+        let world = World::new(Data::default()).await;
+        let slow = Reply::json(200, &comment("Soon.")).after(Duration::from_secs(12));
+        world.answers("GET", ONE, slow);
+        let start = Instant::now();
+        objection(world.issues.post(&post).await);
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(world.sent().len(), 0);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_waited_for_long_is_not_sent() {
+    let world = World::new(Data::default()).await;
+    let read = Reply::json(200, &of_lena("Which?")).after(Duration::from_secs(6));
+    world.answers("GET", ONE, read);
+    // The other comment goes out as soon as this is read, and holds up the answer.
+    world.answers("POST", COMMENTS, created().after(Duration::from_secs(9)));
+    world.answers("POST", COMMENTS, created());
+    let (other, second) = (new("Other.", None), new("Both.", Some("502")));
+    let start = Instant::now();
+    let answer = async {
+        let result = world.issues.post(&second).await;
+        (result, start.elapsed())
+    };
+    let ((late, waited), sent) = tokio::join!(answer, world.issues.post(&other));
+    assert_eq!(sent, Ok(Posted::AsSaid));
+    objection(late);
+    assert!(waited < Duration::from_secs(20));
+    assert_eq!(world.sent().len(), 1);
+}
+
 /// GitHub wants a second between two changes, so the last ones wait for long. Somebody else
 /// can have changed the comment by then.
 #[tokio::test(start_paused = true)]
