@@ -221,6 +221,30 @@ mod tests {
         assert_eq!((meter.answers(), meter.tokens()), (1, Some(25)));
     }
 
+    #[tokio::test]
+    async fn only_more_answers_than_allowed_end_a_step() {
+        let sessions = TempDir::new().expect("temp dir");
+        let file = file(&sessions);
+        let mut meter = Meter::new(sessions.path().into(), None, 2);
+        meter.pause = Duration::from_millis(10);
+        add(&file, &format!("{}{}", answered(10), answered(20)));
+        let over = CancellationToken::new();
+        let ending = async {
+            sleep(Duration::from_millis(300)).await;
+            over.cancel();
+        };
+
+        tokio::join!(meter.watch(&over), ending);
+        assert_eq!((meter.answers(), meter.is_over()), (2, false));
+
+        add(&file, &answered(30));
+        let never = CancellationToken::new();
+        let watching = meter.watch(&never);
+        let ended = tokio::time::timeout(Duration::from_secs(20), watching).await;
+        ended.expect("should end by itself");
+        assert!(meter.is_over());
+    }
+
     /// By an agent that would like to go on for longer.
     #[tokio::test]
     async fn a_file_that_is_moved_or_cut_still_counts() {

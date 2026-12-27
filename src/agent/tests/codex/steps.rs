@@ -347,6 +347,42 @@ async fn a_step_that_only_asks_the_model_ends_at_its_limit() {
     assert_eq!(end.spent.turns, Some(2));
 }
 
+/// Such as those of a step that ends before anybody looks again.
+#[tokio::test]
+async fn the_last_answers_of_the_model_count_too() {
+    if !has_sandbox() {
+        return;
+    }
+    let asks: Vec<_> = (1..=4).map(|n| answered(n * 10)).collect();
+    let stage = playing(&keeping(&asks));
+
+    let end = stage.0.run(step()).await;
+
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    assert_eq!(end.spent.turns, Some(4));
+}
+
+/// It ends with an error then too, but nothing is wrong with the conversation.
+#[tokio::test]
+async fn a_step_that_is_ended_early_keeps_a_good_conversation() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = playing("true");
+    assert!(is_done(&stage.0.run(step()).await));
+    let waits = "cat >/dev/null; trap 'exit 1' TERM INT HUP; sleep 60 & wait";
+    stage.answering("codex-cli 0.180.0", waits);
+    let mut job = going_on();
+    job.limits.time = Duration::from_secs(1);
+
+    let end = stage.0.run(job).await;
+
+    assert_eq!(end.end, StepEnd::Limit(LimitKind::Time));
+    play(&stage, "true");
+    let end = stage.0.run(going_on()).await;
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+}
+
 /// An agent can write the file, and a full disk can leave half of it.
 #[tokio::test]
 async fn a_conversation_that_codex_can_not_read_begins_anew() {
