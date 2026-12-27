@@ -131,6 +131,46 @@ fn an_agent_that_says_nothing_about_it_is_told_only_so_often() {
     assert_eq!(need(&asked), &Need::LinesLost(vec![left("a.rs", None)]));
 }
 
+/// A line above the place can have moved it.
+#[test]
+fn the_question_has_the_last_reason_for_a_file() {
+    let fix = goes_back(&solved(), &["a.rs"]);
+    let mut work = until(insists(&fix, &["a.rs"]), Step::Commit);
+    let moved = LostFile {
+        id: LostId("moved".into()),
+        ..lost("a.rs")
+    };
+    let lacks = |work: &Work| {
+        let end = Yield::Lacks(vec![moved.clone()]);
+        send(work, &ends(work, StepEnd::Done(end))).work
+    };
+    for _ in 1..LOST_TRIES {
+        work = until(until(lacks(&work), Step::Fix), Step::Commit);
+    }
+
+    let asked = lacks(&work);
+
+    let expected = LeftWithout {
+        file: moved.clone(),
+        reason: Some(MEANT.into()),
+    };
+    assert_eq!(need(&asked), &Need::LinesLost(vec![expected]));
+}
+
+/// Their word is a new beginning, as for the other limits.
+#[test]
+fn after_a_word_of_the_user_the_agent_hears_again_what_is_missing() {
+    let mut work = solved();
+    for _ in 0..LOST_TRIES {
+        work = until(goes_back(&work, &["a.rs"]), Step::Commit);
+    }
+    let asked = lacks(&work, &["a.rs"]);
+    let sent = wish(&asked, Wish::SendBack("Look at the tax".into())).work;
+    let commit = until(until(sent, Step::Fix), Step::Commit);
+
+    goes_back(&commit, &["b.rs"]);
+}
+
 #[test]
 fn a_word_of_the_user_reaches_the_agent_with_all_that_is_missing() {
     let fix = goes_back(&solved(), &["a.rs"]);

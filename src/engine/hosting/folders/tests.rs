@@ -365,11 +365,15 @@ async fn a_conflict_waits_for_the_agent_and_ends_with_the_commit() {
 
 /// A merge of main in which somebody has solved the conflict like this.
 async fn solved(total: &str) -> (Site, Sha) {
+    solved_against("theirs\n", total).await
+}
+
+async fn solved_against(main: &str, total: &str) -> (Site, Sha) {
     let site = Site::new().await;
     let base = site.make().await;
     site.write("total.rs", "ours\n").await;
     let head = site.commit(&base).await;
-    site.main_moves("total.rs", "theirs\n");
+    site.main_moves("total.rs", main);
     let merged = site.folders.merge_main(&place(), &head).await;
     assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
     site.write("total.rs", total).await;
@@ -395,6 +399,17 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
     assert_eq!(newest.commit, head);
     let again = site.folders.lost(&place()).await.expect("a look");
     assert_eq!(again[0].file, lost.file, "an answer to it has to fit later");
+}
+
+/// Or a reason for one line would count for the next one too.
+#[tokio::test]
+async fn an_answer_to_one_missing_line_does_not_fit_another() {
+    let (site, _) = solved_against("theirs\nmore\n", "ours\nmore\n").await;
+    let first = site.folders.lost(&place()).await.expect("a look");
+    site.write("total.rs", "ours\ntheirs\n").await;
+    let second = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(first[0].file.name, second[0].file.name);
+    assert_ne!(first[0].file.id, second[0].file.id);
 }
 
 #[tokio::test]

@@ -80,6 +80,21 @@ fn the_numbers_go_on_after_those_of_the_comments() {
     assert_eq!(order.asked, [finding_point("f"), Open::Lost(file("a"))]);
 }
 
+/// An agent works on the change now anyway.
+#[test]
+fn a_small_finding_goes_along() {
+    let small = AiFinding {
+        weight: Weight::Low,
+        ..finding("s", "A typo.")
+    };
+    let mut case = case(&["a"], vec![change("a", LostWhat::Lines)]);
+    case.review = Some(review(vec![small]));
+
+    let order = case.order();
+
+    assert_eq!(order.asked, [finding_point("s"), Open::Lost(file("a"))]);
+}
+
 /// The user can have put it back.
 #[test]
 fn what_is_there_again_is_not_told() {
