@@ -376,7 +376,11 @@ fn a_token_stays_out_of_the_error_when_the_engine_does_not_start() {
     let mut ui = home.open_sized(&["--demo"], WIDE.0, WIDE.1);
 
     assert_eq!(ui.ended(), 1);
-    ui.wait_for(&["The engine did not start.", "***"]);
+    ui.wait_for(&[
+        "The engine did not start.",
+        "***",
+        "If that doesn't help, report it: cruisectl bug-report --demo",
+    ]);
     assert!(!ui.shows("cruisectl.db"), "{}", ui.text());
     ui.assert_normal_terminal();
 }

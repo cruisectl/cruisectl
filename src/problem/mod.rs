@@ -7,6 +7,7 @@
 //! the compiler watch over that.
 
 mod build;
+mod crash;
 mod data;
 mod engine;
 mod log;
@@ -33,12 +34,18 @@ use jiff::Timestamp;
 use crate::cli::VERSION;
 use crate::engine::blocking::{NoAnswer, begin};
 use crate::paths::{PathError, Paths, Profile};
+pub use crash::Crash;
 use place::Place;
 pub use started::Started;
 use words::{Harmless, Words, known};
 
 /// For everything together. A disk or a program that hangs may be the problem.
 const LIMIT: Duration = Duration::from_secs(10);
+
+/// What the user can run after a crash. `flags` is the option of the profile.
+pub fn command(flags: &str) -> String {
+    format!("cruisectl bug-report{flags}")
+}
 
 /// Looks up a variable of the environment.
 pub type Variables = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -102,12 +109,13 @@ pub fn report(sources: &Sources) -> Option<String> {
 
 fn report_within(limit: Duration, sources: &Sources) -> Option<String> {
     type Look = fn(&Sources, &Paths) -> Part;
-    let of_profile: [(&'static str, Look); 4] = [
+    let of_profile: [(&'static str, Look); 5] = [
         (settings::TITLE, settings::part),
         (engine::TITLE, |_, paths| {
             engine::part(paths, Timestamp::now())
         }),
         (data::TITLE, |_, paths| data::part(paths)),
+        (crash::TITLE, |_, paths| crash::part(paths)),
         (log::TITLE, |_, paths| log::part(paths)),
     ];
     let mut looks = vec![
