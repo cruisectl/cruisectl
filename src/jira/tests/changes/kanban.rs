@@ -72,9 +72,11 @@ async fn someone_else_was_faster() {
         .await;
     let back = reader.jira.set_sprint(&to_sprint([1], BOARD, None)).await;
 
-    let why = "Someone else moved it from the backlog to the board.";
+    let why = "Someone else moved it from the backlog to the board. Look at it before you move it \
+        again.";
     assert_eq!(there, Ok(vec![refusal(3, why)]));
-    let why = "Someone else moved it from the board to the backlog.";
+    let why = "Someone else moved it from the board to the backlog. Look at it before you move it \
+        again.";
     assert_eq!(back, Ok(vec![refusal(1, why)]));
     assert_eq!(reader.changes().len(), 1);
 }
@@ -98,7 +100,8 @@ async fn a_colleague_is_noticed_while_the_backlog_is_slow() {
 
     let (planned, ()) = tokio::join!(reader.jira.set_sprint(&change), someone_else);
 
-    let why = "Someone else moved it from the board to the backlog.";
+    let why = "Someone else moved it from the board to the backlog. Look at it before you move it \
+        again.";
     assert_eq!(planned, Ok(vec![refusal(1, why)]));
     assert_eq!(reader.changes(), Vec::<Value>::new());
 }
@@ -114,7 +117,7 @@ async fn stories_that_jira_leaves_out_are_named() {
 
         let planned = reader.jira.set_sprint(&to_sprint(numbers, from, to)).await;
 
-        let why = "Jira can't rank this now.";
+        let why = "Jira can't rank this now. Look at the story in Jira.";
         assert_eq!(planned, Ok(vec![refusal(numbers[0], why)]), "{to:?}");
         let moved = format!("PAY-{}", numbers[1]);
         assert!(reader.really(to).contains(&moved));
@@ -233,11 +236,13 @@ async fn a_colleague_is_noticed_although_the_lists_lag() {
         let change = async {
             if is_rank {
                 let ranked = reader.jira.rank(&up).await;
-                let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked.";
+                let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked. \
+                    Look at the story in Jira.";
                 assert_eq!(ranked, refused(text));
             } else {
                 let planned = reader.jira.set_sprint(&back).await;
-                let why = "Someone else moved it from the board to the backlog.";
+                let why = "Someone else moved it from the board to the backlog. Look at it before \
+                    you move it again.";
                 assert_eq!(planned, Ok(vec![refusal(2, why)]));
             }
         };
@@ -316,7 +321,8 @@ async fn an_old_backlog_does_not_tell_that_a_story_is_on_the_board() {
 
     let (ranked, ()) = tokio::join!(reader.jira.rank(&up), someone_else);
 
-    let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked.";
+    let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked. \
+        Look at the story in Jira.";
     assert_eq!(ranked, refused(text));
     assert_eq!(reader.changes(), Vec::<Value>::new());
 }
@@ -335,7 +341,7 @@ async fn a_refused_story_is_named_although_it_can_not_be_looked_up() {
         .set_sprint(&to_sprint([1, 2], BOARD, None))
         .await;
 
-    let why = "Jira can't rank this now.";
+    let why = "Jira can't rank this now. Look at the story in Jira.";
     assert_eq!(planned, Ok(vec![refusal(1, why)]));
 }
 
@@ -393,7 +399,12 @@ async fn a_board_that_has_sprints_by_now_says_so() {
 
     let text = "This board has sprints now. Choose one in :backlog.";
     assert_eq!(there, Err(PortError::Refused(text.into()).into()));
-    let why = |place| format!("Someone else moved it from the board to {place}.");
+    let why = |place| {
+        format!(
+            "Someone else moved it from the board to {place}. Look at it before \
+        you move it again."
+        )
+    };
     let refused = vec![
         refusal(1, &why("Sprint 1")),
         refusal(2, &why("the backlog")),

@@ -227,7 +227,7 @@ impl App {
         }
     }
 
-    fn comment_at_cursor(&self) -> Option<&RichComment> {
+    pub(super) fn comment_at_cursor(&self) -> Option<&RichComment> {
         self.detail.as_ref()?.comment(self.snapshot.as_ref()?)
     }
 

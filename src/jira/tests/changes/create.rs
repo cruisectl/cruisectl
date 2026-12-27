@@ -328,7 +328,7 @@ async fn a_new_story_gets_its_estimate_and_its_sprint() {
     assert_eq!(early, Err(PortError::NotYet(text.into())));
     let change = to_sprint([5], None, Some(2));
     let early = reader.jira.set_sprint(&change).await.expect("an answer");
-    assert_eq!(early[0].why, text);
+    assert_eq!(early[0].why, format!("{text}. Look at the story in Jira."));
     tokio::time::sleep(Duration::from_secs(2)).await;
 
     assert_eq!(reader.jira.estimate(&created.id, 5.0).await, Ok(()));

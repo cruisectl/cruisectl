@@ -163,6 +163,7 @@ fn talk_of(head: &RemarkHead) -> Talk {
         edited_by: head.edited_by.clone(),
         kind: head.kind,
         at: head.at,
+        sent: None,
         edited: head.edited,
         text: "This can panic.".into(),
         is_cut: false,

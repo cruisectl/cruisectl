@@ -216,6 +216,8 @@ fn several_stories_move_at_once_and_come_back() {
 fn undo_puts_a_card_back() {
     let home = Home::new();
     let mut ui = board(&home);
+    // An agent is only offered once the pull requests are there, whose repo it needs.
+    ui.wait_for(&["#85"]);
     ui.press("L");
     ui.wait_for(&[
         "Moved PAY-155 to In Progress.   s Start an agent   u Undo: PAY-155 to In Progress",
@@ -374,7 +376,11 @@ fn a_token_stays_out_of_the_error_when_the_engine_does_not_start() {
     let mut ui = home.open_sized(&["--demo"], WIDE.0, WIDE.1);
 
     assert_eq!(ui.ended(), 1);
-    ui.wait_for(&["The engine did not start.", "***"]);
+    ui.wait_for(&[
+        "The engine did not start.",
+        "***",
+        "If that doesn't help, report it: cruisectl bug-report --demo",
+    ]);
     assert!(!ui.shows("cruisectl.db"), "{}", ui.text());
     ui.assert_normal_terminal();
 }

@@ -170,7 +170,7 @@ fn no_new_work_starts_with_a_program_that_reached_its_limit() {
 fn an_agent_that_is_being_stopped_keeps_its_slot() {
     let sent = |nth| {
         let work = until(wants_fix(), Step::Fix);
-        named(nth, wish(&work, Wish::Sent).work)
+        named(nth, wish(&work, Wish::Sent(Told::default())).work)
     };
     assert!(sent(1).runs_agent());
     let works = [sent(1), named(2, wants_fix()), named(3, wants_fix())];

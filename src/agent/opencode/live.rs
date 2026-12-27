@@ -1,4 +1,5 @@
-//! Looks whether `OpenCode` asks the user in a terminal, before it starts there.
+//! Looks whether `OpenCode` asks the user in a terminal and has only the model that they
+//! chose, before it starts there.
 //!
 //! It drops rules that it doesn't understand without a word and keeps the rest of the
 //! settings, also the key. By default it asks for nearly nothing. So a version with other
@@ -17,8 +18,13 @@ use crate::agent::{AgentPlace, Runner};
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::AgentHome;
 
-const ASKS_NOTHING: &str = "This version of OpenCode would not ask you before it changes files or \
-    runs commands, so the agent didn't start. Update cruisectl, or choose another AI program.";
+const ASKS_NOTHING: &str = "OpenCode doesn't say that it would ask you before it changes files or \
+    runs commands, so the agent didn't start. Try again. If that happens again, update cruisectl, or \
+    choose another AI program.";
+
+/// How often it gets the same question. It waits only a few seconds until it has read its
+/// settings, and on a busy computer it then answers without them, or fails.
+const TRIES: usize = 3;
 
 const CANT_GO_ON: &str = "OpenCode can't go on with an earlier conversation in a terminal yet. \
     Start a new agent for the story.";
@@ -42,6 +48,7 @@ impl Runner {
         }
         let stop = CancellationToken::new();
         self.check_open_code(place, &stop).await?;
+        self.company_allows(service).await?;
         let source = self.find_source(service, &stop).await?;
         let opened = self.open_code_home(work, conversation, &source).await;
         let (home, step) = opened?;
@@ -59,13 +66,34 @@ impl Runner {
         let stop = CancellationToken::new();
         let rules = rules(home).ok_or(Refusal::Silent)?;
         let question = ["debug", "agents", "--standalone"];
-        let asked = Some(without_conversation(home));
-        let agents = self.ask(&question, place, asked, &stop).await?.whole()?;
-        match keep(&agents, &rules) {
+        let read = |agents: &str| match keep(agents, &rules) {
             Some(true) => Ok(()),
             Some(false) => Err(Refusal::Home(HomeError::Unusable(ASKS_NOTHING.into()))),
             None => Err(Refusal::Silent),
+        };
+        self.ask_until(&question, place, home, &stop, read).await?;
+        self.has_only_our_model(home, place, &stop).await
+    }
+
+    /// Asks again as long as `read` makes nothing of the answer.
+    pub(super) async fn ask_until<T>(
+        &self,
+        question: &[&str],
+        place: &AgentPlace,
+        home: &AgentHome,
+        stop: &CancellationToken,
+        read: impl Fn(&str) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        let mut last = Refusal::Silent;
+        for _ in 0..TRIES {
+            let asked = Some(without_conversation(home));
+            let answer = self.ask(question, place, asked, stop).await?;
+            match answer.whole().and_then(|answer| read(&answer)) {
+                Ok(read) => return Ok(read),
+                Err(why) => last = why,
+            }
         }
+        Err(last)
     }
 }
 

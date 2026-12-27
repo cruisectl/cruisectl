@@ -11,6 +11,7 @@ use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
 use jiff::Timestamp;
 
+use super::detail_support::*;
 use super::support::*;
 
 fn at(time: &str) -> Timestamp {
@@ -107,6 +108,31 @@ fn write(ui: &mut Ui, text: &str) -> Vec<Effect> {
     ui.ctrl('u');
     ui.keys(text);
     ui.key(ENTER)
+}
+
+/// The lists name each sprint by itself, so the story behind them doesn't matter.
+#[test]
+fn a_sprint_is_picked_although_the_story_behind_the_list_got_its_pull_request() {
+    let picks = [
+        (":sprint", "1", SprintRequest::BeforeEnd { sprint: 42 }),
+        (
+            ":sprint start",
+            "2",
+            SprintRequest::BeforeStart { sprint: 44 },
+        ),
+    ];
+    for (command, key, expected) in picks {
+        let mut before = snapshot();
+        let next = before.sprints.iter().find(|sprint| sprint.id == 43);
+        let next = next.expect("the demo has it").clone();
+        before.sprints.push(Sprint { id: 44, ..next });
+        let prs = std::mem::take(&mut before.prs);
+        let mut ui = detail(before.clone(), story(142));
+        ui.command(command);
+        show(&mut ui, Snapshot { prs, ..before });
+
+        assert_eq!(asked(&ui.keys(key)).1, expected, "{command}");
+    }
 }
 
 #[test]

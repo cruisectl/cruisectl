@@ -76,12 +76,16 @@ fn add_found(
             continue;
         }
         let question = format!("Jira projects for {short}, such as PAY, OPS (Enter for none)");
-        let projects = match talk.ask(&question, None) {
-            Err(SetupError::Skipped) => {
-                talk.say(&format!("{short} is left out."))?;
-                continue;
+        let projects = if settings.issues.is_some() {
+            String::new()
+        } else {
+            match talk.ask(&question, None) {
+                Err(SetupError::Skipped) => {
+                    talk.say(&format!("{short} is left out."))?;
+                    continue;
+                }
+                projects => projects?,
             }
-            projects => projects?,
         };
         let projects = projects.split([',', ' ']).filter(|x| !x.is_empty());
         let projects: Vec<_> = projects.map(str::to_string).collect();

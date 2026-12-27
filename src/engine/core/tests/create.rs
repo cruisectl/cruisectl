@@ -257,7 +257,7 @@ async fn what_cant_be_sent_stays_and_says_why() {
     page.input.sprint = None;
     w.t.fake.on_fetch(failing(PortError::Offline));
     w.t.engine.sync().await;
-    let why = "You're offline. Nothing was changed.".into();
+    let why = OFFLINE_IN_FORM.into();
     assert_eq!(w.send(&page).await, StoryAnswer::NotSent { id, why });
     assert_eq!(w.count("create"), 0);
     assert_eq!(w.on_disk()[0].title, TITLE);

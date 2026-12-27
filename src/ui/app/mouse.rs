@@ -304,6 +304,16 @@ impl App {
                 ideas.select(id);
                 Vec::new()
             }
+            (Target::Input { text, limit }, Some(Dialog::All(all))) => {
+                all.point(text, *limit, column(hit, place));
+                Vec::new()
+            }
+            (Target::Choice(id), Some(Dialog::All(all))) => {
+                if all.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
             (Target::Choice(id), Some(Dialog::Menu(menu))) => {
                 if menu.select(id) {
                     return self.on_dialog_key(KeyCode::Enter.into(), now);
@@ -343,6 +353,7 @@ impl App {
                 }
                 Vec::new()
             }
+            Target::Link(link) => self.open_link(&link),
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),
@@ -370,7 +381,7 @@ impl App {
     }
 
     /// One click is too little for a command that ends the work of others.
-    fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
+    pub(super) fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
         match command::parse(text) {
             Ok(Cmd::Shutdown) => {}
             Ok(Cmd::Improve) => return self.run(Cmd::Improve),
@@ -406,8 +417,7 @@ impl App {
         if !self.select_row(row) || !opens {
             return Vec::new();
         }
-        let links = self.links_at_cursor().map(|(_, links)| links);
-        let links = links.unwrap_or_default();
+        let links = self.links_at_cursor().unwrap_or_default();
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
         let opens_file = both.is_some_and(|(detail, snapshot)| detail.opens_file(snapshot));
         match link.and_then(|number| links.get(number)) {

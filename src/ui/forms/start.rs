@@ -6,7 +6,7 @@ use super::Opened;
 use crate::domain::{Deed, PrId, Run, Snapshot};
 
 mod again;
-pub(super) mod list;
+pub(in crate::ui) mod list;
 mod new;
 pub(super) mod page;
 mod values;

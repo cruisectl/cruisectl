@@ -157,47 +157,21 @@ impl App {
             let keys = [Cmd::MoveDown, Cmd::MoveUp, Cmd::CommandPrompt, Cmd::Back];
             return (Vec::new(), self.key_hints(&keys));
         }
-        let optional = match (self.engine, &self.snapshot, self.pages.get(self.open)) {
-            (Engine::Stopped | Engine::OtherVersion, _, _) => {
+        let optional = match self.engine {
+            Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion => {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }
-            (Engine::Late, _, _) => {
+            Engine::Late => {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Try again", Target::Restart)]
             }
-            (Engine::Connected, ..) if self.panes.open().is_some() => {
+            Engine::Connected if self.panes.open().is_some() => {
                 let pane = self.panes.open().into_iter();
                 pane.flat_map(|pane| self.pane_hints(pane)).collect()
             }
-            (Engine::Connected, ..) if self.awaits_story() => self.key_hints(&[Cmd::Back]),
-            (Engine::Connected, Some(snapshot), Some(page)) => {
-                let mut available = match &self.detail {
-                    Some(detail) => detail.available(snapshot),
-                    None => {
-                        let can_open = page.screen.current(snapshot).is_some();
-                        let mut cmds = in_order(page.screen.available(snapshot), can_open);
-                        if self.story_to_comment().is_some() {
-                            cmds.extend([Cmd::Comment, Cmd::LogTime]);
-                        }
-                        cmds
-                    }
-                };
-                if self.has_failed_look() && !available.contains(&Cmd::Reload) {
-                    // A narrow window leaves out the last ones first.
-                    let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
-                    available.insert(at.unwrap_or(available.len()), Cmd::Reload);
-                }
-                if self.can_give_comment() {
-                    // Next to the other keys for a comment.
-                    let at = available.iter().rposition(|cmd| *cmd == Cmd::Comment);
-                    available.insert(at.map_or(1, |at| at + 1), Cmd::StartAgent);
-                } else if self.story_to_comment().is_some() {
-                    available.push(Cmd::StartAgent);
-                }
-                self.key_hints(&available)
-            }
-            _ => Vec::new(),
+            Engine::Connected => self.key_hints(&self.available_here()),
+            Engine::Starting => Vec::new(),
         };
         let optional = if self.engine == Engine::Connected {
             [optional, self.split_hints()].concat()
@@ -205,6 +179,50 @@ impl App {
             optional
         };
         (optional, self.key_hints(&[Cmd::CommandPrompt, Cmd::Help]))
+    }
+
+    /// What the open screen has to offer, whether the engine is there or not. A terminal has
+    /// its own hints.
+    pub(super) fn available_here(&self) -> Vec<Cmd> {
+        if let Some(pane) = self.panes.open() {
+            let hints = self.pane_hints(pane).into_iter();
+            let cmds = hints.filter_map(|hint| match hint.target {
+                Some(Target::Cmd(cmd)) => Some(cmd),
+                _ => None,
+            });
+            return cmds.collect();
+        }
+        if self.awaits_story() {
+            return vec![Cmd::Back];
+        }
+        let both = self.snapshot.as_ref().zip(self.pages.get(self.open));
+        let Some((snapshot, page)) = both else {
+            return Vec::new();
+        };
+        let mut available = match &self.detail {
+            Some(detail) => detail.available(snapshot),
+            None => {
+                let can_open = page.screen.current(snapshot).is_some();
+                let mut cmds = in_order(page.screen.available(snapshot), can_open);
+                if self.story_to_comment().is_some() {
+                    cmds.extend([Cmd::Comment, Cmd::LogTime]);
+                }
+                cmds
+            }
+        };
+        if self.has_failed_look() && !available.contains(&Cmd::Reload) {
+            // A narrow window leaves out the last ones first.
+            let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
+            available.insert(at.unwrap_or(available.len()), Cmd::Reload);
+        }
+        if self.can_give_comment() {
+            // Next to the other keys for a comment.
+            let at = available.iter().rposition(|cmd| *cmd == Cmd::Comment);
+            available.insert(at.map_or(1, |at| at + 1), Cmd::StartAgent);
+        } else if self.story_to_comment().is_some() {
+            available.push(Cmd::StartAgent);
+        }
+        available
     }
 
     fn name_of_open(&self) -> Option<&'static str> {
@@ -220,39 +238,55 @@ impl App {
         detail.name_in_code(cmd, snapshot)
     }
 
-    fn name_in_talk(&self, cmd: Cmd) -> Option<&'static str> {
+    pub(super) fn name_in_talk(&self, cmd: Cmd) -> Option<&'static str> {
         self.detail
             .as_ref()?
             .name_in_talk(cmd, self.snapshot.as_ref()?)
     }
 
+    /// What the command does with what is chosen, if that isn't what it does elsewhere.
+    pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
+        let name = self.name_on_work(cmd);
+        let name = name.or_else(|| self.name_in_talk(cmd));
+        name.or_else(|| self.name_in_code(cmd))
+            .or_else(|| match cmd {
+                Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
+                Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
+                Cmd::Approve if self.doubt().is_some() => Some("Settled"),
+                Cmd::OnlyNew => self.name_of_new(),
+                Cmd::Edit if self.code_at_cursor().is_some() => Some("Open in editor"),
+                Cmd::Open => self.name_of_open(),
+                _ => None,
+            })
+    }
+
     /// Commands without a key are left out.
-    fn key_hints(&self, cmds: &[Cmd]) -> Vec<Hint> {
+    pub(super) fn key_hints(&self, cmds: &[Cmd]) -> Vec<Hint> {
         let hint = |cmd: &Cmd| {
             let mut bindings = self.keymap.bindings().iter();
             let binding = bindings.find(|binding| binding.action.cmd == *cmd)?;
-            let on_work = self.name_on_work(*cmd);
-            let on_pr = self.name_in_talk(*cmd).or_else(|| self.name_in_code(*cmd));
+            let here = self.name_here(*cmd);
             let what = match cmd {
-                _ if on_work.is_some() => on_work.unwrap_or_default(),
-                _ if on_pr.is_some() => on_pr.unwrap_or_default(),
+                _ if here.is_some() => here.unwrap_or_default(),
                 Cmd::Filter if self.detail.is_some() => "Search",
                 Cmd::Filter => "Filter",
                 Cmd::Browser => "Browser",
                 Cmd::Answer => "Answer",
-                Cmd::StartAgent if self.can_give_comment() => "Give to agent",
                 Cmd::EditComment => "Edit comment",
                 Cmd::Reload => "Reload",
                 Cmd::Shell => "New shell",
                 Cmd::Sprints => "Sprints",
                 Cmd::Stop => "Stop",
-                Cmd::Rerun if self.has_list_of_sessions() => "Go on",
-                Cmd::Approve if self.doubt().is_some() => "Settled",
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
-                Cmd::OnlyNew => self.name_of_new().unwrap_or(binding.action.description),
-                Cmd::Edit if self.code_at_cursor().is_some() => "Open in editor",
-                Cmd::Open => self.name_of_open().unwrap_or(binding.action.description),
+                Cmd::OnlyNew => "Only what is new",
+                Cmd::Open => "Open",
+                // In the help and in the menu, these say what they are for.
+                Cmd::Back => "Back",
+                Cmd::Edit => "Edit",
+                Cmd::Comment => "Comment",
+                Cmd::Copy => "Copy",
+                Cmd::Help => "All keys",
                 _ => binding.action.description,
             };
             let keys = display(binding.keys.first()?);

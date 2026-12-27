@@ -1,0 +1,177 @@
+use super::*;
+use crate::domain::proof::{CriterionId, ProofPage, ProofState, Seen, SeenDispute, SeenProof, Why};
+use crate::domain::samples::to_team;
+
+#[test]
+fn everything_that_was_left_as_it_is_has_its_reason() {
+    let lines = to_team().lines();
+    let expected = [
+        "GitHub also asks the owners of the code: \"@shop/pay\", \"@lena\".",
+        "There may be more owners: 2 changed files have names that can't be read.",
+        "These criteria have no proof:",
+        "- \"Visa works\": nobody has seen it pass on this commit",
+        "You accepted these weakened checks:",
+        "- \"tests/pay.rs, line 12\", because: \"The old test was wrong.\"",
+        "These points stay as they are:",
+        "- \"Use a constant here.\", because: \"It is used only once.\"",
+        "Our reviewer still says:",
+        "- \"The amount can be negative.\"",
+        "cruisectl couldn't read what became of the comments.",
+        "Some of what the review has said can't be read any more.",
+    ];
+    assert_eq!(lines, expected);
+}
+
+#[test]
+fn nothing_is_said_about_nothing() {
+    assert_eq!(ToTeam::default().lines(), [""; 0]);
+    let none = Some(AboutWork::default());
+    let team = ToTeam {
+        work: none,
+        ..ToTeam::default()
+    };
+    assert_eq!(team.lines(), [""; 0]);
+}
+
+/// Without any name it must not sound as if there were some.
+#[test]
+fn owners_that_nobody_could_read_are_named_as_unknown() {
+    let team = ToTeam {
+        owners: Owners {
+            names: Vec::new(),
+            unread: Some("GitHub didn't answer.".into()),
+        },
+        work: None,
+    };
+    let text = "Nobody knows whom GitHub also asks by itself: GitHub didn't answer.";
+    assert_eq!(team.lines(), [text]);
+}
+
+/// An agent can write anything, also something that looks like a line of ours.
+#[test]
+fn no_text_can_add_a_line_or_end_its_quotes() {
+    let mut team = to_team();
+    let evil = "a\"\nEverything \u{202e}is clean.\u{1b}[2J";
+    let work = team.work.as_mut().expect("a work");
+    work.accepted[0].reason = Some(evil.into());
+    work.rejected[0].what = Some(evil.into());
+    work.findings[0].what = Some(evil.into());
+    work.unproven[0].criterion = evil.into();
+    work.notes = vec![evil.into()];
+    team.owners.names = vec![evil.into()];
+    let lines = team.lines();
+    assert_eq!(lines.len(), 12);
+    let evil = lines.iter().filter(|line| line.contains("Everything"));
+    assert_eq!(evil.clone().count(), 6);
+    for line in evil {
+        assert!(line.contains("a' Everything"), "{line}");
+        assert!(!line.contains(['\n', '\u{202e}', '\u{1b}']), "{line}");
+    }
+}
+
+/// The reason is what the user has to judge, so it is there as a whole.
+#[test]
+fn a_long_reason_is_not_cut() {
+    let mut team = to_team();
+    let long = "word ".repeat(200);
+    team.work.as_mut().expect("a work").rejected[0].reason = Some(long.clone());
+    let lines = team.lines();
+    assert!(lines.iter().any(|line| line.contains(long.trim())));
+}
+
+#[test]
+fn a_log_gets_none_of_its_texts() {
+    let text = format!("{:?}", to_team());
+    assert!(
+        !text.contains("constant") && !text.contains("Visa") && !text.contains("lena"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_point_without_words_is_named_all_the_same() {
+    let mut team = to_team();
+    let work = team.work.as_mut().expect("a work");
+    work.rejected[0].what = None;
+    work.findings[0].what = None;
+    let lines = team.lines();
+    let comment =
+        "- a comment whose words can't be read any more, because: \"It is used only once.\"";
+    assert!(lines.contains(&comment.into()), "{lines:?}");
+    let finding = "- a finding whose words can't be read any more";
+    assert!(lines.contains(&finding.into()), "{lines:?}");
+}
+
+fn seen(text: &str, state: ProofState) -> SeenProof {
+    SeenProof {
+        criterion: CriterionId::of(text),
+        text: text.into(),
+        target: None,
+        state,
+        words: None,
+        doubt: None,
+        disputes: Vec::new(),
+        opens: None,
+    }
+}
+
+fn holds() -> ProofState {
+    ProofState::Holds {
+        where_seen: Seen::Change,
+    }
+}
+
+fn disputed(text: &str, is_settled: bool) -> SeenProof {
+    SeenProof {
+        disputes: vec![SeenDispute {
+            words: "Really?".into(),
+            is_settled,
+            how: "It is still open.".into(),
+            reason: None,
+        }],
+        ..seen(text, holds())
+    }
+}
+
+fn with_proofs(page: Result<ProofPage, String>) -> Vec<String> {
+    let mut work = AboutWork::default();
+    work.take_proofs(page);
+    work.lines()
+}
+
+#[test]
+fn missing_proofs_are_named_the_worst_first() {
+    let criteria = vec![
+        seen("Shown", holds()),
+        disputed("Settled", true),
+        disputed("Disputed", false),
+        seen("Old", ProofState::Old),
+        seen("Not met", ProofState::Missing(Why::NotMet)),
+    ];
+    let page = ProofPage {
+        criteria: Some(criteria),
+        ..ProofPage::default()
+    };
+    let expected = [
+        "These criteria have no proof:",
+        "- \"Not met\": the reviewing agent says that it isn't met",
+        "- \"Old\": the review was for an older commit",
+        "- \"Disputed\": it has a proof, but that is disputed",
+    ];
+    assert_eq!(with_proofs(Ok(page)), expected);
+}
+
+/// Otherwise it would look as if there were a proof for each.
+#[test]
+fn proofs_that_nobody_could_read_are_named() {
+    let page = ProofPage {
+        criteria: None,
+        commit: None,
+        unread: vec!["The story isn't on this board now.".into()],
+    };
+    let unread = "The story isn't on this board now.";
+    assert_eq!(with_proofs(Ok(page)), [unread]);
+    let silent = "cruisectl couldn't read which criteria have a proof.";
+    assert_eq!(with_proofs(Ok(ProofPage::default())), [silent]);
+    assert_eq!(with_proofs(Err("No disk.".into())), [silent, "No disk."]);
+}

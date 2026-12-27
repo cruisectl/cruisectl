@@ -26,6 +26,7 @@ The data folder is open only to your user, but nothing in it is encrypted. It co
 - `agent-homes`: the logins of agents and their conversations. **These logins are plain files, not entries in the keyring.** The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them.
 - `read-only`: copies of files of pull requests that you opened in your editor. While the engine runs, it deletes them after about a day. All of them go when you run `cruisectl logout github`.
 - `agent-temp` and `ai`: temporary files. If you use Copilot to write issues, its login can be in `ai/copilot`, or in your keyring.
+- `last-crash.json`: when and where in its code the window of cruisectl crashed the last time, and its version. It has no text from Jira, GitHub or an agent, and is only for [`cruisectl bug-report`](reference.md#report-a-problem).
 - `panes.json`, `ai-consents.json`, `ai-rejected.json`, `jira-not-now`, `engine.lock` and `run`: your panes, which AI may get your texts, titles from an AI that you didn't want, and small files that cruisectl needs to work.
 
 ## What agents can read, change and reach
@@ -109,7 +110,7 @@ path = "~/work/web"
 agents = ["opencode: ollama/qwen3:8b"] # who may see the code
 ```
 
-- **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. It has to rely on the answer. The servers under `package_servers` can still receive data, so leave that empty. Agents that run already keep their AI until they end.
+- **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. Before the start, the form says: "As far as Ollama says, cruisectl sends your code to no AI service." If this sentence is missing, Ollama hasn't confirmed it, or the agent uses a service. The servers under `package_servers` can still receive data, so leave that empty. Agents that run already keep their AI until they end.
 - **`:ai`, `:improve` and `:ready`:** cruisectl asks Ollama here too, before it asks you and again before each text. The question says where the model runs, or that nobody knows it. With only models of Ollama in `agents`, as above, the issues of that repo's project go to no model elsewhere. cruisectl has to rely on the answer. To turn off the models on the internet in Ollama itself, set `OLLAMA_NO_CLOUD=1` for it and start it again, as [its documentation](https://docs.ollama.com/faq) says. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
 
 cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review a pull request, it reads that too.
@@ -137,6 +138,6 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - If a repo has a `.claude/settings.json`, it can allow Claude Code to do things without asking.
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
 - `:ai`, `:improve` and `:ready` have no sandbox. Hooks that your company sets for these programs can still run and see the texts. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
-- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login or a real Ollama yet.
+- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login yet. With a real Ollama, they have only been tried with small models and small changes.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).

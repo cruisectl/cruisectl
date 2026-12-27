@@ -323,7 +323,7 @@ async fn a_change_that_a_late_removal_takes_is_saved_again() {
     let too_late = store.until_too_late();
     let answer = e.unseen(throw_away(&page));
     let (answer, ()) = tokio::join!(answer, too_late);
-    let why = "The disk took too long.".to_string();
+    let why = "The disk took too long. Try again.".to_string();
     assert_eq!(answer, StoryAnswer::Failed(why));
     assert_eq!(e.are_on_disk(), [false]);
     drop(hang);
@@ -332,4 +332,28 @@ async fn a_change_that_a_late_removal_takes_is_saved_again() {
 
     assert_eq!(e.are_on_disk(), [true]);
     assert_eq!(e.titles_on_disk(), ["Mine"]);
+}
+
+/// The next save of what the user types comes by itself, but not the next try to send it.
+#[tokio::test(start_paused = true)]
+async fn only_who_sends_a_change_hears_to_try_again_after_a_slow_disk() {
+    for (is_sending, why) in [
+        (false, "The disk took too long."),
+        (true, "The disk took too long. Try again."),
+    ] {
+        let e = editor().await;
+        let page = e.titled("Mine").await;
+        let store = e.t.engine.desk().expect("a desk").edits.clone();
+        let hang = store.hang();
+        let too_late = store.until_too_late();
+        let request = if is_sending {
+            send(&page, false)
+        } else {
+            keep(&page)
+        };
+        let (answer, ()) = tokio::join!(e.unseen(request), too_late);
+        assert_eq!(answer, not_sent(&page, why));
+        assert_eq!(e.count("edit"), 0);
+        drop(hang);
+    }
 }

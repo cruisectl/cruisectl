@@ -171,6 +171,8 @@ fn open_code_uses_nothing_but_its_home_and_our_settings() {
         ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
         ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
         ("OPENCODE_DISABLE_LSP_DOWNLOAD", "1"),
+        // Else they are in its first list of models.
+        ("OPENCODE_DISABLE_FREE_MODELS", "1"),
         // Nobody can turn the questions off in its window.
         (
             "OPENCODE_CLI_CONFIG_CONTENT",
@@ -196,17 +198,21 @@ fn open_code_asks_for_all_but_reading_the_work_folder_and_its_task() {
             "automations": false,
             "formatter": false,
             "lsp": false,
-            "model": "anthropic/claude-x",
+            "model": "cruisectl/claude-x",
             "instructions": ["/w/AGENTS.md"],
             "policies": [
                 rule("provider.use", "*", "deny"),
-                rule("provider.use", "anthropic", "allow"),
+                rule("provider.use", "cruisectl", "allow"),
                 rule("mcp.use", "*", "deny"),
                 rule("plugin.use", "*", "deny"),
                 rule("skill.use", "*", "deny"),
                 rule("websearch.use", "*", "deny"),
             ],
-            "providers": { "anthropic": { "settings": { "apiKey": "{file:/h/key}" } } },
+            "providers": { "cruisectl": {
+                "canonical": "anthropic",
+                "settings": { "apiKey": "{file:/h/key}" },
+                "models": { "claude-x": {} },
+            } },
             "permissions": [
                 rule("*", "*", "ask"),
                 rule("read", "*", "allow"),
@@ -230,9 +236,35 @@ fn open_code_asks_for_all_but_reading_the_work_folder_and_its_task() {
                     rule("edit", "*", "deny"),
                     rule("subagent", "general", "deny"),
                 ]},
+                "title": { "disabled": true },
             },
         })
     );
+}
+
+/// With a second one, its window can take that one without a word.
+#[test]
+fn open_code_knows_only_the_model_of_the_settings() {
+    for (model, service, name, ours) in [
+        ("openai/gpt-5.4", "openai", "gpt-5.4", "cruisectl/gpt-5.4"),
+        (
+            "openrouter/a/b:free",
+            "openrouter",
+            "a/b:free",
+            "cruisectl/a/b:free",
+        ),
+        ("opencode/zen#high", "opencode", "zen", "cruisectl/zen#high"),
+    ] {
+        let mut job = job(Program::OpenCode);
+        job.choice.model = Some(model.into());
+        let settings = settings(&start(&job, ""));
+        let providers = settings["providers"].as_object().expect("providers");
+        assert_eq!(providers.len(), 1, "{model}");
+        let provider = &providers["cruisectl"];
+        assert_eq!(provider["canonical"], service);
+        assert_eq!(provider["models"], json!({ name: {} }));
+        assert_eq!(settings["model"], ours);
+    }
 }
 
 /// Settings that count after ours may not ask for these instead.
@@ -329,6 +361,8 @@ fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_sam
         assert_eq!(here[same], there[same], "{same}");
     }
     assert_eq!(here["model"], "ollama/qwen3:8b");
+    let models = here["providers"]["ollama"]["models"].as_object();
+    assert_eq!(models.expect("models").len(), 1);
     let environment = format!("{:?}", start.environment);
     assert!(!environment.contains("apiKey"), "{environment}");
 }

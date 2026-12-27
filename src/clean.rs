@@ -139,6 +139,12 @@ pub fn clean_code(text: &str) -> String {
     clean_lines(&text.replace('\r', "<U+000D>").replace('\t', "    "))
 }
 
+/// The same for a name or a command that has only one line of room. A line break has a name
+/// there too.
+pub fn in_one_line(text: &str) -> String {
+    clean_code(text.trim_end_matches('\n')).replace('\n', " <U+000A> ")
+}
+
 /// Whether a character can stay in some text. The rest depends on the
 /// characters around it, so [`clean`] has to see them together.
 pub fn can_stay(c: char) -> bool {

@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::Cmd;
 use super::layout::{Border, PaneId};
+use super::screens::detail::Link;
 use crate::domain::{Action, ItemRef, Snapshot, StoryKey};
 use crate::protocol::UndoOffer;
 
@@ -47,6 +48,8 @@ pub enum Target {
     Spot(Spot),
     /// Selects the row, or opens the link with this number in it.
     Row(RowId, Option<usize>),
+    /// Opens this link, wherever it stands by now.
+    Link(Link),
     /// Opens this, wherever the user is.
     Item(ItemRef),
     /// Opens a shell in this folder.
@@ -193,7 +196,7 @@ pub struct Hit {
 #[derive(Debug, Default)]
 pub struct Hits {
     all: RefCell<Vec<Hit>>,
-    chosen: Cell<Option<Position>>,
+    chosen: Cell<Option<Rect>>,
 }
 
 impl Hits {
@@ -235,7 +238,7 @@ impl Hits {
     /// one counts.
     pub fn choose(&self, area: Rect) {
         if !area.is_empty() {
-            self.chosen.set(Some(area.as_position()));
+            self.chosen.set(Some(area));
         }
     }
 
@@ -244,8 +247,8 @@ impl Hits {
         self.chosen.take();
     }
 
-    /// Where the row or the card with the cursor begins.
-    pub fn chosen(&self) -> Option<Position> {
+    /// The row with the cursor, or all rows of the card.
+    pub fn chosen(&self) -> Option<Rect> {
         self.chosen.get()
     }
 
@@ -312,7 +315,7 @@ mod tests {
         let hits = Hits::default();
         hits.choose(Rect::new(3, 4, 5, 1));
         hits.choose(Rect::default());
-        assert_eq!(hits.chosen(), Some(Position::new(3, 4)));
+        assert_eq!(hits.chosen(), Some(Rect::new(3, 4, 5, 1)));
     }
 
     #[test]

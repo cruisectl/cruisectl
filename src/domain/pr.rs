@@ -170,6 +170,13 @@ pub struct RemarkHead {
     pub thread: Option<ThreadHead>,
 }
 
+impl RemarkHead {
+    /// When others could see it for the first time, as far as anybody knows.
+    pub fn shown_at(&self) -> Timestamp {
+        self.sent.unwrap_or(self.at)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadHead {
     pub id: ThreadId,

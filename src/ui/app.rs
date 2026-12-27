@@ -5,6 +5,7 @@
 
 mod account;
 mod address;
+mod all_actions;
 mod before;
 mod choices;
 mod code;
@@ -38,6 +39,7 @@ mod panes;
 mod pasted;
 mod pasting;
 mod pauses;
+mod possible;
 mod posts;
 mod questions;
 mod reading;
@@ -179,6 +181,8 @@ pub struct App {
     theme: Theme,
     time_zone: TimeZone,
     demo: bool,
+    /// The option of the profile for commands in a shell.
+    flags: String,
     mouse: bool,
     pages: Vec<Page>,
     /// Index of the open screen in `pages`.
@@ -296,6 +300,7 @@ impl App {
             theme: Theme::default(),
             time_zone: TimeZone::UTC,
             demo: false,
+            flags: String::new(),
             mouse: true,
             pages,
             open: 0,
@@ -368,6 +373,13 @@ impl App {
         Self { demo, ..self }
     }
 
+    /// The option of the profile, with a space in front, or nothing.
+    #[must_use]
+    pub fn with_flags(self, flags: &str) -> Self {
+        let flags = flags.into();
+        Self { flags, ..self }
+    }
+
     /// Whether the terminal sends clicks, which then can't select text there.
     #[must_use]
     pub fn with_mouse(self, mouse: bool) -> Self {
@@ -417,7 +429,10 @@ impl App {
                 protocol,
                 version,
                 busy,
-            } => self.on_welcome(protocol, &version, busy),
+            } => {
+                self.on_welcome(protocol, &version, busy);
+                self.follow_all_actions();
+            }
             // The connection keeps the order, so the last one is the newest.
             // Revisions cannot tell, as they may start again with the engine.
             ToUi::Snapshot(mut snapshot) => {
@@ -449,6 +464,7 @@ impl App {
                 self.close_old_stops();
                 self.follow_names();
                 self.follow_deeds();
+                self.follow_all_actions();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {
@@ -484,7 +500,7 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
-            ToUi::Bye => self.on_disconnect(),
+            ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }
     }

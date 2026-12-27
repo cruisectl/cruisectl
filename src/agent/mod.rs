@@ -6,6 +6,7 @@
 
 mod about;
 mod account;
+mod answer;
 mod claude;
 pub(crate) mod codex;
 pub(crate) mod company;

@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
+use crate::domain::agreed;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
@@ -129,7 +130,23 @@ pub enum Prepared {
     Already,
     Now(TestRun),
     /// The command failed or took too long. It runs again the next time.
-    Failed(TestRun),
+    Failed {
+        run: TestRun,
+        /// What else is wrong in the folder since then. Without a full stop.
+        left: Option<String>,
+    },
+}
+
+/// A work folder that has its files, and after the setup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Readied {
+    pub how: Result<Cut<Prepared>, Failure>,
+    /// Changes of an agent or of the user that are gone since a setup ran, maybe since an
+    /// earlier one. In whole sentences, for the user. It comes again each time until somebody
+    /// says that they know it.
+    pub lost: Option<String>,
+    /// About the copied files, in the same way.
+    pub notes: Vec<String>,
 }
 
 /// Without what the command wrote.
@@ -139,7 +156,7 @@ impl fmt::Debug for Prepared {
             Self::Nothing => "Nothing",
             Self::Already => "Already",
             Self::Now(_) => "Now",
-            Self::Failed(_) => "Failed",
+            Self::Failed { .. } => "Failed",
         })
     }
 }
@@ -256,11 +273,7 @@ pub trait Folders: Send + Sync {
     /// Before an agent starts in the folder: copies the files that the settings name, and
     /// runs their setup unless it has worked there already. What it changes may only be
     /// what Git ignores, the rest is a question.
-    async fn prepare(
-        &self,
-        work: &WorkPlace,
-        stop: CancellationToken,
-    ) -> Result<Cut<Prepared>, Failure>;
+    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure>;
 
     /// Runs our tests on a copy of the files that a commit would have, so that nothing
     /// else can make them pass. They change nothing in the folder, and what they do with
@@ -320,8 +333,11 @@ pub trait Folders: Send + Sync {
 /// What an agent has said, as far as its step needs it.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Reading {
-    /// The text of the plan.
-    Plan(String),
+    Plan {
+        text: String,
+        /// The checks that it names, which are saved together with the end of the step.
+        checks: Option<Note>,
+    },
     Built(Built),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
@@ -389,6 +405,8 @@ pub struct Assignment {
 /// What an agent was given, if its answer can only be read with it.
 #[derive(Clone)]
 pub enum Given {
+    /// The criteria that need a check.
+    Plan(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
 }
