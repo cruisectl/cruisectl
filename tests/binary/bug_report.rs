@@ -95,7 +95,8 @@ fn write_marked_data(home: &Home) -> String {
     paths.create_dirs().expect("folders");
     let today = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
     let log = format!(
-        "{today}T10:00:00.000000Z  WARN src/jira/board.rs:17: zqx-message\n    \
+        "{today}T09:00:00.000000Z  INFO src/engine/lifecycle.rs:5: engine 0.1.0 (zqx) started\n\
+         {today}T10:00:00.000000Z  WARN src/jira/board.rs:17: zqx-message\n    \
          {today}T10:00:00.000000Z ERROR src/zqx.rs:18: zqx-forged\n\
          {today}T10:00:01.000000Z ERROR /home/zqx/work/zqx.rs:19: zqx-other\n\
          {today}T10:00:02.000000Z ERROR /home/zqx/.cargo/registry/src/i/h2-1.0.0/src/a.rs:20: x\n\
@@ -176,7 +177,8 @@ fn no_secret_gets_into_the_report() {
         "10:00 UTC, error at a place outside of cruisectl",
         "10:00 UTC, error at h2-1.0.0/src/a.rs:20",
     ] {
-        assert_line(&report, &format!("- {today} {line}"));
+        let line = format!("- {today} {line}, from a version that isn't known");
+        assert_line(&report, &line);
     }
     assert_line(&report, "- Lines that couldn't be read: 1");
     assert!(!report.contains(":18"), "{report}");

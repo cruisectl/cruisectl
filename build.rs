@@ -10,18 +10,27 @@ const VARIABLE: &str = "CRUISECTL_COMMIT";
 const SHORT: usize = 8;
 
 fn main() {
-    println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rerun-if-env-changed={VARIABLE}");
     let version = env::var("CARGO_PKG_VERSION").unwrap_or_default();
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let variable = env::var(VARIABLE).ok();
     let is_release = env::var("PROFILE").is_ok_and(|profile| profile == "release");
-    let (commit, files) = commit(&root, variable.as_deref(), is_release);
-    for file in files {
-        println!("cargo::rerun-if-changed={}", file.display());
+    for line in lines(&version, &root, variable.as_deref(), is_release) {
+        println!("{line}");
     }
+}
+
+/// What Cargo has to know.
+pub fn lines(version: &str, root: &Path, variable: Option<&str>, is_release: bool) -> Vec<String> {
+    let (commit, files) = commit(root, variable, is_release);
     let commit = commit.map_or_else(String::new, |commit| format!(" ({commit})"));
-    println!("cargo::rustc-env=CRUISECTL_VERSION={version}{commit}");
+    let mut lines = vec![
+        "cargo::rerun-if-changed=build.rs".into(),
+        format!("cargo::rerun-if-env-changed={VARIABLE}"),
+        format!("cargo::rustc-env=CRUISECTL_VERSION={version}{commit}"),
+    ];
+    let files = files.iter();
+    lines.extend(files.map(|file| format!("cargo::rerun-if-changed={}", file.display())));
+    lines
 }
 
 /// The commit in short, and the files that change with it. Only those that are there, since
@@ -77,7 +86,10 @@ fn of_git(root: &Path) -> Option<(String, Vec<PathBuf>)> {
         let (commit, _) = lines.find(|(_, name)| *name == branch)?;
         Some(commit.into())
     });
-    files.extend([own, packed]);
+    // Without it, the next commit makes this file new, and first the folders to it.
+    let is_there = |path: &&Path| path.exists();
+    files.extend(own.ancestors().find(is_there).map(Path::to_path_buf));
+    files.push(packed);
     Some((commit.unwrap_or_default().trim().into(), files))
 }
 

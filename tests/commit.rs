@@ -1,7 +1,7 @@
 //! Which commit the build finds for `cruisectl --version`.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tempfile::TempDir;
@@ -10,7 +10,7 @@ use tempfile::TempDir;
 #[expect(dead_code, reason = "only Cargo calls `main`")]
 mod build;
 
-use build::commit;
+use build::{commit, lines};
 
 const FULL: &str = "0123456789abcdef0123456789abcdef01234567";
 const SHORT: &str = "01234567";
@@ -88,21 +88,78 @@ fn a_build_for_development_does_not_look_for_one() {
     assert_eq!(named, (Some(SHORT.into()), vec![]));
 }
 
+/// What is in these files. Of a folder, Cargo looks at everything in it.
+fn read(files: &[PathBuf]) -> Vec<Vec<u8>> {
+    let mut all = Vec::new();
+    for file in files {
+        if let Ok(folder) = fs::read_dir(file) {
+            let mut inside: Vec<_> = folder.map(|file| file.expect("a file").path()).collect();
+            inside.sort();
+            all.extend(read(&inside));
+        } else {
+            all.push(fs::read(file).unwrap_or_else(|error| panic!("{file:?}: {error}")));
+        }
+    }
+    all
+}
+
 /// Cargo builds again if one of these files changes, or is told of one that isn't there.
 #[test]
 fn a_new_commit_changes_a_file_that_the_build_watches() {
     let (folder, _) = repo();
     let folder = folder.path();
-    let read = |files: &[_]| files.iter().map(|file| fs::read(file).ok()).collect();
-    for prepare in [vec!["status"], vec!["pack-refs", "--all"]] {
-        git(folder, &prepare);
+    let pack: &[&str] = &["pack-refs", "--all"];
+    let no_log: &[&str] = &["config", "core.logAllRefUpdates", "false"];
+    for prepare in [&["status"], pack, no_log, pack] {
+        git(folder, prepare);
+        if prepare == no_log {
+            fs::remove_dir_all(folder.join(".git/logs")).expect("remove");
+        }
         let (_, files) = commit(folder, None, true);
-        let before: Vec<_> = read(&files);
-        assert!(before.iter().all(Option::is_some), "{files:?}");
+        let before = read(&files);
 
         commit_in(folder);
         assert_ne!(read(&files), before, "{prepare:?}");
     }
+}
+
+#[test]
+fn the_first_commit_changes_a_file_that_the_build_watches() {
+    let folder = TempDir::new().expect("temp dir");
+    let folder = folder.path();
+    git(folder, &["init", "-q", "-b", "topic/a"]);
+    git(folder, &["config", "core.logAllRefUpdates", "false"]);
+    let (none, files) = commit(folder, None, true);
+    assert_eq!(none, None);
+    let before = read(&files);
+
+    commit_in(folder);
+    assert_ne!(read(&files), before);
+}
+
+/// As in a submodule.
+#[test]
+fn a_link_to_the_repo_can_begin_in_this_folder() {
+    let (folder, first) = repo();
+    let inside = folder.path().join("inside");
+    fs::create_dir(&inside).expect("create");
+    fs::write(inside.join(".git"), "gitdir: ../.git\n").expect("write");
+    assert_eq!(found(&inside), Some(first));
+}
+
+#[test]
+fn the_version_has_the_commit_behind_it() {
+    let folder = TempDir::new().expect("temp dir");
+    let version = |commit| {
+        let lines = lines("1.2.3", folder.path(), commit, true);
+        let start = "cargo::rustc-env=CRUISECTL_VERSION=";
+        let mut versions = lines.iter().filter_map(|line| line.strip_prefix(start));
+        let version = versions.next().map(str::to_string);
+        assert_eq!(versions.next(), None);
+        version.expect("a version")
+    };
+    assert_eq!(version(Some(FULL)), format!("1.2.3 ({SHORT})"));
+    assert_eq!(version(None), "1.2.3");
 }
 
 /// Such as one that keeps the code of its libraries in a folder.

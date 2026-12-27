@@ -6,6 +6,7 @@
 //! there is nothing to black out, and nothing that could be missed. [`Words`] lets
 //! the compiler watch over that.
 
+mod build;
 mod data;
 mod engine;
 mod log;
