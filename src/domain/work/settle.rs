@@ -65,8 +65,8 @@ pub struct AskedPoint {
     pub echo: Echo,
 }
 
-/// Why the comment of an AI can hold the words of a stranger. Everybody can get a bot to
-/// answer in a public repo, so elsewhere this is empty.
+/// Why the comment of an AI can hold the words of somebody else. Everybody can get a bot to
+/// answer in a public repo, so elsewhere only `editor` can be there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Echo {
     /// Its author, if that is a bot that the settings don't name, or a person that they name
@@ -75,11 +75,13 @@ pub struct Echo {
     /// The first one whose words it can have read in its thread, or in another one where it has
     /// said the same, and who isn't known to be allowed to change the repo.
     pub stranger: Option<String>,
+    /// Who has changed its text on GitHub, if that was neither its author nor the user.
+    pub editor: Option<String>,
 }
 
 impl Echo {
     pub fn is_possible(&self) -> bool {
-        self.bot.is_some() || self.stranger.is_some()
+        self.bot.is_some() || self.stranger.is_some() || self.editor.is_some()
     }
 }
 
@@ -102,6 +104,13 @@ pub struct PersonsAnswers {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonsAnswer {
     pub name: String,
+    /// The user has written it. Their words are in there only as long as nobody else has
+    /// changed it.
+    #[serde(default)]
+    pub is_yours: bool,
+    /// Who has changed its text on GitHub, if that was neither its author nor the user.
+    pub editor: Option<String>,
+    /// Of its author and whoever has changed it, the one who has less of a say.
     pub who: Answerer,
     pub text: String,
 }
@@ -118,6 +127,25 @@ pub enum Answerer {
     Reader,
     /// GitHub doesn't tell.
     Unknown,
+}
+
+impl Answerer {
+    /// The one of both who has less of a say. An agent hears nobody who isn't known to be
+    /// allowed to change the repo, but the user is asked about those who may be.
+    #[must_use]
+    pub fn weaker(self, other: Self) -> Self {
+        let rank = |who| match who {
+            Self::User => 0,
+            Self::Writer => 1,
+            Self::Unknown => 2,
+            Self::Reader => 3,
+        };
+        if rank(other) > rank(self) {
+            other
+        } else {
+            self
+        }
+    }
 }
 
 /// Its texts must not get into a log.

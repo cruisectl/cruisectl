@@ -6,7 +6,8 @@ use serde_json::json;
 use super::check::{answer, checker, done, failed};
 use super::*;
 use crate::domain::{
-    ChecksUnderWay, JiraAccount, MOST_CHECKS, ManyStories, Readiness, StoryKey, StoryRequest,
+    BoardId, ChecksUnderWay, JiraAccount, MOST_CHECKS, ManyStories, Readiness, StoryKey,
+    StoryRequest,
 };
 use crate::engine::core::tests::noted::run_sql;
 use crate::ports::PortError;
@@ -749,7 +750,7 @@ async fn after_a_change_of_the_account_nothing_is_said_about_the_new_board() {
     let other = Some(JiraAccount {
         site: "other.example".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
 
     for request in [

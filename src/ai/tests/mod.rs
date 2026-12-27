@@ -2,6 +2,7 @@
 
 mod addresses;
 mod answers;
+mod codex;
 pub(crate) mod fake;
 mod hidden;
 mod isolation;

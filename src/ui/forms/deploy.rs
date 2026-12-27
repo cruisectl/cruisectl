@@ -26,8 +26,6 @@ const WAY_OUT: &str = "To end the run, cancel it on GitHub.";
 const NOT_CHOSEN: &str = "Choose an environment first.";
 const NOT_YOURS: &str = "Nothing was sent. The reason is above.";
 const GAP: &str = "  ";
-/// So many letters of a commit are enough to tell it from others.
-const SHORT: usize = 7;
 
 /// For a run and whether it may go on.
 pub fn open(run: u64, approve: bool, s: &Snapshot) -> Result<Opened, String> {
@@ -211,7 +209,7 @@ impl DeployForm {
         if !self.is_same_run(seen) {
             return vec![OTHER_RUN.into()];
         }
-        let commit: String = clean(&seen.head.0).chars().take(SHORT).collect();
+        let commit = seen.head.short();
         let title = if clean(&seen.title).trim().is_empty() {
             String::new()
         } else {

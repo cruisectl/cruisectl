@@ -2,7 +2,7 @@
 
 use super::kept::{World, close, one, until};
 use crate::domain::samples::account;
-use crate::domain::{JiraAccount, SessionState, Snapshot, work_list};
+use crate::domain::{BoardId, JiraAccount, SessionState, Snapshot, work_list};
 use crate::engine::Engine;
 use crate::engine::sessions::running::NewSession;
 
@@ -33,7 +33,7 @@ async fn a_session_keeps_its_account_when_another_one_counts() {
     let same_site = JiraAccount {
         site: account().site.to_uppercase(),
         email: "sam@example.com".into(),
-        board: 99,
+        board: BoardId::Jira(99),
     };
     log_in(&engine, &same_site);
     let snapshot = now(&engine);

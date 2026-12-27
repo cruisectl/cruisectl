@@ -13,7 +13,7 @@ use super::View;
 use super::detail::doc::{Doc, GAP, Join, code, pieces};
 use super::detail::frame::with_margin;
 use super::detail::pager::Pager;
-use super::detail::proofs::{mark, short};
+use super::detail::proofs::mark;
 use super::detail::shorten::{Long, fit_line, fit_with};
 use super::failure::page::Page;
 use super::failure::text::{LogOf, Text, whole};
@@ -117,7 +117,7 @@ impl Evidence {
             return Line::default();
         };
         let line = file.line.map(|line| format!(":{line}"));
-        let commit = format!("{GAP}as of {}", short(&file.commit.0));
+        let commit = format!("{GAP}as of {}", file.commit.short());
         let after = vec![Span::raw(line.unwrap_or_default()), dim(commit)];
         let path = Long::path(Span::raw(clean(&file.path)));
         fit_with(Vec::new(), path, after, width).0

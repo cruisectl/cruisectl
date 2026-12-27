@@ -2,6 +2,7 @@
 
 use super::super::record::Change;
 use super::*;
+use crate::domain::BoardId;
 use crate::domain::work::LimitKind;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -38,7 +39,7 @@ async fn a_finished_work_leaves_a_record() {
     new.beside.account = Some(JiraAccount {
         site: "Example.Atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     });
     let began = stage.world.time();
     let id = stage.works.add(new).await.expect("add");

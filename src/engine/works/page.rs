@@ -13,8 +13,8 @@ use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
 use crate::domain::Readiness;
 use crate::domain::work::{
-    HowEnded, LimitKind, Merged, PastEnd, PastStep, SeenPlan, StepEnd, Unsettled, WorkId, WorkPage,
-    Yield,
+    HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent, Step, StepEnd,
+    Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
 };
 use crate::store::{Beside, Loaded, Note, NoteKind, StepLine, StepPart, StepResult};
 
@@ -138,19 +138,40 @@ fn empty_looks(lines: &[StepLine]) -> HashSet<Uuid> {
 fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
     let mut steps: Vec<PastStep> = Vec::new();
     let mut places: HashMap<Uuid, usize> = HashMap::new();
+    let mut tasks: HashMap<Uuid, Task> = HashMap::new();
+    let mut is_red = false;
     for line in lines {
+        if let StepPart::Ended {
+            result:
+                StepResult::Said(StepEnd::Done(Yield::Tested { passed, .. }))
+                | StepResult::Seen(Yield::Tested { passed, .. }),
+            ..
+        } = &line.part
+        {
+            is_red = !passed;
+        }
         let known = places.get(&line.step).copied();
         match (line.part, known) {
             (StepPart::Began(record), None) => {
+                let repairs = matches!(record.step, Step::Build | Step::Fix);
+                let task = Task {
+                    told: record.before.told,
+                    had_failed_tests: is_red && repairs,
+                };
                 places.insert(line.step, steps.len());
                 steps.push(PastStep {
                     id: line.step,
                     step: record.step,
                     began: record.began,
+                    tried: tried(&task, None),
                     end: None,
                 });
+                tasks.insert(line.step, task);
             }
             (StepPart::Ended { result, spent, at }, Some(place)) => {
+                let task = tasks.get(&line.step);
+                let end = Some((&result, spent.as_ref()));
+                steps[place].tried = task.and_then(|task| tried(task, end));
                 let how = how_ended(result);
                 steps[place].end = Some(PastEnd { at, how, spent });
             }
@@ -159,6 +180,48 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
         }
     }
     steps
+}
+
+/// What an agent had to do in a step.
+#[derive(Default)]
+pub(super) struct Task {
+    pub told: Vec<Open>,
+    /// An agent repairs them without any point that is open.
+    pub had_failed_tests: bool,
+}
+
+/// What came of it. `None` if there was nothing to settle, if no agent began, or if the engine
+/// ended meanwhile and nothing shows that one had begun. Only an agent that came to its end
+/// says which points it wasn't told of. Otherwise they are named too.
+pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> Option<Tried> {
+    let (result, spent) = end.unzip();
+    let had_no_agent = spent.flatten() == Some(&Spent::NO_AGENT);
+    if had_no_agent || result == Some(&StepResult::NotDone) {
+        return None;
+    }
+    let (answers, not_told) = match result {
+        Some(
+            StepResult::Said(StepEnd::Done(Yield::Files {
+                answers, not_told, ..
+            }))
+            | StepResult::Seen(Yield::Files {
+                answers, not_told, ..
+            }),
+        ) => (&answers[..], &not_told[..]),
+        _ => (&[][..], &[][..]),
+    };
+    let told = task.told.iter().filter(|point| !not_told.contains(point));
+    let told: Vec<Open> = told.cloned().collect();
+    let about = in_few_words(&told, task.had_failed_tests);
+    // Small findings go along without being named here.
+    let answers = answers.iter().filter(|answer| told.contains(&answer.point));
+    let (fixed, rejected): (Vec<_>, Vec<_>) =
+        answers.partition(|answer| answer.how == Settled::Fixed);
+    (!about.is_empty()).then_some(Tried {
+        about,
+        fixed: fixed.len(),
+        rejected: rejected.len(),
+    })
 }
 
 pub(super) fn how_ended(result: StepResult) -> HowEnded {

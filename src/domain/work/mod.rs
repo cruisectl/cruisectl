@@ -108,7 +108,7 @@ pub use order_text::{
     answers_shape, fix_order, needs_code, read_answers, settle_findings,
 };
 pub use own_words::OwnWords;
-pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
+pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub use points::{failed_checks, page_of};
 pub use progress::Fingerprint;
@@ -130,6 +130,7 @@ pub use step::{
 
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
+pub use whole::in_few_words;
 
 /// One story in one repo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
