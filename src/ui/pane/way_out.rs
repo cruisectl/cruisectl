@@ -1,5 +1,6 @@
 //! The short way out of a terminal, which the user can choose. The long one,
-//! `Ctrl+\` `Ctrl+n`, always works, so nobody can lock themselves in.
+//! `Ctrl+\` `Ctrl+n`, works whatever is set, so nobody can lock themselves in with a
+//! setting. Only what cruisectl runs in can keep it from here, as Zellij does.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 

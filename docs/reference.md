@@ -110,10 +110,13 @@ What you run cruisectl in can keep keys for itself, so they never arrive. These 
 | Where | Takes | Use instead |
 |---|---|---|
 | Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t` | `F12` leaves a terminal, `F2` sends a form. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
 | tmux | Nothing | |
-| A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n` | Set other keys for the panes. In a review, click `Ctrl+t` at the top |
+| A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |
 
-cruisectl can't see a Zellij on another computer. If you start it over SSH from there, set `leave_terminal = "f12"`.
+For `leave_terminal`, Zellij also leaves you no `Ctrl` with `b`, `g`, `h`, `o` or `p`, and takes several keys with `Alt`. A function key is the safest choice, except `F12` in a terminal that drops down.
+
+cruisectl can't always see that it runs in Zellij: not over SSH from there, and not in a tmux that you started before Zellij. It then shows `Ctrl+q`, so set `leave_terminal = "f12"` yourself.
 
 ## Colors and signs
 

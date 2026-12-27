@@ -205,7 +205,7 @@ Drag to select, and use the wheel to see older lines. A program that wants the m
 If a program needs `Ctrl+q`, choose another key at the top of your [settings file](reference.md#files): Ctrl or Alt with a key, or a function key. Keys that a pasted text contains or that programs can't do without, such as `Ctrl+j` and `Ctrl+c`, are refused. If your terminal doesn't mark what you paste, only a control character that really is in the text can end typing. `Ctrl+\` `Ctrl+n` always works, unless [something else takes it first](reference.md#keys-that-other-programs-take).
 
 ```toml
-leave_terminal = "ctrl+g"
+leave_terminal = "f9"
 ```
 
 ## An agent for a story
