@@ -7,7 +7,9 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
-use crate::domain::{Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Subject};
+use crate::domain::{
+    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Sha, Subject,
+};
 
 /// A run by its name, so that it can be asked for without a list.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -154,6 +156,11 @@ pub trait GitHub: Send + Sync {
 
     /// Reads the title and the whole description of a pull request as they are now.
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError>;
+
+    /// Reads a file as it is in this commit of a pull request.
+    async fn file_at(&self, _: &PrId, _commit: &Sha, _path: &str) -> Result<Vec<u8>, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
 
     /// The user logged in or out, or changed the settings, so the next call needs
     /// the login that is there now.

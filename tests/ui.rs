@@ -48,6 +48,7 @@ mod ui {
     mod handing_over;
     mod held_keys;
     mod help;
+    mod improve;
     mod kanban;
     mod keeping;
     mod links;
@@ -78,15 +79,19 @@ mod ui {
     mod reading;
     mod reading_looks;
     mod ready;
+    mod ready_many;
     mod refreshing;
     mod reviewing;
     mod reviewing_team;
     mod runs;
+    mod said_in_code;
     mod services;
     mod session_notes;
     mod settling;
     mod shell;
+    mod since;
     mod size;
+    mod skipped;
     mod skipping;
     mod split_care;
     mod split_kept;
@@ -112,6 +117,7 @@ mod ui {
     mod terminal_support;
     mod terminal_way_out;
     mod terminals;
+    mod to_editor;
     mod totals;
     mod trouble;
     mod undoing;

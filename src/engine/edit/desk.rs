@@ -23,6 +23,9 @@ pub struct Agreed {
     pub replaces: StoryValues,
     /// The parts of the description that may go.
     pub drops: Vec<String>,
+    /// What an AI wrote, as the window has shown it. With any other text, it's shown
+    /// again.
+    pub shown: Option<Box<StoryInput>>,
 }
 
 /// What one window was asked last, and what the user said yes to there.
@@ -137,6 +140,7 @@ impl EditEntry {
         if confirmed {
             talk.agreed.replaces.extend(asked.replaces);
             talk.agreed.drops.extend(asked.drops);
+            talk.agreed.shown = asked.shown.or(talk.agreed.shown.take());
         } else {
             talk.agreed = Agreed::default();
         }
@@ -321,7 +325,7 @@ pub(super) fn merged(before: &StoryEdit, story: OpenStory) -> (StoryEdit, Vec<St
     let is_locked = |id: &&String| story.locked.contains_key(*id);
     let locked = named(changed.iter().filter(is_locked).collect());
     let notes = [
-        (!changed.is_empty()).then(|| words::KEPT.to_string()),
+        (!changed.is_empty()).then(|| words::kept(before.ai.as_deref())),
         (!names.is_empty()).then(|| words::changed_since(&names)),
         (!locked.is_empty()).then(|| words::locked_since(&locked)),
     ];

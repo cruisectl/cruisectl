@@ -53,7 +53,7 @@ On a run that waits for an approval, `a` approves and `x` rejects it. You see th
 
 In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. The [guide](guide.md#comments-on-a-pull-request) says more.
 
-On a pull request, `a` approves the code, `x` asks for changes and `p` sends it to the team. In its Changes tab, `c` writes a note on the selected lines. The guide has [the whole way](guide.md#from-a-branch-to-a-merge).
+On a pull request, `a` approves the code, `x` asks for changes and `p` sends it to the team. In its Changes tab, `c` writes a note on the selected lines, `d` shows only what is new since you last looked, and `e` opens the file in your own [editor](guide.md#the-changes-of-a-pull-request). The guide has [the whole way](guide.md#from-a-branch-to-a-merge).
 
 In a story, `Enter` also opens the link in the selected row, and `Esc` then goes back to the story before.
 
@@ -73,7 +73,8 @@ On a failed run in the Checks tab, `Enter` shows why it failed, with the lines o
 | `:log-time` | Log time on the story |
 | `:unsent` | Comments and time that Jira doesn't have yet, and comments to check |
 | `:ai` | Let an AI write a story from the words behind it, or suggest the next ones |
-| `:ready` | Let an AI check whether the story is ready to start, or stop that. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
+| `:improve` | Let an AI rewrite the story, with the words behind it as your note, or stop that. You see the change before Jira gets it |
+| `:ready` | Let an AI check whether the story is ready to start, or stop that. With a selection, it checks all of these stories, `:ready sprint` checks the stories of a sprint, and `:ready stop` ends all checks. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
 | `:sprint` | Create, start or complete a sprint |
 | `:link` | Choose the story of a pull request |
 | `:pr` | Open a pull request |

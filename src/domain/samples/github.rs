@@ -308,6 +308,20 @@ pub fn prs() -> Vec<Pr> {
     ]
 }
 
+pub fn last_look() -> LastLook {
+    LastLook {
+        pr: pr_id(),
+        newest: SeenCommit {
+            commit: sha(),
+            at: at(6),
+        },
+        before: Some(SeenCommit {
+            commit: Sha("0ld".into()),
+            at: at(4),
+        }),
+    }
+}
+
 /// One with what only the engine knows. It is shown, but never saved.
 pub fn judged_pr() -> Pr {
     Pr {

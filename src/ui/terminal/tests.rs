@@ -64,12 +64,37 @@ fn run_with(on_frame: impl Fn(usize, &Sender)) -> (io::Result<()>, Vec<Effect>, 
                 What::Story(about) => &about.input.text,
                 What::Post(about) => &about.input.text,
                 What::Text(text) => text,
+                What::File(file) => &file.path,
             };
             Ok(Edited::failed(format!("{text} and more")))
         },
         |effect| effects.push(effect),
     );
     (result, effects, frames)
+}
+
+/// What is typed there isn't for us.
+#[test]
+fn a_file_goes_to_the_editor_and_its_keys_are_left_out() {
+    let mut app = App::new(KeyMap::default());
+    let file = crate::domain::FoundFile {
+        path: "/work/retry.rs".into(),
+        line: 39,
+        copy: None,
+    };
+    let mut opened = Vec::new();
+    let lent = lend(&mut app, Effect::View(file), &mut |what| {
+        opened.push(format!("{what:?}"));
+        Ok(Edited::failed("vim ended with an error.".into()))
+    });
+
+    let Ok(Lent::Over(when)) = lent else {
+        panic!("the editor had the keys");
+    };
+    assert!(opened[0].contains("/work/retry.rs"), "{opened:?}");
+    let typed = Input::Terminal(Event::Paste("x".into()), *when.start());
+    assert!(is_for_editor(&typed, Some(&when)));
+    assert!(screen(&app).contains("vim ended with an error."));
 }
 
 #[test]

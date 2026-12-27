@@ -18,11 +18,14 @@ use super::looking::Looking;
 use crate::cli::Service;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
-    Action, Consent, Errand, JiraAccount, PostRequest, Snapshot, SprintRequest, StoryRequest,
+    Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
+    StoryRequest,
 };
 use crate::engine::sessions::Desk;
 use crate::engine::sync::Feed;
-use crate::protocol::{FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame};
+use crate::protocol::{
+    DraftRequest, FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame,
+};
 
 const HELLO_LIMIT: Duration = Duration::from_secs(5);
 /// How many actions of one client may run or wait for their outcome to be read.
@@ -215,14 +218,12 @@ impl Server {
                         .await;
                 }
                 Some(ToEngine::Draft { ask, request }) => {
-                    let place = place_in(&outcomes)?;
-                    let engine = self.engine.clone();
-                    self.begin(async move {
-                        let answer = engine.draft(request).await;
-                        place.send(ToUi::Draft { ask, answer });
-                    })
-                    .await;
+                    self.draft(ask, request, place_in(&outcomes)?).await;
                 }
+                Some(ToEngine::OpenFile { ask, wish }) => {
+                    self.open_file(ask, *wish, place_in(&outcomes)?).await;
+                }
+                Some(ToEngine::Seen { pr, head }) => self.engine.has_seen(&pr, head),
                 Some(ToEngine::OnScreen(item)) => self.engine.show_client(client, item),
                 Some(ToEngine::Sync) => {
                     self.engine.try_login_again();
@@ -243,6 +244,24 @@ impl Server {
         }
         drop((outcomes, asking));
         pending().await
+    }
+
+    async fn draft(&self, ask: u64, request: DraftRequest, place: mpsc::OwnedPermit<ToUi>) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let answer = engine.draft(request).await;
+            place.send(ToUi::Draft { ask, answer });
+        })
+        .await;
+    }
+
+    async fn open_file(&self, ask: u64, wish: FileWish, place: mpsc::OwnedPermit<ToUi>) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let answer = engine.open_file(wish).await;
+            place.send(ToUi::File { ask, answer });
+        })
+        .await;
     }
 
     async fn do_deed(

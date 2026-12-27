@@ -18,6 +18,13 @@ const MAX_NAME: usize = 100;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Sha(pub String);
 
+impl Sha {
+    /// Whether it can go into an address or a command as one.
+    pub fn is_id(&self) -> bool {
+        !self.0.is_empty() && self.0.chars().all(|c| c.is_ascii_hexdigit())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum CheckState {
     /// It waits for its turn, not for a person.
