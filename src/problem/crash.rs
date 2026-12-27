@@ -94,8 +94,11 @@ fn words(text: &[u8]) -> Option<Part> {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::SystemTime;
 
     use tempfile::TempDir;
+    use uuid::Uuid;
 
     use super::super::tests::{paths, write};
     use super::*;
@@ -127,6 +130,35 @@ mod tests {
         assert_eq!(said(&paths), expected);
         let files = fs::read_dir(&paths.data_dir).expect("read").count();
         assert_eq!(files, 1, "only the last one is kept");
+    }
+
+    /// Such as from a program that had to end before the disk was ready.
+    #[test]
+    fn nothing_stays_behind_beside_the_last_crash() {
+        let folder = TempDir::new().expect("temp dir");
+        let paths = paths(folder.path());
+        let half = paths
+            .data_dir
+            .join(format!("last-crash.{}.new", Uuid::new_v4()));
+        write(&half, "{");
+        let half = File::options().write(true).open(half).expect("open");
+        let old = SystemTime::now() - 2 * ABANDONED;
+        half.set_modified(old).expect("set the time");
+
+        Crash::now(None).keep(&paths.data_dir).expect("keep");
+
+        let files = fs::read_dir(&paths.data_dir).expect("read");
+        let files: Vec<_> = files.map(|file| file.expect("entry").file_name()).collect();
+        assert_eq!(files, ["last-crash.json"]);
+        let file = fs::metadata(file_in(&paths.data_dir)).expect("metadata");
+        assert_eq!(file.permissions().mode() & 0o777, 0o600);
+
+        // One that can't take its place doesn't stay either.
+        fs::remove_file(file_in(&paths.data_dir)).expect("remove");
+        fs::create_dir(file_in(&paths.data_dir)).expect("create");
+        let failed = Crash::now(None).keep(&paths.data_dir);
+        assert!(failed.is_err());
+        assert_eq!(fs::read_dir(&paths.data_dir).expect("read").count(), 1);
     }
 
     #[test]
@@ -173,6 +205,7 @@ mod tests {
             with(at, "secret", place),
             with(at, "0.1.0", "a secret"),
             with(at, "0.1.0", "/home/secret/src/a.rs:5"),
+            " ".repeat(20_000) + &with(at, "0.1.0", place),
         ] {
             write(&file_in(&paths.data_dir), &text);
             let damaged = "there was one, but the file about it is damaged";

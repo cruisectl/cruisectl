@@ -86,6 +86,33 @@ fn ui_with_a_panic_while_it_closes() {
     }
 }
 
+/// `:sync` starts a thread that panics. Another one panics as well, once the first
+/// crash is kept, and until then nobody can write to the terminal.
+#[test]
+#[ignore = "needs a terminal and ends the process"]
+fn ui_with_a_second_panic() {
+    let (sender, inputs) = channel();
+    let _ = run_ui(sender, &inputs, |_| {
+        let (locked, is_locked) = mpsc::channel();
+        thread::spawn(move || {
+            let _output = stdout().lock();
+            locked.send(()).expect("send");
+            let paths = Paths::for_profile(&Profile::demo()).expect("paths");
+            let kept = paths.data_dir.join("last-crash.json");
+            until("the first one is kept", || kept.exists());
+            panic!("made up later");
+        });
+        is_locked.recv().expect("receive");
+        let place = format!("{}:{}", file!(), line!() + 2);
+        fs::write(file("first"), place).expect("write");
+        thread::spawn(|| panic!("made up"));
+        // Otherwise the UI would want to draw.
+        loop {
+            thread::park();
+        }
+    });
+}
+
 /// Opens this test program with one of the tests above.
 fn open(home: &Home, test: &str) -> Ui {
     open_test(home, &format!("crash::{test}"))
@@ -163,6 +190,21 @@ fn the_report_says_where_the_last_crash_was_but_not_its_message() {
     for text in kept.iter().chain([&report]) {
         assert!(!text.contains("made up"), "{text}");
     }
+}
+
+/// The first one says more, and one that keeps crashing would never end.
+#[test]
+fn a_crash_that_follows_from_another_is_not_kept() {
+    let home = home_of_this_program();
+    let mut ui = open(&home, "ui_with_a_second_panic");
+
+    ui.command(":sync");
+
+    assert_eq!(ui.ended(), 1);
+    let first = fs::read_to_string(home.path().join("first")).expect("read");
+    let folder = home.paths(&Profile::demo()).data_dir;
+    let kept = fs::read_to_string(folder.join("last-crash.json")).expect("read");
+    assert!(kept.contains(&format!("\"{first}\"")), "{first}: {kept}");
 }
 
 #[test]

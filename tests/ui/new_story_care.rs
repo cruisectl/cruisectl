@@ -299,14 +299,14 @@ fn the_engine_can_be_restarted_wherever_text_is_typed() {
         let mut ui = form();
         ui.keys("Pay");
         if open == "x" {
-            ui.app.on_disconnect();
+            ui.app.on_message(ToUi::Bye);
             ui.ctrl('x');
             assert!(ui.shows("Throw this story away?"));
         } else {
             ui.key(TAB);
             ui.key(TAB);
             ui.key(ENTER);
-            ui.app.on_disconnect();
+            ui.app.on_message(ToUi::Bye);
         }
         assert_eq!(ui.bottom().trim(), text, "{open}");
         assert_eq!(ui.ctrl('r'), [Effect::RestartEngine], "{open}");
