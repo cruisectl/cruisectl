@@ -148,6 +148,12 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// Whether this person may change the files of this repo. An error doesn't mean no:
+    /// GitHub tells it only to those who may do so themselves.
+    async fn may_write(&self, _repo: &str, _person: &Person) -> Result<bool, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// Reads the title and the whole description of a pull request as they are now.
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError>;
 

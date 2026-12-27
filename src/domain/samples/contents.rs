@@ -349,6 +349,7 @@ fn talk() -> Talk {
         about: Some((1, 2)),
         is_resolved: true,
         is_outdated: true,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,

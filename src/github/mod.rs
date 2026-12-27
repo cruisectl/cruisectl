@@ -43,6 +43,7 @@ mod test_history;
 mod texts;
 mod workflow_file;
 mod workflows;
+mod writers;
 mod writing;
 
 #[cfg(test)]

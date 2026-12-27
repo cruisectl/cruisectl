@@ -434,7 +434,7 @@ impl Script for Words {
         let story = self.sources.story(saved).await?;
         // The story can take minutes, and until then a check can have passed.
         let fix = if step == Step::Fix {
-            let known = self.on_github(&saved.work, open).await?;
+            let known = self.on_github(saved, open).await?;
             Some(self.order(&saved.work, record, &story, &known).await?)
         } else {
             None

@@ -556,4 +556,21 @@ fn only_the_newest_answers_below_a_comment_go_along() {
     assert!(last.starts_with("8 a") && last.ends_with('…'), "{last}");
     assert!(last.chars().count() < 1_100);
     assert_eq!(comment["more_replies"], 4);
+    assert_eq!(comment.get("unread_replies"), None);
+}
+
+#[test]
+fn the_agent_hears_that_there_are_answers_that_nobody_has_read() {
+    let mut long = thread(vec![remark("r", "Rounds down.")]);
+    long.unread = 7;
+    let case = Case {
+        told: vec![remark_point("r")],
+        talk: Some(talk(vec![long])),
+        ..Case::new()
+    };
+    let order = case.order();
+    let comment = &order.data["comments"][0];
+    assert_eq!(comment["unread_replies"], 7);
+    assert_eq!(comment.get("replies"), None);
+    assert!(order.explains.contains("`unread_replies`"));
 }

@@ -12,7 +12,7 @@ use crate::domain::weakened::WeakId;
 pub use answers::{OwnAnswer, settles};
 pub use judged::JudgedChecks;
 pub use later::ResolvedThread;
-pub use repeats::Repeat;
+pub use repeats::{Repeat, Same, TalkAnswers};
 pub(super) use runs::maybe_replaced;
 use runs::runs_to_explain;
 

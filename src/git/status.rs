@@ -141,7 +141,7 @@ pub(super) fn paths_in(text: &[u8]) -> impl Iterator<Item = PathBuf> {
     lines.filter(|line| !line.is_empty()).map(path)
 }
 
-fn facts_and_path(line: &[u8]) -> Result<(&[u8], PathBuf), GitError> {
+pub(super) fn facts_and_path(line: &[u8]) -> Result<(&[u8], PathBuf), GitError> {
     let tab = line.iter().position(|byte| *byte == b'\t');
     let (facts, file) = line.split_at(tab.ok_or_else(unknown)?);
     Ok((facts, path(&file[1..])))

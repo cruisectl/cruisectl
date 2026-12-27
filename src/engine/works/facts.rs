@@ -48,7 +48,7 @@ impl Words {
                     Some((notes, head)) => {
                         let ours: Vec<Sha> = pushes.iter().map(|(sha, _)| sha.clone()).collect();
                         let with = self
-                            .with_answers(work, notes, &pr, evidence, &ours, head)
+                            .with_answers(github, saved, notes, (&pr, evidence), &ours, head)
                             .await;
                         // An agent could be told of what is settled.
                         with.unwrap_or_else(|_| (nothing_read(work, ANSWERS), standing()))

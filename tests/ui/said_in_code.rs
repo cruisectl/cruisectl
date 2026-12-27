@@ -39,6 +39,7 @@ fn asked() -> Thread {
         about: Some((line, line)),
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,

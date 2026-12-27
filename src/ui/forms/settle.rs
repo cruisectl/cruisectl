@@ -12,7 +12,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
-use self::words::{Agents, Text, last_words, of_change, of_point, of_wrong_words};
+use self::words::{Agents, Text, is_answered, last_words, of_change, of_point, of_wrong_words};
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
@@ -434,6 +434,10 @@ impl SettleForm {
     fn title(&self) -> String {
         let what = match self.point() {
             Point::Check(_) => "Weakened check",
+            // Nobody has disagreed with it, but a colleague has answered it.
+            Point::Dispute(_) if matches!(self.known(), Known::Dispute(point, _) if is_answered(point)) => {
+                "Comment of an AI"
+            }
             Point::Dispute(_) => "Disagreement of the agents",
             Point::Words(_) => "Wrong title or description",
         };

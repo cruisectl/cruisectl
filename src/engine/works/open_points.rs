@@ -3,13 +3,15 @@
 
 use super::deeds::no_job;
 use super::outside::{Failure, NoJob};
+use super::people::{Below, People, Withheld, without_strangers};
 use super::words::Words;
 use crate::domain::work::{MOST_CHECKS, MOST_JOBS, Open, Work};
 use crate::domain::{
-    Check, CheckState, Content, Failure as WhyFailed, Log, Pr, PrId, PrState, Sha, Subject, Talk,
-    newest,
+    Check, CheckState, Content, Failure as WhyFailed, Log, Pr, PrId, PrState, RemarkId, Same, Sha,
+    Subject, Talk, newest,
 };
 use crate::ports::PortError;
+use crate::store::SavedWork;
 
 const OTHER_COMMIT: &str =
     "GitHub shows another newest commit than the one that was pushed from here";
@@ -19,13 +21,15 @@ pub(super) struct OnGitHub {
     /// Each check that is open for the work, and what it is now. A rerun has given its jobs
     /// new IDs, and with nothing beside it, it hasn't failed any more.
     pub checks: Vec<(Open, Vec<Open>)>,
-    /// Checks that nobody has looked at, since an order has no room for more. They come with
-    /// the next round.
+    /// Checks that nobody has looked at, since an order has no room for more, and comments that
+    /// the user has to decide about first. The next look finds them again.
     pub later: Vec<Open>,
     pub failures: Vec<(u64, WhyFailed)>,
     pub logs: Vec<(u64, Log)>,
     /// `None` if no comment is open.
     pub talk: Option<Talk>,
+    /// The answers of people that aren't in there, since they have no say in it.
+    pub withheld: Vec<Withheld>,
 }
 
 impl OnGitHub {
@@ -58,12 +62,14 @@ impl OnGitHub {
             .collect()
     }
 
-    /// The comments below which a person has written, each with the newest answer.
-    pub fn answered_by_people(&self) -> Vec<(Open, [String; 2])> {
-        let threads = self.talk.iter().flat_map(|talk| &talk.threads);
-        let answered = threads.flat_map(|thread| {
-            thread.remarks.iter().filter_map(|remark| {
-                let answer = thread.answers_of_people(&remark.id).last()?;
+    /// The comments that the user has answered, each with the newest answer that the agent gets.
+    pub fn answered(&self) -> Vec<(Open, [String; 2])> {
+        let answered = self.talk.iter().flat_map(|talk| {
+            let known = talk.answers();
+            let remarks = talk.threads.iter().flat_map(|thread| &thread.remarks);
+            remarks.filter_map(move |remark| {
+                let mut answers = known.to(&remark.id).into_iter().rev();
+                let answer = answers.find(|one| one.has_words())?;
                 let texts = [remark.text.clone(), answer.text.clone()];
                 Some((Open::Remark(remark.id.clone()), texts))
             })
@@ -74,7 +80,12 @@ impl OnGitHub {
 
 impl Words {
     /// Reads what an agent needs to know about these points, and nothing else.
-    pub(super) async fn on_github(&self, work: &Work, told: &[Open]) -> Result<OnGitHub, NoJob> {
+    pub(super) async fn on_github(
+        &self,
+        saved: &SavedWork,
+        told: &[Open],
+    ) -> Result<OnGitHub, NoJob> {
+        let work = &saved.work;
         let mut found = OnGitHub::default();
         let has_checks = told.iter().any(|point| matches!(point, Open::Check { .. }));
         let has_remarks = told.iter().any(|point| matches!(point, Open::Remark(_)));
@@ -97,13 +108,50 @@ impl Words {
             self.add_checks(&mut found, work, shown, told).await?;
         }
         if has_remarks {
-            let talk = self.talk(pr).await.map_err(|error| no_job(&error))?;
-            // The user can have answered one since it was looked at.
-            let answers = self.answers_in(pr, &talk).await?;
-            let head = work.pushed.clone().unwrap_or_else(|| Sha(String::new()));
-            found.talk = Some(talk.with_answers(&head, |remark| answers.to(remark)));
+            self.add_talk(&mut found, saved, pr, told).await?;
         }
         Ok(found)
+    }
+
+    async fn add_talk(
+        &self,
+        found: &mut OnGitHub,
+        saved: &SavedWork,
+        pr: &PrId,
+        told: &[Open],
+    ) -> Result<(), NoJob> {
+        let work = &saved.work;
+        let talk = self.talk(pr).await.map_err(|error| no_job(&error))?;
+        // The user can have answered one since it was looked at.
+        let answers = self.answers_in(pr, &talk).await?;
+        let head = work.pushed.clone().unwrap_or_else(|| Sha(String::new()));
+        let talk = talk.with_answers(&head, |remark| answers.to(remark));
+        let comments = told.iter().filter_map(|point| match point {
+            Open::Remark(id) => Some(id.clone()),
+            _ => None,
+        });
+        let comments: Vec<RemarkId> = comments.collect();
+        let below = Below {
+            heads: &talk.heads(),
+            same: &Same::of(&talk.repeats()),
+            me: saved.beside.me.as_deref(),
+        };
+        let people = self.people(
+            &*self.github,
+            &work.repo,
+            &below,
+            &comments,
+            People::default(),
+        );
+        let people = people.await.map_err(|error| no_job(&error))?;
+        // A colleague can have written something since the last look.
+        let findings = self.findings(work).await?;
+        let asked = below.asked(&comments, findings.heard(), &people);
+        let (talk, withheld) = without_strangers(talk, &comments, &people);
+        found.later.extend(asked.into_iter().map(Open::Remark));
+        found.talk = Some(talk);
+        found.withheld = withheld;
+        Ok(())
     }
 
     pub(super) async fn talk(&self, pr: &PrId) -> Result<Talk, PortError> {

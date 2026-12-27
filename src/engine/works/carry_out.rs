@@ -390,7 +390,7 @@ async fn let_agent(task: &Task) -> Outcome {
     };
     Outcome {
         event,
-        price: Some((conversation.id, end.price_before_next())),
+        price: Some((conversation.id, end.price_after(task.price))),
         run: Some(run_notes(step, &end)),
         story: story.filter(|_| has_answered),
         weakened: None,
@@ -418,8 +418,11 @@ impl Task {
             ..conversation
         };
         let (end, told) = self.run_once(place, new).await?;
+        // Only the time of the first run counts, or its price of nothing would look like that
+        // of both.
         let again = end.spent_since(PriceBefore::New);
-        Ok((end, spent.plus(again), told))
+        let seconds = spent.seconds.saturating_add(again.seconds);
+        Ok((end, Spent { seconds, ..again }, told))
     }
 
     async fn run_once(
