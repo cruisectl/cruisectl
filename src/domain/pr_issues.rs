@@ -40,13 +40,12 @@ pub fn issues_in_branch(branch: &str, repo: &str) -> Vec<(StoryKey, Link)> {
     let last = branch.rsplit('/').next().unwrap_or_default();
     let of_repo = |number: &str| StoryKey(format!("{repo}#{number}"));
     let start = number(last).map(|number| {
-        let is_sure = after_a_word(branch).any(|other| other == number);
+        let is_sure = after_a_word(branch).any(|(other, _)| other == number);
         let link = if is_sure { Link::Branch } else { Link::Number };
         (of_repo(number), link)
     });
-    let sure = |key| (key, Link::Branch);
-    let others = of_other_repos(last).map(sure);
-    let words = after_a_word(branch).map(of_repo).map(sure);
+    let others = of_other_repos(last).map(|key| (key, Link::Branch));
+    let words = after_a_word(branch).map(|(number, link)| (of_repo(number), link));
     let all = others.chain(start).chain(words);
     all.filter(|(key, _)| key.issue().is_some()).collect()
 }
@@ -69,16 +68,25 @@ fn of_other_repos(name: &str) -> impl Iterator<Item = StoryKey> {
     })
 }
 
-fn after_a_word(branch: &str) -> impl Iterator<Item = &str> {
-    WORDS.iter().flat_map(move |word| {
-        let ends = branch.match_indices('-').map(|(at, _)| at + 1);
-        ends.filter_map(move |end| {
+/// Within a part of the branch, such a word can come from the title of another issue. So with
+/// another number in the branch, it is only a guess.
+fn after_a_word(branch: &str) -> impl Iterator<Item = (&str, Link)> {
+    let mut alone = branch
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_digit()));
+    let first = alone.next();
+    let is_only = alone.all(|other| Some(other) == first);
+    let ends = branch.match_indices('-').map(|(at, _)| at + 1);
+    ends.filter_map(move |end| {
+        let before = WORDS.iter().find_map(|word| {
             let start = end.checked_sub(word.len())?;
             let is_word = branch.get(start..end)?.eq_ignore_ascii_case(word);
-            let is_whole = !branch[..start].ends_with(char::is_alphanumeric);
-            let number = number(&branch[end..])?;
-            (is_word && is_whole).then_some(number)
-        })
+            let before = &branch[..start];
+            (is_word && !before.ends_with(char::is_alphanumeric)).then_some(before)
+        })?;
+        let is_sure = is_only || before.is_empty() || before.ends_with('/');
+        let link = if is_sure { Link::Branch } else { Link::Number };
+        Some((number(&branch[end..])?, link))
     })
 }
 

@@ -138,7 +138,7 @@ pub enum Link {
     Closes,
     Branch,
     Title,
-    /// Its branch begins with the number of the issue, which can also mean something else.
+    /// The number of the issue is in its branch, where it can also mean something else.
     Number,
     /// Only the text names the story.
     Guess,

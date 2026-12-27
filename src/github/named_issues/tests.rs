@@ -105,7 +105,7 @@ fn issues_come_in_the_order_of_the_text() {
 fn what_github_closes_comes_before_all_that_the_texts_say() {
     let closed = closed(1, &json!([issue("shop/web", 7)]));
     let body = "Closes shop/web#7, like #7, #4 and #3";
-    let found = named("feat/2-tax-issue-1", "Tax (#3)", body, Some(&closed));
+    let found = named("issue-1/2-tax", "Tax (#3)", body, Some(&closed));
     let expected = [
         ("shop/web#7", Link::Closes),
         ("shop/pay#2", Link::Number),

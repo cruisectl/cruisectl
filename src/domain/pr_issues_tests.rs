@@ -70,16 +70,48 @@ fn a_number_after_a_word_for_issues_is_no_guess() {
 fn the_number_at_the_start_comes_before_all_others() {
     let expected = [
         is("shop/pay#12", Link::Number),
+        is("shop/pay#7", Link::Number),
+    ];
+    assert_eq!(
+        found("feat/12-fix-regression-of-issue-7"),
+        expected.concat()
+    );
+    let expected = [
+        is("shop/pay#12", Link::Number),
         is("shop/pay#7", Link::Branch),
     ];
-    let expected = expected.concat();
-    assert_eq!(found("feat/12-fix-regression-of-issue-7"), expected);
-    assert_eq!(found("issue-7/12-totals"), expected);
+    assert_eq!(found("issue-7/12-totals"), expected.concat());
     let expected = [
         is("shop/web#12", Link::Branch),
-        is("shop/pay#7", Link::Branch),
+        is("shop/pay#7", Link::Number),
     ];
     assert_eq!(found("feat/shop.web_12-like-issue-7"), expected.concat());
+}
+
+#[test]
+fn the_word_that_comes_first_counts_first() {
+    for branch in ["gh-12-like-issue-7", "issue-12-like-gh-7"] {
+        let expected = [
+            is("shop/pay#12", Link::Branch),
+            is("shop/pay#7", Link::Number),
+        ];
+        assert_eq!(found(branch), expected.concat(), "{branch}");
+    }
+}
+
+/// The settings can put the key anywhere, so the other number can be the one that is meant.
+#[test]
+fn a_word_within_a_name_with_another_number_is_a_guess() {
+    for branch in [
+        "fix-12-fix-regression-of-issue-7",
+        "alex/12/fix-regression-of-issue-7",
+        "fix/fix-regression-of-issue-7-12",
+    ] {
+        assert_eq!(found(branch), is("shop/pay#7", Link::Number), "{branch}");
+    }
+    for branch in ["fix-issue-7", "fix/issue-7-part-2", "fix/v2-of-issue-7"] {
+        assert_eq!(found(branch), is("shop/pay#7", Link::Branch), "{branch}");
+    }
 }
 
 #[test]
