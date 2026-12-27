@@ -99,11 +99,11 @@ impl Engine {
         };
         let (ground, choice) = match (ground, chosen) {
             (Ok(ground), Ok(Chosen::Go(choice))) => (ground, choice),
-            (_, Ok(Chosen::Ask(question, target))) => {
+            (_, Ok(Chosen::Ask(first))) => {
                 self.ask_first(account, writings).await;
                 return Ok(StoryAnswer::NeedsAiConsent {
-                    question,
-                    target: Box::new(target),
+                    question: first.text(),
+                    target: Box::new(first.target),
                     unsaved,
                 });
             }

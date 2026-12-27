@@ -140,6 +140,7 @@ fn describe(job: &LiveJob, places: &Places, version: &str) -> Result<LiveStart, 
         network: Network {
             hosts: hosts.collect(),
             local_port: None,
+            model: None,
         },
         task,
     })

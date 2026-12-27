@@ -15,7 +15,7 @@ use super::support::*;
 
 const QUESTIONS: &str = "1. Who gets the message?\n2. Until when?";
 
-fn on_backlog(data: Snapshot, key: &str) -> Ui {
+pub fn on_backlog(data: Snapshot, key: &str) -> Ui {
     let mut ui = Ui::showing(data);
     ui.command(":backlog");
     go_to(&mut ui, key);
@@ -27,11 +27,11 @@ fn with_questions(holds: Holds) -> Snapshot {
 }
 
 /// The one request about a story, with its number.
-fn asked(effects: &[Effect]) -> (u64, StoryRequest) {
+pub fn asked(effects: &[Effect]) -> (u64, StoryRequest) {
     new_story::asked(effects)
 }
 
-fn key(name: &str) -> StoryKey {
+pub fn key(name: &str) -> StoryKey {
     StoryKey(name.into())
 }
 
@@ -323,20 +323,6 @@ fn a_small_window_has_them_further_down_in_the_menu() {
 }
 
 #[test]
-fn a_selection_is_not_checked_by_halves() {
-    let mut ui = on_backlog(snapshot(), "PAY-155");
-    ui.keys("vjv");
-
-    assert_eq!(ui.command(":ready"), []);
-
-    assert!(ui.shows("Only one story at a time"), "{}", ui.text());
-    ui.size = (100, 45);
-    ui.right_click("PAY-155");
-    assert!(ui.shows("Type a command ("), "{}", ui.text());
-    assert!(!ui.shows("Check if it's ready"), "{}", ui.text());
-}
-
-#[test]
 fn a_lost_engine_is_said() {
     let mut ui = on_backlog(snapshot(), "PAY-155");
     ui.command(":ready");
@@ -510,7 +496,7 @@ fn a_question_brings_no_control_characters_into_the_comment() {
 }
 
 /// The window with the stories of one site. Both sites have the same keys.
-fn site(name: &str) -> Snapshot {
+pub fn site(name: &str) -> Snapshot {
     let account = JiraAccount {
         site: name.into(),
         email: "alex@shop.example".into(),

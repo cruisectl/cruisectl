@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use jiff::Timestamp;
 use rustix::process::Signal;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
@@ -14,13 +15,14 @@ use tokio::signal::unix::{SignalKind, signal};
 use super::lock::{Lock, LockError};
 use super::log::{self, Hidden};
 use super::notify::Desktop;
+use super::open_file::CodeFiles;
 use super::server::Server;
 use super::socket::Socket;
 use super::{Desk, Engine};
 use crate::ai::{Environment, Host, Limits, Programs};
 use crate::cli::Service;
 use crate::demo;
-use crate::engine::hosting::Host as WorkHost;
+use crate::engine::hosting::{Host as WorkHost, settings_in};
 use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
@@ -147,6 +149,10 @@ async fn serve(
     }
     let desk = Desk::new(drafts, settings).with_ai(programs(paths, demo), consents);
     engine.keep_drafts(desk).await;
+    let of_user = settings_in(paths.config_file.clone(), paths.profile.flags());
+    let files = CodeFiles::new(&paths.data_dir, (!demo).then_some(of_user));
+    let files = engine.set_code_files(files);
+    tokio::spawn(async move { files.keep_removing_old_copies().await });
     let server = Server::new(engine.clone());
     let mut socket = Socket::open(paths, lock).map_err(file_error(&paths.runtime_dir))?;
     if !demo {
@@ -157,6 +163,10 @@ async fn serve(
         let engine = engine.clone();
         // It ends with the works when the server closes.
         tokio::spawn(async move { engine.run_works().await });
+    }
+    if demo {
+        let (pr, seen) = demo::last_look(Timestamp::now());
+        engine.saw(&pr, seen);
     }
     if demo && let Some(folder) = paths.database.parent() {
         engine.start_demo(folder).await;

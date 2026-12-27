@@ -53,6 +53,7 @@ impl App {
         }
         // Some terminals report every move.
         if event.kind != MouseEventKind::Moved {
+            self.note_seen(now);
             self.forget_way_out();
             self.made = None;
         }
@@ -370,8 +371,10 @@ impl App {
 
     /// One click is too little for a command that ends the work of others.
     fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
-        if command::parse(text) != Ok(Cmd::Shutdown) {
-            return self.run_typed(text);
+        match command::parse(text) {
+            Ok(Cmd::Shutdown) => {}
+            Ok(Cmd::Improve) => return self.run(Cmd::Improve),
+            _ => return self.run_typed(text),
         }
         let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
         prompt.fill_in(text.trim_start_matches(':'));

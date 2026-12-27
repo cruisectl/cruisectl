@@ -27,12 +27,16 @@ pub(super) fn pause(error: &Failed) -> i64 {
     until.duration_since(Timestamp::now()).as_secs()
 }
 
-pub(super) fn is_about(seconds: i64, expected: i64) -> bool {
-    (expected - 3..=expected + 3).contains(&seconds)
+/// The clock is the real one. It went on since the start of the test, for seconds if
+/// the computer is busy, and that can make the rest of a pause shorter.
+pub(super) fn is_about(seconds: i64, expected: i64, start: Timestamp) -> bool {
+    let passed = Timestamp::now().duration_since(start).as_secs();
+    (expected - 3 - passed..=expected + 3).contains(&seconds)
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_limit_is_no_missing_right() {
+    let start = Timestamp::now();
     let limit = Reply::says(403, "API rate limit exceeded")
         .header(RIGHTS, "contents=read")
         .left("core", 0, 1200);
@@ -41,7 +45,7 @@ async fn a_limit_is_no_missing_right() {
     let first = pause(&read(&client).await.expect_err("should fail"));
     let second = pause(&read(&client).await.expect_err("should fail"));
 
-    assert!(is_about(first, 1200) && is_about(second, 1200));
+    assert!(is_about(first, 1200, start) && is_about(second, 1200, start));
     assert_eq!(asked(&fake).len(), 1, "nobody asks during a pause");
 }
 
@@ -128,8 +132,9 @@ async fn a_limit_without_a_time_is_waited_for_longer_each_time() {
     let (fake, client) = repo(vec![Reply::says(403, SECONDARY)]).await;
 
     for (seconds, requests) in [(60, 1), (120, 2), (240, 3)] {
+        let start = Timestamp::now();
         let left = pause(&read(&client).await.expect_err("should fail"));
-        assert!(is_about(left, seconds), "{left} for {seconds}");
+        assert!(is_about(left, seconds, start), "{left} for {seconds}");
         assert_eq!(asked(&fake).len(), requests);
         sleep(Duration::from_secs(seconds.unsigned_abs() + 2)).await;
     }
@@ -137,12 +142,13 @@ async fn a_limit_without_a_time_is_waited_for_longer_each_time() {
 
 #[tokio::test(start_paused = true)]
 async fn no_pause_is_longer_than_an_hour() {
+    let start = Timestamp::now();
     let asked = Reply::says(429, SECONDARY).header("Retry-After", "7200");
     let reset = Reply::says(403, SECONDARY).left("core", 0, 7200);
 
     for limit in [asked, reset] {
         let left = pause(&refused(limit).await);
-        assert!(is_about(left, 3600), "{left}");
+        assert!(is_about(left, 3600, start), "{left}");
     }
 }
 
@@ -160,6 +166,7 @@ async fn a_short_pause_is_waited_for() {
 
 #[tokio::test(start_paused = true)]
 async fn an_empty_budget_of_graphql_leaves_rest_alone() {
+    let began = Timestamp::now();
     let limit = Reply::graph(&json!(null), &[("RATE_LIMITED", "viewer")]).left("graphql", 0, 900);
     let (fake, client) = start(alex().query("Who", limit)).await;
     fake.on("GET", API, PAY, pay());
@@ -167,7 +174,7 @@ async fn an_empty_budget_of_graphql_leaves_rest_alone() {
     for _ in 0..2 {
         let error = client.ask::<Named>("query Who { viewer }", json!({})).await;
         let left = pause(&error.expect_err("should fail"));
-        assert!(is_about(left, 900), "{left}");
+        assert!(is_about(left, 900, began), "{left}");
     }
 
     assert_eq!(read(&client).await.expect("a repo").name, "pay");
@@ -176,14 +183,13 @@ async fn an_empty_budget_of_graphql_leaves_rest_alone() {
 
 #[tokio::test(start_paused = true)]
 async fn the_last_allowed_request_still_has_an_answer() {
+    let start = Timestamp::now();
     let (fake, client) = repo(vec![pay().left("core", 0, 600), pay()]).await;
 
     assert!(read(&client).await.is_ok());
 
-    assert!(is_about(
-        pause(&read(&client).await.expect_err("too much")),
-        600
-    ));
+    let left = pause(&read(&client).await.expect_err("too much"));
+    assert!(is_about(left, 600, start), "{left}");
     sleep(Duration::from_secs(602)).await;
     assert!(read(&client).await.is_ok());
     assert_eq!(asked(&fake).len(), 2);
