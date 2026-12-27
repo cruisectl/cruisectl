@@ -106,6 +106,8 @@ fn write_marked_data(home: &Home) -> String {
     );
     fs::write(paths.log_dir.join(format!("engine-{today}.log")), log).expect("write");
     fs::write(&paths.database, "zqx-database").expect("write");
+    let crash = r#"{"at":"2026-12-27T10:00:00Z","version":"0.1.0","place":"zqx zqx.rs:5"}"#;
+    fs::write(paths.data_dir.join("last-crash.json"), crash).expect("write");
     fs::create_dir_all(paths.data_dir.join("drafts")).expect("create");
     fs::write(paths.data_dir.join("drafts/zqx.md"), "zqx-draft").expect("write");
     today

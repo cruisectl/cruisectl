@@ -43,7 +43,8 @@ impl Engine {
             return Err(LOGIN_CHANGED.into());
         }
         if state.board.stories.iter().all(|story| story.key != key) {
-            let why = "The board doesn't show the story, so it stays where it is.";
+            let why = "The board doesn't show the story, so it stays where it is. Move it \
+                       in Jira.";
             return Ok(ToReview::Stays {
                 key,
                 why: why.into(),

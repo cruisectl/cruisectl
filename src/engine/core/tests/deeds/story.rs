@@ -230,6 +230,26 @@ async fn what_went_wrong_in_jira_is_not_said_about_the_pull_request() {
     assert!(!text.contains("Nothing was changed"), "{text}");
 }
 
+/// Neither the board nor another try can move it then.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_left_the_board_is_not_to_be_moved_there() {
+    let w = World::new().await;
+    let errand = ready(&w.draft());
+    w.order(1, &errand, &Consent::None).await;
+    w.hands.take_seconds(5);
+    let (engine, client, me) = (w.t.engine.clone(), w.t.me, w.login());
+    let doing =
+        tokio::spawn(async move { engine.do_deed(client, 1, Some(&me), errand, &YES).await });
+    wait_ms(1_000).await;
+    w.t.engine.change(|state| state.board.stories.clear());
+
+    let (text, is_whole) = read(doing.await.expect("no panic"));
+
+    assert!(!is_whole);
+    let end = "Can't find PAY-142 on your board. Look for it in Jira.";
+    assert!(text.ends_with(end), "{text}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_question_names_the_owner_and_a_yes_counts_only_for_them() {
     let w = World::new().await;
@@ -280,7 +300,10 @@ async fn a_story_of_another_account_is_never_touched() {
     let (text, is_whole) = read(w.agree_to(1, &errand).await);
 
     assert!(!is_whole);
-    assert!(text.ends_with("because the account changed."), "{text}");
+    assert!(
+        text.ends_with("because the account changed. Log in as before if you still want it."),
+        "{text}"
+    );
     assert!(w.t.fake.changes().is_empty());
 
     // Our log would name a story that this account may not have.
@@ -492,7 +515,10 @@ async fn what_was_not_read_never_moves_a_story() {
     w.t.engine
         .change(|state| state.board.stories.retain(|story| story.key != key(STORY)));
     let why = w.why_it_stays().await;
-    assert!(why.starts_with("The board doesn't show the story"), "{why}");
+    assert_eq!(
+        why,
+        "The board doesn't show the story, so it stays where it is. Move it in Jira."
+    );
 }
 
 /// The columns can be those of another board by then.

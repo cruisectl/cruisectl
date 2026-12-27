@@ -10,12 +10,16 @@ use serde_json::{Map, Value, json};
 pub(super) use self::fields::options;
 use self::fields::{Field, fields, fill, is_field_id};
 use super::client::NotDone;
+use super::outline::Outline;
 use super::wire::{list, text};
 use super::writer::{Rounds, Writer};
 use crate::domain::{Choice, Status, StatusId};
 use crate::ports::{PortError, StatusMove};
 
-/// A transition that leads to one of the wanted statuses.
+/// Of the statuses that a story can go to instead, so many are named.
+const MOST_NAMED: usize = 3;
+
+/// A transition that the story can take.
 struct Way {
     id: String,
     name: String,
@@ -80,8 +84,18 @@ impl Writer<'_> {
             return Ok(Plan::Stay(now));
         }
         if ways.is_empty() {
-            let target = self.outline().await?.target_name(&change.to);
-            return Err(no_way(&now, &target, all.is_empty()));
+            let outline = self.outline().await?;
+            if all.is_empty() {
+                return Err(no_way_out(&now));
+            }
+            let others = all.iter().filter_map(usable).map(|way| way.to);
+            let others = others.filter(|to| to.id != now.id);
+            return Err(no_way(
+                &outline,
+                &now,
+                &change.to,
+                &others.collect::<Vec<_>>(),
+            ));
         }
         let way = choose(ways, change, &now)?;
         let fields = fill(&way.fields, &change.fields, &story["fields"])?;
@@ -142,9 +156,13 @@ fn status(status: &Value) -> Option<Status> {
     })
 }
 
-/// A looped way leads back to where the story is.
 fn way(way: &Value, change: &StatusMove) -> Option<Way> {
-    let to = status(&way["to"]).filter(|to| change.to.contains(&to.id))?;
+    usable(way).filter(|way| change.to.contains(&way.to.id))
+}
+
+/// A looped way leads back to where the story is.
+fn usable(way: &Value) -> Option<Way> {
+    let to = status(&way["to"])?;
     let is_usable = way["looped"] != true && way["isAvailable"] != false;
     let id = text(&way["id"]).filter(|_| is_usable)?;
     Some(Way {
@@ -155,14 +173,55 @@ fn way(way: &Value, change: &StatusMove) -> Option<Way> {
     })
 }
 
-fn no_way(from: &Status, to: &str, has_none: bool) -> PortError {
+fn no_way_out(from: &Status) -> PortError {
+    PortError::Refused(format!(
+        "Jira offers you no way out of {}. You may lack the permission to move stories. Ask a \
+         Jira administrator.",
+        from.name
+    ))
+}
+
+/// `others` are where the story can go instead. The user can only move it to another
+/// column, so the rest is named only if there is nothing else.
+fn no_way(outline: &Outline, from: &Status, to: &[StatusId], others: &[Status]) -> PortError {
+    let here = outline.column_of(&from.id);
+    let is_elsewhere = |to: &&Status| {
+        let column = outline.column_of(&to.id);
+        column.is_some() && column != here
+    };
+    let name = |to: &Status| outline.status_name(&to.id, &to.name);
+    let on_board = others.iter().filter(is_elsewhere).map(name);
     let from = &from.name;
-    PortError::Refused(if has_none {
-        format!(
-            "Jira offers you no way out of {from}. You may lack the permission to move stories."
-        )
+    let next = if let Some(names) = one_of(on_board) {
+        format!("From {from}, it can go to {names}.")
+    } else if let Some(names) = one_of(others.iter().map(|to| to.name.clone())) {
+        format!("In Jira, it can go to {names}.")
     } else {
-        format!("Jira's workflow has no way from {from} to {to}.")
+        "Look at the story in Jira.".into()
+    };
+    let to = outline.target_name(to);
+    PortError::Refused(format!(
+        "Jira's workflow has no way from {from} to {to}. {next}"
+    ))
+}
+
+/// Such as `A, B or C`. Several ways can lead to the same status. `None` without any.
+fn one_of(all: impl Iterator<Item = String>) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in all {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    // "1 other" would be no shorter than its name.
+    if names.len() > MOST_NAMED + 1 {
+        let left = names.split_off(MOST_NAMED).len();
+        names.push(format!("{left} others"));
+    }
+    let last = names.pop()?;
+    Some(match names.as_slice() {
+        [] => last,
+        names => format!("{} or {last}", names.join(", ")),
     })
 }
 

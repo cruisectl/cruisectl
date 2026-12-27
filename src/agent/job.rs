@@ -27,7 +27,9 @@ pub struct StepJob {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rights {
-    /// Can look at files, but has no way to change them or to run a command.
+    /// Can look at files, but not change them. Claude Code and `OpenCode` get no way to run
+    /// a command either. Codex has no other way to read a file, so it can run all that is in
+    /// the sandbox, also programs of the repo, and send something to its service.
     Read,
     Write,
 }

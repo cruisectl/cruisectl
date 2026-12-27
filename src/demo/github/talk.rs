@@ -77,6 +77,7 @@ pub(super) fn remark(author: Person, at: Timestamp, text: &str) -> Remark {
         edited_by: None,
         kind: RemarkKind::Thread,
         at,
+        sent: None,
         edited: None,
         text: text.into(),
         is_cut: false,

@@ -126,16 +126,22 @@ fn answers<'a>(s: &Index, pr: &'a Pr) -> Vec<&'a Review> {
 /// Of those that wait for an answer and didn't come with one of these reviews. What bots
 /// write comes in masses.
 fn newest_comment(s: &Index, pr: &Pr, answers: &[&Review]) -> Option<Timestamp> {
-    let sent = |x: &RemarkHead| x.sent.unwrap_or(x.at);
     let is_part = |x: &RemarkHead| {
         let mut own = answers
             .iter()
             .filter(|review| review.person.id == x.author.id);
-        own.any(|review| review.asked.is_some_and(|at| sent(x) <= at + SENT_TOGETHER))
+        own.any(|review| {
+            review
+                .asked
+                .is_some_and(|at| x.shown_at() <= at + SENT_TOGETHER)
+        })
     };
     let open = pr.remarks.iter().flatten().filter(|x| x.open);
     let of_people = open.filter(|x| !x.from_ai && !x.is_bot && !s.is_me(&x.author));
-    of_people.filter(|x| !is_part(x)).map(sent).max()
+    of_people
+        .filter(|x| !is_part(x))
+        .map(RemarkHead::shown_at)
+        .max()
 }
 
 /// Whether an agent looks after changes and pipelines by itself, or stands still until the

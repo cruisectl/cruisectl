@@ -48,12 +48,14 @@ mod run_index;
 mod running;
 mod session;
 mod size;
+pub mod slides;
 mod snapshot;
 mod spot;
 pub mod sprint_name;
 mod sprints;
 mod story;
 mod subject;
+pub mod tidy_up;
 mod to_review;
 mod to_team;
 mod unsaved;
@@ -109,7 +111,7 @@ pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    LocalNote, OpenWork, Reviewer,
+    CopiedFile, LocalNote, OpenWork, Preparing, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,

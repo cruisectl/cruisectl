@@ -300,5 +300,8 @@ async fn an_answer_whose_readers_nobody_knows_is_not_sent() {
         kind: PostKind::Comment,
     };
     let reason = why(w.ask(request).await);
-    assert_eq!(reason, "This comment was deleted in Jira.");
+    assert_eq!(
+        reason,
+        "This comment was deleted in Jira. Write a new one instead."
+    );
 }

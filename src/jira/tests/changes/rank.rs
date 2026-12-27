@@ -110,7 +110,10 @@ async fn a_neighbor_in_another_list_is_refused() {
 
     let ranked = reader.jira.rank(&change).await;
 
-    assert_eq!(ranked, refused("PAY-1 is in another list."));
+    assert_eq!(
+        ranked,
+        refused("PAY-1 is in another list. Look at the board again.")
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -120,7 +123,10 @@ async fn a_207_with_a_failure_is_a_refusal() {
 
     let ranked = reader.jira.rank(&up()).await;
 
-    assert_eq!(ranked, refused("Jira can't rank this now."));
+    assert_eq!(
+        ranked,
+        refused("Jira can't rank this now. Look at the story in Jira.")
+    );
     assert_eq!(reader.really(None), ["PAY-4", "PAY-5", "PAY-6", "PAY-7"]);
 }
 
@@ -132,7 +138,7 @@ async fn a_207_is_read_story_by_story() {
         (json!({"entries": [entry(10_006, 200)]}), Ok(())),
         (
             json!({"entries": [entry(10_006, 503)]}),
-            refused("Jira refused this (error 503)."),
+            refused("Jira refused this (error 503). Look at the story in Jira."),
         ),
         (
             json!({"entries": [entry(10_007, 200)]}),
@@ -215,7 +221,8 @@ async fn a_list_that_lacks_the_story_for_now_is_no_conflict() {
 
     let ranked = reader.jira.rank(&up()).await;
 
-    let text = "Jira's list of the backlog doesn't show PAY-6, so it can't be ranked.";
+    let text = "Jira's list of the backlog doesn't show PAY-6, so it can't be ranked. \
+        Look at the story in Jira.";
     assert_eq!(ranked, refused(text));
 }
 
@@ -243,7 +250,8 @@ async fn a_story_that_a_board_without_sprints_lacks_is_no_conflict() {
 
     let ranked = reader.jira.rank(&change).await;
 
-    let text = "Jira's list of the board doesn't show PAY-4, so it can't be ranked.";
+    let text = "Jira's list of the board doesn't show PAY-4, so it can't be ranked. \
+        Look at the story in Jira.";
     assert_eq!(ranked, refused(text));
 }
 

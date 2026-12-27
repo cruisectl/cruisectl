@@ -11,6 +11,7 @@ use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::words::{POINT, age, count, duration, price, work_mark};
+use crate::clean::in_one_line;
 use crate::domain::work::{
     CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step,
     TestsEnd, Tried, WorkId, WorkPage, WorkView,
@@ -366,7 +367,11 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
         return;
     };
     let theme = doc.theme;
-    doc.field_with("Command", Long::text(Span::raw(clean(command))), Vec::new());
+    doc.field_with(
+        "Command",
+        Long::text(Span::raw(in_one_line(command))),
+        Vec::new(),
+    );
     let (sign, text, tone) = match tests.how {
         TestsEnd::Passed => (signs::DONE, "passed".into(), Tone::Good),
         TestsEnd::Code(code) => {
