@@ -84,6 +84,10 @@ fn all_words_have_to_match() {
     let texts = ["Sprinting starter", "Start a sprinter"];
     let best = ["Start a sprinter", "Sprinting starter"];
     assert_eq!(among("start sprint", &texts), best);
+
+    let texts = ["Start a story", "Starting ticketing"];
+    let best = ["Starting ticketing", "Start a story"];
+    assert_eq!(among("start ticket", &texts), best);
 }
 
 #[test]
@@ -114,23 +118,26 @@ fn two_letters_find_only_the_start_of_a_word() {
     let texts = ["Undo", "Move down", "Do it"];
     assert_eq!(among("do", &texts), ["Do it", "Move down"]);
     assert_eq!(among("ndo", &texts), ["Undo"]);
+    // "ticket" means the same as "story", but this can be the start of anything.
+    assert!(among("ti", &["Open the story"]).is_empty());
 }
 
 #[test]
 fn a_small_typo_still_finds_it() {
     let texts = ["Open the board", "Open the pipelines", "Open the log"];
-    for typed in ["boadr", "bord", "borad", "boarx", "boardd"] {
+    for typed in ["boadr", "bard", "boarx", "boardd"] {
         assert_eq!(among(typed, &texts), ["Open the board"], "{typed}");
     }
     assert_eq!(among("pipilenes", &texts), ["Open the pipelines"]);
-    assert_eq!(among("open bord", &texts), ["Open the board"]);
+    assert_eq!(among("open bard", &texts), ["Open the board"]);
 }
 
 #[test]
 fn too_many_typos_find_nothing() {
     let texts = ["Open the board", "Open the pipelines"];
-    // Two in a short word, three in a long one, and one in the first letter.
-    for typed in ["bxxrd", "pipxxxnes", "voard"] {
+    // Two in a short word, three in a long one, one in the first letter, and two
+    // letters that changed places with something else wrong behind them.
+    for typed in ["bxxrd", "pipxxxnes", "voard", "baodr", "baordxx"] {
         assert!(among(typed, &texts).is_empty(), "{typed}");
     }
 }
@@ -138,7 +145,7 @@ fn too_many_typos_find_nothing() {
 #[test]
 fn three_letters_allow_no_typo() {
     assert!(among("lgo", &["Open the log"]).is_empty());
-    assert!(among("lok", &["Open the log"]).is_empty());
+    assert!(among("lug", &["Open the log"]).is_empty());
 }
 
 /// Otherwise "start" would come up for everybody who types "stat" for "status".
@@ -256,7 +263,7 @@ fn any_text_is_fine_and_nothing_is_found_twice() {
         "request",
         "the",
         "Open",
-        "stroy",
+        "tiket",
         "pr",
         "s",
         "ies",

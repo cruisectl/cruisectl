@@ -139,10 +139,10 @@ fn parts(words: &[String]) -> Vec<Vec<String>> {
     };
     let mut parts = Vec::new();
     while !left.is_empty() {
-        let names = SAME.iter().copied().flatten().map(|name| self::words(name));
-        let starts =
-            names.filter(|name| left.len() >= name.len() && is_same(&left[..name.len()], name));
-        let count = starts.map(|name| name.len()).max().unwrap_or(1);
+        let mut names = SAME.iter().copied().flatten().map(|name| self::words(name));
+        let is_next =
+            |name: &Vec<String>| left.len() >= name.len() && is_same(&left[..name.len()], name);
+        let count = names.find(is_next).map_or(1, |name| name.len());
         parts.push(left.drain(..count).collect());
     }
     parts
@@ -158,14 +158,14 @@ fn fit(part: &[String], texts: &[Vec<String>], with_typos: bool) -> Option<Fit> 
     if let Some(fit) = fits.and_then(|fits| fits.into_iter().max()) {
         return Some(fit);
     }
-    let is_there = |name: &&str| {
+    let is_there = |name: &str| {
         let name = words(name);
         let mut places = texts.iter().flat_map(|text| text.windows(name.len()));
         places.any(|place| is_same(place, &name))
     };
     let mut groups = SAME
         .iter()
-        .filter(|names| names.iter().any(|name| is_there(&name)));
+        .filter(|names| names.iter().any(|name| is_there(name)));
     if groups
         .clone()
         .any(|names| names.iter().any(|name| is_name(part, name)))
@@ -216,15 +216,12 @@ fn singular(word: &str) -> String {
 
 /// Longer words may have more mistakes. The first letter is mostly right.
 fn is_typo(typed: &str, word: &str) -> bool {
-    let (count, others) = (typed.chars().count(), word.chars().count());
-    let most = match count {
+    let most = match typed.chars().count() {
         ..4 => return false,
         4..8 => 1,
         _ => 2,
     };
-    // Counting the changes takes long for a long text.
-    count.abs_diff(others) <= most
-        && typed.chars().next() == word.chars().next()
+    typed.chars().next() == word.chars().next()
         && (distance(typed, word) <= most || has_swapped(typed, word))
 }
 
