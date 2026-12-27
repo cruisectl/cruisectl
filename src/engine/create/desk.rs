@@ -16,7 +16,7 @@ use super::keep::Late;
 use crate::ai::Programs;
 use crate::config::Config;
 use crate::domain::{JiraAccount, KnownText, StoryInput, StoryKey, Unsaved, UnsavedStage, in_line};
-use crate::engine::text::{REPORT, SLOW_DISK_NOW};
+use crate::engine::text::{REPORT, SLOW_DISK};
 use crate::story_draft::{
     Draft, DraftStage, DraftStore, EditStore, Finished, PostStore, Sources, Template, TemplateFile,
 };
@@ -107,7 +107,7 @@ pub(in crate::engine) async fn on_disk<T: Send + 'static>(
     match timeout(DISK_LIMIT, spawn_blocking(work)).await {
         Ok(Ok(result)) => Ok(result),
         Ok(Err(_)) => Err(REPORT.into()),
-        Err(_) => Err(SLOW_DISK_NOW.into()),
+        Err(_) => Err(SLOW_DISK.into()),
     }
 }
 

@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::super::text::{Label, OFFLINE, STOPPING, not_logged, one_line};
+use super::super::text::{Label, OFFLINE, STOPPING, not_logged, one_line, try_again};
 use super::desk::{Agreed, Sender};
 use super::improved::unseen_change;
 use super::undo::EditUndo;
@@ -191,7 +191,7 @@ impl Engine {
     ) -> Result<Changed, PortError> {
         let sent = EditState::Sent(Box::new(change.clone()));
         let kept = self.set_edit_state(account, id, sent).await;
-        kept.map_err(PortError::NotSent)?;
+        kept.map_err(|why| PortError::NotSent(try_again(why)))?;
         self.send_noted(account, log, change).await
     }
 

@@ -191,8 +191,18 @@ pub fn before_itself(key: &StoryKey) -> String {
 }
 
 pub const SLOW_DISK: &str = "The disk took too long.";
-/// The same for what the user has just done.
+/// The same for a step of the user that ended there. Not for work in the background, and
+/// not after Jira took something: another try could do that twice.
 pub const SLOW_DISK_NOW: &str = "The disk took too long. Try again.";
+
+/// Says so if a step of the user ended because of that.
+pub fn try_again(why: String) -> String {
+    if why == SLOW_DISK {
+        SLOW_DISK_NOW.into()
+    } else {
+        why
+    }
+}
 
 /// For a change that must not be sent without its log entry.
 pub fn not_logged(why: &str) -> String {

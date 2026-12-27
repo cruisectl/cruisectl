@@ -18,7 +18,7 @@ pub use self::desk::Posts;
 use self::desk::{PostEntry, new_draft};
 use super::Engine;
 use super::create::{Account, Left, end_aside, on_disk, set_aside};
-use super::text::SLOW_DISK_NOW;
+use super::text::{SLOW_DISK, try_again};
 use super::trouble::Source;
 use crate::domain::{KnownText, PostAnswer, PostForm, PostKind, PostPage, PostRequest, StoryKey};
 use crate::ports::{OpenPost, PortError};
@@ -255,14 +255,15 @@ impl Engine {
         };
         let removed = self.remove_post(id).await;
         end_aside(self.post_files(), aside, removed.is_ok()).await;
-        removed.map(|()| PostAnswer::Done(String::new()))
+        removed.map_err(try_again)?;
+        Ok(PostAnswer::Done(String::new()))
     }
 
     pub(super) async fn save_post(&self, draft: &PostDraft) -> Result<(), String> {
         let desk = self.desk().ok_or(NO_DRAFTS)?;
         let (store, draft) = (desk.posts.clone(), self.lock().posts.for_disk(draft));
         let saved = on_disk(move || store.save(&draft)).await;
-        saved.unwrap_or_else(|_| Err(SLOW_DISK_NOW.into()))
+        saved.unwrap_or_else(|_| Err(SLOW_DISK.into()))
     }
 
     /// The caller has its turn.
