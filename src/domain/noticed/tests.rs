@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::Likeness;
 use crate::domain::fixtures::{at, key};
 
 const WHAT: &str = "The refund rounds to whole francs";
@@ -24,6 +25,10 @@ fn origin(step: u128, second: i64) -> Origin {
     }
 }
 
+fn read(noticed: &Value) -> Claims {
+    Claims::read(noticed).expect("a list")
+}
+
 fn there(_: &str) -> InCommit {
     InCommit::Yes { lines: Some(40) }
 }
@@ -41,7 +46,7 @@ fn place(path: &str, line: Option<u32>) -> FilePlace {
 
 /// The file of the only one, if the commit says this about it.
 fn file_of(file: Value, line: Value, in_commit: InCommit) -> NoticedFile {
-    let claims = Claims::read(&json!([one(file, line, WHAT)]));
+    let claims = read(&json!([one(file, line, WHAT)]));
     let kept = claims.keep(&origin(1, 1), |_| in_commit);
     assert_eq!(kept.len(), 1);
     kept[0].file.clone()
@@ -52,7 +57,7 @@ mod reading {
 
     #[test]
     fn what_an_agent_noticed_is_kept_with_its_file_and_reason() {
-        let claims = Claims::read(&json!([one(json!(REFUND), json!(12), WHAT)]));
+        let claims = read(&json!([one(json!(REFUND), json!(12), WHAT)]));
         assert_eq!(claims.left_out, 0);
         assert_eq!(claims.paths(), [REFUND]);
 
@@ -67,10 +72,18 @@ mod reading {
     }
 
     #[test]
-    fn an_agent_can_notice_nothing() {
+    fn only_an_empty_list_is_nothing() {
+        assert_eq!(read(&json!([])), Claims::default());
+
         let answer = json!({});
-        for nothing in [&json!([]), &json!(null), &answer["noticed"]] {
-            assert_eq!(Claims::read(nothing), Claims::default());
+        for no_list in [
+            &json!(null),
+            &answer["noticed"],
+            &json!("a text"),
+            &json!({ "what": WHAT }),
+            &json!(true),
+        ] {
+            assert_eq!(Claims::read(no_list), None, "{no_list}");
         }
     }
 
@@ -82,7 +95,7 @@ mod reading {
             .map(|text| one(json!(REFUND), json!(null), text))
             .collect();
 
-        let claims = Claims::read(&json!(all));
+        let claims = read(&json!(all));
 
         assert_eq!(claims.left_out, 3);
         let kept = claims.keep(&origin(1, 1), there);
@@ -107,16 +120,11 @@ mod reading {
             one(json!(REFUND), json!(1), " \u{200b}\n"),
             json!({ "file": REFUND, "line": 1, "what": 7, "why": WHY }),
         ] {
-            let claims = Claims::read(&json!([broken, one(json!(REFUND), json!(1), WHAT)]));
+            let claims = read(&json!([broken, one(json!(REFUND), json!(1), WHAT)]));
             assert_eq!(claims.left_out, 1, "{broken}");
             let kept = claims.keep(&origin(1, 1), there);
             assert_eq!(kept.len(), 1, "{broken}");
             assert_eq!(kept[0].what.as_str(), WHAT);
-        }
-        for no_list in [json!("a text"), json!({ "what": WHAT }), json!(true)] {
-            let claims = Claims::read(&no_list);
-            assert_eq!(claims.left_out, 1, "{no_list}");
-            assert_eq!(claims.keep(&origin(1, 1), there).len(), 0);
         }
     }
 
@@ -125,17 +133,19 @@ mod reading {
         let mut all = vec![json!(null)];
         all.extend(vec![one(json!(REFUND), json!(1), WHAT); MOST_NOTICED]);
 
-        let claims = Claims::read(&json!(all));
+        let claims = read(&json!(all));
 
         assert_eq!(claims.left_out, 1);
-        assert_eq!(claims.keep(&origin(1, 1), there).len(), MOST_NOTICED);
+        let kept = claims.keep(&origin(1, 1), there);
+        let places: Vec<usize> = kept.iter().map(|it| it.nth).collect();
+        assert_eq!(places, [1, 2, 3, 4, 5], "as in the answer");
     }
 
     #[test]
     fn without_a_reason_it_is_kept_all_the_same() {
         for why in [json!(null), json!(" "), json!(3)] {
             let claim = json!({ "file": null, "line": null, "what": WHAT, "why": why });
-            let kept = Claims::read(&json!([claim])).keep(&origin(1, 1), there);
+            let kept = read(&json!([claim])).keep(&origin(1, 1), there);
             assert_eq!(kept[0].why, None, "{why}");
         }
     }
@@ -146,7 +156,7 @@ mod reading {
         let mut long = one(json!(null), json!(null), &what);
         long["why"] = json!("b ".repeat(LONGEST_WHY));
 
-        let kept = Claims::read(&json!([long])).keep(&origin(1, 1), there);
+        let kept = read(&json!([long])).keep(&origin(1, 1), there);
 
         let what = kept[0].what.as_str();
         assert!(!what.contains(['\u{1b}', '\u{202e}', '\n']), "{what:?}");
@@ -209,7 +219,7 @@ mod files {
     #[test]
     fn a_path_that_leads_out_of_the_repo_is_no_file_of_it() {
         for path in ["/etc/passwd", "../pay/src/refund.rs", "src/../../x", "."] {
-            let claims = Claims::read(&json!([one(json!(path), json!(1), WHAT)]));
+            let claims = read(&json!([one(json!(path), json!(1), WHAT)]));
             assert!(claims.paths().is_empty(), "{path}");
             let kept = claims.keep(&origin(1, 1), there);
             assert_eq!(kept[0].file, NoticedFile::NotThere, "{path}");
@@ -218,6 +228,38 @@ mod files {
             file_of(json!(["src"]), json!(1), YES),
             NoticedFile::NotThere
         );
+    }
+
+    /// A part of one could be another file.
+    #[test]
+    fn a_path_that_is_too_long_is_none_and_never_cut() {
+        let longest = "a".repeat(LONGEST_PATH);
+        let of = |path: &str| read(&json!([one(json!(path), json!(1), WHAT)]));
+        assert_eq!(of(&longest).paths(), [&longest]);
+
+        let claims = of(&(longest + "a"));
+        assert!(claims.paths().is_empty());
+        let kept = claims.keep(&origin(1, 1), |_| InCommit::Unknown);
+        assert_eq!(kept[0].file, NoticedFile::NotThere);
+    }
+
+    #[test]
+    fn a_line_at_the_end_of_a_path_is_no_part_of_it() {
+        for (path, line, expected) in [
+            ("src/refund.rs:12", json!(null), Some(12)),
+            ("src/refund.rs:12:5", json!(null), Some(12)),
+            ("src/refund.rs:12-20", json!(null), Some(12)),
+            ("src/refund.rs:12", json!(7), Some(7)),
+            ("src/refund.rs:0", json!(null), None),
+            ("src/refund.rs:", json!(7), Some(7)),
+        ] {
+            let file = file_of(json!(path), line, YES);
+            assert_eq!(file.place(), Some(&place(REFUND, expected)), "{path}");
+        }
+        for name in ["src/a:b.rs", "src/12", "src/a:-"] {
+            let file = file_of(json!(name), json!(null), YES);
+            assert_eq!(file.place(), Some(&place(name, None)));
+        }
     }
 
     #[test]
@@ -229,7 +271,7 @@ mod files {
             REFUND,
         ];
         let all = paths.map(|path| one(json!(path), json!(null), WHAT));
-        let claims = Claims::read(&json!(all));
+        let claims = read(&json!(all));
         assert_eq!(claims.paths(), [REFUND]);
         for it in claims.keep(&origin(1, 1), there) {
             assert_eq!(it.file, NoticedFile::There(place(REFUND, None)));
@@ -298,6 +340,22 @@ mod grouping {
         assert_eq!(seconds(&all), [vec![1, 3], vec![2]]);
     }
 
+    /// Else a general thing that is said about many files would pull all about them into a
+    /// single group.
+    #[test]
+    fn who_joins_by_words_does_not_bring_its_file_along() {
+        let all = [
+            noticed(1, there(REFUND), "This function has no test"),
+            noticed(2, there("src/login.rs"), "The function has no tests"),
+            noticed(3, there("src/login.rs"), "Tokens never expire"),
+            noticed(4, there("src/menu.rs"), "Function has no test"),
+            noticed(5, there("src/menu.rs"), "The menu flickers"),
+            noticed(6, there("src/session.rs"), "Login tokens never expire"),
+            noticed(7, there("src/login.rs"), "Dead code after the loop"),
+        ];
+        assert_eq!(seconds(&all), [vec![3, 6, 7], vec![5], vec![1, 2, 4]]);
+    }
+
     #[test]
     fn nearly_the_same_words_are_one_group_whatever_the_file() {
         let all = [
@@ -321,20 +379,6 @@ mod grouping {
             noticed(3, NoticedFile::NotNamed, "Flickers twice"),
         ];
         assert_eq!(seconds(&all), [vec![3], vec![1, 2]]);
-    }
-
-    /// It only saves time, so nothing else would notice.
-    #[test]
-    fn texts_with_few_words_in_common_are_not_compared_by_letters() {
-        let text = "The old menu flickers for a while after the window gets smaller";
-        let shares = |other: &str| {
-            let all = [text, other].map(|text| noticed(1, NoticedFile::NotNamed, text));
-            Words::of(&all[0]).shares_words(&Words::of(&all[1]))
-        };
-        assert!(shares("SMALL WINDOW, GETTING OLDER: FLICKERING MENUS"));
-        assert!(!shares(
-            "The first refund of a day is rounded down to whole francs"
-        ));
     }
 
     #[test]
@@ -522,11 +566,13 @@ mod saved {
 
     #[test]
     fn nothing_of_the_agent_is_printed() {
-        let claims = Claims::read(&json!([one(json!(REFUND), json!(12), WHAT)]));
-        let printed = format!("{claims:?} {:?}", claims.clone().keep(&origin(1, 1), there));
+        let claims = read(&json!([one(json!(REFUND), json!(12), WHAT)]));
+        let there = claims.clone().keep(&origin(1, 1), there);
+        let unread = claims.clone().keep(&origin(1, 1), |_| InCommit::Unknown);
+        let printed = format!("{claims:?} {there:?} {unread:?}");
         for text in ["refund", "Customers"] {
             assert!(!printed.contains(text), "{printed}");
         }
-        assert!(printed.contains("There"), "{printed}");
+        assert!(printed.contains("There") && printed.contains("Unread"));
     }
 }
