@@ -114,6 +114,14 @@ impl WorkFolders {
         self.done(&own, commit, None, files).await
     }
 
+    /// Fails for all that [`WorkFolders::commit_all`] would refuse the commits that are
+    /// there for, such as a branch that lacks `since`.
+    pub async fn check_since(&self, folder: &WorkFolder, since: &Commit) -> Result<(), GitError> {
+        let _lock = self.enter(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        self.begin(&own, folder, since).await.map(drop)
+    }
+
     /// Takes over the commits of the agent, and returns the newest one of the
     /// branch. Fails if that doesn't come after `since`, or if a commit has a copy of a
     /// file that Git ignores.
