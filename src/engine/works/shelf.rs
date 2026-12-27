@@ -171,11 +171,12 @@ impl Hub {
     }
 
     /// The branch of a work that can't be read, if it has had this folder or this story.
-    pub fn lost_branch(&self, place: &WorkPlace) -> Option<String> {
+    pub fn lost_branch(&self, place: &WorkPlace, up_to_key: &str) -> Option<String> {
         let shelf = lock(&self.shelf);
         let mut lost = shelf.lost.iter();
         let lost = lost.find(|lost| {
-            let is_same = lost.branch == place.branch || is_branch_of_same_story(lost, place);
+            let is_same =
+                lost.branch == place.branch || is_branch_of_same_story(lost, place, up_to_key);
             is_same && lost.repo.eq_ignore_ascii_case(&place.repo)
         });
         lost.map(|lost| lost.branch.clone())
@@ -249,12 +250,7 @@ impl Hub {
 
 /// Whether it had this story, and the setting for branches is still the same up to the key.
 /// What comes after the key can be the title, which only a repo that isn't public has there.
-fn is_branch_of_same_story(lost: &LostWork, place: &WorkPlace) -> bool {
-    let key = place.story.0.to_ascii_lowercase();
-    let start = |branch: &str| {
-        let branch = branch.to_ascii_lowercase();
-        branch.split_once(&key).map(|(start, _)| start.to_string())
-    };
-    let starts = start(&lost.branch).zip(start(&place.branch));
-    lost.story == place.story && starts.is_some_and(|(one, other)| one == other)
+fn is_branch_of_same_story(lost: &LostWork, place: &WorkPlace, up_to_key: &str) -> bool {
+    let branch = lost.branch.to_ascii_lowercase();
+    lost.story == place.story && branch.starts_with(&up_to_key.to_ascii_lowercase())
 }

@@ -48,8 +48,10 @@ impl Engine {
         key: &StoryKey,
     ) -> Result<AgentOffer, String> {
         let story = self.story_on_board(account, key)?;
-        let branch = branch_name(DEFAULT_BRANCH, key, &story.title, &story.kind);
-        let branch = branch.map_err(|error| error.to_string());
+        let branch = |repo: &str| {
+            let branch = branch_name(repo, DEFAULT_BRANCH, key, &story.title, &story.kind);
+            branch.map_err(|error| error.to_string())
+        };
         let claude = AgentKind {
             id: Program::Claude.command().into(),
             name: Program::Claude.name().into(),
@@ -58,8 +60,8 @@ impl Engine {
             by_itself: Err(ONLY_LIVE.into()),
         };
         let repo = |name: String| AgentRepo {
+            branch: branch(&name),
             name,
-            branch: branch.clone(),
             agents: vec![claude.clone()],
             has_tests: false,
             asks_copilot: false,
