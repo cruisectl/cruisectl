@@ -104,7 +104,7 @@ impl Turn<'_> {
         let work = title::remember(with_review(work, facts), facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
-            return self.clean(work);
+            return self.clean(work, facts);
         }
         let work = self.enter(work, Phase::Checking);
         if verdict == Verdict::AskCopilot {
@@ -177,9 +177,12 @@ impl Turn<'_> {
         self.follow(Work { copilot, ..work }, facts)
     }
 
-    /// The text of the pull request says it first, then the work is clean.
-    fn clean(self, work: Work) -> Next {
-        let is_described = work.described == work.pushed;
+    /// The text of the pull request says it first, then the work is clean. The text also has a
+    /// line for each criterion, so another one there needs another text.
+    fn clean(self, work: Work, facts: &Facts) -> Next {
+        let known = facts.criteria.as_ref();
+        let is_same = known.is_none_or(|now| work.described_criteria.as_ref() == Some(now));
+        let is_described = work.described == work.pushed && is_same;
         let work = Work {
             open: Vec::new(),
             waited: Vec::new(),
@@ -193,6 +196,12 @@ impl Turn<'_> {
                 ..self.enter(work, Phase::Clean)
             })
         } else {
+            // Whoever writes it says at the end what it is about.
+            let described_criteria = None;
+            let work = Work {
+                described_criteria,
+                ..work
+            };
             self.go_to(work, Step::Describe)
         }
     }

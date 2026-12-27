@@ -4,21 +4,24 @@
 //! In a public repository, they tell nothing about the story unless the settings allow it.
 //! One that nobody could look at counts as public.
 
-use tokio::time::timeout;
+use std::time::Duration;
+
+use tokio::time::{Instant, timeout};
 
 use super::deeds::github_failed;
 use super::findings::Findings;
-use super::outside::{Failure, RepoTemplate};
+use super::outside::{Failure, RepoTemplate, Written};
+use super::proofs::{Eyes, Wanted, proofs_for_text};
 use super::saying::Saying;
 use super::sent::Kept;
 use super::test_run;
 use super::words::{LOOK, Words, unread};
 use crate::domain::pr_text::{
-    Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
+    Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, reviewed, stricter, summary,
+    headings, name, our_part, proven, reviewed, stricter, summary,
 };
-use crate::domain::proof::CriterionId;
+use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
@@ -32,6 +35,9 @@ const NO_REASON: &str = "(left out, since it tells something that isn't public)"
 /// A question shows no more than 100 characters of a reason.
 pub(in crate::engine) const NO_KIND: &str =
     "Jira hasn't told the type of the story yet. Check your connection and your login to Jira";
+
+/// How long a text for people waits until everything about the proofs is read.
+const LONGEST_TEXT: Duration = Duration::from_secs(120);
 
 const NO_PR: &str = "nobody knows which pull request it is about";
 const NO_TITLE: &str = "there is no other title to try";
@@ -83,8 +89,10 @@ struct Facts<'a> {
 /// What a second agent says about the commit.
 struct Review {
     answer: ReviewAnswer,
-    /// The criteria of the story in its order, if people may read them.
+    /// The criteria of the story as it is now. `None` if nobody could read it.
     criteria: Option<Vec<String>>,
+    /// For each of these criteria, or else for those that the review had.
+    proofs: Vec<Proof>,
 }
 
 impl Words {
@@ -113,26 +121,47 @@ impl Words {
         let Some(answer) = known.whole_review(head).cloned() else {
             return Ok(None);
         };
-        let story = async {
-            let story = timeout(LOOK, self.sources.story(saved)).await;
-            story.ok()?.ok()
+        let end = Instant::now() + LONGEST_TEXT;
+        let criteria = self.criteria_for_text(saved).await;
+        let proposals = answer.criteria.iter().map(|it| it.proposal.clone());
+        let proposals: Vec<Proposal> = proposals.collect();
+        let ids = match &criteria {
+            Some(now) => CriterionId::of_all(now),
+            None => proposals.iter().map(|it| it.criterion.clone()).collect(),
         };
-        let story = if facts.tells_story() {
-            story.await
-        } else {
-            None
+        let pr = match &work.pr {
+            Some(id) => self.github.pr_with_evidence(id).await,
+            None => Ok(None),
         };
-        // It can have others by now, and the review says nothing about those.
-        let ids = story.iter().flat_map(|story| &story.criteria);
-        let ids = ids.map(|text| CriterionId::of(text));
-        let is_same = ids.eq(answer
-            .criteria
-            .iter()
-            .map(|it| it.proposal.criterion.clone()));
+        let pr = pr.map_err(|error| github_failed(&error))?;
+        let eyes = Eyes {
+            folders: self.folders.clone(),
+            github: self.github.clone(),
+        };
+        let wanted = Wanted {
+            work,
+            head: Some(head.clone()),
+            pr: pr.as_ref().map(|(pr, _)| pr),
+            criteria: ids,
+            proposals,
+            runs: &facts.proof,
+        };
         Ok(Some(Review {
+            proofs: proofs_for_text(&eyes, &wanted, end).await,
             answer,
-            criteria: story.filter(|_| is_same).map(|story| story.criteria),
+            criteria,
         }))
+    }
+
+    /// If Jira is silent, those that were read before still count as long as the board knows of
+    /// no change.
+    async fn criteria_for_text(&self, saved: &SavedWork) -> Option<Vec<String>> {
+        let story = timeout(LOOK, self.sources.story(saved)).await;
+        if let Ok(Ok(story)) = story {
+            return Some(story.criteria);
+        }
+        let known = timeout(LOOK, self.sources.criteria(saved)).await;
+        known.ok()?.ok()
     }
 
     /// Nothing waits long for this, since the step can do without it.
@@ -227,7 +256,7 @@ impl Words {
         &self,
         saved: &SavedWork,
         record: &StepRecord,
-    ) -> Result<LoopDeed, Failure> {
+    ) -> Result<Written, Failure> {
         let pr = saved.work.pr.clone();
         let pr = pr.ok_or_else(|| last(NO_PR))?;
         let about = self.about(saved).await?;
@@ -235,11 +264,17 @@ impl Words {
         if let Some(head) = &record.before.head {
             facts.review = self.review_for(&facts, head).await?;
         }
-        Ok(LoopDeed::Describe {
+        let criteria = match &facts.review {
+            Some(review) => review.criteria.as_deref().map(CriterionId::of_all),
+            // It names none, so other ones change nothing about it.
+            None => self.criteria_of(saved).await,
+        };
+        let deed = LoopDeed::Describe {
             pr,
             part: facts.harmless(|saying| facts.part(record, None, saying))?,
             was: PartHash(None),
-        })
+        };
+        Ok(Written { deed, criteria })
     }
 
     /// Another title for the pull request, after a check has refused ours. `None` if we don't
@@ -344,8 +379,8 @@ impl Facts<'_> {
     ) -> Result<String, Failure> {
         let with_words = write(Some(&Saying::of(&self.proof)))?;
         let without = write(None)?;
-        let is_harmless = self
-            .with_private(|private| private.count_in(&with_words) <= private.count_in(&without));
+        let is_harmless =
+            self.with_private(|private| private.tells_the_same(&with_words, &without));
         Ok(if is_harmless { with_words } else { without })
     }
 
@@ -384,14 +419,21 @@ impl Facts<'_> {
         let files = work.files.committed.as_ref();
         let summary = self.with_private(|private| {
             let review = self.review.as_ref();
-            let review = review.map(|Review { answer, criteria }| {
-                let shown = if self.tells_story() {
-                    Shown::Words(criteria.as_deref())
-                } else {
-                    Shown::Places
+            let told = |text: &str| private.taken_out(text);
+            let shown = if self.tells_story() {
+                Shown::Words
+            } else {
+                Shown::Places
+            };
+            let proven = review.and_then(|review| {
+                let criteria = Criteria {
+                    // Without the words of the agents, only what was found is left.
+                    shown: saying.map_or(Shown::Places, |_| shown),
+                    now: review.criteria.as_deref(),
                 };
-                reviewed(answer, shown, &|text| private.taken_out(text))
+                proven(&review.proofs, criteria, private)
             });
+            let review = review.map(|review| reviewed(&review.answer, shown, &told));
             let state = match &review {
                 Some(review) => review.review(),
                 None if work.reviewed.as_ref() == Some(head) => SecondReview::Unknown,
@@ -402,6 +444,7 @@ impl Facts<'_> {
                 commit: head,
                 tests: test_run::state(&self.proof, files),
                 review: state,
+                proven: proven.as_ref(),
                 // In public, it has no words of anybody.
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),
