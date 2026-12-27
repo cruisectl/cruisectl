@@ -10,16 +10,17 @@ use uuid::Uuid;
 
 use super::about;
 use super::claude::{self, Claude};
+use super::codex;
 use super::copy::StepCopy;
 use super::follow::Followed;
 use super::home::{self, Folders, HomeError};
 use super::keeper::{Finished, Keeper, Settled, settle};
 use super::leak;
-use super::opencode::{self, Count, OpenCode, OpenStep};
+use super::opencode::{Count, OpenCode, OpenStep};
 use super::program::{Call, Program};
 use super::refusal::Refusal;
 use super::verdict::Verdict;
-use super::{AgentPlace, Rights, Runner, StepJob};
+use super::{AgentPlace, Rights, Runner, StepJob, steps};
 use crate::ai;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Network, Piped};
@@ -60,6 +61,8 @@ pub(super) enum Care {
     Login(Keeper),
     /// It stays as it is. A model on this computer needs none.
     Key(OpenStep),
+    /// So does this one.
+    Codex(codex::StepHome),
 }
 
 impl Care {
@@ -67,17 +70,22 @@ impl Care {
     pub async fn watch(&mut self, over: &CancellationToken) {
         match self {
             Self::Login(keeper) => keeper.watch(over).await,
-            Self::Key(_) => over.cancelled().await,
+            Self::Key(_) | Self::Codex(_) => over.cancelled().await,
         }
     }
 
     /// Nothing of the step may run any more.
     pub async fn finish(self) -> Finished {
-        let step = match self {
+        let closing = match self {
             Self::Login(keeper) => return keeper.finish().await,
-            Self::Key(step) => step,
+            Self::Key(step) => spawn_blocking(move || step.close()),
+            // A key that didn't work is only told in the terminal.
+            Self::Codex(step) => spawn_blocking(move || {
+                step.close();
+                false
+            }),
         };
-        let is_outdated = spawn_blocking(move || step.close()).await;
+        let is_outdated = closing.await;
         Finished {
             verdict: Verdict::Ours,
             was_renewed: false,
@@ -171,9 +179,9 @@ impl Runner {
         if let Ok(false) = spawn_blocking(move || steps.is_dir()).await {
             return Logins::default();
         }
-        if program == ai::Program::OpenCode {
-            // Its keys are never renewed.
-            let tidying = spawn_blocking(move || opencode::tidy_up(&folders));
+        if matches!(program, ai::Program::OpenCode | ai::Program::Codex) {
+            // Their keys are never renewed.
+            let tidying = spawn_blocking(move || steps::tidy_up(&folders));
             if let Err(error) = tidying.await.map_err(io::Error::other).flatten() {
                 tracing::warn!("could not tidy up after agents: {}", error.kind());
             }

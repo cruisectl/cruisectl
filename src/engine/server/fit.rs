@@ -6,7 +6,7 @@
 use tokio::io::AsyncWrite;
 
 use crate::domain::work::WorkView;
-use crate::domain::{Gap, Pr, Run, Session, Snapshot};
+use crate::domain::{Gap, MORE_CHECKS, Pr, Run, Session, Snapshot};
 use crate::protocol::{FrameError, ToUi, write_frame};
 
 const LEFT_OUT: &str = "Some details are too large to show.";
@@ -102,7 +102,7 @@ fn without_checks(snapshot: Snapshot) -> Snapshot {
         }
         Pr {
             checks: Vec::new(),
-            clean: pr.clean.with_gap(Gap::MoreThanWeRead("checks".into())),
+            clean: pr.clean.with_gap(Gap::MoreThanWeRead(MORE_CHECKS.into())),
             ..pr
         }
     });

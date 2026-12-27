@@ -201,6 +201,7 @@ fn remark() -> RemarkHead {
         is_bot: false,
         kind: RemarkKind::ChangesRequested,
         at: at(1),
+        sent: None,
         place: Some(place()),
         open: true,
         edited: None,

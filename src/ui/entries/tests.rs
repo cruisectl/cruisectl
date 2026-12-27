@@ -116,6 +116,7 @@ fn every_cmd() -> Vec<Cmd> {
             OpenPr,
             StartRun,
             WithoutCopilot,
+            Pause,
         }
         Tab(1..=6),
         Pane(every_pane_cmd()),
