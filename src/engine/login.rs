@@ -44,8 +44,22 @@ impl State {
         match now {
             AccountNow::Unknown => false,
             AccountNow::Nobody => self.whose.account.is_some(),
+            AccountNow::Unnamed { site, user, board } => match &self.whose.account {
+                Some(old) => {
+                    let is_user = |user: &String| user.eq_ignore_ascii_case(&old.email);
+                    old.site != *site || old.board != *board || !user.iter().all(is_user)
+                }
+                // Such a board is from before anybody noted whose it is.
+                None => self.synced_at().is_some(),
+            },
             AccountNow::Known(account) => self.whose.account.as_ref() != Some(account),
         }
+    }
+
+    /// If the data is foreign: whether the user has surely left its account. Without a name,
+    /// only the settings can have said that it's another one.
+    pub fn has_left_for(&self, now: &AccountNow) -> bool {
+        self.whose.account.is_some() && matches!(now, AccountNow::Unnamed { .. })
     }
 
     /// Whether another person logged in with the same settings.
@@ -122,7 +136,8 @@ impl Engine {
         let jira = &self.ports().jira;
         let now = jira.current();
         if state.is_foreign(&now.account) && !state.stop.is_on {
-            self.start_over(state, now.account.known(), false);
+            let for_good = state.has_left_for(&now.account);
+            self.start_over(state, now.account.known(), for_good);
         }
         now.jira.unwrap_or_else(|| jira.clone())
     }
@@ -142,10 +157,19 @@ impl Engine {
 
     /// The user logged in or out while the engine runs. If the account is still
     /// the same, its data and the changes stay.
-    pub(super) fn login_changed(&self, service: Service) {
+    ///
+    /// Returns what has to be asked again because of it.
+    pub(super) fn login_changed(&self, service: Service) -> &'static [Feed] {
         match service {
-            Service::Jira => self.jira_login_changed(),
-            Service::Github => self.github_login_changed(&mut self.lock()),
+            Service::Jira => {
+                self.jira_login_changed();
+                &[Feed::Jira]
+            }
+            Service::Github => {
+                let mut state = self.lock();
+                let has_issues = self.github_login_changed(&mut state);
+                feeds_of_github(has_issues)
+            }
         }
     }
 
@@ -156,28 +180,45 @@ impl Engine {
         self.jira_now(&mut state);
     }
 
-    /// Whoever is logged in now, only an answer of GitHub can tell.
-    fn github_login_changed(&self, state: &mut State) {
+    /// Whoever is logged in now, only an answer of GitHub can tell. Returns whether the
+    /// stories are from there, or were until now.
+    fn github_login_changed(&self, state: &mut State) -> bool {
         self.ports().github.login_changed();
         self.github_logins().send_modify(|number| *number += 1);
         state.github.login_changed();
+        let is_there = |account: &JiraAccount| account.is_on_github();
+        let has_issues = state.whose.account.as_ref().is_some_and(is_there)
+            || self.ports().jira.current().account.is_on_github();
+        if has_issues {
+            self.count_login();
+            self.jira_now(state);
+        }
+        has_issues
     }
 
-    /// The user logged out, so nothing of the account may stay.
-    pub(super) fn logged_out(&self, service: Service) {
+    /// The user logged out, so nothing of the account may stay. Returns the same as
+    /// [`Self::login_changed`].
+    pub(super) fn logged_out(&self, service: Service) -> &'static [Feed] {
         match service {
             Service::Jira => {
                 self.jira_login_changed();
                 let mut state = self.lock();
-                if !state.stop.is_on {
+                // A board of issues doesn't need this login.
+                let is_elsewhere = self.ports().jira.current().account.is_on_github();
+                if !state.stop.is_on && !is_elsewhere {
                     let account = state.whose.account.clone();
                     self.start_over(&mut state, account, true);
                 }
+                &[Feed::Jira]
             }
             Service::Github => {
                 let mut state = self.lock();
-                self.github_login_changed(&mut state);
+                let has_issues = self.github_login_changed(&mut state);
                 if !state.stop.is_on {
+                    if has_issues {
+                        let account = state.whose.account.clone();
+                        self.start_over(&mut state, account, true);
+                    }
                     self.sources().forget_account(Feed::GitHub);
                     state.empty_github();
                     self.publish(&mut state);
@@ -185,14 +226,15 @@ impl Engine {
                 if let Some(files) = self.code_files() {
                     tokio::spawn(async move { files.remove_all_copies().await });
                 }
+                feeds_of_github(has_issues)
             }
         }
     }
 
-    /// The user wants a sync now.
+    /// The user wants a sync now. GitHub is first, since the stories can come over its login.
     pub(super) fn try_login_again(&self) {
-        self.ports().jira.try_login_again();
         self.ports().github.try_login_again();
+        self.ports().jira.try_login_again();
     }
 
     /// Takes the answer of a fetch, unless there was a new login since. Returns
@@ -233,6 +275,14 @@ impl Engine {
                 std::future::pending::<()>().await;
             }
         }
+    }
+}
+
+fn feeds_of_github(has_issues: bool) -> &'static [Feed] {
+    if has_issues {
+        &[Feed::GitHub, Feed::Jira]
+    } else {
+        &[Feed::GitHub]
     }
 }
 

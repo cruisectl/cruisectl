@@ -229,6 +229,12 @@ impl Engine {
         if self.is_stopped() {
             return Round::Failed;
         }
+        // If nobody knows yet whose board it is, the fetch says why.
+        let jira = self.ports().jira.clone();
+        tokio::select! {
+            () = self.wait_for_stop() => return Round::Failed,
+            _ = timeout(CALL_LIMIT, jira.prepare()) => {}
+        }
         let (jira, login, ask) = {
             let mut state = self.lock();
             let jira = self.jira_now(&mut state);

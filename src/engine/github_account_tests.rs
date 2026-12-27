@@ -26,14 +26,15 @@ const ALEX: &str = "101";
 type Asked = (TokenFrom, Option<String>);
 
 pub(in crate::engine) struct World {
-    folder: TempDir,
+    pub(in crate::engine) folder: TempDir,
     pub(in crate::engine) fake: Arc<Fake>,
-    store: Arc<MemoryStore>,
+    pub(in crate::engine) store: Arc<MemoryStore>,
     hidden: Hidden,
     /// How long the engine waits for the settings.
     soon: Duration,
     logins: Arc<StdMutex<Vec<Asked>>>,
     gh: Gh,
+    pub(in crate::engine) with_issues: bool,
 }
 
 impl World {
@@ -56,13 +57,14 @@ impl World {
             soon: Duration::from_secs(2),
             logins: Arc::default(),
             gh: no_gh(),
+            with_issues: false,
         };
         world.write("", &["shop/pay"]);
         world.save(TOKEN);
         world
     }
 
-    fn settings(&self) -> PathBuf {
+    pub(in crate::engine) fn settings(&self) -> PathBuf {
         self.folder.path().join("work.toml")
     }
 
@@ -121,7 +123,7 @@ impl World {
         question.contains("on Team {")
     }
 
-    fn save(&self, token: &str) {
+    pub(in crate::engine) fn save(&self, token: &str) {
         let saved = self
             .store
             .set(Service::Github, &entry("github.com", &Secret::new(token)));
@@ -147,10 +149,11 @@ impl World {
                 Box::pin(async move { connect_as(web(&fake), &gh, wanted).await })
             }),
             hidden: self.hidden.clone(),
+            with_issues: self.with_issues,
         })
     }
 
-    fn logins(&self) -> usize {
+    pub(in crate::engine) fn logins(&self) -> usize {
         self.logins.lock().expect("lock").len()
     }
 }

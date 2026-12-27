@@ -115,6 +115,7 @@ impl World {
                 Ok(Web::to_fake(&fake))
             }),
             hidden: self.hidden.clone(),
+            github: None,
         })
     }
 

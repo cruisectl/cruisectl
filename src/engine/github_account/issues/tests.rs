@@ -1,0 +1,359 @@
+use std::fs;
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::cli::Service;
+use crate::config::JiraConfig;
+use crate::domain::StatusId;
+use crate::engine::account::{Access, Account};
+use crate::engine::github_account::tests::{TOKEN, World};
+use crate::engine::log::Hidden;
+use crate::engine::settings_file::SettingsFile;
+use crate::github::fake::Reply;
+use crate::jira::Web;
+use crate::jira::fake::Reply as JiraReply;
+use crate::jira::fake::{Fake as FakeJira, SITE, data::Data as JiraData};
+use crate::ports::{GitHub, GitHubAsk};
+use crate::secrets::jira::entry;
+use crate::secrets::{Secret, SecretStore};
+
+pub(in crate::engine) const ISSUES: &str = "\n[issues]\nrepos = [\"shop/pay\"]";
+pub(in crate::engine) const JIRA: &str =
+    "\n[jira]\nsite = \"example.atlassian.net\"\nemail = \"alex@example.com\"\nboard = 7";
+
+/// A profile whose settings can name either source, with a login to both.
+pub(in crate::engine) struct Both {
+    pub(in crate::engine) world: World,
+    pub(in crate::engine) jira: Arc<FakeJira>,
+}
+
+impl Both {
+    pub(in crate::engine) fn new(settings: &str) -> Self {
+        let mut world = World::new();
+        world.with_issues = true;
+        world.write(settings, &[]);
+        world.fake.edit(|data| {
+            *data = std::mem::take(data).answers("Issues", |asked| list(asked));
+        });
+        let jira = FakeJira::start();
+        let me = json!({"accountId": "alex-1", "displayName": "Alex"});
+        jira.on("GET", SITE, "/rest/api/3/myself", JiraReply::json(200, &me));
+        jira.hold(JiraData::scrum());
+        let config = JiraConfig {
+            site: "example.atlassian.net".into(),
+            email: "alex@example.com".into(),
+            board: None,
+        };
+        let token = entry(&config, &Secret::new("made-up-token"));
+        world.store.set(Service::Jira, &token).expect("should save");
+        Self {
+            world,
+            jira: Arc::new(jira),
+        }
+    }
+
+    /// As a start of the engine makes them.
+    pub(in crate::engine) fn accounts(&self) -> (Arc<GitHubAccount>, Arc<Account>) {
+        let github = Arc::new(self.world.account());
+        let jira = self.jira.clone();
+        let settings = SettingsFile::new(self.world.settings(), " --profile work");
+        let access = Access {
+            settings: settings.waiting(std::time::Duration::from_secs(2)),
+            flags: " --profile work".into(),
+            store: self.world.store.clone(),
+            env: Box::new(|_| None),
+            web: Box::new(move || Ok(Web::to_fake(&jira))),
+            hidden: Hidden::default(),
+            github: Some(github.clone()),
+        };
+        (github, Arc::new(Account::new(access)))
+    }
+
+    /// From now on, the token in the keyring is that of Lena.
+    pub(in crate::engine) fn lena(&self) {
+        let token = "ghp_made-up-by-lena";
+        self.world.fake.edit(|data| data.let_in(token, 102, "lena"));
+        self.world.save(token);
+    }
+
+    /// How often GitHub was asked for a list of issues.
+    pub(in crate::engine) fn lists(&self) -> usize {
+        let seen = self.world.fake.seen();
+        let is_list = |name: Option<String>| name.as_deref() == Some("Issues");
+        seen.iter().filter(|seen| is_list(seen.operation())).count()
+    }
+}
+
+/// Each repo has one open issue.
+fn list(asked: &Value) -> Reply {
+    let part = |key: &str| asked[key].as_str().expect("a name");
+    let is_open = asked["states"][0] == "OPEN";
+    let issue = json!({
+        "id": "I_1",
+        "number": 1,
+        "title": "Round the totals",
+        "createdAt": "2026-12-01T10:00:00Z",
+        "updatedAt": "2026-12-02T10:00:00Z",
+        "closedAt": null,
+        "state": "OPEN",
+        "stateReason": null,
+        "issueType": null,
+        "parent": null,
+        "assignedActors": {"nodes": []},
+        "labels": {"nodes": []},
+        "milestone": null,
+        "status": null,
+    });
+    let nodes = if is_open { vec![issue] } else { Vec::new() };
+    let data = json!({"repository": {
+        "nameWithOwner": format!("{}/{}", part("owner"), part("name")),
+        "hasIssuesEnabled": true,
+        "planningStatuses": {"nodes": []},
+        "issues": {
+            "pageInfo": {"hasNextPage": false, "endCursor": null},
+            "nodes": nodes,
+        },
+    }});
+    Reply::graph(&data, &[])
+}
+
+pub(in crate::engine) fn of(login: &str) -> AccountNow {
+    AccountNow::Known(JiraAccount {
+        site: "github.com".into(),
+        email: login.into(),
+        board: BoardId::of_issues(None),
+    })
+}
+
+fn unnamed(user: Option<&str>) -> AccountNow {
+    AccountNow::Unnamed {
+        site: "github.com".into(),
+        user: user.map(String::from),
+        board: BoardId::of_issues(None),
+    }
+}
+
+async fn stories(jira: &dyn Jira) -> Result<Vec<String>, PortError> {
+    let fetched = jira.fetch(&Ask::everything()).await?;
+    let stories = fetched.data.expect("data").stories.into_iter();
+    Ok(stories.map(|story| story.key.0).collect())
+}
+
+async fn problem(jira: &dyn Jira) -> String {
+    stories(jira).await.expect_err("fails").to_string()
+}
+
+#[tokio::test]
+async fn issues_come_over_the_login_of_github() {
+    let both = Both::new(ISSUES);
+    let (github, stories_of) = both.accounts();
+    assert_eq!(stories_of.current().account, unnamed(None));
+
+    stories_of.prepare().await;
+
+    assert_eq!(stories_of.current().account, of("alex"));
+    let found = stories(&*stories_of).await;
+    assert_eq!(found, Ok(vec!["shop/pay#1".to_string()]));
+    let whole = GitHubAsk {
+        whole: true,
+        ..GitHubAsk::default()
+    };
+    assert!(
+        github.fetch(&whole).await.is_ok(),
+        "no other repo is needed"
+    );
+    assert_eq!(both.world.logins(), 1);
+    assert_eq!(both.jira.seen().len(), 0);
+}
+
+/// Nobody can say yet for whom that would be.
+#[tokio::test]
+async fn before_the_login_is_known_nothing_is_sent() {
+    let both = Both::new(ISSUES);
+    let (_, account) = both.accounts();
+    let soon = "GitHub isn't connected yet. Try again in a moment.";
+
+    assert_eq!(problem(&*account).await, soon);
+    let change = StatusMove {
+        id: IssueId("I_1".into()),
+        key: StoryKey("shop/pay#1".into()),
+        expected: StatusId("S1".into()),
+        to: vec![StatusId("S5".into())],
+        via: None,
+        fields: Vec::new(),
+    };
+    let moved = account.move_story(&change).await;
+    assert_eq!(moved, Err(PortError::NotSent(soon.into())));
+    assert_eq!(both.world.fake.seen().len(), 0);
+}
+
+#[tokio::test]
+async fn a_fetch_says_why_nobody_is_connected() {
+    let both = Both::new(ISSUES);
+    both.world.store.delete(Service::Github).expect("removed");
+    let (_, account) = both.accounts();
+    account.prepare().await;
+    let error = stories(&*account).await.expect_err("fails");
+    assert!(
+        matches!(
+            &error,
+            PortError::NotConnected {
+                service: "GitHub",
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(account.current().account, unnamed(None));
+
+    both.world.save("ghp_made-up-unknown");
+    account.login_changed();
+    let (_, account) = both.accounts();
+    account.prepare().await;
+    let error = stories(&*account).await.expect_err("fails");
+    assert!(matches!(&error, PortError::Login { .. }), "{error:?}");
+    assert!(error.to_string().contains("--profile work"), "{error}");
+}
+
+/// A user who opens a story waits for the connection.
+#[tokio::test]
+async fn a_look_at_one_story_connects_first() {
+    let both = Both::new(ISSUES);
+    let (_, account) = both.accounts();
+
+    let _ = account.details(&StoryKey("shop/pay#1".into()), None).await;
+
+    assert_eq!(both.world.logins(), 1);
+    assert_eq!(account.current().account, of("alex"));
+}
+
+#[tokio::test]
+async fn a_login_that_github_refuses_is_looked_for_anew() {
+    let both = Both::new(ISSUES);
+    let (github, account) = both.accounts();
+    account.prepare().await;
+    both.world.fake.edit(|data| data.expire(TOKEN));
+    both.lena();
+    let error = stories(&*account).await.expect_err("fails");
+    assert!(matches!(&error, PortError::Login { .. }), "{error:?}");
+
+    github.try_login_again();
+    account.try_login_again();
+    account.prepare().await;
+
+    assert_eq!(account.current().account, of("lena"));
+    assert!(stories(&*account).await.is_ok());
+}
+
+#[tokio::test]
+async fn the_settings_can_say_who_it_has_to_be() {
+    let both = Both::new(&format!("user = \"alex\"{ISSUES}"));
+    let (_, account) = both.accounts();
+
+    assert_eq!(account.current().account, unnamed(Some("alex")));
+}
+
+/// The board is the same one, so nothing of the user's work has to go.
+#[tokio::test]
+async fn one_repo_more_needs_no_new_login_and_is_no_other_account() {
+    let both = Both::new(ISSUES);
+    let (github, account) = both.accounts();
+    account.prepare().await;
+    assert_eq!(stories(&*account).await.map(|all| all.len()), Ok(1));
+
+    let more = "\n[issues]\nrepos = [\"shop/pay\", \"shop/web\"]";
+    both.world.write(more, &[]);
+    github.try_login_again();
+    account.try_login_again();
+
+    assert_eq!(account.current().account, of("alex"));
+    assert_eq!(stories(&*account).await.map(|all| all.len()), Ok(2));
+    assert_eq!(both.world.logins(), 1);
+}
+
+/// What was read stays known, so not every look asks for all of it.
+#[tokio::test]
+async fn the_lists_are_not_read_anew_for_each_look() {
+    let both = Both::new(ISSUES);
+    let (_, account) = both.accounts();
+    account.prepare().await;
+    assert!(stories(&*account).await.is_ok());
+    let count = both.lists();
+
+    account.fetch(&Ask::default()).await.expect("an answer");
+
+    assert_eq!(both.lists(), count);
+}
+
+#[tokio::test]
+async fn a_profile_can_go_from_jira_to_issues_and_back() {
+    let both = Both::new(JIRA);
+    both.world.write(JIRA, &["shop/pay"]);
+    let (github, account) = both.accounts();
+    let is_in_jira = |now: &AccountNow| now.known().is_some_and(|now| !now.is_on_github());
+    assert_eq!(stories(&*account).await.map(|all| all.len()), Ok(4));
+    assert!(is_in_jira(&account.current().account));
+    assert_eq!(both.lists(), 0);
+
+    both.world.write(ISSUES, &[]);
+    github.try_login_again();
+    account.try_login_again();
+    account.prepare().await;
+    assert_eq!(account.current().account, of("alex"));
+    assert_eq!(stories(&*account).await.map(|all| all.len()), Ok(1));
+
+    both.world.write(JIRA, &["shop/pay"]);
+    github.try_login_again();
+    account.try_login_again();
+    assert!(is_in_jira(&account.current().account));
+    assert_eq!(stories(&*account).await.map(|all| all.len()), Ok(4));
+}
+
+/// The login of GitHub takes other settings only at a sync by hand, and Jira's looks at
+/// them all the time. A profile without any stories would lose its board.
+#[tokio::test]
+async fn settings_that_only_one_login_knows_yet_are_no_other_account() {
+    let both = Both::new(JIRA);
+    both.world.write(JIRA, &["shop/pay"]);
+    let (github, account) = both.accounts();
+    let whole = GitHubAsk::default();
+    assert!(github.fetch(&whole).await.is_ok());
+
+    both.world.write(ISSUES, &["shop/pay"]);
+
+    assert_eq!(account.current().account, AccountNow::Unknown);
+    let hint = "Your stories are on GitHub now. Sync to read them.";
+    assert_eq!(problem(&*account).await, hint);
+
+    github.try_login_again();
+    assert_eq!(account.current().account, of("alex"));
+}
+
+/// Until the screens can show issues, their table means nothing here.
+#[tokio::test]
+async fn without_the_switch_nothing_changes() {
+    let mut both = Both::new(ISSUES);
+    both.world.with_issues = false;
+    let (github, account) = both.accounts();
+
+    account.prepare().await;
+
+    assert_eq!(account.current().account, AccountNow::Nobody);
+    let set_up = "No connection to Jira yet. Run: cruisectl setup --profile work";
+    assert_eq!(problem(&*account).await, set_up);
+    let whole = GitHubAsk::default();
+    let error = github.fetch(&whole).await.expect_err("no repos");
+    assert!(error.to_string().contains("Add a repo"), "{error}");
+    assert_eq!(both.world.fake.seen().len(), 0);
+}
+
+/// A file with a mistake says nothing about the board.
+#[tokio::test]
+async fn settings_with_a_mistake_are_no_other_account() {
+    let both = Both::new(ISSUES);
+    let (_, account) = both.accounts();
+    fs::write(both.world.settings(), "[issues]\nrepos = 7\n").expect("write");
+
+    assert_eq!(account.current().account, AccountNow::Unknown);
+}

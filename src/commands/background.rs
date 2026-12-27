@@ -58,6 +58,8 @@ pub(super) fn engine(context: &mut Context, demo: bool) -> Result<(), String> {
                 env: Box::new(|name| std::env::var(name).ok()),
                 connect: Box::new(|wanted| Box::pin(connect(wanted))),
                 hidden: hidden.clone(),
+                // Not before the screens can show them.
+                with_issues: false,
             };
             // Whoever acts there has to be the one who reads.
             let github = Arc::new(GitHubAccount::new(github));
@@ -68,6 +70,7 @@ pub(super) fn engine(context: &mut Context, demo: bool) -> Result<(), String> {
                 env: Box::new(|name| std::env::var(name).ok()),
                 web: Box::new(Web::new),
                 hidden: hidden.clone(),
+                github: Some(github.clone()),
             };
             Ports {
                 jira: Arc::new(Account::new(access)),

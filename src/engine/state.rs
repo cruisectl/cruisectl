@@ -200,7 +200,8 @@ impl State {
         }
         let has_to_go = self.store.is_marked();
         if has_to_go || self.is_foreign(now) {
-            return self.change_account(now.known(), has_to_go);
+            let for_good = has_to_go || self.has_left_for(now);
+            return self.change_account(now.known(), for_good);
         }
         self.board.sprints = self.loaded(Source::SavedBoard, self.store.load());
         self.board.stories = self.loaded(Source::SavedBoard, self.store.load());

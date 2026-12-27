@@ -11,10 +11,10 @@ use uuid::Uuid;
 
 use crate::domain::report::Facts;
 use crate::domain::{
-    BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId, JiraAccount,
-    Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint, SprintContents,
-    SprintFacts, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm, StoryKey,
-    list_name,
+    BoardId, BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId,
+    JiraAccount, Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint,
+    SprintContents, SprintFacts, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
+    StoryKey, list_name,
 };
 use crate::pty::Launch;
 
@@ -207,14 +207,29 @@ pub enum AccountNow {
     Unknown,
     /// The settings have none.
     Nobody,
+    /// The settings only say where the board is. Whose login it is, the service says.
+    Unnamed {
+        site: String,
+        /// Who it has to be, if the settings say that.
+        user: Option<String>,
+        board: BoardId,
+    },
     Known(JiraAccount),
 }
 
 impl AccountNow {
+    pub fn is_on_github(&self) -> bool {
+        match self {
+            Self::Unknown | Self::Nobody => false,
+            Self::Unnamed { board, .. } => matches!(board, BoardId::Issues(_)),
+            Self::Known(account) => account.is_on_github(),
+        }
+    }
+
     pub fn known(&self) -> Option<JiraAccount> {
         match self {
             Self::Known(account) => Some(account.clone()),
-            Self::Unknown | Self::Nobody => None,
+            Self::Unknown | Self::Nobody | Self::Unnamed { .. } => None,
         }
     }
 }
@@ -414,6 +429,10 @@ pub trait Jira: Send + Sync {
             jira: None,
         }
     }
+
+    /// Finds out whose login it is, if only the service can say it. Until then, a fetch
+    /// fails, since nobody knows whose board it would be. Why it didn't work, the fetch says.
+    async fn prepare(&self) {}
 
     /// The user logged in or out, or changed the account in the settings, so
     /// the next call needs the login that is there now.
