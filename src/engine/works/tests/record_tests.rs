@@ -532,6 +532,32 @@ async fn a_kill_between_the_agents_leaves_the_model_known() {
     }
 }
 
+/// The next look only finds that it is counted.
+#[tokio::test(start_paused = true)]
+async fn a_lost_agent_is_noticed_by_a_look_that_finds_nothing_out() {
+    let (stage, id) = at_step(Step::Build).await;
+    let before = stage.saved(id);
+    let mut after = before.clone();
+    let open = after.work.step.as_mut().expect("a step");
+    open.is_counted = true;
+    let event = Event::Found {
+        step: open.id,
+        found: Found::Unclear,
+        spent: None,
+    };
+    let change = Change {
+        before: &before,
+        after: &after,
+        event: Some(&event),
+        model: None,
+        now: stage.world.time(),
+    };
+
+    let record = change.record(Some(&record(&stage, id))).expect("a record");
+
+    assert_eq!(record.ran.model, Model::Several);
+}
+
 /// Only its pull request was looked at, and that was closed.
 #[tokio::test(start_paused = true)]
 async fn a_step_whose_agent_never_began_leaves_the_model_known() {
@@ -672,6 +698,7 @@ async fn a_start_changes_nothing_of_a_work_that_can_not_be_read() {
     stage.damage("UPDATE works SET work = json_set(work, '$.phase', 'x')");
     stage.restart().await;
     stage.until_held(ids[0]).await;
+    let start = stage.world.time();
     sleep(DAY).await;
 
     // It fails if the saved phase is another one by now.
@@ -679,6 +706,10 @@ async fn a_start_changes_nothing_of_a_work_that_can_not_be_read() {
         "CREATE TEMP TABLE kept (phase TEXT CHECK (phase = 'x'));
          INSERT INTO kept SELECT json_extract(work, '$.phase') FROM works",
     );
+    // It has stopped then all the same.
+    stage.wish(ids[0], Wish::Go).await;
+    let stop = record(&stage, ids[0]).stops[0];
+    assert!(stop.at <= start, "{stop:?}");
 }
 
 /// The user was needed for each of them, but not for each part of one answer.
