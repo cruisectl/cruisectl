@@ -62,7 +62,7 @@ fn everything_that_the_code_puts_into_the_data_folder_is_on_the_page() {
                 continue;
             };
             let name = name.split([')', ',']).next().expect("a first part").trim();
-            let names = first_folders(name, &code, &all);
+            let names = first_folders(name, code, &all);
             assert!(
                 !names.is_empty(),
                 "can't tell what data_dir.join({name}) is"
