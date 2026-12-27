@@ -44,6 +44,16 @@ fn has_key(text: &[u8]) -> bool {
     })
 }
 
+/// Whether a private key begins in this line and goes on in the next ones. One that ends in
+/// the same line can be taken out there.
+pub(crate) fn begins_key(line: &str) -> bool {
+    line.split("-----BEGIN ").skip(1).any(|key| {
+        let name = key.split("-----").next().unwrap_or_default();
+        let is_private = name.ends_with("PRIVATE KEY") || name.ends_with("PRIVATE KEY BLOCK");
+        is_private && !key.contains("-----END ")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
