@@ -4,13 +4,18 @@ expression: ui.text()
 ---
   DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
  My work  Board                                                  synced 20s ago
- Esc Back   / Search   : Type a command   ? All keys
+ Esc Back   Enter Logs   / Search   : Type a command   ? All keys
 ────────────────────────────────────────────────────────────────────────────────
  Deploy production  shop/billing-api  v2.14.0            ! waiting for approval
  6 Checks
 
 ▌! Deploy production   waiting for approval   push   25m
    Waits for your approval to run deploy production.
+
+   New in "production": 3 commits. It has 91c4e07 now, deployed 3d ago.
+     2a95cf7  Release 2.14.0  lena
+     6be0d13  Retry failed exports once  jonas
+     c07f5a4  Show the currency in the invoice list  alex
 
    ! deploy production   waiting for approval
    ✓ build image         3m 20s

@@ -336,7 +336,7 @@ mod tests {
     use super::*;
     use crate::domain::fixtures::{at, key};
     use crate::domain::work::{Reruns, WorkId};
-    use crate::domain::{FailedJob, FailedStep, Need};
+    use crate::domain::{FailedJob, FailedStep, FailedTests, Need};
 
     fn point(run: u64, job: Option<u64>) -> Open {
         Open::Check {
@@ -430,7 +430,9 @@ mod tests {
         let why = |jobs: &[u64]| WhyFailed {
             jobs: jobs.iter().copied().map(job).collect(),
             is_workflow_broken: false,
-            is_running: false,
+            state: crate::domain::RunState::Failed,
+            rest: Vec::new(),
+            tests: FailedTests::default(),
             missing: None,
         };
         let open = |point: Open| (point.clone(), vec![point]);

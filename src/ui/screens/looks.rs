@@ -7,8 +7,8 @@ use ratatui::style::Style;
 use super::words::{LOADING, age};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run, Since, Subject,
-    Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
+    Since, Subject, Talk,
 };
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
@@ -70,7 +70,10 @@ impl Looks {
             return None;
         }
         let is_due = |at: &Subject| self.find(at).is_none_or(|look| look.is_due(now));
-        wanted.into_iter().find(is_due)
+        let due = wanted.into_iter().filter(is_due);
+        // Answers can take longer than it takes until the first one is due again. So
+        // whoever waits longest goes first, and before all that nobody asked for yet.
+        due.min_by_key(|at| self.find(at).map(|look| look.asked))
     }
 
     pub fn ask(&mut self, number: u64, at: Subject, now: Timestamp) {
@@ -206,6 +209,17 @@ impl Looks {
         }
     }
 
+    /// What the run waits for, unless GitHub has another attempt of it by now.
+    pub fn deployments(&self, run: &Run) -> Option<&Deployments> {
+        match self.content(&deployments_of(run))? {
+            Content::Deployments(found) => {
+                let is_same = (found.attempt, &found.head) == (run.attempt, &run.head);
+                is_same.then_some(found)
+            }
+            _ => None,
+        }
+    }
+
     pub fn log(&self, at: &Subject) -> Option<&Log> {
         match self.content(at)? {
             Content::Log(log) => Some(log),
@@ -254,6 +268,13 @@ pub fn failure_of(run: &Run) -> Subject {
     }
 }
 
+pub fn deployments_of(run: &Run) -> Subject {
+    Subject::Deployments {
+        repo: run.repo.clone(),
+        run: run.id,
+    }
+}
+
 /// The reason why a job failed, in a few lines.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Reason {
@@ -281,7 +302,7 @@ pub fn reasons(failure: &Failure) -> Vec<Reason> {
     if failure.is_workflow_broken {
         return vec![alone(BROKEN)];
     }
-    if failure.jobs.is_empty() && !failure.is_running {
+    if failure.jobs.is_empty() && !failure.is_running() {
         return vec![alone(NO_FAILED_JOB)];
     }
     failure.jobs.iter().filter_map(reason).collect()

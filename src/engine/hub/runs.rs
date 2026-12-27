@@ -12,11 +12,14 @@ pub fn with_known_jobs(runs: Vec<Run>, old: &[Run]) -> Vec<Run> {
     let with_known = |run: Run| {
         let known = old.get(&run.id);
         let is_same = |old: &&&Run| old.attempt == run.attempt && old.state == run.state;
-        let jobs = known.filter(is_same).and_then(|old| old.jobs.clone());
+        let same = known.filter(is_same);
+        let jobs = same.and_then(|old| old.jobs.clone());
+        let waits_for = same.and_then(|old| old.waits_for.clone());
         Run {
             // A newer commit of the pull request changes nothing about that.
             pr: run.pr.or_else(|| known.and_then(|old| old.pr.clone())),
             jobs: run.jobs.or(jobs),
+            waits_for: run.waits_for.or(waits_for),
             ..run
         }
     };
