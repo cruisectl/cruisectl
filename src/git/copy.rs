@@ -88,23 +88,13 @@ impl WorkFolders {
         objects: Option<&Path>,
         CopyPlace { folder, to, git }: CopyPlace<'_>,
     ) -> Result<Copied, GitError> {
-        let see = |call: Call| match objects {
-            Some(objects) => call.with("GIT_OBJECT_DIRECTORY", objects),
-            None => call,
-        };
-        let wanted = format!("{tip}\n{tree}\n{}", own.without_known().await?);
-        let packed = pack_with(own, &wanted, None, see).await?;
-        self.fill_repo(folder, git, tip, &packed, None).await?;
-        // In an index of its own there are no marks of the user, such as those for files
-        // that Git should not look at.
-        let ask = async |words: &[&str]| {
-            let call = own.words(words).long();
-            let call = call.with("GIT_INDEX_FILE", git.join("index"));
-            own.ask(&see(call.with("GIT_WORK_TREE", to))).await
-        };
-        ask(&["read-tree", tree.as_str()]).await?;
+        self.fill_with(own, folder, tip, &tree, objects, git)
+            .await?;
         // With the times of the files, or Git would have to look into each of them.
-        ask(&["checkout-index", "--all", "--index"]).await?;
+        let call = own.call(["checkout-index", "--all", "--index"]).long();
+        let call = call.with("GIT_INDEX_FILE", git.join("index"));
+        own.ask(&see(call.with("GIT_WORK_TREE", to), objects))
+            .await?;
         Ok(Copied {
             tree,
             git: AgentGit {
@@ -115,6 +105,35 @@ impl WorkFolders {
                 left_behind: LeftBehind::default(),
             },
         })
+    }
+
+    /// Makes a repo in the empty folder `git`: the branch is at this commit, and all of these
+    /// files are staged.
+    pub(super) async fn fill_with(
+        &self,
+        own: &StandIn<'_>,
+        folder: &WorkFolder,
+        tip: &Commit,
+        tree: &Tree,
+        objects: Option<&Path>,
+        git: &Path,
+    ) -> Result<(), GitError> {
+        let wanted = format!("{tip}\n{tree}\n{}", own.without_known().await?);
+        let packed = pack_with(own, &wanted, None, |call| see(call, objects)).await?;
+        self.fill_repo(folder, git, tip, &packed, None).await?;
+        // In an index of its own there are no marks of the user, such as those for files
+        // that Git should not look at.
+        let call = own.call(["read-tree", tree.as_str()]).long();
+        let call = call.with("GIT_INDEX_FILE", git.join("index"));
+        own.ask(&see(call, objects)).await.map(drop)
+    }
+}
+
+/// With the objects that no commit has yet.
+fn see(call: Call, objects: Option<&Path>) -> Call {
+    match objects {
+        Some(objects) => call.with("GIT_OBJECT_DIRECTORY", objects),
+        None => call,
     }
 }
 

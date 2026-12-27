@@ -9,7 +9,9 @@ use std::time::Duration;
 use jiff::{SignedDuration, Timestamp};
 use tokio::time::{MissedTickBehavior, interval};
 
+use super::farewell::farewell;
 use super::shelf::{Hub, WorkState};
+use crate::domain::Actor;
 
 const KEPT: SignedDuration = SignedDuration::from_hours(30 * 24);
 const PAUSE: Duration = Duration::from_secs(60 * 60);
@@ -28,7 +30,8 @@ pub(super) async fn forget_old(hub: Arc<Hub>) {
             let id = state.saved.work.id;
             // If it can't be deleted, it has to stay in the list, or it would be back after
             // the next start.
-            match hub.outside.book.forget(id).await {
+            let lines = farewell(&state.saved, Actor::Engine, now);
+            match hub.outside.book.forget(id, lines).await {
                 Ok(()) => hub.remove(id),
                 Err(error) => tracing::warn!("an old work could not be deleted: {error}"),
             }
