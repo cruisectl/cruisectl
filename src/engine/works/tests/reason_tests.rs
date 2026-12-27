@@ -94,17 +94,13 @@ fn the_engine_goes_on_while_the_reasons_are_written() {
     runtime.block_on(async {
         let (stage, _, pr) = rejected(true).await;
         let turn = &stage.team.as_ref().expect("a team").reasons;
-        let turn = turn.take().await;
+        let first = turn.take().await;
         let mut shown = Box::pin(reasons(&stage, &pr, &[WHY]));
-        // It reads all that it needs, and then waits for its turn.
-        tokio::select! {
-            early = &mut shown => panic!("it has not waited: {early:?}"),
-            () = sleep(Duration::from_secs(1)) => {}
-        }
+        until_it_waits(turn, &mut shown).await;
         // The only thread for slow things is busy.
         let (go_on, wait) = std::sync::mpsc::channel::<()>();
         let busy = tokio::task::spawn_blocking(move || wait.recv());
-        drop(turn);
+        drop(first);
         for _ in 0..1_000 {
             tokio::select! {
                 biased;
@@ -156,4 +152,63 @@ async fn an_unknown_story_is_not_called_harmless() {
     stage.damage("UPDATE works SET beside = json_remove(beside, '$.told')");
     stage.restart().await;
     assert_eq!(reasons(&stage, &pr, &[WHY]).await, [None]);
+}
+
+/// Looks until the reasons wait for their turn. They read on other threads first, and the paused
+/// clock doesn't wait for those.
+async fn until_it_waits(
+    turn: &ReasonTurn,
+    shown: &mut (impl Future<Output = Vec<Option<String>>> + Unpin),
+) {
+    let before = turn.users();
+    for _ in 0..2_000 {
+        tokio::select! {
+            biased;
+            early = &mut *shown => panic!("it has not waited: {early:?}"),
+            () = sleep(Duration::from_millis(1)) => {}
+        }
+        if turn.users() > before {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("it never waits");
+}
+
+/// Its thread goes on with the reason that it is at, also if nobody waits any more.
+#[test]
+fn a_look_that_was_given_up_keeps_its_turn_until_it_has_ended() {
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().start_paused(true);
+    let runtime = runtime.max_blocking_threads(1).build().expect("a runtime");
+    runtime.block_on(async {
+        let (stage, _, pr) = rejected(true).await;
+        let turn = &stage.team.as_ref().expect("a team").reasons;
+        let first = turn.take().await;
+        let mut shown = Box::pin(reasons(&stage, &pr, &[WHY]));
+        until_it_waits(turn, &mut shown).await;
+        // The only thread for slow things is busy.
+        let (go_on, wait) = std::sync::mpsc::channel::<()>();
+        let busy = tokio::task::spawn_blocking(move || wait.recv());
+        drop(first);
+        for _ in 0..100 {
+            tokio::select! {
+                biased;
+                early = &mut shown => panic!("it held up the engine: {early:?}"),
+                () = tokio::task::yield_now() => {}
+            }
+        }
+        drop(shown);
+        let mut next = Box::pin(turn.take());
+        for _ in 0..100 {
+            tokio::select! {
+                biased;
+                _ = &mut next => panic!("two at once"),
+                () = tokio::task::yield_now() => {}
+            }
+        }
+        go_on.send(()).expect("it waits");
+        busy.await.expect("it ends").expect("a word");
+        drop(next.await);
+    });
 }

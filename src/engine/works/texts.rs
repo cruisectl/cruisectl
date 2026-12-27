@@ -125,6 +125,12 @@ impl ReasonTurn {
     pub(super) async fn take(&self) -> OwnedMutexGuard<()> {
         self.0.clone().lock_owned().await
     }
+
+    /// How many have it, wait for it or could take it.
+    #[cfg(test)]
+    pub(super) fn users(&self) -> usize {
+        Arc::strong_count(&self.0)
+    }
 }
 
 /// What a second agent says about the commit.
