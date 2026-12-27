@@ -9,6 +9,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::{AiIdeas, AiRequest, AiResult, AiTarget, EditPart, StoryForm, StoryKey, quoted};
+use crate::clean::cut_after;
 
 /// A story of the user that Jira doesn't have, or that the board doesn't show yet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -172,11 +173,7 @@ pub fn start_of(text: &str) -> String {
 pub(super) fn first_lines(text: &str) -> Option<String> {
     const LINES: usize = 3;
     const LENGTH: usize = 50;
-    let cut = |line: &str| {
-        let start: String = line.chars().take(LENGTH).collect();
-        let is_all = start.len() == line.len();
-        if is_all { start } else { start + "…" }
-    };
+    let cut = |line: &str| cut_after(line, LENGTH);
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let mut start: Vec<String> = lines.by_ref().take(LINES).map(cut).collect();
     if start.is_empty() {

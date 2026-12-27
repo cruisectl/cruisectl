@@ -8,8 +8,7 @@ use std::collections::HashMap;
 
 use pulldown_cmark::{Event, Options, Parser, TagEnd};
 
-use crate::clean::clean;
-use crate::domain::{Answered, Person, Remark, RemarkId, Sha, Talk, Thread, ThreadKind, in_quotes};
+use crate::domain::{Answered, Person, Remark, RemarkId, Talk, Thread, ThreadKind, in_quotes};
 
 /// So many characters of a remark are enough to find its first words.
 const READ: usize = 2_000;
@@ -110,7 +109,7 @@ fn fixed_by_agent(remark: &Remark) -> Option<String> {
         Answered::Fixed {
             commit,
             in_branch: Some(true),
-        } => Some(format!("This is fixed as of {}.", short(commit))),
+        } => Some(format!("This is fixed as of {}.", commit.short())),
         _ => None,
     }
 }
@@ -205,8 +204,4 @@ impl Html {
             };
         }
     }
-}
-
-fn short(commit: &Sha) -> String {
-    clean(&commit.0).chars().take(7).collect()
 }

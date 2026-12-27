@@ -74,6 +74,7 @@ pub(super) fn remark(author: Person, at: Timestamp, text: &str) -> Remark {
         author,
         from_ai: false,
         is_bot: false,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at,
         edited: None,
@@ -148,6 +149,7 @@ fn from_ai(thread: Thread) -> Thread {
     let remarks = thread.remarks.into_iter().map(|remark| Remark {
         from_ai: true,
         is_bot: true,
+        edited_by: None,
         ..remark
     });
     Thread {

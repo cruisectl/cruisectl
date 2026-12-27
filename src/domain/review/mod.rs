@@ -28,7 +28,8 @@ use super::Sha;
 use super::proof::{CriterionId, Proposal};
 use super::weakened::FilePair;
 use super::work::FindingId;
-use crate::clean::clean;
+use crate::clean::{clean, cut_after};
+pub(super) use findings::object;
 pub use findings::{NoReview, read_review, shape};
 
 /// More new findings than this are only counted. Those that matter come first.
@@ -250,10 +251,7 @@ impl Said {
         if !line.contains(char::is_alphanumeric) {
             return None;
         }
-        Some(Self(match line.char_indices().nth(most) {
-            Some((end, _)) => format!("{}…", &line[..end]),
-            None => line,
-        }))
+        Some(Self(cut_after(&line, most)))
     }
 
     /// All of the text in one line.

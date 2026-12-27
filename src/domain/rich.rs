@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::cloud_site;
-use crate::clean::clean_start;
+use crate::clean::{clean_start, cut_to};
 use serde::{Deserialize, Serialize};
 
 /// The last [`Block::Label`] of a text that was too long to read as a whole.
@@ -19,12 +19,7 @@ const LONGEST_ADDRESS: usize = 200;
 /// The address in one line and not too long, to show it. It can't be opened.
 pub fn short_address(address: &str) -> String {
     let address = clean_start(address, LONGEST_ADDRESS + 1);
-    let address = address.trim();
-    if address.chars().count() <= LONGEST_ADDRESS {
-        return address.into();
-    }
-    let start = address.chars().take(LONGEST_ADDRESS - 1);
-    start.chain(['…']).collect()
+    cut_to(address.trim(), LONGEST_ADDRESS)
 }
 
 /// The address of a link as it stands behind its text, unless the text says the
