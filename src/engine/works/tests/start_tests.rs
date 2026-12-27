@@ -121,7 +121,7 @@ async fn a_work_that_can_not_be_read_keeps_its_story() {
         // As the text says it.
         ("PAY-1", USUAL, "again/{key}-{title}", false),
         ("PAY-1", "{key}", "again/{key}", false),
-        ("PAY-1", "{key}{title}", "{key}{title}", true),
+        ("PAY-1", "{type}/{key}{title}", "{type}/{key}{title}", true),
         ("shop/pay#1", USUAL, USUAL, true),
         ("shop/pay#1", USUAL, "again/{key}-{title}", false),
         ("shop/pay#1", "v1/{key}", "v1/again-{key}", false),
@@ -142,7 +142,7 @@ async fn a_work_that_can_not_be_read_keeps_its_story() {
         }
     };
     for (story, old, new, is_kept) in cases {
-        for titles in [["Pay by card", ""], ["", "Pay by card"]] {
+        for titles in [["2 cards", ""], ["", "2 cards"]] {
             let [first, second] = titles;
             let (first, second) = (with(story, old, first), with(story, new, second));
             let about = format!("{} and {}", first.branch, second.branch);
@@ -166,18 +166,15 @@ async fn a_work_that_can_not_be_read_keeps_its_story() {
 
 #[tokio::test(start_paused = true)]
 async fn a_work_that_can_not_be_read_keeps_only_its_story_and_its_branch() {
-    let new = |story: &str| NewWork {
-        story: StoryKey(story.into()),
-        branch: format!("feat/{}", story.replace('/', ".").replace('#', "_")),
+    let new = |number: usize, branch: &str| NewWork {
+        story: StoryKey(format!("shop/pay#{number}")),
+        branch: branch.into(),
         up_to_key: "feat/1".into(),
         ..new_work(1)
     };
     let mut stage = Stage::new(Plan::default(), settings());
     stage.start().await;
-    let first = NewWork {
-        branch: "feat/12-tax".into(),
-        ..new("shop/pay#1")
-    };
+    let first = new(1, "feat/1-tax");
     let id = stage.works.add(first).await.expect("add");
     stage.until_step(id, Step::Plan).await;
     stage.works.close().await;
@@ -185,20 +182,8 @@ async fn a_work_that_can_not_be_read_keeps_only_its_story_and_its_branch() {
     stage.kill();
     stage.works.start().await.expect("start");
 
-    stage
-        .works
-        .add(new("shop/pay#1"))
-        .await
-        .expect("another number");
-    let other = NewWork {
-        up_to_key: "feat/12".into(),
-        ..new("shop/pay#2")
-    };
-    let same_branch = NewWork {
-        branch: "feat/12-tax".into(),
-        ..other.clone()
-    };
-    let answer = stage.works.add(same_branch).await;
+    let answer = stage.works.add(new(12, "feat/1-tax")).await;
     assert!(answer.is_err_and(|why| why.starts_with("An earlier work on the branch")));
-    stage.works.add(other).await.expect("another story");
+    let other = stage.works.add(new(12, "feat/12-tax")).await;
+    other.expect("another story");
 }

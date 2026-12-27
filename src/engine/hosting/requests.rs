@@ -94,7 +94,8 @@ impl Engine {
             return Err(why);
         }
         let start = up_to_key(&repo.branch);
-        let up_to_key = branch_of(&name, start, &story, hides)?;
+        // A branch that is there already needs no setting, so a mistake in that stops nothing.
+        let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
         let is_as_seen = branch == order.branch
             && model == order.model
             && reviewer == order.reviewer

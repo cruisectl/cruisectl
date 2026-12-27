@@ -252,8 +252,5 @@ impl Hub {
 /// What comes after the key can be the title, which only a repo that isn't public has there.
 fn is_branch_of_same_story(lost: &LostWork, place: &WorkPlace, up_to_key: &str) -> bool {
     let branch = lost.branch.to_ascii_lowercase();
-    let rest = branch.strip_prefix(&up_to_key.to_ascii_lowercase());
-    // Or the number of the story would go on.
-    let is_whole = rest.is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()));
-    lost.story == place.story && is_whole
+    lost.story == place.story && branch.starts_with(&up_to_key.to_ascii_lowercase())
 }
