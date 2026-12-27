@@ -208,6 +208,7 @@ impl Engine {
             Latest::Unclear(key) => return ActionOutcome::Failed(unclear(&key)),
             Latest::Edit(undo) => undo,
         };
+        let _at_work = self.begin_work();
         let outcome = self.take_back_edit(client, &undo).await;
         let mut state = self.lock();
         if let Some(undoing) = state.edits.undoing.get_mut(&client) {

@@ -44,11 +44,13 @@ async fn the_card_shows_before_jira_answers() {
     };
     assert_eq!((&*card.title, card.sprint), (TITLE, Some(43)));
     assert_eq!(card.stage, UnsavedStage::Saving);
+    assert!(w.t.now().is_at_work);
     assert!(!w.is_on_board());
 
     let answer = sending.await.expect("no panic");
     assert_eq!(answer, done("Created PAY-201."));
     assert_eq!(w.stages(), []);
+    assert!(!w.t.now().is_at_work);
     assert_eq!(w.t.story("PAY-201").sprint, Some(43));
     assert_eq!(w.on_disk(), []);
     let log = &w.t.now().log[0];
@@ -66,6 +68,7 @@ async fn a_lost_answer_never_creates_twice() {
 
         assert_eq!(w.send(&page).await, StoryAnswer::Failed(LOST.into()));
         assert_eq!(w.stages(), [UnsavedStage::Unclear]);
+        assert!(!w.t.now().is_at_work, "it can take minutes");
         // Neither of these may send it again.
         let again = w.send(&page).await;
         assert!(matches!(again, StoryAnswer::NotSent { .. }), "{again:?}");

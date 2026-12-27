@@ -454,21 +454,20 @@ impl App {
                 self.ask_for_shutdown();
                 Vec::new()
             }
-            Answer::Replace(named) if self.sessions_to_lose().has_more_than(&named) => {
-                self.dialogs.pop_front();
-                self.ask_to_replace(self.sessions_to_lose());
-                Vec::new()
-            }
-            Answer::Restart if self.is_busy() != Some(false) => {
-                self.dialogs.pop_front();
-                self.offer_later();
-                Vec::new()
-            }
+            Answer::Restart => match self.not_yet() {
+                None => self.restart_engine(),
+                // An agent may have begun meanwhile.
+                Some(why) => {
+                    self.dialogs.pop_front();
+                    self.offer_later(why);
+                    Vec::new()
+                }
+            },
             Answer::Shutdown(_) => {
                 self.dialogs.pop_front();
                 vec![Effect::Send(ToEngine::Shutdown)]
             }
-            Answer::Restart | Answer::Replace(_) => self.restart_engine(),
+            Answer::Replace => self.restart_engine(),
             Answer::Story(yes) => self.on_yes(yes),
             Answer::Post(yes) => self.on_post_yes(yes),
             Answer::Sprint(yes) => self.on_sprint_yes(yes),

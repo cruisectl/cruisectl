@@ -10,9 +10,6 @@ use crate::ui::text::clean;
 const UNKNOWN_RESULT: &str = "The result of a change is unknown. The next sync will show it.";
 const UNKNOWN_DEED: &str = "Nobody knows yet whether this worked. Look at it on GitHub before you \
     send it again.";
-/// An engine with another protocol can't say whether there are any.
-const UNSEEN_WORKS: &str = "Agents that work by themselves may be interrupted too. They go on \
-    after the next start.";
 const AFRESH: &str = "The demo started afresh, so your changes are gone.";
 
 /// The connection to the engine.
@@ -41,10 +38,18 @@ pub(super) enum WorksNews {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RestartOffer {
     Nothing,
-    /// As soon as nothing runs in it.
+    /// As soon as nothing runs in it. `told` is what the user has read about that.
     Later {
-        is_told: bool,
+        told: Option<NotYet>,
     },
+}
+
+/// Why no restart is offered yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NotYet {
+    Busy,
+    /// Nobody can see what agents do in it.
+    Unseen,
 }
 
 impl App {
@@ -103,6 +108,10 @@ impl App {
     }
 
     pub(super) fn on_welcome(&mut self, protocol: u32, version: &str, busy: usize) {
+        if let RestartOffer::Later { told: Some(told) } = self.offer {
+            // It was about the engine before this one.
+            self.messages.take_back(&self.why_later(told));
+        }
         self.engine = if protocol == PROTOCOL {
             Engine::Connected
         } else {
@@ -119,40 +128,57 @@ impl App {
         if protocol != PROTOCOL {
             self.ask_to_replace(Running::Count(busy));
         } else if version != env!("CARGO_PKG_VERSION") {
-            self.offer = RestartOffer::Later { is_told: false };
+            self.offer = RestartOffer::Later { told: None };
         }
     }
 
-    /// Whether a restart would interrupt something, if anybody knows.
-    pub(super) fn is_busy(&self) -> Option<bool> {
-        self.snapshot.as_ref().and_then(Snapshot::is_busy)
+    /// Why a restart has to wait, if it does.
+    pub(super) fn not_yet(&self) -> Option<NotYet> {
+        match self.snapshot.as_ref().and_then(Snapshot::is_busy) {
+            Some(false) => None,
+            Some(true) => Some(NotYet::Busy),
+            None => Some(NotYet::Unseen),
+        }
     }
 
-    /// Asks for the restart once nothing runs in the engine, and says so before.
+    /// Asks for the restart once nothing runs in the engine, and says before why it waits.
     pub(super) fn offer_when_idle(&mut self) {
-        let RestartOffer::Later { is_told } = self.offer else {
+        let RestartOffer::Later { told } = self.offer else {
             return;
         };
-        match self.is_busy() {
-            Some(false) => {
+        let why = self.not_yet();
+        if why.is_some() && why == told {
+            return;
+        }
+        if let Some(told) = told {
+            self.messages.take_back(&self.why_later(told));
+        }
+        match why {
+            None => {
                 self.offer = RestartOffer::Nothing;
-                self.messages.go_on(&self.later(), "");
                 let question = Question::restart(&self.engine_version);
                 self.dialogs.push_back(question.into());
             }
-            Some(true) if !is_told && !self.messages.has_news() => self.offer_later(),
-            _ => {}
+            Some(why) if !self.messages.has_news() => self.offer_later(why),
+            Some(_) => {}
         }
     }
 
-    pub(super) fn offer_later(&mut self) {
-        self.offer = RestartOffer::Later { is_told: true };
-        self.messages.inform(&self.later());
+    pub(super) fn offer_later(&mut self, why: NotYet) {
+        self.offer = RestartOffer::Later { told: Some(why) };
+        self.messages.inform(&self.why_later(why));
     }
 
-    fn later(&self) -> String {
+    /// Fits into 80 columns. Which one is newer doesn't matter: a window can be older than
+    /// the engine too.
+    fn why_later(&self, why: NotYet) -> String {
         let engine = clean(&self.engine_version);
-        format!("The engine is still version {engine}. The restart is offered once nothing runs.")
+        let mine = env!("CARGO_PKG_VERSION");
+        let end = match why {
+            NotYet::Busy => "A restart is offered once nothing runs.",
+            NotYet::Unseen => "To restart it, stop it with :shutdown.",
+        };
+        format!("The engine is {engine}, this is {mine}. {end}")
     }
 
     /// Whatever was asked is lost with the connection, and nobody will say what
@@ -197,19 +223,15 @@ impl App {
 
     /// After a no, the message line says what to do.
     pub(super) fn ask_to_replace(&mut self, running: Running) {
-        let question = Question::replace(&self.engine_version, running, self.unseen_works());
+        let works = self.works_at_stop(&running);
+        let question = Question::replace(&self.engine_version, &running, works);
         self.dialogs.push_back(question.into());
-    }
-
-    /// The agents of a demo are made up.
-    fn unseen_works(&self) -> Option<&'static str> {
-        (self.engine == Engine::OtherVersion && !self.demo).then_some(UNSEEN_WORKS)
     }
 
     /// For the key: asks first if that could end something.
     pub(super) fn on_restart_key(&mut self) -> Vec<Effect> {
         let running = self.sessions_to_lose();
-        let may_end = !running.is_empty() || self.unseen_works().is_some();
+        let may_end = !running.is_empty() || self.works_at_stop(&running).is_some();
         if self.engine == Engine::OtherVersion && may_end {
             // Once, and before what is open.
             self.dialogs.retain(|dialog| !dialog.is_restart());
@@ -231,7 +253,8 @@ impl App {
         if !matches!(self.engine, Engine::Connected | Engine::OtherVersion) {
             return self.dispatch(shutdown);
         }
-        if asks || !self.sessions_to_lose().is_empty() || self.works_at_stop().is_some() {
+        let running = self.sessions_to_lose();
+        if asks || !running.is_empty() || self.works_at_stop(&running).is_some() {
             self.ask_for_shutdown();
             return Vec::new();
         }
@@ -239,7 +262,9 @@ impl App {
     }
 
     pub(super) fn ask_for_shutdown(&mut self) {
-        let question = Question::shutdown(self.sessions_to_lose(), self.works_at_stop());
+        let running = self.sessions_to_lose();
+        let works = self.works_at_stop(&running);
+        let question = Question::shutdown(running, works);
         self.dialogs.push_back(question.into());
     }
 
@@ -272,10 +297,19 @@ impl App {
         format!("The engine is another version. Restart it with {key}, or quit with :q.")
     }
 
-    fn works_at_stop(&self) -> Option<String> {
+    /// What becomes of agents that work by themselves. `running` is what the user reads
+    /// before that.
+    fn works_at_stop(&self, running: &Running) -> Option<String> {
         let snapshot = self.snapshot.as_ref().filter(|_| self.busy.is_none());
-        let works = snapshot.and_then(Snapshot::works_at_stop);
-        works.or_else(|| self.unseen_works().map(Into::into))
+        // Those of a demo are made up.
+        if self.demo || snapshot.is_some_and(|snapshot| snapshot.works.is_some()) {
+            return snapshot.and_then(Snapshot::works_at_stop);
+        }
+        let too = if running.is_empty() { "" } else { " too" };
+        Some(format!(
+            "Agents that work by themselves may be interrupted{too}. They go on after the next \
+             start."
+        ))
     }
 
     /// What the end of the engine would end.

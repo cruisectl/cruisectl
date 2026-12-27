@@ -199,8 +199,10 @@ async fn the_state_is_on_disk_before_jira_gets_anything() {
 
     assert_eq!(w.on_disk()[0].state, PostState::Sent);
     assert_eq!(w.stages(), [PostStage::Sending]);
+    assert!(w.t.now().is_at_work);
 
     assert_eq!(sending.await.expect("no panic"), done(SENT));
+    assert!(!w.t.now().is_at_work);
 }
 
 #[tokio::test(start_paused = true)]

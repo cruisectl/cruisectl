@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use cruisectl::domain::work::{Hold, Phase};
-use cruisectl::domain::{SessionState, Shell};
+use cruisectl::domain::{SessionState, Shell, Snapshot};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
@@ -167,6 +167,27 @@ fn shutdown_without_agents_does_not_ask() {
     let mut ui = Ui::showing(quiet_snapshot());
 
     assert_eq!(ui.command(":shutdown"), [Effect::Send(ToEngine::Shutdown)]);
+}
+
+/// Nobody knows whether agents work, as long as nobody could read it.
+#[test]
+fn shutdown_asks_if_works_can_not_be_seen() {
+    let unread = Snapshot {
+        works: None,
+        ..quiet_snapshot()
+    };
+    let mut before_the_first_data = Ui::fresh();
+    let version = env!("CARGO_PKG_VERSION");
+    before_the_first_data
+        .app
+        .on_message(welcome(cruisectl::protocol::PROTOCOL, version, 0));
+
+    for mut ui in [Ui::showing(unread), before_the_first_data] {
+        assert_eq!(ui.command(":shutdown"), []);
+        let expected = "Agents that work by themselves may be interrupted. They";
+        assert!(ui.shows(expected), "{}", ui.text());
+        assert_eq!(ui.keys("y"), [Effect::Send(ToEngine::Shutdown)]);
+    }
 }
 
 /// They go on by themselves after the next start, which has to be known before.

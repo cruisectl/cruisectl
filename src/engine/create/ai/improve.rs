@@ -41,8 +41,7 @@ impl Engine {
         let cancel = self.begin_look(wanted.id, LookKind::Improve)?;
         let wanted = Wanted { note, ..wanted };
         let improved = self.improve(client, account, &wanted, &cancel).await;
-        let id = wanted.id;
-        self.lock().new_stories.looks.retain(|look| look.id != id);
+        self.end_look(wanted.id);
         // What was paid for stays, also if the stop came a moment later.
         improved.map_err(|why| {
             if cancel.is_cancelled() {

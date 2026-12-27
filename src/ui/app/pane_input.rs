@@ -129,7 +129,7 @@ impl App {
             | Answer::Deed(_)
             | Answer::Shutdown(_)
             | Answer::Restart
-            | Answer::Replace(_)
+            | Answer::Replace
             | Answer::Story(_)
             | Answer::Post(_)
             | Answer::Sprint(_)

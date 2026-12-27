@@ -496,6 +496,22 @@ async fn an_agent_goes_on_with_the_model_that_the_settings_name_now() {
     assert_eq!(stage.fake.job().choice.model.as_deref(), Some("opus"));
 }
 
+#[tokio::test]
+async fn everybody_sees_that_an_agent_is_about_to_go_on() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    stage.until_free().await;
+    stage.fake.now().opens_slowly = true;
+    let mut going_on = std::pin::pin!(stage.ask(AgentRequest::Resume(id)));
+    let is_early = timeout(Duration::from_millis(100), &mut going_on).await;
+    assert!(is_early.is_err(), "it didn't wait");
+    assert!(stage.snapshot().is_at_work);
+
+    stage.fake.go_on.notify_one();
+    started(going_on.await);
+    assert!(!stage.snapshot().is_at_work);
+}
+
 /// Otherwise its folder and its login would be left behind.
 #[tokio::test]
 async fn the_engine_ends_only_after_an_agent_that_goes_on_is_there_or_not() {

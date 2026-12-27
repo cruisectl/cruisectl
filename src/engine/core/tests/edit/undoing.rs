@@ -85,6 +85,25 @@ async fn an_undo_waits_for_nothing_that_is_on_its_way() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn everybody_sees_that_an_undo_is_on_its_way() {
+    let e = editor().await;
+    let page = e.titled("Mine").await;
+    e.send(&page).await;
+    assert!(!e.t.now().is_at_work);
+    let before = e.count("edit");
+    e.t.fake.on_edit(after(5));
+
+    let mut undoing = std::pin::pin!(e.t.undo());
+    let is_early = tokio::time::timeout(Duration::from_secs(2), &mut undoing).await;
+    assert!(is_early.is_err());
+    assert_eq!(e.count("edit"), before + 1);
+    assert!(e.t.now().is_at_work);
+
+    undoing.await;
+    assert!(!e.t.now().is_at_work);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_change_that_nobody_knows_the_old_value_of_says_so() {
     let e = editor().await;
     e.t.fake.on_edit(lost(1));

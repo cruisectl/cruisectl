@@ -3,15 +3,25 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::work::{Hold, Phase, Step, Waiting, Why, WorkView};
-use cruisectl::domain::{ChecksUnderWay, SessionState, Shell, Snapshot, Unsaved, UnsavedStage};
+use cruisectl::domain::{SessionState, Shell, Snapshot, Unsaved, UnsavedStage};
 use cruisectl::protocol::{PROTOCOL, ToUi};
 use cruisectl::ui::app::Effect;
 use uuid::Uuid;
 
+use super::ready::{asked, on_backlog};
 use super::support::*;
 
 const ASKS: &str = "Restart it?";
-const WAITS: &str = "The engine is still version 0.0.9. The restart is offered once nothing runs.";
+/// What the message line says of an engine with this version.
+fn line_about(engine: &str, end: &str) -> String {
+    let mine = env!("CARGO_PKG_VERSION");
+    format!("The engine is {engine}, this is {mine}. {end}")
+}
+
+fn waits() -> String {
+    line_about("0.0.9", "A restart is offered once nothing runs.")
+}
+
 const BUILDS: Phase = Phase::Doing(Step::Build);
 
 fn tell(ui: &mut Ui, snapshot: &Snapshot) {
@@ -29,6 +39,13 @@ fn after_an_update(snapshot: &Snapshot) -> Ui {
 
 fn idle() -> Snapshot {
     showing_works(quiet_snapshot(), &[])
+}
+
+fn at_work() -> Snapshot {
+    Snapshot {
+        is_at_work: true,
+        ..idle()
+    }
 }
 
 fn working(phase: Phase, hold: Option<Hold>) -> Snapshot {
@@ -90,23 +107,14 @@ fn no_restart_is_offered_while_an_agent_works() {
             "a paused one",
             with_work(working(BUILDS, Some(Hold::Paused)), is_stopping),
         ),
-        (
-            "a check of stories",
-            Snapshot {
-                checks: Some(ChecksUnderWay { done: 1, all: 3 }),
-                ..idle()
-            },
-        ),
-        (
-            "an AI that writes a story",
-            story_by_ai(UnsavedStage::AiWrites("claude".into())),
-        ),
+        // An AI for any window, an agent that is being started, or a change on its way.
+        ("what the engine does", at_work()),
     ];
     for (what, busy) in busy {
         let mut ui = after_an_update(&busy);
 
         assert!(!ui.shows(ASKS), "{what}: {}", ui.text());
-        assert_eq!(ui.bottom().trim(), WAITS, "{what}");
+        assert_eq!(ui.bottom().trim(), waits(), "{what}");
         ui.keys("j");
         tell(&mut ui, &busy);
         assert_eq!(ui.bottom(), "", "{what}: once is enough");
@@ -178,16 +186,78 @@ fn without_a_snapshot_nothing_counts_as_idle() {
     ui.app.on_message(welcome(PROTOCOL, "0.0.8", 0));
     assert!(!ui.shows("0.0.8"), "{}", ui.text());
 
-    // Nobody has read yet what agents do by themselves.
+    tell(&mut ui, &idle());
+    assert!(ui.shows("The engine is version 0.0.8"), "{}", ui.text());
+}
+
+/// The database can't be read, or there is too much to show. Then a restart may be just
+/// what helps.
+#[test]
+fn if_nobody_can_see_the_agents_it_says_how_to_restart() {
     let unread = Snapshot {
         works: None,
         ..quiet_snapshot()
     };
+    let mut ui = after_an_update(&unread);
+    assert!(!ui.shows(ASKS), "{}", ui.text());
+    let how = line_about("0.0.9", "To restart it, stop it with :shutdown.");
+    assert_eq!(ui.bottom().trim(), how);
     tell(&mut ui, &unread);
-    assert!(!ui.shows("0.0.8"), "{}", ui.text());
+    ui.keys("j");
+    tell(&mut ui, &unread);
+    assert_eq!(ui.bottom(), "", "once is enough");
+
+    // Once it can be read, that counts.
+    let mut ui = after_an_update(&unread);
+    tell(&mut ui, &at_work());
+    assert_eq!(ui.bottom().trim(), waits());
+    tell(&mut ui, &idle());
+    assert!(ui.shows(ASKS), "{}", ui.text());
+    assert_eq!(ui.bottom(), "");
+}
+
+/// What the user has just done is more important.
+#[test]
+fn the_line_hides_no_other_news() {
+    let mut ui = Ui::fresh();
+    ui.app.on_message(welcome(PROTOCOL, "0.0.9", 0));
+    ui.command(":shell x");
+    let news = ui.bottom();
+    assert_ne!(news, "");
+    tell(&mut ui, &at_work());
+    assert_eq!(ui.bottom(), news);
+
+    ui.keys("j");
+    tell(&mut ui, &at_work());
+    assert_eq!(ui.bottom().trim(), waits());
+}
+
+/// The one of before was replaced, by another window or by hand.
+#[test]
+fn an_offer_for_the_last_engine_is_none_for_the_next() {
+    let mut ui = after_an_update(&at_work());
+    ui.app.on_disconnect();
+    let mine = env!("CARGO_PKG_VERSION");
+    ui.app.on_message(welcome(PROTOCOL, mine, 0));
+    tell(&mut ui, &idle());
+
+    assert!(!ui.shows(ASKS), "{}", ui.text());
+    assert_eq!(ui.bottom(), "");
+}
+
+/// It is no form that could cover the question.
+#[test]
+fn an_ai_that_checks_a_story_is_not_interrupted() {
+    let mut ui = on_backlog(working(BUILDS, None), "PAY-155");
+    ui.app.on_message(welcome(PROTOCOL, "0.0.9", 0));
+    tell(&mut ui, &working(BUILDS, None));
+    asked(&ui.command(":ready"));
+    assert!(ui.shows("Checking a story"), "{}", ui.text());
+    tell(&mut ui, &at_work());
+    assert!(!ui.shows(ASKS), "{}", ui.text());
 
     tell(&mut ui, &idle());
-    assert!(ui.shows("The engine is version 0.0.8"), "{}", ui.text());
+    assert!(ui.shows(ASKS), "{}", ui.text());
 }
 
 /// Its engine has no agents that work by themselves, and says nothing about them. Those
@@ -210,7 +280,7 @@ fn an_agent_that_began_after_the_question_is_not_interrupted() {
 
     assert_eq!(ui.keys("y"), []);
     assert!(!ui.shows(ASKS), "{}", ui.text());
-    assert_eq!(ui.bottom().trim(), WAITS);
+    assert_eq!(ui.bottom().trim(), waits());
 
     tell(&mut ui, &idle());
     assert!(ui.shows(ASKS), "{}", ui.text());
@@ -224,7 +294,7 @@ fn an_engine_of_this_version_offers_no_restart() {
     assert_eq!(ui.bottom(), "");
 }
 
-const MAY_WORK: &str = "Agents that work by themselves may be interrupted";
+const MAY_WORK: &str = "Agents that work by themselves may be interrupted.";
 
 #[test]
 fn with_another_protocol_enter_keeps_the_engine() {
@@ -235,7 +305,7 @@ fn with_another_protocol_enter_keeps_the_engine() {
         "{}",
         ui.text()
     );
-    assert!(ui.shows(MAY_WORK), "{}", ui.text());
+    assert!(ui.shows("interrupted too."), "{}", ui.text());
     assert!(ui.shows("Enter Keep it and quit"), "{}", ui.text());
 
     // It may have been for something else.

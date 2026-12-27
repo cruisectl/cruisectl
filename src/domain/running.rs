@@ -1,7 +1,7 @@
 //! Whose sessions a snapshot has, and which of them still run.
 
 use super::work::WorkView;
-use super::{JiraAccount, Session, Shell, Snapshot, StoryKey, UnsavedStage};
+use super::{JiraAccount, Session, Shell, Snapshot, StoryKey};
 
 impl Snapshot {
     /// Whether the session is about a story of the site that is shown.
@@ -56,14 +56,10 @@ impl Snapshot {
         }
     }
 
-    /// Whether an end of the engine would interrupt a session, a shell or an agent. `None`
-    /// as long as nobody knows.
+    /// Whether an end of the engine would interrupt something. `None` as long as nobody
+    /// knows.
     pub fn is_busy(&self) -> Option<bool> {
-        let is_written = |stage: &UnsavedStage| matches!(stage, UnsavedStage::AiWrites(_));
-        if !self.sessions_to_lose().is_empty()
-            || self.checks.is_some()
-            || self.unsaved.iter().any(|story| is_written(&story.stage))
-        {
+        if self.is_at_work || !self.sessions_to_lose().is_empty() {
             return Some(true);
         }
         match &self.works {

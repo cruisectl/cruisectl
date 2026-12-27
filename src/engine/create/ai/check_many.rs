@@ -98,10 +98,6 @@ impl Engine {
         answer
     }
 
-    fn end_look(&self, id: Uuid) {
-        self.change(|state| state.new_stories.looks.retain(|look| look.id != id));
-    }
-
     /// Also those of another window.
     pub(super) fn stop_checks(&self) -> StoryAnswer {
         let state = self.lock();

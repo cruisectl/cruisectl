@@ -12,11 +12,13 @@ async fn move_shows_at_once() {
     assert!(!task.is_finished());
     assert_eq!(t.column("PAY-142"), "Done");
     assert_eq!(t.pending(), ["PAY-142"]);
+    assert!(t.now().is_at_work);
 
     let outcome = task.await.expect("act");
     assert_eq!(outcome, done("Moved PAY-142 to Done."));
     assert_eq!(t.column("PAY-142"), "Done");
     assert!(t.pending().is_empty());
+    assert!(!t.now().is_at_work);
     assert_eq!(t.fake.changes(), ["move PAY-142: In Progress > Done"]);
 }
 

@@ -40,6 +40,7 @@ async fn a_change_is_on_disk_before_it_is_sent_and_gone_once_jira_has_it() {
         wait_ms(10).await;
     }
     assert_eq!(e.stages(), [EditStage::Saving]);
+    assert!(e.t.now().is_at_work);
     let [edit] = &e.on_disk()[..] else {
         panic!("one edit")
     };
@@ -47,6 +48,7 @@ async fn a_change_is_on_disk_before_it_is_sent_and_gone_once_jira_has_it() {
 
     assert_eq!(sending.await.expect("no panic"), done("Saved PAY-157."));
     assert_eq!((e.stages(), e.on_disk().len()), (vec![], 0));
+    assert!(!e.t.now().is_at_work);
     assert_eq!(e.t.story(KEY).title, "Refunds in one click");
     assert_eq!(e.count("edit PAY-157: summary"), 1);
     let log = &e.t.now().log[0];
@@ -130,6 +132,7 @@ async fn a_lost_answer_is_neither_done_nor_failed_until_a_look() {
     let answer = e.send(&page).await;
     assert_eq!(answer, not_sent(&page, LOST));
     assert_eq!(e.stages(), [EditStage::Unclear]);
+    assert!(!e.t.now().is_at_work, "only the user can settle it");
 
     e.t.fake.on_find(Reply::default());
     e.t.engine.sync().await;

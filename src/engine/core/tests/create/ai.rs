@@ -71,6 +71,28 @@ async fn the_card_says_that_the_ai_writes() {
     assert!(ended(task.await.expect("no panic")).is_ok);
 }
 
+/// The card is only there for the account that asked for it.
+#[tokio::test(start_paused = true)]
+async fn everybody_sees_that_an_ai_writes_for_another_account() {
+    let a = author().await;
+    a.ai.take(30);
+    let task = a.start(write(NOTE)).await;
+    let other = JiraAccount {
+        site: "other.example".into(),
+        email: "alex@example.com".into(),
+        board: 1,
+    };
+
+    a.w.t
+        .engine
+        .change(|state| state.whose.account = Some(other));
+
+    assert!(a.w.unsaved().is_empty());
+    assert!(a.w.t.now().is_at_work);
+    task.await.expect("no panic");
+    assert!(!a.w.t.now().is_at_work);
+}
+
 #[tokio::test(start_paused = true)]
 async fn with_draft_first_nothing_is_sent_before_the_user_confirms() {
     let a = author_with(DRAFT_FIRST).await;

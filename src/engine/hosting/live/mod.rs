@@ -128,11 +128,13 @@ impl Engine {
                     offer.map(|offer| AgentAnswer::Offer(Box::new(offer.shown)))
                 }
                 AgentRequest::Start(start) => {
+                    let _at_work = self.begin_work();
                     let starting = self.start_live(host, live, account.as_ref(), *start, screen);
                     // It has many steps, so it's large.
                     Box::pin(starting).await
                 }
                 AgentRequest::Resume(session) => {
+                    let _at_work = self.begin_work();
                     let going_on = self.resume_live(host, live, account.as_ref(), session, screen);
                     Box::pin(going_on).await
                 }

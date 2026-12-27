@@ -448,7 +448,10 @@ fn after_a_restart_the_welcome_counts_until_new_data_arrives() {
     ui.app.on_message(same_version());
 
     // The old data still shows two working agents.
-    assert_eq!(ui.command(":shutdown").len(), 1);
+    assert_eq!(ui.command(":shutdown"), []);
+    assert!(!ui.shows("sessions are running"), "{}", ui.text());
+    assert!(ui.shows("may be interrupted. They"), "{}", ui.text());
+    ui.keys("n");
 
     ui.app.on_message(ToUi::Snapshot(Box::new(real_snapshot())));
     assert_eq!(ui.command(":shutdown"), []);

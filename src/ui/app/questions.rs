@@ -51,7 +51,7 @@ pub(super) enum Answer {
     Restart,
     /// The same for an engine with another protocol. It can't say what agents do in it by
     /// themselves, only that this runs.
-    Replace(Running),
+    Replace,
     /// About the new story that is open.
     Story(Yes),
     /// About the comment that is open.
@@ -209,22 +209,22 @@ impl Question {
 
     /// For an engine with another protocol. `works` is what happens to agents that work by
     /// themselves.
-    pub fn replace(engine: &str, running: Running, works: Option<&str>) -> Self {
+    pub fn replace(engine: &str, running: &Running, works: Option<String>) -> Self {
         let mut paragraphs = vec![difference(engine)];
         paragraphs.extend(running.will_end());
-        paragraphs.extend(works.map(Into::into));
+        paragraphs.extend(works);
         paragraphs.push("Restart it?".into());
-        Self::new(paragraphs, Answer::Replace(running))
+        Self::new(paragraphs, Answer::Replace)
     }
 
     pub fn is_restart(&self) -> bool {
-        matches!(self.yes, Answer::Restart | Answer::Replace(_))
+        matches!(self.yes, Answer::Restart | Answer::Replace)
     }
 
     /// Whether the key leaves the engine alone and closes the program, which can't do
     /// anything with it.
     pub fn keeps_and_quits(&self, event: KeyEvent, now: Timestamp) -> bool {
-        let can_quit = matches!(self.yes, Answer::Replace(_));
+        let can_quit = matches!(self.yes, Answer::Replace);
         can_quit && event.code == KeyCode::Enter && self.takes_answers(now)
     }
 
@@ -410,7 +410,7 @@ impl Question {
         };
         let more = match self.yes {
             Answer::Seen(_) => Some(("Esc", "Not now", KeyCode::Esc)),
-            Answer::Replace(_) => Some(("Enter", "Keep it and quit", KeyCode::Enter)),
+            Answer::Replace => Some(("Enter", "Keep it and quit", KeyCode::Enter)),
             _ => None,
         };
         let more = more.map(|(key, what, code)| Hint::new(key, what, Target::key(code)));
