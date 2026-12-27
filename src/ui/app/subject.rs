@@ -92,10 +92,14 @@ impl Subject {
     /// Whether the target still means the same. The row matters only for what
     /// is done with it.
     pub fn is_same_for(&self, target: &Target, now: &Self) -> bool {
-        // They name their change, text or folder, and not what is on the screen.
+        // They name what they are for, whatever is on the screen by now.
         if matches!(
             target,
-            Target::Undo(_) | Target::Post(_) | Target::Folder(_)
+            Target::Undo(_)
+                | Target::Post(_)
+                | Target::Folder(_)
+                | Target::Sprint(_)
+                | Target::Link(_)
         ) {
             return true;
         }
