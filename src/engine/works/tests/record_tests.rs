@@ -369,6 +369,8 @@ async fn a_record_that_can_not_be_read_begins_anew() {
     let record = record(&stage, id);
 
     assert_eq!((record.began, record.has_all_stops), (None, false));
+    // Nobody knows whether it was clean before.
+    assert_eq!(record.corrected, Corrected::Unknown);
 }
 
 /// Or the figures would count something that never happened.

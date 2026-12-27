@@ -106,7 +106,7 @@ impl Change<'_> {
     /// that can't be read is held without any event.
     fn stops(&self, mut stops: Vec<Stop>) -> Vec<Stop> {
         let kind = |work: &Work| work.hold.as_ref().map(StopKind::of);
-        let before = kind(&self.before.work).filter(|_| self.before.work.has_begun());
+        let before = kind(&self.before.work);
         let last = stops.last().map(|stop| stop.kind);
         let missed = before.filter(|before| last != Some(*before));
         let new = kind(&self.after.work).filter(|after| before != Some(*after));

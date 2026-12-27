@@ -364,8 +364,8 @@ impl Works {
     }
 
     /// Takes a work that is over off the lists, if the user saw all that it leaves behind:
-    /// it still is as it was at `seen`, with this `left`. Its steps and its record stay in the database. It
-    /// touches no folder, no branch and no pull request.
+    /// it still is as it was at `seen`, with this `left`. Its steps and its record stay in
+    /// the database. It touches no folder, no branch and no pull request.
     pub async fn forget(
         &self,
         id: WorkId,
