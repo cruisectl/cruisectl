@@ -46,8 +46,12 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         return Verdict::Weakened(facts.weakened.clone());
     }
     let orders = (work.open.iter().filter(|open| open.order().is_some())).cloned();
+    // Until the user has decided about a comment, no agent may touch what it is about.
+    let is_asked =
+        |point: &Open| matches!(point, Open::Remark(_)) && facts.disputes.contains(point);
+    let points = points(work, fixable_points(work, facts)).into_iter();
     let open: Vec<Open> = orders
-        .chain(points(work, fixable_points(work, facts)))
+        .chain(points.filter(|point| !is_asked(point)))
         .collect();
     if e.conflict == Some(true) {
         return if work.counts.merges >= MERGES {

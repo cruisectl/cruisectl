@@ -107,6 +107,9 @@ impl Form {
             Span::styled(pad(&label, room), style),
         ];
         frame.render_widget(Line::from(name_line), name);
+        if is_here {
+            hits.choose(name);
+        }
         let lock = if row.locked.is_some() { LOCKED } else { "" };
         let limit = usize::from(value.width).saturating_sub(1 + width(lock));
         let text = match &row.entry {

@@ -1,15 +1,20 @@
 //! The changed files of a pull request.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use ratatui::text::Span;
 
 use super::Context;
-use super::diff;
-use super::doc::{About, Doc, removed};
+use super::diff::{self, Below};
+use super::doc::{About, Doc, GAP, removed};
+use super::said::{self, ByFile, Said};
 use super::shorten::{Long, fit_path};
-use super::words::count;
-use crate::domain::{ChangeKind, Changes, FileChange, LineRemark, Pr, ReviewDraft, Subject};
+use super::since::{Lost, Shown};
+use super::words::{age, count};
+use crate::domain::{
+    ChangeBody, ChangeKind, Changes, FileChange, LineRemark, Person, Pr, ReviewDraft, SeenCommit,
+    Side, Skipped, Subject, Talk,
+};
 use crate::ui::forms::review::place;
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, width};
@@ -18,36 +23,185 @@ const INDENT: &str = "  ";
 const OPEN: &str = "▾ ";
 const FOLDED: &str = "▸ ";
 
+const SOME_COMMENTS: &str = "Not all comments are here. The Review tab says why.";
+
+/// Which files the user folded or unfolded, by their paths.
+pub type Folds = BTreeMap<String, bool>;
+
+/// The words of the hint that leads there.
+const NOT_ALL_NEW: &str = "GitHub doesn't list all that is new here. \"All changes\" shows \
+                           everything.";
+const NOT_ALL_ANYWHERE: &str = "GitHub doesn't list all that is new here. The browser shows \
+                                everything.";
+
 /// What is the user's own in here.
 pub struct Reader<'a> {
-    /// The paths of the files that show only their names.
-    pub folded: Option<&'a BTreeSet<String>>,
+    pub me: Option<&'a Person>,
+    pub folds: Option<&'a Folds>,
     /// The notes that nobody else has seen.
     pub draft: Option<&'a ReviewDraft>,
 }
 
-pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Context) {
+/// Which of the changes to draw, and why these.
+pub struct State<'a> {
+    pub shown: Option<Shown<'a>>,
+    /// What was asked for to show only the new ones.
+    pub since: Option<Subject>,
+    /// The last commit that the user saw before this one.
+    pub seen: Option<&'a SeenCommit>,
+}
+
+pub fn draw(
+    doc: &mut Doc,
+    (pr, state): (&Pr, &State),
+    looks: &Looks,
+    reader: &Reader,
+    context: &Context,
+) {
     let at = Subject::Changes(pr.id.clone());
     if let Some((state, style)) = looks.state(&at, context.now, context.theme) {
         doc.wrapped(Span::raw(""), &state, style);
         doc.gap();
     }
-    if let Some(changes) = looks.changes(&pr.id) {
-        let is_folded =
-            |file: &FileChange| reader.folded.is_some_and(|all| all.contains(&file.path));
-        // They may be about an older commit.
-        let draft = reader.draft.cloned().map(|draft| draft.moved_to(changes));
-        let (notes, lost) = draft
-            .map(|draft| (draft.lines, draft.lost))
-            .unwrap_or_default();
-        draw_lost(doc, &lost);
-        draw_files(doc, changes, &notes, is_folded);
+    let Some(shown) = &state.shown else {
+        return;
+    };
+    draw_what_it_is(doc, state, shown, looks, context);
+    let Some(changes) = shown.changes() else {
+        return;
+    };
+    let talk = looks.talk(&pr.id);
+    draw_state_of_talk(doc, pr, looks, context);
+    let all = match shown {
+        Shown::Only { all, .. } => all,
+        _ => changes,
+    };
+    // They may be about an older commit.
+    let draft = reader.draft.cloned().map(|draft| draft.moved_to(all));
+    let (mut notes, lost) = draft
+        .map(|draft| (draft.lines, draft.lost))
+        .unwrap_or_default();
+    draw_lost(doc, &lost);
+    let is_new = matches!(shown, Shown::Only { .. });
+    if is_new {
+        let before = notes.len();
+        notes.retain(|note| has_line_of(changes, note));
+        draw_hidden_notes(doc, before - notes.len());
     }
+    let beside = Beside {
+        notes: &notes,
+        talk,
+        folds: reader.folds,
+        is_new,
+        reader: said::Reader {
+            me: reader.me,
+            now: context.now,
+        },
+    };
+    draw_files(doc, (changes, shown), &beside);
+}
+
+/// Says that there is something new, or why this isn't the whole pull request.
+fn draw_what_it_is(doc: &mut Doc, state: &State, shown: &Shown, looks: &Looks, context: &Context) {
+    let ago = |seen: &SeenCommit| match age(context.now, seen.at).as_str() {
+        "now" => "just now".into(),
+        age => format!("{age} ago"),
+    };
+    let warning = context.theme.warning();
+    let (text, style) = match shown {
+        Shown::All(_) => {
+            let Some(seen) = state.seen else {
+                return;
+            };
+            let text = format!("New commits came since you last looked, {}.", ago(seen));
+            (text, context.theme.key())
+        }
+        Shown::AllSince(_, seen, lost) => {
+            let what = match lost {
+                Lost::Rewritten => "Somebody has rewritten the branch",
+                Lost::Gone => "GitHub no longer has the commit that you saw",
+            };
+            let text = format!(
+                "{what} since you last looked, {}. So nobody can tell what is new, and these \
+                 are all changes.",
+                ago(seen)
+            );
+            (text, warning)
+        }
+        Shown::Only { since, .. } | Shown::Missing(since) => {
+            let text = format!("Only what is new since you last looked, {}.", ago(since));
+            (text, context.theme.key())
+        }
+    };
+    doc.wrapped(Span::raw(""), &text, style);
+    doc.gap();
+    let missing = matches!(shown, Shown::Missing(_));
+    let state = state.since.as_ref().filter(|_| missing);
+    let state = state.and_then(|at| looks.state(at, context.now, context.theme));
+    if let Some((text, style)) = state {
+        doc.wrapped(Span::raw(""), &text, style);
+        doc.gap();
+    }
+}
+
+/// What stands beside the changes themselves.
+struct Beside<'a> {
+    notes: &'a [LineRemark],
+    talk: Option<&'a Talk>,
+    folds: Option<&'a Folds>,
+    /// Whether only the new changes are here.
+    is_new: bool,
+    reader: said::Reader<'a>,
+}
+
+/// The user must not take comments that didn't come for none.
+fn draw_state_of_talk(doc: &mut Doc, pr: &Pr, looks: &Looks, context: &Context) {
+    let at = Subject::Talk(pr.id.clone());
+    if let Some((state, style)) = looks.state(&at, context.now, context.theme) {
+        let text = match state.strip_prefix("! ") {
+            Some(why) => format!("! Comments: {why}"),
+            None => format!("Comments: {state}"),
+        };
+        doc.wrapped(Span::raw(""), &text, style);
+        doc.gap();
+    }
+    if looks.talk(&pr.id).is_some_and(|talk| talk.is_cut) {
+        doc.wrapped(Span::raw(""), SOME_COMMENTS, context.theme.warning());
+        doc.gap();
+    }
+}
+
+/// Files that are generated or large show only their names until the user wants more.
+pub fn is_folded(file: &FileChange, folds: Option<&Folds>) -> bool {
+    let chosen = folds.and_then(|folds| folds.get(&file.path)).copied();
+    chosen.unwrap_or_else(|| file.skipped().is_some())
 }
 
 /// Where the name of a file stands above its lines.
 pub fn part(file: &FileChange) -> String {
     format!("file {}", file.path)
+}
+
+/// Whether a note stands below one of these changes. The numbers of removed lines mean
+/// another version here than in the note.
+fn has_line_of(changes: &Changes, note: &LineRemark) -> bool {
+    let mut files = changes.files.iter().filter(|file| file.path == note.path);
+    let has_line = |file: &FileChange| match &file.body {
+        ChangeBody::Rows(hunks) => {
+            let mut rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+            rows.any(|row| row.new == Some(note.line))
+        }
+        _ => false,
+    };
+    note.side == Side::New && files.any(has_line)
+}
+
+fn draw_hidden_notes(doc: &mut Doc, hidden: usize) {
+    if hidden > 0 {
+        let notes = count(hidden, "note of yours is", "notes of yours are");
+        doc.prose_note(&format!("{notes} about lines that aren't shown here."));
+        doc.gap();
+    }
 }
 
 /// Notes that no line here belongs to.
@@ -65,13 +219,33 @@ fn draw_lost(doc: &mut Doc, lost: &[LineRemark]) {
     doc.gap();
 }
 
-fn draw_files(
-    doc: &mut Doc,
-    changes: &Changes,
-    notes: &[LineRemark],
-    is_folded: impl Fn(&FileChange) -> bool,
-) {
-    let files = &changes.files;
+fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Beside) {
+    // Their places in the list are those of all files.
+    let is_here = |file: &FileChange| shown.has(&file.path);
+    let files: Vec<_> = changes.files.iter().enumerate().collect();
+    let (files, others): (Vec<_>, Vec<_>) = files.into_iter().partition(|(_, file)| is_here(file));
+    if !others.is_empty() {
+        let others = count(others.len(), "other file changed", "other files changed");
+        let what = "that the pull request doesn't change, for example because of a merge.";
+        doc.prose_note(&format!("{others} {what}"));
+        doc.gap();
+    }
+    if beside.is_new && files.is_empty() && !changes.is_cut {
+        doc.note("Nothing in its files is new.");
+        return;
+    }
+    if beside.is_new && changes.is_cut {
+        let is_all_cut = matches!(shown, Shown::Only { all, .. } if all.is_cut);
+        doc.prose_note(if is_all_cut {
+            NOT_ALL_ANYWHERE
+        } else {
+            NOT_ALL_NEW
+        });
+        doc.gap();
+        if files.is_empty() {
+            return;
+        }
+    }
     if files.is_empty() && changes.is_cut {
         doc.prose_note(
             "GitHub listed no files, but there are some. \
@@ -84,7 +258,7 @@ fn draw_files(
         return;
     }
     let sum = |lines: fn(&FileChange) -> u32| {
-        let lines = files.iter().map(|file| u64::from(lines(file)));
+        let lines = files.iter().map(|(_, file)| u64::from(lines(file)));
         lines.sum::<u64>()
     };
     let mut total = vec![Span::styled(
@@ -93,33 +267,60 @@ fn draw_files(
     )];
     total.extend(sizes(doc, sum(|file| file.added), sum(|file| file.removed)));
     doc.line(total);
-    if changes.is_cut {
+    if changes.is_cut && !beside.is_new {
         doc.prose_note(
             "There are more files. Open the pull request in the browser to see them all.",
         );
     }
     if files.len() > 1 {
-        draw_list(doc, files);
+        draw_list(doc, &files);
     }
-    for (index, file) in files.iter().enumerate() {
+    let talk = beside.talk.map(ByFile::new);
+    let elsewhere = talk
+        .as_ref()
+        .map_or(0, |talk| talk.beside(files.iter().map(|(_, file)| *file)));
+    if elsewhere > 0 {
+        let comments = count(elsewhere, "comment is", "comments are");
+        let what = "about files that aren't in this list. The Review tab shows all comments.";
+        doc.gap();
+        doc.prose_note(&format!("{comments} {what}"));
+    }
+    for (index, file) in files {
         doc.gap();
         doc.part(part(file));
-        let is_folded = is_folded(file);
-        draw_name(doc, file, is_folded);
-        doc.about(About::File(index));
-        if is_folded {
+        let said = talk
+            .as_ref()
+            .map(|talk| Said::about(file, talk, beside.is_new));
+        let said = said.unwrap_or_default();
+        if is_folded(file, beside.folds) {
+            let notes = beside.notes.iter().filter(|note| note.path == file.path);
+            draw_name(doc, file, Some((said.open(), notes.count())));
+            doc.about(About::File(index));
             continue;
         }
+        draw_name(doc, file, None);
+        doc.about(About::File(index));
         if let Some(old) = &file.old_path {
             doc.note(&format!("Before: {}", clean(old)));
         }
-        diff::draw(doc, index, file, notes);
+        let first = doc.rows.len();
+        said.draw_above(doc, beside.reader);
+        for row in &mut doc.rows[first..] {
+            row.about = Some(About::File(index));
+        }
+        let below = Below {
+            notes: beside.notes,
+            said,
+            reader: beside.reader,
+        };
+        diff::draw(doc, index, file, &below);
     }
 }
 
-/// The name, what happened to the file, and its size if no lines follow.
-fn draw_name(doc: &mut Doc, file: &FileChange, is_folded: bool) {
-    let mark = Span::raw(if is_folded { FOLDED } else { OPEN });
+/// The name and what happened to the file. If no lines follow, also its size, why it may be
+/// folded, and how many open comments and own notes are in there.
+fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<(usize, usize)>) {
+    let mark = Span::raw(if hidden.is_some() { FOLDED } else { OPEN });
     let path = Span::styled(clean(&file.path), doc.theme.title());
     let word = match file.kind {
         ChangeKind::Added => "   new",
@@ -129,14 +330,25 @@ fn draw_name(doc: &mut Doc, file: &FileChange, is_folded: bool) {
         ChangeKind::Modified | ChangeKind::Other => "",
     };
     let word = (!word.is_empty()).then(|| doc.dim(word));
-    let sizes = is_folded.then(|| sizes(doc, file.added.into(), file.removed.into()));
-    let after = word.into_iter().chain(sizes.into_iter().flatten());
-    doc.line_with(vec![mark], Long::path(path), after.collect());
+    let mut after: Vec<_> = word.into_iter().collect();
+    if let Some((comments, notes)) = hidden {
+        after.extend(sizes(doc, file.added.into(), file.removed.into()));
+        let why = file.skipped().map(|why| match why {
+            Skipped::Generated => "generated",
+            Skipped::Large => "large",
+        });
+        after.extend(why.map(|why| doc.dim(format!("{GAP}{why}"))));
+        let comments = (comments > 0).then(|| count(comments, "open comment", "open comments"));
+        let notes = (notes > 0).then(|| count(notes, "note", "notes"));
+        let inside = comments.into_iter().chain(notes);
+        after.extend(inside.map(|text| Span::styled(format!("{GAP}{text}"), doc.theme.warning())));
+    }
+    doc.line_with(vec![mark], Long::path(path), after);
 }
 
 /// Every file with its sizes, which start in the same column.
-fn draw_list(doc: &mut Doc, files: &[FileChange]) {
-    let rows = files.iter().map(|file| {
+fn draw_list(doc: &mut Doc, files: &[(usize, &FileChange)]) {
+    let rows = files.iter().map(|(_, file)| {
         let sizes = sizes(doc, file.added.into(), file.removed.into());
         (clean(&file.path), sizes)
     });
@@ -147,13 +359,13 @@ fn draw_list(doc: &mut Doc, files: &[FileChange]) {
     // Whole folders are cut, so the longest path may leave some of the room.
     let paths = rows.iter().map(|(path, _)| width(&fit_path(path, room)));
     let most = paths.max().unwrap_or(0);
-    for (index, (path, sizes)) in rows.into_iter().enumerate() {
+    for ((index, _), (path, sizes)) in files.iter().zip(rows) {
         let missing = most.saturating_sub(width(&fit_path(&path, most)));
         let gap = Span::raw(" ".repeat(missing));
         let path = Long::path(Span::raw(path)).at_most(most);
         let after = [gap].into_iter().chain(sizes).collect();
         doc.line_with(vec![Span::raw(INDENT)], path, after);
-        doc.about(About::Listed(index));
+        doc.about(About::Listed(*index));
     }
 }
 

@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::shorten::{Long, fit_line, fit_with};
-use crate::domain::{BAR, StoryKey, quoted};
+use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::hits::RowId;
 use crate::ui::text::{clean, pad, width, wrap, wrap_quoted};
 use crate::ui::theme::Theme;
@@ -60,6 +60,13 @@ pub enum About {
     },
 }
 
+impl About {
+    pub fn file(self) -> usize {
+        let (Self::Listed(file) | Self::File(file) | Self::Line { file, .. }) = self;
+        file
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Row {
     pub line: Line<'static>,
@@ -71,6 +78,8 @@ pub struct Row {
     /// The first line of a change.
     pub starts_change: bool,
     pub about: Option<About>,
+    /// The conversation that it is from, if that stands between the code.
+    pub said: Option<ThreadId>,
     /// Which part of the text it belongs to.
     pub part: String,
     pub links: Links,
@@ -282,6 +291,7 @@ impl Doc {
             cut: None,
             starts_change: false,
             about: None,
+            said: None,
             part: self.part.clone(),
             links: Vec::new(),
         });

@@ -88,7 +88,7 @@ fn names(open: &[Open], item: &Mark) -> bool {
 /// The orders that the user has just given. The work has to know them at once.
 fn new_orders(before: &Work, wish: &Wish, after: &Work) -> Vec<Mark> {
     let count = match (wish, &before.hold) {
-        (Wish::SendBack(_), _) => 1,
+        (Wish::SendBack(_) | Wish::Pick(_), _) => 1,
         (Wish::Undo, Some(Hold::Weakened(ids))) => ids.len(),
         _ => 0,
     };

@@ -63,17 +63,13 @@ impl App {
                 self.ask_yes(&text, Yes::TakeBack(id));
             }
             (
-                StoryAnswer::NeedsAiConsent {
-                    question,
-                    target,
-                    unsaved,
-                },
+                answer @ (StoryAnswer::NeedsAiConsent { .. }
+                | StoryAnswer::NeedsChecks { .. }
+                | StoryAnswer::Improved { .. }
+                | StoryAnswer::Ideas(_)
+                | StoryAnswer::AiEnded(_)),
                 _,
-            ) => {
-                self.on_ai_consent(ai, &question, *target, &unsaved);
-            }
-            (StoryAnswer::Ideas(ideas), _) => self.on_ideas(ai.and_then(|one| one.account), ideas),
-            (StoryAnswer::AiEnded(result), _) => self.on_ai_ended(ai.as_ref(), result),
+            ) => self.on_ai_answer(ai, answer),
             (StoryAnswer::Stays(why), what) => {
                 if let What::Back(id) = what {
                     self.settle_made(id);
@@ -179,7 +175,7 @@ impl App {
         }
     }
 
-    fn show_page(&mut self, mut page: StoryPage) {
+    pub(super) fn show_page(&mut self, mut page: StoryPage) {
         let found = page.found.take();
         let snapshot = self.snapshot.take();
         if let Some(writing) = self.writing() {
@@ -307,6 +303,7 @@ impl App {
             Dialog::Story(writing) => writing.lose_engine(),
             Dialog::Post(posting) => posting.lose_engine(),
             Dialog::Ideas(_) | Dialog::Form(_) | Dialog::Agent(_) => true,
+            Dialog::Question(question) => question.is_about_improved(),
             _ => false,
         });
         if is_unsaved {
@@ -333,8 +330,11 @@ impl App {
 /// sees other stories, perhaps with the same keys.
 fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
     match answer {
-        StoryAnswer::WouldLose { .. } | StoryAnswer::HasChanged { .. } => true,
-        StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_check),
+        StoryAnswer::WouldLose { .. }
+        | StoryAnswer::HasChanged { .. }
+        | StoryAnswer::NeedsChecks { .. }
+        | StoryAnswer::Improved { .. } => true,
+        StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,
     }
 }

@@ -8,27 +8,34 @@
 //! A comment of another AI that the writer has rejected is treated like a finding: our
 //! reviewer has to agree, or the user decides. One that the writer calls fixed goes to our
 //! reviewer too. Its answer is kept, but as long as nobody has rejected the comment, GitHub
-//! says whether it is open.
+//! and the answers on this computer say whether it is open.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::answers::{Settlement, Texts, fixed_in};
+use super::people::Heard;
+use super::questions::{Question, Questions};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
 };
 use crate::domain::work::{
-    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, Rejection, Settled, Work,
-    settle_findings,
+    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
+    Rejection, Settled, Work, settle_findings,
 };
-use crate::domain::{RemarkId, Sha};
+use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
 use crate::store::{Loaded, Note};
 
-/// The ID of a finding is a hash, so none is called like these two.
+/// The ID of a finding is a hash, so none is called like these.
 const REVIEW: &str = "review";
 const FIXED: &str = "fixed";
+const ANSWERS: &str = "answers";
+/// The comments that the user has to decide about, since a colleague has answered them.
+const ASKED: &str = "asked";
 const VERSION: u32 = 1;
 /// Before the ID of a comment that is treated like a finding.
 const COMMENT: &str = "comment/";
@@ -36,6 +43,10 @@ const COMMENT: &str = "comment/";
 const BY: &str = "by";
 /// In the same place, by the ID of each. The answer has only the IDs.
 const WORDS: &str = "words_of_criteria";
+/// Also there: when the texts of the comments were changed that the reviewer has read.
+const TEXTS: &str = "texts";
+/// Also there: the comments that it only got because they were fixed in an older commit.
+const FIXED_BEFORE: &str = "fixed_before";
 
 const NOT_KNOWN: &str =
     "Nobody has asked about this, so nothing was changed. Look at the work again.";
@@ -59,6 +70,43 @@ pub(super) struct Comment {
     pub place: Option<Place>,
     /// `None` if nobody could read them.
     pub words: Option<Said>,
+    /// Which text of it these are. `None` if it isn't there.
+    pub seen: Option<SeenRemark>,
+}
+
+/// What the user has decided about a finding.
+#[derive(Clone, Serialize, Deserialize)]
+struct Decided {
+    decision: Decision,
+    /// An older note doesn't have it.
+    at: Option<Timestamp>,
+    /// The comment as they have read it. `None` if it isn't one, or if nobody could read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seen: Option<SeenRemark>,
+    /// The answers below it that were there to read then.
+    #[serde(flatten)]
+    heard: Heard,
+}
+
+impl Decided {
+    fn read(json: &serde_json::Value) -> Option<Self> {
+        let old = || {
+            let decision = Decision::deserialize(json).ok()?;
+            Some(Self {
+                decision,
+                at: None,
+                seen: None,
+                heard: Heard::default(),
+            })
+        };
+        Self::deserialize(json).ok().or_else(old)
+    }
+
+    /// To leave a comment is a word about one text only. A wish stays.
+    fn counts(&self, texts: &Texts) -> bool {
+        let is_same = |seen: &SeenRemark| texts.get(&seen.id).is_none_or(|now| *now == seen.edited);
+        self.decision == Decision::Wants || self.seen.as_ref().is_none_or(is_same)
+    }
 }
 
 /// What the writer says about the points that the work doesn't keep by itself. That is only
@@ -100,6 +148,21 @@ pub(super) struct Findings {
     /// `None` if there are none, or if nobody can read them. Then the next reviewer hears that
     /// the findings are open, and looks at them all the same.
     claims: Option<Claims>,
+    /// When the texts of the comments in the review were changed, as the reviewer read them.
+    texts: Texts,
+    /// Comments that were fixed in an older commit, as our reviewer has seen. Only the next
+    /// review can tell whether the new commit still has that.
+    fixed_before: Vec<RemarkId>,
+    /// Those that the newest review got only for that.
+    confirmed: Vec<RemarkId>,
+    /// The comments that are settled by now.
+    settled: Vec<Settlement>,
+    /// What of that was saved as an answer already. `None` if nobody can read it.
+    written: Option<BTreeMap<RemarkId, String>>,
+    /// What the user is asked about comments that a colleague has answered.
+    questions: Questions,
+    /// The answers that the user has read below the comments that they want fixed.
+    heard: HashMap<RemarkId, Heard>,
     /// Whether everything could be read.
     pub is_complete: bool,
 }
@@ -119,6 +182,34 @@ pub(super) struct Standing {
 
 impl Findings {
     pub fn of(notes: &Loaded<Note>, work: &Work) -> Self {
+        Self::with_texts(notes, work, &Texts::new())
+    }
+
+    /// `texts` are those of the comments as far as somebody has read them just now. What was
+    /// said about an older text of a comment doesn't count any more.
+    pub fn with_texts(notes: &Loaded<Note>, work: &Work, texts: &Texts) -> Self {
+        let (mut found, mut decisions) = Self::read(notes);
+        decisions.retain(|(_, decided)| decided.counts(texts));
+        for (id, decided) in &decisions {
+            found.answered.push(id.clone());
+            match (&decided.decision, point_of(id)) {
+                (Decision::Rejects(_), _) => found.left.push(id.clone()),
+                (Decision::Wants, Open::Remark(remark)) => {
+                    let heard = decided.heard.clone();
+                    found.heard.insert(remark.clone(), heard);
+                    found.wanted.push(remark);
+                }
+                (Decision::Wants, _) => {}
+            }
+        }
+        let fixed = found.take_fixed(work, texts);
+        found.hear(work, &decisions);
+        found.settled = found.settlements(&decisions, &fixed);
+        found
+    }
+
+    /// The notes as they are, and what the user has decided.
+    fn read(notes: &Loaded<Note>) -> (Self, Vec<(FindingId, Decided)>) {
         let mut found = Self {
             review: None,
             by: None,
@@ -130,43 +221,84 @@ impl Findings {
             wanted: Vec::new(),
             left: Vec::new(),
             claims: None,
+            texts: Texts::new(),
+            fixed_before: Vec::new(),
+            confirmed: Vec::new(),
+            settled: Vec::new(),
+            written: notes.problems.is_empty().then(BTreeMap::new),
+            questions: Questions::new(),
+            heard: HashMap::new(),
             is_complete: notes.problems.is_empty(),
         };
-        let mut decisions: Vec<(&str, Decision)> = Vec::new();
+        let mut decisions = Vec::new();
         for note in &notes.items {
             let json = (note.version == VERSION).then(|| note.json.clone());
             let json = json.unwrap_or_default();
             if note.id == REVIEW {
                 found.by = json[BY].as_str().map(Into::into);
                 found.words = serde_json::from_value(json[WORDS].clone()).unwrap_or_default();
+                found.texts = serde_json::from_value(json[TEXTS].clone()).unwrap_or_default();
+                let before = json[FIXED_BEFORE].clone();
+                found.confirmed = serde_json::from_value(before).unwrap_or_default();
                 found.review = serde_json::from_value(json).ok();
                 found.is_complete &= found.review.is_some();
             } else if note.id == FIXED {
                 found.claims = serde_json::from_value(json).ok();
-            } else if let Ok(decision) = serde_json::from_value(json) {
-                decisions.push((&note.id, decision));
+            } else if note.id == ANSWERS {
+                found.written = serde_json::from_value(json).ok();
+            } else if note.id == ASKED {
+                // They are asked again if nobody can read them.
+                found.questions = serde_json::from_value(json).unwrap_or_default();
+            } else if let Some(decided) = Decided::read(&json) {
+                decisions.push((FindingId(note.id.clone()), decided));
             } else {
                 found.unread.push(FindingId(note.id.clone()));
                 found.is_complete = false;
             }
         }
-        let decided = |id: &FindingId| {
-            let decision = decisions.iter().find(|(its, _)| *its == id.0);
-            decision.map(|(_, decision)| decision.clone())
+        (found, decisions)
+    }
+
+    /// Takes the comments out of the review that it says nothing about any more, and gives
+    /// those that are fixed, each with the commit.
+    fn take_fixed(&mut self, work: &Work, texts: &Texts) -> Vec<(RemarkId, Sha)> {
+        let mut fixed = Vec::new();
+        let Some(review) = &mut self.review else {
+            return fixed;
         };
-        let answered = decisions.iter().map(|(id, _)| FindingId((*id).into()));
-        found.answered = answered.collect();
-        let left = decisions.iter().filter(|(_, it)| *it != Decision::Wants);
-        found.left = left.map(|(id, _)| FindingId((*id).into())).collect();
-        let wanted = decisions.iter().filter(|(_, it)| *it == Decision::Wants);
-        let wanted = wanted.map(|(id, _)| point_of(&FindingId((*id).into())));
-        found.wanted = wanted
-            .filter_map(|point| match point {
-                Open::Remark(remark) => Some(remark),
-                _ => None,
-            })
-            .collect();
-        let known = found.review.as_mut().map(|review| &mut review.findings);
+        let is_rejected = |point: &Open| work.rejected.iter().any(|old| old.point == *point);
+        review.findings.retain(|finding| {
+            let point = point_of(&finding.id);
+            let Open::Remark(remark) = &point else {
+                return true;
+            };
+            let now = texts.get(remark);
+            let is_changed = now.is_some_and(|now| self.texts.get(remark) != Some(now));
+            let has_words = finding.words.as_str() != NOT_THERE;
+            match &finding.state {
+                FindingState::Gone { fixed: commit } => {
+                    let is_known = has_words && !is_rejected(&point);
+                    let commit = commit.iter().filter(|_| is_known);
+                    fixed.extend(commit.map(|commit| (remark.clone(), commit.clone())));
+                    // If the writer rejects it after all, that has to be judged anew,
+                    // unless nobody can.
+                    is_rejected(&point) && !has_words
+                }
+                // A comment is only about its rejection. Without that, GitHub says how it
+                // stands.
+                _ => is_rejected(&point) && !is_changed,
+            }
+        });
+        fixed
+    }
+
+    /// What the user and the writer have said since the review.
+    fn hear(&mut self, work: &Work, decisions: &[(FindingId, Decided)]) {
+        let decided = |id: &FindingId| {
+            let known = decisions.iter().find(|(its, _)| its == id);
+            known.map(|(_, decided)| decided.decision.clone())
+        };
+        let known = self.review.as_mut().map(|review| &mut review.findings);
         let mut known: Vec<&mut AiFinding> = known.into_iter().flatten().collect();
         for finding in &mut known {
             let point = point_of(&finding.id);
@@ -185,20 +317,138 @@ impl Findings {
             }
             match &old.point {
                 Open::Remark(remark) if Said::of(&old.reason).is_some() => {
-                    found.unseen.push(remark.clone());
+                    self.unseen.push(remark.clone());
                 }
-                _ => found.lost.push(id),
+                _ => self.lost.push(id),
             }
         }
-        // A comment is only about its rejection. Without that, GitHub says how it stands.
-        if let Some(review) = &mut found.review {
-            review.findings.retain(|finding| {
-                let point = point_of(&finding.id);
-                matches!(point, Open::Finding(_))
-                    || work.rejected.iter().any(|old| old.point == point)
+    }
+
+    /// How each comment is settled by now. The user has the last word.
+    fn settlements(
+        &self,
+        decisions: &[(FindingId, Decided)],
+        fixed: &[(RemarkId, Sha)],
+    ) -> Vec<Settlement> {
+        let of_user = decisions.iter().filter_map(|(id, decided)| {
+            let Open::Remark(remark) = point_of(id) else {
+                return None;
+            };
+            let answer = match &decided.decision {
+                // What was fixed since is settled by that.
+                Decision::Wants if fixed.iter().any(|(id, _)| *id == remark) => return None,
+                Decision::Wants => None,
+                Decision::Rejects(reason) => Some(Answered::Rejected(reason.as_str().into())),
+            };
+            let at = decided.at.map(|at| at.to_string());
+            Some(Settlement {
+                remark,
+                token: format!("user/{}", at.unwrap_or_default()),
+                answer,
+                by_agent: false,
+                confirms: false,
+                at: decided.at,
+                seen: decided.seen.clone(),
+            })
+        });
+        let mut settled: Vec<Settlement> = of_user.collect();
+        let known = self.review.iter().flat_map(|review| &review.findings);
+        let agreed = known.filter_map(|finding| {
+            let Open::Remark(remark) = point_of(&finding.id) else {
+                return None;
+            };
+            let FindingState::Rejected { reason, reply } = &finding.state else {
+                return None;
+            };
+            let reason = reason.as_str().to_owned();
+            let token = format!("rejected/{reason}");
+            let answer = Answered::Rejected(reason);
+            (*reply == Reply::Agrees).then_some((remark, token, answer, false))
+        });
+        let fixed = fixed.iter().map(|(remark, commit)| {
+            let token = format!("fixed/{}", commit.0);
+            let confirms = self.confirmed.contains(remark);
+            (remark.clone(), token, fixed_in(commit), confirms)
+        });
+        for (remark, token, answer, confirms) in agreed.chain(fixed) {
+            if settled.iter().any(|one| one.remark == remark) {
+                continue;
+            }
+            // A review of an older version doesn't tell which text it has read.
+            let Some(seen) = self.seen(&Open::Remark(remark.clone())) else {
+                continue;
+            };
+            let edited = seen.edited.map(|at| at.to_string());
+            settled.push(Settlement {
+                remark,
+                token: format!("{token}/{}", edited.unwrap_or_default()),
+                answer: Some(answer),
+                by_agent: true,
+                confirms,
+                at: None,
+                seen: Some(seen),
             });
         }
-        found
+        settled
+    }
+
+    /// With the fixes in older commits, each with the text that it was for. One for another
+    /// text says nothing.
+    #[must_use]
+    pub fn with_fixes(mut self, fixes: &Texts, texts: &Texts) -> Self {
+        let is_same = |id: &&RemarkId| texts.get(*id) == fixes.get(*id);
+        self.fixed_before = fixes.keys().filter(is_same).cloned().collect();
+        self
+    }
+
+    pub fn settled(&self) -> &[Settlement] {
+        &self.settled
+    }
+
+    pub fn written(&self) -> Option<&BTreeMap<RemarkId, String>> {
+        self.written.as_ref()
+    }
+
+    /// Without the comments that an answer has settled.
+    #[must_use]
+    pub fn without(mut self, settled: &HashSet<&RemarkId>) -> Self {
+        let is_open = |point: &Open| !matches!(point, Open::Remark(id) if settled.contains(id));
+        self.unseen.retain(|id| !settled.contains(id));
+        self.lost.retain(|id| is_open(&point_of(id)));
+        if let Some(review) = &mut self.review {
+            (review.findings).retain(|finding| is_open(&point_of(&finding.id)));
+        }
+        self
+    }
+
+    /// The comments in the newest review. Their words can have changed since.
+    pub fn reviewed_comments(&self) -> Vec<RemarkId> {
+        let known = self.review.iter().flat_map(|review| &review.findings);
+        let points = known.map(|finding| point_of(&finding.id));
+        let comments = points.filter_map(|point| match point {
+            Open::Remark(remark) => Some(remark),
+            _ => None,
+        });
+        comments.collect()
+    }
+
+    /// The comment as the reviewer has read it. `None` for all else.
+    fn seen(&self, point: &Open) -> Option<SeenRemark> {
+        let Open::Remark(id) = point else {
+            return None;
+        };
+        let edited = *self.texts.get(id)?;
+        let id = id.clone();
+        Some(SeenRemark { id, edited })
+    }
+
+    pub fn questions(&self) -> &Questions {
+        &self.questions
+    }
+
+    /// See [`Decided::heard`].
+    pub fn heard(&self) -> &HashMap<RemarkId, Heard> {
+        &self.heard
     }
 
     /// The newest review with all that was said since, if it is about this commit. `None` too
@@ -215,22 +465,40 @@ impl Findings {
         unseen.chain(self.called_fixed(work, head)).collect()
     }
 
-    /// The comments that the writer calls fixed since the newest review. What the user has
-    /// left meanwhile is settled, and what was rejected is a question of its own.
-    fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
-        let is_newer = |claims: &&Claims| {
+    /// What the writer calls fixed since the newest review.
+    fn claimed<'a>(&'a self, head: &'a Sha) -> impl Iterator<Item = &'a Open> {
+        let is_newer = move |claims: &&Claims| {
             let review = self.review.as_ref();
             // In the commit that it was told about, nothing is fixed.
             claims.at != *head && review.is_none_or(|review| review.commit == claims.at)
         };
         let claims = self.claims.iter().filter(is_newer);
-        let points = claims.flat_map(|claims| &claims.points);
-        let is_open = |point: &&Open| {
-            let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
-            !is_left && !work.rejected.iter().any(|old| old.point == **point)
+        claims.flat_map(|claims| &claims.points)
+    }
+
+    /// The comments that were fixed in an older commit, and that the writer hasn't fixed once
+    /// more since.
+    pub fn only_fixed_before(&self, head: &Sha) -> Vec<RemarkId> {
+        let is_claimed = |id: &RemarkId| {
+            let mut claimed = self.claimed(head);
+            claimed.any(|point| matches!(point, Open::Remark(its) if its == id))
         };
+        let before = self.fixed_before.iter().filter(|id| !is_claimed(id));
+        before.cloned().collect()
+    }
+
+    /// The comments that the writer calls fixed since the newest review, and those that were
+    /// fixed before. What the user has left meanwhile is settled, and what was rejected is a
+    /// question of its own.
+    fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
+        let is_open = |point: &Open| {
+            let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
+            !is_left && !work.rejected.iter().any(|old| old.point == *point)
+        };
+        let before = self.fixed_before.iter().cloned().map(Open::Remark);
+        let points = self.claimed(head).cloned().chain(before);
         let remarks = points.filter(is_open).filter_map(|point| match point {
-            Open::Remark(remark) => Some(remark.clone()),
+            Open::Remark(remark) => Some(remark),
             _ => None,
         });
         remarks.collect()
@@ -386,13 +654,20 @@ impl Findings {
             let rejection = work.rejected.iter().find(|old| old.point == *point);
             let finding = known.find(|one| Some(&one.id) == id.as_ref());
             let criterion = finding.and_then(|one| one.criterion.as_ref());
-            AskedPoint {
+            let mut asked = AskedPoint {
                 point: point.clone(),
                 finding: finding.cloned(),
                 criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
                 reason: rejection.map(|old| old.reason.clone()),
-                is_answer_lost: id.is_some_and(|id| self.unread.contains(&id)),
+                is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
+                answers: PersonsAnswers::default(),
+            };
+            if let (Open::Remark(remark), Some(id)) = (point, id)
+                && let Some(question) = self.questions.get(remark)
+            {
+                question.add_to(&mut asked, id);
             }
+            asked
         });
         let points = asked.collect();
         let Some(review) = self.review else {
@@ -414,6 +689,28 @@ impl Findings {
         }
     }
 
+    /// What the user has decided about this point, with what they could read about it.
+    pub fn decision_note(
+        &self,
+        point: &Open,
+        id: &FindingId,
+        decision: Decision,
+        at: Timestamp,
+    ) -> Note {
+        let question = match point {
+            Open::Remark(remark) => self.questions.get(remark),
+            _ => None,
+        };
+        let seen = question.map(|question| question.seen.clone());
+        let decided = Decided {
+            decision,
+            at: Some(at),
+            seen: seen.or_else(|| self.seen(point)),
+            heard: question.map(Question::heard).unwrap_or_default(),
+        };
+        note(&id.0, json!(decided))
+    }
+
     /// The finding that this decision of the user is about. An error is for the user.
     pub fn decided(
         &self,
@@ -430,6 +727,8 @@ impl Findings {
         // before this answer.
         let is_answered = self.answered.contains(&id)
             && matches!(&work.hold, Some(Hold::Needs(Need::Disputed(open))) if !open.contains(point));
+        let is_asked = matches!(&work.hold, Some(Hold::Needs(Need::Disputed(open))) if open.contains(point))
+            && matches!(point, Open::Remark(remark) if self.questions.contains_key(remark));
         match point {
             _ if is_answered => Err(IS_ANSWERED.into()),
             _ if is_gone && *decision == Decision::Wants => Err(IS_GONE.into()),
@@ -437,7 +736,7 @@ impl Findings {
             Open::Finding(_) if is_rejected && *decision == Decision::Wants => {
                 Err(NO_WORDS_LEFT.into())
             }
-            _ if is_rejected => Ok(id),
+            _ if is_rejected || is_asked => Ok(id),
             _ => Err(NOT_KNOWN.into()),
         }
     }
@@ -486,7 +785,15 @@ fn id_of(point: &Open) -> Option<FindingId> {
 }
 
 /// `by` is the program that reviewed, and `criteria` are those that it was given.
-pub(super) fn review_note(review: &ReviewAnswer, by: &str, criteria: &[String]) -> Note {
+/// `texts` are those of the comments that it was given, and `fixed_before` those among them
+/// that nobody has called fixed since the review before.
+pub(super) fn review_note(
+    review: &ReviewAnswer,
+    by: &str,
+    criteria: &[String],
+    texts: &Texts,
+    fixed_before: &[RemarkId],
+) -> Note {
     let named = review
         .findings
         .iter()
@@ -497,11 +804,17 @@ pub(super) fn review_note(review: &ReviewAnswer, by: &str, criteria: &[String]) 
     let mut json = json!(review);
     json[BY] = by.into();
     json[WORDS] = json!(words);
+    json[TEXTS] = json!(texts);
+    json[FIXED_BEFORE] = json!(fixed_before);
     note(REVIEW, json)
 }
 
-pub(super) fn decision_note(id: &FindingId, decision: &Decision) -> Note {
-    note(&id.0, json!(decision))
+pub(super) fn questions_note(questions: &Questions) -> Note {
+    note(ASKED, json!(questions))
+}
+
+pub(super) fn answers_note(written: &BTreeMap<RemarkId, String>) -> Note {
+    note(ANSWERS, json!(written))
 }
 
 fn note(id: &str, json: serde_json::Value) -> Note {
@@ -557,7 +870,17 @@ mod tests {
             checked: vec![said("The form")],
             left_out: LeftOut::default(),
         };
-        review_note(&review, "claude", &[])
+        review_note(&review, "claude", &[], &Texts::new(), &[])
+    }
+
+    fn decision_note(id: &FindingId, decision: &Decision) -> Note {
+        let decided = Decided {
+            decision: decision.clone(),
+            at: Some(fixtures::at(5)),
+            seen: None,
+            heard: Heard::default(),
+        };
+        note(&id.0, json!(decided))
     }
 
     fn loaded(items: Vec<Note>) -> Loaded<Note> {
@@ -779,6 +1102,16 @@ mod tests {
         assert_eq!(standing(notes, &work), settled());
     }
 
+    /// Nobody can judge the rejection, but the user has settled the comment in the pull request.
+    #[test]
+    fn a_comment_that_got_lost_is_no_question_once_it_is_settled() {
+        let work = work(&[(comment("r1"), " "), (comment("r2"), " ")]);
+        let known = Findings::of(&loaded(vec![review(Vec::new())]), &work);
+        assert_eq!(known.standing(&sha()).disputes.len(), 2);
+        let known = known.without(&HashSet::from([&RemarkId("r1".into())]));
+        assert_eq!(known.standing(&sha()), disputed(comment("r2")));
+    }
+
     #[test]
     fn a_rejected_comment_needs_the_reviewer_too() {
         let work = work(&[(comment("r1"), WHY)]);
@@ -790,6 +1123,7 @@ mod tests {
             id: RemarkId("r1".into()),
             place: None,
             words: Some(said("Round it")),
+            seen: None,
         };
 
         let earlier = known.earlier(&work, &sha(), vec![words]);
@@ -838,6 +1172,7 @@ mod tests {
             id: RemarkId("r1".into()),
             place: None,
             words: Some(said("Round it")),
+            seen: None,
         };
         let leaves = Decision::Rejects(said("Later"));
         let id = id_of(&comment("r1")).expect("an ID");
@@ -914,6 +1249,7 @@ mod tests {
             id: RemarkId(id.into()),
             place: None,
             words: Some(said("Round it")),
+            seen: None,
         }
     }
 
@@ -949,7 +1285,10 @@ mod tests {
             .review
             .expect("one");
         review.commit = Sha("b2".into());
-        let seen = vec![review_note(&review, "claude", &[]), claim.clone()];
+        let seen = vec![
+            review_note(&review, "claude", &[], &Texts::new(), &[]),
+            claim.clone(),
+        ];
         assert_eq!(asked(seen, &nobody, "c3"), nothing);
 
         let id = id_of(&comment("r1")).expect("an ID");
@@ -1048,6 +1387,50 @@ mod tests {
     }
 
     #[test]
+    fn a_fix_is_settled_only_if_everybody_agrees_and_has_read_the_comment() {
+        let id = id_of(&comment("r1")).expect("an ID");
+        let fixed = |words: &str| AiFinding {
+            id: id.clone(),
+            words: said(words),
+            ..finding("x", FindingState::Gone { fixed: Some(sha()) })
+        };
+        let settled = |words, texts: &Texts, work: &Work| {
+            let review = ReviewAnswer {
+                findings: vec![fixed(words)],
+                ..serde_json::from_value(review(Vec::new()).json).expect("a review")
+            };
+            let review = review_note(&review, "claude", &[], texts, &[]);
+            Findings::of(&loaded(vec![review]), work).settled().len()
+        };
+        let texts = Texts::from([(RemarkId("r1".into()), None)]);
+        assert_eq!(settled("Round it", &texts, &work(&[])), 1);
+        assert_eq!(settled(NOT_THERE, &texts, &work(&[])), 0);
+        // An older version didn't keep which text it was.
+        assert_eq!(settled("Round it", &Texts::new(), &work(&[])), 0);
+        // The writer has changed its mind since.
+        let rejects = work(&[(comment("r1"), WHY)]);
+        assert_eq!(settled("Round it", &texts, &rejects), 0);
+    }
+
+    /// Its word is new, so it doesn't depend on the older answer.
+    #[test]
+    fn what_the_writer_has_fixed_once_more_is_not_only_confirmed() {
+        let notes = loaded(vec![review(Vec::new())]);
+        let known = Findings::of(&notes, &work(&[]));
+        let asked = [comment("r1")];
+        let fixed = [Answer {
+            point: comment("r1"),
+            how: Settled::Fixed,
+        }];
+        let claims = known.claims_note(&sha(), &asked, &fixed).expect("a note");
+        let fixes: Texts = ["r1", "r2"].map(|id| (RemarkId(id.into()), None)).into();
+        let notes = loaded(vec![review(Vec::new()), claims]);
+        let known = Findings::of(&notes, &work(&[])).with_fixes(&fixes, &fixes);
+        let next = Sha("b2".into());
+        assert_eq!(known.only_fixed_before(&next), [RemarkId("r2".into())]);
+    }
+
+    #[test]
     fn claims_that_nobody_can_read_are_none() {
         let odd = note(FIXED, json!("x"));
         assert_eq!(claimed(vec![two(), odd], "b2"), Vec::<String>::new());
@@ -1058,5 +1441,59 @@ mod tests {
         let mut note = review(Vec::new());
         note.json["left_out"]["high"] = json!(1);
         assert!(standing(vec![note], &work(&[])).wants_review);
+    }
+
+    /// Works that were saved before it had a time.
+    #[test]
+    fn an_older_decision_counts_as_before() {
+        let id = id_of(&comment("r1")).expect("an ID");
+        let work = work(&[(comment("r1"), WHY)]);
+        let leaves = Decision::Rejects(said("Later"));
+        let old = note(&id.0, json!(leaves));
+        let known = Findings::of(&loaded(vec![review(Vec::new()), old]), &work);
+        assert!(known.is_complete);
+        assert_eq!(known.standing(&sha()), settled());
+        let [settled] = known.settled() else {
+            panic!("one answer");
+        };
+        assert_eq!(settled.answer, Some(Answered::Rejected("Later".into())));
+        let wants = note(&id.0, json!(Decision::Wants));
+        let known = Findings::of(&loaded(vec![wants]), &work);
+        assert_eq!(known.wanted(), [RemarkId("r1".into())]);
+        assert_eq!(known.settled()[0].answer, None);
+    }
+
+    /// The user is asked about a newer text of the comment than the reviewer has read.
+    #[test]
+    fn what_the_reviewer_has_seen_is_not_mixed_up_with_what_the_user_reads() {
+        let id = RemarkId("r1".into());
+        let fixed = FindingState::Gone { fixed: Some(sha()) };
+        let review = ReviewAnswer {
+            commit: sha(),
+            criteria: Vec::new(),
+            description: None,
+            findings: vec![finding("comment/r1", fixed)],
+            checked: vec![said("The form")],
+            left_out: LeftOut::default(),
+        };
+        let texts = Texts::from([(id.clone(), None)]);
+        let review = review_note(&review, "claude", &[], &texts, &[]);
+        let newer = SeenRemark {
+            id: id.clone(),
+            edited: Some(fixtures::at(5)),
+        };
+        let question = json!({
+            "seen": newer, "words": "Forgets yen", "place": null, "heard": [],
+            "answers": { "shown": [], "more": 0, "more_with_say": 0, "unread": 0 },
+        });
+        let asked = note(ASKED, json!({ "r1": question }));
+        let known = Findings::of(&loaded(vec![review, asked]), &work(&[]));
+        assert_eq!(known.questions().len(), 1);
+        let read = known.settled()[0].seen.as_ref().expect("a text");
+        assert_eq!(read.edited, None);
+        let name = FindingId("comment/r1".into());
+        let left = Decision::Rejects(said("Later"));
+        let note = known.decision_note(&comment("r1"), &name, left, fixtures::at(9));
+        assert_eq!(note.json["seen"], json!(newer));
     }
 }

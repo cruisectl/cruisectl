@@ -2,6 +2,7 @@
 
 use super::world::*;
 use super::*;
+use crate::agent::PriceOf;
 use crate::ai::Program;
 use crate::engine::works::outside::{Built, NoJob};
 
@@ -45,7 +46,14 @@ impl StepRunner for World {
         }
         if self.takes(|plan| &mut plan.has_usage_limit) {
             let until = Some(self.time() + SignedDuration::from_mins(30));
-            return Act::ending(StepEnd::UsageLimit { until }).end;
+            return AgentEnd {
+                spent: Spent {
+                    seconds: LONG.as_secs(),
+                    ..Spent::NO_AGENT
+                },
+                price_of: PriceOf::Step,
+                ..Act::ending(StepEnd::UsageLimit { until }).end
+            };
         }
         let end = self.truth().work_as_agent(&branch, &job);
         self.point().await;

@@ -35,6 +35,8 @@ pub(super) struct Outcome {
     kind: Kind,
     pub is_error: bool,
     is_crash: bool,
+    /// It couldn't start and says that this cost nothing.
+    pub is_free: bool,
     /// What went wrong with the last request, in Claude Code's word for it.
     fault: Option<String>,
     pub turns: Option<u64>,
@@ -55,10 +57,13 @@ impl Outcome {
         let is_crash = event["subtype"] == "error_during_execution";
         let known = |number: &u64| !(is_crash && *number == 0);
         let price = event["total_cost_usd"].as_f64().and_then(micro_dollars);
+        let kind = kind(event);
+        let has_no_turn = event["num_turns"].as_u64() == Some(0);
         // It can be there without a value.
         let answer = Some(&event["structured_output"]).filter(|answer| !answer.is_null());
         Self {
-            kind: kind(event),
+            is_free: matches!(kind, Kind::NoStart { .. }) && has_no_turn && price == Some(0),
+            kind,
             is_error: event["is_error"] == true,
             is_crash,
             fault: if is_bad_login {

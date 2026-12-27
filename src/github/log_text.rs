@@ -108,7 +108,7 @@ pub(super) fn tidy(line: &str) -> String {
 
 /// The same for a line of code, which keeps its tabs. It is cut only after
 /// [`Row::MOST`] characters, so that the mark can be told from code.
-pub(super) fn tidy_code(line: &str) -> String {
+pub(crate) fn tidy_code(line: &str) -> String {
     let text = without_codes(line);
     let parts: Vec<String> = text.split('\t').map(clean).collect();
     let mut text = parts.join("\t");

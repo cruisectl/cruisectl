@@ -244,6 +244,9 @@ impl Fields {
                 Value::Choice(options, at) => {
                     let Some(row) = rows.next() else { return };
                     draw_choice(frame, row, name, (field.name, options, *at), view);
+                    if has_focus {
+                        view.hits.choose(row);
+                    }
                 }
                 Value::Text(text) => {
                     // A blank row stands above it if there is anything else.

@@ -74,6 +74,7 @@ fn unless_said(all: Vec<String>, said: &str) -> Vec<String> {
 fn texts(need: &Need) -> Vec<String> {
     match need {
         Need::StepFailed { why: text, .. }
+        | Need::PriceUnknown { why: text, .. }
         | Need::Login(text)
         | Need::ReviewerLogin(text)
         | Need::GaveUp(text)
@@ -113,10 +114,11 @@ fn about_story(answer: &ReadyAnswer) -> Vec<String> {
     why.into_iter().chain(&answer.questions).cloned().collect()
 }
 
-/// What the user wants of these points, in their words.
+/// What the user wants of these points, in their words or in those that they picked.
 fn wishes(points: &[Open]) -> impl Iterator<Item = String> {
     points.iter().filter_map(|point| match point {
         Open::Wish { text, .. } => Some(text.clone()),
+        Open::Picked { comment, .. } => Some(comment.text.clone()),
         _ => None,
     })
 }
@@ -170,6 +172,11 @@ fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
             |open| matches!(open, Open::Conflict(_)),
             "a conflict",
             "{} conflicts",
+        ),
+        count(
+            |open| matches!(open, Open::Picked { .. }),
+            "a comment that you picked",
+            "{} comments that you picked",
         ),
     ];
     checks.chain(others.into_iter().flatten()).collect()
