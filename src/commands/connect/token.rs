@@ -11,9 +11,10 @@ use super::MOST_TRIES;
 use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::secrets::jira::{JiraToken, token_for};
-use crate::secrets::{Reading, Secret, from_env, or_variable, variable, within};
+use crate::secrets::{Reading, Secret, SecretError, from_env, or_variable, variable, within};
 
 pub(super) const NONE: &str = "No token was given. Nothing was saved.";
+pub(super) const NONE_YET: &str = "There is no token for your Jira account yet.";
 const NEEDS_PIPE: &str = "--token-stdin needs a pipe, such as from a password manager. \
     To type the token, leave it out.";
 const TOO_LONG: &str = "The first line of the input is too long for a token.";
@@ -32,22 +33,35 @@ pub(super) struct Token {
     pub source: Source,
 }
 
-/// The token that the engine would use for this account, if there is one.
-/// `is_saved` if the account is in the settings already.
-pub(super) fn find(
-    context: &mut Context,
+/// What the engine would find for this account.
+pub(super) fn look(
+    context: &Context,
     runtime: &Runtime,
     jira: &JiraConfig,
+) -> Result<JiraToken, SecretError> {
+    let reading = Reading::start(context.store.clone(), Service::Jira);
+    let stored = runtime.block_on(reading.answer());
+    token_for(jira, stored, context.env)
+}
+
+/// The token that was found, if the setup may use it, and otherwise why not.
+/// `is_saved` if the account is in the settings already.
+pub(super) fn choose(
+    context: &mut Context,
+    jira: &JiraConfig,
+    found: Result<JiraToken, SecretError>,
     is_saved: bool,
 ) -> Result<Option<Token>, String> {
     let service = Service::Jira;
-    let reading = Reading::start(context.store.clone(), service);
-    let stored = runtime.block_on(reading.answer());
-    let found = match token_for(jira, stored, context.env) {
+    let found = match found {
         Ok(found) => found,
-        Err(error) if is_saved => return Err(or_variable(error, service)),
-        // Saving the token says so again, and by then the settings are there.
-        Err(_) => JiraToken::Missing,
+        Err(error) => {
+            // For a new account, saving the token says so.
+            if is_saved {
+                say(context, &or_variable(error, service))?;
+            }
+            return Ok(None);
+        }
     };
     let variable = variable(service);
     Ok(match found {
@@ -74,7 +88,12 @@ pub(super) fn find(
             )?;
             None
         }
-        JiraToken::Missing => None,
+        JiraToken::Missing => {
+            if is_saved {
+                say(context, NONE_YET)?;
+            }
+            None
+        }
     })
 }
 
