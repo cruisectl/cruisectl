@@ -30,6 +30,7 @@ impl Checker<'_> {
                 "reviews",
                 "comments",
                 "pipelines",
+                "sounds",
             ],
         );
         Notifications {

@@ -181,6 +181,9 @@ pub struct RemarkHead {
     /// When its text was changed the last time, `None` if it never was.
     #[serde(default)]
     pub edited: Option<Timestamp>,
+    /// See [`Remark::edited_by`](super::Remark::edited_by).
+    #[serde(default)]
+    pub edited_by: Option<Person>,
     /// Only of a remark about lines.
     #[serde(default)]
     pub thread: Option<ThreadHead>,

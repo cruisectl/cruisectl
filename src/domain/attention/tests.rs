@@ -132,6 +132,7 @@ fn some_comments_do_not_need_you() {
     let ai = RemarkHead {
         from_ai: true,
         is_bot: true,
+        edited_by: None,
         ..remark(lena(), 7)
     };
     let answered = RemarkHead {

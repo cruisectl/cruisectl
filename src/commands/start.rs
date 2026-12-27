@@ -39,7 +39,10 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
     let link = open_link(context, demo, sender.clone())?;
     let folders = settings.config.repos.iter().map(|repo| repo.path.clone());
     let folders = folders.collect();
-    let (way_out, wrong) = way_out(settings.config.leave_terminal.as_deref());
+    let (way_out, wrong) = way_out(
+        settings.config.leave_terminal.as_deref(),
+        terminal::is_in_zellij(),
+    );
     let warnings = settings.config.warnings.into_iter().chain(wrong).collect();
     let panes = keeper::file_in(&context.paths.data_dir);
     let kept = keeper::read(&panes);
@@ -65,12 +68,12 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
 }
 
 /// The key that leads out of a terminal, and what is wrong with the setting.
-fn way_out(setting: Option<&str>) -> (WayOut, Option<String>) {
+fn way_out(setting: Option<&str>, in_zellij: bool) -> (WayOut, Option<String>) {
     match setting.map(WayOut::parse) {
-        None => (WayOut::default(), None),
+        None => (WayOut::usual(in_zellij), None),
         Some(Ok(way_out)) => (way_out, None),
         Some(Err(problem)) => {
-            let usual = WayOut::default();
+            let usual = WayOut::usual(in_zellij);
             let shown = usual.shown();
             let warning = format!("leave_terminal: {problem} {shown} leads out until then.");
             (usual, Some(warning))
@@ -166,11 +169,11 @@ mod tests {
 
     #[test]
     fn the_way_out_can_be_set_and_a_wrong_one_changes_nothing() {
-        assert_eq!(way_out(None), (WayOut::default(), None));
-        let (chosen, problem) = way_out(Some("f12"));
+        assert_eq!(way_out(None, false), (WayOut::default(), None));
+        let (chosen, problem) = way_out(Some("f12"), false);
         assert_eq!((chosen.shown().as_str(), problem), ("F12", None));
 
-        let (chosen, problem) = way_out(Some("q"));
+        let (chosen, problem) = way_out(Some("q"), false);
         assert_eq!(chosen, WayOut::default());
         let problem = problem.expect("a warning");
         assert!(problem.starts_with("leave_terminal: \"q\" is needed for typing."));
@@ -180,9 +183,28 @@ mod tests {
         );
 
         // It would be a part of what the user pastes.
-        let (chosen, problem) = way_out(Some("ctrl+j"));
+        let (chosen, problem) = way_out(Some("ctrl+j"), false);
         assert_eq!(chosen, WayOut::default());
         assert!(problem.expect("a warning").contains("the same as"));
+    }
+
+    #[test]
+    fn inside_of_zellij_a_key_from_the_settings_goes_first() {
+        let (usual, problem) = way_out(None, true);
+        assert_eq!((usual.shown().as_str(), problem), ("F12", None));
+
+        assert_eq!(
+            way_out(Some("ctrl+g"), true),
+            way_out(Some("ctrl+g"), false)
+        );
+        // Also the one that Zellij takes: the user may have changed that there.
+        let (chosen, _) = way_out(Some("ctrl+q"), true);
+        assert_eq!(chosen.shown(), "Ctrl+q");
+
+        let (chosen, problem) = way_out(Some("q"), true);
+        assert_eq!(chosen, usual);
+        let problem = problem.expect("a warning");
+        assert!(problem.ends_with("F12 leads out until then."), "{problem}");
     }
 
     #[test]
