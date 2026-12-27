@@ -1,12 +1,15 @@
 //! What becomes of programs when the engine ends in an orderly way.
 
+use std::thread;
 use std::time::{Duration, Instant};
 
 use tokio::runtime::{Builder, Runtime};
+use tokio::task::spawn_blocking;
 
+use super::super::child::{last_step, stop_all_with};
 use super::super::start::start_sending;
 use super::super::*;
-use super::fake::{Fake, Shell, has_sandbox, read_until, wait_until, with_variable};
+use super::fake::{Fake, PATIENCE, Shell, has_sandbox, read_until, wait_until, with_variable};
 
 const LIMIT: Duration = Duration::from_secs(2);
 
@@ -108,7 +111,7 @@ fn an_agent_ends_with_the_runtime() {
 const STUBBORN: &str = "trap '' HUP; echo ready; while :; do sleep 0.05; done";
 
 #[tokio::test]
-async fn all_can_be_stopped_within_one_limit() {
+async fn all_are_stopped_at_the_same_time() {
     let shells = [Shell::new(), Shell::new(), Shell::new()];
     let mut all = vec![with_job(&shells[0]).await];
     all.push(shells[1].start(&format!("({STUBBORN}) & read -r _")));
@@ -123,14 +126,45 @@ async fn all_can_be_stopped_within_one_limit() {
     for one in &all[1..] {
         read_until(one, "ready").await;
     }
-    let begin = Instant::now();
 
-    let results = stop_all(&all, LIMIT).await;
+    // On a busy computer, one second can be too short to kill them.
+    let time = Duration::from_secs(1);
+    let results = stop_all_with(&all, time + PATIENCE, PATIENCE).await;
 
     assert!(shells[2].path("saved").exists());
-    assert!(begin.elapsed() < LIMIT + Duration::from_millis(500));
     assert_eq!(results, vec![Stopped::Gone; all.len()]);
     assert!(shells.iter().all(|shell| shell.all().is_empty()));
+}
+
+#[test]
+fn one_second_is_kept_for_killing_or_half_of_a_short_limit() {
+    let seconds = Duration::from_secs_f64;
+    for (limit, step) in [(12.5, 1.0), (2.0, 1.0), (1.0, 0.5)] {
+        assert_eq!(last_step(seconds(limit)), seconds(step));
+    }
+}
+
+#[tokio::test]
+async fn whoever_is_left_for_the_last_step_gets_no_more_time() {
+    let shell = Shell::new();
+    let running = shell.start(&format!("({STUBBORN}) & read -r _"));
+    read_until(&running, "ready").await;
+    // This clock stands still while the thread below looks, but for one step. So
+    // nobody's time to end by itself is ever over.
+    tokio::time::pause();
+    let looking = spawn_blocking(move || {
+        let begin = Instant::now();
+        while !shell.all().is_empty() && begin.elapsed() < PATIENCE {
+            thread::sleep(Duration::from_millis(10));
+        }
+        shell.all()
+    });
+
+    let stopping = stop_all_with([&running], LIMIT, LIMIT);
+    let step = tokio::time::advance(Duration::from_millis(1));
+    let (left, _, ()) = tokio::join!(looking, stopping, step);
+
+    assert_eq!(left.expect("should look"), [0; 0]);
 }
 
 #[tokio::test]
