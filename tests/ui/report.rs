@@ -144,7 +144,7 @@ pub fn facts() -> Facts {
     }
 }
 
-fn report(facts: Facts) -> Report {
+pub fn report(facts: Facts) -> Report {
     Report {
         period: days("2026-03-08", "2026-03-10"),
         facts,
