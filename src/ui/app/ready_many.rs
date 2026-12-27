@@ -74,7 +74,7 @@ impl App {
         keys.iter().filter(is_open).cloned().collect()
     }
 
-    fn sprint_here(&self) -> Option<&Sprint> {
+    pub(super) fn sprint_here(&self) -> Option<&Sprint> {
         let snapshot = self.snapshot.as_ref()?;
         let here = self.story_to_comment();
         let story = here.and_then(|key| self.story(&key));
