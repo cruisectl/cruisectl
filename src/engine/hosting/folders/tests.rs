@@ -82,6 +82,21 @@ impl Site {
         self.folder_of(BRANCH).await
     }
 
+    /// The settings of its repo change from one to the other as soon as a copy is made.
+    fn with_a_change_during_the_copy(&self, before: &str, after: &str) -> GitFolders {
+        let [before, after] = [before, after].map(|more| settings(&self.world, more));
+        let temps = self.world.path("works/agent-temp");
+        folders_with(&self.world, move || {
+            let is_used = |folder: PathBuf| {
+                fs::read_dir(folder).is_ok_and(|mut files| files.next().is_some())
+            };
+            let has_begun = fs::read_dir(&temps)
+                .is_ok_and(|all| all.flatten().any(|folder| is_used(folder.path())));
+            let now = if has_begun { &after } else { &before };
+            now.clone()
+        })
+    }
+
     pub async fn folder_of(&self, branch: &str) -> PathBuf {
         let repo = Repo {
             address: Address::parse(self.world.path("shop/pay").to_str().expect("text"))
@@ -617,6 +632,75 @@ async fn what_is_taken_out_while_git_gets_ready_is_not_given_to_the_agent() {
     assert_eq!(agent.tools, Vec::<PathBuf>::new());
 }
 
+/// They run code of an agent.
+#[tokio::test]
+async fn what_is_taken_out_while_the_copy_is_made_is_not_given_to_the_tests() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let tools = site.world.path("home/tools");
+    script(&tools.join("bin/measure"), "echo meters");
+    let test = "test = \"(command -v measure; env | grep -i proxy) || echo none\"\n";
+    let more = format!(
+        "{test}package_servers = [\"pypi.org\"]\ntools = [\"{}\"]",
+        tools.display()
+    );
+    let folders = site.with_a_change_during_the_copy(&more, test);
+
+    let tested = folders.test(&place(), CancellationToken::new()).await;
+
+    let Ok(Cut::Done(tested)) = tested else {
+        panic!("should run");
+    };
+    assert_eq!(tested.run.expect("a run").end.output, "none\n");
+}
+
+/// The copy can take minutes.
+#[tokio::test]
+async fn a_missing_folder_with_programs_is_said_before_the_copy() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let test = "test = \"echo meters\"\n";
+    let tools = site.world.path("home/tools").display().to_string();
+    let more = format!("{test}tools = [\"{tools}\"]");
+    let folders = site.with_a_change_during_the_copy(&more, test);
+
+    let tested = folders.test(&place(), CancellationToken::new()).await;
+
+    let why = tested.expect_err("the folder is missing").why;
+    assert!(why.contains(&format!("{tools} is missing")), "{why}");
+}
+
+/// The run that is noted is the one that was.
+#[tokio::test]
+async fn a_command_that_changes_while_the_copy_is_made_counts_as_it_is_now() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let test = async |after: &str| {
+        let folders = site.with_a_change_during_the_copy("test = \"echo old\"", after);
+        let tested = folders.test(&place(), CancellationToken::new()).await;
+        let Ok(Cut::Done(tested)) = tested else {
+            panic!("should end");
+        };
+        assert_eq!(tested.tree, tree);
+        assert_eq!(site.temps(), 0);
+        tested.run.map(|run| (run.command, run.end.output))
+    };
+
+    let run = test("test = \"echo new\"").await;
+    assert_eq!(run, Some(("echo new".into(), "new\n".into())));
+    assert_eq!(test("").await, None);
+}
+
 #[tokio::test]
 async fn tests_and_agents_get_the_programs_that_the_settings_name() {
     let site = Site::new().await;
@@ -640,6 +724,7 @@ async fn tests_and_agents_get_the_programs_that_the_settings_name() {
     assert_eq!((failure.why, failure.again), (why.clone(), true));
     let failure = site.folders.agent_place(&place()).await;
     assert_eq!(failure.expect_err("the folder is missing").why, why);
+    assert_eq!(site.temps(), 0);
 
     let real = site.world.path("home/real");
     script(&real.join("measure"), "echo meters");
@@ -651,6 +736,7 @@ async fn tests_and_agents_get_the_programs_that_the_settings_name() {
         why.contains(&format!("is a link to {}", real.display())),
         "{why}"
     );
+    assert_eq!(site.temps(), 0);
 
     fs::remove_file(&tools).expect("remove");
     fs::rename(&real, &tools).expect("rename");
