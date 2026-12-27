@@ -6,43 +6,43 @@ expression: ui.text()
  My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
  L Card right   / Filter   Enter Open   H Card left   w New story   e Edit   B Sprints   c Comment   T Log time   …   : Type a command   ? All keys
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- To Do                                3  In Progress                         15  In Review                            3  Done                                 1
- ──────────────────────────────────────  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ──────────────────────────────────────  ──────────────────────────────────────
- │ PAY-155                        3 pts  │ PAY-206                        3 pts  │ PAY-139                   #85  2 pts  │ PAY-130                         1 pt
- │ Cache customer lookup                 │ Follow-up 206 for the export of long  │ Rename export columns                 │ Clean up old jobs
- │ Alex                                  │ invoices                              │ Alex · Jonas commented                │ Jonas · Released
-                                         │ Alex                                  │ not proven: checks not finished
- │ PAY-157                        5 pts
- │ Improve errors                        │ PAY-207                        3 pts  │ PAY-133                   #83  5 pts
- │ Alex · unclear                        │ Follow-up 207 for the export of long  │ Audit log endpoint
-                                         │ invoices                              │ Alex · waits too long: 5d
- │ PAY-158                        2 pts  │ Alex                                  │ not proven: required checks missing
- │ Update API docs                                                               │ waiting for Lena
- │ Unassigned                            │ PAY-208                        3 pts
-                                         │ Follow-up 208 for the export of long  │ PAY-129                   #91  3 pts
-                                         │ invoices                              │ Token refresh
-                                         │ Alex                                  │ Lena · your review
-                                                                                 │ not proven: required checks missing
-                                         │ PAY-209                        3 pts
-                                         │ Follow-up 209 for the export of long
-                                         │ invoices
-                                         │ Alex
-
-                                         │ PAY-210                        3 pts
-                                         │ Follow-up 210 for the export of long
-                                         │ invoices
-                                         │ Alex
-
-                                         │ PAY-211                        3 pts
-                                         │ Follow-up 211 for the export of long
-                                         │ invoices
-                                         │ Alex
-
-                                         ┃ PAY-212                        3 pts
-                                         ┃ Follow-up 212 for the export of long
-                                         ┃ invoices
-                                         ┃ Alex
-
-
-
-                                         ↑ 8 above
+  To Do 3                              │ [In Progress 15]                       │  In Review 3                          │  Done 1
+                                       │                                        │                                       │
+   ○ PAY-155                     3 pts │   ○ PAY-206                      3 pts │   ! PAY-139                #85  2 pts │   ✓ PAY-130                      1 pt
+     Cache customer lookup             │     Follow-up 206 for the export of    │     Rename export columns             │     Clean up old jobs
+     ready                             │     long invoices                      │     Jonas commented, 8m               │     Jonas · Released
+                                       │     in progress                        │     not proven: checks not finished   │
+   ! PAY-157                     5 pts │                                        │                                       │
+     Improve errors                    │   ○ PAY-207                      3 pts │   ○ PAY-133                #83  5 pts │
+     unclear                           │     Follow-up 207 for the export of    │     Audit log endpoint                │
+                                       │     long invoices                      │     waits too long: 5d · not proven   │
+   ○ PAY-158                     2 pts │     in progress                        │     waiting for Lena                  │
+     Update API docs                   │                                        │                                       │
+     nobody has it                     │   ○ PAY-208                      3 pts │   ! PAY-129                #91  3 pts │
+                                       │     Follow-up 208 for the export of    │     Token refresh                     │
+                                       │     long invoices                      │     Lena · your review, 2h            │
+                                       │     in progress                        │     not proven                        │
+                                       │                                        │                                       │
+                                       │   ○ PAY-209                      3 pts │                                       │
+                                       │     Follow-up 209 for the export of    │                                       │
+                                       │     long invoices                      │                                       │
+                                       │     in progress                        │                                       │
+                                       │                                        │                                       │
+                                       │   ○ PAY-210                      3 pts │                                       │
+                                       │     Follow-up 210 for the export of    │                                       │
+                                       │     long invoices                      │                                       │
+                                       │     in progress                        │                                       │
+                                       │                                        │                                       │
+                                       │   ○ PAY-211                      3 pts │                                       │
+                                       │     Follow-up 211 for the export of    │                                       │
+                                       │     long invoices                      │                                       │
+                                       │     in progress                        │                                       │
+                                       │                                        │                                       │
+                                       │ ▌ ○ PAY-212                      3 pts │                                       │
+                                       │     Follow-up 212 for the export of    │                                       │
+                                       │     long invoices                      │                                       │
+                                       │     in progress                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │ ↑ 8 above                              │                                       │

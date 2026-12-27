@@ -3,8 +3,14 @@
 use ratatui::style::{Color, Modifier};
 
 use super::support::*;
-use crate::domain::{Person, Pr, Snapshot, Story, samples};
+use crate::domain::fixtures::work;
+use crate::domain::work::{Hold, Phase, WorkView};
+use crate::domain::{
+    EditStage, JiraAccount, Person, Pr, Session, SessionState, Snapshot, Story, Unsaved,
+    UnsavedEdit, UnsavedStage, Why, samples,
+};
 use crate::terminal::{Colors, Rgb};
+use crate::ui::signs;
 use crate::ui::theme::{Depth, Theme};
 
 /// One card of the demo in the first column, in a window of this width.
@@ -17,28 +23,29 @@ fn a_card_shows_what_matters_now() {
     for (name, text) in [
         (
             "PAY-142",
-            "PAY-142 #88 5 pts / Retry failed webhooks / Alex · your check · clean",
+            "! PAY-142 #88 5 pts / Retry failed webhooks / your check, 35m · clean",
         ),
         (
             "PAY-148",
-            "PAY-148 #90 2 pts / Fix date parsing / Alex · not clean: checks failed / copilot works",
+            "● PAY-148 #90 2 pts / Fix date parsing / not clean: checks failed / copilot works",
         ),
-        (
-            "PAY-151",
-            "PAY-151 3 pts / Add rate limit / Alex · claude works",
-        ),
+        ("PAY-151", "● PAY-151 3 pts / Add rate limit / claude works"),
         (
             "PAY-133",
-            "PAY-133 #83 5 pts / Audit log endpoint / Alex · waits too long: 5d / not proven: required checks missing / waiting for Lena",
+            "○ PAY-133 #83 5 pts / Audit log endpoint / waits too long: 5d · not proven / waiting for Lena",
         ),
         (
             "PAY-129",
-            "PAY-129 #91 3 pts / Token refresh / Lena · your review / not proven: required checks missing",
+            "! PAY-129 #91 3 pts / Token refresh / Lena · your review, 2h / not proven",
         ),
-        ("PAY-158", "PAY-158 2 pts / Update API docs / Unassigned"),
+        ("PAY-155", "○ PAY-155 3 pts / Cache customer lookup / ready"),
+        (
+            "PAY-158",
+            "○ PAY-158 2 pts / Update API docs / nobody has it",
+        ),
         (
             "PAY-130",
-            "PAY-130 1 pt / Clean up old jobs / Jonas · Released",
+            "✓ PAY-130 1 pt / Clean up old jobs / Jonas · Released",
         ),
     ] {
         assert_eq!(demo_card(name, 160), text);
@@ -59,7 +66,7 @@ fn a_card_says_that_its_undo_is_not_finished() {
 
     assert_eq!(
         half_done("PAY-151", 160),
-        "PAY-151 … 3 pts / Add rate limit / Alex · being put back · claude works"
+        "● PAY-151 … 3 pts / Add rate limit / being put back · claude works"
     );
     // It stays when it gets narrow.
     let narrow = half_done("PAY-148", 80);
@@ -70,7 +77,7 @@ fn a_card_says_that_its_undo_is_not_finished() {
 fn at_100_columns_the_status_still_fits() {
     assert_eq!(
         demo_card("PAY-148", 100),
-        "PAY-148 #90 2 pts / Fix date parsing / Alex · checks failed / copilot works"
+        "● PAY-148 #90 2 pts / Fix date parsing / checks failed / copilot works"
     );
 }
 
@@ -90,10 +97,10 @@ fn the_number_of_the_pr_goes_first_when_it_gets_narrow() {
     };
 
     let wide = alone(long(demo_sprint()), "PAYMENTS-142", 160);
-    let narrow = alone(long(demo_sprint()), "PAYMENTS-142", 100);
+    let narrow = alone(long(demo_sprint()), "PAYMENTS-142", 120);
 
-    assert!(wide.starts_with("PAYMENTS-142 #83 0.5 pts"), "{wide}");
-    assert!(narrow.starts_with("PAYMENTS-142 0.5 pts /"), "{narrow}");
+    assert!(wide.starts_with("○ PAYMENTS-142 #83 0.5 pts"), "{wide}");
+    assert!(narrow.starts_with("○ PAYMENTS-142 0.5 pts /"), "{narrow}");
 }
 
 #[test]
@@ -106,7 +113,7 @@ fn a_long_title_takes_two_lines_at_most() {
 
     assert_eq!(
         alone(snapshot, "PAY-155", 100),
-        "PAY-155 / Cache the customer / lookup so that invoi… / Alex"
+        "○ PAY-155 / Cache the customer / lookup so that in… / ready"
     );
 }
 
@@ -119,42 +126,43 @@ fn a_wide_card_has_the_title_beside_the_key() {
         rank: 0,
         ..story
     });
-    let lines = Ui::showing(snapshot, SMALL).lines();
-    let card: Vec<&str> = lines
-        .iter()
-        .filter_map(|line| line.split_once('┃'))
-        .map(|(_, text)| text)
-        .collect();
+    let ui = Ui::showing(snapshot, SMALL);
+    let (_, y) = find(&ui.buffer(), signs::CURSOR).expect("a card has the cursor");
+    let lines = ui.lines();
+    let card = &lines[usize::from(y)..];
 
-    assert_eq!(card[0].trim_end().len(), 77, "up to the edge: {card:?}");
     assert!(
-        card[0].starts_with(" PAY-142  Cache the customer"),
+        card[0].starts_with(" ▌ ! PAY-142  Cache the customer"),
         "{card:?}"
     );
     assert!(card[0].ends_with("  #88  5 pts"), "{card:?}");
-    assert!(card[1].starts_with("          lines are"), "{card:?}");
+    assert_eq!(card[0].chars().count(), 79, "up to the edge: {card:?}");
+    let indent = " ".repeat(14);
+    for (line, text) in card
+        .iter()
+        .skip(1)
+        .zip(["lines are", "your check, 35m · clean"])
+    {
+        assert!(line.starts_with(&format!("{indent}{text}")), "{card:?}");
+    }
     assert!(card[1].ends_with('…'), "{card:?}");
-    assert_eq!(card[2].trim(), "Alex · your check · clean");
 }
 
 #[test]
 fn a_name_is_only_shortened_to_make_room() {
     let named = |name: &str, width| {
         let snapshot = with(demo_sprint(), "PAY-142", |story| Story {
-            assignee: Some(Person {
-                name: name.into(),
-                ..person("Alex")
-            }),
+            assignee: Some(person(name)),
             ..story
         });
         alone(snapshot, "PAY-142", width)
     };
 
-    let start = "PAY-142 #88 5 pts / Retry failed webhooks";
-    let both = format!("{start} / Maximilian Weber · your check / clean");
+    let start = "! PAY-142 #88 5 pts / Retry failed webhooks";
+    let both = format!("{start} / Maximilian Weber · your check, 35m / clean");
     assert_eq!(named("Maximilian Weber", 160), both);
-    let below = format!("{start} / Maximilian Weber / your check · clean");
-    assert_eq!(named("Maximilian Weber", 100), below);
+    let first = format!("{start} / Maximilian Weber · clean / your check, 35m");
+    assert_eq!(named("Maximilian Weber", 120), first);
 }
 
 #[test]
@@ -167,7 +175,11 @@ fn a_very_long_key_or_name_is_cut() {
     for size in [SMALL, (100, 24), LARGE] {
         let ui = Ui::showing(snapshot.clone(), size);
 
-        assert!(ui.shows("┃ LONG"), "{}", ui.text());
+        assert!(
+            ui.card().is_some_and(|key| key.starts_with("LONG")),
+            "{}",
+            ui.text()
+        );
         assert!(ui.shows("Title of"), "the title stays: {}", ui.text());
     }
 }
@@ -203,7 +215,7 @@ fn wide_characters_keep_the_columns_aligned() {
     let ui = Ui::showing(snapshot, (100, 24));
     let buffer = ui.buffer();
 
-    let (x, y) = find(&buffer, "┃").expect("a card has the cursor");
+    let (x, y) = find(&buffer, signs::CURSOR).expect("a card has the cursor");
     // The second column starts at the same place in every row of the card.
     let next = (x + 1..100).find(|x| buffer[(*x, y)].symbol() == "│");
     let next = next.expect("a card beside it");
@@ -218,7 +230,7 @@ fn the_card_under_the_cursor_is_reversed_without_colors() {
         let mut ui = Ui::showing(demo_sprint(), LARGE);
         ui.app = ui.app.with_theme(theme);
         let buffer = ui.buffer();
-        let (x, y) = find(&buffer, "┃").expect("a card has the cursor");
+        let (x, y) = find(&buffer, signs::CURSOR).expect("a card has the cursor");
 
         let style = |x| buffer[(x, y + 1)].style();
         assert!(style(x + 2).add_modifier.contains(Modifier::REVERSED));
@@ -238,14 +250,167 @@ fn names_and_titles_are_not_pale() {
     let mut ui = Ui::showing(demo_sprint(), LARGE);
     ui.app = ui.app.with_theme(theme);
     let buffer = ui.buffer();
-    let (x, y) = find(&buffer, "│").expect("a card without the cursor");
+    let (x, y) = find(&buffer, "│").expect("a line between the columns");
     let is_dim = |x, y| Some(buffer[(x, y)].fg) == theme.dim().fg;
 
-    assert_eq!(Some(buffer[(x, y)].fg), theme.line().fg, "the edge");
-    assert!(!is_dim(x + 2, y), "the key");
-    assert!(!is_dim(x + 2, y + 1), "the title");
-    assert!(is_dim(x + 2, y + 2), "the person");
-    let heading = y - 2;
-    assert_eq!(buffer[(x, heading)].symbol(), "I", "In Progress");
-    assert!(!is_dim(x, heading));
+    assert_eq!(Some(buffer[(x, y)].fg), theme.line().fg, "the line");
+    let heading = x + 3;
+    assert_eq!(buffer[(heading, y)].symbol(), "I", "In Progress");
+    assert!(!is_dim(heading, y));
+    let key = x + 2 + SIGN_WIDTH;
+    assert_eq!(buffer[(key, y + 2)].symbol(), "P", "{}", ui.text());
+    assert!(!is_dim(key, y + 2), "the key");
+    assert!(!is_dim(key, y + 3), "the title");
+    assert!(is_dim(key + 30, y + 2), "the points");
+}
+
+/// Whose turn it is comes before how the work stands.
+#[test]
+fn the_sign_of_a_card_says_whose_turn_it_is() {
+    let demo = demo_sprint;
+    let session = |state: SessionState| Session {
+        state,
+        since: now(),
+        ..demo().sessions[0].clone()
+    };
+    let with_session = |state| Snapshot {
+        sessions: vec![session(state)],
+        ..demo()
+    };
+    let name = session(SessionState::Working).story.0;
+    for (state, sign) in [
+        (SessionState::Working, "●"),
+        (SessionState::Waiting(Why::asks("Which one?")), "?"),
+        (SessionState::Stalled, "!"),
+        (SessionState::Finished, "!"),
+        (SessionState::Failed("no".into()), "✗"),
+    ] {
+        let card = alone(with_session(state.clone()), &name, 160);
+        assert!(
+            card.starts_with(&format!("{sign} PAY-")),
+            "{state:?}: {card}"
+        );
+    }
+
+    let idle = Snapshot {
+        sessions: Vec::new(),
+        ..demo()
+    };
+    let failed = alone(idle, "PAY-148", 160);
+    assert!(failed.starts_with("✗ PAY-148"), "{failed}");
+}
+
+/// A name on it is that of somebody else.
+#[test]
+fn only_my_own_cards_have_no_name() {
+    let of = |assignee: Option<Person>| {
+        let snapshot = with(demo_sprint(), "PAY-155", |story| Story {
+            assignee: assignee.clone(),
+            ..story
+        });
+        alone(snapshot, "PAY-155", 160)
+    };
+    let namesake = Person {
+        id: "another".into(),
+        ..person("Alex")
+    };
+    let start = "○ PAY-155 3 pts / Cache customer lookup";
+
+    assert_eq!(of(Some(person("Alex"))), format!("{start} / ready"));
+    assert_eq!(of(Some(namesake)), format!("{start} / Alex"));
+    assert_eq!(of(None), format!("{start} / nobody has it"));
+}
+
+#[test]
+fn a_line_stands_between_the_columns_and_none_beside_the_cards() {
+    for size in [SMALL, (100, 24), LARGE] {
+        let ui = Ui::showing(demo_sprint(), size);
+        let row = ui.lines().into_iter().find(|line| line.contains("PAY-155"));
+        let row = row.expect("a card");
+        let lines = if size == SMALL { 0 } else { 3 };
+        assert_eq!(row.matches('│').count(), lines, "{}", ui.text());
+        assert_eq!(ui.text().matches(signs::CURSOR).count(), 1, "{}", ui.text());
+    }
+}
+
+#[test]
+fn the_sign_of_a_card_counts_only_works_of_this_site() {
+    let asks = WorkView {
+        hold: Some(Hold::AskPush),
+        ..work("PAY-139", Phase::Checking, 0)
+    };
+    let elsewhere = WorkView {
+        account: Some(JiraAccount {
+            site: "other.example.com".into(),
+            email: String::new(),
+            board: 1,
+        }),
+        ..asks.clone()
+    };
+    for (work, sign) in [(asks, "?"), (elsewhere, "!")] {
+        let snapshot = Snapshot {
+            works: Some(vec![work]),
+            ..demo_sprint()
+        };
+        let card = alone(snapshot, "PAY-139", 160);
+        assert!(card.starts_with(&format!("{sign} PAY-139")), "{card}");
+    }
+}
+
+#[test]
+fn the_sign_of_an_unsaved_card_says_if_it_needs_you() {
+    let why = || "a reason".to_string();
+    for (stage, sign) in [
+        (UnsavedStage::Writing, "○"),
+        (UnsavedStage::AiWrites("claude".into()), "●"),
+        (UnsavedStage::Saving, "○"),
+        (UnsavedStage::AiStopped(why()), "!"),
+        (UnsavedStage::Unclear, "!"),
+        (UnsavedStage::NotFound, "!"),
+        (UnsavedStage::Refused(why()), "!"),
+    ] {
+        let unsaved = Unsaved {
+            id: uuid::Uuid::from_u128(1),
+            project: "PAY".into(),
+            kind: "Story".into(),
+            title: "Pay by card".into(),
+            sprint: demo_sprint().sprints.first().map(|sprint| sprint.id),
+            estimate: None,
+            stage: stage.clone(),
+            is_on_disk: true,
+            sought_until: None,
+        };
+        let snapshot = Snapshot {
+            unsaved: vec![unsaved],
+            ..demo_sprint()
+        };
+        let ui = Ui::showing(snapshot, LARGE);
+        assert!(
+            ui.shows(&format!("{sign} not saved")),
+            "{stage:?}\n{}",
+            ui.text()
+        );
+    }
+}
+
+#[test]
+fn a_change_that_jira_lacks_needs_you() {
+    let demo = demo_sprint();
+    let story = demo.stories.iter().find(|story| story.key.0 == "PAY-155");
+    let story = story.expect("a story of the demo").clone();
+    let snapshot = Snapshot {
+        edits: vec![UnsavedEdit {
+            story: story.id,
+            key: story.key,
+            title: story.title,
+            stage: EditStage::Writing,
+            is_on_disk: true,
+        }],
+        ..demo
+    };
+    let card = alone(snapshot, "PAY-155", 160);
+    assert_eq!(
+        card,
+        "! PAY-155 3 pts / Cache customer lookup / change not saved"
+    );
 }

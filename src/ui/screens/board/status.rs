@@ -12,17 +12,25 @@ const SEPARATOR: &str = " · ";
 /// A person's name is never cut to less than this.
 const LEAST_NAME_WIDTH: usize = 5;
 
+pub(super) enum Whose {
+    /// Nothing says so, because most cards that matter to the user are.
+    Mine,
+    Of(String),
+    Nobodys,
+}
+
 /// To save lines, the name is shortened first. Then the least important facts
 /// are left out, but never one that needs attention: rather than that, the card
-/// grows. Without a person it says so in full.
+/// grows.
 pub(super) fn lines(
-    person: Option<&str>,
+    whose: &Whose,
     facts: &[Fact],
     theme: Theme,
     room: usize,
 ) -> Vec<Line<'static>> {
-    let names = match person {
-        Some(person) => {
+    let names = match whose {
+        Whose::Mine => vec![String::new()],
+        Whose::Of(person) => {
             let first = person.split(' ').next().unwrap_or_default();
             // Some write "Weber, Maximilian".
             let first = first.trim_end_matches(',');
@@ -32,7 +40,7 @@ pub(super) fn lines(
                 fit(first, LEAST_NAME_WIDTH.min(room)),
             ]
         }
-        None => vec![fit("Unassigned", room)],
+        Whose::Nobodys => vec![fit("nobody has it", room)],
     };
     let packed = |name: &str, facts: &[Fact]| pack(name, facts, theme, room);
     let fitting = facts.iter().cloned().map(|fact| match fact.narrow {
@@ -64,9 +72,12 @@ pub(super) fn lines(
 /// Puts each fact on the first line with room for it. One that is wider than
 /// the card gets lines of its own, which it shares with no other fact.
 fn pack(name: &str, facts: &[Fact], theme: Theme, room: usize) -> Vec<Line<'static>> {
-    let name = Line::from(Span::styled(name.to_string(), theme.dim()));
     // The lines, and whether they may take another fact.
-    let mut lines = vec![(name, true)];
+    let mut lines = Vec::new();
+    if !name.is_empty() {
+        let name = Span::styled(name.to_string(), theme.dim());
+        lines.push((Line::from(name), true));
+    }
     for fact in facts {
         let needed = width(SEPARATOR) + width(&fact.text);
         let has_room = |line: &Line| line.width() + needed <= room;

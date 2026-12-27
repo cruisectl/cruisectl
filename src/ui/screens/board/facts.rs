@@ -4,16 +4,18 @@ use std::collections::HashMap;
 
 use jiff::Timestamp;
 use ratatui::style::Style;
+use ratatui::text::Span;
 
 use crate::domain::{
-    Cleanliness, Flaw, ItemRef, Pr, Review, RunIndex, SessionState, Snapshot, Story, StoryKey,
-    Verdict, WorkItem,
+    Cleanliness, Flaw, ItemRef, Person, Pr, Review, RunIndex, Session, SessionState, Snapshot,
+    Story, StoryKey, UnsavedStage, Verdict, WorkItem, WorkList, is_done,
 };
 use crate::ui::screens::View;
-use crate::ui::screens::words::age;
+use crate::ui::screens::words::{age, session_mark, work_mark};
+use crate::ui::signs;
 use crate::ui::text::clean;
-use crate::ui::theme::Theme;
-use crate::ui::unsaved::{edit_mark, is_unsaved};
+use crate::ui::theme::{Theme, Tone};
+use crate::ui::unsaved::{behind, edit_mark, is_unsaved};
 
 const CHECKS_FAILED: &str = "checks failed";
 const PUTTING_BACK: &str = "being put back";
@@ -33,7 +35,7 @@ pub(super) struct Facts<'a> {
     /// The open pull requests of each story.
     prs: HashMap<&'a StoryKey, Vec<&'a Pr>>,
     snapshot: &'a Snapshot,
-    needs_you: &'a [WorkItem],
+    work: &'a WorkList,
     runs: RunIndex<'a>,
     now: Timestamp,
     /// Whoever waits since before this has waited too long.
@@ -52,7 +54,7 @@ impl<'a> Facts<'a> {
         Self {
             prs,
             snapshot,
-            needs_you: &view.work.needs_you,
+            work: view.work,
             now: view.now,
             too_long_ago: view.too_long_ago(),
             runs: RunIndex::new(snapshot),
@@ -66,6 +68,68 @@ impl<'a> Facts<'a> {
             .map(|pr| format!("#{}", pr.id.number))
             .collect();
         Some(numbers.join(" ")).filter(|text| !text.is_empty())
+    }
+
+    pub fn is_me(&self, person: &Person) -> bool {
+        self.snapshot.is_me(person)
+    }
+
+    /// Whose turn it is, and else how the work stands.
+    pub fn sign(&self, story: &Story, theme: Theme) -> Span<'static> {
+        let (sign, tone) = self.turn(story, theme);
+        Span::styled(format!("{sign} "), theme.sign(tone))
+    }
+
+    fn turn(&self, story: &Story, theme: Theme) -> (&'static str, Tone) {
+        let key = &story.key;
+        if let Some(unsaved) = behind(key, self.snapshot) {
+            return match unsaved.stage {
+                UnsavedStage::AiWrites(_) => (signs::AT_WORK, Tone::Busy),
+                UnsavedStage::Writing | UnsavedStage::Saving | UnsavedStage::Created(_) => {
+                    (signs::WAITS, Tone::Quiet)
+                }
+                UnsavedStage::AiStopped(_)
+                | UnsavedStage::Unclear
+                | UnsavedStage::NotFound
+                | UnsavedStage::Refused(_) => (signs::LOOK, Tone::Ask),
+            };
+        }
+        let has = |items: &[WorkItem]| items.iter().any(|item| self.is_about(key, &item.item));
+        let session = self.newest_session(key);
+        let of_session = session.map(|x| session_mark(&x.state, theme).symbol);
+        let works = self.snapshot.works.iter().flatten();
+        let of_works = works
+            .filter(|work| work.story == *key && self.snapshot.is_same_site(work.account.as_ref()));
+        let mut agents = of_works
+            .map(|work| work_mark(work, theme).symbol)
+            .chain(of_session);
+        let answer = self.answer(key);
+        let is_broken =
+            self.checks_failed(key) || matches!(answer, Some(Cleanliness::NotClean { .. }));
+        if has(&self.work.needs_you) {
+            let said: Vec<_> = agents.collect();
+            return if said.contains(&signs::ASKS) {
+                (signs::ASKS, Tone::Ask)
+            } else if is_broken || said.contains(&signs::FAILED) {
+                (signs::FAILED, Tone::Bad)
+            } else {
+                (signs::LOOK, Tone::Ask)
+            };
+        }
+        if edit_mark(story, self.snapshot).is_some() {
+            (signs::LOOK, Tone::Ask)
+        } else if has(&self.work.agents_working) || agents.any(|sign| sign == signs::AT_WORK) {
+            (signs::AT_WORK, Tone::Busy)
+        } else if is_broken {
+            (signs::FAILED, Tone::Bad)
+        } else if is_done(self.snapshot, story) {
+            (signs::DONE, Tone::Good)
+        } else if matches!(answer, Some(Cleanliness::Unknown(_))) && self.waiting_for(key).is_none()
+        {
+            (signs::UNSURE, Tone::Quiet)
+        } else {
+            (signs::WAITS, Tone::Quiet)
+        }
     }
 
     /// The status, then the most important first.
@@ -93,8 +157,15 @@ impl<'a> Facts<'a> {
         let failed = failed.then(|| CHECKS_FAILED.into());
         let status = self.status(story).map(String::from);
         let status = status.map(|text| fact(text, theme.dim(), true));
-        let reasons = reasons.into_iter().filter(|text| !is_said(text));
-        let reasons = reasons.map(|text| fact(text, theme.warning(), true));
+        let reasons = reasons.into_iter().filter(|work| !is_said(&work.reason));
+        let reasons = reasons.map(|work| Fact {
+            narrow: Some(clean(&work.reason)),
+            ..fact(
+                self.with_age(&work.reason, work.since),
+                theme.warning(),
+                true,
+            )
+        });
         let half_undone = self.snapshot.putting_back.contains(key);
         let half_undone = half_undone.then(|| fact(PUTTING_BACK.into(), Style::new(), true));
         let edit = edit_mark(story, self.snapshot);
@@ -116,12 +187,12 @@ impl<'a> Facts<'a> {
                 ..fact(text.clone(), style, true)
             }
         });
-        status
+        let mut about: Vec<Fact> = status
             .into_iter()
             .chain(edit)
             .chain(half_undone)
             .chain(reasons)
-            .chain(late.map(|text| fact(text, theme.warning(), true)))
+            .chain(late.map(|text| fact(text, Style::new(), true)))
             .chain(answer)
             .chain(failed.map(|text| fact(text, theme.danger(), true)))
             .chain(
@@ -129,7 +200,14 @@ impl<'a> Facts<'a> {
                     .map(|text| fact(text, Style::new(), false)),
             )
             .chain(waiting.map(|text| fact(text, theme.dim(), false)))
-            .collect()
+            .collect();
+        if about.is_empty() {
+            let mut next = self.work.todo.iter();
+            let next = next.find(|item| self.is_about(key, &item.item));
+            let next = next.filter(|item| !item.reason.is_empty());
+            about.extend(next.map(|item| fact(item.reason.clone(), theme.dim(), false)));
+        }
+        about
     }
 
     /// The name of the status, if the column does not already say it.
@@ -144,10 +222,9 @@ impl<'a> Facts<'a> {
         self.prs.get(key).into_iter().flatten().copied()
     }
 
-    /// Why the story, its pull requests or their runs need me, in the words of
-    /// My work and each only once.
-    fn reasons(&self, key: &StoryKey) -> Vec<String> {
-        let is_about = |item: &ItemRef| match item {
+    /// Whether it is the story, one of its open pull requests or one of their runs.
+    fn is_about(&self, key: &StoryKey, item: &ItemRef) -> bool {
+        match item {
             ItemRef::Story(other) => other == key,
             ItemRef::Pr(id) => self.open_prs(key).any(|pr| pr.id == *id),
             // Its story isn't on the board.
@@ -155,22 +232,40 @@ impl<'a> Facts<'a> {
             ItemRef::Run(id) => self
                 .open_prs(key)
                 .any(|pr| self.runs.runs_of(pr).any(|run| run.id == *id)),
-        };
-        let mut reasons: Vec<String> = Vec::new();
-        for work in self.needs_you.iter().filter(|work| is_about(&work.item)) {
-            if !reasons.contains(&work.reason) {
-                reasons.push(work.reason.clone());
+        }
+    }
+
+    /// Why it needs me, in the words of My work and each only once.
+    fn reasons(&self, key: &StoryKey) -> Vec<&'a WorkItem> {
+        let mut reasons: Vec<&WorkItem> = Vec::new();
+        let needs_you = self.work.needs_you.iter();
+        for work in needs_you.filter(|work| self.is_about(key, &work.item)) {
+            if reasons.iter().all(|other| other.reason != work.reason) {
+                reasons.push(work);
             }
         }
         reasons
     }
 
+    /// Such as `your check, 35m`.
+    fn with_age(&self, reason: &str, since: Timestamp) -> String {
+        match age(self.now, since).as_str() {
+            // Also one without a time of its own, which is said to be in the future.
+            "now" => reason.into(),
+            age => format!("{reason}, {age}"),
+        }
+    }
+
+    fn newest_session(&self, key: &StoryKey) -> Option<&'a Session> {
+        let sessions = self.snapshot.sessions.iter();
+        sessions
+            .filter(|x| x.story == *key && self.snapshot.is_of_site(x))
+            .max_by_key(|session| session.since)
+    }
+
     /// The agent, if the newest session of the story is at work.
     fn working_agent(&self, key: &StoryKey) -> Option<String> {
-        let sessions = self.snapshot.sessions.iter();
-        let newest = sessions
-            .filter(|x| x.story == *key && self.snapshot.is_of_site(x))
-            .max_by_key(|session| session.since)?;
+        let newest = self.newest_session(key)?;
         match &newest.state {
             SessionState::Working => Some(format!("{} works", newest.agent)),
             SessionState::Running { .. } => Some(format!("{} runs", newest.agent)),
