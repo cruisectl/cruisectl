@@ -16,6 +16,7 @@ use crate::agent::copy::StepCopy;
 use crate::agent::home::{Folders, HomeError, delete_unused, login_command};
 use crate::agent::keeper::Keeper;
 use crate::agent::opencode::Service;
+use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::run::with_left;
 use crate::agent::start::{Care, add_variables, crashed};
@@ -159,7 +160,12 @@ impl Runner {
             environment,
             mut network,
             task,
-        } = describe(&job, place, &home.folder)?;
+        } = describe(
+            &job,
+            place,
+            &home.folder,
+            &self.version_for(&job, place).await,
+        )?;
         add_variables(&mut home, environment)?;
         if let Care::Key(_) = care {
             self.asks_the_user(&home, place).await?;
@@ -178,20 +184,36 @@ impl Runner {
         Ok(self.launch(program, arguments, place, limits))
     }
 
+    /// What the program says about its version, or nothing if that doesn't matter or if it
+    /// doesn't say it. Copilot CLI looks at it too, but it can't start.
+    async fn version_for(&self, job: &LiveJob, place: &AgentPlace) -> String {
+        let program = job.choice.program;
+        if program != Program::Claude || !job.continues_after_limit {
+            return String::new();
+        }
+        let stop = CancellationToken::new();
+        let answer = self.ask_program(program, &["--version"], place, None, &stop);
+        answer.await.and_then(Answer::whole).unwrap_or_default()
+    }
+
     fn keeper(&self, copy: StepCopy) -> Keeper {
         let (registry, seen) = (Arc::clone(&self.registry), Arc::clone(&self.seen));
         Keeper::new(copy, registry, seen, self.pause)
     }
 }
 
-fn describe(job: &LiveJob, place: &AgentPlace, home: &Path) -> Result<LiveStart, Refusal> {
+fn describe(
+    job: &LiveJob,
+    place: &AgentPlace,
+    home: &Path,
+    version: &str,
+) -> Result<LiveStart, Refusal> {
     let places = Places {
         folder: place.folder.clone(),
         home: home.into(),
         temp: place.temp.clone(),
     };
-    // Only Copilot CLI looks at its version, and it can't start.
-    live_start(job, &places, "").map_err(|error| unusable(&error))
+    live_start(job, &places, version).map_err(|error| unusable(&error))
 }
 
 fn unusable(error: &LiveError) -> Refusal {

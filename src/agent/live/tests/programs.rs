@@ -48,6 +48,23 @@ fn claude_begins_a_conversation_with_our_id() {
     assert_eq!(start.network.hosts, hosts);
 }
 
+/// It would be shown as going on by itself, and never would.
+#[test]
+fn claude_goes_on_after_a_limit_only_in_a_version_that_can() {
+    let mut job = job(Program::Claude);
+    job.continues_after_limit = true;
+    for (version, can) in [
+        ("2.1.233 (Claude Code)", false),
+        ("2.1.234 (Claude Code)", true),
+        ("3.0.0 (Claude Code)", true),
+        ("", false),
+    ] {
+        let start = start(&job, version);
+        let settings = limit::settings(can);
+        assert!(start.arguments.contains(&settings), "{version}");
+    }
+}
+
 #[test]
 fn claude_goes_on_with_a_conversation() {
     let mut job = resumed(Program::Claude);
