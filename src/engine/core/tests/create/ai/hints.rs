@@ -310,6 +310,9 @@ async fn the_settings_of_each_project_that_the_pull_request_names_count() {
 #[tokio::test(start_paused = true)]
 async fn a_key_that_nobody_knows_is_told_beside_the_answer() {
     let a = reviewer().await;
+    // The usual case. It's still one story.
+    a.turns(|pr| pr.title = "PAY-129: Token refresh".into())
+        .await;
     has_an_empty_board(&a);
     a.ai.say(Ok(answer()));
 
@@ -329,6 +332,8 @@ async fn a_key_that_nobody_knows_is_told_beside_the_answer() {
 async fn nothing_is_sent_as_long_as_nobody_knows_the_board() {
     let a = reviewer().await;
     a.ai.say(Ok(answer()));
+    a.turns(|pr| pr.title = "PAY-129: Token refresh".into())
+        .await;
     let forgets = || {
         a.w.t.engine.change(State::empty_board);
     };
