@@ -22,6 +22,7 @@ fn thread(name: &str, second: i64) -> Thread {
         author: lena(),
         from_ai: true,
         is_bot: true,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at: at(second),
         edited: None,
@@ -199,6 +200,7 @@ fn an_answer_to_one_of_them_is_one_to_all_that_say_the_same() {
     let answer = |name: &str, second| Remark {
         from_ai: false,
         is_bot: false,
+        edited_by: None,
         ..thread(name, second).remarks.remove(0)
     };
     let mut threads = vec![thread("A", 1), thread("B", 3), thread("C", 5)];

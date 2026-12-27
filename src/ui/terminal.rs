@@ -79,6 +79,13 @@ pub enum Input {
     Ended,
 }
 
+/// Zellij takes some keys for itself. A terminal that was started from there says the same,
+/// though nothing takes its keys.
+pub fn is_in_zellij() -> bool {
+    // It is 0 there.
+    env::var_os("ZELLIJ").is_some()
+}
+
 /// Shows the app until the user quits. Blocks the thread.
 ///
 /// Keys go through `sender` as well, so give a clone of it to whatever listens
@@ -93,8 +100,7 @@ pub fn run(
 ) -> io::Result<()> {
     let app = app
         .with_time_zone(TimeZone::system())
-        // Zellij sets it to 0.
-        .in_zellij(env::var_os("ZELLIJ").is_some());
+        .in_zellij(is_in_zellij());
     // First, so that no signal can end the program before it cleans up.
     listen_for_signals(sender.clone(), ALONE, end_program)?;
     // Dropping it would write to a terminal that may be gone, which panics. The

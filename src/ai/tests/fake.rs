@@ -27,14 +27,16 @@ pub enum Kind {
     Copilot,
     OpenCode1,
     OpenCode2,
+    Codex,
 }
 
 impl Kind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Claude,
         Self::Copilot,
         Self::OpenCode1,
         Self::OpenCode2,
+        Self::Codex,
     ];
 
     pub fn program(self) -> Program {
@@ -42,6 +44,7 @@ impl Kind {
             Self::Claude => Program::Claude,
             Self::Copilot => Program::Copilot,
             Self::OpenCode1 | Self::OpenCode2 => Program::OpenCode,
+            Self::Codex => Program::Codex,
         }
     }
 }
@@ -148,6 +151,16 @@ impl Fake {
                 self.reply("debug-config", &sources(&json!({})));
                 self.reply("auth-list", r#"[{"id": "a", "connections": [{}]}]"#);
             }
+            Kind::Codex => {
+                self.reply("--version", "codex-cli 0.180.0\n");
+                self.reply("login-status", "Logged in using ChatGPT\n");
+                let off =
+                    codex::switched_off().map(|name| format!("{name}  under development  false\n"));
+                self.reply(
+                    "features-list",
+                    &format!("undo  removed  true\n{}", off.collect::<String>()),
+                );
+            }
         }
     }
 
@@ -187,6 +200,7 @@ impl Fake {
                 .map(|(name, value)| (name.into(), value.into()))
                 .collect(),
             folder: self.path("runs"),
+            company: self.path("etc"),
             limits: self.limits,
             models: self.ollama.clone(),
         }
@@ -194,7 +208,7 @@ impl Fake {
 
     pub fn choice(&self) -> Choice {
         let model = match self.kind {
-            Kind::Claude | Kind::Copilot => None,
+            Kind::Claude | Kind::Copilot | Kind::Codex => None,
             Kind::OpenCode1 | Kind::OpenCode2 => Some("ollama/qwen3:8b".into()),
         };
         Choice {
@@ -239,6 +253,12 @@ impl Fake {
                 json!({"type": "text", "part": {"type": "text", "text": text}}),
                 json!({"type": "step_finish", "part": {"reason": "stop"}}),
             ]),
+            Kind::Codex => lines(&[
+                json!({"type": "turn.started"}),
+                json!({"type": "error", "message": "Reconnecting... 2/5 (401 Unauthorized)"}),
+                json!({"type": "item.completed", "item": {"type": "agent_message", "text": text}}),
+                json!({"type": "turn.completed", "usage": {"input_tokens": 1}}),
+            ]),
         }
     }
 
@@ -253,6 +273,13 @@ impl Fake {
                 json!({"type": "session.error", "data": {"message": message}}),
                 json!({"type": "result", "exitCode": 1}),
             ]),
+            Kind::Codex => {
+                let error = json!({ "message": message });
+                lines(&[
+                    json!({"type": "error", "message": message}),
+                    json!({"type": "turn.failed", "error": error}),
+                ])
+            }
             Kind::OpenCode1 => {
                 let error = json!({"name": "UnknownError", "data": {"message": message}});
                 lines(&[json!({ "type": "error", "error": error })])
@@ -292,6 +319,7 @@ impl Fake {
             Kind::Copilot => "No authentication information found.",
             Kind::OpenCode1 => "Invalid API key",
             Kind::OpenCode2 => "Unauthorized",
+            Kind::Codex => "unexpected status 401 Unauthorized: Incorrect API key provided",
         }
     }
 
