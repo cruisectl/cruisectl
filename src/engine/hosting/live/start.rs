@@ -10,7 +10,7 @@ use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::Opening;
+use crate::engine::hosting::folders::{NotOpen, Opening};
 use crate::engine::sessions::NewSession;
 use crate::engine::works::Book;
 use crate::store::Program as Runs;
@@ -20,6 +20,9 @@ const OTHER_SETTINGS: &str =
     "Your settings changed, so no agent has started. Look at the story again first.";
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
+
+const ASK_IN_FORM: &str =
+    "Start an agent for the story instead: the form shows what you can do about it.";
 
 const NO_WORKS: &str = "The database can't be read, so nobody knows whether another agent works \
      there. No agent has started. Try again in a moment.";
@@ -33,6 +36,8 @@ pub(super) struct Ready {
     pub claim: Claim,
     /// The ended session whose conversation goes on.
     pub resumes: Option<Uuid>,
+    /// Why the user wants a fresh Git folder for it.
+    pub fresh: Option<String>,
 }
 
 /// An agent that runs, and what the engine needs to look after it.
@@ -101,6 +106,7 @@ impl Engine {
             job,
             claim,
             resumes: None,
+            fresh: start.fresh,
         };
         let answer = self.launch(host, live, account, ready, screen).await;
         drop(token);
@@ -122,10 +128,20 @@ impl Engine {
             job,
             claim,
             resumes,
+            fresh,
         } = ready;
         let conversation = job.conversation.id;
-        let opening = live.folders.open(&work).await;
-        let opening = opening.map_err(|failure| format!("{}.", failure.why))?;
+        let opening = match live.folders.open(&work, fresh.as_deref()).await {
+            Ok(opening) => opening,
+            // Only the form can ask.
+            Err(NotOpen::NeedsFresh { why, .. }) if resumes.is_some() => {
+                return Err(format!("{why} {ASK_IN_FORM}"));
+            }
+            Err(NotOpen::NeedsFresh { why, instead }) => {
+                return Ok(AgentAnswer::NeedsFresh { why, instead });
+            }
+            Err(NotOpen::Failed(failure)) => return Err(format!("{}.", failure.why)),
+        };
         let runs = Runs::Agent {
             agent: agent.id.clone(),
             story: work.story.clone(),
