@@ -80,7 +80,8 @@ impl State {
         self.trouble.add(Source::GitHub, problems);
         if let Some(me) = self.github.data.me.clone().filter(was_other) {
             self.delete_github_of_others(me);
-        } else if self.trouble.is_in(Source::OldGitHub) {
+        } else if self.trouble.is_in(Source::OldGitHub) && !self.store.waits(Source::OldGitHub) {
+            // One that waits does more than this, so it keeps its place.
             self.finish_github_logout();
         }
         let is_new = old != without_ages(&self.github.data);

@@ -22,7 +22,8 @@ pub enum Copies {
     Delete,
 }
 
-/// What a logout from GitHub still has to delete.
+/// What still has to be deleted after a logout from GitHub, or once somebody else is
+/// logged in there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OldGitHub {
     /// All that GitHub told.
@@ -116,7 +117,10 @@ impl Store {
     pub fn forget_github(&mut self) -> Result<(), StoreError> {
         self.old_github = Some(OldGitHub::All);
         if let Err(error) = mark_github(&self.path) {
-            tracing::warn!("could not note a logout from GitHub: {}", error.kind());
+            tracing::warn!(
+                "could not note that old data of GitHub has to go: {}",
+                error.kind()
+            );
         }
         self.finish_github_logout()
     }
@@ -140,12 +144,12 @@ impl Store {
         Ok(())
     }
 
-    /// What of a logout is still to be done, also of one before the last start.
+    /// What [`Self::forget_github`] has still to do, also from before the last start.
     pub fn old_github(&self) -> Option<OldGitHub> {
         self.old_github
     }
 
-    /// Deletes what a logout has left. What a new login saved stays.
+    /// Deletes what [`Self::forget_github`] has left. What a new login saved stays.
     pub fn finish_github_logout(&mut self) -> Result<(), StoreError> {
         let Some(old) = self.old_github else {
             return Ok(());
@@ -270,7 +274,8 @@ fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
         conn.busy_timeout(BUSY_LIMIT)?;
         is_of_others(&conn, me)
     };
-    look().unwrap_or(true)
+    // Even a look can move what is in its WAL file into the copy.
+    keeping_its_date(copy, look).unwrap_or(true)
 }
 
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone
@@ -281,12 +286,7 @@ fn clean_copy(copy: &Path, kinds: Kinds) -> Result<(), StoreError> {
     if files::is_missing(copy) {
         return delete_copy(copy);
     }
-    let made = copy.metadata().and_then(|about| about.modified());
-    let deleted = delete_kinds(copy, kinds);
-    if let Err(error) = made.and_then(|made| set_date(copy, made)) {
-        tracing::warn!("a copy of the database lost its date: {}", error.kind());
-    }
-    let error = match deleted {
+    let error = match keeping_its_date(copy, || delete_kinds(copy, kinds)) {
         Ok(true) => return Ok(()),
         Ok(false) => return Err(StoreError::CopyInUse { path }),
         Err(error) => error,
@@ -304,6 +304,15 @@ fn clean_copy(copy: &Path, kinds: Kinds) -> Result<(), StoreError> {
 }
 
 /// The date tells which copy is the newest.
+fn keeping_its_date<T>(copy: &Path, work: impl FnOnce() -> T) -> T {
+    let made = copy.metadata().and_then(|about| about.modified());
+    let done = work();
+    if let Err(error) = made.and_then(|made| set_date(copy, made)) {
+        tracing::warn!("a copy of the database lost its date: {}", error.kind());
+    }
+    done
+}
+
 fn set_date(copy: &Path, made: SystemTime) -> io::Result<()> {
     let file = File::options().append(true).open(copy)?;
     file.set_modified(made)

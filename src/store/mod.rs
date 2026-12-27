@@ -297,7 +297,7 @@ pub struct Store {
     path: PathBuf,
     /// Set while the files may still hold a board that was deleted.
     rest: Option<Copies>,
-    /// The same for what GitHub told before a logout.
+    /// The same for what GitHub told before a logout or to somebody else.
     old_github: Option<OldGitHub>,
 }
 

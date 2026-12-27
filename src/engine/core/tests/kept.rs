@@ -325,3 +325,36 @@ async fn a_quick_login_after_a_github_logout_does_not_keep_the_old_pull_requests
     assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
     assert_eq!(saved_github_ids(&t).len(), 1);
 }
+
+/// The copies had a problem before, and another answer comes before the disk got to
+/// the one that names the new person.
+#[tokio::test(start_paused = true)]
+async fn a_quick_second_answer_does_not_keep_the_pull_requests_of_another_person() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    let clean = of_demo(&t).await;
+    let mut old = clean.clone();
+    old.prs[0].title = TITLE.into();
+    let in_the_way = in_the_way(&copy);
+    tell(&t, old);
+    engine.sync().await;
+    engine.saved().await;
+    assert!(!problems(&engine).is_empty());
+    std::fs::remove_dir(&in_the_way).expect("remove");
+    tell(&t, clean);
+    become_someone_else(&t).await;
+    let github = t.fake.ports().github;
+    let ask = GitHubAsk::default();
+    let answers = [github.fetch(&ask).await, github.fetch(&ask).await];
+
+    {
+        let mut state = engine.lock();
+        for answer in answers {
+            state.take_github(&ask, answer, &[]);
+        }
+    }
+    engine.saved().await;
+
+    assert!(!files_hold(t.dir.path(), TITLE));
+    assert_eq!(saved_github_ids(&t), ["U_sam"]);
+}
