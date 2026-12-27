@@ -92,7 +92,7 @@ impl Text {
         let theme = self.doc.theme;
         let mark = run_mark(state, theme);
         self.doc.line(vec![
-            Span::styled(format!("{} ", mark.symbol), mark.style),
+            mark.sign(),
             Span::styled(clean(name), theme.title()),
             self.doc
                 .dim(about.map_or_else(String::new, |about| format!("{GAP}{about}"))),
@@ -139,11 +139,9 @@ impl Text {
         let theme = self.doc.theme;
         let style = match line.kind {
             _ if is_message => theme.danger(),
-            LineKind::Plain => Style::new(),
-            LineKind::Group => theme.title(),
-            LineKind::Command => theme.active(),
+            LineKind::Plain | LineKind::Notice => Style::new(),
+            LineKind::Group | LineKind::Command => theme.title(),
             LineKind::Debug | LineKind::Cut => theme.dim(),
-            LineKind::Notice => theme.good(),
             LineKind::Warning => theme.warning(),
             LineKind::Error => theme.danger().not_bold(),
             // Notes for GitHub's own page.

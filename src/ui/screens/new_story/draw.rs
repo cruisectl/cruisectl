@@ -1,6 +1,7 @@
 //! How the form looks: its rows, the start of the description, what the user
 //! should know, and the keys.
 
+use crate::ui::signs::CURSOR;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
@@ -15,7 +16,6 @@ use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::text::{clean, fit, pad, width, wrap_quoted};
 use crate::ui::theme::Theme;
 
-const CURSOR: &str = "▌";
 /// Columns for the names of the rows, with the cursor and a gap.
 const LABELS: u16 = 18;
 /// Behind a value that can't be changed.
@@ -103,7 +103,7 @@ impl Form {
             (" ", theme.dim())
         };
         let name_line = vec![
-            Span::styled(sign, theme.key()),
+            Span::styled(sign, theme.here()),
             Span::styled(pad(&label, room), style),
         ];
         frame.render_widget(Line::from(name_line), name);

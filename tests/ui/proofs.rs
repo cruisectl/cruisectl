@@ -8,10 +8,12 @@ use cruisectl::domain::proof::{
 use cruisectl::domain::work::Phase;
 use cruisectl::domain::{Content, Log, Sha, Snapshot, Subject};
 use cruisectl::protocol::ToUi;
+use ratatui::style::Color;
 
 use super::detail_support::*;
 use super::failing::numbered;
 use super::lists::{assert_order, assert_shows};
+use super::signs::{in_colors, look_of, on_white};
 use super::support::*;
 use super::works_support::*;
 
@@ -169,7 +171,7 @@ fn the_overview_lists_each_criterion_and_what_needs_a_look_comes_first() {
         &[
             "Proof",
             "✗ Nobody can refund twice",
-            "? The customer gets a mail",
+            "~ The customer gets a mail",
             "! Refunds work in every currency",
             "✓ Part of a payment can be refunded",
             "✓ All pages still load",
@@ -187,6 +189,43 @@ fn the_overview_lists_each_criterion_and_what_needs_a_look_comes_first() {
         assert!(words.contains(text), "no {text:?} in\n{}", ui.text());
     }
     insta::assert_snapshot!("proofs_80x60", ui.text());
+}
+
+/// Nobody has to do anything about a criterion only because its proof isn't known yet.
+#[test]
+fn only_what_is_wrong_or_disputed_colors_its_words() {
+    let theme = on_white();
+    let ui = in_colors(overview(Ok(mixed())));
+    let text = Some(Color::Reset);
+    for (sign, of_sign, words, of_words) in [
+        (
+            "✗ Nobody",
+            theme.danger().fg,
+            "The reviewing agent says that it isn't",
+            theme.danger().fg,
+        ),
+        (
+            "~ The customer",
+            theme.dim().fg,
+            "The reviewing agent says that it is met",
+            theme.dim().fg,
+        ),
+        (
+            "! Refunds",
+            theme.warning().fg,
+            "Disputed:",
+            theme.warning().fg,
+        ),
+        (
+            "✓ Part of",
+            theme.good().fg,
+            "The test \"refunds_a_part\"",
+            text,
+        ),
+    ] {
+        assert_eq!(look_of(&ui, sign).0, of_sign, "{sign}");
+        assert_eq!(look_of(&ui, words).0, of_words, "{words}");
+    }
 }
 
 /// Otherwise somebody presses the key again and again.

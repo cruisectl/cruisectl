@@ -90,6 +90,7 @@ pub(super) fn plan(
         args,
         folder,
         mut env,
+        more,
         limits,
         ..
     } = launch;
@@ -136,6 +137,11 @@ pub(super) fn plan(
             Some(sandbox)
         }
     };
+    for (name, value) in more {
+        if get(&variables, &name).is_none() {
+            variables.push((name, value));
+        }
+    }
     let mut plan = Plan {
         program,
         arguments: args,

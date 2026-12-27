@@ -1,5 +1,6 @@
 //! Which story a pull request belongs to.
 
+use crate::ui::signs::CURSOR;
 use std::cell::Cell;
 use std::iter::once;
 
@@ -23,7 +24,6 @@ const NOBODY: &str = "No story";
 const DECIDE: &str = "Let the branch and the title decide";
 const NOTHING_FOUND: &str = "No story matches.";
 const SEARCH: &str = "Search > ";
-const CURSOR: &str = "▌";
 const GAP: &str = "  ";
 
 /// For `:link`.
@@ -183,7 +183,7 @@ impl LinkForm {
             };
             let text = fit(&text, usize::from(row.width).saturating_sub(GAP.len()));
             let line = if self.cursor == Some(index) {
-                let cursor = Span::styled(CURSOR, view.theme.key());
+                let cursor = Span::styled(CURSOR, view.theme.here());
                 Line::from(vec![
                     cursor,
                     " ".into(),
