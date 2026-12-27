@@ -33,6 +33,7 @@ fn dangerous(kind: Kind) -> &'static [&'static str] {
         Kind::Claude => &["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
         Kind::Copilot => &["GH_TOKEN", "COPILOT_ALLOW_ALL"],
         Kind::OpenCode1 | Kind::OpenCode2 => &["ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+        Kind::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
     }
 }
 
@@ -176,6 +177,25 @@ fn arguments(kind: Kind) -> Vec<String> {
             "--title=cruisectl",
             "--agent=cruisectl",
             "--model=ollama/qwen3:8b",
+        ],
+        Kind::Codex => &[
+            "exec",
+            "--strict-config",
+            "--json",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "--skip-git-repo-check",
+            "--no-subagents",
+            "--sandbox=read-only",
+            "--web-search=disabled",
+            "--config=approval_policy=\"never\"",
+            "--config=features.shell_tool=false",
+            "--config=features.view_image=false",
+            "--config=features.image_generation=false",
+            "--config=skills.bundled.enabled=false",
+            "--config=project_doc_max_bytes=0",
+            "-",
         ],
     };
     arguments.iter().map(ToString::to_string).collect()

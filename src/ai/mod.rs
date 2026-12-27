@@ -3,6 +3,7 @@
 
 mod address;
 mod claude;
+mod codex;
 mod copilot;
 mod environment;
 mod error;

@@ -45,7 +45,7 @@ Agents ask before they change files or run commands, with [some exceptions](guid
 
 cruisectl doesn't push the commits of these agents.
 
-The programs that write and check issues (`:ai`, `:improve` and `:ready`) don't run in the sandbox. They are started without tools and in an empty folder, and don't get your code. They use the login that you already have for them. Copilot gets a folder of its own to log in, but it can also use the login of `gh`. Without a sandbox, cruisectl can't limit what else they contact.
+The programs that write and check issues (`:ai`, `:improve` and `:ready`) don't run in the sandbox. They are started without tools and in an empty folder, and don't get your code. Codex has one tool that can't be switched off, for changing files, but refuses each change. They use the login that you already have for them. Codex also reads the instructions in your `~/.codex/AGENTS.md` and sends them to its service. Copilot gets a folder of its own to log in, but it can also use the login of `gh`. Without a sandbox, cruisectl can't limit what else they contact.
 
 A shell that you open with `:shell` is your normal shell. It can do what you can do.
 

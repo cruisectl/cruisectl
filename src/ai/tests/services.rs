@@ -167,6 +167,7 @@ async fn our_own_tokens_and_switches_are_never_passed() {
         "NODE_OPTIONS",
         "LD_PRELOAD",
         "CLAUDE_CONFIG_DIR",
+        "CODEX_SQLITE_HOME",
         "A=B",
         "",
     ] {

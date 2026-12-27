@@ -12,8 +12,6 @@ use super::services::Service;
 pub enum AiError {
     #[error("Your settings don't allow {}. Choose another AI program.", .0.name())]
     NotAllowed(Program),
-    #[error("{} can't write stories yet. Choose another AI program.", .0.name())]
-    NotYet(Program),
     #[error(
         "{} isn't installed, or its folder isn't in PATH. Install it, or choose another AI program.",
         .0.name()
@@ -167,17 +165,20 @@ const LOGIN: [&str; 12] = [
     "oauth token",
     "status code 401",
 ];
-const OLD: [&str; 4] = [
+const OLD: [&str; 6] = [
     "unknown option",
     "unknown argument",
     "unrecognized flag",
     "unrecognized option",
+    "unexpected argument",
+    "unknown configuration field",
 ];
-const MODEL: [&str; 4] = [
+const MODEL: [&str; 5] = [
     "model not found",
     "modelnotfound",
     "unknown model",
     "issue with the selected model",
+    "does not exist or you do not have access to it",
 ];
 
 /// What a program means with its error. `text` is only looked at, not kept.

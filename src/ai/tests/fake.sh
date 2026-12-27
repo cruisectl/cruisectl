@@ -6,7 +6,7 @@ home=${0%/*/*}
 name=${0##*/}
 
 # A question about the program itself, if it has an answer.
-for words in "--version" "auth status" "auth list" "mcp list" "debug config"; do
+for words in "--version" "auth status" "auth list" "login status" "mcp list" "debug config"; do
     case " $* " in
     *" $words "*)
         file="$home/$name/$(echo "$words" | tr ' ' '-')"
@@ -37,6 +37,10 @@ if [ -n "$COPILOT_PROVIDERS_CONFIG" ]; then
 fi
 if [ -n "$OPENCODE_CONFIG_DIR" ]; then
     ls -A "$OPENCODE_CONFIG_DIR" >"$home/settings-files-$number"
+fi
+
+if [ -n "$CODEX_SQLITE_HOME" ]; then
+    ls -Ad "$CODEX_SQLITE_HOME" >"$home/databases-$number"
 fi
 
 # Keys that are not in the environment.
