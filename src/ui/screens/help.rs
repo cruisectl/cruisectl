@@ -8,41 +8,12 @@ use ratatui::text::{Line, Span};
 
 use crate::domain::BoardKind;
 use crate::ui::Cmd;
+use crate::ui::entries::{Entry, entries};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::key::display;
-use crate::ui::keymap::{Action, KeyMap};
+use crate::ui::keymap::{Binding, KeyMap};
 use crate::ui::text::{pad, width};
 use crate::ui::theme::Theme;
-
-/// Every usable command. A test compares this with the known commands.
-const COMMANDS: &[(&str, &str)] = &[
-    (":help", "All keys"),
-    (":q, :quit", "Close, engine keeps running"),
-    (":work", "Open My work"),
-    (":board", "Open the board"),
-    (":backlog", "Open the backlog"),
-    (":pipelines", "Open the pipelines"),
-    (":agents", "Open the agents and shells"),
-    (":queue", "Open the works of agents"),
-    (":shell", "Open a shell"),
-    (":link", "Link a PR to a story"),
-    (":pr", "Open a pull request"),
-    (":merge", "Merge a pull request"),
-    (":run", "Start a workflow"),
-    (":log", "Open the log"),
-    (":new", "Write a new story"),
-    (":log-time", "Log time on the story"),
-    (":unsent", "Not in Jira yet, or to check"),
-    (":ai", "Let an AI write or suggest"),
-    (":improve", "Let an AI rewrite the story"),
-    (":ready", "Check if a story is ready"),
-    (":sprint", "Start or end a sprint"),
-    (":sync", "Get the newest data now"),
-    (":shutdown", "Stop the engine"),
-];
-
-/// What the key for sprints does on a board that has only a backlog.
-pub const BOARD_OR_BACKLOG: &str = "Board or backlog";
 
 /// The heading for keys that do nothing yet.
 const LATER: &str = "Later";
@@ -52,10 +23,10 @@ const GAP: usize = 3;
 /// A heading with its keys or commands.
 struct Group {
     name: &'static str,
-    entries: Vec<Entry>,
+    rows: Vec<Row>,
 }
 
-struct Entry {
+struct Row {
     /// Keys or commands.
     keys: String,
     what: String,
@@ -63,9 +34,9 @@ struct Entry {
 }
 
 impl Group {
-    /// The heading and the entries.
+    /// The heading and the rows.
     fn height(&self) -> usize {
-        self.entries.len() + 1
+        self.rows.len() + 1
     }
 }
 
@@ -158,60 +129,32 @@ fn draw_position(
     frame.render_widget(line, last_row);
 }
 
-/// The heading for a key, and what the key does. Those without a use so far
-/// have a heading of their own.
-fn place(action: &Action, board: BoardKind) -> (&'static str, &'static str) {
-    match action.cmd {
-        Cmd::ToggleSprint if !board.has_sprints() => (action.group, BOARD_OR_BACKLOG),
-        cmd if cmd.is_later() => (LATER, action.description),
-        _ => (action.group, action.description),
-    }
-}
-
 /// The commands, because `:q` is what people look for first, and then the
 /// groups in the order in which they are first used.
 fn groups(keymap: &KeyMap, board: BoardKind) -> Vec<Group> {
-    let has_sprints = board.has_sprints();
-    let is_for_sprints = |names: &str| names == ":sprint";
-    let commands = COMMANDS.iter();
-    let commands = commands.filter(|(names, _)| has_sprints || !is_for_sprints(names));
-    let commands = commands.map(|(names, what)| Entry {
-        keys: names.to_string(),
-        what: match *names {
-            ":backlog" if board == BoardKind::Columns => "Open the list of stories".into(),
-            _ => what.to_string(),
-        },
-        // Several names are the same command.
-        target: Target::Typed(names.split(',').next().unwrap_or(names)),
-    });
+    let known = entries(board);
     let mut groups = vec![Group {
         name: "Commands",
-        entries: commands.collect(),
+        rows: known.iter().filter_map(command_row).collect(),
     }];
-    let bindings = keymap.bindings().iter();
-    let is_known = |cmd| match cmd {
-        Cmd::ToggleSprint => board.has_backlog(),
-        Cmd::Sprints | Cmd::ToSprint => has_sprints,
-        _ => true,
-    };
-    for binding in bindings.filter(|x| is_known(x.action.cmd)) {
-        let keys: Vec<_> = binding.keys.iter().map(|keys| display(keys)).collect();
-        let keys = if keys.is_empty() {
-            "no key".to_string()
-        } else {
-            keys.join(", ")
+    for binding in keymap.bindings() {
+        let cmd = binding.action.cmd;
+        let entry = known.iter().find(|entry| entry.cmd == cmd);
+        let Some(what) = entry.and_then(Entry::key_text) else {
+            continue;
         };
-        let (name, what) = place(binding.action, board);
-        let entry = Entry {
-            keys,
-            what: what.to_string(),
-            target: Target::Cmd(binding.action.cmd),
+        let row = key_row(binding, what);
+        // Those without a use so far have a heading of their own.
+        let name = if cmd.is_later() {
+            LATER
+        } else {
+            binding.action.group
         };
         match groups.iter_mut().find(|group| group.name == name) {
-            Some(group) => group.entries.push(entry),
+            Some(group) => group.rows.push(row),
             None => groups.push(Group {
                 name,
-                entries: vec![entry],
+                rows: vec![row],
             }),
         }
     }
@@ -220,22 +163,46 @@ fn groups(keymap: &KeyMap, board: BoardKind) -> Vec<Group> {
     groups
 }
 
+fn command_row(entry: &Entry) -> Option<Row> {
+    let names = entry.command?.names;
+    let typed: Vec<_> = names.iter().map(|name| format!(":{name}")).collect();
+    Some(Row {
+        keys: typed.join(", "),
+        what: entry.command_text()?.to_string(),
+        // Several names are the same command.
+        target: Target::Typed(names.first()?),
+    })
+}
+
+fn key_row(binding: &Binding, what: &str) -> Row {
+    let keys: Vec<_> = binding.keys.iter().map(|keys| display(keys)).collect();
+    Row {
+        keys: if keys.is_empty() {
+            "no key".to_string()
+        } else {
+            keys.join(", ")
+        },
+        what: what.to_string(),
+        target: Target::Cmd(binding.action.cmd),
+    }
+}
+
 /// Groups below each other.
 struct Column<'a>(&'a [Group]);
 
 impl Column<'_> {
     fn keys_width(&self) -> usize {
-        let keys = self.entries().map(|entry| width(&entry.keys));
+        let keys = self.rows().map(|row| width(&row.keys));
         keys.max().unwrap_or(0)
     }
 
     fn width(&self) -> usize {
-        let texts = self.entries().map(|entry| width(&entry.what));
+        let texts = self.rows().map(|row| width(&row.what));
         self.keys_width() + 2 + texts.max().unwrap_or(0)
     }
 
-    fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.0.iter().flat_map(|group| &group.entries)
+    fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.0.iter().flat_map(|group| &group.rows)
     }
 
     /// Each with what a click on it does.
@@ -247,10 +214,10 @@ impl Column<'_> {
                 lines.push((Line::default(), None));
             }
             lines.push((Line::styled(group.name, theme.title()), None));
-            for entry in &group.entries {
-                let keys = Span::styled(pad(&entry.keys, keys_width), theme.key());
-                let line = Line::from(vec![keys, Span::raw(format!("  {}", entry.what))]);
-                lines.push((line, Some(entry.target.clone())));
+            for row in &group.rows {
+                let keys = Span::styled(pad(&row.keys, keys_width), theme.key());
+                let line = Line::from(vec![keys, Span::raw(format!("  {}", row.what))]);
+                lines.push((line, Some(row.target.clone())));
             }
         }
         lines
@@ -297,18 +264,23 @@ fn fill(groups: &[Group], height: usize) -> Vec<Column<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::command::complete;
+    use crate::ui::command::COMMANDS;
 
     #[test]
     fn every_usable_command_is_explained() {
-        let mut explained: Vec<_> = COMMANDS
+        let groups = groups(&KeyMap::default(), BoardKind::Sprints);
+
+        let commands = groups.first().expect("a group");
+        let mut explained: Vec<_> = commands
+            .rows
             .iter()
-            .flat_map(|(names, _)| names.split(", "))
+            .flat_map(|row| row.keys.split(", "))
             .map(|name| name.trim_start_matches(':'))
             .collect();
         explained.sort_unstable();
-
-        assert_eq!(explained, complete(""));
+        let mut known: Vec<_> = COMMANDS.iter().flat_map(|x| x.names).copied().collect();
+        known.sort_unstable();
+        assert_eq!(explained, known);
     }
 
     #[test]
@@ -317,11 +289,7 @@ mod tests {
 
         let last = groups.last().expect("a group");
         assert_eq!(last.name, "Later");
-        let mut keys: Vec<_> = last
-            .entries
-            .iter()
-            .map(|entry| entry.keys.as_str())
-            .collect();
+        let mut keys: Vec<_> = last.rows.iter().map(|row| row.keys.as_str()).collect();
         keys.sort_unstable();
         assert_eq!(keys, ["m", "t"]);
     }
