@@ -351,7 +351,8 @@ pub trait Jira: Send + Sync {
 
     /// What the user did in this time, also outside of cruisectl: stories that they
     /// moved, comments that answer somebody, and logged time. What could not be read is
-    /// in [`Facts::unread`]. It is an error only if nothing could be read.
+    /// in [`Facts::unread`]. It is an error if no story could be read, and also if the login
+    /// stops working in between: the user has to do something about that first.
     async fn activity(&self, _: Range<Timestamp>) -> Result<Facts, PortError> {
         let text = "What you did in Jira can't be read here.";
         Err(PortError::Refused(text.into()))

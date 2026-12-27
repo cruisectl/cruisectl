@@ -119,11 +119,17 @@ fn asked(reader: &Reader, path: &str) -> usize {
     seen.iter().filter(|x| x.url.path() == path).count()
 }
 
+/// The searches for all stories that changed.
 fn searches(reader: &Reader) -> Vec<Value> {
     let seen = reader.fake.seen().into_iter();
     let seen = seen.filter(|x| x.url.path() == SEARCH);
-    seen.map(|x| serde_json::from_slice(&x.body).expect("JSON"))
-        .collect()
+    let bodies = seen.map(|x| serde_json::from_slice::<Value>(&x.body).expect("JSON"));
+    let is_for_all = |body: &Value| {
+        body["jql"]
+            .as_str()
+            .is_some_and(|x| x.contains("updated >="))
+    };
+    bodies.filter(is_for_all).collect()
 }
 
 #[tokio::test(start_paused = true)]
@@ -629,8 +635,8 @@ async fn more_stories_than_we_read_are_named() {
         let (_reader, facts) = read(data).await;
 
         assert_eq!(moves(&facts), ["PAY-1 to In Progress"]);
-        let why = "More than 200 stories changed since then. Only the 200 that changed last \
-                   were read.";
+        let why = "More than 200 stories changed since 2026-12-21. Only 200 of them were read, \
+                   first those that you changed.";
         let named = unread(Missing::Stories, None, why);
         assert_eq!(facts.unread, Vec::from_iter(is_named.then_some(named)));
     }
@@ -642,8 +648,8 @@ async fn a_second_page_of_stories_that_fails_is_named() {
     data.i_write(1, "status", status("In Progress"));
     let issue = json!({"id": "10001", "key": "PAY-1", "fields": {"summary": "Story 1"}});
     let page = json!({"issues": [issue], "nextPageToken": "1"});
-    data.once(SEARCH, Reply::json(200, &page));
-    data.once(SEARCH, Reply::error(400, "Not now."));
+    data.activity.once.push_back(Reply::json(200, &page));
+    data.activity.once.push_back(Reply::error(400, "Not now."));
 
     let (_reader, facts) = read(data).await;
 
@@ -655,7 +661,7 @@ async fn a_second_page_of_stories_that_fails_is_named() {
 async fn a_story_without_a_key_is_named() {
     let mut data = Data::scrum();
     let page = json!({"issues": [{"id": "10001", "fields": {}}]});
-    data.once(SEARCH, Reply::json(200, &page));
+    data.activity.once.push_back(Reply::json(200, &page));
 
     let (_reader, facts) = read(data).await;
 
@@ -673,6 +679,8 @@ async fn without_any_story_it_is_an_error() {
     let read = reader.jira.activity(day()).await;
 
     assert_eq!(read, Err(PortError::Refused("Not now.".into())));
+    // Fewer fields would change nothing about a no.
+    assert_eq!(searches(&reader).len(), 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -746,6 +754,9 @@ async fn the_board_keeps_a_place_in_the_line() {
     for number in 1..=12 {
         data.slow.insert(work_path(number), Duration::from_secs(1));
     }
+    for path in [CHANGES, SEARCH, CONFIGURATION] {
+        data.slow.insert(path.into(), Duration::from_millis(900));
+    }
 
     let (reader, facts) = read(data).await;
 
@@ -792,13 +803,10 @@ async fn a_slow_jira_gives_what_it_has() {
 
     assert!(start.elapsed() < LOOK_LIMIT);
     assert_eq!(moves(&facts), ["PAY-1 to In Progress"]);
-    assert_eq!(facts.hours.len(), 25);
+    assert_eq!(facts.hours.len(), 3 * 25);
     let why = "Jira didn't answer in time.";
-    let missing = [
-        unread(Missing::Hours, Some("PAY-2, PAY-3"), why),
-        unread(Missing::Answers, Some("PAY-2, PAY-3"), why),
-    ];
-    assert_eq!(facts.unread, missing);
+    let missing = unread(Missing::Answers, Some("PAY-2, PAY-3"), why);
+    assert_eq!(facts.unread, [missing]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -903,8 +911,10 @@ async fn a_login_that_stops_working_between_two_pages_is_an_error() {
     data.page = 1;
     let issue = json!({"id": "10001", "key": "PAY-1", "fields": {}});
     let page = json!({"issues": [issue], "nextPageToken": "1"});
-    data.once(SEARCH, Reply::json(200, &page));
-    data.once(SEARCH, Reply::error(401, "Unauthorized"));
+    data.activity.once.push_back(Reply::json(200, &page));
+    data.activity
+        .once
+        .push_back(Reply::error(401, "Unauthorized"));
     let reader = Reader::new(data);
 
     let read = reader.jira.activity(day()).await;
@@ -970,7 +980,7 @@ async fn a_story_on_two_pages_counts_once() {
     let issue = json!({"id": "10001", "key": "PAY-1", "fields": {"worklog": work}});
     for next in [json!("1"), Value::Null] {
         let page = json!({"issues": [issue], "nextPageToken": next});
-        data.once(SEARCH, Reply::json(200, &page));
+        data.activity.once.push_back(Reply::json(200, &page));
     }
 
     let (_reader, facts) = read(data).await;
@@ -1021,4 +1031,315 @@ async fn somebody_who_was_answered_long_ago_is_looked_for() {
     let (_reader, facts) = read(data).await;
 
     assert_eq!(answers(&facts), ["70"]);
+}
+
+/// PAY-1 changed on 23 December, and many others since then.
+fn long_ago() -> Data {
+    let mut data = Data::scrum();
+    data.issues.clear();
+    for number in 1..=251 {
+        data.add(number, None);
+        data.issue(number).updated = at("2026-12-24T12:00:00Z");
+    }
+    data.issue(1).updated = at("2026-12-23T12:00:00Z");
+    data
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_about_an_older_time_has_what_i_did_then() {
+    let mut moved = long_ago();
+    moved.i_write(1, "status", status("Done"));
+    moved.issue(1).updated = at("2026-12-23T12:00:00Z");
+    let mut worked = long_ago();
+    let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+    worked.posts.work.insert(10_001, vec![entry]);
+    let mut answered = long_ago();
+    answered.comment(
+        1,
+        vec![
+            said(1, LENA, "2026-12-01T07:00:00.000+0000"),
+            said(2, ME, "2026-12-23T07:00:00.000+0000"),
+        ],
+    );
+    for data in [moved, worked, answered] {
+        let (_reader, facts) = read(data).await;
+
+        assert_eq!(facts.items.len() + facts.hours.len(), 1, "{facts:?}");
+        // The others are still cut off.
+        assert_eq!(facts.unread.len(), 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn time_that_was_logged_ahead_is_found() {
+    let mut data = Data::scrum();
+    data.issue(1).updated = at("2026-12-10T12:00:00Z");
+    let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+    data.posts.work.insert(10_001, vec![entry]);
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!(facts.hours, [hours(1, "2026-12-23T08:00:00Z", 60)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jira_that_cannot_search_for_a_person_is_still_read() {
+    let mut data = Data::scrum();
+    data.i_write(1, "status", status("In Progress"));
+    data.issue(2).updated = at("2026-12-10T12:00:00Z");
+    let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+    data.posts.work.insert(10_002, vec![entry]);
+    for (start, minutes) in [("worklogAuthor", 0), ("status", 60), ("issuekey", 60)] {
+        let mut data = data.clone();
+        let refusal = Reply::error(400, "This field does not exist.");
+        data.activity.for_mine = Some((start, refusal));
+
+        let (_reader, facts) = read(data).await;
+
+        assert_eq!(moves(&facts), ["PAY-1 to In Progress"]);
+        // A refused search takes none of the others with it.
+        let found = facts.hours.iter().map(|x| x.minutes).sum::<u32>();
+        assert_eq!((found, facts.unread), (minutes, vec![]), "{start}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_search_for_a_person_leaves_time_for_the_stories() {
+    for start in ["worklogAuthor", "status", "issuekey"] {
+        let mut data = busy(6);
+        for number in 1..=6 {
+            data.slow.insert(work_path(number), Duration::from_secs(5));
+        }
+        let slow = Reply::text(500, "").after(Duration::from_secs(19));
+        data.activity.for_mine = Some((start, slow));
+
+        let (_reader, facts) = read(data).await;
+
+        assert_eq!(
+            (facts.hours.len(), facts.unread),
+            (6 * 25, vec![]),
+            "{start}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_search_that_ignores_the_days_pushes_out_no_other_story() {
+    let mut data = Data::scrum();
+    let issue = |n: u64| json!({"id": (20_000 + n).to_string(), "key": format!("PAY-{n}")});
+    let issues: Vec<_> = (900..1100).map(issue).collect();
+    let page = Reply::json(200, &json!({ "issues": issues }));
+    data.activity.for_mine = Some(("issuekey", page));
+    // Only the usual search finds this one.
+    let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+    data.issue(4).fields["worklog"] = json!({"worklogs": [entry], "total": 1});
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!(facts.hours, [hours(4, "2026-12-23T08:00:00Z", 60)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_login_in_a_search_for_a_person_is_an_error() {
+    for start in ["worklogAuthor", "status", "issuekey"] {
+        let mut data = Data::scrum();
+        data.activity.for_mine = Some((start, Reply::error(401, "Unauthorized")));
+        let reader = Reader::new(data);
+
+        let read = reader.jira.activity(day()).await;
+
+        assert!(matches!(read, Err(PortError::Login { .. })), "{read:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn hours_that_are_here_already_stay_when_jira_gets_busy() {
+    for path in [work_path(3), CHANGES.to_string()] {
+        let mut data = busy(3);
+        for number in 4..=10 {
+            data.add(number, None);
+            let entry = logged(number, ME, "2026-12-23T08:00:00.000+0000", 3600);
+            data.posts.work.insert(10_000 + number, vec![entry]);
+        }
+        let busy = Reply::error(429, "Slow down.").header("Retry-After", "600");
+        data.broken.insert(path.clone(), busy);
+
+        let (reader, facts) = read(data).await;
+
+        let whole = facts.hours.iter().filter(|x| x.minutes == 60);
+        assert_eq!(whole.count(), 7, "{path}");
+        let missing = facts.unread.iter().filter(|x| x.what == Missing::Hours);
+        assert!(missing.count() <= 1, "{:?}", facts.unread);
+        let asked = (1..=3).map(|number| asked(&reader, &work_path(number)));
+        assert!(asked.sum::<usize>() <= 3);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_busy_answer_about_changes_no_story_is_asked() {
+    let mut data = busy(30);
+    for number in 1..=30 {
+        data.slow.insert(work_path(number), Duration::from_secs(1));
+    }
+    let busy = Reply::error(429, "Slow down.").header("Retry-After", "600");
+    data.broken.insert(CHANGES.into(), busy);
+
+    let (reader, facts) = read(data).await;
+
+    let asked = (1..=30).map(|number| asked(&reader, &work_path(number)));
+    assert!(asked.sum::<usize>() <= 2);
+    let place = facts.unread.iter().find(|x| x.what == Missing::Hours);
+    assert!(place.is_some(), "{:?}", facts.unread);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_question_takes_no_time_from_the_others() {
+    for path in [CONFIGURATION, CHANGES] {
+        let mut data = busy(6);
+        for number in 1..=6 {
+            data.slow.insert(work_path(number), Duration::from_secs(5));
+        }
+        data.slow.insert(path.into(), Duration::from_secs(19));
+
+        let (_reader, facts) = read(data).await;
+
+        assert_eq!(facts.hours.len(), 6 * 25, "{path}");
+        assert_eq!(facts.unread, [], "{path}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_search_that_is_too_much_is_made_smaller() {
+    let trouble = || Reply::text(500, "");
+    let slow = trouble().after(Duration::from_secs(19));
+    // Jira itself would send more than 32 MB here.
+    let large = Reply::text(200, vec![b' '; 32 * 1024 * 1024 + 1]);
+    for reply in [trouble(), slow, large] {
+        let mut data = Data::scrum();
+        data.i_write(1, "status", status("In Progress"));
+        let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+        data.posts.work.insert(10_001, vec![entry]);
+        data.activity.for_entries = Some(reply);
+
+        let (_reader, facts) = read(data).await;
+
+        assert_eq!(moves(&facts), ["PAY-1 to In Progress"]);
+        assert_eq!(facts.hours, [hours(1, "2026-12-23T08:00:00Z", 60)]);
+        assert_eq!(facts.unread, []);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_came_before_a_search_got_too_much_is_not_asked_again() {
+    let mut data = Data::scrum();
+    let work = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+    let work = json!({"worklogs": [work], "total": 1});
+    let issue = json!({"id": "10001", "key": "PAY-1", "fields": {"worklog": work}});
+    let page = json!({"issues": [issue], "nextPageToken": "1"});
+    let once = [Reply::json(200, &page), Reply::text(500, "")];
+    data.activity.once.extend(once);
+
+    let (reader, facts) = read(data).await;
+
+    assert_eq!(facts.hours, [hours(1, "2026-12-23T08:00:00Z", 60)]);
+    let asked = [1, 2].map(|number| asked(&reader, &work_path(number)));
+    assert_eq!((asked, facts.unread), ([0, 1], vec![]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_board_that_takes_too_long_is_an_error_in_time() {
+    let mut data = Data::scrum();
+    for part in ["configuration", "sprint"] {
+        let path = format!("{BOARD}/{part}");
+        data.slow.insert(path, Duration::from_secs(19));
+    }
+    let reader = Reader::new(data);
+    let start = tokio::time::Instant::now();
+
+    let read = reader.jira.activity(day()).await;
+
+    let why = "Jira didn't answer in time.";
+    assert_eq!(read, Err(PortError::NoAnswer(why.into())));
+    assert!(start.elapsed() < LOOK_LIMIT);
+}
+
+#[tokio::test(start_paused = true)]
+async fn logged_time_is_asked_for_with_both_ends() {
+    let (reader, _) = read(busy(1)).await;
+
+    let seen = reader.fake.seen();
+    let request = seen.iter().find(|x| x.url.path() == work_path(1));
+    let query: Vec<_> = request.expect("a request").url.query_pairs().collect();
+    let value = |name: &str| {
+        let pair = query.iter().find(|(other, _)| other == name);
+        pair.expect("a value").1.parse::<i64>().expect("a number")
+    };
+    // Nobody says whether Jira counts the ends themselves.
+    assert!(value("startedAfter") < day().start.as_millisecond());
+    assert!(value("startedBefore") > day().end.as_millisecond());
+}
+
+#[tokio::test(start_paused = true)]
+async fn many_changes_of_our_own_do_not_stop_the_search() {
+    let reader = Reader::new(Data::scrum());
+    let writer = reader.jira.writer(crate::jira::Limit::start());
+    let ids = (1..=60).map(|number| crate::domain::IssueId((10_000 + number).to_string()));
+    writer.own.note(&ids.collect::<Vec<_>>(), writer.now());
+
+    let facts = reader.jira.activity(day()).await.expect("facts");
+
+    assert_eq!(facts.unread, []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_order_does_not_depend_on_who_answers_first() {
+    let mut data = busy(3);
+    for (number, seconds) in [(1, 3), (2, 2), (3, 1)] {
+        data.slow
+            .insert(work_path(number), Duration::from_secs(seconds));
+        let hour = 9 - number;
+        data.comment(
+            number,
+            vec![
+                said(1, LENA, "2026-12-01T07:00:00.000+0000"),
+                said(
+                    10 + number,
+                    ME,
+                    &format!("2026-12-23T0{hour}:00:00.000+0000"),
+                ),
+            ],
+        );
+    }
+
+    let (_reader, facts) = read(data).await;
+
+    let mut stories: Vec<_> = facts.hours.iter().map(|x| x.story.clone()).collect();
+    stories.dedup();
+    assert_eq!(stories, [key(1), key(2), key(3)]);
+    let times: Vec<_> = facts.items.iter().map(|item| item.at).collect();
+    assert_eq!(times.len(), 3);
+    assert!(times.is_sorted(), "{times:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_odd_id_of_the_account_adds_nothing_to_the_search() {
+    let reader = Reader::new(Data::scrum());
+    let writer = reader.jira.writer(crate::jira::Limit::start());
+    let writer = crate::jira::Writer {
+        me: "712020:a-1\") OR project = (\"OPS",
+        ..writer
+    };
+
+    writer.activity(SITE, &day()).await.expect("facts");
+
+    let seen = reader.fake.seen();
+    let bodies = seen
+        .iter()
+        .map(|x| String::from_utf8_lossy(&x.body).into_owned());
+    let query = bodies.into_iter().find(|body| body.contains("updatedBy"));
+    let query = query.expect("a search");
+    assert!(
+        query.contains("updatedBy(\\\"712020:a-1ORprojectOPS\\\", "),
+        "{query}"
+    );
 }

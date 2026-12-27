@@ -16,7 +16,7 @@ use tokio::time::{Instant, timeout_at};
 use self::stories::Touched;
 use super::client::Client;
 use super::wire::{self, ends_all, text};
-use super::worklog::{TIME_IS_OFF, Tracking, tracking};
+use super::worklog::{TIME_IS_OFF, is_off};
 use super::writer::Writer;
 use crate::domain::report::{Facts, Hours, Item, Missing, StoryLine, Unread};
 use crate::domain::{IssueId, StoryKey};
@@ -138,6 +138,14 @@ impl Part {
             Self::Comments => Missing::Answers,
         }
     }
+
+    /// Whether it came with the search, so that nothing has to be asked.
+    fn is_here(self, story: &Touched) -> bool {
+        match self {
+            Self::Work => story.work.is_some(),
+            Self::Comments => story.comments.is_some(),
+        }
+    }
 }
 
 /// What the lanes have to do, and what they have found.
@@ -154,14 +162,17 @@ impl Lanes<'_> {
         let Some(problem) = problem else {
             return;
         };
-        if ends_all(&problem) {
-            // All others would only hear the same.
-            let open = std::mem::take(&mut self.open);
-            let same = open.into_iter();
-            let same = same.map(|(part, story)| (part, story.key.clone(), problem.clone()));
+        self.end_after(&problem);
+        self.problems.push((part, key.clone(), problem));
+    }
+
+    /// Asks for nothing else if all others would only hear the same.
+    fn end_after(&mut self, problem: &PortError) {
+        if ends_all(problem) {
+            let open = std::mem::take(&mut self.open).into_iter();
+            let same = open.map(|(part, story)| (part, story.key.clone(), problem.clone()));
             self.problems.extend(same);
         }
-        self.problems.push((part, key.clone(), problem));
     }
 }
 
@@ -179,8 +190,10 @@ impl Writer<'_> {
             end: Instant::now() + LIMIT,
         };
         let outline = asking.before_end(self.outline()).await?;
-        // The search may not know yet what we changed a moment ago.
+        // The searches may not know yet what we changed a moment ago.
         let recent: Vec<IssueId> = self.own.ids(self.now());
+        // If nobody knows it soon, the stories tell.
+        let is_off = is_off(self.client, self.memory).await;
         let Got { found, problem } = stories::read(&asking, &outline.projects, &recent).await?;
         let mut facts = Facts::default();
         facts.unread.extend(problem.map(|why| Unread {
@@ -188,15 +201,6 @@ impl Writer<'_> {
             place: None,
             why: why.to_string(),
         }));
-
-        let is_off = asking.before_end(tracking(self.client, self.memory));
-        let (moves, is_off) = tokio::join!(changes::read(&asking, &found), is_off);
-        facts.items = moves.found;
-        if let Some(why) = moves.problem {
-            facts.unread.push(unread(Missing::Moves, None, why)?);
-        }
-        // If nobody knows it, the stories tell.
-        let is_off = matches!(is_off, Ok(Tracking::Off));
         if is_off {
             facts.unread.push(Unread {
                 what: Missing::Hours,
@@ -208,13 +212,31 @@ impl Writer<'_> {
         let work = found.iter().filter(|_| !is_off);
         let work = work.map(|story| (Part::Work, story));
         let comments = found.iter().map(|story| (Part::Comments, story));
+        let is_here = |(part, story): &(Part, &Touched)| part.is_here(story);
+        let (here, open): (VecDeque<_>, _) = work.chain(comments).partition(is_here);
         let lanes = Mutex::new(Lanes {
-            open: work.chain(comments).collect(),
+            open,
             ..Lanes::default()
         });
+        // Nothing that is here already gets lost if Jira doesn't answer any more.
+        for (part, story) in here {
+            go_to(&asking, &lanes, part, story).await;
+        }
+        let first = async {
+            let moves = changes::read(&asking, &found).await;
+            if let Some(why) = &moves.problem {
+                lock(&lanes).end_after(why);
+            }
+            go_through(&asking, &lanes).await;
+            moves
+        };
         let lane = || go_through(&asking, &lanes);
         // The client sends four requests at once, and the board needs one of them.
-        tokio::join!(lane(), lane(), lane());
+        let (moves, (), ()) = tokio::join!(first, lane(), lane());
+        facts.items = moves.found;
+        if let Some(why) = moves.problem {
+            facts.unread.push(unread(Missing::Moves, None, why)?);
+        }
         let lanes = lanes.into_inner().unwrap_or_else(PoisonError::into_inner);
         facts.hours = lanes.hours;
         facts.items.extend(lanes.answers);
@@ -237,20 +259,24 @@ async fn go_through(asking: &Asking<'_>, lanes: &Mutex<Lanes<'_>>) {
         let Some((part, story)) = next else {
             return;
         };
-        let problem = match part {
-            Part::Work => {
-                let work = worklogs::read(asking, story).await;
-                lock(lanes).hours.extend(work.found);
-                work.problem
-            }
-            Part::Comments => {
-                let answers = comments::read(asking, story).await;
-                lock(lanes).answers.extend(answers.found);
-                answers.problem
-            }
-        };
-        lock(lanes).note(part, &story.key, problem);
+        go_to(asking, lanes, part, story).await;
     }
+}
+
+async fn go_to(asking: &Asking<'_>, lanes: &Mutex<Lanes<'_>>, part: Part, story: &Touched) {
+    let problem = match part {
+        Part::Work => {
+            let work = worklogs::read(asking, story).await;
+            lock(lanes).hours.extend(work.found);
+            work.problem
+        }
+        Part::Comments => {
+            let answers = comments::read(asking, story).await;
+            lock(lanes).answers.extend(answers.found);
+            answers.problem
+        }
+    };
+    lock(lanes).note(part, &story.key, problem);
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

@@ -1,22 +1,31 @@
 //! Finds the stories that changed since some time.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::time::Duration;
 
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::super::client::Question;
 use super::super::create::is_key;
 use super::super::reading::MOST_NAMED;
 use super::super::stories::key;
 use super::super::wire::{issue_id, list, number, text};
-use super::{Asking, Got, Known, MOST_PAGES, TOO_LONG};
+use super::{Asking, Got, MOST_PAGES, TOO_LONG, UNREADABLE, before};
 use crate::domain::{IssueId, StoryKey};
 use crate::ports::PortError;
 
 /// Each of them can need two more requests, and somebody waits.
 const MOST_STORIES: usize = 200;
 const PAGE: usize = 100;
+/// Jira is said to ignore the days here now and then, and then the stories of all times would
+/// push out the others.
+const MOST_TOUCHED: usize = 50;
+/// How long the searches may take that can be done without. After that there has to be time
+/// for the others.
+const PATIENCE: Duration = Duration::from_secs(12);
 /// So many comments come with a story at most, as well as entries of logged time.
 const MOST_ENTRIES: usize = 20;
 
@@ -31,67 +40,104 @@ pub(super) struct Touched {
     pub work: Option<Vec<Value>>,
 }
 
-/// The ones that changed last come first. It is an error if none could be read.
+/// All stories that changed since the start, the one that changed last first. Before them
+/// come those where Jira knows that the user did something: in a report about an older
+/// time, the others would push them out.
 ///
-/// A story also counts as changed if somebody comments on it or logs time. Jira can search
-/// for who logged time and when, but it's known to find too little.
+/// It is an error if no story could be read.
 pub(super) async fn read(
     asking: &Asking<'_>,
     projects: &BTreeSet<String>,
     recent: &[IssueId],
 ) -> Result<Got<Touched>, PortError> {
-    let mut body = json!({
-        "jql": query(asking, projects)?,
-        "fields": ["summary", "comment", "worklog"],
-        "maxResults": PAGE,
-    });
-    let named = recent.iter().take(MOST_NAMED);
-    let named: Vec<u64> = named.filter_map(|id| id.0.parse().ok()).collect();
-    if !named.is_empty() {
-        body["reconcileIssues"] = json!(named);
-    }
-    let (mut got, mut known) = (Got::new(), Known::default());
-    for _ in 0..MOST_PAGES {
-        let page = asking.client.read_by_post::<Value>(Question::SEARCH, &body);
-        let page = asking.before_end(page).await;
-        let page = page.and_then(|mut page| Ok((list(&mut page, "/issues")?, page)));
-        let (issues, page) = match page {
-            Ok(page) => page,
-            Err(why @ PortError::Login { .. }) => return Err(why),
-            Err(why) if got.found.is_empty() => return Err(why),
-            Err(why) => {
-                got.problem = Some(why);
-                return Ok(got);
-            }
-        };
-        for issue in &issues {
-            if known.has(issue) {
-                continue;
-            }
-            match touched(issue) {
-                Some(_) if got.found.len() == MOST_STORIES => {
-                    got.problem = Some(too_many());
-                    return Ok(got);
-                }
-                Some(story) => got.found.push(story),
-                None => got.has_odd_entry(),
-            }
+    let Some(days) = Days::of(asking) else {
+        let text = "This date is too far away.";
+        return Err(PortError::Refused(text.into()));
+    };
+    let ask = |what: String| search(asking, query(projects, &what), recent);
+    let end = asking.end.min(Instant::now() + PATIENCE);
+    let mine = |what: String| pages(asking, titles_of(query(projects, &what), recent), end);
+    let (moved, (worked, mut touched), all) = tokio::join!(
+        mine(days.with_moves()),
+        // One after the other, because the board needs a request too.
+        async {
+            (
+                mine(days.with_work()).await,
+                mine(days.touched_by(asking.me)).await,
+            )
+        },
+        ask(days.changed()),
+    );
+    touched.stories.truncate(MOST_TOUCHED);
+    let mut got = Got::new();
+    for mine in [worked, moved, touched] {
+        match mine.problem {
+            Some(why @ PortError::Login { .. }) => return Err(why),
+            // Not every Jira can answer these, and the last search finds most of it too.
+            Some(why) => tracing::warn!("could not search for what the user did: {why}"),
+            None => {}
         }
-        match page["nextPageToken"].as_str() {
-            Some(next) => body["nextPageToken"] = json!(next),
-            None => return Ok(got),
-        }
+        got.found.extend(mine.stories);
     }
-    got.problem = Some(PortError::Other(TOO_LONG.into()));
+    got.found.extend(all.stories);
+    got.found = once(got.found);
+    let is_cut = all.is_cut || got.found.len() > MOST_STORIES;
+    got.found.truncate(MOST_STORIES);
+    got.problem = match all.problem {
+        Some(why @ PortError::Login { .. }) => return Err(why),
+        Some(why) if got.found.is_empty() => return Err(why),
+        None if is_cut => Some(too_many(&days)),
+        None if all.has_odd => Some(PortError::Other(UNREADABLE.into())),
+        problem => problem,
+    };
     Ok(got)
 }
 
-/// Jira reads a date in the time zone of the account, which we don't know. A day more is
-/// enough for all of them.
-fn query(asking: &Asking<'_>, projects: &BTreeSet<String>) -> Result<String, PortError> {
-    let day = TimeZone::UTC.to_datetime(asking.time.start).date();
-    let too_far = |_| PortError::Refused("This date is too far away.".into());
-    let day = day.yesterday().map_err(too_far)?;
+/// The days of a search, with one more at both ends. Jira reads them in the time zone of the
+/// account, which we don't know, and this is enough for all of them.
+struct Days {
+    first: Date,
+    last: Date,
+}
+
+impl Days {
+    fn of(asking: &Asking<'_>) -> Option<Self> {
+        let day = |at| TimeZone::UTC.to_datetime(at).date();
+        Some(Self {
+            first: day(asking.time.start).yesterday().ok()?,
+            last: day(asking.time.end).tomorrow().ok()?,
+        })
+    }
+
+    /// A story also changes if somebody comments on it or logs time.
+    fn changed(&self) -> String {
+        format!("updated >= \"{}\"", self.first)
+    }
+
+    fn with_moves(&self) -> String {
+        let Self { first, last } = self;
+        format!("status CHANGED BY currentUser() DURING (\"{first}\", \"{last}\")")
+    }
+
+    /// It is known to find too little, but it also finds time that was logged ahead.
+    fn with_work(&self) -> String {
+        let Self { first, last } = self;
+        format!(
+            "worklogAuthor = currentUser() AND worklogDate >= \"{first}\" \
+             AND worklogDate <= \"{last}\""
+        )
+    }
+
+    /// The only one that finds comments. Jira takes no `currentUser()` here.
+    fn touched_by(&self, me: &str) -> String {
+        let Self { first, last } = self;
+        let is_plain = |c: &char| c.is_ascii_alphanumeric() || "-_:".contains(*c);
+        let me: String = me.chars().filter(is_plain).collect();
+        format!("issuekey IN updatedBy(\"{me}\", \"{first}\", \"{last}\")")
+    }
+}
+
+fn query(projects: &BTreeSet<String>, what: &str) -> String {
     let projects = projects.iter().filter(|project| is_key(project));
     let projects: Vec<String> = projects.map(|x| format!("\"{x}\"")).collect();
     // Without the board, all stories count that the user may see.
@@ -100,7 +146,94 @@ fn query(asking: &Asking<'_>, projects: &BTreeSet<String>) -> Result<String, Por
     } else {
         format!("project in ({}) AND ", projects.join(", "))
     };
-    Ok(format!("{place}updated >= \"{day}\" ORDER BY updated DESC"))
+    format!("{place}{what} ORDER BY updated DESC")
+}
+
+/// What a search found before it ended or failed.
+#[derive(Default)]
+struct Found {
+    stories: Vec<Touched>,
+    problem: Option<PortError>,
+    /// Whether there are more than we read.
+    is_cut: bool,
+    has_odd: bool,
+}
+
+/// Each story once, where it came first. If one of its places has the entries, they stay.
+fn once(stories: Vec<Touched>) -> Vec<Touched> {
+    let mut places: HashMap<IssueId, usize> = HashMap::new();
+    let mut once: Vec<Touched> = Vec::new();
+    for story in stories {
+        let place = *places.entry(story.id.clone()).or_insert(once.len());
+        match once.get_mut(place) {
+            Some(known) => {
+                known.comments = known.comments.take().or(story.comments);
+                known.work = known.work.take().or(story.work);
+            }
+            None => once.push(story),
+        }
+    }
+    once
+}
+
+/// A search that only wants the titles, so its answer is small.
+fn titles_of(query: String, recent: &[IssueId]) -> Value {
+    let recent = recent.iter().take(MOST_NAMED);
+    let recent: Vec<u64> = recent.filter_map(|id| id.0.parse().ok()).collect();
+    let mut body = json!({"jql": query, "fields": ["summary"], "maxResults": PAGE});
+    if !recent.is_empty() {
+        body["reconcileIssues"] = json!(recent);
+    }
+    body
+}
+
+/// Also brings the entries of each story, if Jira can do that at once.
+async fn search(asking: &Asking<'_>, query: String, recent: &[IssueId]) -> Found {
+    let titles = titles_of(query, recent);
+    let mut body = titles.clone();
+    body["fields"] = json!(["summary", "comment", "worklog"]);
+    let end = asking.end.min(Instant::now() + PATIENCE);
+    let mut found = pages(asking, body, end).await;
+    // The texts of all comments come along, which can be too much for one answer.
+    if let Some(PortError::NoAnswer(_) | PortError::Other(_)) = found.problem {
+        let again = pages(asking, titles, asking.end).await;
+        found.stories.extend(again.stories);
+        found = Found {
+            stories: found.stories,
+            ..again
+        };
+    }
+    found
+}
+
+async fn pages(asking: &Asking<'_>, mut body: Value, end: Instant) -> Found {
+    let mut found = Found::default();
+    for _ in 0..MOST_PAGES {
+        let page = asking.client.read_by_post::<Value>(Question::SEARCH, &body);
+        let page = before(end, page).await;
+        let page = page.and_then(|mut page| Ok((list(&mut page, "/issues")?, page)));
+        let (issues, page) = match page {
+            Ok(page) => page,
+            Err(why) => {
+                found.problem = Some(why);
+                return found;
+            }
+        };
+        for issue in &issues {
+            match touched(issue) {
+                Some(story) => found.stories.push(story),
+                None => found.has_odd = true,
+            }
+        }
+        let next = page["nextPageToken"].as_str();
+        found.is_cut = next.is_some() && found.stories.len() >= MOST_STORIES;
+        match next {
+            Some(next) if !found.is_cut => body["nextPageToken"] = json!(next),
+            _ => return found,
+        }
+    }
+    found.problem = Some(PortError::Other(TOO_LONG.into()));
+    found
 }
 
 fn touched(issue: &Value) -> Option<Touched> {
@@ -123,9 +256,10 @@ fn whole(field: &Value, name: &str) -> Option<Vec<Value>> {
     is_whole.then(|| entries.clone())
 }
 
-fn too_many() -> PortError {
+fn too_many(days: &Days) -> PortError {
     PortError::Other(format!(
-        "More than {MOST_STORIES} stories changed since then. Only the {MOST_STORIES} \
-         that changed last were read."
+        "More than {MOST_STORIES} stories changed since {}. Only {MOST_STORIES} of them were \
+         read, first those that you changed.",
+        days.first
     ))
 }

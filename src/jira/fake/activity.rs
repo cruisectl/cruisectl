@@ -1,6 +1,8 @@
 //! What people did in the small Jira: the search for changed stories, and what
 //! changed in many stories at once.
 
+use std::collections::VecDeque;
+
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -24,6 +26,12 @@ pub(crate) struct Activity {
     /// Whether the times of changes are texts, as the documentation says. The
     /// real Jira sends milliseconds.
     pub(crate) has_texts: bool,
+    /// What the search for all stories that changed answers first.
+    pub(crate) once: VecDeque<Reply>,
+    /// What a search answers instead whose query starts like this.
+    pub(crate) for_mine: Option<(&'static str, Reply)>,
+    /// What a search answers that also wants comments and logged time.
+    pub(crate) for_entries: Option<Reply>,
 }
 
 impl Activity {
@@ -33,46 +41,113 @@ impl Activity {
             is_endless: false,
             repeats: false,
             has_texts: false,
+            once: VecDeque::new(),
+            for_mine: None,
+            for_entries: None,
         }
     }
 }
 
+fn is_status(items: &[Value]) -> bool {
+    items.iter().any(|item| item["fieldId"] == "status")
+}
+
 impl Data {
-    pub(super) fn answer_activity(&self, seen: &Seen) -> Option<Reply> {
+    pub(super) fn answer_activity(&mut self, seen: &Seen) -> Option<Reply> {
         match (seen.method.as_str(), seen.url.path()) {
             ("POST", "/rest/api/3/changelog/bulkfetch") => Some(self.changes(seen)),
-            ("POST", "/rest/api/3/search/jql") => self.changed_since(seen),
+            ("POST", "/rest/api/3/search/jql") => self.search_for_activity(seen),
             _ => None,
         }
     }
 
     /// `None` for any other search.
-    fn changed_since(&self, seen: &Seen) -> Option<Reply> {
-        let names = ["jql", "fields", "maxResults", "nextPageToken"];
+    fn search_for_activity(&mut self, seen: &Seen) -> Option<Reply> {
         let asked: Value = serde_json::from_slice(&seen.body).ok()?;
         let query = asked["jql"].as_str()?;
-        let query = query.strip_suffix("\" ORDER BY updated DESC")?;
-        let (projects, date) = query.split_once("updated >= \"")?;
-        let known = [&names[..], &["reconcileIssues"]].concat();
-        if let Err(reply) = body(seen, &known) {
+        let query = query.strip_suffix(" ORDER BY updated DESC")?;
+        let (projects, query) = match query.strip_prefix("project in (") {
+            Some(rest) => {
+                let (list, query) = rest.split_once(") AND ").expect("a list of projects");
+                let list = list.split(", ").map(|x| x.trim_matches('"').to_string());
+                (Some(list.collect::<Vec<_>>()), query)
+            }
+            None => (None, query),
+        };
+        let names = [
+            "jql",
+            "fields",
+            "maxResults",
+            "nextPageToken",
+            "reconcileIssues",
+        ];
+        if let Err(reply) = body(seen, &names) {
             return Some(reply);
         }
-        let projects = (!projects.is_empty()).then(|| {
-            let list = projects.strip_prefix("project in (");
-            let list = list.and_then(|list| list.strip_suffix(") AND "));
-            let list = list.expect("a list of projects").split(", ");
-            list.map(|x| x.trim_matches('"').to_string())
-                .collect::<Vec<_>>()
-        });
-        let date: Date = date.parse().expect("a date");
-        let start = self.activity.zone.to_timestamp(date.at(0, 0, 0, 0));
-        let start = start.expect("a day");
+        let named = asked["reconcileIssues"].as_array();
+        if named.is_some_and(|named| named.len() > 50) {
+            return Some(Reply::error(400, "Too many issues to reconcile."));
+        }
+        let is_for_all = query.starts_with("updated >=");
+        if is_for_all && let Some(reply) = self.activity.once.pop_front() {
+            return Some(reply);
+        }
+        if let Some((start, reply)) = &self.activity.for_mine
+            && query.starts_with(start)
+        {
+            return Some(reply.clone());
+        }
+        let has_entries = asked["fields"].as_array().is_some_and(|x| x.len() > 1);
+        if has_entries && let Some(reply) = &self.activity.for_entries {
+            return Some(reply.clone());
+        }
+        // Dates and names, the only ones in quotes.
+        let given: Vec<&str> = query.split('"').skip(1).step_by(2).collect();
+        let day = |text: &str, more: i64| {
+            let day: Date = text.parse().expect("a date");
+            let day = day + jiff::Span::new().days(more);
+            let start = self.activity.zone.to_timestamp(day.at(0, 0, 0, 0));
+            start.expect("a day")
+        };
+        let is_in = |entry: &Value, name: &str, who: &str, (from, to): (&str, &str)| {
+            let at = entry[name].as_str().and_then(|x| x.parse().ok());
+            let is_then = at.is_some_and(|at| day(from, 0) <= at && at < day(to, 1));
+            is_then && entry["author"]["accountId"] == who
+        };
+        let is_right = |x: &Issue| match given.as_slice() {
+            [from] if query == format!("updated >= \"{from}\"") => x.updated >= day(from, 0),
+            [from, to] if query.starts_with("status") => {
+                let whole =
+                    format!("status CHANGED BY currentUser() DURING (\"{from}\", \"{to}\")");
+                assert_eq!(query, whole);
+                let is_mine = |x: &&Value| is_in(x, "created", "alex-1", (from, to));
+                let mut items = x.history.iter().filter(is_mine).map(|x| &x["items"]);
+                items.any(|x| x.as_array().is_some_and(|x| is_status(x)))
+            }
+            [from, to] => {
+                let whole = format!(
+                    "worklogAuthor = currentUser() AND worklogDate >= \"{from}\" \
+                     AND worklogDate <= \"{to}\""
+                );
+                assert_eq!(query, whole);
+                let mut work = self.posts.work.get(&x.id).into_iter().flatten();
+                work.any(|entry| is_in(entry, "started", "alex-1", (from, to)))
+            }
+            [who, from, to] => {
+                let whole = format!("issuekey IN updatedBy(\"{who}\", \"{from}\", \"{to}\")");
+                assert_eq!(query, whole);
+                let comments = self.comments.get(&x.id).into_iter().flatten();
+                let mut entries = comments.chain(&x.history);
+                entries.any(|entry| is_in(entry, "created", who, (from, to)))
+            }
+            _ => panic!("The fake doesn't know this JQL: {query}"),
+        };
         let is_found = |x: &&Issue| {
             let project = x.key.split('-').next().unwrap_or_default();
             let is_asked = projects
                 .as_ref()
                 .is_none_or(|all| all.iter().any(|x| x == project));
-            is_asked && x.updated >= start
+            is_asked && is_right(x)
         };
         let mut found: Vec<&Issue> = self.issues.iter().filter(is_found).collect();
         found.sort_by_key(|x| std::cmp::Reverse(x.updated));
