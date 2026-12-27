@@ -1,11 +1,12 @@
 //! Puts copies of files that Git ignores into a work folder and takes them away again, without
 //! ever losing what somebody else has written there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
+use rustix::fs::{MemfdFlags, memfd_create};
 use serde::{Deserialize, Serialize};
 
 use super::blobs::one_line;
@@ -26,8 +27,8 @@ const VERSION: u32 = 1;
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct List {
     version: u32,
-    /// By the path, the IDs of all contents that were ever meant for it. None of them may get
-    /// into a commit.
+    /// By the path, the IDs of all contents that were ever meant for it, also as Git would
+    /// save them with other ends of lines. None of them may get into a commit.
     files: BTreeMap<String, Vec<String>>,
     /// The same only for copies that are there, with the content that was placed last. An older
     /// one can be there because the user wants it. While files are copied, the new content
@@ -44,6 +45,33 @@ impl List {
                 ids.push(id.into());
             }
         }
+    }
+
+    /// Before a file is copied that Git could also save with this ID.
+    pub fn announce_form(&mut self, path: &Path, id: String) {
+        let ids = self.files.entry(key(path)).or_default();
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// Where a copy was ever meant to be.
+    pub fn paths(&self) -> HashSet<PathBuf> {
+        self.files.keys().map(PathBuf::from).collect()
+    }
+
+    pub fn has(&self, path: &Path) -> bool {
+        path.to_str()
+            .is_some_and(|path| self.files.contains_key(path))
+    }
+
+    /// Of all contents that were ever meant for any path.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.files.values().flatten().map(String::as_str)
     }
 
     /// After that. `before` is the list without it, for a file that isn't ours and stays.
@@ -248,6 +276,15 @@ impl Area {
         Ok(is_ours(self.now(own, &self.old, path).await?))
     }
 
+    /// The IDs that Git could give to what is at this path of the work folder.
+    pub async fn ids_now(&self, own: &StandIn<'_>, path: &Path) -> Result<Vec<String>, GitError> {
+        let Now::File(id) = self.now(own, &self.root, path).await? else {
+            return Ok(Vec::new());
+        };
+        let other = other_form(own, &self.root, path).await?;
+        Ok([id].into_iter().chain(other).collect())
+    }
+
     async fn now(&self, own: &StandIn<'_>, root: &Path, path: &Path) -> Result<Now, GitError> {
         let (root, path) = (root.to_path_buf(), path.to_path_buf());
         let found = on_disk(move || Ok(look(&root, &path))).await?;
@@ -259,6 +296,47 @@ impl Area {
         let id = own.ask(&call.input(file).long()).await?;
         Ok(Now::File(one_line(&id)))
     }
+}
+
+/// The ID that Git gives to this file if a rule lets it save every end of a line as a plain
+/// one. `None` if that changes nothing.
+pub(super) async fn other_form(
+    own: &StandIn<'_>,
+    root: &Path,
+    path: &Path,
+) -> Result<Option<String>, GitError> {
+    let (root, path) = (root.to_path_buf(), path.to_path_buf());
+    let text = on_disk(move || {
+        let Ok(file) = look(&root, &path) else {
+            return Ok(None);
+        };
+        let plain = with_plain_ends(file);
+        plain.map_err(|error| GitError::file(root.join(&path), &error))
+    });
+    let Some(text) = text.await? else {
+        return Ok(None);
+    };
+    let call = own.call(["hash-object", "--no-filters", "--stdin"]);
+    let id = own.ask(&call.input(text).long()).await?;
+    Ok(Some(one_line(&id)))
+}
+
+/// Only in memory, since it may be a secret. `None` if the ends are plain already.
+fn with_plain_ends(file: File) -> io::Result<Option<File>> {
+    let mut text = Vec::new();
+    file.take(MOST).read_to_end(&mut text)?;
+    let is_end = |at: usize| text[at..].starts_with(b"\r\n");
+    let plain: Vec<u8> = (0..text.len())
+        .filter(|at| !is_end(*at))
+        .map(|at| text[at])
+        .collect();
+    if plain.len() == text.len() {
+        return Ok(None);
+    }
+    let mut file = File::from(memfd_create("text", MemfdFlags::CLOEXEC)?);
+    file.write_all(&plain)?;
+    file.rewind()?;
+    Ok(Some(file))
 }
 
 /// The file at this path, or what else is there.

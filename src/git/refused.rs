@@ -30,6 +30,15 @@ pub enum Refused {
     /// Hand in the paths to take these files all the same.
     #[error("Look at these before they are committed: {}.{}", listed(.0.iter().map(|doubt| doubt.path.as_path())), without_filter(.0))]
     Doubts(Vec<Doubt>),
+    /// Copies of files that Git ignores, see [`WorkFolders::give`](super::WorkFolders::give).
+    /// Nobody can agree to them.
+    #[error(
+        "These files may hold secrets, because each is a copy of one that Git ignores: {}. So \
+         nothing was committed or pushed. Delete them, or let Git ignore them, and take them \
+         out of all commits that aren't pushed yet.",
+        listed(.0.iter().map(PathBuf::as_path))
+    )]
+    Given(Vec<PathBuf>),
     /// The user can say that these are examples, see [`MarkedFile::as_examples`].
     #[error("There are still marks of a conflict in {}. Solve it first.", listed(.0.iter().map(|file| file.path.as_path())))]
     Markers(Vec<MarkedFile>),

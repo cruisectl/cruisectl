@@ -80,6 +80,7 @@ mod in_place;
 mod inside;
 mod joined;
 mod keep;
+mod kept_out;
 mod lacking;
 mod layout;
 mod line_ends;
