@@ -92,6 +92,10 @@ fn wait_for_agent(session: &Session) -> Wait {
         // It may wait for something, but doesn't tell.
         SessionState::Running { .. } => (agent.clone(), "Runs".into()),
         SessionState::Waiting(why) => (YOU.into(), wish(why.wants, &agent)),
+        SessionState::Limited(limit) if limit.goes_on => {
+            (agent.clone(), "Waits for its usage limit".into())
+        }
+        SessionState::Limited(_) => (YOU.into(), format!("Go on with {agent} after its limit")),
         SessionState::Failed(_) => (YOU.into(), format!("Help {agent}, it failed")),
         SessionState::Stalled => (YOU.into(), format!("Help {agent}, it stalled")),
         SessionState::Finished => (YOU.into(), format!("Check what {agent} did")),
@@ -106,6 +110,7 @@ fn wish(wants: Wants, agent: &str) -> String {
         Wants::Permission => format!("Give {agent} permission"),
         Wants::Login => format!("Log in {agent}"),
         Wants::Turn => format!("Go on with {agent}"),
+        Wants::GoOn => format!("Go on with {agent} after its limit"),
     }
 }
 

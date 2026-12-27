@@ -263,6 +263,22 @@ fn without_copilot(hold: Hold) -> SavedWork {
     }
 }
 
+/// The user has given a comment of a colleague to the agent.
+fn with_picked_comment() -> SavedWork {
+    let picked = Open::Picked {
+        id: OrderId(3),
+        comment: picked(),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            open: vec![picked],
+            ..queued(113)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_story(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
 }
@@ -287,6 +303,36 @@ fn works_with_check() -> impl Iterator<Item = SavedWork> {
         },
     });
     asking.chain(checked)
+}
+
+/// Those with something about checks of the title.
+fn works_with_title() -> [SavedWork; 2] {
+    let retitled = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            refused: vec![Attempt { run: 5, attempt: 2 }],
+            counts: Counts {
+                is_retitled: true,
+                ..Counts::default()
+            },
+            ..queued(110)
+        },
+        beside: Beside::default(),
+    };
+    // One is in a workflow of GitHub, and the other one comes from somewhere else.
+    let title_checks = [Some(20), None].map(|workflow| KnownCheck {
+        workflow,
+        name: "main".into(),
+    });
+    let knows_checks = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            title_checks: title_checks.into(),
+            ..queued(111)
+        },
+        beside: Beside::default(),
+    };
+    [retitled, knows_checks]
 }
 
 /// Every phase and every kind of question.
@@ -362,37 +408,16 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         beside: Beside::default(),
     });
-    let retitled = SavedWork {
-        work: Work {
-            phase: Phase::Checking,
-            refused: vec![Attempt { run: 5, attempt: 2 }],
-            counts: Counts {
-                is_retitled: true,
-                ..Counts::default()
-            },
-            ..queued(110)
-        },
-        beside: Beside::default(),
-    };
-    // One is in a workflow of GitHub, and the other one comes from somewhere else.
-    let title_checks = [Some(20), None].map(|workflow| KnownCheck {
-        workflow,
-        name: "main".into(),
-    });
-    let knows_checks = SavedWork {
-        work: Work {
-            phase: Phase::Checking,
-            title_checks: title_checks.into(),
-            ..queued(111)
-        },
-        beside: Beside::default(),
-    };
     let works = std::iter::once(first).chain(rest);
     let works = works.chain([with_checks, read]).chain(new);
     // Those of an earlier version keep their place.
-    let works = works.chain([retitled, knows_checks]);
+    let works = works.chain(works_with_title());
     let works = works.chain(works_with_check());
-    let last = [without_copilot(about_copilot), from_the_form()];
+    let last = [
+        without_copilot(about_copilot),
+        from_the_form(),
+        with_picked_comment(),
+    ];
     works.chain(last).collect()
 }
 
@@ -417,19 +442,28 @@ fn copilot_ends() -> [(Step, Yield); 2] {
     [Yield::CopilotAsked, refused].map(|end| (Step::AskCopilot, end))
 }
 
+fn answers() -> Vec<Answer> {
+    let answer = |point, how| Answer { point, how };
+    vec![
+        answer(wish(), Settled::Fixed),
+        answer(undo(), Settled::Rejected("No".into())),
+    ]
+}
+
+/// A fix that the user has to know something about.
+fn told_fix() -> (Step, Yield) {
+    let files = Yield::Files {
+        tree: Tree("t1".into()),
+        answers: Vec::new(),
+        not_told: Vec::new(),
+        to_know: Some("Somebody has answered".into()),
+    };
+    (Step::Fix, files)
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
-    let answers = vec![
-        Answer {
-            point: wish(),
-            how: Settled::Fixed,
-        },
-        Answer {
-            point: undo(),
-            how: Settled::Rejected("No".into()),
-        },
-    ];
     let done = |step, result| (step, StepResult::Said(StepEnd::Done(result)));
     let said = |end| (Step::Build, StepResult::Said(end));
     let steps = vec![
@@ -445,8 +479,9 @@ pub fn step_lines() -> Vec<StepLine> {
             Step::Build,
             Yield::Files {
                 tree: tree(),
-                answers,
+                answers: answers(),
                 not_told: Vec::new(),
+                to_know: None,
             },
         ),
         done(
@@ -499,6 +534,7 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
+    let later = later.chain([told_fix()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

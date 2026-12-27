@@ -24,7 +24,7 @@ use super::stopping::Unsaved;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
-use crate::ui::text::{clean, wrap_quoted};
+use crate::ui::text::{clean, wrap_changed, wrap_quoted};
 use crate::ui::theme::Theme;
 
 const NO_TEXT: &str = "This needs your OK. Go ahead?";
@@ -222,6 +222,11 @@ impl Question {
         }
     }
 
+    /// Whether it shows a change that an AI has written. The engine keeps that on disk.
+    pub fn is_about_improved(&self) -> bool {
+        matches!(self.yes, Answer::Story(Yes::SaveImproved(..)))
+    }
+
     /// The comment that stays after a no.
     pub fn kept_post(&self) -> Option<Uuid> {
         match &self.yes {
@@ -349,6 +354,7 @@ impl Question {
         };
         let inside = draw_box(frame, body, theme, &title, "", lines);
         hits.add(inside, Target::Pane(Pane::Dialog));
+        hits.choose(inside);
         if let Some(row) = inside.rows().nth(row) {
             place(hits, row, &answers);
         }
@@ -357,7 +363,8 @@ impl Question {
     /// With the blank lines.
     fn wrapped(&self) -> Vec<String> {
         let rows = self.paragraphs.iter().flat_map(|paragraph| {
-            let rows = wrap_quoted(paragraph, INNER);
+            let rows = wrap_changed(paragraph, INNER);
+            let rows = rows.unwrap_or_else(|| wrap_quoted(paragraph, INNER));
             if rows.is_empty() {
                 vec![String::new()]
             } else {

@@ -4,6 +4,7 @@
 mod ai;
 mod answers;
 mod edit;
+mod improve;
 mod saving;
 mod unsaved;
 
@@ -23,7 +24,7 @@ use super::kept::{GONE, Rest};
 use super::questions::Question;
 use super::shown::Shown;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{JiraAccount, StoryKey, StoryRequest};
+use crate::domain::{JiraAccount, StoryKey, StoryPage, StoryRequest};
 use crate::protocol::ToEngine;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::new_story::{Form, Wish, draw_frame};
@@ -122,6 +123,8 @@ pub(super) enum Yes {
     LetAi(u64),
     /// Delete the story that was made from this draft.
     TakeBack(Uuid),
+    /// Send this change of an AI, which the question shows, with the account that it's for.
+    SaveImproved(Option<JiraAccount>, Box<StoryPage>),
 }
 
 impl Asked {
@@ -517,6 +520,7 @@ impl App {
             Yes::TakeBack(id) => self.ask_back(id, true),
             Yes::EditAgain(key) => self.edit_story(&key),
             Yes::GoOn => Vec::new(),
+            Yes::SaveImproved(account, page) => self.save_improved(account, page),
             Yes::UseText => {
                 self.use_offer();
                 Vec::new()

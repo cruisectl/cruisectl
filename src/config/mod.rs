@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use icu_normalizer::ComposingNormalizerBorrowed;
 
 pub use ai::{AiConfig, AiProject, AiStories};
+pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
 
@@ -48,6 +49,10 @@ pub struct Config {
     pub mouse: bool,
     /// The key that leads out of a terminal, as the user wrote it.
     pub leave_terminal: Option<String>,
+    /// Whether the desktop tells when an agent needs the user.
+    pub notifications: bool,
+    /// Whether an agent in a terminal goes on by itself after a usage limit.
+    pub continue_after_limit: bool,
     /// Keys the user changed, by action name.
     pub keys: BTreeMap<String, Vec<String>>,
     /// The line of each of these actions, to report mistakes in their keys.
@@ -178,6 +183,8 @@ impl Default for Config {
             of_loop: LoopConfig::default(),
             mouse: true,
             leave_terminal: None,
+            notifications: true,
+            continue_after_limit: false,
             keys: BTreeMap::new(),
             key_lines: BTreeMap::new(),
             warnings: Vec::new(),

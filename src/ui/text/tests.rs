@@ -122,3 +122,28 @@ fn wrap_splits_words_that_are_too_long() {
     assert_eq!(wrap("日本語", 5), ["日本", "語"]);
     assert_eq!(wrap("日本", 1), ["…", "…"]);
 }
+
+#[test]
+fn each_row_of_a_changed_line_has_its_sign() {
+    for (line, rows) in [
+        ("┃ + one two three", vec!["┃ + one two", "┃ + three"]),
+        ("┃ +   - one two", vec!["┃ +   - one", "┃ + two"]),
+        ("┃ - abcdefghijkl", vec!["┃ - abcdefgh", "┃ - ijkl"]),
+        ("┃ - abcdefgh  ij", vec!["┃ - abcdefgh", "┃ -  ij"]),
+        ("┃ +          ab", vec!["┃ +         ", "┃ +  ab"]),
+        ("┃ + ", vec!["┃ + "]),
+        (
+            "┃   same line here",
+            vec!["┃   same", "┃   line", "┃   here"],
+        ),
+    ] {
+        let limit = if line.contains("same") { 8 } else { 12 };
+        assert_eq!(
+            wrap_changed(line, limit),
+            Some(rows.iter().map(ToString::to_string).collect()),
+            "{line}"
+        );
+    }
+    assert_eq!(wrap_changed("│ - an item", 12), None);
+    assert_eq!(wrap_changed("┃ + 漢字", 1).map(|rows| rows.len()), Some(2));
+}

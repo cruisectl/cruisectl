@@ -43,6 +43,8 @@ pub struct List {
     search: Input,
     /// Among those that match.
     cursor: usize,
+    /// Whether the last key was an arrow, so that the user reads the entries.
+    is_reading: bool,
     /// The first visible entry of the last frame.
     top: Cell<usize>,
 }
@@ -96,6 +98,7 @@ impl List {
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
+        self.is_reading = is_arrow(key);
         match key.code {
             KeyCode::Down => {
                 let last = self.found().len().saturating_sub(1);
@@ -114,19 +117,25 @@ impl List {
 
     pub fn on_paste(&mut self, text: &str) {
         self.search.insert(text);
+        self.is_reading = false;
         self.cursor = 0;
     }
 
     pub fn on_point(&mut self, text: &str, limit: usize, column: usize) {
         self.search.point(text, limit, column);
+        self.is_reading = false;
     }
 
     /// The search, a blank line and the entries.
     pub fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let row = Constraint::Length(1);
         let [search, _, list] = Layout::vertical([row, row, Constraint::Fill(1)]).areas(area);
-        draw_input(frame, search, SEARCH, &self.search, view);
         let found = self.found();
+        let typed = draw_text(frame, search, SEARCH, &self.search, view);
+        // Only one place can have the cursor, and a screen reader reads that one.
+        if !self.is_reading || found.is_empty() {
+            frame.set_cursor_position(typed);
+        }
         if found.is_empty() {
             frame.render_widget(Line::styled(NOTHING_FOUND, view.theme.dim()), list);
             return;
@@ -148,8 +157,16 @@ impl List {
             let line = row_line(&text, index == self.cursor, row.width, view.theme);
             frame.render_widget(line, row);
             view.hits.add(row, Target::Choice(entry.id.clone()));
+            if index == self.cursor {
+                view.hits.choose(row);
+            }
         }
     }
+}
+
+/// Whether this moves in the list below a text, and not in the text.
+pub fn is_arrow(key: KeyEvent) -> bool {
+    matches!(key.code, KeyCode::Up | KeyCode::Down)
 }
 
 /// The first row to show, so that the one with the cursor is among them.
@@ -177,6 +194,12 @@ pub fn row_line(text: &str, has_cursor: bool, columns: u16, theme: Theme) -> Lin
 
 /// A text with the cursor in it, behind its name.
 pub fn draw_input(frame: &mut Frame, row: Rect, name: &str, input: &Input, view: &View) {
+    let place = draw_text(frame, row, name, input, view);
+    frame.set_cursor_position(place);
+}
+
+/// The same without the cursor. Returns where that belongs.
+pub fn draw_text(frame: &mut Frame, row: Rect, name: &str, input: &Input, view: &View) -> Position {
     // The cursor behind the text needs a column too.
     let limit = usize::from(row.width).saturating_sub(width(name) + 1);
     let (before, after) = input.visible(limit);
@@ -186,11 +209,11 @@ pub fn draw_input(frame: &mut Frame, row: Rect, name: &str, input: &Input, view:
     ]);
     frame.render_widget(line, row);
     let column = u16::try_from(width(name) + width(before)).unwrap_or(0);
-    frame.set_cursor_position(Position::new(row.x + column, row.y));
     let text = Target::Input {
         text: input.text().into(),
         limit,
     };
     view.hits
         .add_row(row, [(width(name), None), (limit + 1, Some(text))]);
+    Position::new(row.x + column, row.y)
 }

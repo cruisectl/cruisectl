@@ -81,6 +81,24 @@ impl Stage {
     }
 }
 
+/// What the settings say now counts, not what they said at its first start.
+#[tokio::test]
+async fn after_a_limit_it_goes_on_by_itself_only_if_the_settings_say_so() {
+    let stage = Stage::new().await;
+    let before = stage.settings.lock().expect("no panic").clone();
+    let mut id = stage.ended().await;
+    for (line, expected) in [("continue_after_limit = true\n", true), ("", false)] {
+        *stage.settings.lock().expect("no panic") = format!("{line}{before}");
+
+        id = started(stage.resume(id).await);
+
+        assert_eq!(stage.fake.job().continues_after_limit, expected);
+        stage.engine.terminals().stop(id).expect("runs");
+        stage.until_put_away(id).await;
+        stage.fake.now().before = Ok(Some(BRANCH.into()));
+    }
+}
+
 #[tokio::test]
 async fn an_agent_goes_on_with_its_conversation_in_the_same_folder() {
     let stage = Stage::new().await;

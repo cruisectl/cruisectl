@@ -200,6 +200,11 @@ fn what_it_found(what: &Yield) -> HowEnded {
         Yield::CopilotRefused { why: words, .. } | Yield::Noted(words) => {
             HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS))
         }
+        // It has only the start of each text.
+        Yield::Files {
+            to_know: Some(words),
+            ..
+        } => HowEnded::Found(clean_lines(words)),
         Yield::OnlyWords { .. } => HowEnded::Found("the title or the description is wrong".into()),
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));

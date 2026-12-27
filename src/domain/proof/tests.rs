@@ -119,6 +119,7 @@ fn change(path: &str) -> FileChange {
     let header = "@@ -6,2 +6,2 @@".into();
     FileChange {
         path: path.into(),
+        has_odd_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,

@@ -4,7 +4,7 @@
 //! such as the key of a story and never the number of a row, because the data
 //! can change between the frame and the click.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
@@ -191,22 +191,29 @@ pub struct Hit {
 /// The areas of one frame, in places of the whole window. Of those that lie on
 /// top of each other, the last one counts.
 #[derive(Debug, Default)]
-pub struct Hits(RefCell<Vec<Hit>>);
+pub struct Hits {
+    all: RefCell<Vec<Hit>>,
+    chosen: Cell<Option<Position>>,
+}
 
 impl Hits {
     pub fn clear(&self) {
-        self.0.borrow_mut().clear();
+        self.all.borrow_mut().clear();
+        self.chosen.take();
     }
 
     /// Leaves none here.
     #[must_use]
     pub fn take(&self) -> Self {
-        Self(RefCell::new(self.0.take()))
+        Self {
+            all: RefCell::new(self.all.take()),
+            chosen: Cell::new(self.chosen.take()),
+        }
     }
 
     pub fn add(&self, area: Rect, target: Target) {
         if !area.is_empty() {
-            self.0.borrow_mut().push(Hit { area, target });
+            self.all.borrow_mut().push(Hit { area, target });
         }
     }
 
@@ -223,16 +230,48 @@ impl Hits {
         }
     }
 
+    /// Call this for the row or the card with the cursor, unless the terminal shows its
+    /// own cursor there. Screen readers read it after an arrow key. Of several, the last
+    /// one counts.
+    pub fn choose(&self, area: Rect) {
+        if !area.is_empty() {
+            self.chosen.set(Some(area.as_position()));
+        }
+    }
+
+    /// What was drawn so far lies behind something else.
+    pub fn forget_chosen(&self) {
+        self.chosen.take();
+    }
+
+    /// Where the row or the card with the cursor begins.
+    pub fn chosen(&self) -> Option<Position> {
+        self.chosen.get()
+    }
+
+    /// Whether a click somewhere does this.
+    pub fn has(&self, target: &Target) -> bool {
+        let is_it = |hit: &Hit| hit.target == *target;
+        let on_top = |hit: &Hit| {
+            self.at(hit.area.as_position())
+                .is_some_and(|top| is_it(&top))
+        };
+        self.all
+            .borrow()
+            .iter()
+            .any(|hit| is_it(hit) && on_top(hit))
+    }
+
     /// What was drawn on top there.
     pub fn at(&self, place: Position) -> Option<Hit> {
-        let hits = self.0.borrow();
+        let hits = self.all.borrow();
         let hit = hits.iter().rev().find(|hit| hit.area.contains(place));
         hit.cloned()
     }
 
     /// What the wheel scrolls there. Nothing behind a dialog.
     pub fn pane_at(&self, place: Position) -> Option<Pane> {
-        let hits = self.0.borrow();
+        let hits = self.all.borrow();
         let mut here = hits.iter().rev().filter(|hit| hit.area.contains(place));
         here.find_map(|hit| match &hit.target {
             Target::Nothing => Some(None),
@@ -266,6 +305,24 @@ mod tests {
         assert_eq!(hits.pane_at(Position::new(4, 2)), None);
         hits.clear();
         assert_eq!(at(&hits, 2, 2), None);
+    }
+
+    #[test]
+    fn what_had_no_room_is_not_where_the_cursor_goes() {
+        let hits = Hits::default();
+        hits.choose(Rect::new(3, 4, 5, 1));
+        hits.choose(Rect::default());
+        assert_eq!(hits.chosen(), Some(Position::new(3, 4)));
+    }
+
+    #[test]
+    fn only_what_is_on_top_can_be_clicked() {
+        let hits = Hits::default();
+        let open = Target::Cmd(Cmd::Open);
+        hits.add(Rect::new(2, 2, 4, 1), open.clone());
+        assert!(hits.has(&open));
+        hits.add(Rect::new(0, 0, 9, 9), Target::Nothing);
+        assert!(!hits.has(&open));
     }
 
     #[test]

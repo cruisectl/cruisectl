@@ -300,6 +300,9 @@ impl AgentSheet {
     ) {
         let last = value.rows.len().saturating_sub(1);
         for ((at, text), row) in value.rows.iter().enumerate().zip(rows) {
+            if at == 0 && self.focus == value.row {
+                hits.choose(row);
+            }
             let label = if at == 0 {
                 self.label(value.row, value.name, theme)
             } else {
@@ -411,6 +414,9 @@ impl AgentSheet {
         let (rows, place) = self.task.view(columns, usize::from(area.height));
         let title = titled("It also gets this", rows.len(), place);
         self.draw_name(frame, name, Row::Task, &title, theme);
+        if self.focus == Row::Task {
+            hits.choose(name);
+        }
         let rows: Vec<Line> = rows.into_iter().map(Line::raw).collect();
         frame.render_widget(Paragraph::new(rows).style(theme.dim()), area);
         hits.add(

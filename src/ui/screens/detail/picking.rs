@@ -1,15 +1,17 @@
 //! Folding the files and the conversations of a pull request, and selecting lines.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use super::doc::{About, Doc};
 use super::pager::Pager;
 use super::review::{self, Folds};
+use super::since::Shown;
 use super::subject::Subject;
 use super::{Detail, Prepared, Tab, changes, words};
 use crate::domain::{
     ChangeBody, Changes, FileChange, LineRemark, PrId, Remark, Row, Snapshot, Talk, Thread,
+    ThreadId,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -18,13 +20,14 @@ use crate::ui::forms::text::{Said, step};
 use crate::ui::forms::{self, Wanted};
 
 const NO_CODE: &str = "Go to a line of code first.";
+const ONLY_IN_NEW: &str = "This line can't have a note here. Press {only_new} to see all changes, \
+    and write it there.";
 const TOO_FAR: &str = "Select lines of one part of a file. A note can't be about more.";
 
 /// What the user picked in the changes.
 #[derive(Default)]
 pub(super) struct Picked {
-    /// The paths of the files that show only their names.
-    folded: BTreeMap<PrId, BTreeSet<String>>,
+    files: BTreeMap<PrId, changes::Folds>,
     folds: BTreeMap<PrId, Folds>,
     /// The other end of the selection than the cursor. It ends with the lines
     /// that the user saw, so it never means others.
@@ -32,8 +35,8 @@ pub(super) struct Picked {
 }
 
 impl Picked {
-    pub fn folded(&self, pr: &PrId) -> Option<&BTreeSet<String>> {
-        self.folded.get(pr)
+    pub fn files(&self, pr: &PrId) -> Option<&changes::Folds> {
+        self.files.get(pr)
     }
 
     pub fn folds(&self, pr: &PrId) -> Option<&Folds> {
@@ -94,11 +97,14 @@ impl Detail {
             let is_folded = review::is_folded(thread, self.folds());
             return Some(if is_folded { "Unfold" } else { "Fold" });
         }
+        if self.said_between(&subject).is_some() {
+            return Some("Go to the comment");
+        }
         match self.about_cursor(&subject)? {
             About::Listed(_) => Some("Go to the file"),
             About::File(_) | About::Line { .. } => {
                 let file = self.file_at_cursor(&subject)?;
-                let is_folded = self.is_folded(&file.path);
+                let is_folded = self.is_folded(file);
                 Some(if is_folded { "Unfold" } else { "Fold" })
             }
         }
@@ -112,7 +118,10 @@ impl Detail {
     pub(super) fn pick(&mut self, cmd: Cmd, subject: &Subject) -> Vec<Effect> {
         match cmd {
             Cmd::Open if self.tab == Tab::Review => self.turn_thread(subject),
-            Cmd::Open => self.open_file(subject),
+            Cmd::Open => match self.said_between(subject) {
+                Some(thread) => self.go_to_thread(thread, subject),
+                None => self.open_file(subject),
+            },
             Cmd::SelectLines if !self.picked.end_selection() => {
                 let doc = self.doc(subject);
                 let mut from = self.pagers[Tab::Changes.index()].clone();
@@ -142,12 +151,11 @@ impl Detail {
         };
         let (path, part) = (file.path.clone(), changes::part(file));
         let is_listed = matches!(self.about_cursor(subject), Some(About::Listed(_)));
+        let is_folded = self.is_folded(file);
         if !is_listed && let Some(pr) = self.pr.clone() {
             self.picked.end_selection();
-            let folded = self.picked.folded.entry(pr).or_default();
-            if !folded.remove(&path) {
-                folded.insert(path);
-            }
+            let folds = self.picked.files.entry(pr).or_default();
+            folds.insert(path, !is_folded);
             self.prepared = Prepared::default();
         }
         let doc = self.doc(subject);
@@ -214,6 +222,13 @@ impl Detail {
         })
     }
 
+    /// The remark that these keys are about if a person has written it, and its pull request.
+    pub(in crate::ui) fn comment_to_give(&self, s: &Snapshot) -> Option<(PrId, Said)> {
+        let said = self.said_at_cursor(s)?;
+        let pr = self.pr.clone()?;
+        (!said.remark.from_ai).then_some((pr, said))
+    }
+
     /// What this key does to the remark under the cursor, for a hint. `None` if that is
     /// nothing.
     pub(in crate::ui) fn name_in_talk(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
@@ -225,15 +240,21 @@ impl Detail {
         Some(step.name())
     }
 
+    /// The files in front, with their places in the list.
+    fn files(&self) -> Vec<&FileChange> {
+        let shown = self.shown_changes().filter(|_| self.tab == Tab::Changes);
+        let Some((shown, changes)) = shown.and_then(|shown| Some((shown.changes()?, shown))) else {
+            return Vec::new();
+        };
+        let files = shown.files.iter();
+        files.filter(|file| changes.has(&file.path)).collect()
+    }
+
     /// How many files in front show only their names, so that a search misses
     /// what is in them.
     pub(super) fn folded_count(&self) -> usize {
-        let changes = self.changes().filter(|_| self.tab == Tab::Changes);
-        let files = changes.map_or(&[][..], |changes| &changes.files);
-        files
-            .iter()
-            .filter(|file| self.is_folded(&file.path))
-            .count()
+        let files = self.files().into_iter();
+        files.filter(|file| self.is_folded(file)).count()
     }
 
     /// A search has to see everything.
@@ -252,8 +273,10 @@ impl Detail {
         if self.tab != Tab::Changes {
             return;
         }
-        let folded = self.picked.folded.remove(&pr);
-        if folded.is_some_and(|paths| !paths.is_empty()) {
+        let folded = self.files().into_iter().filter(|file| self.is_folded(file));
+        let open: changes::Folds = folded.map(|file| (file.path.clone(), false)).collect();
+        if !open.is_empty() {
+            self.picked.files.entry(pr).or_default().extend(open);
             self.prepared = Prepared::default();
         }
     }
@@ -313,7 +336,13 @@ impl Detail {
         if parts.iter().any(|part| part != first) {
             return Err(TOO_FAR);
         }
-        let file = changes.files.get(first.0).ok_or(NO_CODE)?;
+        let (file, rows) = match self.shown_changes() {
+            Some(Shown::Only { new, .. }) => {
+                let path = &new.files.get(first.0).ok_or(NO_CODE)?.path;
+                rows_in(changes, path, &rows).ok_or(ONLY_IN_NEW)?
+            }
+            _ => (changes.files.get(first.0).ok_or(NO_CODE)?, rows),
+        };
         let note = LineRemark::about(&file.path, &rows, "").ok_or(NO_CODE)?;
         Ok(note.within(file))
     }
@@ -342,13 +371,13 @@ impl Detail {
         let About::Line { file, hunk, line } = about else {
             return None;
         };
-        match &self.changes()?.files.get(file)?.body {
+        match &self.shown_changes()?.changes()?.files.get(file)?.body {
             ChangeBody::Rows(hunks) => hunks.get(hunk)?.lines.get(line),
             _ => None,
         }
     }
 
-    fn about_cursor(&self, subject: &Subject) -> Option<About> {
+    pub(super) fn about_cursor(&self, subject: &Subject) -> Option<About> {
         if self.tab != Tab::Changes {
             return None;
         }
@@ -358,19 +387,79 @@ impl Detail {
     }
 
     fn file_at_cursor(&self, subject: &Subject) -> Option<&FileChange> {
-        let (About::Listed(index) | About::File(index) | About::Line { file: index, .. }) =
-            self.about_cursor(subject)?;
-        self.changes()?.files.get(index)
+        let index = self.about_cursor(subject)?.file();
+        self.shown_changes()?.changes()?.files.get(index)
     }
 
-    fn is_folded(&self, path: &str) -> bool {
-        let folded = self.pr.as_ref().and_then(|pr| self.picked.folded(pr));
-        folded.is_some_and(|paths| paths.contains(path))
+    fn is_folded(&self, file: &FileChange) -> bool {
+        let folds = self.pr.as_ref().and_then(|pr| self.picked.files(pr));
+        changes::is_folded(file, folds)
+    }
+
+    /// Whether something in the changes is as old as it says.
+    pub(super) fn has_comments(&self, pr: &PrId) -> bool {
+        let talk = self.looks.talk(pr);
+        talk.is_some_and(|talk| !talk.threads.is_empty())
+    }
+
+    /// The conversation between the code that the cursor is on.
+    fn said_between(&self, subject: &Subject) -> Option<ThreadId> {
+        if self.tab != Tab::Changes {
+            return None;
+        }
+        let doc = self.doc(subject);
+        let index = self.pagers[self.tab.index()].index(&doc);
+        doc.rows.get(index)?.said.clone()
+    }
+
+    /// Shows all of it in the Review tab, where it can be answered.
+    fn go_to_thread(&mut self, id: ThreadId, subject: &Subject) {
+        let Some(pr) = self.pr.clone() else {
+            return;
+        };
+        let mut threads = self.looks.talk(&pr).into_iter().flat_map(|x| &x.threads);
+        let Some(part) = threads.find(|x| x.id == id).map(review::part_of) else {
+            return;
+        };
+        self.picked.end_selection();
+        self.picked.folds.entry(pr).or_default().insert(id, false);
+        self.prepared = Prepared::default();
+        self.tab = Tab::Review;
+        let doc = self.doc(subject);
+        if let Some(row) = doc.start(&part) {
+            self.pagers[Tab::Review.index()].jump(&doc, row);
+        }
     }
 
     pub(super) fn changes(&self) -> Option<&Changes> {
         self.looks.changes(self.pr.as_ref()?)
     }
+}
+
+/// The same rows of the whole pull request, since a note is about these. The numbers of
+/// removed lines mean another version there.
+fn rows_in<'a>(
+    changes: &'a Changes,
+    path: &str,
+    rows: &[&Row],
+) -> Option<(&'a FileChange, Vec<&'a Row>)> {
+    let file = changes.files.iter().find(|file| file.path == path)?;
+    let ChangeBody::Rows(hunks) = &file.body else {
+        return None;
+    };
+    let same = |row: &&Row| {
+        let number = row.new?;
+        let mut parts = hunks.iter().enumerate();
+        parts.find_map(|(part, hunk)| {
+            let mut lines = hunk.lines.iter();
+            let line = lines.find(|x| x.new == Some(number) && x.text == row.text)?;
+            Some((part, line))
+        })
+    };
+    let found: Option<Vec<_>> = rows.iter().map(same).collect();
+    let (parts, rows): (Vec<_>, Vec<_>) = found?.into_iter().unzip();
+    let is_one = parts.iter().all(|part| Some(part) == parts.first());
+    is_one.then_some((file, rows))
 }
 
 /// What to say about copied lines, of which some were `cut`.

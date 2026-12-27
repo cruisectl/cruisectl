@@ -104,9 +104,11 @@ fn an_agent_can_wait_for_an_answer_or_for_help() {
         (SessionState::Waiting(Why::asks("Which?")), "Answer claude"),
         (SessionState::Failed("x".into()), "Help claude, it failed"),
         (SessionState::Stalled, "Help claude, it stalled"),
+        (limited(false), "Go on with claude after its limit"),
         (waiting(Wants::Permission), "Give claude permission"),
         (waiting(Wants::Login), "Log in claude"),
         (waiting(Wants::Turn), "Go on with claude"),
+        (waiting(Wants::GoOn), "Go on with claude after its limit"),
         (
             SessionState::Ended(How::EngineLost),
             "Check on claude, it ended",
@@ -116,6 +118,14 @@ fn an_agent_can_wait_for_an_answer_or_for_help() {
         let ui = tab(s, story(151), "1");
         assert!(value(&ui, "You").starts_with(what), "{}", ui.text());
     }
+}
+
+#[test]
+fn an_agent_can_wait_for_its_limit() {
+    let s = with(|s| session_in(s, 151).state = limited(true));
+    let ui = tab(s, story(151), "1");
+    let waits = value(&ui, "claude").starts_with("Waits for its usage limit");
+    assert!(waits, "{}", ui.text());
 }
 
 #[test]

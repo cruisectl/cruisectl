@@ -17,6 +17,7 @@ fn id(name: &str) -> RemarkId {
 /// A thread that an AI began at this second.
 fn thread(name: &str, second: i64) -> Thread {
     let remark = Remark {
+        by_agent: false,
         id: id(name),
         author: lena(),
         from_ai: true,
@@ -141,7 +142,12 @@ fn only_the_first_remark_of_a_thread_can_be_a_repeat() {
 
 fn own(answer: Answered, edited: Option<Timestamp>) -> OwnAnswer {
     let at = at(5);
-    OwnAnswer { answer, at, edited }
+    OwnAnswer {
+        answer,
+        at,
+        edited,
+        by_agent: false,
+    }
 }
 
 #[test]

@@ -18,6 +18,7 @@ use super::deeds::{Deeds, Known, Reviews, Texts};
 use super::disk::Disk;
 use super::edit::Edits;
 use super::hub::Hub;
+use super::last_looks::LastLooks;
 use super::linking::Links;
 use super::login::Whose;
 use super::marks::Marks;
@@ -33,7 +34,7 @@ use super::trouble::{Source, Trouble};
 use super::undo::Undo;
 use super::wish::Wish;
 use crate::domain::work::WorkView;
-use crate::domain::{BoardKind, Person, Session, Snapshot, Story, StoryKey};
+use crate::domain::{BoardKind, Person, PrId, Session, Snapshot, Story, StoryKey};
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
 use crate::store::{Loaded, Store, StoreError};
 
@@ -92,6 +93,7 @@ pub struct State {
     pub known: Known,
     pub texts: Texts,
     pub reviews: Reviews,
+    pub last_looks: LastLooks,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -151,6 +153,7 @@ impl State {
             known: Known::default(),
             texts: Texts::default(),
             reviews: Reviews::default(),
+            last_looks: LastLooks::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -221,6 +224,7 @@ impl State {
         self.load_github();
         self.load_deeds();
         self.load_reviews();
+        self.load_last_looks();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();
@@ -250,6 +254,8 @@ impl State {
         self.show_marks(&mut stories);
         let account = self.whose.account.as_ref();
         let has = |key: &StoryKey| find(&stories, key).is_some();
+        let prs = self.linked_prs(&stories);
+        let is_shown = |id: &PrId| prs.iter().any(|pr| pr.id == *id);
         Snapshot {
             unsaved: self.new_stories.shown(account, has),
             edits: self.edits.shown(&self.whose.account),
@@ -263,7 +269,8 @@ impl State {
             board: self.board.board,
             sprints: self.board.sprints.clone(),
             columns: self.board.columns.clone(),
-            prs: self.linked_prs(&stories),
+            last_looks: self.last_looks.among(is_shown),
+            prs,
             stories,
             denied: self.board.denied.clone(),
             repos: self.github.data.repos.clone(),
@@ -271,6 +278,7 @@ impl State {
             sessions: self.own.with_others(&self.sessions),
             shells: self.own.shells(),
             works: self.works.clone(),
+            checks: self.new_stories.checks(),
             pending: self.pending(),
             putting_back: self.putting_back(),
             under_way: self.deeds.under_way(),
