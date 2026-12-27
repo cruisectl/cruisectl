@@ -1,8 +1,11 @@
 //! What was done in some days, by the user and by agents.
 //!
-//! Each source gives its [`Facts`]. A [`Report`] has them together, and everything once.
+//! Each source gives its [`Facts`]. A [`Report`] has them together, and what was done
+//! only once, even if several sources know of it.
 //! Hours come only from logged time or from what the user has entered: nothing here
 //! works them out from anything else.
+
+use std::ops::Range;
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -15,13 +18,15 @@ mod item;
 mod markdown;
 mod merge;
 mod pages;
+mod pairs;
 #[cfg(test)]
 mod tests;
 mod words;
 
 pub use csv::csv;
 pub use item::{
-    AgentTime, Day, Done, Hours, HoursSource, Item, Place, Source, StoryLine, Unread, Who,
+    AgentTime, Day, Done, Hours, HoursSource, Item, Missing, Place, Source, StoryLine, To, Unread,
+    Who,
 };
 pub use markdown::markdown;
 pub use pages::{Page, Span, StoryPart};
@@ -31,7 +36,12 @@ const MOST_DAYS: i64 = 92;
 /// The day may be longer on which clocks go back.
 const LONGEST: SignedDuration = SignedDuration::from_hours(24 * MOST_DAYS + 1);
 
-/// The time that a report is about. It is never empty.
+/// How far our clock and that of a service can be apart for the same thing, with the way
+/// to the service in between.
+const NEAR: SignedDuration = SignedDuration::from_mins(2);
+
+/// The time that a report is about. It has only whole days in the time zone of the user:
+/// otherwise a page would lack a part of its day without a word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Ends")]
 pub struct Period {
@@ -66,7 +76,7 @@ pub enum PeriodProblem {
 
 impl Period {
     /// `until` is the first moment that doesn't belong to it.
-    pub fn between(from: Timestamp, until: Timestamp) -> Result<Self, PeriodProblem> {
+    fn between(from: Timestamp, until: Timestamp) -> Result<Self, PeriodProblem> {
         if until <= from {
             return Err(PeriodProblem::Backwards);
         }
@@ -89,6 +99,21 @@ impl Period {
         Self::between(start(first)?, start(next)?)
     }
 
+    /// All days that have something of this time, such as those of a sprint, which seldom
+    /// starts at midnight. `ends` is the first moment that doesn't belong to it.
+    pub fn around(
+        starts: Timestamp,
+        ends: Timestamp,
+        zone: &TimeZone,
+    ) -> Result<Self, PeriodProblem> {
+        if ends <= starts {
+            return Err(PeriodProblem::Backwards);
+        }
+        let day = |at: Timestamp| zone.to_datetime(at).date();
+        let last = day(ends - SignedDuration::from_nanos(1));
+        Self::of_days(day(starts), last, zone)
+    }
+
     pub fn starts(&self) -> Timestamp {
         self.from
     }
@@ -98,11 +123,19 @@ impl Period {
         self.until
     }
 
+    /// What each source has to read. It is a little more than the period, because one source
+    /// can have something just before midnight that another one has just after it.
+    pub fn to_read(&self) -> Range<Timestamp> {
+        let start = self.from.checked_sub(NEAR).unwrap_or(Timestamp::MIN);
+        let end = self.until.checked_add(NEAR).unwrap_or(Timestamp::MAX);
+        start..end
+    }
+
     pub fn contains(&self, at: Timestamp) -> bool {
         self.from <= at && at < self.until
     }
 
-    /// All of its days, in their order. The first and the last one can be there in part.
+    /// All of its days, in their order.
     fn days(&self, zone: &TimeZone) -> Vec<Date> {
         let day = |at: Timestamp| zone.to_datetime(at).date();
         let last = day(self.until - SignedDuration::from_nanos(1));
@@ -111,18 +144,26 @@ impl Period {
     }
 }
 
-/// What one source knows. Whatever it could not read has to be in `unread`: a report can't
-/// notice by itself that something is missing.
+/// What one source knows about [`Period::to_read`]. Less isn't enough: the work of an agent
+/// around midnight could become the user's, and count for two days.
+///
+/// Whatever a source could not read has to be in `unread`, since a report can't notice by
+/// itself that something is missing.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Facts {
     pub stories: Vec<StoryLine>,
     pub items: Vec<Item>,
+    /// What was undone, and the undoing itself, as our log has them. A report has neither,
+    /// even if a service still tells of both.
+    pub undone: Vec<Item>,
+    /// Two that are equal both count, so a source must not give the same one twice.
     pub hours: Vec<Hours>,
+    /// As for the hours.
     pub agent_time: Vec<AgentTime>,
     pub unread: Vec<Unread>,
 }
 
-/// Everything that was done in a period, once.
+/// Everything that was done in a period.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub period: Period,
@@ -133,6 +174,7 @@ pub struct Report {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Detail {
     All,
-    /// Without agents, commit IDs, names of repos and links to them.
+    /// Without agents, commit IDs, names of repos and links to them. It still tells what
+    /// kind of thing could not be read.
     ForClient,
 }

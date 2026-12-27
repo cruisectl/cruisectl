@@ -109,6 +109,7 @@ fn hours_count_on_their_day_only() {
     let facts = Facts {
         hours: vec![
             logged("PAY-1", "2026-12-07T23:30:00Z", 30),
+            typed("2026-12-06"),
             typed("2026-12-08"),
             typed("2026-12-09"),
             typed("2026-12-10"),

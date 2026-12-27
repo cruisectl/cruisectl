@@ -55,6 +55,7 @@ fn full() -> Facts {
     Facts {
         stories: vec![story("PAY-1", "Pay by card")],
         items: all,
+        undone: Vec::new(),
         hours: vec![
             logged("PAY-1", "2026-12-07T10:00:00Z", 90),
             Hours {
@@ -75,7 +76,7 @@ fn the_markdown_has_everything() {
 
 Not everything could be read:
 
-- Reviews on GitHub: GitHub gave no answer in time.
+- Reviews in shop/pay: GitHub gave no answer in time.
 
 ## [PAY-1](https://example.atlassian.net/browse/PAY-1): Pay by card
 
@@ -107,7 +108,7 @@ fn a_client_sees_no_agent() {
 
 Not everything could be read:
 
-- Reviews on GitHub: GitHub gave no answer in time.
+- Reviews
 
 ## [PAY-1](https://example.atlassian.net/browse/PAY-1): Pay by card
 
@@ -146,22 +147,25 @@ fn the_page_of_a_day_names_the_day_only_once() {
 #[test]
 fn the_csv_has_everything() {
     let story = "PAY-1,Pay by card";
+    let page = "https://example.atlassian.net/browse/PAY-1";
     let pay = "https://github.com/shop/pay";
     let rows = [
-        ",,,,Not read: Reviews on GitHub: GitHub gave no answer in time.,,".to_string(),
-        format!("2026-12-07,{story},me,Moved to In Review,,"),
+        ",,,,Not read: Reviews in shop/pay: GitHub gave no answer in time.,,".to_string(),
+        format!("2026-12-07,{story},me,Moved to In Review,{page},"),
         format!("2026-12-08,{story},me,Opened shop/pay#7: Try again after an error,{pay}/pull/7,"),
-        format!("2026-12-08,{story},\"me, with claude\",Answered a comment on shop/pay#7,,"),
-        format!("2026-12-08,{story},me,Answered a comment,,"),
-        format!("2026-12-08,{story},me,Merged shop/pay#7: Try again after an error,,"),
-        format!("not known,{story},me,\"Approved the deployment of shop/pay to test, prod\",,"),
+        format!("2026-12-08,{story},\"me, with claude\",Answered a comment on shop/pay#7,{page},"),
+        format!("2026-12-08,{story},me,Answered a comment,{page},"),
+        format!("2026-12-08,{story},me,Merged shop/pay#7: Try again after an error,{page},"),
+        format!(
+            "not known,{story},me,\"Approved the deployment of shop/pay to test, prod\",{page},"
+        ),
         format!(
             "2026-12-07,{story},claude,Committed abcdef0 in shop/pay: Try again after an error,\
              {pay}/commit/abcdef0123456789,"
         ),
-        format!("2026-12-07,{story},claude,\"Ran for 1h 5m, which is no time of work\",,"),
-        format!("2026-12-07,{story},me,Time logged in Jira,,90"),
-        format!("2026-12-08,{story},me,Time not logged in Jira,,45"),
+        format!("2026-12-07,{story},claude,\"Ran for 1h 5m, which is no time of work\",{page},"),
+        format!("2026-12-07,{story},me,Time logged in Jira,{page},90"),
+        format!("2026-12-08,{story},me,Time not logged in Jira,{page},45"),
         "2026-12-08,,,me,Approved shop/pay#9: Show the total,,".to_string(),
     ];
 
@@ -193,8 +197,7 @@ fn an_unread_source_is_in_both_exports() {
     };
     for detail in [Detail::All, Detail::ForClient] {
         for text in [as_markdown(facts(), detail), as_csv(facts(), detail)] {
-            assert!(text.contains("Reviews on GitHub"), "{text}");
-            assert!(text.contains("no answer in time"), "{text}");
+            assert!(text.contains("Reviews"), "{text}");
         }
         let text = as_markdown(facts(), detail);
         let nothing = "Nothing was found in what could be read.";
@@ -235,6 +238,9 @@ fn a_title_can_not_run_in_a_spreadsheet() {
         "\t=1",
         "\r=1",
         "\u{ff1d}1",
+        "\u{ff0b}1",
+        "\u{ff0d}1",
+        "\u{ff20}1",
         "\u{200b}=1",
     ] {
         let csv = as_csv(titled(title), Detail::All);
@@ -260,7 +266,8 @@ fn a_title_can_not_break_a_row() {
 
     let field = "\"a,b \"\"c\"\" d\"";
     let what = "\"Committed abc in shop/pay: a,b \"\"c\"\" d\"";
-    let row = format!("2026-12-08,PAY-1,{field},me,{what},,\r\n");
+    let page = "https://example.atlassian.net/browse/PAY-1";
+    let row = format!("2026-12-08,PAY-1,{field},me,{what},{page},\r\n");
     assert_eq!(csv, format!("{HEAD}{row}"));
 }
 
@@ -333,8 +340,9 @@ fn names_can_not_change_the_form_either() {
             ..ran("2026-12-08T10:00:00Z", 60)
         }],
         unread: vec![Unread {
-            what: evil.into(),
+            place: Some(evil.into()),
             why: evil.into(),
+            ..unread()
         }],
         ..Facts::default()
     };
@@ -460,4 +468,137 @@ fn a_short_run_is_not_zero_minutes() {
     let text = as_markdown(facts, Detail::All);
     let words = "claude ran for less than a minute, which is no time of work";
     assert!(text.contains(words), "{text}");
+}
+
+/// Each cell as a spreadsheet reads it that splits at semicolons.
+fn cells(row: &str) -> Vec<String> {
+    let mut cells = vec![String::new()];
+    let mut is_quoted = false;
+    let mut is_start = true;
+    let mut signs = row.chars().peekable();
+    while let Some(c) = signs.next() {
+        let was_start = std::mem::take(&mut is_start);
+        let cell = cells.last_mut().expect("a cell");
+        match c {
+            '"' if was_start => is_quoted = true,
+            '"' if is_quoted && signs.next_if_eq(&'"').is_some() => cell.push('"'),
+            '"' if is_quoted => is_quoted = false,
+            ';' if !is_quoted => {
+                cells.push(String::new());
+                is_start = true;
+            }
+            _ => cell.push(c),
+        }
+    }
+    cells
+}
+
+#[test]
+fn no_part_of_a_title_can_run_where_semicolons_split() {
+    let check = |title: &str| {
+        let csv = as_csv(titled(title), Detail::All);
+        for row in csv.lines() {
+            for cell in cells(row) {
+                let start = cell.trim_start().chars().next();
+                let is_formula = start.is_some_and(|c| "=+-@".contains(c));
+                assert!(!is_formula, "{title:?} gives the cell {cell:?} in:\n{csv}");
+            }
+        }
+    };
+    for title in [
+        "a;\"=1+1;b",
+        "a;\"=1",
+        "a; \"=1",
+        "a;\"\"=1",
+        "a;\" \"+1",
+        "\"=1;\"-1",
+    ] {
+        check(title);
+    }
+    let mut random = fastrand::Rng::with_seed(7);
+    for _ in 0..5000 {
+        let signs = ['a', ';', '"', '=', '-', ' ', ',', '\''];
+        let length = random.usize(1..9);
+        let title: String = (0..length).filter_map(|_| random.choice(signs)).collect();
+        check(&title);
+    }
+}
+
+#[test]
+fn a_title_calls_nobody_and_closes_nothing_on_github() {
+    for (title, expected) in [
+        ("Thanks @anna and @shop/pay", "Thanks @ anna and @ shop/pay"),
+        ("Ask a@evil.example", "Ask a@ evil.example"),
+        ("See https://evil.example/x", "See https\\://evil.example/x"),
+        ("See WWW.evil.example", "See WWW\\.evil.example"),
+        ("Fixes #12", "Fixes \\# 12"),
+        ("Pay @ 9: a.b", "Pay @ 9: a.b"),
+    ] {
+        let text = as_markdown(titled(title), Detail::All);
+        assert_eq!(text.matches(expected).count(), 2, "{title:?} in:\n{text}");
+    }
+}
+
+#[test]
+fn the_name_of_a_repo_makes_no_title_close_an_issue() {
+    let done = Done::Committed {
+        repo: "shop/fix".into(),
+        sha: Sha("abc".into()),
+        title: "#12 is done".into(),
+    };
+    let facts = items(vec![item("2026-12-08T10:00:00Z", done)]);
+
+    let text = as_markdown(facts, Detail::All);
+
+    assert!(text.contains("in shop/fix: \\# 12 is done"), "{text}");
+}
+
+#[test]
+fn a_name_at_the_start_of_an_entry_begins_no_list() {
+    let deed = |name: &str| {
+        let deed = item("2026-12-08T10:00:00Z", moved("Done"));
+        items(vec![by(Who::Agent(name.into()), deed)])
+    };
+    let of_the_day = |facts| {
+        let pages = report(facts).pages(&zone());
+        markdown(&pages[2], Detail::All, &zone())
+    };
+    let (_, plain) = read(&of_the_day(deed("x")));
+    for name in ["1. x", "12) x", "- x", "+ x", "* x", "# x", "> x", "[ ] x"] {
+        let text = of_the_day(deed(name));
+        let (shown, kinds) = read(&text);
+        assert_eq!(kinds, plain, "{name:?} became:\n{text}");
+        assert!(shown.contains(name), "{name:?} is not in:\n{shown}");
+    }
+}
+
+#[test]
+fn a_client_only_sees_what_kind_of_thing_is_missing() {
+    let again = Unread {
+        place: Some("shop/web".into()),
+        ..unread()
+    };
+    let facts = Facts {
+        unread: vec![unread(), again],
+        ..Facts::default()
+    };
+
+    let text = as_markdown(facts.clone(), Detail::ForClient);
+    let expected = "Not everything could be read:\n\n- Reviews\n\nNothing was found";
+    assert!(text.contains(expected), "{text}");
+    let csv = as_csv(facts, Detail::ForClient);
+    assert_eq!(csv, format!("{HEAD_FOR_CLIENT},,,Not read: Reviews,,\r\n"));
+}
+
+#[test]
+fn a_gap_that_is_only_about_agents_is_not_for_a_client() {
+    for what in [Missing::WhoDidIt, Missing::RunningTime] {
+        let text = as_markdown(missing(what), Detail::ForClient);
+        assert!(text.ends_with("\n\nNothing was found.\n"), "{text}");
+        assert!(!text.contains("Not everything"), "{text}");
+        let csv = as_csv(missing(what), Detail::ForClient);
+        assert_eq!(csv, HEAD_FOR_CLIENT);
+        let text = as_markdown(missing(what), Detail::All);
+        assert!(text.contains("in shop/pay: GitHub gave"), "{text}");
+    }
 }

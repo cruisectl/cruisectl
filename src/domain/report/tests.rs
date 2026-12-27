@@ -5,6 +5,7 @@ mod export;
 mod merge;
 mod pages;
 mod period;
+mod random;
 
 /// Central Europe, without asking the computer for its list of time zones.
 fn zone() -> TimeZone {
@@ -55,7 +56,15 @@ fn agent() -> Who {
 }
 
 fn moved(to: &str) -> Done {
-    Done::Moved { to: to.into() }
+    Done::Moved(To::Status(to.into()))
+}
+
+/// As our log has it.
+fn moved_into(name: &str, statuses: &[&str]) -> Done {
+    Done::Moved(To::Column {
+        name: name.into(),
+        statuses: statuses.iter().map(|&name| name.into()).collect(),
+    })
 }
 
 fn pr(number: u32) -> PrId {
@@ -124,7 +133,8 @@ fn ran(when: &str, seconds: u64) -> AgentTime {
 
 fn unread() -> Unread {
     Unread {
-        what: "Reviews on GitHub".into(),
+        what: Missing::Reviews,
+        place: Some("shop/pay".into()),
         why: "GitHub gave no answer in time.".into(),
     }
 }
@@ -132,6 +142,13 @@ fn unread() -> Unread {
 fn items(items: Vec<Item>) -> Facts {
     Facts {
         items,
+        ..Facts::default()
+    }
+}
+
+fn missing(what: Missing) -> Facts {
+    Facts {
+        unread: vec![Unread { what, ..unread() }],
         ..Facts::default()
     }
 }

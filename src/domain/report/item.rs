@@ -31,9 +31,7 @@ pub enum Who {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Done {
     /// The story has another status.
-    Moved {
-        to: String,
-    },
+    Moved(To),
     Committed {
         repo: String,
         sha: Sha,
@@ -59,6 +57,20 @@ pub enum Done {
         repo: String,
         run: u64,
         environments: Vec<String>,
+    },
+}
+
+/// Where a story was moved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum To {
+    /// The name of the status, as Jira has it.
+    Status(String),
+    /// A column of the board, which is all that our log has.
+    Column {
+        name: String,
+        /// The names of the statuses in this column. Empty if nobody knows them any more, for
+        /// example because the board has no such column now.
+        statuses: Vec<String>,
     },
 }
 
@@ -120,8 +132,27 @@ pub struct AgentTime {
 /// Something that is missing in a report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unread {
-    /// Such as `Reviews on GitHub`.
-    pub what: String,
-    /// A sentence.
+    pub what: Missing,
+    /// Where, such as a repo, if it isn't missing everywhere.
+    pub place: Option<String>,
+    /// A sentence. A client gets to see neither this nor the place.
     pub why: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Missing {
+    Stories,
+    Moves,
+    Commits,
+    PullRequests,
+    Reviews,
+    Answers,
+    Deployments,
+    Hours,
+    /// Something in our log. Nobody knows what it was.
+    Something,
+    /// Whether it was the user or an agent. What was done is there.
+    WhoDidIt,
+    /// How long agents ran.
+    RunningTime,
 }

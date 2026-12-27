@@ -6,7 +6,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use super::pages::day_of;
-use super::words::{deed, gap, one_line, running_time};
+use super::words::{address, deed, gaps, one_line, running_time};
 use super::{Detail, HoursSource, Item, Page, StoryPart};
 
 /// What a spreadsheet takes for the start of a formula, also in the wide form of East
@@ -27,14 +27,15 @@ struct Row<'a> {
 }
 
 /// One row for each thing that was done, and for the hours of each day on a story. What
-/// is missing in the report stands at the top.
+/// is missing in the report stands at the top. Where a thing has no link of its own, that
+/// of its story is there.
 pub fn csv(page: &Page, detail: Detail, zone: &TimeZone) -> String {
     let head = match detail {
         Detail::All => "day,story,title,who,what,link,minutes\r\n",
         Detail::ForClient => "day,story,title,what,link,minutes\r\n",
     };
-    let gaps = page.unread.iter().map(|unread| Row {
-        what: format!("Not read: {}", gap(unread)),
+    let gaps = gaps(page, detail).into_iter().map(|gap| Row {
+        what: format!("Not read: {gap}"),
         ..Row::default()
     });
     let parts = page.stories.iter();
@@ -50,6 +51,7 @@ fn rows<'a>(part: &'a StoryPart, detail: Detail, zone: &TimeZone) -> Vec<Row<'a>
         Row {
             story: story.map_or(String::new(), |story| one_line(&story.key.0)),
             title: title.map_or(String::new(), one_line),
+            link: address(story.and_then(|story| story.link.as_deref())),
             ..Row::default()
         }
     };
@@ -59,7 +61,7 @@ fn rows<'a>(part: &'a StoryPart, detail: Detail, zone: &TimeZone) -> Vec<Row<'a>
             day: day(item.day(zone)),
             who: item.who.name(),
             what: title.map_or(what.clone(), |title| format!("{what}: {title}")),
-            link: item.address(detail),
+            link: item.address(detail).or(row().link),
             ..row()
         }
     };
@@ -121,7 +123,8 @@ fn field(text: &str) -> String {
         if is_start && FORMULA.contains(&c) {
             out.push('\'');
         }
-        is_start = c == ';' || (is_start && c.is_whitespace());
+        // A quote there begins a cell or ends an empty one, and is gone then.
+        is_start = c == ';' || (is_start && (c.is_whitespace() || c == '"'));
         out.push(c);
     }
     if out.contains([',', ';', '"']) {

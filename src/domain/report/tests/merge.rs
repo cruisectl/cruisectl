@@ -166,8 +166,174 @@ fn the_name_of_a_repo_is_the_same_in_capitals() {
         from_log(item("2026-12-08T10:00:00Z", ours)),
         item("2026-12-08T10:00:00Z", opened(7)),
     ];
+    assert_eq!(left(all).len(), 1);
+
+    let approved = |repo: &str, environment: &str| {
+        let done = Done::Deployed {
+            repo: repo.into(),
+            run: 7,
+            environments: vec![environment.into()],
+        };
+        item("2026-12-08T10:00:00Z", done)
+    };
+    let all = vec![
+        from_log(approved("Shop/Pay", "Prod")),
+        approved("shop/pay", "prod"),
+    ];
+    assert_eq!(left(all).len(), 1);
+}
+
+#[test]
+fn a_commit_is_the_same_in_every_repo() {
+    let fork = Done::Committed {
+        repo: "anna/pay".into(),
+        sha: Sha("abc".into()),
+        title: String::new(),
+    };
+    let all = vec![
+        item("2026-12-08T10:00:00Z", commit("abc")),
+        item("2026-12-08T10:00:00Z", fork),
+    ];
 
     assert_eq!(left(all).len(), 1);
+}
+
+#[test]
+fn what_was_done_to_two_things_counts_twice() {
+    let answered = |number| Done::Answered(Place::Pr(pr(number)));
+    let approved = |run| Done::Deployed {
+        repo: "shop/pay".into(),
+        run,
+        environments: vec!["prod".into()],
+    };
+    for (one, other) in [
+        (answered(7), answered(8)),
+        (
+            reviewed(7, Verdict::Approved),
+            reviewed(8, Verdict::Approved),
+        ),
+        (approved(7), approved(8)),
+    ] {
+        let all = vec![
+            from_log(item("2026-12-08T10:00:00Z", one)),
+            item("2026-12-08T10:00:00Z", other),
+        ];
+        assert_eq!(left(all.clone()).len(), 2, "{all:?}");
+    }
+}
+
+#[test]
+fn a_column_stands_for_each_of_its_statuses() {
+    let ours = |statuses: &[&str]| {
+        let done = moved_into("Finished", statuses);
+        from_log(item("2026-12-08T10:00:01Z", done))
+    };
+    let theirs = item("2026-12-08T10:00:00Z", moved("Released"));
+
+    for statuses in [&["Done", "released"][..], &["Released"]] {
+        let left = left(vec![ours(statuses), theirs.clone()]);
+        assert_eq!(left, std::slice::from_ref(&theirs));
+    }
+    assert_eq!(left(vec![ours(&["Done"]), theirs]).len(), 2);
+
+    // The board can have lost this status since then.
+    let theirs = item("2026-12-08T10:00:00Z", moved("Finished"));
+    assert_eq!(left(vec![ours(&["Done"]), theirs]).len(), 1);
+}
+
+#[test]
+fn a_column_that_is_gone_can_be_any_status_but_only_one() {
+    let ours = from_log(item("2026-12-08T10:00:01Z", moved_into("Old", &[])));
+    let theirs = |when, to| item(when, moved(to));
+    let near = theirs("2026-12-08T10:00:00Z", "Done");
+    let far = theirs("2026-12-08T10:01:00Z", "To Do");
+
+    let left = left(vec![by(agent(), ours), far.clone(), near.clone()]);
+    assert_eq!(left, [by(agent(), near), far]);
+}
+
+#[test]
+fn two_quick_moves_to_different_columns_stay_two() {
+    let ours = |when, name, statuses: &[&str]| from_log(item(when, moved_into(name, statuses)));
+    let theirs = |when, to| item(when, moved(to));
+    let all = vec![
+        by(
+            agent(),
+            ours("2026-12-08T10:00:01Z", "Review", &["Checking"]),
+        ),
+        ours("2026-12-08T10:00:02Z", "Finished", &["Released"]),
+        // The clocks differ, so the times alone would mix them up.
+        theirs("2026-12-08T10:00:02Z", "Checking"),
+        theirs("2026-12-08T10:00:03Z", "Released"),
+    ];
+
+    let left = left(all);
+    let expected = [
+        by(agent(), theirs("2026-12-08T10:00:02Z", "Checking")),
+        theirs("2026-12-08T10:00:03Z", "Released"),
+    ];
+    assert_eq!(left, expected);
+}
+
+#[test]
+fn of_two_answers_close_together_the_right_one_is_the_agents() {
+    let answer = |when| item(when, Done::Answered(Place::Pr(pr(7))));
+    let mine = answer("2026-12-08T10:00:00Z");
+    let theirs = answer("2026-12-08T10:01:30Z");
+    let ours = by(agent(), from_log(answer("2026-12-08T10:01:29Z")));
+
+    let left = left(vec![ours, mine.clone(), theirs.clone()]);
+    assert_eq!(left, [mine, by(agent(), theirs)]);
+}
+
+#[test]
+fn a_move_that_was_undone_is_left_out_in_both_sources() {
+    let there = "2026-12-08T10:00:00Z";
+    let back = "2026-12-08T10:01:00Z";
+    let later = item("2026-12-08T12:00:00Z", moved("Done"));
+    let facts = Facts {
+        items: vec![
+            item(there, moved("Done")),
+            item(back, moved("To Do")),
+            later.clone(),
+        ],
+        undone: vec![
+            from_log(item(there, moved_into("Done", &["Done"]))),
+            from_log(item(back, moved_into("To Do", &["To Do"]))),
+            // Jira doesn't have this one, or could not be read.
+            from_log(item("2026-12-08T11:00:00Z", moved_into("Done", &["Done"]))),
+        ],
+        ..Facts::default()
+    };
+
+    let facts = report(facts).facts;
+    assert_eq!(facts.items, [later]);
+    assert_eq!(facts.undone, []);
+}
+
+#[test]
+fn an_agents_move_just_before_midnight_is_no_move_of_the_user() {
+    let ours = by(
+        agent(),
+        from_log(item("2026-12-06T22:59:59Z", moved("Done"))),
+    );
+    let theirs = item("2026-12-06T23:00:01Z", moved("Done"));
+
+    assert!(period().to_read().contains(&at("2026-12-06T22:59:59Z")));
+    let left = left(vec![ours, theirs.clone()]);
+    assert_eq!(left, [by(agent(), theirs)]);
+}
+
+#[test]
+fn a_link_that_only_the_log_has_stays() {
+    let link = Some("https://github.com/shop/pay/pull/7".to_string());
+    let ours = Item {
+        link: link.clone(),
+        ..from_log(item("2026-12-08T10:00:00Z", opened(7)))
+    };
+
+    let left = left(vec![ours, item("2026-12-08T10:00:00Z", opened(7))]);
+    assert_eq!(left[0].link, link);
 }
 
 #[test]

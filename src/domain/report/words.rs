@@ -3,7 +3,7 @@
 //! Names and titles come from outside. Here they lose all that isn't text, but not what
 //! means something to Markdown or to a spreadsheet.
 
-use super::{AgentTime, Detail, Done, Item, Place, StoryPart, Unread, Who};
+use super::{AgentTime, Detail, Done, Item, Missing, Page, Place, StoryPart, To, Unread, Who};
 use crate::clean::clean;
 use crate::domain::pr_text::is_harmless;
 use crate::domain::{PrId, Sha, Verdict, work_time};
@@ -19,7 +19,9 @@ pub fn one_line(text: &str) -> String {
 /// What was done, and the title of what it was done to.
 pub fn deed(done: &Done, detail: Detail) -> (String, Option<String>) {
     let (what, title) = match done {
-        Done::Moved { to } => (format!("Moved to {to}"), None),
+        Done::Moved(To::Status(to) | To::Column { name: to, .. }) => {
+            (format!("Moved to {to}"), None)
+        }
         Done::Committed { repo, sha, title } => (committed(repo, sha, detail), Some(title)),
         Done::Opened { pr, title } => (format!("Opened {}", named(pr, detail)), Some(title)),
         Done::Merged { pr, title } => (format!("Merged {}", named(pr, detail)), Some(title)),
@@ -78,8 +80,46 @@ pub fn running_time(time: &AgentTime) -> String {
     format!("{length}, which is no time of work")
 }
 
-pub fn gap(unread: &Unread) -> String {
-    format!("{}: {}", one_line(&unread.what), one_line(&unread.why))
+/// What could not be read, one line each. A client gets only the kind of it: the rest can
+/// name repos and agents.
+pub fn gaps(page: &Page, detail: Detail) -> Vec<String> {
+    let mut gaps: Vec<String> = Vec::new();
+    for unread in &page.unread {
+        let gap = match detail {
+            Detail::All => Some(gap(unread)),
+            Detail::ForClient => for_client(unread.what).map(Into::into),
+        };
+        // Several repos can lack the same.
+        gaps.extend(gap.filter(|gap| !gaps.contains(gap)));
+    }
+    gaps
+}
+
+fn gap(unread: &Unread) -> String {
+    let what = match unread.what {
+        Missing::WhoDidIt => "What was done by agents and what by you",
+        Missing::RunningTime => "How long agents ran",
+        what => for_client(what).unwrap_or_default(),
+    };
+    let place = unread.place.as_deref().map(one_line);
+    let place = place.map_or(String::new(), |place| format!(" in {place}"));
+    format!("{what}{place}: {}", one_line(&unread.why))
+}
+
+/// `None` if nothing is missing for a client.
+fn for_client(what: Missing) -> Option<&'static str> {
+    Some(match what {
+        Missing::Stories => "Stories",
+        Missing::Moves => "Moves of stories",
+        Missing::Commits => "Commits",
+        Missing::PullRequests => "Pull requests",
+        Missing::Reviews => "Reviews",
+        Missing::Answers => "Answered comments",
+        Missing::Deployments => "Approved deployments",
+        Missing::Hours => "Logged time",
+        Missing::Something => "Some of the work",
+        Missing::WhoDidIt | Missing::RunningTime => return None,
+    })
 }
 
 /// The address, if it can stand in a text that others open. A client gets none of an

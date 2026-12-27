@@ -4,9 +4,9 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use super::pages::{day_of, sum};
-use super::words::{address, deed, gap, one_line, running_time};
+use super::words::{address, deed, gaps, one_line, running_time};
 use super::{Detail, HoursSource, Item, Page, Span, StoryPart, Who};
-use crate::domain::work_time;
+use crate::domain::{closes_nothing, work_time};
 
 /// All that is missing in the report is named, whoever gets it.
 pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
@@ -14,10 +14,10 @@ pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
         Span::Whole { first, last } => format!("# {first} to {last}"),
         Span::Day(day) => format!("# {day}"),
     }];
-    if !page.unread.is_empty() {
+    let gaps = gaps(page, detail);
+    if !gaps.is_empty() {
         blocks.push("Not everything could be read:".into());
-        let gaps = page.unread.iter().map(|unread| escaped(&gap(unread)));
-        blocks.push(list(gaps));
+        blocks.push(list(gaps.iter().map(|gap| escaped(gap))));
     }
     let stories = page.stories.iter().filter(|part| !part.is_empty(detail));
     let before = blocks.len();
@@ -25,7 +25,7 @@ pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
         blocks.extend(Writer { page, detail, zone }.story(part));
     }
     if blocks.len() == before {
-        let nothing = if page.unread.is_empty() {
+        let nothing = if gaps.is_empty() {
             "Nothing was found."
         } else {
             "Nothing was found in what could be read."
@@ -82,8 +82,8 @@ impl Writer<'_> {
 
     fn item(&self, item: &Item) -> String {
         let (what, title) = deed(&item.done, self.detail);
+        let title = title.map_or(String::new(), |title| after(&what, &title));
         let what = linked(&what, item.address(self.detail));
-        let title = title.map_or(String::new(), |title| format!(": {}", escaped(&title)));
         let day = self.day(item.day(self.zone));
         let (before, after) = match (&item.who, self.detail) {
             (Who::Me, _) | (_, Detail::ForClient) => (String::new(), String::new()),
@@ -130,19 +130,50 @@ fn linked(text: &str, address: Option<&str>) -> String {
     address.map_or_else(|| text.clone(), |address| format!("[{text}]({address})"))
 }
 
+/// The title behind what was done to it. Together they must not close an issue either, such
+/// as with a repo that is called `fix`.
+fn after(what: &str, title: &str) -> String {
+    let before = closes_nothing(&format!("{what}: "));
+    let both = closes_nothing(&format!("{what}: {title}"));
+    let title = both.strip_prefix(&before).unwrap_or(title);
+    format!(": {}", escaped(title))
+}
+
 /// One line of text that stays only text, also for readers that know more than plain
-/// Markdown, such as formulas and footnotes.
+/// Markdown, such as formulas and footnotes, and also on GitHub: there it calls nobody,
+/// links nowhere and closes no issue.
 fn escaped(line: &str) -> String {
+    let line = closes_nothing(line);
+    let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let digits = line.len() - digits.len();
     let mut out = String::with_capacity(line.len());
     let mut before = ' ';
-    for c in line.chars() {
+    for (at, c) in line.char_indices() {
+        let rest = &line[at..];
+        // At the start, these begin an entry of a list.
+        let is_marker = match c {
+            '-' | '+' => at == 0,
+            '.' | ')' => at == digits && digits > 0,
+            _ => false,
+        };
         // At the end of a heading, signs like this one would disappear.
         let is_heading = c == '#' && before == ' ';
-        if is_heading || r"\`*_[]<>|~&$^{}".contains(c) {
+        let is_address = rest.starts_with("://") || (c == '.' && ends_with_www(&line[..at]));
+        let is_form = r"\`*_[]<>|~&$^{}".contains(c);
+        if is_marker || is_heading || is_address || is_form {
             out.push('\\');
         }
         out.push(c);
+        // Nothing else keeps GitHub from telling somebody of that name.
+        if c == '@' && rest[1..].starts_with(|next: char| !next.is_whitespace()) {
+            out.push(' ');
+        }
         before = c;
     }
     out
+}
+
+fn ends_with_www(text: &str) -> bool {
+    let last = text.len().checked_sub(3).and_then(|at| text.get(at..));
+    last.is_some_and(|last| last.eq_ignore_ascii_case("www"))
 }
