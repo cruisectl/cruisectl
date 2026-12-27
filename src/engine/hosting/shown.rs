@@ -1,5 +1,6 @@
 //! The works as the user sees them.
 
+use super::sources::criteria_in;
 use crate::domain::Snapshot;
 use crate::domain::proof::{CriterionId, ProofFile, ProofPage};
 use crate::domain::work::{WorkId, WorkPage, WorkView};
@@ -33,20 +34,16 @@ impl Engine {
     }
 }
 
-/// What is known about a work without asking anybody. Another site can have a story with
-/// the same key.
+/// What is known about a work without asking anybody.
 fn around(work: WorkId, snapshot: &Snapshot) -> Around {
     let mut works = snapshot.works.iter().flatten();
     let Some(work) = works.find(|known| known.id == work) else {
         return Around::default();
     };
-    let is_here = snapshot.is_same_site(work.account.as_ref());
-    let mut stories = snapshot.stories.iter().filter(|_| is_here);
-    let story = stories.find(|story| story.key == work.story);
     let mut prs = snapshot.prs.iter();
     let pr = prs.find(|pr| Some(&pr.id) == work.pr.as_ref());
     Around {
-        criteria: story.map(|story| story.criteria.clone()),
+        criteria: criteria_in(snapshot, work.account.as_ref(), &work.story),
         pr: pr.cloned(),
     }
 }

@@ -224,6 +224,11 @@ impl Sources for Team {
         self.story.lock().expect("a story").clone().map(Box::new)
     }
 
+    fn criteria(&self, _: &SavedWork) -> Option<Vec<String>> {
+        let story = self.story.lock().expect("a story");
+        story.as_ref().ok().map(|story| story.criteria.clone())
+    }
+
     async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {
         let mut means = self.means.lock().expect("means");
         let now = means.clone();
