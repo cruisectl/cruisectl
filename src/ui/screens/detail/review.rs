@@ -10,7 +10,7 @@ use super::doc::{Doc, GAP};
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
-    Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Subject, Talk, Thread, ThreadId,
+    Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Sha, Subject, Talk, Thread, ThreadId,
     ThreadKind,
 };
 use crate::ui::screens::looks::{self, Looks};
@@ -234,7 +234,7 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
             doc.line(row);
         }
         draw_text(doc, thread, remark);
-        if let Some(answer) = remark.answer.as_ref().and_then(answer) {
+        if let Some(answer) = answer(remark) {
             doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, context.theme.good());
         }
     }
@@ -413,13 +413,24 @@ fn suggested_against(thread: &Thread) -> Option<Vec<&Row>> {
 }
 
 /// What the user or an agent said about it here. That it is resolved, the group says.
-fn answer(answer: &Answered) -> Option<String> {
-    Some(match answer {
+fn answer(remark: &Remark) -> Option<String> {
+    Some(match remark.answer.as_ref()? {
         Answered::Resolved => return None,
+        Answered::Rejected(why) if remark.by_agent => {
+            let why = ended(&clean(why));
+            format!("An agent rejected this, and the reviewing one agrees: {why} {ONLY_HERE}")
+        }
+        Answered::Fixed {
+            commit,
+            in_branch: Some(true),
+        } if remark.by_agent => {
+            let commit = short(commit);
+            format!("An agent fixed this in {commit}, and the reviewing one agrees. {ONLY_HERE}")
+        }
         Answered::Seen => format!("Seen. {ONLY_HERE}"),
         Answered::Rejected(why) => format!("Rejected: {} {ONLY_HERE}", ended(&clean(why))),
         Answered::Fixed { commit, in_branch } => {
-            let commit: String = clean(&commit.0).chars().take(7).collect();
+            let commit = short(commit);
             match in_branch {
                 Some(true) => format!("Fixed in {commit}."),
                 Some(false) => format!("Fixed in {commit}, which isn't in the branch."),
@@ -427,6 +438,10 @@ fn answer(answer: &Answered) -> Option<String> {
             }
         }
     })
+}
+
+fn short(commit: &Sha) -> String {
+    clean(&commit.0).chars().take(7).collect()
 }
 
 /// So that another sentence can follow.

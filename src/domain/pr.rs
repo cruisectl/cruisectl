@@ -162,6 +162,9 @@ pub struct RemarkHead {
 pub struct ThreadHead {
     pub id: ThreadId,
     pub is_resolved: bool,
+    /// See [`Thread::unread`](super::Thread::unread).
+    #[serde(default)]
+    pub unread: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

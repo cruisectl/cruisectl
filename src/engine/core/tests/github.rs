@@ -5,7 +5,12 @@ use jiff::{SignedDuration, Timestamp};
 use super::hanging_disk::hang;
 use super::noted::run_sql;
 use super::*;
-use crate::domain::{Answered, Consent, Deed, Pr, PrId, RemarkHead, RemarkId, RemarkKind, Repo};
+use crate::domain::fixtures::at;
+use crate::domain::{
+    Answered, Consent, Deed, OwnAnswer, Pr, PrId, RemarkHead, RemarkId, RemarkKind, Repo,
+};
+use crate::engine::hosting::Here;
+use crate::engine::works::{AnswerChange, Answers};
 use crate::ports::{GitHubAsk, GitHubData, GitHubFetched};
 
 pub(super) async fn of_demo(t: &Setup) -> GitHubData {
@@ -315,4 +320,32 @@ async fn every_answer_to_a_remark_is_there_after_a_restart() {
     assert_eq!(open_remarks(&*after_restart(&t).await), []);
     t.engine.sync().await;
     assert_eq!(open_remarks(&t.now()), [], "GitHub still says open");
+}
+
+/// Whoever takes such an answer for saved never saves it again.
+#[tokio::test(start_paused = true)]
+async fn the_works_only_read_answers_that_are_on_the_disk() {
+    let (t, _, open) = with_remarks().await;
+    let (pr, remark) = open[0].clone();
+    let here = Here::new(&t.engine);
+    let answer = OwnAnswer {
+        answer: Answered::Rejected("Nobody pays in yen.".into()),
+        at: at(1),
+        edited: None,
+        by_agent: true,
+    };
+    let new = AnswerChange {
+        remark: remark.clone(),
+        was: None,
+        now: Some(answer.clone()),
+    };
+    run_sql(&t, "ALTER TABLE remark_answers RENAME TO away");
+    assert!(here.change(&pr, vec![new]).await.is_err());
+    assert!(here.of(&pr).await.is_err(), "it isn't saved");
+
+    run_sql(&t, "ALTER TABLE away RENAME TO remark_answers");
+
+    let read = here.of(&pr).await.expect("the answers");
+    assert_eq!(read.get(&remark), Some(&answer));
+    assert_eq!(open_remarks(&*after_restart(&t).await), open[1..]);
 }

@@ -6,10 +6,11 @@ mod late;
 mod lifecycle;
 mod outer;
 mod pace;
+mod parked;
 mod write;
 
 use std::ffi::OsStr;
-use std::io::{self, stdout};
+use std::io::{self, BufWriter, stdout};
 use std::mem::ManuallyDrop;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -33,6 +34,7 @@ use late::Late;
 use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
 pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
 use pace::{Pace, next};
+use parked::Parked;
 
 /// The age of the data changes even if nothing else does.
 const REDRAW: Duration = Duration::from_secs(1);
@@ -44,6 +46,9 @@ const POLL: Duration = Duration::from_millis(100);
 /// `Esc` and a key soon after it for `Alt` with that key, Neovim within 50 ms. So
 /// this has to be far shorter, or the two would come too close together.
 const HOLD: Duration = Duration::from_millis(10);
+
+/// Room for a whole frame, so that the terminal gets it in one piece.
+const FRAME: usize = 64 * 1024;
 
 /// Whatever makes the UI do something.
 #[derive(Debug)]
@@ -85,12 +90,16 @@ pub fn run(
 ) -> io::Result<()> {
     let app = app
         .with_theme(theme(env::var_os("NO_COLOR").as_deref()))
-        .with_time_zone(TimeZone::system());
+        .with_time_zone(TimeZone::system())
+        // Zellij sets it to 0.
+        .in_zellij(env::var_os("ZELLIJ").is_some());
     // First, so that no signal can end the program before it cleans up.
     listen_for_signals(sender.clone(), ALONE, end_program)?;
     // Dropping it would write to a terminal that may be gone, which panics. The
     // session shows the cursor again.
-    let mut terminal = ManuallyDrop::new(Terminal::new(CrosstermBackend::new(stdout()))?);
+    let mut terminal = ManuallyDrop::new(Terminal::new(Parked::new(CrosstermBackend::new(
+        BufWriter::with_capacity(FRAME, stdout()),
+    )))?);
     let mouse = app.uses_mouse();
     let (_session, answers) = Session::start(mouse)?;
     for key in answers.typed {
@@ -128,7 +137,7 @@ pub fn run(
 /// because terminals disagree about the width of some characters, so parts of
 /// the last scene could stay.
 fn draw<B: Backend>(
-    terminal: &mut Terminal<B>,
+    terminal: &mut Terminal<Parked<B>>,
     app: &App,
     drawn: &mut Option<Scene>,
 ) -> Result<(), B::Error> {
@@ -140,7 +149,11 @@ fn draw<B: Backend>(
         terminal.resize(size.into())?;
         *drawn = scene;
     }
-    terminal.draw(|frame| app.draw(frame, Timestamp::now()))?;
+    let place = terminal.backend().place();
+    terminal.draw(|frame| {
+        app.draw(frame, Timestamp::now());
+        place.set(app.chosen_place());
+    })?;
     Ok(())
 }
 
@@ -162,14 +175,19 @@ fn event_loop(
     let mut pace = Pace::default();
     loop {
         let mut tick = |app: &mut App| {
-            let effects = app.on_tick(Timestamp::now());
-            effects.into_iter().for_each(&mut on_effect);
+            for effect in app.on_tick(Timestamp::now()) {
+                match lend(app, effect, &mut edit)? {
+                    Lent::Over(when) => away = Some(when),
+                    Lent::Not(effect) => on_effect(effect),
+                }
+            }
+            io::Result::Ok(())
         };
-        tick(app);
+        tick(app)?;
         draw(app)?;
         pace.has_drawn(Instant::now());
         // Only the drawing knows how much room there is for a program.
-        tick(app);
+        tick(app)?;
         let mut first = match next(app, inputs) {
             Ok(input) => input,
             Err(RecvTimeoutError::Timeout) => continue,
@@ -183,20 +201,10 @@ fn event_loop(
                 }
                 pace.note(&input);
                 for effect in handle(app, input)? {
-                    match effect {
-                        Effect::Quit => return Ok(()),
-                        Effect::Edit(about) => {
-                            away = Some(lend(app, What::Story(&about), &mut edit)?);
-                        }
-                        Effect::EditPost(about) => {
-                            away = Some(lend(app, What::Post(&about), &mut edit)?);
-                        }
-                        Effect::EditText(text) => {
-                            let start = Timestamp::now();
-                            app.on_edited_text(edit(What::Text(&text))?);
-                            away = Some(start..=Timestamp::now());
-                        }
-                        effect => on_effect(effect),
+                    match lend(app, effect, &mut edit)? {
+                        Lent::Over(when) => away = Some(when),
+                        Lent::Not(Effect::Quit) => return Ok(()),
+                        Lent::Not(effect) => on_effect(effect),
                     }
                 }
             }
@@ -210,15 +218,28 @@ fn event_loop(
     }
 }
 
-/// Returns when the editor had the keys.
+enum Lent {
+    /// When the editor had the keys.
+    Over(RangeInclusive<Timestamp>),
+    /// The effect is for somebody else.
+    Not(Effect),
+}
+
+/// Runs the editor if the effect is for it, and tells the app what became of it.
 fn lend(
     app: &mut App,
-    what: What,
+    effect: Effect,
     edit: &mut impl FnMut(What) -> io::Result<Edited>,
-) -> io::Result<RangeInclusive<Timestamp>> {
+) -> io::Result<Lent> {
     let start = Timestamp::now();
-    app.on_edited(edit(what)?);
-    Ok(start..=Timestamp::now())
+    match effect {
+        Effect::Edit(about) => app.on_edited(edit(What::Story(&about))?),
+        Effect::EditPost(about) => app.on_edited(edit(What::Post(&about))?),
+        Effect::EditText(text) => app.on_edited_text(edit(What::Text(&text))?),
+        Effect::View(file) => app.on_viewed(&file, &edit(What::File(&file))?),
+        effect => return Ok(Lent::Not(effect)),
+    }
+    Ok(Lent::Over(start..=Timestamp::now()))
 }
 
 fn is_for_editor(input: &Input, away: Option<&RangeInclusive<Timestamp>>) -> bool {

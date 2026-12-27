@@ -64,8 +64,8 @@ pub struct Count {
 #[derive(Default)]
 pub struct Sessions {
     pub running: HashMap<Uuid, Entry>,
-    /// The last views, oldest first.
-    ended: VecDeque<(Uuid, Option<Arc<View>>)>,
+    /// The last views, oldest first, and whether a user typed in it at the end.
+    ended: VecDeque<(Uuid, Option<Arc<View>>, bool)>,
     /// Nothing starts any more.
     pub is_closed: bool,
 }
@@ -151,13 +151,23 @@ impl Terminals {
             return Ok(());
         }
         let mut ended = sessions.ended.iter();
-        let (_, view) = ended.find(|(id, _)| *id == session).ok_or(UNKNOWN)?;
+        let (_, view, _) = ended.find(|(id, ..)| *id == session).ok_or(UNKNOWN)?;
         client.desk.open(session);
         client.desk.put(session, |mail| {
             mail.view.clone_from(view);
             mail.has_ended = true;
         });
         Ok(())
+    }
+
+    /// Whether a user types in it right now, or did when it ended.
+    pub fn has_focus(&self, session: Uuid) -> bool {
+        let sessions = self.sessions();
+        if let Some(entry) = sessions.running.get(&session) {
+            return entry.viewers.borrow().has_focus();
+        }
+        let mut ended = sessions.ended.iter();
+        ended.any(|(id, _, has_focus)| *id == session && *has_focus)
     }
 
     pub fn close(&self, session: Uuid, client: &Client) -> Result<(), &'static str> {
@@ -191,7 +201,7 @@ impl Terminals {
         match sessions.running.get(&session) {
             Some(entry) if is_open => act(entry),
             Some(_) => Err(NOT_OPEN),
-            None if sessions.ended.iter().any(|(id, _)| *id == session) => Err(HAS_ENDED),
+            None if sessions.ended.iter().any(|(id, ..)| *id == session) => Err(HAS_ENDED),
             None => Err(UNKNOWN),
         }
     }
@@ -275,7 +285,7 @@ impl Terminals {
         let sessions = self.sessions();
         let entry = match sessions.running.get(&session) {
             Some(entry) => entry,
-            None if sessions.ended.iter().any(|(id, _)| *id == session) => return Err(HAS_ENDED),
+            None if sessions.ended.iter().any(|(id, ..)| *id == session) => return Err(HAS_ENDED),
             None => return Err(UNKNOWN),
         };
         // An error means that it is being stopped already.
@@ -307,6 +317,12 @@ impl Terminals {
             release.recv()
         });
         begun.await.expect("should begin");
+    }
+
+    /// Gives each session the room that it has when so many are running.
+    #[cfg(test)]
+    pub fn share_among(&self, running: usize) {
+        self.0.budget.send_replace(self.0.history / running);
     }
 
     /// Does one search after the other, and those from now on only after the sender
@@ -430,7 +446,8 @@ impl Shared {
             mail.view = view.clone().or(mail.view.take());
             mail.has_ended = true;
         });
-        sessions.ended.push_back((id, view));
+        let has_focus = entry.viewers.borrow().has_focus();
+        sessions.ended.push_back((id, view, has_focus));
         if sessions.ended.len() > MAX_ENDED {
             sessions.ended.pop_front();
         }

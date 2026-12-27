@@ -115,6 +115,7 @@ fn the_plan_for_a_merge_knows_the_own_answers() {
         answer: Answered::Rejected("We need it.".into()),
         at: Timestamp::UNIX_EPOCH,
         edited: None,
+        by_agent: false,
     };
     hub.load_answers([(pr_id(1), remark.id.clone(), answer)]);
 
@@ -144,6 +145,7 @@ fn hub_with_repeat(old: &RemarkHead, new: &RemarkHead) -> Hub {
         answer: Answered::Rejected("We need it.".into()),
         at: Timestamp::UNIX_EPOCH,
         edited: None,
+        by_agent: false,
     };
     hub.load_answers([(pr_id(1), old.id.clone(), answer)]);
     hub
@@ -151,6 +153,7 @@ fn hub_with_repeat(old: &RemarkHead, new: &RemarkHead) -> Hub {
 
 fn talk_of(head: &RemarkHead) -> Talk {
     let remark = Remark {
+        by_agent: false,
         id: head.id.clone(),
         author: head.author.clone(),
         from_ai: head.from_ai,
@@ -170,6 +173,7 @@ fn talk_of(head: &RemarkHead) -> Talk {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -232,6 +236,7 @@ fn the_plan_for_a_merge_sees_a_remark_that_the_list_lacks() {
         thread: Some(ThreadHead {
             id: ThreadId("PRRT_1".into()),
             is_resolved: true,
+            unread: 0,
         }),
         ..of_ai(number)
     };

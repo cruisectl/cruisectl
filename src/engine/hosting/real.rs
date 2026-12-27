@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::answers::Here;
 use super::folders::{Beside, GitFolders};
 use super::live::Live;
 use super::sources::Now;
@@ -37,6 +38,7 @@ impl Host {
             folders: folders.clone(),
             book: book.clone(),
             github: ports.github.clone(),
+            answers: Arc::new(Here::new(engine)),
             clock: Arc::new(RealClock),
             hidden,
         };
@@ -56,7 +58,7 @@ impl Host {
 
 /// If settings are gone that were there once, the usual ones must not count: those of the
 /// user can be stricter.
-fn settings_in(file: PathBuf, flags: String) -> ReadSettings {
+pub(in crate::engine) fn settings_in(file: PathBuf, flags: String) -> ReadSettings {
     let were_there = AtomicBool::default();
     Arc::new(move |are_there| match Config::load_if_there(&file) {
         Ok(Some(config)) => {

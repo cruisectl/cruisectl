@@ -74,11 +74,12 @@ pub use home::{AgentHome, HomeLock};
 pub use leftovers::clear_leftovers;
 pub use network::{FIRST_LOCAL_PORT, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
-pub(crate) use network::{Internet, tests as network_tests};
+pub(crate) use network::{Internet, LocalModel, tests as network_tests};
 #[cfg(test)]
 pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
 pub use quiet::{Question, QuestionError, Reply, ask};
+pub(crate) use sandbox::find as find_bwrap;
 pub use sandbox::sandbox_works;
 pub(crate) use tail::Tail;
 

@@ -5,6 +5,7 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod answers;
 mod book;
 mod build;
 mod carry_out;
@@ -20,7 +21,9 @@ mod old;
 mod open_points;
 mod outside;
 mod page;
+mod people;
 mod plan;
+mod questions;
 mod readiness;
 mod review;
 mod saying;
@@ -44,10 +47,11 @@ use uuid::Uuid;
 
 pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
-use self::findings::{Findings, decision_note};
+use self::findings::Findings;
 pub use self::outside::{
-    Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide, Newest, Outside, Page,
-    Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
+    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
+    Newest, Outside, Page, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start,
+    TestRun, Tested,
 };
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
@@ -58,7 +62,10 @@ pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::review::Decision;
-use crate::domain::work::{Event, Hold, LeftOver, LoopRules, Open, WeakId, Wish, Work, WorkId};
+use crate::domain::work::{
+    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotPicked, Open, Picked, WeakId, Wish, Work,
+    WorkId,
+};
 use crate::domain::{JiraAccount, StoryKey};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
@@ -76,6 +83,8 @@ const NO_END: &str = "Nobody can tell whether its last step has ended, so nothin
     next start of the engine looks again: close cruisectl, run cruisectl stop, and open it.";
 const HAS_BEGUN: &str =
     "This work doesn't wait to begin any more, so it has no place in the queue.";
+const NO_TEXT: &str = "This comment has no text.";
+const HAS_COMMENT: &str = "The agent has this comment already.";
 const NO_REASON: &str = "Write why this is fine. Nothing was changed.";
 const NO_QUEUE: &str = "Could not read in which order new works begin, so the oldest comes first. \
      Move them if you want another order.";
@@ -278,11 +287,34 @@ impl Works {
         }
         let notes = self.hub.outside.book.notes(NoteKind::Finding, id).await;
         let notes = notes.map_err(|error| trouble(&error))?;
-        let finding = Findings::of(&notes, work).decided(work, &point, &decision)?;
+        let known = Findings::of(&notes, work);
+        let finding = known.decided(work, &point, &decision)?;
         let is_wanted = decision == Decision::Wants;
-        let note = decision_note(&finding, &decision);
+        let now = self.hub.outside.clock.now();
+        let note = known.decision_note(&point, &finding, decision, now);
         let wish = Wish::Decide { point, is_wanted };
         self.send(id, wish, Said::Decision(note)).await
+    }
+
+    /// Has an agent look into this comment of a person.
+    pub async fn pick(&self, id: WorkId, comment: Picked) -> Result<(), String> {
+        self.check_loaded()?;
+        let comment = comment.tidy();
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        if let Some(why) = work.why_not_picked(&comment) {
+            return Err(match why {
+                NotPicked::Empty => NO_TEXT.into(),
+                NotPicked::Known => HAS_COMMENT.into(),
+                NotPicked::TooMany => format!(
+                    "The agent has {MOST_PICKED} comments that it hasn't looked into yet. Give it \
+                     more once it is done with those."
+                ),
+                NotPicked::NotNow => NOTHING_CHANGED.into(),
+            });
+        }
+        self.wish(id, Wish::Pick(comment)).await
     }
 
     /// Gives a work back that the user had taken over, with the files that are in its

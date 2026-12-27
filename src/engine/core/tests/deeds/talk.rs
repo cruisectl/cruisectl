@@ -1,10 +1,15 @@
 //! What stays open or settled after a thread was resolved or opened again.
 
+use std::collections::HashMap;
+
 use super::*;
-use crate::domain::fixtures::lena;
+use crate::domain::fixtures::{at, lena};
 use crate::domain::{
-    Answered, Flaw, RemarkHead, RemarkId, RemarkKind, Repeat, SeenRemark, ThreadHead, ThreadId,
+    Answered, Flaw, OwnAnswer, RemarkHead, RemarkId, RemarkKind, Repeat, SeenRemark, ThreadHead,
+    ThreadId,
 };
+use crate::engine::hosting::Here;
+use crate::engine::works::{AnswerChange, Answers};
 use crate::ports::GitHubPart;
 
 pub(super) fn id(name: &str) -> RemarkId {
@@ -57,6 +62,7 @@ impl World {
             thread: Some(ThreadHead {
                 id: thread(),
                 is_resolved,
+                unread: 0,
             }),
         };
         let heads: Vec<_> = names.iter().map(head).collect();
@@ -393,5 +399,56 @@ async fn after_the_clock_was_set_back_an_opened_thread_is_open() {
     w.agree(1, &turn(&w.pr().id, false, &["1"])).await;
     w.tell_talk(false, &["1"]).await;
 
+    assert_eq!(w.open(), [id("1")]);
+}
+
+/// What the works save has to be there after the next start, or the user would be asked
+/// about it again. What the user has said meanwhile stays.
+#[tokio::test(start_paused = true)]
+async fn the_answers_of_the_works_are_saved_unless_the_user_was_faster() {
+    let w = World::new().await;
+    w.tell_talk(false, &["1", "2"]).await;
+    let pr = w.pr().id;
+    let new = |name, was| AnswerChange {
+        remark: id(name),
+        was,
+        now: Some(OwnAnswer {
+            answer: Answered::Rejected("Nobody pays in yen.".into()),
+            at: at(1),
+            edited: None,
+            by_agent: true,
+        }),
+    };
+    let before = Here::new(&w.t.engine).of(&pr).await.expect("answers");
+    assert_eq!(before.len(), 0);
+    w.reject("2").await;
+
+    let changes = vec![new("1", None), new("2", None)];
+    let changed = Here::new(&w.t.engine).change(&pr, changes).await;
+
+    assert_eq!(changed, Ok(()));
+    assert_eq!(w.open(), []);
+    let w = w.after_a_crash().await;
+    let now = Here::new(&w.t.engine).of(&pr).await.expect("answers");
+    assert_eq!(
+        now[&id("1")].answer,
+        new("1", None).now.expect("one").answer
+    );
+    assert_eq!(
+        (now[&id("1")].by_agent, now[&id("2")].by_agent),
+        (true, false)
+    );
+    let other = PrId {
+        number: 999,
+        ..pr.clone()
+    };
+    assert_eq!(Here::new(&w.t.engine).of(&other).await, Ok(HashMap::new()));
+
+    let was = now.get(&id("1")).cloned();
+    let gone = AnswerChange {
+        now: None,
+        ..new("1", was)
+    };
+    assert_eq!(Here::new(&w.t.engine).change(&pr, vec![gone]).await, Ok(()));
     assert_eq!(w.open(), [id("1")]);
 }

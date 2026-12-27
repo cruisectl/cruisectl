@@ -127,7 +127,9 @@ impl WorkFolders {
         let deadline = self.deadline(folder);
         match self.import_locked(folder, &[], &deadline).await? {
             Imported::Diverged { .. } => return Err(Refused::Rewritten(since.clone()).into()),
-            Imported::NeedsYou { .. } => return Err(GitError::AgentWork),
+            Imported::NeedsYou { .. } | Imported::TakenOut { .. } => {
+                return Err(GitError::AgentWork);
+            }
             Imported::Nothing | Imported::Commits { .. } => {}
         }
         let tip = tip_of(own, folder).await?;

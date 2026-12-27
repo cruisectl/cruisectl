@@ -95,6 +95,7 @@ pub fn files(tree: Tree) -> Yield {
         tree,
         answers: Vec::new(),
         not_told: Vec::new(),
+        to_know: None,
     }
 }
 

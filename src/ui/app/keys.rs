@@ -6,6 +6,7 @@ use jiff::Timestamp;
 use super::dialogs::Dialog;
 use super::{App, Effect, Note, Unseen};
 use crate::ui::command::{self, Cmd};
+use crate::ui::forms::SEND;
 use crate::ui::key::{Key, as_everywhere, display};
 use crate::ui::keymap::Press;
 use crate::ui::screens::prompt::{Kind, Prompt, Typed};
@@ -15,12 +16,26 @@ const RESTART_KEY: char = 'r';
 /// Does the same everywhere, also where letters are text.
 const RESTART_ANYWHERE: &str = "Ctrl+r";
 
+/// Where the terminal or Zellij keeps `Ctrl+s` for itself, `F2` sends as well. It isn't
+/// `Alt+Enter`, because tmux makes that of an `Esc` with an `Enter` soon after it.
+fn sending(event: KeyEvent) -> KeyEvent {
+    if event.code != KeyCode::F(2) || !event.modifiers.is_empty() {
+        return event;
+    }
+    KeyEvent {
+        code: SEND.code,
+        modifiers: SEND.modifiers,
+        ..event
+    }
+}
+
 impl App {
     /// `now` is when the key was pressed.
     pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
         if event.kind == KeyEventKind::Release {
             return self.on_key_up(event);
         }
+        self.note_seen(now);
         self.note = None;
         self.made = None;
         self.last_click = None;
@@ -58,7 +73,7 @@ impl App {
         }
         if !self.dialogs.is_empty() {
             self.forget_keys();
-            return self.on_dialog_key(event, now);
+            return self.on_dialog_key(sending(event), now);
         }
         self.on_bound_key(event)
     }
@@ -236,7 +251,10 @@ impl App {
                 if is_shutdown && prompt.is_clicked {
                     return self.shut_down(true);
                 }
-                self.run_typed(prompt.text())
+                match command::improve(prompt.text()) {
+                    Some(note) => self.improve_story(note, prompt.story.as_ref()),
+                    None => self.run_typed(prompt.text()),
+                }
             }
             Some(prompt) => {
                 self.set_filter(prompt.text());

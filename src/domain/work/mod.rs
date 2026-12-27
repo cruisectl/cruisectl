@@ -67,6 +67,7 @@ mod next;
 mod order_text;
 mod own_words;
 mod page;
+mod pick;
 mod points;
 mod progress;
 mod queue;
@@ -108,6 +109,7 @@ pub use order_text::{
 };
 pub use own_words::OwnWords;
 pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
+pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub use points::failed_checks;
 pub use progress::Fingerprint;
 pub use queue::may_start;
@@ -117,7 +119,9 @@ pub use rules::{
     CHECK_SHARE, FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
     TRIES,
 };
-pub use settle::{AskedChange, AskedPoint, Dispute, ToSettle, Unsettled};
+pub use settle::{
+    Answerer, AskedChange, AskedPoint, Dispute, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled,
+};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
     Before, Conversation, LimitKind, Merged, Spent, Step, StepEnd, StepRecord, Tree, Yield,

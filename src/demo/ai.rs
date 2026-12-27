@@ -45,6 +45,8 @@ impl Programs for MadeUp {
             () = sleep(TIME) => {}
         }
         let answer = match job.data["note"].as_str() {
+            // Only a story that is there already has a text.
+            note if job.data["text"].is_string() => improved(&job.data, note),
             Some(note) => story(note),
             // Only a story that is checked has comments.
             None if job.data["comments"].is_array() => check(&job.data["title"]),
@@ -84,6 +86,19 @@ fn ideas() -> serde_json::Value {
             &["Which reasons may we show?"],
         ),
     ]})
+}
+
+/// The story with a little more, so that there is something to see.
+fn improved(story: &serde_json::Value, note: Option<&str>) -> serde_json::Value {
+    let line = note.map(|note| note.split_whitespace().collect::<Vec<_>>().join(" "));
+    let line = line.unwrap_or_else(|| "If something goes wrong, customers see what to do".into());
+    let text = story["text"].as_str().unwrap_or_default().trim_end();
+    json!({
+        "title": story["title"],
+        "text": format!("{text}\n\nThe AI of the demo made this up:\n\n- [ ] {line}\n"),
+        "questions": [],
+        "questions_title": "Open questions",
+    })
 }
 
 /// Not each story is ready, so that there is something to see.

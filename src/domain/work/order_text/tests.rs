@@ -236,6 +236,7 @@ fn thread(remarks: Vec<Remark>) -> Thread {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -248,6 +249,7 @@ fn thread(remarks: Vec<Remark>) -> Thread {
 /// Of an AI.
 fn remark(id: &str, text: &str) -> Remark {
     Remark {
+        by_agent: false,
         id: RemarkId(id.into()),
         author: Person {
             id: "copilot".into(),
