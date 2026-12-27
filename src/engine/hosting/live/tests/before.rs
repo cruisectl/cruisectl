@@ -3,7 +3,8 @@
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
-use crate::domain::fixtures::key;
+use crate::config::Config;
+use crate::domain::fixtures::{key, story};
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
@@ -147,6 +148,22 @@ async fn the_next_agent_goes_on_with_the_branch_of_the_last_one() {
         why.ends_with("can't be looked at: The disk is away."),
         "{why}"
     );
+}
+
+#[tokio::test]
+async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
+    let stage = Stage::new().await;
+    let home = Some(stage.dir.path());
+    let config = Config::parse(&of_repo("branch = \"{key}\""), home).expect("settings");
+    let cases = [
+        ("shop/billing-api#12", "12"),
+        ("shop/web#12", "shop.web_12"),
+    ];
+    for (issue, expected) in cases {
+        let (story, repo) = (story(issue), &config.repos[0]);
+        let branch = stage.engine.branch_for(None, None, &story, repo, false);
+        assert_eq!(branch.await.name.as_deref(), Ok(expected), "{issue}");
+    }
 }
 
 #[tokio::test]
@@ -536,6 +553,28 @@ reviewer = \"gemini\"
     let why = agent.by_itself.clone().expect_err("nobody can review");
     assert!(why.contains("name it as the \"reviewer\""), "{why}");
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
+}
+
+#[tokio::test]
+async fn codex_is_offered_last_with_the_reason_why_it_can_not_start() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"codex\", \"claude\"]
+"
+    .into();
+    let offer = stage.look().await;
+    let [claude, codex] = &offer.repos[0].agents[..] else {
+        panic!("two agents");
+    };
+    assert_eq!((&*claude.id, &*codex.name), ("claude", "Codex"));
+    let why = codex.why_not.as_deref();
+    let expected = "Codex can't work in a terminal of cruisectl yet. Choose another AI program.";
+    assert_eq!(why, Some(expected));
+    let why = codex.by_itself.clone().expect_err("it can't");
+    assert!(why.contains("can't work on a story by itself yet"), "{why}");
 }
 
 /// Nobody should see a choice that can't be made.

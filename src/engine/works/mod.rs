@@ -98,6 +98,8 @@ pub struct NewWork {
     pub story: StoryKey,
     pub repo: String,
     pub branch: String,
+    /// The branch that the settings would give it now, without what comes after the key.
+    pub up_to_key: String,
     pub beside: Beside,
 }
 
@@ -183,7 +185,7 @@ impl Works {
                 owner.story.0, owner.branch
             ));
         }
-        if let Some(branch) = self.hub.lost_branch(&work.place()) {
+        if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
                  it came. Look at that branch. If you want to begin anew, put something new before \

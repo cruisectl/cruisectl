@@ -1,0 +1,135 @@
+{
+  "points": [
+    {
+      "criterion": "Criterion 1",
+      "state": "Open"
+    },
+    {
+      "criterion": "Criterion 2",
+      "state": "NotProposed"
+    },
+    {
+      "criterion": "Criterion 3",
+      "state": {
+        "Proposed": {
+          "Test": {
+            "shows": "pays with a Visa card",
+            "path": "tests/pay.rs"
+          }
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 4",
+      "state": {
+        "NotRead": {
+          "Run": {
+            "name": "Secrets"
+          }
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 5",
+      "state": {
+        "Objected": {
+          "way": {
+            "Run": {
+              "name": "Secrets"
+            }
+          },
+          "objection": "It never reads a log."
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 6",
+      "state": {
+        "Disputed": {
+          "way": {
+            "Run": {
+              "name": "Secrets"
+            }
+          },
+          "objection": "It never reads a log.",
+          "reason": "It does."
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 7",
+      "state": {
+        "Disputed": {
+          "way": {
+            "Run": {
+              "name": "Secrets"
+            }
+          },
+          "objection": "It never reads a log.",
+          "reason": null
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 8",
+      "state": {
+        "Changed": {
+          "way": {
+            "Look": {
+              "at": "the log"
+            }
+          },
+          "objection": "It never reads a log.",
+          "reason": "This is clearer."
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 9",
+      "state": {
+        "Changed": {
+          "way": {
+            "Look": {
+              "at": "the log"
+            }
+          },
+          "objection": "It never reads a log.",
+          "reason": null
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 10",
+      "state": {
+        "Settled": {
+          "Test": {
+            "shows": "pays",
+            "path": null
+          }
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 11",
+      "state": {
+        "ByUser": {
+          "Look": {
+            "at": "the button to pay"
+          }
+        }
+      }
+    }
+  ],
+  "gone": [
+    {
+      "criterion": "The button is blue",
+      "state": {
+        "ByUser": {
+          "Look": {
+            "at": "the button"
+          }
+        }
+      }
+    }
+  ]
+}

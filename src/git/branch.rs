@@ -3,11 +3,15 @@
 use crate::domain::StoryKey;
 
 const LONGEST: usize = 100;
+/// What a longer key has too much makes the name longer instead of its title shorter: the
+/// names of a repo and its owner on GitHub can have 140 characters.
+const ROOM_FOR_KEY: usize = 40;
 /// Git has a file for each branch, in a folder for each part before a `/`. Few
 /// file systems take longer names, and Git adds to them.
 const LONGEST_PART: usize = 240;
 const LONGEST_OF_ALL: usize = 1000;
 const TYPE: &str = "{type}";
+const ANY_KEY: &str = "{key";
 const KEY: &str = "{key}";
 /// For repos that only allow lowercase.
 const LOWER_KEY: &str = "{key:lower}";
@@ -28,26 +32,32 @@ pub enum NameError {
     Invalid(String),
 }
 
-/// The branch for a story, such as `feat/PAY-142-round-totals`. The title is
-/// cut at a word if the name would get too long.
+/// The branch for a story in this repo, such as `feat/PAY-142-round-totals`. The
+/// title is cut at a word if the name would get too long.
 pub fn branch_name(
+    repo: &str,
     pattern: &str,
     key: &StoryKey,
     title: &str,
     issue_type: &str,
 ) -> Result<String, NameError> {
-    if !is_plain(&key.0) || !key.0.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+    let named = key.in_branch(repo);
+    let is_fine = key.issue().is_some() || is_plain(&named);
+    if !is_fine || !named.starts_with(|c: char| c.is_ascii_alphanumeric()) {
         return Err(NameError::Key(key.0.clone()));
     }
-    let pattern = pattern
-        .replace(TYPE, branch_type(issue_type))
-        .replace(LOWER_KEY, &key.0.to_ascii_lowercase())
-        .replace(KEY, &key.0);
-    if pattern.replace(TITLE, "").contains(['{', '}']) {
-        return Err(NameError::Pattern(pattern));
+    let pattern = pattern.replace(TYPE, branch_type(issue_type));
+    let with_key = |name: &str| {
+        name.replace(LOWER_KEY, &named.to_ascii_lowercase())
+            .replace(KEY, &named)
+    };
+    let known = with_key(&pattern);
+    if known.replace(TITLE, "").contains(['{', '}']) {
+        return Err(NameError::Pattern(known));
     }
-    let name = with_title(&pattern, title);
-    if name.len() > LONGEST {
+    let longest = LONGEST + named.len().saturating_sub(ROOM_FOR_KEY);
+    let name = with_title(&pattern, title, longest, with_key);
+    if name.len() > longest {
         return Err(NameError::TooLong(name));
     }
     check_branch(&name)?;
@@ -55,6 +65,16 @@ pub fn branch_name(
         return Err(NameError::Invalid(name));
     }
     Ok(name)
+}
+
+/// The pattern without what comes after the key, for the start that all branches of a story
+/// have, whatever its title is.
+pub fn up_to_key(pattern: &str) -> &str {
+    let end = pattern.find(ANY_KEY).and_then(|at| {
+        let length = pattern[at..].find('}')?;
+        Some(at + length + 1)
+    });
+    &pattern[..end.unwrap_or(pattern.len())]
 }
 
 /// Git's own rules, and no name that a command could take for an option.
@@ -98,18 +118,25 @@ fn branch_type(issue_type: &str) -> &'static str {
     }
 }
 
-fn with_title(pattern: &str, title: &str) -> String {
+/// The key comes in last, so that it is the same with and without a title.
+fn with_title(
+    pattern: &str,
+    title: &str,
+    longest: usize,
+    with_key: impl Fn(&str) -> String,
+) -> String {
     let mut slug = slug(title);
     loop {
         let name = pattern.replace(TITLE, &slug);
         if slug.is_empty() {
-            return if pattern.contains(TITLE) {
+            return with_key(&if pattern.contains(TITLE) {
                 without_gaps(&name)
             } else {
                 name
-            };
+            });
         }
-        if name.len() <= LONGEST {
+        let name = with_key(&name);
+        if name.len() <= longest {
             return name;
         }
         match slug.rfind('-') {

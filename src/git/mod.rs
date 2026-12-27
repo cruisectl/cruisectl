@@ -150,7 +150,7 @@ pub(crate) mod tests;
 pub use address::Address;
 pub use agent::AgentGit;
 pub use agreed_files::AgreedFiles;
-pub use branch::{NameError, branch_name, check_branch};
+pub use branch::{NameError, branch_name, check_branch, up_to_key};
 pub use commit::Committed;
 pub use compare::{FileKind, FilePair, FileSide, Text};
 pub use copy::Copied;

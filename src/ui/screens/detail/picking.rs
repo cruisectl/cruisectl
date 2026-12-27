@@ -16,7 +16,7 @@ use crate::domain::{
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::forms::review::{Seen, Wish};
-use crate::ui::forms::text::{Said, step};
+use crate::ui::forms::text::{Said, name};
 use crate::ui::forms::{self, Wanted};
 
 const NO_CODE: &str = "Go to a line of code first.";
@@ -212,6 +212,7 @@ impl Detail {
             .or_else(|| remarks.find(|remark| remark.open))
             .or(thread.remarks.first())?;
         let me = s.github_me.as_ref();
+        let posted = self.looks.posted(self.pr.as_ref()?, me)?;
         Some(Said {
             thread: thread.id.clone(),
             kind: thread.kind,
@@ -221,7 +222,8 @@ impl Detail {
             seen: thread.remarks.iter().map(Remark::as_seen).collect(),
             remark: remark.clone(),
             is_mine: me.is_some_and(|me| me.id == remark.author.id),
-            has_pending_review: self.talk()?.has_pending_review,
+            has_pending_review: posted.talk.has_pending_review,
+            to_post: posted.answer_to(remark, thread),
         })
     }
 
@@ -239,8 +241,7 @@ impl Detail {
         let Wanted::Text(_, wish, said) = wanted else {
             return None;
         };
-        let step = step(wish, said.as_deref()).ok()?;
-        Some(step.name())
+        name(wish, said.as_deref())
     }
 
     /// The files in front, with their places in the list.
