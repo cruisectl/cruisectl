@@ -119,7 +119,11 @@ impl fmt::Display for WayBack {
             ),
         }?;
         if let Some(last) = self.damaged.first() {
-            write!(f, "\nA later copy is damaged: {}", last.display())?;
+            let which = match &self.best {
+                Best::Copy { .. } => "A later copy",
+                Best::NoCopy | Best::Unclear { .. } => "A copy",
+            };
+            write!(f, "\n{which} is damaged: {}", last.display())?;
             match self.damaged.len() - 1 {
                 0 => {}
                 more => write!(f, " (and {more} more)")?,
@@ -235,25 +239,31 @@ fn is_whole(copy: &Path) -> rusqlite::Result<bool> {
 
 /// Moves the newer database aside and the copy into its place. It only renames, so a
 /// full disk can't stop it halfway. Each step needs the one before, and the first ones make
-/// sure that nothing happens if the same command runs again later, such as from the
-/// history of a shell.
+/// sure that nothing happens if the files have changed since: the same command can run
+/// again from the history of a shell, or the newer version was started in between.
 fn command(database: &Path, copy: &Path) -> Option<String> {
     let aside = free_name(database);
     let mut steps = vec![format!("test -e {}", quoted(copy)?)];
     for side in SIDES {
         steps.push(format!("test ! -e {}", quoted(&suffixed(&aside, side))?));
     }
-    for side in SIDES {
-        let from = suffixed(database, side);
-        if !is_missing(&from) {
-            steps.push(command_to_move(&from, &suffixed(&aside, side))?);
-        }
-    }
+    let mut moves = Vec::new();
     // A logout from GitHub didn't get to the copies, and soon one of them is the database.
+    // This comes first, since the newer version deletes the note once it got to them.
     let rest = OldGitHub::Copies.note(database);
     if !is_missing(&rest) {
-        steps.push(command_to_move(&rest, &OldGitHub::All.note(database))?);
+        moves.push(command_to_move(&rest, &OldGitHub::All.note(database))?);
     }
+    for side in SIDES {
+        let from = suffixed(database, side);
+        if is_missing(&from) {
+            // If it is there by then, it would stay beside the copy.
+            steps.push(format!("test ! -e {}", quoted(&from)?));
+        } else {
+            moves.push(command_to_move(&from, &suffixed(&aside, side))?);
+        }
+    }
+    steps.append(&mut moves);
     steps.push(command_to_move(copy, database)?);
     let command = steps.join(" && ");
     (command.len() <= LONGEST_COMMAND).then_some(command)

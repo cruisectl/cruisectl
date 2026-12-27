@@ -140,8 +140,19 @@ fn the_same_command_changes_nothing_the_second_time() {
     let command = command(&text);
     run(command);
     let old = open_version_one(&path).expect("the old data");
+    assert!(suffixed(&path, "-wal").exists());
+
+    changes_nothing(command, folder.path());
+
+    // Nor once there is another copy with the same name.
+    fs::copy(&path, suffixed(&path, ".before-v2")).expect("copy");
+    changes_nothing(command, folder.path());
+    drop(old);
+}
+
+fn changes_nothing(command: &str, folder: &Path) {
     let files = || {
-        let files = fs::read_dir(folder.path()).expect("list");
+        let files = fs::read_dir(folder).expect("list");
         let read = |file: PathBuf| (fs::read(&file).expect("read"), file);
         let mut files: Vec<_> = files
             .map(|file| read(file.expect("a file").path()))
@@ -149,21 +160,33 @@ fn the_same_command_changes_nothing_the_second_time() {
         files.sort();
         files
     };
+    let before = files();
+    let status = Command::new("sh").args(["-c", command]).status();
+    assert!(!status.expect("a shell").success(), "{command}");
     // Without showing whole files if this fails.
-    let is_same = |before: &[_]| files() == before;
-    let before = files();
-    assert!(suffixed(&path, "-wal").exists());
+    let is_same = files() == before;
+    assert!(is_same, "{command}");
+}
 
-    let again = || Command::new("sh").args(["-c", command]).status();
-    assert!(!again().expect("a shell").success());
-    assert!(is_same(&before));
+/// The user can start the newer version again before running the command. It finishes a
+/// logout, and leaves its own files beside the database while it runs.
+#[test]
+fn a_command_that_no_longer_fits_the_files_changes_nothing() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+    let note = OldGitHub::Copies.note(&path);
+    fs::write(&note, "").expect("write");
+    let text = refusal(&path);
+    fs::remove_file(&note).expect("remove");
+    changes_nothing(command(&text), folder.path());
 
-    // Nor once there is another copy with the same name.
-    fs::copy(&path, suffixed(&path, ".before-v2")).expect("copy");
-    let before = files();
-    assert!(!again().expect("a shell").success());
-    assert!(is_same(&before));
-    drop(old);
+    for side in ["-wal", "-shm"] {
+        let side = suffixed(&path, side);
+        fs::remove_file(&side).expect("remove");
+        let text = WayBack::find_for(&path, 1).to_string();
+        fs::write(&side, "of the newer database").expect("write");
+        changes_nothing(command(&text), folder.path());
+    }
 }
 
 #[test]
@@ -252,7 +275,7 @@ fn without_a_copy_no_command_is_shown() {
 
     let damaged = suffixed(&path, ".before-v4");
     fs::write(&damaged, "damaged").expect("write");
-    let expected = format!("{expected}\nA later copy is damaged: {}", damaged.display());
+    let expected = format!("{expected}\nA copy is damaged: {}", damaged.display());
     assert_eq!(refusal(&path), expected);
 }
 
@@ -277,6 +300,13 @@ fn a_copy_that_can_not_be_checked_is_not_passed_over() {
     other.conn.execute_batch(sql).expect("lock");
 
     unclear(&copy, &refusal(&path));
+
+    let damaged = suffixed(&path, ".before-v4");
+    fs::write(&damaged, "damaged").expect("write");
+    let text = refusal(&path);
+    unclear(&copy, &text);
+    let line = format!("\nA copy is damaged: {}", damaged.display());
+    assert!(text.ends_with(&line), "{text}");
 }
 
 /// They would stay behind, and get into the next copy with the same name.
