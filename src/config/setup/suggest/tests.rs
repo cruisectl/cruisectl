@@ -261,6 +261,10 @@ fn what_can_not_be_read_or_saved_is_a_gap() {
     assert_eq!(folders(&suggested), ["~/work/api"]);
     assert_eq!(suggested.gap, Some(Gap::Unread));
 
+    // The start is in such a repo, and nobody else looks there.
+    let home = Home::new();
+    let odd = home.path("").join(OsStr::from_bytes(b"\xff"));
+    make_repo(&odd, "odd");
     fs::create_dir(odd.join("src")).expect("create");
     let search = Search {
         started_in: Some(odd.join("src")),
@@ -268,8 +272,8 @@ fn what_can_not_be_read_or_saved_is_a_gap() {
     };
     let (steps, received) = channel();
     search.run(&steps);
-    let (repos, gap) = collect(&received, search.latest);
-    assert_eq!((repos.len(), gap), (1, Some(Gap::Unread)), "{repos:?}");
+    let collected = collect(&received, search.latest);
+    assert_eq!(collected, (vec![], Some(Gap::Unread)));
 
     // The folder of the start was deleted meanwhile.
     let suggested = Home::new().suggest(Some("gone"));
