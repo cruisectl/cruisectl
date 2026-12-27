@@ -59,8 +59,8 @@ pub enum HintGap {
         path: String,
         why: NoLines,
     },
-    /// Only the first ones of its changed lines.
-    EndOfFile {
+    /// Not all of its changed lines.
+    PartOfFile {
         path: String,
     },
     /// GitHub doesn't tell all files, so nobody knows their names.
@@ -88,7 +88,7 @@ impl HintGap {
     pub fn words(&self) -> String {
         match self {
             Self::File { path, why } => format!("{path} ({})", why.words()),
-            Self::EndOfFile { path } => format!("the end of {path}"),
+            Self::PartOfFile { path } => format!("a part of {path}"),
             Self::MoreFiles => "more files than GitHub tells".into(),
             Self::TitleOfPr => "the end of the pull request's title".into(),
             Self::TextOfPr => "the end of the pull request's text".into(),

@@ -1,5 +1,5 @@
 //! Files that look like a key or a login. They never get into a commit by
-//! themselves. This finds what lies there by mistake, not what someone hides.
+//! themselves, nor to an AI that helps with a review. This finds what lies there by mistake, not what someone hides.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -23,7 +23,7 @@ const EXAMPLES: [&str; 5] = ["defaults", "dist", "example", "sample", "template"
 
 /// `start` is the beginning of the content. The name of a rescued file counts as
 /// it was before.
-pub(super) fn is_private(path: &Path, start: &[u8]) -> bool {
+pub(crate) fn is_private(path: &Path, start: &[u8]) -> bool {
     let name = original(path.file_name().unwrap_or_default());
     let name = name.to_string_lossy().to_lowercase();
     let end = Path::new(&name).extension().and_then(OsStr::to_str);

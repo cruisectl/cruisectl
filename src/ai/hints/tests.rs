@@ -313,10 +313,10 @@ fn a_file_that_was_only_renamed_has_nothing_to_miss() {
 fn a_huge_file_does_not_push_out_the_others() {
     let huge = long("package.lock", 3_000, &"x".repeat(100));
     let files = vec![huge, card()];
-    let end = HintGap::EndOfFile {
+    let part = HintGap::PartOfFile {
         path: "package.lock".into(),
     };
-    assert_eq!(gaps(files.clone()), [end]);
+    assert_eq!(gaps(files.clone()), [part]);
     let data = data(&about(&changes(files), None));
     assert_eq!(data["files"][0]["path"], "package.lock", "as on GitHub");
     assert_eq!(data["files"][1]["lines"].as_array().map(Vec::len), Some(4));
@@ -381,7 +381,7 @@ fn a_file_that_github_cut_counts_as_cut() {
         )];
         assert_eq!(
             gaps(files),
-            [HintGap::EndOfFile {
+            [HintGap::PartOfFile {
                 path: "a.rs".into()
             }]
         );

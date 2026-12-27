@@ -171,6 +171,7 @@ pub use nested::{Guarded, NestedRepo};
 pub use newest::Newest;
 pub use not_given::{NotGiven, WhyNot};
 pub use open_work::OpenWork;
+pub(crate) use private::is_private;
 pub use program::Git;
 pub use push::DroppedBranch;
 pub use refused::{Doubt, Doubtful, Refused};
