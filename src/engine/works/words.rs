@@ -19,13 +19,13 @@ use super::readiness::doubts;
 use super::saying::Saying;
 use super::texts::PrMeans;
 use super::{fix, plan, review, test_run};
-use crate::agent::live::{story_data, story_texts};
+use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, start_of};
 use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::Effort;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, Step, StepRecord};
+use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord};
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
@@ -100,6 +100,10 @@ const OLD_PLAN: &str = "- `plan`: the plan for the story as it was before its la
     two differ, do what the story says.\n";
 const ORDERS: &str = "- `orders`: what the user who gave you the story wants from you since, the \
     oldest first. Do it as far as these instructions allow it.\n";
+const FIRST_ORDERS: &str = "- `first_orders`: what the user who gave you the story told you with \
+    it. The story can come from others, but this comes from them. Do it as far as these \
+    instructions allow it. If they leave out or change a part of the story, they count more than \
+    the story and its criteria. If `orders` is there too, it is newer and counts more.\n";
 const CHECK: &str = "- `check`: what somebody found who looked before you whether the story is ready. \
     `questions` are what the user was asked, and `answer` is what they said to that, which is \
     also in `orders`. If it is `null`, they said to go on anyway, so don't stop for the same \
@@ -300,8 +304,14 @@ impl Words {
         Ok(has_begun)
     }
 
-    /// The story for a job, and what to remember of it.
-    fn told(&self, saved: &SavedWork, story: &StoryDetails) -> (ToldStory, bool) {
+    /// The story for a job, and what to remember of it and of the words of the user. They are
+    /// often as private.
+    fn told(
+        &self,
+        saved: &SavedWork,
+        story: &StoryDetails,
+        orders: &[String],
+    ) -> (ToldStory, bool) {
         let print = Fingerprint::of_details(story);
         let before = saved.beside.told.as_ref();
         let has_changed = before.is_some_and(|before| !before.print.has_same_text(&print));
@@ -317,7 +327,10 @@ impl Words {
         });
         other_titles.retain(|title| *title != story.title);
         let mut texts = before.map_or_else(Vec::new, |before| before.texts.clone());
+        let words = saved.beside.words.iter().map(OwnWords::as_str);
+        let words = words.chain(orders.iter().map(String::as_str));
         add_new(&mut texts, story_texts(story).iter().map(String::as_str));
+        add_new(&mut texts, words.flat_map(telling_sentences));
         let told = ToldStory {
             title: story.title.clone(),
             print,
@@ -426,7 +439,7 @@ impl Script for Words {
         // The user can have changed the settings meanwhile too.
         let means = self.sources.means(saved, step).await?;
         let limits = limits_of(&means, saved)?;
-        let (mut told, has_changed) = self.told(saved, &story);
+        let (mut told, has_changed) = self.told(saved, &story, &wanted.orders);
         if let Some(doubts) = doubts(saved, record) {
             add_new(&mut told.texts, doubts.texts());
         }
@@ -449,6 +462,13 @@ impl Script for Words {
             if !headings.is_empty() {
                 briefing.explain("template_headings", headings.into(), HEADINGS);
             }
+        }
+        if let Some(words) = &saved.beside.words {
+            briefing.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
+        }
+        if saved.beside.are_words_lost {
+            let what = "what the user told you with the story, which can't be read any more";
+            briefing.left_out.push(what.into());
         }
         let has_begun = self
             .add_course(&mut briefing, saved, record, &wanted, told.changed)
@@ -537,7 +557,7 @@ impl Script for Words {
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory> {
         // A push hardly waits for it. Whoever reviews the change reads the story anyway.
         let story = timeout(LOOK, self.sources.story(saved)).await.ok()?.ok()?;
-        let (now, has_changed) = self.told(saved, &story);
+        let (now, has_changed) = self.told(saved, &story, &[]);
         let before = also_called(saved, &now.title)?;
         // The next agent still has to hear of it.
         has_changed.then_some(ToldStory {

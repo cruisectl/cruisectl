@@ -162,9 +162,11 @@ fn a_mouse_that_is_off_stays_off() {
 fn every_other_setting_has_to_stay() {
     let parse = |text: &str| Config::parse(text, None).expect("valid");
     let old = parse("leave_terminal = \"f12\"\n");
+    let wanted = with_account(&old, &account());
     let with_account = completed("leave_terminal = \"f12\"\n");
-    assert!(is_same_besides_jira(&parse(&with_account), &old));
+    assert!(is_same(&parse(&with_account), &wanted));
 
+    let table = format!("{JIRA}board = 42\n");
     for other in [
         "",
         "leave_terminal = \"f11\"\n",
@@ -173,6 +175,267 @@ fn every_other_setting_has_to_stay() {
         "leave_terminal = \"f12\"\ncontinue_after_limit = true\n",
         "leave_terminal = \"f12\"\n[keys]\nundo = [\"U\"]\n",
     ] {
-        assert!(!is_same_besides_jira(&parse(other), &old), "{other:?}");
+        let new = parse(&format!("{other}{table}"));
+        assert!(!is_same(&new, &wanted), "{other:?}");
     }
+}
+
+#[test]
+fn an_account_that_is_there_already_changes_nothing() {
+    let before = format!("{JIRA}board = 7\n");
+    let settings = Settings::new(&before);
+    let without_board = JiraConfig {
+        board: None,
+        ..account()
+    };
+
+    complete(&settings.file, None, &without_board).expect("nothing to do");
+    assert_eq!(settings.text(), before, "the board stays");
+
+    settings.complete().expect_err("another board");
+    assert_eq!(settings.text(), before);
+}
+
+#[test]
+fn settings_are_made_if_there_are_none() {
+    let folder = TempDir::new().expect("temp dir");
+    let file = folder.path().join("cruisectl/default.toml");
+
+    complete(&file, None, &account()).expect("should succeed");
+
+    let text = fs::read_to_string(&file).expect("read");
+    assert_eq!(text, format!("{JIRA}board = 42\n"));
+    let mode = |path: &Path| path.metadata().expect("exists").permissions().mode() & 0o777;
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(file.parent().expect("a folder")), 0o700);
+}
+
+impl Settings {
+    /// A folder beside the settings.
+    fn repo(&self, name: &str) -> PathBuf {
+        let repo = self.folder.path().join(name);
+        fs::create_dir_all(&repo).expect("create");
+        repo
+    }
+
+    fn add(&self, repo: &Path, projects: &[&str]) -> Result<Added, EditError> {
+        let projects: Vec<_> = projects.iter().map(ToString::to_string).collect();
+        add_repo(&self.file, Some(self.folder.path()), repo, &projects)
+    }
+
+    fn config(&self) -> Config {
+        Config::parse(&self.text(), Some(self.folder.path())).expect("valid")
+    }
+}
+
+fn paths(config: &Config) -> Vec<&Path> {
+    config.repos.iter().map(|repo| &*repo.path).collect()
+}
+
+#[test]
+fn a_repo_is_added_and_comments_stay() {
+    let old = "# Mine\n[[repos]] # the first\npath = \"~/web\"\ntest = \"just test\" # all\n\
+               \n[keys]\n# vim\nundo = [\"U\"]";
+    for (old, end) in [(old.to_string(), "\n"), (old.replace('\n', "\r\n"), "\r\n")] {
+        let settings = Settings::new(&old);
+        let (web, pay) = (settings.repo("web"), settings.repo("pay"));
+
+        let added = settings.add(&pay, &["PAY", "OPS"]);
+
+        assert_eq!(added.expect("should succeed"), Added::Now);
+        let text = settings.text();
+        let rest = text.strip_prefix(&old).expect("all of it stays");
+        let start = format!("{end}{end}[[repos]]{end}path = \"~/pay\"{end}");
+        assert!(rest.starts_with(&start), "{rest:?}");
+        assert_eq!(rest.matches('\n').count(), rest.matches(end).count());
+        let config = settings.config();
+        assert_eq!(paths(&config), [web, pay]);
+        assert_eq!(config.repos[0].test.as_deref(), Some("just test"));
+        assert_eq!(config.repos[1].jira_projects, ["PAY", "OPS"]);
+        assert!(config.repos[1].agents.is_empty(), "no agent may see it yet");
+        assert_eq!(config.keys["undo"], ["U"]);
+    }
+}
+
+#[test]
+fn a_repo_is_added_to_a_list_in_one_piece() {
+    for old in [
+        "repos = []\n[keys]\n",
+        "repos = [{ path = \"~/web\" }]\n",
+        "repos = [\n  { path = \"~/web\" }, # mine\n]\nmouse = false\n",
+        "repos = [\n  { path = \"~/web\" } # mine\n]\n",
+    ] {
+        let settings = Settings::new(old);
+        settings.repo("web");
+        let pay = settings.repo("pay");
+        let before = settings.config();
+
+        let added = settings.add(&pay, &["PAY"]);
+
+        assert_eq!(added.expect(old), Added::Now);
+        let after = settings.config();
+        assert_eq!(after.repos.len(), before.repos.len() + 1, "{old}");
+        assert_eq!(after.repos.last().expect("one").jira_projects, ["PAY"]);
+        assert_eq!(settings.text().contains("# mine"), old.contains("# mine"));
+    }
+}
+
+#[test]
+fn the_same_repo_is_not_added_twice() {
+    let settings = Settings::new("");
+    let pay = settings.repo("pay");
+    symlink(&pay, settings.folder.path().join("link")).expect("link");
+    settings.add(&pay, &["PAY"]).expect("should succeed");
+    let before = settings.text();
+
+    for path in ["pay", "link", "link/../pay"] {
+        let path = settings.folder.path().join(path);
+        let added = settings.add(&path, &["OPS"]).expect("no failure");
+        assert_eq!(added, Added::Before);
+    }
+
+    assert_eq!(settings.text(), before);
+}
+
+#[test]
+fn a_repo_that_is_gone_is_not_added() {
+    let settings = Settings::new(JIRA);
+    let gone = settings.folder.path().join("gone");
+
+    assert_eq!(settings.add(&gone, &[]).expect("no failure"), Added::Gone);
+
+    assert_eq!(settings.text(), JIRA);
+}
+
+/// Another window or an editor may write while the setup asks.
+#[test]
+fn settings_that_changed_meanwhile_are_not_overwritten() {
+    let settings = Settings::new(JIRA);
+    let (web, pay) = (settings.repo("web"), settings.repo("pay"));
+    settings.add(&web, &[]).expect("should succeed");
+
+    let edited = format!("mouse = false # new\n{}", settings.text());
+    fs::write(&settings.file, &edited).expect("write");
+    settings.add(&pay, &[]).expect("should succeed");
+    assert!(settings.text().starts_with(&edited));
+    assert_eq!(paths(&settings.config()), [web, pay.clone()]);
+
+    let broken = "[jira\n";
+    fs::write(&settings.file, broken).expect("write");
+    let error = settings.add(&pay, &[]).expect_err("should fail");
+    assert!(error.to_string().contains("it has a mistake"), "{error}");
+    assert_eq!(settings.text(), broken);
+}
+
+#[test]
+fn an_edit_at_the_last_moment_stays() {
+    let settings = Settings::new(JIRA);
+    let old = Old::read(&settings.file, None).expect("fine");
+    let edited = format!("{JIRA}# mine\n");
+    fs::write(&settings.file, &edited).expect("write");
+
+    let new = candidates(&old.text, &account());
+    let wanted = with_account(&old.config, &account());
+    let error = old.change(new, &wanted, None).expect_err("should fail");
+
+    assert_eq!(error, "it was edited in the meantime");
+    assert_eq!(settings.text(), edited);
+}
+
+/// Its folder may be on a disk that isn't plugged in.
+#[test]
+fn a_repo_whose_folder_is_missing_stays_in_the_settings() {
+    let before = "[[repos]]\npath = \"/not/there\"\ngithub = \"shop/web\"\n";
+    let settings = Settings::new(before);
+    let pay = settings.repo("pay");
+
+    let added = settings.add(&pay, &[]).expect("should succeed");
+
+    assert_eq!(added, Added::Now);
+    assert!(settings.text().starts_with(before));
+}
+
+/// A name that is too long stops the new file too, and also for the user root.
+#[test]
+fn a_full_disk_names_the_lines_to_add() {
+    let mut settings = Settings::new(JIRA);
+    let pay = settings.repo("pay");
+    let long = settings
+        .folder
+        .path()
+        .join(format!("{}.toml", "x".repeat(240)));
+    fs::rename(&settings.file, &long).expect("rename");
+    settings.file = long;
+
+    let error = settings.add(&pay, &["PAY"]).expect_err("should fail");
+    let error = error.to_string();
+    let lines = "Make sure that it has these lines:\n[[repos]]\npath = \"~/pay\"\n\
+                 jira_projects = [\"PAY\"]\nagents = []";
+    assert!(error.contains(lines), "{error}");
+
+    let error = settings.complete().expect_err("should fail").to_string();
+    let lines = format!("Make sure that it has these lines:\n{JIRA}board = 42");
+    assert!(error.ends_with(&lines), "{error}");
+    assert_eq!(settings.text(), JIRA);
+
+    let missing = settings.file.with_file_name("y".repeat(300));
+    let error = complete(&missing, None, &account()).expect_err("should fail");
+    assert!(error.to_string().ends_with(&lines), "{error}");
+}
+
+/// Two setups at once. Each one says "is saved" only if it stays.
+#[test]
+fn repos_of_two_setups_at_once_are_all_kept() {
+    let settings = Settings::new(JIRA);
+    let link = settings.folder.path().join("link.toml");
+    symlink(&settings.file, &link).expect("link");
+    let repos: Vec<_> = (0..40).map(|at| settings.repo(&format!("r{at}"))).collect();
+    let (odd, even) = repos.split_at(20);
+
+    std::thread::scope(|scope| {
+        for (file, repos) in [(&settings.file, odd), (&link, even)] {
+            scope.spawn(move || {
+                for repo in repos {
+                    let added = add_repo(file, None, repo, &[]).expect("should succeed");
+                    assert_eq!(added, Added::Now);
+                }
+            });
+        }
+    });
+
+    assert_eq!(settings.config().repos.len(), repos.len());
+    assert_eq!(settings.files(), repos.len() + 2, "nothing else is left");
+}
+
+/// It holds the lock for a moment only, so something is wrong.
+#[test]
+fn another_setup_that_never_ends_is_not_waited_for_forever() {
+    let settings = Settings::new(JIRA);
+    let other = fs::File::open(settings.folder.path()).expect("open");
+    other.lock().expect("lock");
+
+    let error = settings.complete().expect_err("should fail").to_string();
+
+    assert!(error.contains("another setup is changing it"), "{error}");
+    assert_eq!(settings.text(), JIRA);
+}
+
+#[test]
+fn settings_that_another_setup_makes_first_are_completed() {
+    let folder = TempDir::new().expect("temp dir");
+    let file = folder.path().join("default.toml");
+    let other = fs::File::open(folder.path()).expect("open");
+    other.lock().expect("lock");
+
+    std::thread::scope(|scope| {
+        let ours = scope.spawn(|| complete(&file, None, &account()));
+        // Long enough to begin, and it makes no difference if it isn't.
+        std::thread::sleep(Duration::from_millis(100));
+        fs::write(&file, "mouse = false\n").expect("write");
+        drop(other);
+        ours.join().expect("no panic").expect("should succeed");
+    });
+
+    let text = fs::read_to_string(&file).expect("read");
+    assert_eq!(text, format!("mouse = false\n\n{JIRA}board = 42\n"));
 }

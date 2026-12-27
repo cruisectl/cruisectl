@@ -4,6 +4,7 @@ use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
 use crate::domain::fixtures::key;
+use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
 };
@@ -459,4 +460,96 @@ async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
     let branch = stage.seen().await.branch;
     let outcome = stage.hand_over(&branch).await;
     assert_eq!(outcome, ActionOutcome::Failed("Not yet.".into()));
+}
+
+/// Two copies of one repo, of which the second is the one for the project of the story.
+fn two_folders() -> String {
+    "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"claude\"]
+jira_projects = [\"OPS\"]
+branch = \"first/{key}\"
+test = \"just first\"
+
+[[repos]]
+path = \"~/second\"
+github = \"Shop/Billing-API\"
+agents = [\"claude\"]
+jira_projects = [\"pay\"]
+branch = \"second/{key}\"
+"
+    .into()
+}
+
+#[tokio::test]
+async fn what_the_form_offers_for_a_repo_with_two_folders_can_be_handed_over() {
+    let mut stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") = two_folders();
+    stage.run().await;
+
+    let offer = stage.look().await;
+    let [repo] = &offer.repos[..] else {
+        panic!("one repo: {offer:?}");
+    };
+    assert_eq!(repo.branch.as_deref(), Ok("second/PAY-155"));
+    assert!(!repo.has_tests, "that is the other folder");
+
+    let refused = stage.hand_over("first/PAY-155").await;
+    assert!(matches!(refused, ActionOutcome::Failed(_)), "{refused:?}");
+    let taken = stage.hand_over("second/PAY-155").await;
+    assert_eq!(
+        taken,
+        ActionOutcome::Done("PAY-155 is handed to claude.".into())
+    );
+    stage.stop().await;
+}
+
+/// Under another name, it would be linked a second time.
+#[tokio::test]
+async fn all_works_of_a_repo_have_one_name_for_it() {
+    let mut stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") = two_folders();
+    stage.run().await;
+    stage.look().await;
+    // The settings can have had the other name when the user looked at the form.
+    let order = HandOver {
+        repo: "Shop/Billing-API".into(),
+        ..stage.handing_over("second/PAY-155")
+    };
+    stage.engine.work(WorkRequest::Start(order)).await;
+    let works = stage.snapshot().works.clone().expect("works");
+    let names: Vec<_> = works.iter().map(|work| work.repo.clone()).collect();
+    stage.stop().await;
+    assert_eq!(names, ["shop/billing-api"]);
+}
+
+/// Its settings are unknown then, and those of the other folder aren't meant for the story.
+#[tokio::test]
+async fn nothing_starts_while_the_folder_for_the_story_is_missing() {
+    let mut stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("other")).expect("folder");
+    let other = "[[repos]]\npath = \"~/other\"\ngithub = \"shop/other\"\n";
+    *stage.settings.lock().expect("no panic") = format!("{other}{}", two_folders());
+    stage.run().await;
+
+    let offer = stage.look().await;
+    let [repo, _] = &offer.repos[..] else {
+        panic!("two repos: {offer:?}");
+    };
+    let why = "The folder ~/second of Shop/Billing-API is missing. Connect its disk, or correct \
+         the path in your settings.";
+    assert_eq!(repo.branch, Err(why.into()));
+    assert!(repo.has_tests, "nobody can say that there are none");
+    let [agent] = &repo.agents[..] else {
+        panic!("one agent: {repo:?}");
+    };
+    assert_eq!(agent.why_not.as_deref(), Some(why));
+    assert_eq!(agent.by_itself, Err(why.into()));
+    let refused = stage.hand_over("first/PAY-155").await;
+    assert_eq!(refused, ActionOutcome::Failed(why.into()));
+    stage.stop().await;
 }
