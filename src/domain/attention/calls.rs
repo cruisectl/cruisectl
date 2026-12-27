@@ -52,6 +52,35 @@ pub enum Reason {
     Pipeline,
 }
 
+/// What the user can say yes or no to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// An agent doesn't get on without the user.
+    NeedsMe,
+    /// An agent is done.
+    Finished,
+    /// An agent failed.
+    Failed,
+    Review,
+    Comment,
+    Pipeline,
+}
+
+impl Reason {
+    pub fn kind(self) -> Kind {
+        match self {
+            Self::Asks | Self::Turn | Self::Limit | Self::LimitOver | Self::Stalled => {
+                Kind::NeedsMe
+            }
+            Self::Finished => Kind::Finished,
+            Self::Failed => Kind::Failed,
+            Self::YourReview | Self::Changes | Self::Approved => Kind::Review,
+            Self::Comment => Kind::Comment,
+            Self::Pipeline => Kind::Pipeline,
+        }
+    }
+}
+
 impl Caller {
     pub fn is_agent(&self) -> bool {
         self.repo().is_none()
@@ -125,3 +154,7 @@ pub fn calls(s: &Snapshot) -> CallsNow {
         pipelines: pipelines(s),
     }
 }
+
+#[cfg(test)]
+#[path = "calls_tests.rs"]
+mod tests;

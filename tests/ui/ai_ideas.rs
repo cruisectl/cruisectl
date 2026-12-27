@@ -1,8 +1,8 @@
 //! `:ai` without a note: the stories that an AI suggests.
 
 use cruisectl::domain::{
-    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiTarget, JiraAccount, StoryAnswer, StoryKey,
-    StoryRequest, Unsaved, UnsavedStage,
+    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiTarget, BoardId, JiraAccount, StoryAnswer,
+    StoryKey, StoryRequest, Unsaved, UnsavedStage,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -272,7 +272,7 @@ fn suggestions_go_when_the_account_changes() {
     data.account = Some(JiraAccount {
         site: "other.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
     assert!(!ui.shows("The AI suggests"));
