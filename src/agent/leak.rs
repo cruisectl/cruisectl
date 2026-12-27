@@ -1,18 +1,15 @@
-//! Looks whether something holds the login of the agents. Each of them can read
-//! it, so one that was tricked could put it into a result.
+//! What is confidential in the logins of agents, to find it in a text. Each of them can
+//! read its login, so one that was tricked could put it into a result.
 
 use std::collections::{HashMap, HashSet};
-use std::ffi::OsStr;
 use std::fmt;
-use std::io::{self, ErrorKind, Read};
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::io::{self, ErrorKind};
+use std::path::Path;
 
 use serde_json::Value;
 
 use super::home::{Folders, LOGIN};
 use super::plain;
-use crate::ai::Program;
 use crate::domain::work::WorkId;
 
 /// The parts of the names under which a login keeps what is confidential.
@@ -26,118 +23,70 @@ const FEWEST_KINDS: usize = 8;
 /// alone, so many of them would hold up the search.
 const MOST_TEXT: usize = 64 * 1024;
 const MOST_VALUES: usize = 20;
-/// How much of a file is read at once, in bytes.
-const PIECE: usize = 1024 * 1024;
-
-/// Whether one of these texts or files holds one of the values. Folders are
-/// searched with all that is in them, also the names.
-pub(super) fn holds(values: &Values, texts: &[&str], files: &[PathBuf]) -> io::Result<bool> {
-    if texts.iter().any(|text| values.are_in(text.as_bytes())) {
-        return Ok(true);
-    }
-    let mut open = files.to_vec();
-    while let Some(path) = open.pop() {
-        let name = path.file_name().map(OsStr::as_bytes);
-        if name.is_some_and(|name| values.are_in(name)) {
-            return Ok(true);
-        }
-        let kind = path.symlink_metadata()?.file_type();
-        let is_found = if kind.is_symlink() {
-            values.are_in(path.read_link()?.as_os_str().as_bytes())
-        } else if kind.is_dir() {
-            for entry in path.read_dir()? {
-                open.push(entry?.path());
-            }
-            false
-        } else {
-            values.are_in_file(plain::open(&path)?)?
-        };
-        if is_found {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
 
 /// The confidential parts of logins. Nothing may write them down.
 #[derive(Clone, Default, PartialEq, Eq)]
-pub(super) struct Values(HashSet<Vec<u8>>);
+pub struct LoginValues(HashSet<Vec<u8>>);
 
-impl fmt::Debug for Values {
+impl fmt::Debug for LoginValues {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Values(..)")
+        f.write_str("LoginValues(..)")
     }
 }
 
-impl Values {
-    pub fn and(self, others: Self) -> Self {
+impl LoginValues {
+    pub(super) fn and(self, others: Self) -> Self {
         Self(self.0.into_iter().chain(others.0).collect())
     }
 
-    fn are_in(&self, text: &[u8]) -> bool {
+    /// Whether one of them is in this text.
+    pub fn are_in(&self, text: &[u8]) -> bool {
         let is_in = |value: &Vec<u8>| text.windows(value.len()).any(|part| part == value);
         self.0.iter().any(is_in)
-    }
-
-    fn are_in_file(&self, mut file: impl Read) -> io::Result<bool> {
-        let longest = self.0.iter().map(Vec::len).max().unwrap_or_default();
-        let mut text = Vec::new();
-        loop {
-            // The start of a value may be at the end of the last piece.
-            text.drain(..text.len().saturating_sub(longest));
-            let most = u64::try_from(PIECE).unwrap_or(u64::MAX);
-            if file.by_ref().take(most).read_to_end(&mut text)? == 0 {
-                return Ok(false);
-            }
-            if self.are_in(&text) {
-                return Ok(true);
-            }
-        }
     }
 }
 
 /// What no result may hold.
 #[derive(Default)]
 pub(super) struct Seen {
-    all: Values,
+    all: LoginValues,
     /// Nobody has confirmed these. They can be harmless words that an agent planted,
     /// so they only count for the work in which they turned up.
-    of_works: HashMap<WorkId, Values>,
+    of_works: HashMap<WorkId, LoginValues>,
 }
 
 impl Seen {
-    pub fn add(&mut self, values: Values) {
+    pub fn add(&mut self, values: LoginValues) {
         add(&mut self.all, values);
     }
 
-    pub fn add_for(&mut self, work: WorkId, values: Values) {
+    pub fn add_for(&mut self, work: WorkId, values: LoginValues) {
         add(self.of_works.entry(work).or_default(), values);
     }
 
     /// Those that count for the results of this work.
-    pub fn of(&self, work: &WorkId) -> Values {
+    pub fn of(&self, work: &WorkId) -> LoginValues {
         let own = self.of_works.get(work).cloned().unwrap_or_default();
         self.all.clone().and(own)
     }
 }
 
-fn add(all: &mut Values, more: Values) {
+fn add(all: &mut LoginValues, more: LoginValues) {
     *all = std::mem::take(all).and(more);
 }
 
 /// This token alone. `None` if it doesn't look like a real one.
-pub(super) fn one(token: &str) -> Option<Values> {
-    is_real(token).then(|| Values(HashSet::from([token.as_bytes().to_vec()])))
+pub(super) fn one(token: &str) -> Option<LoginValues> {
+    is_real(token).then(|| LoginValues(HashSet::from([token.as_bytes().to_vec()])))
 }
 
 /// Those of the login that counts. It is an error if there are none.
-pub(super) fn in_use(data_dir: &Path, program: Program) -> io::Result<Values> {
-    let login = Folders::new(data_dir, program).login.join(LOGIN);
-    in_use_of(&plain::read(&login)?)
+pub(super) fn in_use(folders: &Folders) -> io::Result<LoginValues> {
+    in_use_of(&plain::read(&folders.login.join(LOGIN))?)
 }
 
 /// Those of the login in this file. It is an error if there are none.
-pub(super) fn in_use_of(login: &[u8]) -> io::Result<Values> {
+pub(super) fn in_use_of(login: &[u8]) -> io::Result<LoginValues> {
     let values = values(login)?;
     if values.0.is_empty() {
         return Err(ErrorKind::InvalidData.into());
@@ -146,9 +95,9 @@ pub(super) fn in_use_of(login: &[u8]) -> io::Result<Values> {
 }
 
 /// Those of a new login that waits to be taken over, if there is one.
-pub(super) fn waiting(data_dir: &Path, program: Program) -> io::Result<Values> {
-    match read(&Folders::new(data_dir, program).sign_in) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Values::default()),
+pub(super) fn waiting(folders: &Folders) -> io::Result<LoginValues> {
+    match read(&folders.sign_in) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(LoginValues::default()),
         result => result,
     }
 }
@@ -158,17 +107,17 @@ pub(super) fn is_too_large(folders: &Folders) -> bool {
     read(&folders.login).is_err_and(|error| error.kind() == ErrorKind::FileTooLarge)
 }
 
-fn read(folder: &Path) -> io::Result<Values> {
+fn read(folder: &Path) -> io::Result<LoginValues> {
     values(&plain::read(&folder.join(LOGIN))?)
 }
 
 /// Those of the login in this file.
-fn values(login: &[u8]) -> io::Result<Values> {
+fn values(login: &[u8]) -> io::Result<LoginValues> {
     let mut all = HashSet::new();
     if login.len() <= MOST_TEXT {
         collect(&serde_json::from_slice(login)?, "", &mut all);
         if all.len() <= MOST_VALUES {
-            return Ok(Values(all));
+            return Ok(LoginValues(all));
         }
     }
     Err(ErrorKind::FileTooLarge.into())
@@ -206,9 +155,9 @@ mod tests {
     #[test]
     fn values_never_show_up_in_a_log() {
         let value = "made-up-value-0123456789";
-        let values = Values(HashSet::from([value.as_bytes().to_vec()]));
+        let values = LoginValues(HashSet::from([value.as_bytes().to_vec()]));
         for shown in [format!("{values:?}"), format!("{values:#?}")] {
-            assert_eq!(shown, "Values(..)");
+            assert_eq!(shown, "LoginValues(..)");
         }
     }
 }

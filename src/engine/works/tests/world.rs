@@ -169,6 +169,8 @@ pub struct Plan {
     /// How each look at the repo ends, while the rest arrives.
     pub bad_repo: Option<PortError>,
     pub hides_places: bool,
+    /// Agents put their login into a file.
+    pub agents_leak: bool,
     /// The settings don't know the repo any more.
     pub lacks_repo: bool,
     /// The first check hasn't ended yet.

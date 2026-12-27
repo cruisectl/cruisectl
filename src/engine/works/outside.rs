@@ -210,6 +210,10 @@ pub trait Folders: Send + Sync {
     /// The files that are there now.
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure>;
 
+    /// The same after an agent. Fails if its login could be in there, since the next steps
+    /// show the files, commit them and send them.
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure>;
+
     /// The files that are there once the user gives the folder back. Fails, with what to do
     /// about it, as long as no step can go on from there: a program of the user is still open
     /// in it, Git is in the middle of something, or `since` isn't part of the branch any more.
@@ -288,7 +292,7 @@ pub trait Folders: Send + Sync {
 
     /// Commits all files if they are still these, or ends the merge that waits with
     /// them. Commits that an agent has made after `since` stay. `None` if there is
-    /// nothing new.
+    /// nothing new. Fails if a login of the agents would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
@@ -301,7 +305,8 @@ pub trait Folders: Send + Sync {
     /// if the branch has another one by now.
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
 
-    /// Pushes this commit, and never over one that somebody else has pushed.
+    /// Pushes this commit, and never over one that somebody else has pushed. Fails if a login
+    /// of the agents would get to GitHub with it, also in an earlier commit.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
 
     /// The commit that the branch has on GitHub, if it is there.

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::key;
 use crate::agent::copy::{delete, digest};
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
-use crate::agent::leak::{self, Values};
+use crate::agent::leak::{self, LoginValues};
 use crate::agent::plain::{self, is_file_with_text};
 use crate::agent::steps;
 use crate::ai::Program;
@@ -25,6 +25,8 @@ use crate::pty::{AgentHome, HomeLock};
 pub(in crate::agent) const KEY: &str = "key";
 /// All that is left of a step for the next one in its conversation.
 pub(super) const CONVERSATION: &str = "conversation";
+/// Beside the conversations of a work, once one of them had a key.
+pub(in crate::agent) const HAD_KEY: &str = "had-key";
 /// The file in there.
 pub(super) const DATABASE: &str = "opencode.db";
 /// Where it looks for settings, agents, plugins and skills. It looks there again whenever
@@ -79,7 +81,7 @@ pub(super) fn open(
     conversation: Conversation,
     service: Option<&'static str>,
     company: PathBuf,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::OpenCode)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;
@@ -88,6 +90,10 @@ pub(super) fn open(
     let key = key.transpose()?;
     let own = folders.own(work, conversation.id);
     begin_or_go_on(&own, conversation)?;
+    if key.is_some() {
+        // Before it gets the key, or a later engine would take it for one without.
+        files::replace(&folders.of_work(work).join(HAD_KEY), "")?;
+    }
 
     if key.is_some() && folders.steps.to_string_lossy().contains('}') {
         let why = "OpenCode can't use a key in a folder with a } in its name.";
@@ -118,7 +124,7 @@ pub(super) fn open(
     }
 }
 
-fn key_for(folders: &Folders, service: &'static str) -> Result<(String, Values), HomeError> {
+fn key_for(folders: &Folders, service: &'static str) -> Result<(String, LoginValues), HomeError> {
     let logins = plain::read(&folders.login.join(LOGIN));
     let logins = logins.map_err(|_| HomeError::NoLogin)?;
     let key = key::find(&logins, service).ok_or(HomeError::NoKey(service))?;

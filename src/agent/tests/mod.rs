@@ -11,6 +11,7 @@ mod login;
 mod open_code;
 mod planted;
 mod renewal;
+mod results;
 mod run;
 mod test_run;
 
@@ -195,10 +196,8 @@ impl Stage {
 
     /// Whether a result of this work may not be shown.
     fn holds(&self, work: WorkId, text: &str) -> bool {
-        let found = self
-            .runner
-            .holds_login(crate::ai::Program::Claude, false, &work, &[text], &[]);
-        found.expect("can be read")
+        let logins = self.runner.logins_of(&work).expect("can be read");
+        logins.are_in(text.as_bytes())
     }
 
     fn login_folder(&self) -> PathBuf {

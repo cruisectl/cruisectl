@@ -152,11 +152,13 @@ impl Folders {
         }
     }
 
+    /// Has a folder for each conversation of this work, once there was one.
+    pub fn of_work(&self, work: &WorkId) -> PathBuf {
+        self.all.join("works").join(work.0.to_string())
+    }
+
     pub fn own(&self, work: &WorkId, conversation: Uuid) -> PathBuf {
-        let works = self.all.join("works");
-        works
-            .join(work.0.to_string())
-            .join(conversation.to_string())
+        self.of_work(work).join(conversation.to_string())
     }
 
     /// Whoever has this may change the login that counts, and look for steps that

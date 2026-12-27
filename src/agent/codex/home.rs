@@ -12,7 +12,7 @@ use toml::{Table, Value};
 use super::{key, settings::settings};
 use crate::agent::copy::delete;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, prepare};
-use crate::agent::leak::{self, Values};
+use crate::agent::leak::{self, LoginValues};
 use crate::agent::plain::{self, is_file_with_text};
 use crate::agent::steps;
 use crate::ai::Program;
@@ -59,7 +59,7 @@ pub(super) fn open(
     data_dir: &Path,
     folder: &str,
     company: &Path,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::Codex)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;

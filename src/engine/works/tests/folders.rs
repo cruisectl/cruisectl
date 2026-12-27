@@ -138,6 +138,16 @@ impl Folders for World {
         Ok(self.in_folder(work, files).await)
     }
 
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        if self.truth().plan.agents_leak {
+            return Err(Failure {
+                why: "Your login for agents is in a file".into(),
+                again: false,
+            });
+        }
+        self.tree(work).await
+    }
+
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let no = |why: &str| {
             Err(Failure {

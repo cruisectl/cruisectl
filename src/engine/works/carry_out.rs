@@ -221,7 +221,7 @@ impl Task {
                 folders.leave_merge(place, before.head.as_ref()).await?;
                 Yield::MergedMain(folders.merge_main(place, self.since()?).await?)
             }
-            Step::ReadFolder => Yield::Read(folders.tree(place).await?),
+            Step::ReadFolder => Yield::Read(folders.tree_of_agent(place).await?),
             _ => return Err(unknown("step")),
         };
         Ok(Cut::Done(result))
@@ -577,7 +577,7 @@ impl Task {
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
             Reading::Plan(text) => done(Yield::Plan(text)),
-            Reading::Built(built) => match outside.folders.tree(place).await {
+            Reading::Built(built) => match outside.folders.tree_of_agent(place).await {
                 Ok(tree) => {
                     let result = Yield::Files {
                         tree,

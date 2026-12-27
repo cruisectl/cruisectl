@@ -247,3 +247,29 @@ async fn an_answer_to_an_earlier_question_changes_no_login() {
     assert_eq!(result, Err(super::super::drive::NOTHING_CHANGED.into()));
     assert_eq!(stage.saved(ids[0]), before);
 }
+
+/// Neither the tests nor a commit get to see such files.
+#[tokio::test(start_paused = true)]
+async fn a_work_stops_at_once_if_the_login_of_its_agent_is_in_a_file() {
+    let plan = Plan {
+        agents_leak: true,
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+
+    // It is still there when the user only says to go on.
+    let mut runs = Vec::new();
+    for step in [Step::Build, Step::ReadFolder] {
+        let hold = stage.until_held(ids[0]).await;
+        let why = "Your login for agents is in a file".into();
+        assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+        sleep(Duration::from_secs(60 * 60)).await;
+        let now = stage.world.truth().runs.clone();
+        assert!(runs.is_empty() || runs == now, "another agent began");
+        runs = now;
+        stage.wish(ids[0], Wish::GoOn).await;
+    }
+    let truth = stage.world.truth();
+    let commits = truth.folders.values().map(|folder| folder.commits.len());
+    assert_eq!(commits.collect::<Vec<_>>(), [1], "only the start");
+}
