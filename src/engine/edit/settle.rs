@@ -89,7 +89,7 @@ impl Engine {
             return StoryAnswer::NotSent { id, why };
         };
         let story = &edit.story;
-        let label = label(story, change, false);
+        let label = label(story, change, false).by_ai(edit.ai.as_deref());
         let has_all = landed.missing.is_empty() && landed.other.is_empty();
         let text = if has_all {
             landed_text(story, &landed, &label.done)

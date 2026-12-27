@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::super::text::{Label, OFFLINE, STOPPING, not_logged, one_line};
 use super::desk::{Agreed, Sender};
+use super::improved::unseen_change;
 use super::undo::EditUndo;
 use super::words::{
     conflict_question, drops_question, has_change, held_back, label, replaced, saved_text,
@@ -57,6 +58,11 @@ impl Engine {
             return not_sent(why);
         }
         let agreed = self.agreed(client, account, id, confirmed);
+        if let Some((asked, question)) = unseen_change(edit, &agreed) {
+            return self
+                .ask_about_edit((client, account, id), asked, question)
+                .await;
+        }
         let change = StoryChange {
             id: edit.story.id.clone(),
             key: edit.story.key.clone(),
@@ -120,7 +126,7 @@ impl Engine {
         change: StoryChange,
     ) -> StoryAnswer {
         let id = edit.id;
-        let label = label(&edit.story, &change, false);
+        let label = label(&edit.story, &change, false).by_ai(edit.ai.as_deref());
         let log = {
             let mut state = self.lock();
             let log = state.next_id();
@@ -227,7 +233,7 @@ impl Engine {
                 let replaces = conflicts.iter().map(|x| (x.field.clone(), x.now.clone()));
                 let asked = Agreed {
                     replaces: replaces.collect(),
-                    drops: Vec::new(),
+                    ..Agreed::default()
                 };
                 let text = conflict_question(&edit.story, change, &conflicts);
                 self.ask_about_edit((client, account, id), asked, text)
@@ -237,8 +243,8 @@ impl Engine {
                 end(ASKED);
                 let text = drops_question(&parts);
                 let asked = Agreed {
-                    replaces: StoryValues::new(),
                     drops: parts,
+                    ..Agreed::default()
                 };
                 self.ask_about_edit((client, account, id), asked, text)
                     .await
