@@ -218,18 +218,19 @@ impl App {
         (!session.state.is_over()).then_some(session.id)
     }
 
-    /// Puts the cursor of the list on it. The list may have to come back for that: with
-    /// another terminal in its place, or another row, the user would answer the wrong agent.
+    /// Goes to its terminal if a pane has it, or else to its row in the list. With the focus
+    /// on another agent, the user would answer the wrong one.
     pub(super) fn go_to_session(&mut self, session: Option<Uuid>) {
         let Some(session) = session else {
             return;
         };
-        let shows = self.panes.tabs.shows(self.panes.focused());
-        if shows == Some(&self.shows_of(session)) {
-            return;
+        let tabs = &self.panes.tabs;
+        if let Some(pane) = tabs.find(&self.shows_of(session)) {
+            return self.arrange(tabs.focus_on(pane));
         }
-        if shows != Some(&LIST) {
-            self.show_in_pane(LIST);
+        match tabs.find(&LIST) {
+            Some(pane) => self.arrange(tabs.focus_on(pane)),
+            None => self.show_in_pane(LIST),
         }
         let both = self.pages.get_mut(self.open).zip(self.snapshot.as_ref());
         let Some((page, snapshot)) = both else {

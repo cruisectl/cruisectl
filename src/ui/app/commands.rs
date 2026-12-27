@@ -47,6 +47,11 @@ impl App {
                 self.prompt = Some(prompt);
             }
             Cmd::Menu => self.open_all_actions(),
+            Cmd::Show(ScreenId::Agents) => {
+                let session = self.agent_of_open_story();
+                self.show(ScreenId::Agents);
+                self.go_to_session(session);
+            }
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {
                 self.say_when_it_syncs();
@@ -124,12 +129,9 @@ impl App {
         };
         self.help = None;
         let (was_shown, is_shown) = (self.panes.is_shown, id == ScreenId::Agents);
-        let session = self.agent_of_open_story().filter(|_| is_shown);
         if was_shown && is_shown {
             // Who asks for the list again wants to see it.
-            self.show_in_pane(LIST);
-            self.go_to_session(session);
-            return;
+            return self.show_in_pane(LIST);
         }
         if was_shown {
             self.follow_story();
@@ -143,7 +145,6 @@ impl App {
         self.take_story_out();
         self.panes.settle();
         self.follow_typing();
-        self.go_to_session(session);
     }
 
     /// What is not kept yet, and the end.

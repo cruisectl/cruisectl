@@ -8,6 +8,7 @@ use cruisectl::ui::app::Effect;
 use uuid::Uuid;
 
 use super::detail_support::*;
+use super::split_support::Split;
 use super::support::*;
 
 fn agents(snapshot: Snapshot, size: (u16, u16)) -> Ui {
@@ -383,6 +384,110 @@ fn from_a_story_whose_terminal_is_open_it_stays_open() {
     agent_of(&mut ui, 148);
     ui.command(":agents");
     assert_eq!(ui.text(), before);
+}
+
+/// The list or the terminal of PAY-148 on the left, and the one of PAY-151 on the right, where
+/// the user is.
+fn beside_another(shows_own: bool) -> Split {
+    let mut ui = Ui::showing(two_ask());
+    ui.size = (160, 45);
+    let mut split = Split::of(ui);
+    split.window("v");
+    if shows_own {
+        split.keys("ggj");
+        split.key(ENTER);
+    }
+    split.window("l");
+    split.keys("gg");
+    split.key(ENTER);
+    split
+}
+
+/// Nobody wants to arrange their panes again after each look at a story.
+#[test]
+fn from_a_story_no_pane_changes_if_the_list_or_its_agent_is_there() {
+    for shows_own in [false, true] {
+        let mut split = beside_another(shows_own);
+        let left = if shows_own {
+            "copilot on PAY-148"
+        } else {
+            "Sessions"
+        };
+        let are_both_there = |split: &Split| {
+            let titles = split.ui.lines().swap_remove(1);
+            let (left, right) = (titles.find(left), titles.find("claude on PAY-151"));
+            left.is_some() && right.is_some() && left < right
+        };
+        assert!(are_both_there(&split), "{}", split.ui.text());
+        agent_of(&mut split.ui, 148);
+        split.ui.command(":agents");
+        split.tick();
+        assert!(are_both_there(&split), "{}", split.ui.text());
+        let hints = split.ui.hints();
+        if shows_own {
+            assert!(hints.starts_with(" i Type   "), "{hints}");
+        } else {
+            assert!(hints.starts_with(" i Answer it   "), "{hints}");
+            split.key(ENTER);
+        }
+        // Now both terminals are there, and the keys go to the own one.
+        split.keys("i");
+        split.told();
+        split.keys("yes");
+        let mut data = two_ask();
+        let own = session_in(&mut data, 148).id;
+        let typed: Vec<_> = split.told().iter().filter_map(receiver).collect();
+        assert!(
+            !typed.is_empty() && typed.iter().all(|id| *id == own),
+            "{typed:?}"
+        );
+    }
+}
+
+fn receiver(message: &ToEngine) -> Option<Uuid> {
+    match message {
+        ToEngine::Input { session, .. } => Some(*session),
+        _ => None,
+    }
+}
+
+#[test]
+fn from_a_story_its_terminal_is_found_in_another_tab() {
+    let mut split = Split::of(Ui::showing(two_ask()));
+    split.keys("ggj");
+    split.key(ENTER);
+    split.window("t");
+    split.keys("gg");
+    split.key(ENTER);
+    agent_of(&mut split.ui, 148);
+    split.ui.command(":agents");
+    split.tick();
+    let hints = split.ui.hints();
+    assert!(hints.starts_with(" i Type   "), "{}", split.ui.text());
+    split.keys("i");
+    split.told();
+    split.keys("y");
+    let mut data = two_ask();
+    let own = session_in(&mut data, 148).id;
+    let typed: Vec<_> = split.told().iter().filter_map(receiver).collect();
+    assert_eq!(typed, [own], "{}", split.ui.text());
+}
+
+/// Only who goes to the agents wants to see that one.
+#[test]
+fn a_shell_from_a_story_leaves_the_filter_of_the_agents() {
+    let mut split = Split::of(Ui::showing(two_ask()));
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    assert!(split.ui.shows("1 shown"), "{}", split.ui.text());
+    agent_of(&mut split.ui, 148);
+    let effects = split.ui.command(":shell");
+    split.take(effects);
+    split.tick();
+    split.ctrl('q');
+    split.ui.command(":agents");
+    split.tick();
+    assert!(split.ui.shows("1 shown"), "{}", split.ui.text());
 }
 
 /// Somebody looks something up in a story and goes back to what they had open.
