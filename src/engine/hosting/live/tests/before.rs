@@ -395,6 +395,47 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
     }
 }
 
+/// It would have it until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_what_is_taken_out_meanwhile() {
+    for index in 0..3 {
+        let stage = Stage::new().await;
+        let line = stage.give_all()[index];
+        let start = stage.seen().await;
+        stage.take_out_meanwhile(line);
+
+        let why = failed(stage.begin_with(start).await);
+
+        assert!(why.starts_with("Your settings changed, so"), "{line}{why}");
+        let did = stage.fake.did();
+        assert_eq!(did[1..], ["login", "login back", "leave"]);
+        // Without it, one can start.
+        match index {
+            0 => {}
+            1 => stage.fake.now().servers.clear(),
+            _ => stage.fake.now().tools.clear(),
+        }
+        stage.start().await;
+    }
+}
+
+/// The user has to know which one it is.
+#[tokio::test]
+async fn a_folder_with_programs_that_goes_away_meanwhile_is_named() {
+    let stage = Stage::new().await;
+    stage.give_all();
+    let start = stage.seen().await;
+    let tools = stage.dir.path().join("tools");
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        std::fs::remove_dir(tools).expect("it is there");
+    }));
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.contains("/tools is missing. Install its"), "{why}");
+    assert!(why.ends_with("in your settings."), "{why}");
+}
+
 #[tokio::test]
 async fn an_offer_says_who_can_work_by_itself_and_how_far() {
     let stage = Stage::new().await;
@@ -532,6 +573,17 @@ async fn what_the_form_offers_for_a_repo_with_two_folders_can_be_handed_over() {
         ActionOutcome::Done("PAY-155 is handed to claude.".into())
     );
     stage.stop().await;
+}
+
+/// What the first folder gives is not for this story.
+#[tokio::test]
+async fn what_an_agent_gets_comes_from_the_folder_for_its_story() {
+    let stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") =
+        format!("{}package_servers = [\"pypi.org\"]\n", two_folders());
+    stage.fake.now().servers = vec!["pypi.org".into()];
+    stage.start().await;
 }
 
 /// Under another name, it would be linked a second time.
