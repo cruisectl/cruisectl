@@ -347,10 +347,18 @@ pub(super) fn agent_of(
             ));
         }
     };
+    may_work(config, repo, agent)?;
+    program_of(agent).map(|program| program.command().into())
+}
+
+/// Whether every folder of the repo allows this agent, also one that only works in a terminal.
+pub(super) fn may_work(config: &Config, repo: &RepoConfig, agent: &str) -> Result<(), String> {
+    let name = repo.github.as_deref().unwrap_or_default();
+    let folders = folders_of(config, name);
     let Some((folder, _)) = folders.iter().find(|folder| !may_see(folder, agent)) else {
-        return program_of(agent).map(|program| program.command().into());
+        return Ok(());
     };
-    let (agent, folder) = (clean(agent), clean(folder));
+    let (agent, folder, github) = (clean(agent), clean(folder), clean(name));
     let place = if folders.len() == 1 {
         github
     } else {
