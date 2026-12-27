@@ -106,6 +106,13 @@ fn gap(unread: &Unread) -> String {
     format!("{what}{place}: {}", one_line(&unread.why))
 }
 
+impl Unread {
+    /// What is missing, where and why, in one line. It isn't for a client.
+    pub fn text(&self) -> String {
+        gap(self)
+    }
+}
+
 /// `None` if nothing is missing for a client.
 fn for_client(what: Missing) -> Option<&'static str> {
     Some(match what {

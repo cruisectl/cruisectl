@@ -1,0 +1,469 @@
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+
+use super::*;
+
+fn slide() -> Slide {
+    Slide {
+        for_whom: "customers without cash".into(),
+        details: vec!["All cards work".into(), "A refund takes a day".into()],
+        show: "Pay with a test card\nRefund it".into(),
+        prs: vec![PrLine {
+            pr: PrId {
+                repo: "shop/pay".into(),
+                number: 7,
+            },
+            link: Some("https://github.com/shop/pay/pull/7".into()),
+        }],
+        by_agent: true,
+        ..Slide::of(&done("PAY-1", "Pay by card"))
+    }
+}
+
+fn full() -> Deck {
+    Deck {
+        title: "Sprint 12".into(),
+        goal: Some("Customers pay without cash".into()),
+        slides: vec![slide()],
+        also: vec![line("PAY-2", "Print a bill")],
+        next: vec![line("PAY-3", "Pay by phone")],
+        unknown: Vec::new(),
+        dropped: Vec::new(),
+        unread: Vec::new(),
+    }
+}
+
+fn written(deck: &Deck) -> String {
+    deck.markdown(Agents::LeftOut)
+}
+
+fn with(change: impl FnOnce(&mut Slide)) -> String {
+    let mut deck = full();
+    change(&mut deck.slides[0]);
+    written(&deck)
+}
+
+/// What a reader shows of each heading, and of all other text.
+fn read(markdown: &str) -> (Vec<String>, Vec<String>) {
+    let (mut headings, mut texts) = (Vec::new(), Vec::new());
+    let mut is_heading = false;
+    let mut text = String::new();
+    for event in Parser::new_ext(markdown, Options::all()) {
+        match event {
+            Event::Start(Tag::Heading { level, .. }) => {
+                assert_eq!(level, HeadingLevel::H1);
+                is_heading = true;
+            }
+            Event::Text(part) | Event::Code(part) => text.push_str(&part),
+            Event::SoftBreak => text.push('\n'),
+            Event::End(TagEnd::Heading(_) | TagEnd::Paragraph | TagEnd::Item) => {
+                let to = if is_heading {
+                    &mut headings
+                } else {
+                    &mut texts
+                };
+                to.push(std::mem::take(&mut text));
+                is_heading = false;
+            }
+            _ => {}
+        }
+    }
+    (headings, texts)
+}
+
+#[test]
+fn slides_are_written_as_pandoc_reads_them() {
+    let expected = "\
+# Sprint 12
+
+Customers pay without cash
+
+# Pay by card
+
+:::::: columns
+
+::::: column
+
+For customers without cash
+
+- All cards work
+- A refund takes a day
+
+:::::
+
+::::: column
+
+:::::
+
+::::::
+
+::: notes
+
+Show live:
+
+- Pay with a test card
+- Refund it
+
+Story: [PAY-1](https://shop.example/browse/PAY-1)
+
+Pull request: [shop/pay#7](https://github.com/shop/pay/pull/7)
+
+:::
+
+# What else was done, and what comes next
+
+Also done:
+
+- Print a bill (PAY-2)
+
+Next:
+
+- Pay by phone (PAY-3)
+
+::: notes
+
+Also done:
+
+- [PAY-2](https://shop.example/browse/PAY-2): Print a bill
+
+Next:
+
+- [PAY-3](https://shop.example/browse/PAY-3): Pay by phone
+
+:::
+";
+    assert_eq!(written(&full()), expected);
+}
+
+#[test]
+fn agents_are_named_only_if_wanted() {
+    let mut deck = full();
+    assert!(!written(&deck).to_lowercase().contains("agent"));
+    let named = deck.markdown(Agents::Named);
+    assert!(
+        named.contains("\n\nBuilt with a coding agent\n\n"),
+        "{named}"
+    );
+    deck.slides[0].by_agent = false;
+    assert_eq!(deck.markdown(Agents::Named), written(&deck));
+}
+
+#[test]
+fn a_title_can_not_start_a_new_slide() {
+    for title in [
+        "One\n# Two",
+        "One\n\n---\n\nTwo",
+        "One\r# Two",
+        "One\u{2028}# Two",
+    ] {
+        let markdown = with(|slide| slide.for_whom = title.into());
+        assert_eq!(read(&markdown).0.len(), 3, "{markdown}");
+        let mut deck = full();
+        deck.title = title.into();
+        deck.goal = Some(title.into());
+        deck.also[0].title = Some(title.into());
+        deck.slides[0].details = vec![title.into()];
+        let markdown = written(&deck);
+        assert_eq!(read(&markdown).0.len(), 3, "{markdown}");
+    }
+}
+
+#[test]
+fn a_title_can_not_end_the_notes() {
+    let mut deck = full();
+    let bad = "x\n:::\n:::::: columns\n# y";
+    deck.slides[0].better = bad.into();
+    deck.slides[0].show = bad.into();
+    deck.slides[0].details = vec![bad.into(), ":::".into()];
+    deck.slides[0].for_whom = ":::".into();
+    deck.also[0].title = Some(":::".into());
+    deck.goal = Some("::: notes".into());
+    let fences = |text: &str| {
+        let lines = text.lines().map(ToString::to_string);
+        lines
+            .filter(|line| line.trim_start().starts_with(":::"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(fences(&written(&deck)), fences(&written(&full())));
+}
+
+#[test]
+fn a_text_reads_as_it_was_written() {
+    let texts = [
+        "# not a title #",
+        "Learn C# and F#",
+        "- no entry",
+        "+ no entry",
+        "* no entry",
+        "1. no number",
+        "2026)",
+        "(iv) no number",
+        "a) no number",
+        ": no definition",
+        "snake_case and _this_ and *that* and `code`",
+        "Use --demo or --- or -",
+        "[a](https://b.example) ![c](d.png) <b>e</b> &amp; &lt;",
+        "$x$ H~2~O 2^10^ ~~old~~ {.big} | a | b |",
+        r"C:\new\*",
+        "=====",
+        "somebody@shop.example and @somebody",
+        "Done. Now (really) 1.5 times as fast.",
+        "a[^1] \\",
+    ];
+    for text in texts {
+        let mut deck = full();
+        deck.title = text.into();
+        deck.goal = Some(text.into());
+        deck.slides[0].details = vec![text.into()];
+        deck.slides[0].show = text.into();
+        let markdown = written(&deck);
+        let (headings, others) = read(&markdown);
+        assert_eq!(headings[0], text, "{markdown}");
+        let same = others.iter().filter(|other| *other == text).count();
+        assert_eq!(same, 3, "{text}\n{markdown}");
+    }
+}
+
+/// `pulldown_cmark` doesn't know these, but pandoc does.
+#[test]
+fn signs_that_only_pandoc_knows_are_escaped() {
+    let start = |text: &str| {
+        let markdown = with(|slide| slide.for_whom = text.into());
+        let (_, rest) = markdown.split_once("\n\nFor ").expect("for whom");
+        let mut deck = full();
+        deck.goal = Some(text.into());
+        let goal = written(&deck);
+        let goal = goal.lines().nth(2).expect("a goal").to_string();
+        (rest.lines().next().expect("a line").to_string(), goal)
+    };
+    let cases = [
+        // Lists.
+        ("(iv) x", r"(iv\) x"),
+        ("B) x", r"B\) x"),
+        ("i. x", r"i\. x"),
+        ("(12) x", r"(12\) x"),
+        ("#. x", r"\#. x"),
+        // One long dash instead of two short ones.
+        ("--demo", r"\-\-demo"),
+        // The names of sources.
+        ("@x", r"\@x"),
+        // Definitions and the end of notes.
+        (":x", r"\:x"),
+        ("Done. x", "Done. x"),
+        ("e.g. x", "e.g. x"),
+        ("a-b: c", "a-b: c"),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(start(text).1, expected);
+    }
+    // Within a line, nothing starts there.
+    assert_eq!(start("i. x").0, "i. x");
+}
+
+#[test]
+fn only_harmless_addresses_become_links() {
+    let mut deck = full();
+    let bad = "https://a.example/x) [y](https://b.example";
+    deck.slides[0].story.link = Some(bad.into());
+    deck.slides[0].prs[0].link = Some("javascript:alert(1)".into());
+    deck.also[0].link = Some(bad.into());
+    deck.next[0].link = None;
+    let markdown = written(&deck);
+    assert!(!markdown.contains("]("), "{markdown}");
+    assert!(markdown.contains("\nStory: PAY-1\n"));
+    assert!(markdown.contains("\nPull request: shop/pay#7\n"));
+}
+
+#[test]
+fn a_picture_stands_where_the_place_for_it_is() {
+    let markdown = with(|slide| slide.picture = Some("shots/my shop.png".into()));
+    let place = "::::: column\n\n![](shots/my%20shop.png)\n\n:::::\n\n::::::";
+    assert!(markdown.contains(place), "{markdown}");
+    for nothing in ["", "  "] {
+        let markdown = with(|slide| slide.picture = Some(nothing.into()));
+        assert_eq!(markdown, written(&full()));
+    }
+}
+
+/// pandoc fetches what looks like an address.
+#[test]
+fn a_picture_is_only_ever_a_file() {
+    let of = |path: &str| {
+        let markdown = with(|slide| slide.picture = Some(path.into()));
+        let (_, rest) = markdown.split_once("![](").expect("a picture");
+        rest.lines().next().expect("a line").to_string()
+    };
+    assert_eq!(of("https://a.example/x.png"), "https%3A//a.example/x.png)");
+    assert_eq!(of("//a.example/x.png"), "/a.example/x.png)");
+    assert_eq!(of("a.png) ![](b.png"), "a.png%29%20%21%5B%5D%28b.png)");
+    assert_eq!(of("50% ü#1?.png"), "50%25%20%C3%BC%231%3F.png)");
+    assert_eq!(of("a\n# b"), "a%0A%23%20b)");
+}
+
+#[test]
+fn a_slide_without_texts_still_has_a_title() {
+    let markdown = with(|slide| {
+        slide.better = "\n \n".into();
+        slide.for_whom = " ".into();
+        slide.details = vec![" ".into()];
+        slide.show = "\n".into();
+        slide.prs.clear();
+        slide.story.title = None;
+    });
+    let expected = "\
+# PAY-1
+
+:::::: columns
+
+::::: column
+
+:::::
+
+::::: column
+
+:::::
+
+::::::
+
+::: notes
+
+Story: [PAY-1](https://shop.example/browse/PAY-1)
+
+:::
+";
+    assert!(markdown.contains(expected), "{markdown}");
+}
+
+#[test]
+fn the_first_line_is_the_title_and_the_rest_stands_below() {
+    let markdown = with(|slide| slide.better = "\nPay by card\n\nIn all shops\nSince May".into());
+    let below = "::::: column\n\nIn all shops\n\nSince May\n\nFor customers";
+    assert!(markdown.contains("\n# Pay by card\n"));
+    assert!(markdown.contains(below), "{markdown}");
+}
+
+#[test]
+fn several_pull_requests_are_all_named() {
+    let markdown = with(|slide| {
+        let mut other = slide.prs[0].clone();
+        other.pr.number = 8;
+        other.link = None;
+        slide.prs.push(other);
+    });
+    let prs = "Pull requests: [shop/pay#7](https://github.com/shop/pay/pull/7), shop/pay#8\n";
+    assert!(markdown.contains(prs), "{markdown}");
+}
+
+#[test]
+fn long_lists_are_cut_on_the_last_slide_but_not_in_its_notes() {
+    let mut deck = full();
+    let lines = |from: u32, to: u32| (from..=to).map(|at| line(&format!("PAY-{at}"), "Bill"));
+    deck.also = lines(10, 17).collect();
+    deck.next = lines(20, 25).collect();
+    let markdown = written(&deck);
+    let (_, last) = markdown.split_once("# What else").expect("the last slide");
+    let (slide, notes) = last.split_once("::: notes").expect("notes");
+    assert!(slide.contains("- Bill (PAY-15)\n- and 2 more\n"), "{slide}");
+    assert!(!slide.contains("PAY-16"));
+    assert!(slide.contains("- Bill (PAY-25)\n\n"), "{slide}");
+    assert_eq!(slide.matches("more").count(), 1);
+    assert_eq!(notes.matches("Bill").count(), 14);
+}
+
+#[test]
+fn the_last_slide_promises_only_what_is_on_it() {
+    let heading = |also: bool, next: bool| {
+        let mut deck = full();
+        if !also {
+            deck.also.clear();
+        }
+        if !next {
+            deck.next.clear();
+        }
+        read(&written(&deck)).0.get(2).cloned()
+    };
+    let both = "What else was done, and what comes next";
+    assert_eq!(heading(true, true).as_deref(), Some(both));
+    assert_eq!(heading(true, false).as_deref(), Some("What else was done"));
+    assert_eq!(heading(false, true).as_deref(), Some("What comes next"));
+    assert_eq!(heading(false, false), None);
+}
+
+#[test]
+fn a_sprint_without_finished_stories_says_so() {
+    let mut deck = full();
+    deck.slides.clear();
+    let markdown = written(&deck);
+    // Something was finished, only without a slide.
+    assert!(!markdown.contains("No "), "{markdown}");
+    deck.also.clear();
+    let markdown = written(&deck);
+    assert!(
+        markdown.contains("\n\nNo story was finished.\n\nNext:\n"),
+        "{markdown}"
+    );
+    deck.next.clear();
+    let markdown = written(&deck);
+    let slide = "# What was done\n\nNo story was finished.\n";
+    assert!(markdown.ends_with(slide), "{markdown}");
+}
+
+#[test]
+fn what_is_not_known_is_in_the_notes() {
+    let mut deck = full();
+    deck.unknown = vec![line("PAY-4", "Pay by post")];
+    deck.unread = vec![Unread {
+        place: Some("shop/pay".into()),
+        ..unread_stories()
+    }];
+    let markdown = written(&deck);
+    let expected = "\
+Whether these are finished could not be read:
+
+- [PAY-4](https://shop.example/browse/PAY-4): Pay by post
+
+Not everything could be read:
+
+- Stories in shop/pay: Jira didn't answer.
+
+:::
+";
+    assert!(markdown.ends_with(expected), "{markdown}");
+}
+
+#[test]
+fn nothing_found_is_not_nothing_finished_if_something_was_not_read() {
+    let mut deck = full();
+    deck.slides.clear();
+    deck.also.clear();
+    deck.next.clear();
+    deck.unknown = vec![line("PAY-4", "Pay by post")];
+    let slide =
+        "# What was done\n\nNo finished story was found in what could be read.\n\n::: notes";
+    let unknown = written(&deck);
+    assert!(unknown.contains(slide), "{unknown}");
+    deck.unknown.clear();
+    deck.unread = vec![unread_stories()];
+    let unread = written(&deck);
+    assert!(unread.contains(slide), "{unread}");
+}
+
+/// Else the slides would look complete.
+#[test]
+fn a_gap_alone_gets_a_last_slide_too() {
+    let mut deck = full();
+    deck.also.clear();
+    deck.next.clear();
+    deck.unread = vec![unread_stories()];
+    let markdown = written(&deck);
+    let slide = "# What else was done, and what comes next\n\nNot everything could be read.\n";
+    assert!(markdown.contains(slide), "{markdown}");
+    assert!(markdown.contains("- Stories: Jira didn't answer.\n"));
+}
+
+#[test]
+fn slides_have_a_title_without_a_name_and_a_goal() {
+    let mut deck = full();
+    deck.title = " ".into();
+    deck.goal = Some("\n".into());
+    assert!(written(&deck).starts_with("# Demo\n\n# Pay by card\n"));
+}
