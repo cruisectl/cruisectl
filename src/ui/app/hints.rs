@@ -5,9 +5,9 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
 use super::{App, Engine};
+use crate::ui::entries::BOARD_OR_BACKLOG;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::key::display;
-use crate::ui::screens::help::BOARD_OR_BACKLOG;
 use crate::ui::screens::prompt::Kind;
 use crate::ui::text::width;
 use crate::ui::theme::Theme;

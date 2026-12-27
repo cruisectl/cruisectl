@@ -221,40 +221,59 @@ fn not_yet(name: &str) -> String {
     format!("\":{name}\" isn't available yet.")
 }
 
-/// Every command, sorted by name for completion.
-const COMMANDS: &[(&str, Cmd)] = &[
-    ("agents", Cmd::Show(ScreenId::Agents)),
-    ("ai", Cmd::AskAi),
-    ("backlog", Cmd::Show(ScreenId::Backlog)),
-    ("board", Cmd::Show(ScreenId::Board)),
-    ("demo", Cmd::NotReady("demo")),
-    ("help", Cmd::Help),
-    ("link", Cmd::Link),
-    ("log", Cmd::Show(ScreenId::Log)),
-    ("log-time", Cmd::LogTime),
-    ("merge", Cmd::Merge),
-    ("new", Cmd::NewStory),
-    ("pipelines", Cmd::Show(ScreenId::Pipelines)),
-    ("pr", Cmd::OpenPr),
-    ("q", Cmd::Quit),
-    ("queue", Cmd::Show(ScreenId::Queue)),
-    ("quit", Cmd::Quit),
-    ("ready", Cmd::Ready(ReadyCmd::Check)),
-    ("ready ask", Cmd::Ready(ReadyCmd::Ask)),
-    ("ready no", Cmd::Ready(ReadyCmd::No)),
-    ("ready yes", Cmd::Ready(ReadyCmd::Yes)),
-    ("report", Cmd::NotReady("report")),
-    ("run", Cmd::StartRun),
-    ("shell", Cmd::Shell),
-    ("shutdown", Cmd::Shutdown),
-    ("sprint", Cmd::Sprints),
-    ("sprint close", Cmd::Sprint(SprintCmd::Close)),
-    ("sprint create", Cmd::Sprint(SprintCmd::Create)),
-    ("sprint start", Cmd::Sprint(SprintCmd::Start)),
-    ("sync", Cmd::Sync),
-    ("unsent", Cmd::Unsent),
-    ("work", Cmd::Show(ScreenId::Work)),
+/// A command that can be typed.
+#[derive(Debug)]
+pub struct Command {
+    pub cmd: Cmd,
+    /// All of them do the same.
+    pub names: &'static [&'static str],
+    pub description: &'static str,
+}
+
+const fn command(cmd: Cmd, names: &'static [&'static str], description: &'static str) -> Command {
+    Command {
+        cmd,
+        names,
+        description,
+    }
+}
+
+/// Every usable command, in the order of the help. `:ai!` isn't here, because it
+/// is only another way to run `:ai`, which [`ai`] reads with its note.
+#[rustfmt::skip]
+pub(super) const COMMANDS: &[Command] = &[
+    command(Cmd::Help, &["help"], "All keys"),
+    command(Cmd::Quit, &["q", "quit"], "Close, engine keeps running"),
+    command(Cmd::Show(ScreenId::Work), &["work"], "Open My work"),
+    command(Cmd::Show(ScreenId::Board), &["board"], "Open the board"),
+    command(Cmd::Show(ScreenId::Backlog), &["backlog"], "Open the backlog"),
+    command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
+    command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
+    command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
+    command(Cmd::Shell, &["shell"], "Open a shell"),
+    command(Cmd::Link, &["link"], "Link a PR to a story"),
+    command(Cmd::OpenPr, &["pr"], "Open a pull request"),
+    command(Cmd::Merge, &["merge"], "Merge a pull request"),
+    command(Cmd::StartRun, &["run"], "Start a workflow"),
+    command(Cmd::Show(ScreenId::Log), &["log"], "Open the log"),
+    command(Cmd::NewStory, &["new"], "Write a new story"),
+    command(Cmd::LogTime, &["log-time"], "Log time on the story"),
+    command(Cmd::Unsent, &["unsent"], "Not in Jira yet, or to check"),
+    command(Cmd::AskAi, &["ai"], "Let an AI write or suggest"),
+    command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
+    command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask its open questions"),
+    command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call it ready"),
+    command(Cmd::Ready(ReadyCmd::No), &["ready no"], "Don't call it ready any more"),
+    command(Cmd::Sprints, &["sprint"], "What you can do with sprints"),
+    command(Cmd::Sprint(SprintCmd::Create), &["sprint create"], "Create a sprint"),
+    command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
+    command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),
+    command(Cmd::Sync, &["sync"], "Get the newest data now"),
+    command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),
 ];
+
+/// Commands that come later. They are known but not offered.
+const LATER: [&str; 2] = ["demo", "report"];
 
 /// How other programs are left. They work but are not offered.
 const OTHER_WAYS_TO_QUIT: [&str; 5] = ["q!", "qa", "wq", "x", "exit"];
@@ -297,10 +316,13 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
     if OTHER_WAYS_TO_QUIT.contains(&name.as_str()) {
         return Ok(Cmd::Quit);
     }
+    if let Some(later) = LATER.iter().find(|later| **later == name) {
+        return Ok(Cmd::NotReady(later));
+    }
     COMMANDS
         .iter()
-        .find(|(known, _)| *known == name)
-        .map(|(_, cmd)| *cmd)
+        .find(|command| command.names.contains(&name.as_str()))
+        .map(|command| command.cmd)
         .ok_or_else(|| format!("Unknown command \"{name}\". Press ? for help."))
 }
 
@@ -308,15 +330,16 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
 /// two words come after the first one is there.
 pub fn complete(input: &str) -> Vec<&'static str> {
     let start = name_in(input);
-    COMMANDS
-        .iter()
-        .filter(|(name, cmd)| name.starts_with(&start) && cmd.notice().is_none())
-        .filter(|(name, _)| {
+    let names = COMMANDS.iter().flat_map(|command| command.names).copied();
+    let mut names: Vec<_> = names
+        .filter(|name| name.starts_with(&start))
+        .filter(|name| {
             let first = name.split(' ').next().unwrap_or(name);
             !name.contains(' ') || start.starts_with(first)
         })
-        .map(|(name, _)| *name)
-        .collect()
+        .collect();
+    names.sort_unstable();
+    names
 }
 
 #[cfg(test)]
@@ -355,6 +378,15 @@ mod tests {
             (":shutdown", Cmd::Shutdown),
         ] {
             assert_eq!(parse(typed), Ok(cmd), "{typed}");
+        }
+    }
+
+    #[test]
+    fn every_name_runs_its_own_command() {
+        for command in COMMANDS {
+            for name in command.names {
+                assert_eq!(parse(name), Ok(command.cmd), "{name}");
+            }
         }
     }
 
