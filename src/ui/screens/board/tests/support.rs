@@ -178,6 +178,7 @@ pub fn story(name: &str, column: &str) -> Story {
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }
 

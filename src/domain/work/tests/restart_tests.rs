@@ -57,19 +57,51 @@ fn a_step_that_always_kills_the_engine_ends_with_a_question() {
 fn a_hold_survives_a_restart() {
     let running = until(queued(), Step::Build);
     let paused = wish(&running, Wish::Pause).work;
-    let taken = wish(&running, Wish::TakeOver).work;
     let inspect = until(queued(), Step::Inspect);
     let weak = StepEnd::Done(Yield::Inspected(vec![WeakId("a".into())]));
     let weakened = send(&inspect, &ends(&inspect, weak)).work;
     let asks = send(&running, &ends(&running, StepEnd::GaveUp("no".into()))).work;
 
-    for held in [paused, taken, weakened, asks] {
+    for held in [paused, weakened, asks] {
         let next = after_restart(&saved(&held));
         assert_eq!(next.order, None);
         // Only that no agent runs any more is new.
         assert!(!next.work.runs_agent());
         let step = held.step.clone();
         assert_eq!(Work { step, ..next.work }, held);
+    }
+}
+
+/// An agent of the last engine can still change the files that the user changes too.
+#[test]
+fn after_a_restart_the_user_hears_whether_a_program_is_in_their_folder() {
+    let taken = |step| wish(&until(queued(), step), Wish::TakeOver).work;
+    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect] {
+        let next = after_restart(&saved(&taken(step)));
+        assert_eq!(looks(&next), step);
+        assert!(next.work.may_be_in_folder(), "{step:?}");
+
+        let unclear = send(&next.work, &finds(&next.work, Found::Unclear));
+        assert_eq!(unclear.order, None);
+        assert!(unclear.work.may_be_in_folder(), "{step:?}");
+        let again = send(&unclear.work, &Event::Time);
+        assert_eq!(looks(&again), step);
+
+        let free = send(&again.work, &finds(&again.work, Found::NotDone)).work;
+        assert!(!free.may_be_in_folder(), "{step:?}");
+        assert_eq!(free.hold, Some(Hold::TakenOver));
+        assert_eq!(send(&free, &Event::Time), Next::rest(free.clone()));
+
+        let stopping = taken(step);
+        assert!(stopping.may_be_in_folder(), "{step:?}");
+        let stopped = send(&stopping, &ends(&stopping, StepEnd::Stopped)).work;
+        assert!(!stopped.may_be_in_folder(), "{step:?}");
+    }
+    // These run elsewhere, and are only looked up once the user hands the work back.
+    for step in [Step::Push, Step::Describe] {
+        let next = after_restart(&saved(&taken(step)));
+        assert_eq!(next.order, None);
+        assert!(!next.work.may_be_in_folder(), "{step:?}");
     }
 }
 

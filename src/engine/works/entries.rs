@@ -181,7 +181,7 @@ fn result_of(id: Uuid, event: Option<&Event>) -> (StepResult, Option<Spent>) {
         Some(Event::Found { step, found, spent }) if *step == id => {
             let result = match found {
                 Found::Done(result) => StepResult::Seen(result.clone()),
-                Found::NotDone => StepResult::NotDone,
+                Found::NotDone | Found::ReadyPr => StepResult::NotDone,
                 Found::ForeignCommit => StepResult::ForeignCommit,
                 Found::ClosedPr(pr) => StepResult::ClosedPr(pr.clone()),
                 Found::Unclear | Found::Failed { .. } => StepResult::Unknown,

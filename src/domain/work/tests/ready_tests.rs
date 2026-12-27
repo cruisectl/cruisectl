@@ -130,3 +130,25 @@ fn sending_it_does_not_accept_weakened_checks() {
     assert!(matches!(need(&asked), Need::NotFinished { .. }));
     assert_eq!(does(&wish(&asked, Wish::Go)), Step::Inspect);
 }
+
+/// Nobody reads the facts in the middle of a step, so the look before the push may be the first
+/// to see it.
+#[test]
+fn a_push_that_finds_people_reading_waits_for_the_user() {
+    let pushing = until(renaming(), Step::Push);
+    let found = |work: &Work| send(work, &finds(work, Found::ReadyPr));
+    let asked = found(&pushing);
+    assert_eq!(asked.order, None);
+    assert!(matches!(need(&asked.work), Need::NotFinished { .. }));
+    assert!(asked.work.is_ready);
+    let work = until(wish(&asked.work, Wish::Go).work, Step::Push);
+    assert!(work.is_finishing);
+
+    let paused = wish(&pushing, Wish::Pause).work;
+    let paused = found(&paused);
+    assert_eq!(paused.order, None);
+    assert_eq!(
+        (paused.work.hold, paused.work.is_ready),
+        (Some(Hold::Paused), true)
+    );
+}
