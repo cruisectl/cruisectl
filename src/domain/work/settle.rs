@@ -106,6 +106,7 @@ pub struct PersonsAnswer {
     pub name: String,
     /// The user has written it. Their words are in there only as long as nobody else has
     /// changed it.
+    #[serde(default)]
     pub is_yours: bool,
     /// Who has changed its text on GitHub, if that was neither its author nor the user.
     pub editor: Option<String>,

@@ -1057,3 +1057,22 @@ async fn a_changed_answer_counts_no_more_than_the_less_known_of_the_two() {
         );
     }
 }
+
+/// The engine is newer than its database after an update.
+#[tokio::test(start_paused = true)]
+async fn a_question_that_an_older_version_has_saved_can_be_read() {
+    let plan = Plan {
+        message: Some("PAY-1 Pay by card".into()),
+        ..answered([at(2, by("jonas", "Leave it."))])
+    };
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let (yours, editor) = (r#""is_yours":false,"#, r#""editor":null,"#);
+    stage.damage(&format!(
+        "UPDATE findings SET json = replace(replace(json, '{yours}', ''), '{editor}', '')"
+    ));
+
+    let asked = question(&stage, id).await;
+    assert_eq!(asked.answers.shown.len(), 1);
+    assert!(asked.finding.is_some(), "the comment is gone");
+}
