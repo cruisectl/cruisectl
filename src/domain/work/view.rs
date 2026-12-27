@@ -198,6 +198,8 @@ pub struct HandOver {
     pub words: Option<OwnWords>,
     /// Whether Copilot reviews too, which can cost money.
     pub asks_copilot: bool,
+    /// Whether they were told that only models on this computer get the code.
+    pub only_here: bool,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.
