@@ -709,8 +709,9 @@ fn a_question_with_a_word_keeps_its_lines() {
     let Some(Ask::Word { question, word }) = question_about(&errand, &data) else {
         panic!("no word");
     };
-    let question =
-        format!("{question}\n│ The words of somebody, which are longer than one row of it");
+    let question = format!(
+        "{question}\n│ The words of somebody, which are longer than one row of it\nHid\u{200d}den"
+    );
     ui.app
         .on_message(outcome(id, ActionOutcome::NeedsTyped { question, word }));
     let mut all = ui.text();
@@ -724,6 +725,7 @@ fn a_question_with_a_word_keeps_its_lines() {
         "│ Type override to send it all the same.",
         "│ │ The words of somebody",
         "│ │ of it",
+        "│ Hidden",
     ] {
         assert!(all.contains(row), "{row}\n{all}");
     }
