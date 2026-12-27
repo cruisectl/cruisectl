@@ -159,7 +159,7 @@ impl Dialog {
     }
 
     pub fn is_restart(&self) -> bool {
-        matches!(self, Self::Question(question) if matches!(question.yes, Answer::Restart(_)))
+        matches!(self, Self::Question(question) if question.is_restart())
     }
 
     /// Whether it is the form that a question about its sprint lies on top of. It
@@ -377,6 +377,9 @@ impl App {
             question.on_other_key(event, now);
             return Vec::new();
         }
+        if question.keeps_and_quits(event, now) {
+            return self.ask_to_quit();
+        }
         if let Some(doubt) = question.is_not_there(event, now) {
             return self.settle_doubt(doubt, false);
         }
@@ -482,16 +485,20 @@ impl App {
                 self.ask_for_shutdown();
                 Vec::new()
             }
-            Answer::Restart(named) if self.sessions_to_lose().has_more_than(&named) => {
-                self.dialogs.pop_front();
-                self.ask_for_restart(self.sessions_to_lose());
-                Vec::new()
-            }
+            Answer::Restart => match self.not_yet() {
+                None => self.restart_engine(),
+                // An agent may have begun meanwhile.
+                Some(why) => {
+                    self.dialogs.pop_front();
+                    self.offer_later(why);
+                    Vec::new()
+                }
+            },
             Answer::Shutdown(_) => {
                 self.dialogs.pop_front();
                 vec![Effect::Send(ToEngine::Shutdown)]
             }
-            Answer::Restart(_) => self.restart_engine(),
+            Answer::Replace => self.restart_engine(),
             Answer::Story(yes) => self.on_yes(yes),
             Answer::Post(yes) => self.on_post_yes(yes),
             Answer::Sprint(yes) => self.on_sprint_yes(yes),

@@ -49,7 +49,11 @@ pub(super) enum Answer {
     Deed(Box<Asked>),
     /// This many working agents stop with the engine, as the question says.
     Shutdown(Running),
-    Restart(Running),
+    /// Only as long as nothing runs in the engine.
+    Restart,
+    /// The same for an engine with another protocol. It can't say what agents do in it by
+    /// themselves, only that this runs.
+    Replace,
     /// About the new story that is open.
     Story(Yes),
     /// About the comment that is open.
@@ -214,22 +218,32 @@ impl Question {
         Self::new(paragraphs, Answer::Shutdown(running))
     }
 
-    /// For an engine of another version, or with another protocol.
-    pub fn restart(engine: &str, running: Running) -> Self {
-        let mine = env!("CARGO_PKG_VERSION");
-        let difference = if engine == mine {
-            format!("The engine is another build of {mine}.")
-        } else {
-            let engine = clean(engine);
-            format!("The engine is version {engine}, but this is {mine}.")
-        };
-        let mut paragraphs = vec![difference];
+    /// For an engine of another version in which nothing runs.
+    pub fn restart(engine: &str) -> Self {
+        let paragraphs = vec![difference(engine), "Restart it?".into()];
+        Self::new(paragraphs, Answer::Restart)
+            .after_no("Kept the engine. To restart it later, stop it with :shutdown.")
+    }
+
+    /// For an engine with another protocol. `works` is what happens to agents that work by
+    /// themselves.
+    pub fn replace(engine: &str, running: &Running, works: Option<String>) -> Self {
+        let mut paragraphs = vec![difference(engine)];
         paragraphs.extend(running.will_end());
+        paragraphs.extend(works);
         paragraphs.push("Restart it?".into());
-        Self {
-            after_no: Some("Kept the engine. To restart it later, stop it with :shutdown."),
-            ..Self::new(paragraphs, Answer::Restart(running))
-        }
+        Self::new(paragraphs, Answer::Replace)
+    }
+
+    pub fn is_restart(&self) -> bool {
+        matches!(self.yes, Answer::Restart | Answer::Replace)
+    }
+
+    /// Whether the key leaves the engine alone and closes the program, which can't do
+    /// anything with it.
+    pub fn keeps_and_quits(&self, event: KeyEvent, now: Timestamp) -> bool {
+        let can_quit = matches!(self.yes, Answer::Replace);
+        can_quit && event.code == KeyCode::Enter && self.takes_answers(now)
     }
 
     /// The story that stays after a no.
@@ -483,8 +497,23 @@ impl Question {
             let target = Target::key(KeyCode::Char(key));
             Hint::new(key, what, target)
         };
-        let later = Hint::new("Esc", "Not now", Target::key(KeyCode::Esc));
-        shown.map(hint).chain(is_seen.then_some(later)).collect()
+        let more = match self.yes {
+            Answer::Seen(_) => Some(("Esc", "Not now", KeyCode::Esc)),
+            Answer::Replace => Some(("Enter", "Keep it and quit", KeyCode::Enter)),
+            _ => None,
+        };
+        let more = more.map(|(key, what, code)| Hint::new(key, what, Target::key(code)));
+        shown.map(hint).chain(more).collect()
+    }
+}
+
+fn difference(engine: &str) -> String {
+    let mine = env!("CARGO_PKG_VERSION");
+    if engine == mine {
+        format!("The engine is another build of {mine}.")
+    } else {
+        let engine = clean(engine);
+        format!("The engine is version {engine}, but this is {mine}.")
     }
 }
 
