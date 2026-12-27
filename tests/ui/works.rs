@@ -185,7 +185,7 @@ fn every_end_of_the_tests_has_words() {
         (TestsEnd::Code(1), "✗ failed with exit code 1"),
         (TestsEnd::Signal, "✗ were ended from outside"),
         (TestsEnd::TimeUp, "✗ took too long"),
-        (TestsEnd::NotRun, "? didn't start"),
+        (TestsEnd::NotRun, "! didn't start"),
     ];
     for (how, text) in cases {
         let mut page = red_page();
@@ -243,14 +243,14 @@ fn an_end_that_nobody_knows_is_not_called_fine() {
     let is_busy = one(|x| x.step = Some(Step::Build));
     let ui = open_work(is_busy, page.clone());
     assert!(ui.shows("● building the story"), "{}", ui.text());
-    assert!(ui.shows("? pushing the branch"), "{}", ui.text());
+    assert!(ui.shows("~ pushing the branch"), "{}", ui.text());
     assert!(ui.shows("✗ making the work folder"), "{}", ui.text());
     assert!(ui.shows("no space left"), "{}", ui.text());
     assert!(ui.shows("12 earlier steps"), "{}", ui.text());
 
     // Nothing runs any more.
     let ui = open_work(one(|x| x.hold = Some(Hold::Paused)), page);
-    assert!(ui.shows("? building the story"), "{}", ui.text());
+    assert!(ui.shows("~ building the story"), "{}", ui.text());
     assert!(!ui.shows("● building"), "{}", ui.text());
 }
 
@@ -265,7 +265,7 @@ fn only_the_newest_step_can_be_the_one_that_runs() {
 
     let running = line_of(&ui, "● building the story");
     assert!(
-        running < line_of(&ui, "? building the story"),
+        running < line_of(&ui, "~ building the story"),
         "{}",
         ui.text()
     );

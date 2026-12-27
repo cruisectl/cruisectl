@@ -4,7 +4,8 @@ use ratatui::style::{Color, Modifier};
 
 use super::support::*;
 use crate::domain::{Person, Pr, Snapshot, Story, samples};
-use crate::ui::theme::Theme;
+use crate::terminal::{Colors, Rgb};
+use crate::ui::theme::{Depth, Theme};
 
 /// One card of the demo in the first column, in a window of this width.
 fn demo_card(name: &str, width: u16) -> String {
@@ -227,13 +228,20 @@ fn the_card_under_the_cursor_is_reversed_without_colors() {
 }
 
 #[test]
-fn names_and_titles_are_not_dimmed() {
-    let ui = Ui::showing(demo_sprint(), LARGE);
+fn names_and_titles_are_not_pale() {
+    let white = Colors {
+        foreground: Some(Rgb(0, 0, 0)),
+        background: Some(Rgb(255, 255, 255)),
+        ..Colors::default()
+    };
+    let theme = Theme::new(true).fitted(&white, Depth::Full);
+    let mut ui = Ui::showing(demo_sprint(), LARGE);
+    ui.app = ui.app.with_theme(theme);
     let buffer = ui.buffer();
     let (x, y) = find(&buffer, "│").expect("a card without the cursor");
-    let is_dim = |x, y| buffer[(x, y)].modifier.contains(Modifier::DIM);
+    let is_dim = |x, y| Some(buffer[(x, y)].fg) == theme.dim().fg;
 
-    assert!(is_dim(x, y), "the edge");
+    assert_eq!(Some(buffer[(x, y)].fg), theme.line().fg, "the edge");
     assert!(!is_dim(x + 2, y), "the key");
     assert!(!is_dim(x + 2, y + 1), "the title");
     assert!(is_dim(x + 2, y + 2), "the person");

@@ -636,7 +636,7 @@ fn a_run_in_an_unknown_state_is_not_hidden() {
 
     assert_shows(&ui, &["Failed  1", "Running  2"]);
     let row = row_of(&ui, "Nightly e2e");
-    assert!(row.contains('?') && row.contains("unknown"), "{row}");
+    assert!(row.contains('~') && row.contains("unknown"), "{row}");
 }
 
 #[test]
