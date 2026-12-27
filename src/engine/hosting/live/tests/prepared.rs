@@ -356,6 +356,20 @@ async fn a_second_start_hears_that_a_setup_still_runs() {
 }
 
 #[tokio::test]
+async fn once_the_setup_is_over_a_second_start_hears_of_the_agent() {
+    let stage = Stage::new().await;
+    set(&stage, "setup = \"npm ci\"\nsetup_minutes = 7\n");
+    let start = stage.seen().await;
+    stage.fake.now().prepared = Some(Ok(Prepared::Now(run(0))));
+    stage.start().await;
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.contains("Another agent still works on"), "{why}");
+    stage.stop().await;
+}
+
+#[tokio::test]
 async fn nobody_waits_long_for_a_look_into_the_files() {
     // Enough that no computer reads them all at once.
     let names: Vec<String> = (0..300).map(|at| format!("plain-{at}.toml")).collect();

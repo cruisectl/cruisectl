@@ -273,6 +273,23 @@ async fn no_setup_runs_with_a_file_that_may_hold_a_secret_by_now() {
     assert!(matches!(readied.how, Ok(Cut::Done(Prepared::Now(_)))));
 }
 
+/// It stays there, so the agent sees nothing of the user in it.
+#[tokio::test]
+async fn a_secret_that_the_agent_wrote_itself_stops_no_setup() {
+    let more = "setup = \"true\"\ncopy_files = [\"plain.log\"]";
+    let Some(site) = site(more).await else { return };
+    site.world.write("repo/plain.log", "of the user\n");
+    let key = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
+    site.write("plain.log", &key).await;
+
+    let readied = as_agreed(&site, &agreed(Some("true"), &["plain.log"])).await;
+
+    let readied = readied.expect("the user agreed to all of it");
+    assert!(matches!(readied.how, Ok(Cut::Done(Prepared::Now(_)))));
+    assert!(readied.notes[0].contains("Not copied"), "{readied:?}");
+    assert_eq!(site.read("plain.log").await, key);
+}
+
 /// Nobody is shown anything when an agent goes on.
 #[tokio::test]
 async fn it_is_known_what_a_folder_has_had() {

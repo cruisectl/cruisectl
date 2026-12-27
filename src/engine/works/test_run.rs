@@ -320,6 +320,28 @@ mod tests {
         }
     }
 
+    /// Whoever reads it has to see what really ran.
+    #[test]
+    fn a_command_is_shown_as_it_is() {
+        let mut run = TestRun {
+            command: "cd web\nnpm\u{202e} ci".into(),
+            is_setup: true,
+            end: TestEnd {
+                how: TestStop::Ended,
+                code: Some(1),
+                output: String::new(),
+                tests: Vec::new(),
+                is_whole: true,
+                is_memory_open: false,
+                blocked: Vec::new(),
+            },
+        };
+        let shown = seen_now(run.clone(), at(1)).command;
+        assert_eq!(shown.as_deref(), Some("cd web\nnpm<U+202E> ci"));
+        run.command = "make".into();
+        assert_eq!(seen_now(run, at(1)).command.as_deref(), Some("make"));
+    }
+
     /// Colleagues trust what a pull request says about the tests.
     #[test]
     fn only_a_run_on_the_same_files_says_that_the_tests_passed() {

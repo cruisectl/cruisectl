@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use super::given::{FILE, give, original, story};
 use super::story::Story;
 use super::world::{World, has_sandbox};
-use crate::git::{AgentGit, Busy, GitError, NotGiven, Setup, SetupFiles, WhyNot};
+use crate::git::{AgentGit, Busy, GitError, Had, NotGiven, Setup, SetupFiles, WhyNot};
 
 const COMMAND: &str = "npm ci";
 
@@ -197,6 +197,9 @@ async fn a_setup_cut_short_is_no_setup() {
     let Some(story) = locked().await else { return };
     story.write("work.rs", "of the agent\n");
     begins(&story, COMMAND).await;
+    let folders = &story.world.folders;
+    let had = folders.has_had(&story.folder, &story.world.root, Some(COMMAND), &[]);
+    assert_eq!(had.await.expect("a look"), Had::RunsAgain);
     begins(&story, COMMAND).await;
     story.write("package-lock.json", "2\n");
     let rest = left_over(&["package-lock.json"], &[]);
