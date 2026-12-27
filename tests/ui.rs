@@ -92,6 +92,7 @@ mod ui {
     mod runs;
     mod said_in_code;
     mod sending;
+    mod sending_notes;
     mod sending_work;
     mod services;
     mod session_notes;
@@ -116,6 +117,7 @@ mod ui {
     mod sprints;
     mod starting;
     mod starting_care;
+    mod starting_setup;
     mod sub_tasks;
     mod support;
     mod terminal_keys;

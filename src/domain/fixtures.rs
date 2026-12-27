@@ -121,6 +121,7 @@ pub fn pr(number: u32) -> Pr {
         story: None,
         link: Link::None,
         also: Vec::new(),
+        issues: PrIssues::default(),
         title: "Add card form".into(),
         branch: format!("feat/card-{number}"),
         head: Sha(format!("c0{number}")),

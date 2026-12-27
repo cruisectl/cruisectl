@@ -319,7 +319,7 @@ async fn a_reviewer_that_can_not_work_is_told_before_the_work_begins() {
     for (reviewer, text) in [
         (
             "gemini",
-            "gemini can't work on a story by itself yet, only claude or opencode can. Your \
+            "gemini can't work on a story by itself yet, only claude, opencode or codex can. Your \
              settings name it as the \"reviewer\".",
         ),
         (

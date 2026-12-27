@@ -16,6 +16,8 @@ const AFRESH: &str = "The demo started afresh, so your changes are gone.";
 pub(super) enum Engine {
     Connected,
     Stopped,
+    /// The same, but without a goodbye, so nobody has stopped it.
+    BrokeOff,
     /// A new one is on its way. The old one may have to finish first.
     Starting,
     /// A new one was not ready in time. By now it may be, but only another try
@@ -34,11 +36,19 @@ pub(super) enum WorksNews {
 }
 
 impl App {
-    /// The engine is gone.
+    /// Somebody has stopped the engine, or it has ended by itself in good order, as
+    /// without its socket.
     /// During a restart it only means the old engine, so it is ignored then.
-    pub fn on_disconnect(&mut self) {
+    pub(super) fn on_goodbye(&mut self) {
         if self.engine != Engine::Starting {
             self.lose_engine(Engine::Stopped);
+        }
+    }
+
+    /// The connection is gone, which also follows a goodbye.
+    pub fn on_disconnect(&mut self) {
+        if matches!(self.engine, Engine::Connected | Engine::OtherVersion) {
+            self.lose_engine(Engine::BrokeOff);
         }
     }
 
@@ -205,7 +215,7 @@ impl App {
     pub(super) fn can_restart(&self) -> bool {
         matches!(
             self.engine,
-            Engine::Stopped | Engine::Late | Engine::OtherVersion
+            Engine::Stopped | Engine::BrokeOff | Engine::Late | Engine::OtherVersion
         )
     }
 

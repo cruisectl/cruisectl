@@ -3,7 +3,7 @@
 use jiff::{SignedDuration, Timestamp};
 
 use super::agents::reason_of_work;
-use super::calls::{Call, Caller, Pipeline, Reason};
+use super::calls::{Call, Caller, Failures, Pipeline, Reason};
 use super::index::Index;
 use super::is_approved;
 use super::runs::{agent_works_on, is_on_default_branch};
@@ -49,13 +49,16 @@ pub(super) fn pipelines(s: &Index) -> Vec<Pipeline> {
             about: short(&run.repo).into(),
             what: run.series.clone(),
             commit: run.head.clone(),
-            has_failed,
-            since: has_failed.then_some(run.at),
+            failed: has_failed.then_some(Failures {
+                count: 1,
+                since: Some(run.at),
+            }),
         };
+        let since = |x: &Pipeline| x.failed.and_then(|failed| failed.since);
         let is_same = |x: &&mut Pipeline| (&x.from, &x.what) == (&new.from, &new.what);
         match all.iter_mut().find(is_same) {
             // The newest failure says the most, and a run beside it can be fine.
-            Some(known) if new.since > known.since => *known = new,
+            Some(known) if since(&new) > since(known) => *known = new,
             Some(_) => {}
             None => all.push(new),
         }
@@ -69,15 +72,14 @@ fn of_newest_commit(s: &Index, pr: &Pr) -> Option<Pipeline> {
     let all = s.run_index.newest_check_states(pr);
     let failed = all.iter().filter(|(state, _)| state.has_failed());
     let since = failed.clone().filter_map(|(_, at)| *at).max();
-    let has_failed = failed.count() > 0;
-    let is_known = has_failed || !all.is_empty() && !pr.clean.lacks_checks();
+    let count = failed.count();
+    let is_known = count > 0 || !all.is_empty() && !pr.clean.lacks_checks();
     is_known.then(|| Pipeline {
         from: Caller::Pr(pr.id.clone()),
         about: name(pr),
         what: pr.head.0.clone(),
         commit: pr.head.clone(),
-        has_failed,
-        since,
+        failed: (count > 0).then_some(Failures { count, since }),
     })
 }
 
@@ -126,16 +128,22 @@ fn answers<'a>(s: &Index, pr: &'a Pr) -> Vec<&'a Review> {
 /// Of those that wait for an answer and didn't come with one of these reviews. What bots
 /// write comes in masses.
 fn newest_comment(s: &Index, pr: &Pr, answers: &[&Review]) -> Option<Timestamp> {
-    let sent = |x: &RemarkHead| x.sent.unwrap_or(x.at);
     let is_part = |x: &RemarkHead| {
         let mut own = answers
             .iter()
             .filter(|review| review.person.id == x.author.id);
-        own.any(|review| review.asked.is_some_and(|at| sent(x) <= at + SENT_TOGETHER))
+        own.any(|review| {
+            review
+                .asked
+                .is_some_and(|at| x.shown_at() <= at + SENT_TOGETHER)
+        })
     };
     let open = pr.remarks.iter().flatten().filter(|x| x.open);
     let of_people = open.filter(|x| !x.from_ai && !x.is_bot && !s.is_me(&x.author));
-    of_people.filter(|x| !is_part(x)).map(sent).max()
+    of_people
+        .filter(|x| !is_part(x))
+        .map(RemarkHead::shown_at)
+        .max()
 }
 
 /// Whether an agent looks after changes and pipelines by itself, or stands still until the

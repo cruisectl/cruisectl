@@ -132,6 +132,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let mut named = HashSet::new();
     let mut unmerged = None;
     let mut picked: Vec<Value> = Vec::new();
+    let mut noted: Vec<Value> = Vec::new();
     for (index, point) in told.iter().enumerate() {
         if told[..index].contains(point) {
             continue;
@@ -161,6 +162,10 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
             Open::Remark(id) => comments::remark(id, known, answers.as_ref(), &texts),
             Open::Picked { comment, .. } => {
                 picked.push(comments::picked(comment, &texts));
+                continue;
+            }
+            Open::Noted { note, .. } => {
+                noted.push(comments::noted(note, &texts));
                 continue;
             }
             Open::Wish { .. } | Open::Undo { .. } | Open::Weakened(_) => Err(NotTold::Elsewhere),
@@ -202,6 +207,10 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     if !picked.is_empty() {
         let picked = picked.into();
         order.add("picked_comments", picked, words::PICKED, words::FIX_PICKED);
+    }
+    if !noted.is_empty() {
+        let noted = noted.into();
+        order.add("line_comments", noted, words::NOTED, words::FIX_NOTED);
     }
     if !files.is_empty() {
         let files = conflicts(&files, &texts);

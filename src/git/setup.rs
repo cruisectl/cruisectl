@@ -7,6 +7,7 @@
 //! - A run that was cut off is known, and what it had changed by then.
 //! - What a run has changed stops the next one as long as it is still there. The second time,
 //!   nobody could tell it from the work of the agent.
+//! - Changes that are gone since a run are named until somebody says that the user knows it.
 //!
 //! The command gets a Git folder of its own that is thrown away, so nothing that it does with
 //! Git stays, such as a commit.
@@ -27,6 +28,7 @@ use super::refused::listed;
 use super::staged::LeftBehind;
 use super::stand_in::StandIn;
 use super::state::check_idle;
+use super::status::facts_and_path;
 use super::submodules::index;
 use super::tree::tip_of;
 use super::work_folder::{WorkFolder, WorkFolders};
@@ -54,30 +56,30 @@ pub struct SetupFiles {
     /// Those of them that Git doesn't know yet, so only for these a rule can help.
     pub new: Vec<PathBuf>,
     /// These were different before, and are as in the newest commit now. Whatever somebody
-    /// had written there is gone.
+    /// had written there is gone. See [`WorkFolders::lost_by_setup`] for the user.
     pub lost: Vec<PathBuf>,
 }
 
-/// Names the first ones, and says what helps from now on.
+/// What a work folder has had already of a setup and of the files for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Had {
+    /// The command or one of the files is new there.
+    NotAll,
+    /// All of them, but the command runs again: a file has changed, or it hasn't worked the
+    /// last time.
+    RunsAgain,
+    All,
+}
+
+/// Names the first ones that have changed, and says what helps from now on.
 impl fmt::Display for SetupFiles {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const OTHER: &str = "Use a command that leaves them as they are, such as npm ci";
         let named = |files: &[PathBuf]| listed(files.iter().map(PathBuf::as_path));
-        if !self.lost.is_empty() {
-            let lost = named(&self.lost);
-            write!(
-                f,
-                "The setup undid all changes in {lost}, so they are gone. "
-            )?;
-        }
-        if self.changed.is_empty() {
-            return write!(f, "{OTHER}");
-        }
-        let changed = named(&self.changed);
         write!(
             f,
-            "The setup changed files that Git sees, so they would get into the pull request: \
-             {changed}. {OTHER}"
+            "The setup changed files that Git sees, so they would get into the pull request: {}. \
+             Use a command that leaves them as they are, such as npm ci",
+            named(&self.changed)
         )?;
         if !self.new.is_empty() {
             write!(f, ", or add new ones to .gitignore: {}", named(&self.new))?;
@@ -119,11 +121,18 @@ struct Wanted {
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Notes {
     version: u32,
+    /// The last command that ran there, whatever came of it.
+    #[serde(default)]
+    last: Option<String>,
+    /// Only if it has worked.
     done: Option<Wanted>,
     /// The one that runs, or that was cut off, and how the files were before it.
     begun: Option<(Wanted, Open)>,
     /// What earlier ones have changed.
     changed: Open,
+    /// Where changes are gone since one of them, as long as the user may not know it.
+    #[serde(default)]
+    lost: BTreeSet<String>,
 }
 
 impl Notes {
@@ -133,15 +142,55 @@ impl Notes {
     }
 
     /// Settles a run that was cut off. Afterwards, `changed` has what is left over.
-    fn settle(&mut self, now: &Open) {
+    async fn settle(
+        &mut self,
+        own: &StandIn<'_>,
+        folder: &WorkFolder,
+        now: &Open,
+    ) -> Result<(), GitError> {
         if let Some((_, open)) = self.begun.take() {
+            self.lost.extend(lost(own, folder, &open, now).await?);
             let new = now.iter().filter(|(path, id)| open.get(*path) != Some(id));
             let new = new.map(|(path, id)| (path.clone(), id.clone()));
             self.changed.extend(new);
         }
         // What was put back, changed again or committed is the user's own by now.
         self.changed.retain(|path, id| now.get(path) == Some(id));
+        Ok(())
     }
+}
+
+/// Those that were different before, and are as in the newest commit now although nobody has
+/// committed what was there.
+async fn lost(
+    own: &StandIn<'_>,
+    folder: &WorkFolder,
+    before: &Open,
+    now: &Open,
+) -> Result<Vec<String>, GitError> {
+    let mut gone: Open = before.clone();
+    gone.retain(|path, _| !now.contains_key(path));
+    if gone.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tip = tip_of(own, folder).await?.to_string();
+    // Without the paths, which can be thousands.
+    let call = own.words(&["ls-tree", "-r", "-z", "--full-tree", &tip]);
+    let list = own.ask(&call.long()).await?;
+    let mut committed = Open::new();
+    for line in list.split(|byte| *byte == 0).filter(|x| !x.is_empty()) {
+        let (facts, path) = facts_and_path(line)?;
+        let path = path.to_string_lossy().into_owned();
+        if gone.contains_key(&path) {
+            let facts = String::from_utf8_lossy(facts);
+            let id = facts
+                .split_once(' ')
+                .and_then(|(kind, rest)| Some(format!("{kind} {}", rest.split_once(' ')?.1)));
+            committed.insert(path, id);
+        }
+    }
+    gone.retain(|path, id| committed.get(path).cloned().flatten() != *id);
+    Ok(gone.into_keys().collect())
 }
 
 impl WorkFolders {
@@ -160,7 +209,7 @@ impl WorkFolders {
         let (own, files) = self.look(folder).await?;
         let now = now_in(&own, folder, &files.index).await?;
         let mut notes = before.clone();
-        notes.settle(&now.open);
+        notes.settle(&own, folder, &now.open).await?;
         save(folder, &notes, &before).await?;
         let left = notes.is_open().then(|| now.files(notes.changed.keys()));
         Ok(left)
@@ -185,15 +234,12 @@ impl WorkFolders {
         let (own, files) = self.look(folder).await?;
         let now = now_in(&own, folder, &files.index).await?;
         let mut notes = before.clone();
-        notes.settle(&now.open);
+        notes.settle(&own, folder, &now.open).await?;
         if !notes.changed.is_empty() {
             save(folder, &notes, &before).await?;
             return Ok(Setup::LeftOver(now.files(notes.changed.keys())));
         }
-        let wanted = Wanted {
-            command: command.into(),
-            given: Area::new(folder).list().await?.placed_ids(),
-        };
+        let wanted = wanted(folder, command).await?;
         if notes.done.as_ref() == Some(&wanted) {
             save(folder, &notes, &before).await?;
             return Ok(Setup::Already);
@@ -204,6 +250,7 @@ impl WorkFolders {
             .await?;
         let submodules = covers(folder, index(&own).await?.submodules).await?;
         notes.done = None;
+        notes.last = Some(command.into());
         notes.begun = Some((wanted, now.open));
         // Last, so that it is only there if the command can have run.
         save(folder, &notes, &before).await?;
@@ -235,17 +282,67 @@ impl WorkFolders {
         let other = now.open.iter();
         let other = other.filter(|(path, id)| open.get(*path) != Some(id));
         let other: Open = other.map(|(path, id)| (path.clone(), id.clone())).collect();
-        let lost = open.keys().filter(|path| !now.open.contains_key(*path));
+        let lost = lost(&own, folder, &open, &now.open).await?;
         let files = SetupFiles {
-            lost: lost.map(PathBuf::from).collect(),
+            lost: lost.iter().map(PathBuf::from).collect(),
             ..now.files(other.keys())
         };
+        notes.lost.extend(lost);
         notes.changed.extend(other);
         let files = Some(files).filter(|files| *files != SetupFiles::default());
         notes.done = (has_worked && files.is_none()).then_some(wanted);
         save(folder, &notes, &before).await?;
         Ok(files)
     }
+
+    /// Files whose changes are gone since a setup ran, or was cut off. Nothing else finds that
+    /// any more, so they stay here until [`WorkFolders::told_of_lost`]. For one that was cut
+    /// off, look with [`WorkFolders::begin_setup`] or [`WorkFolders::left_by_setup`] first.
+    pub async fn lost_by_setup(&self, folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
+        let lost = load(folder).await?.lost;
+        Ok(lost.into_iter().map(PathBuf::from).collect())
+    }
+
+    /// The user knows it now.
+    pub async fn told_of_lost(&self, folder: &WorkFolder) -> Result<(), GitError> {
+        let _lock = self.enter(folder).await?;
+        let before = load(folder).await?;
+        let mut notes = before.clone();
+        notes.lost.clear();
+        save(folder, &notes, &before).await
+    }
+
+    /// Whether the command and the files with these names are new for the work folder. `from` is
+    /// the user's folder of the repo. It changes nothing.
+    pub async fn has_had(
+        &self,
+        folder: &WorkFolder,
+        from: &Path,
+        command: Option<&str>,
+        names: &[String],
+    ) -> Result<Had, GitError> {
+        let _lock = self.enter(folder).await?;
+        let Some(is_fresh) = self.has_given(folder, from, names).await? else {
+            return Ok(Had::NotAll);
+        };
+        let Some(command) = command else {
+            return Ok(Had::All);
+        };
+        let notes = load(folder).await?;
+        if notes.last.as_deref() != Some(command) {
+            return Ok(Had::NotAll);
+        }
+        // While one runs, or if it was cut off, none is done.
+        let is_done = is_fresh && notes.done == Some(wanted(folder, command).await?);
+        Ok(if is_done { Had::All } else { Had::RunsAgain })
+    }
+}
+
+async fn wanted(folder: &WorkFolder, command: &str) -> Result<Wanted, GitError> {
+    Ok(Wanted {
+        command: command.into(),
+        given: Area::new(folder).list().await?.placed_ids(),
+    })
 }
 
 /// `files` is an index with all that a commit would take now.

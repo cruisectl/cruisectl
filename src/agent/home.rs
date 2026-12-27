@@ -256,7 +256,11 @@ pub(super) fn is_conversation_gone(
     work: &WorkId,
     conversation: Uuid,
 ) -> bool {
-    let own = Folders::new(data_dir, program).own(work, conversation);
+    let folders = Folders::new(data_dir, program);
+    if program == Program::Codex {
+        return codex::has_forgotten(&folders, work, conversation);
+    }
+    let own = folders.own(work, conversation);
     let name = format!("{conversation}.jsonl");
     // The program names a folder in there after the one that it works in.
     let Ok(mut folders) = own.join("projects").read_dir() else {
