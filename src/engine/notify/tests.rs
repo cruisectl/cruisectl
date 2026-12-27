@@ -409,6 +409,26 @@ use RunState::{Failed, Passed, Queued, Running};
 const PIPELINE: &str = "PAY-1: a pipeline failed";
 const ON_MAIN: &str = "pay: a pipeline failed";
 
+/// The user turned it off, and on again.
+#[test]
+fn what_was_not_wanted_is_not_told_later_either() {
+    let news = [
+        (commented(&[]), commented(&[1001])),
+        (on_pr(&[]), on_pr(&[(Failed, 1001)])),
+    ];
+    for (before, after) in news {
+        let start = Instant::now();
+        let mut calls = Calls::new(&before, at(BEGIN));
+        calls.look(&after, start, at(BEGIN + 1));
+        let later = start + SETTLES;
+        assert_eq!(calls.take(later, |_| true), None);
+
+        calls.look(&after, later, at(BEGIN + 1));
+
+        assert_eq!(calls.next(), None);
+    }
+}
+
 #[test]
 fn pipelines_of_one_commit_that_fail_are_one_message() {
     let all = [
@@ -712,4 +732,21 @@ fn many_of_different_kinds_are_one_message() {
     };
     assert_eq!(told(&[with(&[]), mixed(3)]), ["4 things need you"]);
     assert_eq!(told(&[with(&[]), mixed(2)]).len(), 3);
+}
+
+/// Or "4 things need you" would count what the user doesn't want to hear of.
+#[test]
+fn what_is_not_wanted_does_not_count() {
+    let mut s = commented(&[1001]);
+    s.sessions = with(&["PAY-1", "PAY-2", "PAY-3"].map(|story| (story, Stalled, 1))).sessions;
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    calls.look(&s, start, at(BEGIN + 1));
+    let is_comment = |call: &Call| call.why.kind() == crate::domain::Kind::Comment;
+
+    let texts: Vec<_> = std::iter::from_fn(|| calls.take(start + SETTLES, is_comment)).collect();
+
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert!(!texts.contains(&COMMENTED.to_string()));
+    assert_eq!(calls.next(), None);
 }
