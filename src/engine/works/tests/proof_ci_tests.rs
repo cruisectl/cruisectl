@@ -140,7 +140,7 @@ async fn a_log_that_is_not_ready_is_asked_for_again() {
         let (stage, id) = clean(with_test()).await;
         has_log(&stage, 2, cut(missing));
         let checks = || vec![job("windows", CheckState::Failed, 2)];
-        is_open(&look(&stage, id, checks()).await, "log");
+        is_open(&look(&stage, id, checks()).await, "its log can't be read");
 
         has_log(&stage, 2, log(&[FAILED]));
         let proof = look(&stage, id, checks()).await;
@@ -148,6 +148,23 @@ async fn a_log_that_is_not_ready_is_asked_for_again() {
         look(&stage, id, checks()).await;
         assert_eq!(logs_read(&stage), 2, "this one is final");
     }
+}
+
+/// GitHub can break off in the middle, and later say nothing at all.
+#[tokio::test(start_paused = true)]
+async fn a_failure_that_was_read_once_stays() {
+    let (stage, id) = clean(with_test()).await;
+    let checks = || vec![job("windows", CheckState::Failed, 2)];
+    let half = Log {
+        missing: Some(NoLog::Failed),
+        ..log(&[FAILED])
+    };
+    for log in [half, cut(NoLog::Failed)] {
+        has_log(&stage, 2, log);
+        let proof = look(&stage, id, checks()).await;
+        assert_eq!(proof.state, ProofState::Missing(Why::Failed));
+    }
+    assert_eq!(logs_read(&stage), 2);
 }
 
 /// It may stay, but nobody should take it for sure.
@@ -275,6 +292,19 @@ async fn a_failed_run_here_stands_beside_a_proof_of_ci() {
     assert!(doubt.contains("here didn't pass"), "{doubt}");
 }
 
+/// It may have ended before the other cases of the test.
+#[tokio::test(start_paused = true)]
+async fn a_failed_run_here_proves_nothing() {
+    let (stage, id) = clean(with_test()).await;
+    stage.damage(r#"UPDATE proofs SET json = replace(json, '"passed":true', '"passed":false')"#);
+
+    let proof = look(&stage, id, Vec::new()).await;
+
+    assert_eq!(proof.state, ProofState::Missing(Why::NotSeen));
+    let doubt = proof.doubt.expect("a reason");
+    assert!(doubt.contains("here didn't pass"), "{doubt}");
+}
+
 /// GitHub's page is from before our push, and its commit isn't one of a colleague.
 #[tokio::test(start_paused = true)]
 async fn after_our_own_push_the_commit_before_proves_nothing() {
@@ -292,21 +322,24 @@ async fn after_our_own_push_the_commit_before_proves_nothing() {
     let work = stage.work(id);
     assert!(work.head == work.pushed && work.head.as_ref() != Some(&before));
     has_log(&stage, 1, log(&[PASSED]));
-    let shown = || {
+    let shown = |head: &Sha| {
         let mut around = around(&stage, id, vec![job("build", CheckState::Passed, 1)]);
-        around.pr.as_mut().expect("a pull request").head = before.clone();
+        around.pr.as_mut().expect("a pull request").head = head.clone();
         page(&stage, id, around)
     };
 
-    let now = shown().await;
+    let now = shown(&before).await;
     assert_eq!(now.commit, work.head);
     assert_eq!(only(now).state, ProofState::Old);
 
     // Nobody knows whose commit it is.
     stage.world.truth().plan.has_no_commits = true;
     let looks = stage.world.truth().history_looks;
-    assert_eq!(shown().await.commit, work.head, "it is asked once");
+    let again = shown(&before).await;
+    assert_eq!(again.commit, work.head, "it is asked once");
     assert_eq!(stage.world.truth().history_looks, looks);
+    let another = Sha("another".into());
+    assert_eq!(shown(&another).await.commit, Some(another));
 }
 
 #[tokio::test(start_paused = true)]

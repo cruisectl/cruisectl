@@ -107,6 +107,8 @@ fn a_test_with_a_failed_part_has_failed() {
     ] {
         is_open(PY, "test_visa", &format!("{passed}\n{part}"));
     }
+    let elsewhere = "SUBSKIPPED[a b] (i=1) [1] tests/test_card.py:6: no";
+    holds(PY, "test_visa", &format!("{passed}\n{elsewhere}"));
     let good = "tests/test_pay.py::TestPay::test_visa SUBPASSED(i=0)     [ 25%]";
     holds(PY, "test_visa", &format!("{passed}\n{good}"));
     holds(
