@@ -13,7 +13,7 @@ pub struct ReviewHints {
     pub criteria: Vec<CriterionHint>,
     /// The most important first. None doesn't mean that there is no risk.
     pub places: Vec<RiskyPlace>,
-    /// How many hints were about a file that the AI didn't get, so they were made up.
+    /// How many hints named a file that the AI didn't get, so they were made up.
     pub made_up: usize,
     /// What the AI didn't get. The user has to look at it without any hint.
     pub gaps: Vec<HintGap>,
@@ -23,7 +23,9 @@ pub struct ReviewHints {
 pub struct CriterionHint {
     pub criterion: String,
     pub is_there: IsThere,
-    /// Where it is, or what is missing.
+    /// The file that does it, as in the changes. There is always one with `Yes`.
+    pub path: Option<String>,
+    /// What does it, or what is missing. There are always some with `Yes`.
     pub words: Option<String>,
 }
 
@@ -32,18 +34,28 @@ pub struct CriterionHint {
 pub enum IsThere {
     Yes,
     No,
-    /// The AI can't tell, contradicts itself or says nothing about it.
+    /// The AI can't tell, contradicts itself, says nothing about it, or says yes without
+    /// a file and a reason that somebody could check.
     #[default]
     Unsure,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RiskyPlace {
-    /// As in the changes.
-    pub path: String,
-    /// `None` if it is about the whole file, or about a line that the AI didn't get.
-    pub line: Option<HintLine>,
+    pub at: HintPlace,
     pub words: String,
+}
+
+/// What a hint is about. Paths are as in the changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HintPlace {
+    /// The title or the text of the pull request, or the story.
+    Texts,
+    File(String),
+    Line(String, HintLine),
+    /// A line in this file that the AI didn't get, or that nobody can find for sure. So the
+    /// hint may be wrong.
+    UnknownLine(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +80,11 @@ pub enum HintGap {
     TitleOfPr,
     TextOfPr,
     Story(LeftOut),
+    /// The story has comments, and none of them was sent. One of them can change what the
+    /// story asks for.
+    Comments,
+    /// The story has files, and the AI got none of them.
+    Attachments,
 }
 
 /// Why the AI got no line of a file.
@@ -93,6 +110,8 @@ impl HintGap {
             Self::TitleOfPr => "the end of the pull request's title".into(),
             Self::TextOfPr => "the end of the pull request's text".into(),
             Self::Story(part) => format!("in the story: {}", part.words()),
+            Self::Comments => "the comments of the story".into(),
+            Self::Attachments => "the files attached to the story".into(),
         }
     }
 }

@@ -4,27 +4,31 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::ToReviewWithHints;
+use super::{CRITERIA, ToReviewWithHints};
+use crate::ai::prompt::{length, start};
+use crate::domain::pr_text::without_secrets;
 use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, HintGap, HintLine, Hunk, LeftOut, NoLines, Row,
-    RowKind, Side, StoryDetails, is_cut, missing, plain,
+    RowKind, Side, StoryDetails, is_cut, missing, plain_without_names,
 };
 use crate::git::is_private;
 
-/// In characters. Neither GitHub nor Jira takes a title that is half as long.
+/// In characters, as they are sent: some signs take several there. Neither GitHub nor Jira
+/// takes a title that is half as long.
 const TITLE: usize = 500;
 const TEXT: usize = 20_000;
 /// For all criteria together.
-const CRITERIA: usize = 10_000;
+const TEXT_OF_CRITERIA: usize = 10_000;
 /// For the lines of one file.
 const FILE: usize = 40_000;
 /// For all files together, with their names.
 const FILES: usize = 200_000;
 /// For the names of what the AI doesn't get.
 const LEFT_OUT: usize = 5_000;
-/// What stands around each line and each file in JSON.
+/// What stands around each of them in JSON.
 const AROUND_LINE: usize = 3;
-const AROUND_FILE: usize = 60;
+const AROUND_FILE: usize = 80;
+const AROUND_CRITERION: usize = 30;
 const CUT: &str = "[cut here]";
 
 /// It is the same each time for the same pull request, so an answer can be compared with
@@ -48,6 +52,9 @@ struct Story {
 /// A file with the lines that the AI gets.
 pub(super) struct Shown<'a> {
     pub file: &'a FileChange,
+    /// As the AI gets them, without anything that looks like a secret.
+    pub path: String,
+    pub old_path: Option<String>,
     lines: Vec<(Option<HintLine>, String)>,
     is_cut: bool,
 }
@@ -56,7 +63,7 @@ impl<'a> Material<'a> {
     pub fn new(about: &ToReviewWithHints<'a>) -> Self {
         let mut gaps = Vec::new();
         let mut short = |text: &str, most, gap| {
-            let (text, is_cut) = cut(text, most);
+            let (text, is_cut) = cut(&without_secrets(text), most);
             gaps.extend(is_cut.then_some(gap));
             text
         };
@@ -64,7 +71,7 @@ impl<'a> Material<'a> {
         let text = short(about.text, TEXT, HintGap::TextOfPr);
         let story = about.story.map(|story| {
             let (story, of_story) = Story::new(story);
-            gaps.extend(of_story.into_iter().map(HintGap::Story));
+            gaps.extend(of_story);
             story
         });
         let (files, of_files) = files(about.changes);
@@ -104,8 +111,8 @@ impl<'a> Material<'a> {
         let mut room = LEFT_OUT;
         let mut names = Vec::new();
         for gap in &self.gaps {
-            let words = gap.words();
-            let Some(rest) = room.checked_sub(words.chars().count()) else {
+            let words = without_secrets(&gap.words());
+            let Some(rest) = room.checked_sub(size_of(&words)) else {
                 names.push(format!("and {} more", self.gaps.len() - names.len()));
                 break;
             };
@@ -117,16 +124,20 @@ impl<'a> Material<'a> {
 }
 
 impl Story {
-    fn new(story: &StoryDetails) -> (Self, Vec<LeftOut>) {
-        let (title, is_title_cut) = cut(&story.title, TITLE);
-        let (description, is_description_cut) = cut(&plain(&story.description), TEXT);
-        let mut room = CRITERIA;
+    fn new(story: &StoryDetails) -> (Self, Vec<HintGap>) {
+        let (title, is_title_cut) = cut(&without_secrets(&story.title), TITLE);
+        // In the criteria, a name is a word like any other.
+        let description = without_secrets(&plain_without_names(&story.description));
+        let (description, is_description_cut) = cut(&description, TEXT);
+        let mut room = TEXT_OF_CRITERIA;
         let mut criteria = Vec::new();
         // Half of one would ask for something else.
         for (at, text) in story.criteria.iter().enumerate() {
-            if let Some(rest) = room.checked_sub(text.chars().count()) {
+            let text = without_secrets(text);
+            let rest = room.checked_sub(length(&text) + AROUND_CRITERION);
+            if let Some(rest) = rest.filter(|_| criteria.len() < CRITERIA) {
                 room = rest;
-                criteria.push((at + 1, text.clone()));
+                criteria.push((at + 1, text));
             }
         }
         let are_criteria_cut = criteria.len() < story.criteria.len();
@@ -139,7 +150,17 @@ impl Story {
         let cut = parts.into_iter().filter(|(_, is_cut)| *is_cut);
         let unread = missing(&story.description).into_iter();
         let gaps = cut.map(|(part, _)| part);
-        let gaps = gaps.chain(unread.map(LeftOut::InDescription)).collect();
+        let gaps = gaps.chain(unread.map(LeftOut::InDescription));
+        let has_comments = !story.comments.is_empty()
+            || story.older_comments > 0
+            || story.comments_problem.is_some();
+        let around = [
+            (HintGap::Comments, has_comments),
+            (HintGap::Attachments, !story.attachments.is_empty()),
+        ];
+        let around = around.into_iter().filter(|(_, is_there)| *is_there);
+        let gaps = gaps.map(HintGap::Story).chain(around.map(|(gap, _)| gap));
+        let gaps = gaps.collect();
         let story = Self {
             title,
             description,
@@ -174,11 +195,13 @@ impl<'a> Shown<'a> {
         }
         let mut shown = Self {
             file,
+            path: without_secrets(&file.path),
+            old_path: file.old_path.as_deref().map(without_secrets),
             lines: Vec::new(),
             is_cut: false,
         };
         for hunk in hunks {
-            shown.lines.push((None, hunk.header.clone()));
+            shown.lines.push((None, without_secrets(&hunk.header)));
             hunk.lines.iter().for_each(|row| shown.add(row));
         }
         Ok(shown)
@@ -197,7 +220,7 @@ impl<'a> Shown<'a> {
         };
         let (code, is_cut) = row.code();
         self.is_cut |= is_cut;
-        let code = code.replace('\t', "    ");
+        let code = without_secrets(&code.replace('\t', "    "));
         let end = if is_cut { CUT } else { "" };
         let line = number.map(|number| HintLine { side, number });
         let name = line.map(name_of).unwrap_or_default();
@@ -210,8 +233,8 @@ impl<'a> Shown<'a> {
     }
 
     fn size_of_name(&self) -> usize {
-        let old = self.file.old_path.as_deref().unwrap_or_default();
-        self.file.path.chars().count() + old.chars().count() + AROUND_FILE
+        let old = self.old_path.as_deref().unwrap_or_default();
+        length(&self.path) + length(old) + AROUND_FILE
     }
 
     /// Leaves only as many lines as there is room for, and says how much they take. `None`
@@ -251,8 +274,8 @@ impl<'a> Shown<'a> {
         let lines = self.lines.iter().map(|(_, text)| text.as_str());
         let cut = self.is_cut.then_some(CUT);
         json!({
-            "path": self.file.path,
-            "old_path": self.file.old_path,
+            "path": self.path,
+            "old_path": self.old_path,
             "kind": kind(self.file.kind),
             "lines": lines.chain(cut).collect::<Vec<_>>(),
         })
@@ -291,13 +314,29 @@ fn files(changes: &Changes) -> (Vec<Shown<'_>>, Vec<HintGap>) {
 
 /// By its names, and by what is in it.
 fn looks_private(file: &FileChange, hunks: &[Hunk]) -> bool {
-    let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
-    let text = rows.map(|row| row.text.as_str()).collect::<Vec<_>>();
+    let rows = hunks.iter().flat_map(|hunk| {
+        let rows = hunk.lines.iter().map(|row| row.text.as_str());
+        rows.chain([hunk.header.as_str()])
+    });
+    let text: Vec<_> = rows.collect();
+    if text.iter().any(|line| begins_key(line)) {
+        return true;
+    }
     let text = text.join("\n");
     let mut names = [Some(&file.path), file.old_path.as_ref()]
         .into_iter()
         .flatten();
     names.any(|name| is_private(Path::new(name), text.as_bytes()))
+}
+
+/// Whether a private key begins in this line and goes on in the next ones. One that ends in
+/// the same line is taken out there.
+fn begins_key(line: &str) -> bool {
+    line.split("-----BEGIN ").skip(1).any(|key| {
+        let name = key.split("-----").next().unwrap_or_default();
+        let is_private = name.ends_with("PRIVATE KEY") || name.ends_with("PRIVATE KEY BLOCK");
+        is_private && !key.contains("-----END ")
+    })
 }
 
 /// How the AI sees and names a line: `12`, or `-12` for one that is gone.
@@ -321,14 +360,14 @@ fn kind(kind: ChangeKind) -> &'static str {
 
 /// In JSON.
 fn size_of(line: &str) -> usize {
-    line.chars().count() + AROUND_LINE
+    length(line) + AROUND_LINE
 }
 
 /// The start of the text with a mark, if it is longer than `most` characters, and whether
 /// it is.
 fn cut(text: &str, most: usize) -> (String, bool) {
-    match text.char_indices().nth(most) {
-        Some((end, _)) => (format!("{} {CUT}", &text[..end]), true),
+    match start(text, most) {
+        Some(start) => (format!("{start} {CUT}"), true),
         None => (text.into(), false),
     }
 }

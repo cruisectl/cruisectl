@@ -18,62 +18,88 @@ fn text(blocks: &[Block], beside: &Beside) -> String {
     texts.join("\n")
 }
 
+/// The same, but nobody who is mentioned has a name.
+pub fn plain_without_names(blocks: &[Block]) -> String {
+    let change = Change {
+        name: "@somebody",
+        has_ticks: true,
+    };
+    plain(&change.all(blocks))
+}
+
 /// The same without what can change although nobody wrote anything new: the
 /// names of mentioned people, and which tasks have a tick. Addresses are whole,
 /// so that every change counts.
 pub(super) fn comparable(blocks: &[Block]) -> String {
     let beside = |text: &str, link: &str| (text != link).then(|| link.into());
-    text(&steady(blocks), &beside)
+    let change = Change {
+        name: "@",
+        has_ticks: false,
+    };
+    text(&change.all(blocks), &beside)
 }
 
-fn steady(blocks: &[Block]) -> Vec<Block> {
-    blocks.iter().map(steady_block).collect()
+/// What to change in a text before it is read.
+struct Change {
+    /// Stands for the name of each mentioned person.
+    name: &'static str,
+    /// Whether tasks keep their ticks.
+    has_ticks: bool,
 }
 
-fn steady_block(block: &Block) -> Block {
-    match block.clone() {
-        Block::Paragraph(spans) => Block::Paragraph(unnamed(spans)),
-        Block::Heading(level, spans) => Block::Heading(level, unnamed(spans)),
-        Block::Item {
-            depth,
-            marker,
-            spans,
-        } => Block::Item {
-            depth,
-            marker: if marker == "[x]" {
-                "[ ]".into()
-            } else {
-                marker
-            },
-            spans: unnamed(spans),
-        },
-        Block::Table(rows) => {
-            let row = |row: Vec<Vec<Span>>| row.into_iter().map(unnamed).collect();
-            Block::Table(rows.into_iter().map(row).collect())
-        }
-        Block::Quote(blocks) => Block::Quote(steady(&blocks)),
-        Block::Expand { title, blocks } => Block::Expand {
-            title,
-            blocks: steady(&blocks),
-        },
-        Block::Panel { kind, blocks } => Block::Panel {
-            kind,
-            blocks: steady(&blocks),
-        },
-        other => other,
+impl Change {
+    fn all(&self, blocks: &[Block]) -> Vec<Block> {
+        blocks.iter().map(|block| self.block(block)).collect()
     }
-}
 
-fn unnamed(spans: Vec<Span>) -> Vec<Span> {
-    let spans = spans.into_iter().map(|span| Span {
-        text: if span.kind == SpanKind::Mention {
-            "@".into()
-        } else {
-            span.text
-        },
-        ..span
-    });
-    spans.collect()
+    fn block(&self, block: &Block) -> Block {
+        match block.clone() {
+            Block::Paragraph(spans) => Block::Paragraph(self.unnamed(spans)),
+            Block::Heading(level, spans) => Block::Heading(level, self.unnamed(spans)),
+            Block::Item {
+                depth,
+                marker,
+                spans,
+            } => Block::Item {
+                depth,
+                marker: if marker == "[x]" && !self.has_ticks {
+                    "[ ]".into()
+                } else {
+                    marker
+                },
+                spans: self.unnamed(spans),
+            },
+            Block::Table(rows) => {
+                let row = |row: Vec<Vec<Span>>| {
+                    let cells = row.into_iter().map(|cell| self.unnamed(cell));
+                    cells.collect()
+                };
+                Block::Table(rows.into_iter().map(row).collect())
+            }
+            Block::Quote(blocks) => Block::Quote(self.all(&blocks)),
+            Block::Expand { title, blocks } => Block::Expand {
+                title,
+                blocks: self.all(&blocks),
+            },
+            Block::Panel { kind, blocks } => Block::Panel {
+                kind,
+                blocks: self.all(&blocks),
+            },
+            other => other,
+        }
+    }
+
+    fn unnamed(&self, spans: Vec<Span>) -> Vec<Span> {
+        let spans = spans.into_iter().map(|span| Span {
+            text: if span.kind == SpanKind::Mention {
+                self.name.into()
+            } else {
+                span.text
+            },
+            ..span
+        });
+        spans.collect()
+    }
 }
 
 fn block(block: &Block, beside: &Beside) -> String {
@@ -195,6 +221,28 @@ mod tests {
             text
         };
         assert_eq!(everywhere("@Lena"), everywhere("@Priya"));
+    }
+
+    #[test]
+    fn without_names_everything_else_stays() {
+        assert_eq!(plain_without_names(&blocks()), plain(&blocks()));
+
+        let done = Block::Item {
+            depth: 0,
+            marker: "[x]".into(),
+            spans: vec![
+                Span {
+                    text: "@Lena".into(),
+                    kind: SpanKind::Mention,
+                    ..Span::default()
+                },
+                Span {
+                    text: " pays".into(),
+                    ..Span::default()
+                },
+            ],
+        };
+        assert_eq!(plain_without_names(&[done]), "[x] @somebody pays");
     }
 
     #[test]

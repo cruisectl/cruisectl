@@ -1,5 +1,6 @@
 //! Files that look like a key or a login. They never get into a commit by
-//! themselves, nor to an AI that helps with a review. This finds what lies there by mistake, not what someone hides.
+//! themselves, nor to an AI that helps with a review. This finds what lies there by
+//! mistake, not what someone hides.
 
 use std::ffi::OsStr;
 use std::path::Path;
