@@ -231,7 +231,7 @@ fn a_logout_says_what_the_next_start_still_deletes() {
 
     let error = failure(world.run(&["logout", "github", "--profile", "work"], ""));
 
-    let end = " The next start of cruisectl deletes them. To do it now, \
+    let end = " The next start of cruisectl tries again. To do it now, \
                run: cruisectl logout github --profile work";
     assert!(error.ends_with(end), "{error}");
 

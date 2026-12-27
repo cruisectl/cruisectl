@@ -222,3 +222,15 @@ async fn the_next_start_deletes_what_a_github_logout_did_not_get_to() {
     let third = start();
     assert!(!third.subscribe().borrow().prs.is_empty(), "only once");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_save_that_waits_does_not_bring_back_what_a_logout_deletes() {
+    let t = synced_engine().await;
+    let title = t.now().prs[0].title.clone();
+    t.engine.lock().save_github();
+
+    t.engine.logged_out(Service::Github);
+    t.engine.saved().await;
+
+    assert!(!files_hold(t.dir.path(), &title));
+}

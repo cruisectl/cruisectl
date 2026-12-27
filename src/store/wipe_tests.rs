@@ -212,9 +212,9 @@ fn copies_that_can_not_be_cleaned_are_named_and_do_not_keep_the_others() {
     let path = dir.path().join("data.db");
     let mut store = with_a_pr_in_a_copy(&path);
     let broken = ["2", "3"].map(|number| suffixed(&path, &format!(".before-v{number}")));
-    broken
-        .iter()
-        .for_each(|x| fs::create_dir(x).expect("create"));
+    for copy in &broken {
+        fs::create_dir(copy).expect("create");
+    }
     assert!(files_hold(dir.path(), TITLE));
 
     let error = store.forget_github().expect_err("the user has to know");
@@ -224,9 +224,9 @@ fn copies_that_can_not_be_cleaned_are_named_and_do_not_keep_the_others() {
         assert!(text.contains(&format!("{}, ", copy.display())), "{text}");
     }
     assert!(!files_hold(dir.path(), TITLE));
-    broken
-        .iter()
-        .for_each(|x| fs::remove_dir(x).expect("remove"));
+    for copy in &broken {
+        fs::remove_dir(copy).expect("remove");
+    }
     store.finish_github_logout().expect("finish");
 }
 
@@ -360,7 +360,7 @@ fn what_a_new_login_saved_outlives_the_rest_of_a_logout() {
         drop(other);
         let new = samples::pr();
         store
-            .save_github(&[], &[], &[new.clone()], &[])
+            .save_github(&[], &[], std::slice::from_ref(&new), &[])
             .expect("save");
         drop(store);
         fs::remove_dir(&broken).expect("remove");

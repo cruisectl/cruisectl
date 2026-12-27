@@ -165,10 +165,11 @@ pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> 
         Service::Jira => ("it", "jira"),
         Service::Github => ("them", "github"),
     };
-    let next = if is_left_to_the_next_start {
-        &format!("The next start of cruisectl deletes {it}. To do it now, run")
-    } else {
-        &format!("To delete {it}, run")
+    let next = match service {
+        _ if !is_left_to_the_next_start => &format!("To delete {it}, run"),
+        Service::Jira => "The next start of cruisectl deletes it. To do it now, run",
+        // An old copy can need the user.
+        Service::Github => "The next start of cruisectl tries again. To do it now, run",
     };
     let flags = &context.flags;
     Err(format!(
