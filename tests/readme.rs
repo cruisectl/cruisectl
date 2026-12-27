@@ -95,7 +95,7 @@ fn the_example_for_the_way_out_works() {
     let way_out = config.leave_terminal.expect("a key");
     assert_eq!(
         WayOut::parse(&way_out).map(WayOut::shown),
-        Ok("Ctrl+g".into())
+        Ok("F9".into())
     );
 }
 
