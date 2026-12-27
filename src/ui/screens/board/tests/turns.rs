@@ -166,6 +166,30 @@ fn a_quiet_agent_is_not_shown_at_work() {
     assert!(busy.ends_with("claude runs"), "{busy}");
 }
 
+/// The failure is known. Whether the agent repairs it is not.
+#[test]
+fn a_failure_shows_before_a_quiet_agent() {
+    let with_agent = |state: SessionState| {
+        let demo = demo_sprint();
+        let sessions = demo.sessions.iter().cloned();
+        let sessions = sessions.map(|session| Session {
+            story: key("PAY-148"),
+            state: state.clone(),
+            ..session
+        });
+        let sessions = sessions.take(1).collect();
+        alone(Snapshot { sessions, ..demo }, "PAY-148", 160)
+    };
+
+    let quiet = with_agent(SessionState::Running {
+        quiet_since: Some(now()),
+    });
+    assert!(quiet.starts_with("✗ PAY-148"), "{quiet}");
+    assert!(quiet.contains("claude is quiet"), "{quiet}");
+    let busy = with_agent(SessionState::Working);
+    assert!(busy.starts_with("● PAY-148"), "{busy}");
+}
+
 /// PAY-155 with this work of an agent, which has no pull request yet.
 fn with_work(work: WorkView) -> Snapshot {
     Snapshot {
@@ -330,6 +354,15 @@ fn the_time_that_i_let_others_wait_is_told_once() {
 
     let card = alone(waiting_for(&["Priya"]), "PAY-129", 160);
     assert!(card.contains("waits too long: 5d"), "{card}");
+}
+
+/// Nothing else says it, so the card rather grows.
+#[test]
+fn a_long_wait_for_me_is_told_in_a_narrow_column_too() {
+    assert_eq!(
+        alone(waiting_for(&["me"]), "PAY-129", 100),
+        "! PAY-129 #91 3 pts / Token refresh / Lena / your review, 5d / not proven"
+    );
 }
 
 #[test]

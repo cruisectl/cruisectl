@@ -130,10 +130,10 @@ impl<'a> Facts<'a> {
             (signs::LOOK, Tone::Ask)
         } else if agents.contains(&signs::AT_WORK) {
             (signs::AT_WORK, Tone::Busy)
-        } else if agents.contains(&signs::UNSURE) {
-            (signs::UNSURE, Tone::Quiet)
         } else if is_broken {
             (signs::FAILED, Tone::Bad)
+        } else if agents.contains(&signs::UNSURE) {
+            (signs::UNSURE, Tone::Quiet)
         } else if is_done(self.snapshot, story) {
             (signs::DONE, Tone::Good)
         } else if matches!(answer, Some(Cleanliness::Unknown(_))) && self.waiting_for(key).is_none()
@@ -174,7 +174,12 @@ impl<'a> Facts<'a> {
         let status = status.map(|text| fact(text, theme.dim(), true));
         let reasons = reasons.into_iter().filter(|work| !is_said(&work.reason));
         let reasons = reasons.map(|work| Fact {
-            narrow: vec![clean(&work.reason)],
+            // Nothing else says that it has waited too long.
+            narrow: if work.since < self.too_long_ago {
+                Vec::new()
+            } else {
+                vec![clean(&work.reason)]
+            },
             needs_you: true,
             ..fact(
                 self.with_age(&work.reason, work.since),

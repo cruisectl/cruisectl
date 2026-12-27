@@ -19,9 +19,9 @@ pub(super) enum Whose {
     Nobodys,
 }
 
-/// To save lines, the name is shortened first, and then the reasons lose their age. After
-/// that the least important facts are shortened and left out, but never one that needs
-/// attention: rather than that, the card grows.
+/// To save lines, the name is shortened first, and then the reasons lose their age, unless it
+/// is a long one. After that the least important facts are shortened and left out, but never
+/// one that needs attention: rather than that, the card grows.
 pub(super) fn lines(
     whose: &Whose,
     facts: &[Fact],
