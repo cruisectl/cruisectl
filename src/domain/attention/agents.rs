@@ -34,6 +34,7 @@ pub enum Reason {
     Asks,
     Turn,
     Limit,
+    LimitOver,
     Failed,
     Stalled,
     Finished,
@@ -45,6 +46,7 @@ impl fmt::Display for AgentCall {
             Reason::Asks => "asks you",
             Reason::Turn => "is done with its turn",
             Reason::Limit => "stopped at its usage limit",
+            Reason::LimitOver => "waits for you after its usage limit",
             Reason::Failed => "failed",
             Reason::Stalled => "has stalled",
             Reason::Finished => "has finished",
@@ -79,8 +81,11 @@ pub fn agent_calls(s: &Snapshot) -> Vec<AgentCall> {
 
 fn reason_of_session(session: &Session) -> Option<Reason> {
     match &session.state {
-        SessionState::Waiting(why) if why.wants == Wants::Turn => Some(Reason::Turn),
-        SessionState::Waiting(_) => Some(Reason::Asks),
+        SessionState::Waiting(why) => Some(match why.wants {
+            Wants::Unknown | Wants::Permission | Wants::Answer | Wants::Login => Reason::Asks,
+            Wants::Turn => Reason::Turn,
+            Wants::GoOn => Reason::LimitOver,
+        }),
         SessionState::Limited(Limit { goes_on: false, .. }) => Some(Reason::Limit),
         SessionState::Failed(_) => Some(Reason::Failed),
         SessionState::Stalled => Some(Reason::Stalled),
@@ -147,6 +152,10 @@ mod tests {
             (
                 waiting(Wants::Turn),
                 Some("PAY-1: claude is done with its turn"),
+            ),
+            (
+                waiting(Wants::GoOn),
+                Some("PAY-1: claude waits for you after its usage limit"),
             ),
             (
                 limited(false),

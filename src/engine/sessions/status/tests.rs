@@ -275,8 +275,12 @@ fn whoever_no_longer_goes_on_by_itself_waits_for_the_user() {
     assert_eq!(status.state(at(1)), limited(RESETS, false));
 
     let mut status = waits();
+    // Another part of it may have been at work when the limit came.
+    status.reported(report("part", Reported::Working, ""), at(0));
     status.limit(LimitNews::Reset, at(1));
-    assert_eq!(status.state(at(1)), waiting(Wants::Turn, LIMIT_IS_OVER));
+    assert_eq!(status.state(at(1)), waiting(Wants::GoOn, LIMIT_IS_OVER));
+    assert_eq!(status.silent_since(at(2 * STALLED)), None);
+    status.reported(report("part", Reported::Clear, ""), at(1));
     status.typed(at(2));
     let runs = SessionState::Running { quiet_since: None };
     assert_eq!(status.state(at(2)), runs);
@@ -287,7 +291,90 @@ fn without_a_limit_nothing_stays_or_ends() {
     let mut status = new();
     status.reported(report("", Reported::Idle, ""), at(0));
     for news in [LimitNews::Stays, LimitNews::Over] {
-        status.limit(news, at(1));
+        status.limit(news.clone(), at(1));
         assert_eq!(status.state(at(1)), waiting(Wants::Turn, ""));
     }
+}
+
+const HOUR: i64 = 60 * 60;
+
+/// It has reached this limit and goes on by itself, as far as it knows.
+fn waits_for(text: &str, status: &mut Status, second: i64) {
+    status.limit(LimitNews::Reached(limit(text, true)), at(second));
+}
+
+#[test]
+fn a_question_comes_before_a_limit_that_ends_by_itself() {
+    let mut status = new();
+    waits_for(RESETS, &mut status, 0);
+    let asks = Reported::Blocked(Blocked::Permission);
+    status.reported(report("", asks, "May I?"), at(1));
+    assert_eq!(status.state(at(1)), waiting(Wants::Permission, "May I?"));
+
+    status.reported(report("", Reported::Idle, ""), at(2));
+    assert_eq!(status.state(at(2)), limited(RESETS, true));
+}
+
+/// Its end can get lost on the way.
+#[test]
+fn nobody_goes_on_by_itself_after_more_than_a_day() {
+    let mut status = new();
+    waits_for(RESETS, &mut status, 0);
+    assert_eq!(status.state(at(24 * HOUR)), limited(RESETS, true));
+    let left = status.wait_ends_in(at(24 * HOUR)).expect("an end");
+    let left = i64::try_from(left.as_secs()).expect("a short time");
+    assert!(0 < left && left <= HOUR, "{left}");
+
+    let end = at(24 * HOUR + left);
+    assert_eq!(status.state(end), limited(RESETS, false));
+    assert_eq!(status.wait_ends_in(end), None);
+}
+
+#[test]
+fn a_clock_that_is_set_back_does_not_make_a_wait_longer() {
+    let mut status = new();
+    waits_for(RESETS, &mut status, 100 * HOUR);
+
+    status.clock_went_back(Duration::from_secs(90 * 60 * 60));
+
+    assert_eq!(status.state(at(34 * HOUR)), limited(RESETS, true));
+    assert_eq!(status.state(at(36 * HOUR)), limited(RESETS, false));
+}
+
+/// Once the user has ended a wait, Claude Code begins no new one for the same limit.
+#[test]
+fn the_same_limit_again_is_not_waited_for_after_somebody_typed() {
+    let (session, weekly) = (
+        "You've hit your session limit · resets 3pm",
+        "You've hit your weekly limit · resets 3pm",
+    );
+    let again = |text: &str, hours| {
+        let mut status = new();
+        waits_for(session, &mut status, 0);
+        status.typed(at(1));
+        status.limit(LimitNews::Over, at(2));
+        waits_for(text, &mut status, hours * HOUR + 3);
+        status.state(at(hours * HOUR + 3))
+    };
+    assert_eq!(again(session, 0), limited(session, false));
+    assert_eq!(again(weekly, 0), limited(weekly, false));
+    let next = "You've hit your session limit · resets 8pm";
+    assert_eq!(again(next, 0), limited(next, true));
+    // On the next day, the same time is another one.
+    assert_eq!(again(session, 26), limited(session, true));
+}
+
+/// Two hooks at once may end in any order.
+#[test]
+fn a_wait_that_was_refused_before_it_was_told_does_not_count() {
+    let mut status = new();
+    status.limit(LimitNews::Stays, at(0));
+    waits_for(RESETS, &mut status, 0);
+    assert_eq!(status.state(at(0)), limited(RESETS, false));
+
+    let mut status = new();
+    status.limit(LimitNews::Stays, at(0));
+    status.limit(LimitNews::Over, at(1));
+    waits_for(RESETS, &mut status, 2);
+    assert_eq!(status.state(at(2)), limited(RESETS, true));
 }

@@ -61,7 +61,7 @@ fn everything_that_runs_is_listed_with_its_state_and_age() {
 #[test]
 fn an_agent_with_a_usage_limit_says_how_it_goes_on() {
     let by_itself = "goes on by itself after that";
-    let by_user = "tell the agent in its terminal to go on";
+    let by_user = "tell the agent in its terminal to go on. It may show a menu there first.";
     for (goes_on, group, other, next) in [
         (true, "Running", "Needs you", by_itself),
         (false, "Needs you", "Running", by_user),

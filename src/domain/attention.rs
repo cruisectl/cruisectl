@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-pub use agents::{AgentCall, Caller, agent_calls};
+pub use agents::{AgentCall, Caller, Reason, agent_calls};
 use index::Index;
 use runs::{check_reasons, run_reasons};
 pub use sessions::newest_sessions;

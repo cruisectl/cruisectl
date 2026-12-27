@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::Instant;
 
@@ -58,9 +58,13 @@ impl Watch {
     fn notice_sleep(&mut self) {
         let now = (Timestamp::now(), Instant::now());
         let (time, awake) = self.checked;
-        let passed = Duration::try_from(now.0.duration_since(time)).unwrap_or_default();
+        let passed = now.0.duration_since(time);
+        let awake = now.1.duration_since(awake);
         self.checked = now;
-        if passed > now.1.duration_since(awake) + self.patience.stalled / 10 {
+        let back = SignedDuration::try_from(awake).unwrap_or_default() - passed;
+        self.status
+            .clock_went_back(Duration::try_from(back).unwrap_or_default());
+        if Duration::try_from(passed).unwrap_or_default() > awake + self.patience.stalled / 10 {
             self.status.slept(now.0);
         }
     }
@@ -92,11 +96,14 @@ impl Watch {
         if self.folder.is_none() {
             return quiet;
         }
+        // Now and then before that, since this clock stands still while the computer sleeps.
+        let wait_end = self.status.wait_ends_in(now);
+        let wait_end = wait_end.map(|left| after(left.min(self.patience.stalled)));
         let look = self.is_unread.then_some(self.next_look);
         let search = self.status.silent_in(now).map(after);
         let search = search.map(|at| at.max(self.next_search));
         let search = search.filter(|_| self.search.is_none());
-        [quiet, look, search].into_iter().flatten().min()
+        [quiet, wait_end, look, search].into_iter().flatten().min()
     }
 
     pub fn check(&mut self, screen: &mut Screen) {
@@ -208,6 +215,35 @@ mod tests {
         watch.check(&mut screen());
 
         assert!(watch.search.is_some());
+    }
+
+    const LIMIT: &str = "limit-waits;eyJlcnJvciI6InJhdGVfbGltaXQiLCJsYXN0X2Fzc2lzdGFudF9tZXNzYWdlIjoiWW91J3ZlIGhpdCB5b3VyIHNlc3Npb24gbGltaXQgwrcgcmVzZXRzIDNwbSJ9";
+
+    /// Whether it goes on by itself after its limit.
+    fn goes_on(watch: &Watch) -> bool {
+        match watch.state() {
+            SessionState::Limited(limit) => limit.goes_on,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Here the clock stands still, as if it was set back all the time.
+    #[tokio::test(start_paused = true)]
+    async fn the_end_of_a_wait_is_noticed_without_any_news() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let mut watch = Watch::new(Patience::default(), Some(folder.path().into()));
+        watch.agent_news(LIMIT);
+        let start = Instant::now();
+        while goes_on(&watch) {
+            let next = watch.next_check().expect("a next one");
+            // The time that the computer sleeps doesn't count for it.
+            assert!(next - Instant::now() <= HOUR);
+            tokio::time::sleep_until(next).await;
+            watch.check(&mut screen());
+            assert!(start.elapsed() < 26 * HOUR);
+        }
+        assert!(start.elapsed() > 24 * HOUR);
+        assert_eq!(watch.next_check(), None);
     }
 
     /// The search began before the computer slept, and ends after that.

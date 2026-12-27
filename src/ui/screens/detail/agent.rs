@@ -134,6 +134,7 @@ fn question(agent: &str, wants: Wants) -> String {
         Wants::Permission => format!("? {agent} needs permission"),
         Wants::Login => format!("? {agent} needs a login"),
         Wants::Turn => format!("? {agent} is done with its turn"),
+        Wants::GoOn => format!("? {agent} can go on after its limit"),
     }
 }
 

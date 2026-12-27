@@ -63,7 +63,7 @@ pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, LONGEST_NOTE, MOST_AI_STORIES,
 };
 pub use attention::{
-    AgentCall, Caller, ItemRef, WorkItem, WorkList, agent_calls, is_done, is_mergeable,
+    AgentCall, Caller, ItemRef, Reason, WorkItem, WorkList, agent_calls, is_done, is_mergeable,
     is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};

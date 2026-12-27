@@ -189,7 +189,8 @@ pub fn about_limit(limit: &Limit) -> String {
     let next = if limit.goes_on {
         "The agent goes on by itself after that."
     } else {
-        "Once the limit is over, tell the agent in its terminal to go on."
+        "Once the limit is over, tell the agent in its terminal to go on. It may show a menu \
+         there first."
     };
     match clean(&limit.text).trim() {
         "" => next.into(),
@@ -205,6 +206,9 @@ pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
         SessionState::Running { .. } => ("○", "quiet", theme.dim()),
         SessionState::Waiting(why) if why.wants == Wants::Turn => {
             ("?", "your turn", theme.warning())
+        }
+        SessionState::Waiting(why) if why.wants == Wants::GoOn => {
+            ("!", "limit is over", theme.warning())
         }
         SessionState::Waiting(_) => ("?", "asks you", theme.warning()),
         SessionState::Limited(limit) if limit.goes_on => ("○", "usage limit", theme.dim()),

@@ -110,6 +110,7 @@ fn wish(wants: Wants, agent: &str) -> String {
         Wants::Permission => format!("Give {agent} permission"),
         Wants::Login => format!("Log in {agent}"),
         Wants::Turn => format!("Go on with {agent}"),
+        Wants::GoOn => format!("Go on with {agent} after its limit"),
     }
 }
 

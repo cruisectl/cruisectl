@@ -108,6 +108,7 @@ fn an_agent_can_wait_for_an_answer_or_for_help() {
         (waiting(Wants::Permission), "Give claude permission"),
         (waiting(Wants::Login), "Log in claude"),
         (waiting(Wants::Turn), "Go on with claude"),
+        (waiting(Wants::GoOn), "Go on with claude after its limit"),
         (
             SessionState::Ended(How::EngineLost),
             "Check on claude, it ended",

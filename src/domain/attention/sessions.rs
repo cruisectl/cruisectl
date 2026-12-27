@@ -32,6 +32,7 @@ pub(super) fn stopped_sessions(s: &Index) -> impl Iterator<Item = WorkItem> {
             | SessionState::Ended(How::Stopped) => return None,
             SessionState::Ended(_) => "agent ended",
             SessionState::Waiting(why) if why.wants == Wants::Turn => "your turn",
+            SessionState::Waiting(why) if why.wants == Wants::GoOn => "limit is over",
             SessionState::Waiting(_) => "agent asks",
             SessionState::Limited(_) => "usage limit",
             SessionState::Failed(_) => "agent failed",

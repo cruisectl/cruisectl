@@ -178,6 +178,10 @@ pub fn sessions() -> Vec<Session> {
             goes_on,
         })
     });
+    let is_over = SessionState::Waiting(Why {
+        wants: Wants::GoOn,
+        text: "Press Enter.".into(),
+    });
     let ends = [How::Stopped, How::EngineStopped, How::EngineLost].map(SessionState::Ended);
     let others = [
         SessionState::Running { quiet_since: None },
@@ -201,7 +205,9 @@ pub fn sessions() -> Vec<Session> {
         notes: vec!["It got no login.".into()],
         can_resume: true,
     };
-    let states = others.into_iter().chain(waiting).chain(ends).chain(limited);
+    let states = others.into_iter().chain(waiting).chain(ends);
+    // The rows of a sample never change, so later ones come at the end.
+    let states = states.chain(limited).chain([is_over]);
     states.map(session).collect()
 }
 

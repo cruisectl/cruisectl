@@ -92,6 +92,8 @@ pub enum Wants {
     Login,
     /// It is done with its turn, and the next one is up to the user.
     Turn,
+    /// Its usage limit is over, and it doesn't go on without the user.
+    GoOn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
