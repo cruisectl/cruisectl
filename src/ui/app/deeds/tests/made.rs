@@ -112,7 +112,7 @@ fn half_of_an_errand_reads_as_a_failure() {
     let news = ui
         .app
         .messages
-        .show(Timestamp::UNIX_EPOCH)
+        .show(Timestamp::UNIX_EPOCH, true)
         .expect("a message");
     assert!(news.failed);
 }

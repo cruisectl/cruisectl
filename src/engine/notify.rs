@@ -21,8 +21,8 @@ pub(super) use self::windows::{WindowNews, no_news_yet};
 use super::Engine;
 use crate::config::{Notifications, Play, Quiet, Sounds};
 use crate::domain::{
-    Call, Caller, CallsNow, Failures, JiraAccount, Kind, Person, Pipeline, Reason, Repo, Sha,
-    Snapshot, calls,
+    Call, Caller, CallsNow, Cause, Failures, JiraAccount, Kind, Person, Pipeline, Reason, Repo,
+    Sha, Snapshot, calls,
 };
 
 /// How long an agent has to need the user before they hear of it. Some states only last
@@ -205,8 +205,10 @@ struct Known {
 
 struct Told {
     text: String,
+    /// Whose data it is about.
+    account: Option<JiraAccount>,
     /// `None` if it is about more than one.
-    from: Option<Caller>,
+    cause: Option<Cause>,
     /// What is new to the ear. More than the text is about if more is due.
     kinds: Vec<Kind>,
 }
@@ -485,12 +487,17 @@ impl Calls {
             self.told.push((call.from.clone(), call.why, now));
             self.settle(call, News::Told);
         }
-        let (text, from) = match &told[..] {
+        let (text, cause) = match &told[..] {
             [] => return None,
-            [call] => (call.to_string(), Some(call.from.clone())),
+            [call] => (call.to_string(), Some(call.cause())),
             _ => (format!("{count} {who} need you"), None),
         };
-        Some(Told { text, from, kinds })
+        Some(Told {
+            text,
+            account: self.account.clone(),
+            cause,
+            kinds,
+        })
     }
 }
 

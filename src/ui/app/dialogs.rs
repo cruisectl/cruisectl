@@ -150,6 +150,14 @@ impl Dialog {
         matches!(self, Self::Sprint(_))
     }
 
+    /// Whether there is something to fill in and to send.
+    pub fn is_form(&self) -> bool {
+        matches!(
+            self,
+            Self::Story(_) | Self::Post(_) | Self::Sprint(_) | Self::Agent(_) | Self::Form(_)
+        )
+    }
+
     /// Whether it asks about a text that the user has just pasted.
     pub fn is_about_paste(&self) -> bool {
         self.pasted().is_some()

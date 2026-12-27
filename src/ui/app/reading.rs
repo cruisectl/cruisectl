@@ -25,6 +25,7 @@ impl App {
     pub fn on_tick(&mut self, now: Timestamp) -> Vec<Effect> {
         self.started.get_or_insert(now);
         self.messages.on_tick(now);
+        self.drop_seen_news();
         self.scroll_at_edge(now);
         self.tell_new_commits();
         let kept = self.keep_story(now);

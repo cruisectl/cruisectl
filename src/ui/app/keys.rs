@@ -51,11 +51,14 @@ impl App {
         }
         self.unseen = Unseen::default();
         self.messages.drop_seen();
-        // What takes the keys may have been opened to get to the news.
-        let goes_on = !self.pending.is_empty() || self.prompt.is_some() || self.dialog().is_some();
+        let goes_on = self.is_on_way_to_news();
         self.messages.engine.on_input(goes_on, now);
         if self.is_typing() {
-            return self.type_key(event, now);
+            let effects = self.type_key(event, now);
+            if !self.is_typing() {
+                self.messages.engine.begin();
+            }
+            return effects;
         }
         if let Some(effects) = self.send_way_out(event, now) {
             return effects;

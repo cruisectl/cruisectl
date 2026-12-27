@@ -5,8 +5,8 @@ use std::future::ready;
 
 use tokio::sync::broadcast;
 
-use super::{Listener, Told};
-use crate::domain::Caller;
+use super::Listener;
+use crate::domain::{Cause, JiraAccount};
 use crate::engine::Engine;
 
 /// How many a window can be behind. It misses the older ones.
@@ -16,8 +16,10 @@ const MOST_WAITING: usize = 16;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WindowNews {
     pub text: String,
+    /// Whose data it is about. A window can have that of another account by then.
+    pub account: Option<JiraAccount>,
     /// `None` if it is about more than one.
-    pub from: Option<Caller>,
+    pub cause: Option<Cause>,
 }
 
 pub fn no_news_yet() -> broadcast::Sender<WindowNews> {
@@ -37,9 +39,13 @@ impl Engine {
         let mut listener = Listener::new(self);
         while listener.wait(|| ready(Some(()))).await.is_some() {
             // It makes no noise and doesn't light up a dark room, so quiet hours don't count.
-            if let Some(Told { text, from, .. }) = listener.take(|_| false).await {
+            if let Some(told) = listener.take(|_| false).await {
                 // Without a window, nobody wants to know: the lists have it all.
-                let _ = self.news().send(WindowNews { text, from });
+                let _ = self.news().send(WindowNews {
+                    text: told.text,
+                    account: told.account,
+                    cause: told.cause,
+                });
             }
         }
     }

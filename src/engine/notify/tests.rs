@@ -2,6 +2,7 @@ use super::*;
 use crate::domain::fixtures::{
     alex, at, jonas, key, pr, pr_id, remark, review, run, session, snapshot, work,
 };
+use crate::domain::samples::account;
 use crate::domain::work::{Phase, WorkView};
 use crate::domain::{
     Check, CheckState, Cleanliness, Gap, Limit, Pr, Review, Run, RunState, SessionState, Sha,
@@ -885,13 +886,25 @@ fn a_message_about_one_says_who_calls_and_one_about_many_does_not() {
     for (keys, expected) in [
         (
             &["PAY-1"][..],
-            Some(Caller::Session(uuid::Uuid::from_u128(1))),
+            Some(Cause {
+                from: Caller::Session(uuid::Uuid::from_u128(1)),
+                why: Reason::Stalled,
+            }),
         ),
         (&["PAY-1", "PAY-2", "PAY-3", "PAY-4"], None),
     ] {
-        let mut calls = Calls::new(&with(&[]), at(BEGIN));
-        calls.look(&stalled(keys), start, at(BEGIN + 1));
+        let account = Some(account());
+        let of_account = |mut s: Snapshot| {
+            s.account.clone_from(&account);
+            for session in &mut s.sessions {
+                session.account.clone_from(&account);
+            }
+            s
+        };
+        let mut calls = Calls::new(&of_account(with(&[])), at(BEGIN));
+        calls.look(&of_account(stalled(keys)), start, at(BEGIN + 1));
         let told = calls.take(start + SETTLES, |_| false).expect("a message");
-        assert_eq!(told.from, expected, "{}", told.text);
+        assert_eq!(told.cause, expected, "{}", told.text);
+        assert_eq!(told.account, account);
     }
 }

@@ -406,7 +406,10 @@ impl Server {
                     None
                 }
                 // A slow client misses the older ones.
-                heard = news.recv() => heard.ok().map(|WindowNews { text, from }| ToUi::News { text, from }),
+                heard = news.recv() => heard.ok().map(|news| {
+                    let WindowNews { text, account, cause } = news;
+                    ToUi::News { text, account: account.map(Box::new), cause }
+                }),
                 () = self.farewell.cancelled(), if !more_outcomes => break,
                 news = desk.next() => Some(news),
             };

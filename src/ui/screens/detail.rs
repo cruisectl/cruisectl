@@ -264,9 +264,7 @@ impl Detail {
             }
             Cmd::MoveLeft | Cmd::MoveRight => {
                 if let Some(pr) = self.neighbor(cmd, &subject) {
-                    self.pr = Some(pr);
-                    let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
-                    tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
+                    self.show_pr(Some(pr));
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
@@ -281,6 +279,34 @@ impl Detail {
             self.picked.end_selection();
         }
         Vec::new()
+    }
+
+    /// Goes to this tab and pull request, if they are there.
+    pub fn turn_to(&mut self, tab: Tab, pr: Option<PrId>, s: &Snapshot) {
+        let Some(subject) = Subject::find(&self.item, s) else {
+            return;
+        };
+        let before = (self.tab, self.pr.clone());
+        if subject.tabs().contains(&tab) {
+            self.tab = tab;
+        }
+        if pr != self.pr
+            && subject
+                .prs
+                .iter()
+                .any(|other| Some(&other.id) == pr.as_ref())
+        {
+            self.show_pr(pr);
+        }
+        if before != (self.tab, self.pr.clone()) {
+            self.picked.end_selection();
+        }
+    }
+
+    fn show_pr(&mut self, pr: Option<PrId>) {
+        self.pr = pr;
+        let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
+        tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
     }
 
     /// Whether a key for moving around does something here.

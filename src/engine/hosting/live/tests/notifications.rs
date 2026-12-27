@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::stage::*;
 use crate::config::{Play, Tone};
-use crate::domain::{AgentAnswer, Caller, SessionState};
+use crate::domain::{AgentAnswer, Caller, Cause, Reason, SessionState};
 use crate::engine::notify::{Desktop, Message, Speaker, WindowNews};
 use crate::engine::sessions::tests::support::Looker;
 use crate::protocol::Input;
@@ -325,7 +325,11 @@ async fn windows_hear_also_in_quiet_hours_who_calls_until_the_engine_stops() {
 
     let expected = WindowNews {
         text: "PAY-155: claude failed".into(),
-        from: Some(Caller::Session(id)),
+        account: stage.engine.subscribe().borrow().account.clone(),
+        cause: Some(Cause {
+            from: Caller::Session(id),
+            why: Reason::Failed,
+        }),
     };
     assert_eq!(next_in_window(&mut news).await, expected);
     assert!(stays_quiet(&mut desktop).await);

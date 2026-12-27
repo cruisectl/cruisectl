@@ -1,20 +1,33 @@
 //! What calls the user, on its way to the windows.
 
 use super::*;
-use crate::domain::Caller;
+use crate::domain::{Caller, Cause, Reason};
 use crate::engine::notify::WindowNews;
 
 fn news(number: usize) -> WindowNews {
     WindowNews {
         text: format!("PAY-{number}: claude failed"),
-        from: Some(Caller::Session(Uuid::from_u128(1))),
+        account: None,
+        cause: Some(Cause {
+            from: Caller::Session(Uuid::from_u128(1)),
+            why: Reason::Failed,
+        }),
     }
 }
 
 async fn heard(client: &mut DuplexStream) -> WindowNews {
     loop {
-        if let ToUi::News { text, from } = read(client).await.expect("a message") {
-            return WindowNews { text, from };
+        if let ToUi::News {
+            text,
+            account,
+            cause,
+        } = read(client).await.expect("a message")
+        {
+            return WindowNews {
+                text,
+                account: account.map(|account| *account),
+                cause,
+            };
         }
     }
 }

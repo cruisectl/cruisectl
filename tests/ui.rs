@@ -67,6 +67,7 @@ mod ui {
     mod new_story_care;
     mod new_story_support;
     mod news;
+    mod news_care;
     mod on_screen;
     mod opening;
     mod other_keys;

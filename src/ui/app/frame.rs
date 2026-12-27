@@ -191,6 +191,9 @@ impl App {
         let columns = usize::from(bottom.width);
         // Asking for it counts as showing it.
         let is_told = !is_dragging && self.prompt.is_none();
+        if !is_told {
+            self.messages.engine.is_covered();
+        }
         let message = is_told.then(|| self.message()).flatten();
         let words = self.bottom(message, columns, usize::from(window.height / 2));
         let extra = u16::try_from(words.rows.len() - 1).unwrap_or(0);
@@ -487,6 +490,43 @@ impl App {
 
     /// The most important message. It counts as seen.
     fn message(&self) -> Option<Message> {
+        let urgent = self.urgent_message();
+        if urgent.is_some() {
+            self.messages.engine.is_covered();
+            return urgent;
+        }
+        // Without an engine the news are old, and the advice how to send needs the line.
+        let has_advice = self.how_to_send.is_some() && self.dialog().is_some_and(Dialog::is_form);
+        let has_room = self.engine == Engine::Connected && !has_advice;
+        if let Some(shown) = self.messages.show(self.drawn_at.get(), has_room) {
+            let style = if shown.failed {
+                self.theme.danger()
+            } else {
+                Style::new()
+            };
+            let text = match shown.offer {
+                Some(Target::News(about)) => self.with_way(shown.text, about),
+                _ => shown.text.into(),
+            };
+            return Some(Message {
+                more: shown.more,
+                offer: shown
+                    .offer
+                    .filter(|offer| self.still_offers(offer))
+                    .cloned(),
+                offers_agent: shown
+                    .agent_for
+                    .is_some_and(|story| self.can_start_agent(story)),
+                may_grow: shown.is_ours,
+                name: shown.name.map(Into::into),
+                ..Message::new(text, style)
+            });
+        }
+        self.standing_message()
+    }
+
+    /// What can't wait for what is said about actions.
+    fn urgent_message(&self) -> Option<Message> {
         if let Some(landing) = self.landing() {
             return Some(Message::new(landing.text, self.theme.key()));
         }
@@ -505,26 +545,11 @@ impl App {
             let message = Message::new(self.note_text(note), style);
             return Some(Message { offer, ..message });
         }
-        if let Some(shown) = self.messages.show(self.drawn_at.get()) {
-            let style = if shown.failed {
-                self.theme.danger()
-            } else {
-                Style::new()
-            };
-            return Some(Message {
-                more: shown.more,
-                offer: shown
-                    .offer
-                    .filter(|offer| self.still_offers(offer))
-                    .cloned(),
-                offers_agent: shown
-                    .agent_for
-                    .is_some_and(|story| self.can_start_agent(story)),
-                may_grow: shown.is_ours,
-                name: shown.name.map(Into::into),
-                ..Message::new(shown.text.into(), style)
-            });
-        }
+        None
+    }
+
+    /// What is so until something changes: how the engine and the services are.
+    fn standing_message(&self) -> Option<Message> {
         let first = if self.is_typing() {
             "Esc and then "
         } else {

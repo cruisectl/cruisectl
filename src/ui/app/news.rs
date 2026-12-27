@@ -7,10 +7,12 @@ use std::collections::VecDeque;
 use jiff::{SignedDuration, Timestamp};
 
 use super::App;
-use crate::domain::{Caller, ItemRef, Snapshot};
+use super::dialogs::Dialog;
+use crate::domain::{Caller, Cause, ItemRef, JiraAccount, PrId, Reason, still_calls};
 use crate::ui::command::{Cmd, ScreenId};
 use crate::ui::hits::Target;
-use crate::ui::screens::detail::Detail;
+use crate::ui::layout::PaneId;
+use crate::ui::screens::detail::{Detail, Tab};
 use crate::ui::text::clean;
 
 /// More than so many become one message, so that nobody has to press a key for each after a
@@ -19,7 +21,8 @@ const MOST: usize = 3;
 /// So long, a message stays whatever the user presses. It can come while they type.
 const STAYS: SignedDuration = SignedDuration::from_secs(3);
 const NO_NEWS: &str = "There is no news to open.";
-const IS_GONE: &str = "This agent isn't in the lists any more.";
+const AGENT_GONE: &str = "This agent isn't in the lists any more.";
+const PR_GONE: &str = "This pull request isn't in the lists any more.";
 
 /// What is still to be shown, one after the other.
 #[derive(Default)]
@@ -31,10 +34,12 @@ pub(super) struct News {
     last: Option<About>,
     /// Where the user went last.
     opened: Option<About>,
+    /// The user has left a program, which the message asks for before its keys.
+    has_begun: bool,
 }
 
 /// `None` stands for more than one, which are in the first list.
-type About = Option<Caller>;
+type About = Option<Cause>;
 
 pub(super) struct One {
     pub text: String,
@@ -43,12 +48,13 @@ pub(super) struct One {
 }
 
 impl News {
+    /// An agent calls for one reason at a time, so its older one is gone by now. A pull request
+    /// can call for several at once.
     fn add(&mut self, text: String, about: About) {
         let offer = Target::News(about.clone());
         let new = One { text, about, offer };
-        let same = self.waits.iter().position(|one| one.about == new.about);
+        let same = self.waits.iter().position(|old| old.about == new.about);
         match same {
-            // The older one isn't true any more.
             Some(at) => self.waits[at] = new,
             None => self.waits.push_back(new),
         }
@@ -71,10 +77,16 @@ impl News {
         self.shown_at.set(None);
     }
 
-    /// The user pressed or clicked something. `goes_on` is for the later keys of a sequence, a
-    /// command or a search in the menu. By then the next message can be there, but they mean
-    /// the one that they saw when they began.
+    /// The user is on their way to what the message is about.
+    pub fn begin(&mut self) {
+        self.has_begun = true;
+    }
+
+    /// The user pressed or clicked something. `goes_on` is for the later keys of a sequence or
+    /// of a search in the menu. By then the next message can be there, but they mean the one
+    /// that they saw when they began.
     pub fn on_input(&mut self, goes_on: bool, now: Timestamp) {
+        let goes_on = std::mem::take(&mut self.has_begun) || goes_on;
         let Some(at) = self.shown_at.get().filter(|_| !goes_on) else {
             return;
         };
@@ -94,58 +106,134 @@ impl News {
         last.or_else(|| self.opened.clone())
     }
 
-    /// The user goes there, so it is no news any more.
+    /// The user goes there, or is there already. So it is no news any more.
     fn drop_about(&mut self, about: &About) {
-        self.last = None;
+        self.last.take_if(|last| last == about);
         self.opened = Some(about.clone());
-        let is_first = self.waits.front().is_some_and(|one| one.about == *about);
-        self.waits.retain(|one| one.about != *about);
-        if is_first {
+        self.keep(|other| other != about);
+    }
+
+    /// Drops those that aren't true any more. `goes_on` as in [`Self::on_input`].
+    fn keep_true(&mut self, goes_on: bool, is_true: impl Fn(&About) -> bool) {
+        let first = self.waits.front().map(|one| &one.about);
+        // The user has read it, and may press its keys in this moment.
+        if let Some(first) = first.filter(|first| !is_true(first))
+            && self.shown_at.get().is_some()
+            && !(goes_on || self.has_begun)
+        {
+            self.last = Some(first.clone());
+        }
+        self.keep(is_true);
+    }
+
+    fn keep(&mut self, is_wanted: impl Fn(&About) -> bool) {
+        if self.waits.front().is_some_and(|one| !is_wanted(&one.about)) {
             self.shown_at.set(None);
         }
+        self.waits.retain(|one| is_wanted(&one.about));
+    }
+}
+
+/// Where a pull request shows what it calls for.
+fn tab_of(why: Reason) -> Option<Tab> {
+    match why {
+        Reason::YourReview => Some(Tab::Changes),
+        Reason::Changes | Reason::Approved | Reason::Comment => Some(Tab::Review),
+        Reason::Pipeline => Some(Tab::Checks),
+        Reason::Asks
+        | Reason::Turn
+        | Reason::Limit
+        | Reason::LimitOver
+        | Reason::Failed
+        | Reason::Stalled
+        | Reason::Finished => None,
     }
 }
 
 impl App {
-    pub(super) fn on_news(&mut self, text: &str, about: About) {
-        if about.as_ref().is_some_and(|caller| self.is_in_view(caller)) {
+    pub(super) fn on_news(&mut self, text: &str, account: Option<&JiraAccount>, about: About) {
+        // A window that is behind hears of it late.
+        let snapshot = self.snapshot.as_ref();
+        let is_so = snapshot.is_some_and(|s| {
+            s.account.as_ref() == account && !s.is_muted && still_calls(s)(about.as_ref())
+        });
+        if !is_so || about.as_ref().is_some_and(|cause| self.is_in_view(cause)) {
             return;
         }
-        if let Some(Caller::Session(id)) = about {
+        if let Some(Caller::Session(id)) = about.as_ref().map(|cause| &cause.from) {
             // It may have said the same in its own words.
-            self.messages.drop_words_of(&self.name_of(id));
+            self.messages.drop_words_of(&self.name_of(*id));
         }
-        self.messages.engine.add(self.with_way(text, &about), about);
-        if self.messages.engine.waits.len() > MOST {
-            let text = self.with_way(&format!("More than {MOST} things need you"), &None);
-            self.messages.engine.waits.clear();
-            self.messages.engine.is_covered();
-            self.messages.engine.add(text, None);
+        let news = &mut self.messages.engine;
+        news.add(clean(text), about);
+        if news.waits.len() > MOST {
+            news.waits.clear();
+            news.is_covered();
+            news.add(format!("More than {MOST} things need you"), None);
         }
     }
 
-    fn with_way(&self, text: &str, about: &About) -> String {
-        let text = clean(text);
+    /// After a snapshot: what the user or somebody else has settled is no news any more, and
+    /// whoever mutes wants to hear of nothing.
+    pub(super) fn follow_news(&mut self) {
+        let goes_on = self.is_on_way_to_news();
+        let news = &mut self.messages.engine;
+        if let Some(snapshot) = self.snapshot.as_ref().filter(|_| !news.waits.is_empty()) {
+            let still = still_calls(snapshot);
+            news.keep_true(goes_on, |about| !snapshot.is_muted && still(about.as_ref()));
+        }
+    }
+
+    /// The user may have gone there by themselves.
+    pub(super) fn drop_seen_news(&mut self) {
+        let waits = self.messages.engine.waits.iter();
+        let waits = waits.filter_map(|one| one.about.as_ref());
+        let seen: Vec<Cause> = waits
+            .filter(|cause| self.is_in_view(cause))
+            .cloned()
+            .collect();
+        for cause in seen {
+            self.messages.engine.drop_about(&Some(cause));
+        }
+    }
+
+    /// Whether the next key can be one of those that open the news, but not the first.
+    pub(super) fn is_on_way_to_news(&self) -> bool {
+        !self.pending.is_empty() || matches!(self.dialog(), Some(Dialog::All(_)))
+    }
+
+    /// The message with what to press, as long as these keys lead there.
+    pub(super) fn with_way(&self, text: &str, about: &About) -> String {
         let what = if about.is_some() {
             "open it"
         } else {
             "see them"
         };
-        match self.keys_for(Cmd::OpenNews) {
-            Some(keys) => format!("{text}. Press {keys} to {what}."),
-            None => format!("{text}."),
-        }
+        let keys = self.keys_for(Cmd::OpenNews);
+        // A form or a question takes all keys and clicks.
+        let Some(keys) = keys.filter(|_| self.dialogs.is_empty()) else {
+            return format!("{text}.");
+        };
+        let first = if self.is_typing() {
+            format!("{} and then ", self.panes.way_out.shown())
+        } else {
+            String::new()
+        };
+        format!("{text}. Press {first}{keys} to {what}.")
     }
 
     /// Whether the user has it before them already.
-    fn is_in_view(&self, caller: &Caller) -> bool {
+    fn is_in_view(&self, cause: &Cause) -> bool {
         if self.panes.is_away || self.help.is_some() {
             return false;
         }
-        match caller {
+        match &cause.from {
             Caller::Session(id) => self.panes.in_view().iter().any(|(other, _)| other == id),
-            Caller::Work(id) => self.has_open(&ItemRef::Work(*id)),
-            Caller::Pr(id) => self.has_open(&ItemRef::Pr(id.clone())),
+            Caller::Work(_) | Caller::Pr(_) => {
+                let there = self.page_of(cause).map(|page| place(&page));
+                let pages = self.pages_in_view();
+                there.is_some() && pages.iter().any(|(_, page)| Some(place(page)) == there)
+            }
             Caller::DefaultBranch(_) => {
                 let page = self.pages.get(self.open);
                 self.detail.is_none() && page.is_some_and(|page| page.id == ScreenId::Pipelines)
@@ -153,12 +241,29 @@ impl App {
         }
     }
 
-    /// Whether exactly that is open which the way there would open. Another tab of the same
-    /// story doesn't show it.
-    fn has_open(&self, item: &ItemRef) -> bool {
-        let there = |s: &Snapshot| Detail::open(item, s).ok().map(|detail| detail.place());
-        let there = self.snapshot.as_ref().and_then(there);
-        there.is_some() && self.detail.as_ref().map(Detail::place) == there
+    /// Where to read about it. `None` if it is gone, or if it has no page.
+    fn page_of(&self, cause: &Cause) -> Option<Detail> {
+        let snapshot = self.snapshot.as_ref()?;
+        let (item, pr) = match &cause.from {
+            Caller::Work(id) => (ItemRef::Work(*id), None),
+            Caller::Pr(id) => (ItemRef::Pr(id.clone()), Some(id.clone())),
+            Caller::Session(_) | Caller::DefaultBranch(_) => return None,
+        };
+        let mut page = Detail::open(&item, snapshot).ok()?;
+        if let Some(tab) = tab_of(cause.why) {
+            page.turn_to(tab, pr, snapshot);
+        }
+        Some(page)
+    }
+
+    /// The open stories and pull requests, each with its pane if there are panes.
+    fn pages_in_view(&self) -> Vec<(Option<PaneId>, &Detail)> {
+        if !self.panes.is_shown {
+            return self.detail.iter().map(|page| (None, page)).collect();
+        }
+        let panes = self.panes.visible().into_iter();
+        let pages = panes.filter_map(|pane| Some((Some(pane), self.story_in(pane)?)));
+        pages.collect()
     }
 
     pub(super) fn has_news_to_open(&self) -> bool {
@@ -175,15 +280,52 @@ impl App {
 
     pub(super) fn open_news(&mut self, about: &About) {
         self.messages.engine.drop_about(about);
-        match about {
-            None => self.show(ScreenId::Work),
-            Some(Caller::DefaultBranch(_)) => self.show(ScreenId::Pipelines),
-            Some(Caller::Session(id)) if self.agent(*id).is_none() => {
-                self.messages.inform(IS_GONE);
+        let Some(cause) = about else {
+            return self.show(ScreenId::Work);
+        };
+        match &cause.from {
+            Caller::DefaultBranch(_) => self.show(ScreenId::Pipelines),
+            Caller::Session(id) if self.agent(*id).is_none() => self.messages.inform(AGENT_GONE),
+            Caller::Session(id) => {
+                let mut panes = self.panes.visible().into_iter();
+                match panes.find(|pane| self.panes.session_in(*pane) == Some(*id)) {
+                    Some(pane) => self.go_to_news_in(pane),
+                    None => self.open_pane(*id, false),
+                }
             }
-            Some(Caller::Session(id)) => self.open_pane(*id, false),
-            Some(Caller::Work(id)) => self.open_made(&ItemRef::Work(*id)),
-            Some(Caller::Pr(id)) => self.open_made(&ItemRef::Pr(id.clone())),
+            Caller::Work(_) | Caller::Pr(_) => match self.page_of(cause) {
+                Some(page) => self.open_page_of_news(&page),
+                None if cause.from.is_agent() => self.messages.inform(AGENT_GONE),
+                None => self.messages.inform(PR_GONE),
+            },
         }
     }
+
+    /// Goes to where the story is open already, or opens it.
+    fn open_page_of_news(&mut self, page: &Detail) {
+        let (item, tab, pr) = page.place();
+        let pages = self.pages_in_view();
+        let open = pages.iter().find(|(_, open)| open.is_about(&item));
+        match open.map(|(pane, _)| *pane) {
+            Some(Some(pane)) => self.go_to_news_in(pane),
+            Some(None) => self.help = None,
+            None => self.open_made(&item),
+        }
+        let detail = self.detail.as_mut().filter(|open| open.is_about(&item));
+        if let Some((detail, snapshot)) = detail.zip(self.snapshot.as_ref()) {
+            detail.turn_to(tab, pr, snapshot);
+        }
+    }
+
+    fn go_to_news_in(&mut self, pane: PaneId) {
+        self.help = None;
+        self.follow_story();
+        self.arrange(self.panes.tabs.focus_on(pane));
+    }
+}
+
+/// The other pull requests of a story don't matter where none is shown.
+fn place(page: &Detail) -> (ItemRef, Tab, Option<PrId>) {
+    let (item, tab, pr) = page.place();
+    (item, tab, pr.filter(|_| tab.is_for_pr()))
 }

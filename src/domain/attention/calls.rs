@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::agents::agent_calls;
 use super::index::Index;
-use super::news::{news, pipelines};
+use super::news::{commented, news, pipelines};
 use crate::clean::clean;
 use crate::domain::work::WorkId;
 use crate::domain::{PrId, Sha, Snapshot};
@@ -25,6 +25,13 @@ pub enum Caller {
     DefaultBranch(String),
 }
 
+/// Which call it is, whatever it says about it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Cause {
+    pub from: Caller,
+    pub why: Reason,
+}
+
 /// The same one again is no news.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
@@ -37,7 +44,7 @@ pub struct Call {
     pub since: Timestamp,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Reason {
     Asks,
     Turn,
@@ -93,6 +100,15 @@ impl Caller {
             Self::Session(_) | Self::Work(_) => None,
             Self::Pr(id) => Some(&id.repo),
             Self::DefaultBranch(repo) => Some(repo),
+        }
+    }
+}
+
+impl Call {
+    pub fn cause(&self) -> Cause {
+        Cause {
+            from: self.from.clone(),
+            why: self.why,
         }
     }
 }
@@ -167,6 +183,27 @@ pub fn calls(s: &Snapshot) -> CallsNow {
     CallsNow {
         all,
         pipelines: pipelines(s),
+    }
+}
+
+/// What still calls the user, for a window that has heard of it. `None` asks whether anything
+/// does.
+pub fn still_calls(s: &Snapshot) -> impl Fn(Option<&Cause>) -> bool {
+    let CallsNow { all, pipelines } = calls(s);
+    let commented = commented(&Index::new(s));
+    let red = pipelines.into_iter().filter(|x| x.failed.is_some());
+    let red: Vec<Caller> = red.map(|x| x.from).collect();
+    move |cause| match cause {
+        None => !(all.is_empty() && red.is_empty()),
+        Some(Cause { from, why }) => match why {
+            Reason::Pipeline => red.contains(from),
+            // A window doesn't know when a comment was sent, so it can't tell those that belong
+            // to a review.
+            Reason::Comment => commented.iter().any(|id| *from == Caller::Pr(id.clone())),
+            _ => all
+                .iter()
+                .any(|call| (&call.from, call.why) == (from, *why)),
+        },
     }
 }
 

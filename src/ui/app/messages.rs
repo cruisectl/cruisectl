@@ -215,8 +215,9 @@ impl Messages {
     }
 
     /// Failures first, and programs last. Call this only to draw it, because it counts as seen.
-    pub fn show(&self, now: Timestamp) -> Option<Shown<'_>> {
-        if !self.failures.is_empty() || self.news.is_some() {
+    /// `has_room` is whether there is nothing that counts more than what the engine tells.
+    pub fn show(&self, now: Timestamp, has_room: bool) -> Option<Shown<'_>> {
+        if !has_room || !self.failures.is_empty() || self.news.is_some() {
             self.engine.is_covered();
         } else if let Some((news, more)) = self.engine.show(now) {
             return Some(Shown {

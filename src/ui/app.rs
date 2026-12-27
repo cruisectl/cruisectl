@@ -469,6 +469,7 @@ impl App {
                 self.follow_names();
                 self.follow_deeds();
                 self.follow_all_actions();
+                self.follow_news();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {
@@ -504,7 +505,11 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
-            ToUi::News { text, from } => self.on_news(&text, from),
+            ToUi::News {
+                text,
+                account,
+                cause,
+            } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }

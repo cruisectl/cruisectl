@@ -571,10 +571,28 @@ fn news() -> impl Iterator<Item = ToUi> {
         Caller::Pr(pr_id()),
         Caller::DefaultBranch("shop/billing-api".into()),
     ];
-    let callers = callers.into_iter().map(Some).chain([None]);
-    callers.map(|from| ToUi::News {
+    let reasons = [
+        Reason::Asks,
+        Reason::Turn,
+        Reason::Limit,
+        Reason::LimitOver,
+        Reason::Failed,
+        Reason::Stalled,
+        Reason::Finished,
+        Reason::YourReview,
+        Reason::Changes,
+        Reason::Approved,
+        Reason::Comment,
+        Reason::Pipeline,
+    ];
+    let of_all = callers.into_iter().map(|from| (from, Reason::Asks));
+    let for_all = reasons.map(|why| (Caller::Session(Uuid::from_u128(5)), why));
+    let causes = of_all.chain(for_all).map(|(from, why)| Cause { from, why });
+    let causes = causes.map(Some).chain([None]);
+    causes.map(|cause| ToUi::News {
         text: "PAY-1: claude asks you".into(),
-        from,
+        account: Some(Box::new(account())),
+        cause,
     })
 }
 

@@ -160,8 +160,8 @@ impl App {
             return self.on_dialog_click(&hit, place, is_double, now);
         }
         if self.is_repeated(&hit.target, now) {
-            // Nobody misses a second step back.
-            if hit.target != Target::Cmd(Cmd::Back) {
+            // Nobody misses a second step back, or news that they haven't read yet.
+            if !matches!(hit.target, Target::Cmd(Cmd::Back) | Target::News(_)) {
                 self.messages.inform(TOO_SOON);
             }
             return Vec::new();
@@ -177,6 +177,8 @@ impl App {
             // The way back has several steps, and a double click is one.
             Target::Cmd(cmd) if !cmd.only_looks() || *cmd == Cmd::Back => *cmd,
             Target::Undo(_) => Cmd::Undo,
+            // The next message lies where the first one was.
+            Target::News(_) => Cmd::OpenNews,
             // It does nothing at all, or nothing that must not happen twice.
             _ => return false,
         };

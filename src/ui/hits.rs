@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::Cmd;
 use super::layout::{Border, PaneId};
 use super::screens::detail::Link;
-use crate::domain::{Action, Caller, ItemRef, Snapshot, StoryKey};
+use crate::domain::{Action, Cause, ItemRef, Snapshot, StoryKey};
 use crate::protocol::UndoOffer;
 
 /// What a click does.
@@ -56,7 +56,7 @@ pub enum Target {
     Item(ItemRef),
     /// Opens what a message of the engine is about, or the first list if it's about more
     /// than one.
-    News(Option<Caller>),
+    News(Option<Cause>),
     /// Opens a shell in this folder.
     Folder(PathBuf),
     /// The option of a dialog with this ID.
