@@ -9,16 +9,17 @@ use tokio::time::timeout;
 use super::deeds::github_failed;
 use super::findings::Findings;
 use super::outside::{Failure, RepoTemplate};
+use super::proofs::{Eyes, Wanted, proofs_for_text};
 use super::saying::Saying;
 use super::sent::Kept;
 use super::test_run;
 use super::words::{LOOK, Words, unread};
 use crate::domain::pr_text::{
-    Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
+    Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, reviewed, stricter, summary,
+    headings, name, our_part, proven, reviewed, stricter, summary,
 };
-use crate::domain::proof::CriterionId;
+use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
@@ -83,8 +84,10 @@ struct Facts<'a> {
 /// What a second agent says about the commit.
 struct Review {
     answer: ReviewAnswer,
-    /// The criteria of the story in its order, if people may read them.
+    /// The criteria of the story as it is now. `None` if nobody could read it.
     criteria: Option<Vec<String>>,
+    /// For each of these criteria, or else for those that the review had.
+    proofs: Vec<Proof>,
 }
 
 impl Words {
@@ -113,25 +116,35 @@ impl Words {
         let Some(answer) = known.whole_review(head).cloned() else {
             return Ok(None);
         };
-        let story = async {
-            let story = timeout(LOOK, self.sources.story(saved)).await;
-            story.ok()?.ok()
+        let story = timeout(LOOK, self.sources.story(saved)).await;
+        let criteria = story.ok().and_then(Result::ok).map(|story| story.criteria);
+        let proposals = answer.criteria.iter().map(|it| it.proposal.clone());
+        let proposals: Vec<Proposal> = proposals.collect();
+        let ids = match &criteria {
+            Some(now) => now.iter().map(|text| CriterionId::of(text)).collect(),
+            None => proposals.iter().map(|it| it.criterion.clone()).collect(),
         };
-        let story = if facts.tells_story() {
-            story.await
-        } else {
-            None
+        let pr = match &work.pr {
+            Some(id) => self.github.pr_with_evidence(id).await,
+            None => Ok(None),
         };
-        // It can have others by now, and the review says nothing about those.
-        let ids = story.iter().flat_map(|story| &story.criteria);
-        let ids = ids.map(|text| CriterionId::of(text));
-        let is_same = ids.eq(answer
-            .criteria
-            .iter()
-            .map(|it| it.proposal.criterion.clone()));
+        let pr = pr.map_err(|error| github_failed(&error))?;
+        let eyes = Eyes {
+            folders: self.folders.clone(),
+            github: self.github.clone(),
+        };
+        let wanted = Wanted {
+            work,
+            head: Some(head.clone()),
+            pr: pr.as_ref().map(|(pr, _)| pr),
+            criteria: ids,
+            proposals,
+            runs: &facts.proof,
+        };
         Ok(Some(Review {
+            proofs: proofs_for_text(&eyes, &wanted).await,
             answer,
-            criteria: story.filter(|_| is_same).map(|story| story.criteria),
+            criteria,
         }))
     }
 
@@ -384,14 +397,21 @@ impl Facts<'_> {
         let files = work.files.committed.as_ref();
         let summary = self.with_private(|private| {
             let review = self.review.as_ref();
-            let review = review.map(|Review { answer, criteria }| {
-                let shown = if self.tells_story() {
-                    Shown::Words(criteria.as_deref())
-                } else {
-                    Shown::Places
+            let told = |text: &str| private.taken_out(text);
+            let shown = if self.tells_story() {
+                Shown::Words
+            } else {
+                Shown::Places
+            };
+            let proven = review.and_then(|review| {
+                let criteria = Criteria {
+                    // Without the words of the agents, only what was found is left.
+                    shown: saying.map_or(Shown::Places, |_| shown),
+                    now: review.criteria.as_deref(),
                 };
-                reviewed(answer, shown, &|text| private.taken_out(text))
+                proven(&review.proofs, criteria, &told)
             });
+            let review = review.map(|review| reviewed(&review.answer, shown, &told));
             let state = match &review {
                 Some(review) => review.review(),
                 None if work.reviewed.as_ref() == Some(head) => SecondReview::Unknown,
@@ -402,6 +422,7 @@ impl Facts<'_> {
                 commit: head,
                 tests: test_run::state(&self.proof, files),
                 review: state,
+                proven: proven.as_ref(),
                 // In public, it has no words of anybody.
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),

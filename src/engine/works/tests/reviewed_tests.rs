@@ -3,6 +3,7 @@
 use serde_json::json;
 
 use super::draft_tests::{says as says_about, with_message};
+use super::proof_tests::{log, with_test};
 use super::review_tests::{finding, finds_nothing, finds_one, office_in, rejects, review, says};
 use super::*;
 use crate::secrets::Secret;
@@ -46,11 +47,13 @@ async fn people_read_what_the_reviewer_has_found() {
     let expected = "\
 * Another agent has reviewed it and found 1 point: 1 open.
 
+### Acceptance criteria
+
+The acceptance criterion has no proof at this commit.
+
+* `Visa works`: no proof. The commit doesn't have the test `pays` in `src/pay.rs`.
+
 ### What the reviewing agent says
-
-Whether the criteria of the story are met:
-
-* `Visa works`: met, see the test `pays` in `src/pay.rs`
 
 Its points that nobody has fixed:
 
@@ -85,7 +88,9 @@ async fn a_public_repo_gets_no_words_of_a_review() {
         "It should take the cards that the story names",
     ] {
         let part = told(true, [small(words)]).await;
-        assert!(part.contains("* Criterion 1: met\n"), "{part}");
+        let proof = "* Criterion 1: no proof. The commit doesn't have the test that the reviewing \
+            agent names.\n";
+        assert!(part.contains(proof), "{part}");
         assert!(part.contains("* `src/pay.rs`, line 2. Open.\n"), "{part}");
         assert!(
             part.contains("what the agents say about this stays"),
@@ -147,6 +152,9 @@ async fn words_that_still_show_something_private_are_left_out() {
     assert!(!part.contains("Hunt"), "{part}");
     assert!(part.contains("found 1 point: 1 open."), "{part}");
     assert!(part.contains("cruisectl left their words out"), "{part}");
+    let proof =
+        "* Criterion 1: no proof. The commit doesn't have the test that the reviewing agent";
+    assert!(part.contains(proof), "{part}");
 }
 
 /// What the description would say now about this work.
@@ -212,18 +220,141 @@ async fn a_review_of_an_older_commit_says_nothing_about_this_one() {
     assert!(!part.contains("The form"), "{part}");
 }
 
-/// Or an answer would stand beside a criterion that nobody has asked about.
+/// No answer of the reviewer is about it.
 #[tokio::test(start_paused = true)]
-async fn a_criterion_that_changed_after_the_review_is_not_named() {
-    let (stage, id) = reviewed(false, [finds_nothing()]).await;
-    stage.until_step(id, Step::Describe).await;
+async fn a_criterion_that_changed_after_the_review_has_no_proof() {
+    let (stage, id) = shown(false).await;
+    let part = part_of(&stage, id).await;
+    assert!(part.contains(&format!("* `Visa works`: {HERE}")), "{part}");
     let team = stage.team.as_ref().expect("a team");
-    team.change_story(|story| story.criteria = vec!["Yen work".into()]);
+    team.change_story(|story| story.criteria = vec!["Yen work".into(), "Visa works".into()]);
+
+    stage.until_step(id, Step::Describe).await;
+    let part = part_of(&stage, id).await;
+
+    let expected = format!(
+        "\n1 of 2 acceptance criteria have a proof at this commit. The reviewing agent named what \
+         shows them, and cruisectl looked whether that is there and passed.\n\n* `Yen work`: no \
+         proof. It is new or has changed, and the reviewing agent hasn't seen it like this.\n\
+         * `Visa works`: {HERE}"
+    );
+    assert!(part.contains(&expected), "{part}");
+}
+
+const HERE: &str = "the test `pays` in `src/pay.rs`, line 3, passed on the computer of the person \
+    who started the agent.\n";
+
+/// The commit has the test that the reviewer names, and our own run has seen it.
+async fn shown(is_public: bool) -> (Stage, WorkId) {
+    let message = if is_public {
+        "Change by an agent"
+    } else {
+        "PAY-1 Pay by card"
+    };
+    let plan = Plan {
+        is_public,
+        message: Some(message.into()),
+        ..with_test()
+    };
+    office_in(plan, [finds_nothing()]).await
+}
+
+/// Colleagues without cruisectl have to be able to follow it.
+#[tokio::test(start_paused = true)]
+async fn people_read_what_shows_a_criterion() {
+    for (is_public, name) in [(false, "`Visa works`"), (true, "Criterion 1")] {
+        let (stage, id) = shown(is_public).await;
+        let part = part_of(&stage, id).await;
+        assert!(part.contains(&format!("* {name}: {HERE}")), "{part}");
+        assert!(part.contains("nothing that is left to do"), "{part}");
+        assert_eq!(part.contains("Visa"), !is_public, "{part}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_criterion_without_a_proof_is_left_to_do() {
+    let part = told(false, [finds_nothing()]).await;
+    assert!(part.contains("* `Visa works`: no proof."), "{part}");
+    assert!(!part.contains("nothing that is left to do"), "{part}");
+}
+
+/// With no command for the tests, only the log of a job of CI can name them.
+async fn only_in_ci() -> (Stage, WorkId) {
+    let plan = Plan {
+        has_no_tests: true,
+        message: Some("PAY-1 Pay by card".into()),
+        logs: BTreeMap::from([(1, log(&["test pays ... ok"]))]),
+        ..with_test()
+    };
+    office_in(plan, [finds_nothing()]).await
+}
+
+const IN_CI: &str = "* `Visa works`: the test `pays` in `src/pay.rs`, line 3, passed in the CI job \
+    `build`.\n";
+
+#[tokio::test(start_paused = true)]
+async fn the_text_names_the_job_that_has_seen_a_test() {
+    let (stage, id) = only_in_ci().await;
+    let part = part_of(&stage, id).await;
+    assert!(part.contains(IN_CI), "{part}");
+}
+
+/// Just after the end of a job, GitHub often has none yet, and nobody writes the text again.
+#[tokio::test(start_paused = true)]
+async fn the_text_waits_for_a_log_that_comes_in_a_moment() {
+    let (stage, id) = only_in_ci().await;
+    part_of(&stage, id).await;
+    let refused = || PortError::Refused("GitHub doesn't show it.".into());
+    // The first look at each of the two jobs.
+    stage.world.truth().plan.bad_logs = vec![refused(), refused()];
 
     let part = text_for(&stage, &stage.saved(id)).await;
 
-    assert!(part.contains("* Criterion 1: met"), "{part}");
-    assert!(!part.contains("Yen"), "{part}");
+    assert!(part.contains(IN_CI), "{part}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_log_that_nobody_can_read_is_told_in_the_text() {
+    let (stage, id) = only_in_ci().await;
+    part_of(&stage, id).await;
+    stage.world.truth().plan.logs.clear();
+    let began = Instant::now();
+
+    let part = text_for(&stage, &stage.saved(id)).await;
+
+    let unread = "* `Visa works`: no proof. cruisectl couldn't find out about the test `pays` in \
+        `src/pay.rs`.\n";
+    assert!(part.contains(unread), "{part}");
+    assert!(began.elapsed() < Duration::from_secs(30));
+}
+
+/// Somebody else can push while the text is written.
+#[tokio::test(start_paused = true)]
+async fn checks_of_a_newer_commit_say_nothing_about_this_one() {
+    let (stage, id) = only_in_ci().await;
+    let part = part_of(&stage, id).await;
+    assert!(part.contains(IN_CI), "{part}");
+    for commit in stage.world.truth().remote.values_mut() {
+        commit.sha = Sha("of a colleague".into());
+    }
+
+    let part = text_for(&stage, &stage.saved(id)).await;
+
+    assert!(!part.contains(IN_CI), "{part}");
+    assert!(part.contains("couldn't find out about the test"), "{part}");
+}
+
+/// The disk can be slow, or Git busy.
+#[tokio::test(start_paused = true)]
+async fn the_text_waits_for_a_slow_disk() {
+    let plan = Plan {
+        tests_take: Some(Duration::from_secs(40)),
+        message: Some("PAY-1 Pay by card".into()),
+        ..with_test()
+    };
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    let part = part_of(&stage, id).await;
+    assert!(part.contains(&format!("* `Visa works`: {HERE}")), "{part}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -236,6 +367,8 @@ async fn the_text_does_not_wait_long_for_the_story() {
 
     let part = text_for(&stage, &stage.saved(id)).await;
 
-    assert!(part.contains("* Criterion 1: met"), "{part}");
+    let whose = "these are the criteria that the reviewing agent had.";
+    assert!(part.contains(whose), "{part}");
+    assert!(part.contains("* Criterion 1: no proof."), "{part}");
     assert!(began.elapsed() < Duration::from_secs(60));
 }

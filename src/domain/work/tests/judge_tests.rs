@@ -4,6 +4,7 @@ use jiff::SignedDuration;
 
 use super::support::*;
 use crate::domain::checks::tests::check;
+use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use crate::domain::{Check, CheckState, Gap, Sha};
 
@@ -254,6 +255,50 @@ fn a_clean_pr_that_stops_being_clean_is_fixed() {
 
     let next = told(&described, failing(&described, "lint", "bad"));
     assert_eq!(next.work.phase, Phase::Doing(Step::Fix));
+}
+
+/// The text of the pull request has a line for each of them.
+#[test]
+fn a_changed_criterion_is_told_in_the_pull_request() {
+    let with = |work: &Work, criteria: Option<&[&str]>| Facts {
+        criteria: criteria.map(|all| all.iter().map(|text| CriterionId::of(text)).collect()),
+        ..facts(work)
+    };
+    let work = checking(queued());
+    let next = told(&work, with(&work, Some(&["Visa works"])));
+    assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
+    let described = checking(next.work);
+    for same in [Some(&["Visa works"][..]), Some(&[" Visa\nworks "]), None] {
+        let next = told(&described, with(&described, same));
+        assert_eq!(next.work.phase, Phase::Clean, "{same:?}");
+        assert_eq!(next.order, None);
+        // While the board can't be read, nobody forgets what the text says.
+        let next = told(&next.work, with(&described, Some(&["Visa works"])));
+        assert_eq!(next.work.phase, Phase::Clean, "after {same:?}");
+    }
+
+    for others in [&["Yen work"][..], &["Visa works", "Yen work"], &[]] {
+        let next = told(&described, with(&described, Some(others)));
+        assert_eq!(next.work.phase, Phase::Doing(Step::Describe), "{others:?}");
+        let again = checking(next.work);
+        let next = told(&again, with(&again, Some(others)));
+        assert_eq!(next.work.phase, Phase::Clean, "{others:?}");
+    }
+}
+
+/// Whoever reads the text then has the pull request already.
+#[test]
+fn a_criterion_that_changes_later_leaves_the_text_of_the_team_alone() {
+    let work = until_clean(&checking(queued()));
+    let with_team = Facts {
+        criteria: Some(vec![CriterionId::of("Yen work")]),
+        pr: PrState::Ready,
+        ..facts(&work)
+    };
+    let next = told(&work, with_team.clone());
+    assert_eq!((next.work.phase, next.order), (Phase::WithTeam, None));
+    let next = told(&next.work, with_team);
+    assert_eq!((next.work.phase, next.order), (Phase::WithTeam, None));
 }
 
 pub fn until_clean(work: &Work) -> Work {

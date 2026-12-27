@@ -13,8 +13,8 @@ use super::settings::{Reader, copilot_effort};
 use crate::ai::Choice;
 use crate::clean::clean;
 use crate::config::Config;
-use crate::domain::StoryDetails;
 use crate::domain::work::Step;
+use crate::domain::{JiraAccount, Snapshot, StoryDetails, StoryKey};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
@@ -107,6 +107,12 @@ impl Sources for Now {
         }
     }
 
+    fn criteria(&self, saved: &SavedWork) -> Option<Vec<String>> {
+        let engine = self.engine.upgrade()?;
+        let snapshot = engine.updates().borrow();
+        criteria_in(&snapshot, saved.beside.account.as_ref(), &saved.work.story)
+    }
+
     async fn kind(&self, saved: &SavedWork) -> Result<String, Failure> {
         for _ in 0..KIND_LOOKS {
             if let Some(kind) = self.kind_now(saved)? {
@@ -183,6 +189,18 @@ impl Sources for Now {
         })?;
         Ok(config.github.ai_reviewers)
     }
+}
+
+/// The criteria of a story of this site. Another site can have a story with the same key.
+pub(super) fn criteria_in(
+    snapshot: &Snapshot,
+    account: Option<&JiraAccount>,
+    key: &StoryKey,
+) -> Option<Vec<String>> {
+    let mut stories = snapshot.stories.iter();
+    let story = stories.find(|story| story.key == *key);
+    let story = story.filter(|_| snapshot.is_same_site(account))?;
+    Some(story.criteria.clone())
 }
 
 /// The kind of the story at the handover, if the board had one.

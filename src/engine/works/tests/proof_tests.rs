@@ -49,6 +49,11 @@ pub(super) fn only(page: ProofPage) -> SeenProof {
 pub(super) async fn clean(plan: Plan) -> (Stage, WorkId) {
     let (stage, id) = office_in(plan, [finds_nothing()]).await;
     stage.until_phase(id, Phase::Clean).await;
+    let mut truth = stage.world.truth();
+    // What was read for the text of the pull request says nothing about the page.
+    truth.looked.clear();
+    truth.test_looks = 0;
+    drop(truth);
     (stage, id)
 }
 
