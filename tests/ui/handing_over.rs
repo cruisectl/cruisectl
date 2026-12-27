@@ -751,6 +751,42 @@ fn a_warning_leaves_room_for_the_start_in_a_small_window() {
     }
 }
 
+/// Whoever copies it must not get the next sentence too.
+#[test]
+fn nothing_follows_a_command_in_its_row() {
+    let gemma = "ollama/gemma3:4b";
+    let get = "Get it with: ollama pull qwen3:8b";
+    let missing = LocalNote {
+        is_here: false,
+        advice: None,
+        ..note(QWEN, Some(get))
+    };
+    let weak = "gemma3:4b keeps only 8,192 tokens in mind.";
+    let notes = vec![missing.clone(), note(gemma, Some(weak))];
+    let mut ui = by_itself(with_models(QWEN, ("opencode", gemma), notes));
+    let has_own_row = |ui: &Ui| {
+        let rows = ui.lines();
+        let mut rows = rows.iter().map(|row| row.trim_matches([' ', '│']));
+        rows.any(|row| row == get)
+    };
+    assert!(has_own_row(&ui), "{}", ui.text());
+    says(&ui, &format!("{weak} {ADVICE}"));
+    hands_over(&mut ui);
+
+    // The same reason is there once.
+    let of_gemma = LocalNote {
+        model: gemma.into(),
+        ..missing.clone()
+    };
+    let ui = by_itself(with_models(
+        QWEN,
+        ("opencode", gemma),
+        vec![missing, of_gemma],
+    ));
+    assert!(has_own_row(&ui), "{}", ui.text());
+    assert_eq!(words(&ui).matches(get).count(), 1, "{}", ui.text());
+}
+
 #[test]
 fn a_reviewer_elsewhere_is_named() {
     let gemma = "ollama/gemma3:4b";

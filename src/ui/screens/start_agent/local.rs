@@ -35,17 +35,23 @@ impl AgentSheet {
                 others.join(" and to ")
             )),
         };
-        let mut warnings: Vec<&str> = Vec::new();
-        let notes = self.local_notes();
-        let notes = || notes.iter().flatten();
-        let what = notes().filter_map(|note| note.warning.as_deref());
-        // Two models often need the same.
-        for text in what.chain(notes().filter_map(|note| note.advice.as_deref())) {
-            if !warnings.contains(&text) {
-                warnings.push(text);
+        // One without advice can end with a command, so nothing may follow it in its row.
+        let mut alone: Vec<&str> = Vec::new();
+        let (mut weak, mut advice) = (Vec::new(), Vec::new());
+        for note in self.local_notes().into_iter().flatten() {
+            let to = if note.advice.is_some() {
+                &mut weak
+            } else {
+                &mut alone
+            };
+            // Two models often need the same.
+            for (texts, text) in [(to, &note.warning), (&mut advice, &note.advice)] {
+                texts.extend(text.as_deref().filter(|text| !texts.contains(text)));
             }
         }
-        let warnings = Some(clean(&warnings.join(" "))).filter(|text| !text.is_empty());
+        let weak = [weak, advice].concat().join(" ");
+        let warnings = alone.into_iter().chain([&*weak]).map(clean);
+        let warnings = warnings.filter(|text| !text.is_empty());
         who.into_iter().chain(warnings).collect()
     }
 

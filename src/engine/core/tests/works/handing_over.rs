@@ -81,8 +81,11 @@ async fn a_work_knows_what_the_user_told_its_agent() {
 async fn a_work_remembers_that_its_code_stays_on_this_computer() {
     for only_here in [true, false] {
         let office = Office::open(Plan::default()).await;
+        // As if the user had switched it on afterwards.
+        office.set(Ok("copilot_review = \"lite\""));
         let order = HandOver {
             only_here,
+            asks_copilot: true,
             ..office.handing_over()
         };
 
@@ -91,6 +94,8 @@ async fn a_work_remembers_that_its_code_stays_on_this_computer() {
         let book: StoreBook = office.t.engine.book();
         let works = book.works().await.expect("works").items;
         assert_eq!(works[0].beside.only_here, only_here);
+        // Then the user can't have Copilot asked either.
+        assert_eq!(office.works()[0].copilot.is_none(), only_here);
     }
 }
 
