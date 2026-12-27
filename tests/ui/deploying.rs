@@ -864,6 +864,76 @@ fn a_commit_is_shown_as_what_it_is() {
     }
 }
 
+/// None of it can turn the row around or hide a part of it.
+#[test]
+fn signs_that_nobody_sees_are_left_out() {
+    let odd = |text: &str| format!("\u{202e}{text}\u{200b}");
+    let since = NewThere::Since(Shipped {
+        from: Sha("1d2c3b4a5".into()),
+        at: ago(5),
+        ahead: 1,
+        behind: 0,
+        commits: vec![NewCommit {
+            sha: Sha("b1b2c3d".into()),
+            title: odd("Fix"),
+            author: Some(odd("lena-with-a-name-that-is-long")),
+        }],
+    });
+    for ui in both(&since) {
+        let named = "b1b2c3d  Fix  lena-with-a-name-th…";
+        assert!(ui.shows(named), "{}", ui.text());
+    }
+    for ui in both(&NewThere::Unknown(odd("No."))) {
+        assert!(
+            in_one_line(&ui).contains("isn't known. No."),
+            "{}",
+            ui.text()
+        );
+        assert!(!ui.text().contains(['\u{202e}', '\u{200b}']));
+    }
+}
+
+/// The place in the list of commits, also while GitHub is asked again.
+#[test]
+fn the_place_in_the_changes_stays_with_its_environment() {
+    let mut staging = changing(shipped(60, 0));
+    (staging.environment, staging.name) = (8, "staging".into());
+    let production = changing(shipped(100, 0));
+    let mut ui = form("a", &[production.clone(), staging.clone()]);
+    ui.key(KeyCode::PageDown);
+    assert!(!ui.shows("Change 100"), "{}", ui.text());
+
+    later(&mut ui, |found| {
+        found.waiting = vec![production.clone(), staging.clone()];
+    });
+    assert!(!ui.shows("Change 100"), "{}", ui.text());
+
+    ui.key(KeyCode::Down);
+    assert!(ui.shows("Change 60"), "{}", ui.text());
+}
+
+#[test]
+fn nobody_gets_lost_below_the_last_commit() {
+    let mut ui = form("a", &[changing(shipped(60, 0))]);
+    // So fast that nothing is drawn in between.
+    for _ in 0..200 {
+        ui.key(KeyCode::Down);
+    }
+    assert!(ui.shows("Change 1  lena"), "{}", ui.text());
+    ui.key(KeyCode::Up);
+    assert!(!ui.shows("Change 1  lena"), "{}", ui.text());
+
+    // Most of it went out meanwhile.
+    later(&mut ui, |found| {
+        found.waiting = vec![changing(shipped(2, 0))];
+    });
+    assert!(
+        ui.shows("New in \"production\": 2 commits"),
+        "{}",
+        ui.text()
+    );
+}
+
 /// What GitHub says about another attempt is not about this page.
 #[test]
 fn the_page_shows_no_changes_of_another_attempt() {

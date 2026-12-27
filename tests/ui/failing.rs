@@ -167,6 +167,9 @@ fn many_failed_tests_leave_room_for_the_log() {
     let ui = why_with(FAILED, |failure| {
         let mut first = failed_test("test 0", &[(8, "main", 50)]);
         first.more = 2;
+        let branches = [(7, "PAY-1", 60), (6, "PAY-2", 70), (5, "PAY-3", 80)];
+        let more = failed_test("test 0", &branches).elsewhere;
+        first.elsewhere.extend(more);
         let others = (1..50).map(|number| failed_test(&format!("test {number}"), &[]));
         failure.tests = FailedTests {
             shown: [first].into_iter().chain(others).collect(),
@@ -178,7 +181,8 @@ fn many_failed_tests_leave_room_for_the_log() {
         &ui,
         &[
             "in the 1 other failed run that",
-            "test 0 also failed on main, 2d ago, and on 2 more branches",
+            "test 0 also failed on main, 2d ago, and on PAY-1, 2d ago, and on PAY-2, 2d",
+            "ago, and on 3 more branches",
             "test 4 failed in none",
             "75 more tests",
             "The log around it",
@@ -212,7 +216,7 @@ fn a_job_that_never_ran_has_no_log_to_open() {
     assert_shows(&ui, &["build", "skipped"]);
     assert!(!ui.shows("Whole log"), "{}", ui.text());
 
-    ui.key(ENTER);
+    open_row(&mut ui, "build");
     assert!(!ui.shows("Log of all steps"), "{}", ui.text());
 }
 
@@ -254,6 +258,12 @@ fn a_run_that_passed_says_that_jobs_are_missing() {
 fn a_run_without_a_job_says_so() {
     let ui = why_with(PASSED, |failure| failure.rest.clear());
     assert_shows(&ui, &["This run has no jobs."]);
+
+    let ui = why_with(PASSED, |failure| {
+        failure.rest.clear();
+        failure.missing = Some(NoJobs::TooMany);
+    });
+    assert!(!ui.shows("This run has no jobs."), "{}", ui.text());
 }
 
 #[test]
@@ -262,6 +272,12 @@ fn jobs_that_are_done_can_be_read_while_others_run() {
     assert_order(
         &ui,
         &["Still running", "● unit tests", "Other jobs", "✓ build"],
+    );
+    assert_eq!(
+        ui.text().matches("● unit tests").count(),
+        1,
+        "{}",
+        ui.text()
     );
 
     open_row(&mut ui, "✓ build");

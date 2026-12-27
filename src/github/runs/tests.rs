@@ -346,6 +346,25 @@ async fn environments_that_nobody_may_read_are_no_trouble() {
     }
 }
 
+/// The next request would only fail in the same way.
+#[tokio::test(start_paused = true)]
+async fn after_the_limit_nobody_asks_for_environments() {
+    let repo = Repo::with([waiting(1)]).await;
+    let limit = Reply::says(403, "API rate limit exceeded").left("core", 0, 600);
+    let path = format!("{RUNS}/1/jobs");
+    repo.fake.on("GET", API, &path, limit);
+
+    let read = repo.read(due()).await;
+
+    assert!(matches!(read.trouble, Some(Failed::Limit { .. })));
+    let asked = repo.asked();
+    assert!(
+        !asked
+            .iter()
+            .any(|path| path.ends_with("pending_deployments"))
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_whole_list_has_all_that_wait() {
     let repo = Repo::with([waiting(1), passed(2)]).await;

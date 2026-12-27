@@ -117,6 +117,20 @@ fn of_each_branch_only_the_newest_run_is_told() {
     assert_eq!(tests.shown[0].more, 3);
 }
 
+/// It says more about a test than a run of the same branch.
+#[test]
+fn an_earlier_attempt_is_told_beside_its_branch() {
+    let known = TestHistory::default();
+    known.compare(seen(9, "main", &["adds"]));
+    known.compare(seen(12, "main", &["adds"]));
+    let mut again = seen(9, "main", &["adds"]);
+    again.at.attempt = 2;
+
+    let tests = known.compare(again);
+
+    assert_eq!(told(&tests), [("adds", vec![12, 9])]);
+}
+
 #[test]
 fn many_tests_and_many_runs_stay_small() {
     let known = TestHistory::default();

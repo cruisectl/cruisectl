@@ -145,6 +145,30 @@ impl Job {
 mod tests {
     use super::*;
 
+    /// GitHub can leave a step as it was when the job was stopped.
+    #[test]
+    fn only_a_running_job_is_at_a_step() {
+        let step = |number, state| StepState {
+            number,
+            name: format!("step {number}"),
+            state,
+        };
+        let job = |state| Job {
+            id: 1,
+            name: "build".into(),
+            state,
+            seconds: None,
+            steps: vec![
+                step(1, RunState::Passed),
+                step(2, RunState::Running),
+                step(3, RunState::Queued),
+            ],
+        };
+        let running = job(RunState::Running);
+        assert_eq!(running.current_step().map(|step| step.number), Some(2));
+        assert_eq!(job(RunState::Cancelled).current_step(), None);
+    }
+
     #[test]
     fn a_state_that_proves_nothing_is_no_failure() {
         for state in [

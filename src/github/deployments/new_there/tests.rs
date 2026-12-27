@@ -67,7 +67,7 @@ async fn the_commits_since_the_last_deployment_that_worked_are_named() {
         deployed("ddd", 17, &["INACTIVE", "SUCCESS"]),
     ]);
     let commits = [
-        commit("e01", "Fix rounding\n\nIt was wrong.", Some("lena")),
+        commit("e01", "Fix rounding\n\nIt was wrong.", Some("le\u{202e}na")),
         commit("e02", "Add \u{1b}[31mcard\u{202e} form", None),
     ];
     let (_fake, new) = of(data.page(&compare("ccc"), compared(1, &commits))).await;
@@ -108,6 +108,8 @@ async fn a_list_that_is_cut_proves_nothing() {
     }}});
     let mut cut_states = deployed("bbb", 19, &["IN_PROGRESS"]);
     cut_states["statuses"]["pageInfo"]["hasNextPage"] = true.into();
+    let mut lost_state = deployed("bbb", 19, &["FAILURE"]);
+    lost_state["statuses"]["nodes"] = json!([null]);
     let missing = json!({"repository": {"deployments": {
         "pageInfo": {"hasNextPage": false},
         "nodes": [Value::Null],
@@ -116,6 +118,7 @@ async fn a_list_that_is_cut_proves_nothing() {
     for data in [
         github(1).query("Deployed", Reply::graph(&cut_list, &[])),
         github(1).deployed(&[cut_states, deployed("ccc", 18, &["SUCCESS"])]),
+        github(1).deployed(&[lost_state, deployed("ccc", 18, &["SUCCESS"])]),
         github(1).query("Deployed", Reply::graph(&missing, &[])),
     ] {
         let (_fake, new) = of(data).await;

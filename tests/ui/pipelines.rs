@@ -275,6 +275,12 @@ fn a_status_that_is_not_typed_yet_hides_nothing_and_an_unknown_one_everything() 
     assert_shows(&ui, &["Nightly e2e", "v2.14.0", "#85", "#88"]);
     ui.keys("green");
     assert_shows(&ui, &["Nothing matches \"is:green\"."]);
+
+    // The first one still counts while the second one is typed.
+    let mut ui = pipelines();
+    ui.keys("/is:failed is:");
+    assert_shows(&ui, &["Nightly e2e"]);
+    assert!(!ui.shows("v2.14.0"), "{}", ui.text());
 }
 
 /// What the heading says is what the filter finds.
@@ -335,6 +341,8 @@ fn a_running_job_names_its_step() {
     let ui = in_steps(&steps);
 
     assert_shows(&ui, &["●  unit tests     running: Run tests"]);
+    let ui = in_steps(&[("Run\u{202e} tests\u{200b}", RunState::Running)]);
+    assert_shows(&ui, &["running: Run tests"]);
     // Between two steps, nobody knows.
     let ui = in_steps(&steps[..1]);
     assert_shows(&ui, &["●  unit tests     running"]);
