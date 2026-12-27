@@ -309,6 +309,38 @@ Everybody can read issues. To use the report in a script or to save it at once, 
 
 The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot` and `opencode`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
 
+## Updates
+
+Stop the engine before you update cruisectl, with `cruisectl stop`. The new version starts its own.
+
+If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v12`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
+
+An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
+
+1. Stop the engine: `cruisectl stop`.
+2. Install the older version.
+3. Put the newer database aside and the copy in its place. Take the copy with the latest date (`ls -lt` shows it first). If there is a `cruisectl.db.newer` already, use another name that isn't there yet in all three lines, such as `cruisectl.db.newer-2`. If `mv` asks whether it may overwrite a file, say no:
+
+   ```
+   cd ~/.local/share/cruisectl/default
+   mv -i cruisectl.db-wal cruisectl.db.newer-wal
+   mv -i cruisectl.db-shm cruisectl.db.newer-shm
+   mv -i cruisectl.db cruisectl.db.newer
+   mv -i cruisectl.db.before-v12 cruisectl.db
+   ```
+
+   The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.
+4. Start cruisectl.
+
+What you should know before you go back:
+
+- What cruisectl saved after the date of the copy isn't in it, such as the log of your actions, your sessions, and links between pull requests and stories. What is in Jira and GitHub already stays there.
+- Work of agents that wasn't over at that time goes on from where it was then, even if the newer version has done the next steps already. This can cost money again.
+- The copy has only the database. Drafts of stories, changes, comments and logged time are files of their own. If you changed one with the newer version, the older one may not open it. Then it says so and leaves the draft alone.
+- The copies can hold stories of your company. They stay until you log out of Jira or connect another account. cruisectl never deletes the newer database that you put aside, also not when you log out, so delete it and the files beside it yourself when you no longer need them.
+
+To use the newer data again, stop the engine and install the newer version. Then do the same the other way round: put `cruisectl.db` and the files beside it aside under a new name, and give the three files with `.newer` their old names back. What you did with the older version isn't in them. If you don't do this, the newer version goes on with the older data.
+
 ## Files
 
 | What | Where |

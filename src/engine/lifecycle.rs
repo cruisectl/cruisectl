@@ -28,7 +28,7 @@ use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
 use crate::secrets::{encoded_forms, from_env};
-use crate::store::{Store, StoreError};
+use crate::store::{Store, StoreError, WayBack};
 use crate::story_draft::DraftStore;
 
 /// How long one call may take that blocks its thread, such as one to the
@@ -60,6 +60,9 @@ pub enum EngineError {
     Lock(#[from] LockError),
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// Only a start shows the way back. Whoever logs out wants something else.
+    #[error("{newer}\n{0}", newer = StoreError::Newer)]
+    Newer(WayBack),
 }
 
 fn file_error(path: &Path) -> impl FnOnce(io::Error) -> EngineError {
@@ -135,7 +138,10 @@ async fn serve(
     if demo {
         delete_database(&paths.database)?;
     }
-    let store = Store::open(&paths.database)?;
+    let store = Store::open(&paths.database).map_err(|error| match error {
+        StoreError::Newer => EngineError::Newer(WayBack::find(&paths.database)),
+        error => error.into(),
+    })?;
     let engine = Engine::new(ports, store, demo);
     let drafts = DraftStore::new(paths);
     if demo {

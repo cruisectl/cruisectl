@@ -19,7 +19,7 @@ Agents that work by themselves aren't available yet. This page is about the agen
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 
-- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, and a log of every change you made. An upgrade can leave an older copy beside it.
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, and a log of every change you made. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes it, so delete it yourself.
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks.
@@ -124,7 +124,7 @@ cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review
 
 The login of `gh` stays, and so does a login that Copilot has put into your keyring. cruisectl doesn't touch either.
 
-A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the read-only copies of files for your editor. Everything else stays, such as drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
+A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the read-only copies of files for your editor. Everything else stays, such as a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 
 What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready` in its own folder, usually `~/.local/share/opencode`.
 
