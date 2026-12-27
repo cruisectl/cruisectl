@@ -135,11 +135,9 @@ impl Job {
     /// between two of them.
     pub fn current_step(&self) -> Option<&StepState> {
         let is_running = |step: &&StepState| step.state == RunState::Running;
-        let steps = self
-            .steps
-            .iter()
-            .filter(|_| self.state == RunState::Running);
-        steps.filter(is_running).last()
+        let mut steps = self.steps.iter();
+        let step = steps.rfind(is_running);
+        step.filter(|_| self.state == RunState::Running)
     }
 }
 

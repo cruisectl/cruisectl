@@ -4718,6 +4718,27 @@
       "state": "Failed",
       "url": "https://github.com/shop/pay/actions/runs/7",
       "workflow": "deploy"
+    },
+    {
+      "at": "1970-01-01T00:00:04Z",
+      "attempt": 2,
+      "branch": "main",
+      "event": "push",
+      "head": "a1b2c3",
+      "id": 10,
+      "jobs": [],
+      "pr": {
+        "number": 12,
+        "repo": "shop/pay"
+      },
+      "repo": "shop/pay",
+      "series": "1",
+      "state": "WaitingForApproval",
+      "url": "https://github.com/shop/pay/actions/runs/7",
+      "waits_for": [
+        "production"
+      ],
+      "workflow": "deploy"
     }
   ],
   "session": [

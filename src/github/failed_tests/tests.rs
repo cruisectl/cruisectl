@@ -5,9 +5,16 @@ fn names(log: &str) -> Vec<String> {
     failed_tests(&log_lines(log.as_bytes()))
 }
 
+/// Of each tool a log, and the tests that failed in it.
+fn assert_names(cases: &[(&str, &str, &[&str])]) {
+    for (tool, log, expected) in cases {
+        assert_eq!(names(log), *expected, "{tool}");
+    }
+}
+
 #[test]
-fn every_tool_names_its_failed_tests() {
-    for (tool, log, expected) in [
+fn tools_for_rust_python_and_go_name_their_failed_tests() {
+    assert_names(&[
         (
             "cargo test",
             "running 3 tests\ntest cart::adds ... FAILED\ntest cart::removes ... ok\n\
@@ -18,7 +25,7 @@ fn every_tool_names_its_failed_tests() {
                 "cart::adds",
                 "cart::panics - should panic",
                 "src/lib.rs - total",
-            ][..],
+            ],
         ),
         (
             "cargo nextest",
@@ -77,6 +84,12 @@ fn every_tool_names_its_failed_tests() {
              === FAIL: cart TestAdd (re-run 1) (0.00s)\n\nDONE 3 tests, 2 failures in 0.1s",
             &["cart TestTotal/empty", "cart TestAdd"],
         ),
+    ]);
+}
+
+#[test]
+fn tools_for_javascript_name_their_failed_tests() {
+    assert_names(&[
         (
             "vitest",
             " ✓ src/price.test.ts (2 tests) 3ms\n\n FAIL  src/cart.test.ts > cart > adds\n\
@@ -102,6 +115,12 @@ fn every_tool_names_its_failed_tests() {
              \x20   [chromium] › tests/cart.spec.ts:30:5 › cart › waits ──────\n  3 passed (4.2m)",
             &["[chromium] › tests/cart.spec.ts › cart › adds"],
         ),
+    ]);
+}
+
+#[test]
+fn older_and_other_tools_name_their_failed_tests() {
+    assert_names(&[
         (
             "unittest",
             "======================================\n\
@@ -160,9 +179,7 @@ fn every_tool_names_its_failed_tests() {
                 "Shop\\CartTest::testAdds with data set \"two\" (2, 2)",
             ],
         ),
-    ] {
-        assert_eq!(names(log), expected, "{tool}");
-    }
+    ]);
 }
 
 /// A wrong name would say that a test failed that nobody ran.

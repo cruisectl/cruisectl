@@ -202,7 +202,7 @@ impl Looks {
         match self.content(&deployments_of(run))? {
             Content::Deployments(found) => {
                 let is_same = (found.attempt, &found.head) == (run.attempt, &run.head);
-                Some(found).filter(|_| is_same)
+                is_same.then_some(found)
             }
             _ => None,
         }

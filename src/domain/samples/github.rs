@@ -389,17 +389,24 @@ pub fn run() -> Run {
         pr: Some(pr_id()),
         state: RunState::Failed,
         jobs: Some(states.map(job).into()),
-        waits_for: Some(vec!["production".into()]),
+        waits_for: None,
         at: at(4),
     }
 }
 
-/// One with its jobs, and one of which only the run itself was read.
+/// One with its jobs, one of which only the run itself was read, and one that waits.
 pub fn runs() -> Vec<Run> {
     let unread = Run {
         id: 8,
         jobs: None,
         ..run()
     };
-    vec![run(), unread]
+    let waiting = Run {
+        id: 10,
+        state: RunState::WaitingForApproval,
+        jobs: Some(Vec::new()),
+        waits_for: Some(vec!["production".into()]),
+        ..run()
+    };
+    vec![run(), unread, waiting]
 }

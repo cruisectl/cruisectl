@@ -169,8 +169,9 @@ async fn the_same_commits_are_compared_once() {
     for _ in 0..2 {
         let read = read(&client).await;
         assert_eq!(read.len(), 2);
-        read.into_iter()
-            .for_each(|new| assert_eq!(since(new).ahead, 1));
+        for new in read {
+            assert_eq!(since(new).ahead, 1);
+        }
     }
 
     let seen = fake.seen();

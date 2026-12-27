@@ -110,10 +110,10 @@ impl Repo {
     fn put_environments(&self, run: u64, names: &[&str]) {
         let alex = [user("alex")];
         let pending = names.iter().map(|name| environment(5, name, true, &alex));
-        self.put_pending(run, pending.collect());
+        self.put_pending(run, &pending.collect::<Vec<_>>());
     }
 
-    fn put_pending(&self, run: u64, pending: Vec<Value>) {
+    fn put_pending(&self, run: u64, pending: &[Value]) {
         let path = format!("{RUNS}/{run}/pending_deployments");
         self.fake.edit(|github| github.put(&path, json!(pending)));
     }
@@ -312,7 +312,7 @@ async fn an_environment_that_waits_for_the_user_comes_first() {
     unknown["current_user_can_approve"] = Value::Null;
     repo.put_pending(
         1,
-        vec![
+        &[
             environment(5, "of lena", false, &lena),
             // Only its timer decides.
             environment(6, "timer", true, &[]),
