@@ -136,6 +136,8 @@ pub enum Cmd {
     Rerun,
     /// The work of an agent goes on without a review by Copilot.
     WithoutCopilot,
+    /// The work of an agent waits until the user lets it go on.
+    Pause,
     Reload,
     TakeOver,
     SendToTeam,
@@ -180,7 +182,7 @@ pub enum Cmd {
 impl Cmd {
     /// Whether its key does nothing yet on any screen.
     pub fn is_later(self) -> bool {
-        matches!(self, Cmd::Status | Cmd::TakeOver)
+        matches!(self, Cmd::Status)
     }
 
     /// Whether it changes nothing but what the user sees. Everything else must

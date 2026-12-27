@@ -93,9 +93,20 @@ impl<'a> RunIndex<'a> {
     /// with the time of its run. Whoever says how the checks stand asks here, so that
     /// no two places disagree.
     pub fn check_states(&self, pr: &Pr) -> Vec<(RunState, Option<Timestamp>)> {
+        self.states(pr, |_| true)
+    }
+
+    /// Only of its newest commit. The failure of an older one counts elsewhere until the same
+    /// workflow has ended again.
+    pub fn newest_check_states(&self, pr: &Pr) -> Vec<(RunState, Option<Timestamp>)> {
+        self.states(pr, |run| run.head == pr.head)
+    }
+
+    fn states(&self, pr: &Pr, counts: impl Fn(&Run) -> bool) -> Vec<(RunState, Option<Timestamp>)> {
         let checks = newest(pr.checks.clone());
         let (runs, _) = self.sorted_runs_of(pr);
-        let of_runs = runs.into_iter().flat_map(|run| {
+        let runs = runs.into_iter().filter(|run| counts(run));
+        let of_runs = runs.flat_map(|run| {
             let jobs = run.known_jobs().iter().map(|job| job.state);
             let mut states: Vec<_> = jobs.collect();
             // Many jobs are only read once somebody looks at their run. What counts
