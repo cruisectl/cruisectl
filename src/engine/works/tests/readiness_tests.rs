@@ -1095,6 +1095,24 @@ async fn an_agent_that_is_forbidden_while_the_story_is_read_never_starts() {
     assert_eq!(asked(&stage), (0, 0));
 }
 
+/// It goes on as if the settings had been like that before.
+#[tokio::test(start_paused = true)]
+async fn a_check_without_money_any_more_does_not_start() {
+    let (stage, id) = office([], 0).await;
+    let team = stage.team.as_ref().expect("a team");
+    let mut next = team.means.lock().expect("means").clone().expect("means");
+    // A quarter of it is nothing.
+    next.rules.micro_dollars = 3;
+    team.change_at_place(&stage.world, (1, false), Ok(next));
+
+    let hold = stage.until_held(id).await;
+
+    let why = "a check may use a quarter of the story's money, and that is used up";
+    assert_eq!(hold, not_checked(why));
+    assert_eq!(asked(&stage), (0, 0));
+    assert_eq!(stage.world.truth().places, 0);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_full_disk_costs_a_second_look_at_most() {
     let (stage, id) = office([unclear()], 0).await;
