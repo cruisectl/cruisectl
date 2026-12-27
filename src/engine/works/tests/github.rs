@@ -47,7 +47,7 @@ impl GitHub for World {
         if let Some(error) = &plan.bad_repo {
             return Err(error.clone());
         }
-        let me = plan.me.as_deref().unwrap_or(ME);
+        let me = plan.people.me.as_deref().unwrap_or(ME);
         Ok(AboutRepo {
             me: Person {
                 id: if plan.has_other_login { "other" } else { me }.into(),
@@ -95,7 +95,7 @@ impl GitHub for World {
             return Err(error);
         }
         if matches!(at, Subject::Talk(_))
-            && let Some(late) = truth.plan.late.take()
+            && let Some(late) = truth.plan.people.late.take()
         {
             let talk = truth.plan.talk.as_mut().expect("a talk");
             talk.threads[0].remarks.push(late);
@@ -122,13 +122,13 @@ impl GitHub for World {
         self.connected().await?;
         let mut truth = self.truth();
         truth.rights.push(person.id.clone());
-        if let Some(error) = truth.plan.bad_rights.pop() {
+        if let Some(error) = truth.plan.people.bad_rights.pop() {
             return Err(error);
         }
-        if truth.plan.unknown.contains(&person.id) {
+        if truth.plan.people.unknown.contains(&person.id) {
             return Err(PortError::Refused("GitHub doesn't show it.".into()));
         }
-        Ok(!truth.plan.strangers.contains(&person.id))
+        Ok(!truth.plan.people.strangers.contains(&person.id))
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
@@ -216,7 +216,7 @@ impl World {
     /// Every deed is for one person.
     fn is_logged_in(&self, me: &str) -> bool {
         let truth = self.truth();
-        assert_eq!(me, truth.plan.me.as_deref().unwrap_or(ME));
+        assert_eq!(me, truth.plan.people.me.as_deref().unwrap_or(ME));
         !truth.plan.has_other_login
     }
 

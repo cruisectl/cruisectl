@@ -85,7 +85,7 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         finding: asked.finding.and_then(safe_finding),
         criterion: asked.criterion.as_deref().map(clean_lines),
         reason: asked.reason.as_deref().map(clean),
-        answers: asked.answers.into_iter().map(safe_answer).collect(),
+        answers: asked.answers.iter().map(safe_answer).collect(),
         ..asked
     });
     Dispute {
@@ -96,11 +96,11 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
     }
 }
 
-fn safe_answer(answer: PersonsAnswer) -> PersonsAnswer {
+fn safe_answer(answer: &PersonsAnswer) -> PersonsAnswer {
     PersonsAnswer {
         name: clean(&answer.name),
         text: clean_lines(&answer.text),
-        ..answer
+        who: answer.who,
     }
 }
 

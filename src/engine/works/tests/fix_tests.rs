@@ -15,7 +15,7 @@ use crate::engine::hosting::seen;
 use crate::secrets::Secret;
 
 const ERROR: &str = "error: no fix";
-const TOKEN: &str = "ghp_0123456789";
+pub const TOKEN: &str = "ghp_0123456789";
 const RUN: u64 = 1;
 
 fn log(count: usize) -> Log {

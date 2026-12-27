@@ -146,8 +146,6 @@ pub struct Plan {
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
     pub has_other_base: bool,
-    /// The login that the works act for, if it isn't [`ME`].
-    pub me: Option<String>,
     /// The message of all commits, if it isn't the usual one.
     pub message: Option<String>,
     /// Our tests fail until the files have this.
@@ -188,14 +186,7 @@ pub struct Plan {
     pub is_sent: bool,
     /// What was said about the pull request.
     pub talk: Option<Talk>,
-    /// Who can't write to the repo, by their IDs.
-    pub strangers: Vec<String>,
-    /// Of whom GitHub doesn't tell that.
-    pub unknown: Vec<String>,
-    /// How the next questions about that end, the last one first.
-    pub bad_rights: Vec<PortError>,
-    /// Somebody writes this below the first comment just before the next look at them.
-    pub late: Option<Remark>,
+    pub people: Box<People>,
     /// Nobody can read or save what was said here about comments.
     pub hides_answers: bool,
     /// Why runs failed, by their ID. Nobody may read the others.
@@ -210,6 +201,20 @@ pub struct Plan {
     pub is_check_whole_run: bool,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct People {
+    /// The login that the works act for, if it isn't [`ME`].
+    pub me: Option<String>,
+    /// Who can't write to the repo, by their IDs. All others can.
+    pub strangers: Vec<String>,
+    /// Of whom GitHub doesn't tell that.
+    pub unknown: Vec<String>,
+    /// How the next questions about that end, the last one first.
+    pub bad_rights: Vec<PortError>,
+    /// Somebody writes this below the first comment just before the next look at them.
+    pub late: Option<Remark>,
 }
 
 #[derive(Default)]

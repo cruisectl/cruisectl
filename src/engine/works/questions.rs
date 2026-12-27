@@ -107,8 +107,7 @@ fn cut(text: &str) -> String {
     }
 }
 
-/// Whether the user is asked about this comment right now. The words that they read must stay
-/// the same until they have answered, or a new answer below it would count as read.
+/// Whether the user is asked about this comment right now.
 fn is_asked_now(work: &Work, comment: &RemarkId) -> bool {
     let is_it = |point: &Open| matches!(point, Open::Remark(id) if id == comment);
     matches!(&work.hold, Some(Hold::Needs(Need::Disputed(open))) if open.iter().any(is_it))
@@ -124,9 +123,17 @@ impl Words {
         below: &Below<'_>,
         people: &People,
     ) -> Result<Questions, Failure> {
-        let mut questions = Questions::new();
+        // The words that the user reads stay the same until they have answered, or a new answer
+        // of a colleague would count as read. That they are gone would leave a question that
+        // nobody can answer.
+        let is_asked_now = |id: &&RemarkId| is_asked_now(work, id);
+        let kept = old.iter().filter(|(id, _)| is_asked_now(id));
+        let mut questions: Questions = kept.map(|(id, old)| (id.clone(), old.clone())).collect();
         let mut new = HashMap::new();
         for comment in comments {
+            if questions.contains_key(comment) {
+                continue;
+            }
             let Some((seen, answers)) = below.all_of(comment) else {
                 continue;
             };
@@ -134,10 +141,9 @@ impl Words {
             let heard: Heard = heard
                 .map(|(seen, person)| (seen.clone(), people.who(person)))
                 .collect();
-            let known = old.get(comment).filter(|old| {
-                let is_same = old.seen == seen && old.heard == heard && old.words.is_some();
-                is_same || is_asked_now(work, comment)
-            });
+            let known = old
+                .get(comment)
+                .filter(|old| old.seen == seen && old.heard == heard && old.words.is_some());
             match known {
                 Some(known) => {
                     questions.insert(comment.clone(), known.clone());
