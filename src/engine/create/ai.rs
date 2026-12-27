@@ -6,8 +6,10 @@
 //! stopped, by whatever, never starts again by itself.
 
 mod check;
+mod check_many;
 mod compare;
 mod consent;
+mod improve;
 mod notes;
 mod older;
 mod outcome;
@@ -17,6 +19,7 @@ mod same_note;
 mod suggest;
 mod take_back;
 mod verdict;
+mod which;
 mod write;
 
 use std::path::PathBuf;
@@ -34,12 +37,14 @@ use crate::engine::lifecycle::REJECTED;
 use crate::engine::text::REPORT;
 use crate::story_draft::Draft;
 
+pub(in crate::engine) use self::improve::Wanted;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
 const NO_AI: &str = "No AI can write stories here.";
 const TOO_LATE: &str = "The AI is done with this story already, so it can't be stopped.";
 const STOPPED: &str = "You stopped the AI.";
+const ENDED_AT_WORK: &str = "cruisectl ended while the AI was at work.";
 const ENGINE_ENDED: &str = "cruisectl ended while the AI was writing, so nothing was created.";
 
 /// What is needed to ask an AI.
@@ -87,6 +92,15 @@ impl Engine {
             AiRequest::Check { id, story, agreed } => {
                 self.check_story(account, id, &story, agreed.as_ref()).await
             }
+            AiRequest::CountChecks { id, of } => self.count_checks(account, id, of).await,
+            AiRequest::CheckMany {
+                id,
+                stories,
+                agreed,
+            } => self.check_stories(account, id, stories, &agreed).await,
+            AiRequest::StopChecks => Ok(self.stop_checks()),
+            // It becomes a change, and those know which window it belongs to.
+            AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,
             AiRequest::Restore { title } => self.reject(account, &title, false).await,
             AiRequest::Stop { id } => self.stop_ai(account, id),
@@ -134,6 +148,15 @@ async fn in_background<T: Send + 'static>(
 }
 
 impl Entries {
+    /// For what was cancelled.
+    fn why_stopped(&self) -> &'static str {
+        if self.is_closing {
+            ENDED_AT_WORK
+        } else {
+            STOPPED
+        }
+    }
+
     /// Stops every AI, and lets none start any more.
     pub fn end_ai(&mut self) {
         self.is_closing = true;

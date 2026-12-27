@@ -23,6 +23,7 @@ fn live_job() -> LiveJob {
             is_started: false,
         },
         brief: Some(Brief::new("Build it.", &details())),
+        continues_after_limit: false,
     }
 }
 
@@ -45,6 +46,37 @@ impl Stage {
 async fn start(launch: Launch) -> Running {
     let started = tokio::task::spawn_blocking(move || pty::start(launch)).await;
     started.expect("no panic").expect("should start")
+}
+
+/// Only then it matters which version it is.
+#[tokio::test]
+async fn the_program_is_asked_for_its_version_if_it_should_go_on_after_a_limit() {
+    if !has_sandbox() {
+        return;
+    }
+    for (version, continues, expected) in [
+        ("echo '2.1.358 (Claude Code)'", true, Some(true)),
+        ("echo '2.1.100 (Claude Code)'", true, Some(false)),
+        ("echo '2.1.358 (Claude Code)'; exit 1", true, Some(false)),
+        ("exit 1", true, Some(false)),
+        ("echo '2.1.358 (Claude Code)'", false, None),
+    ] {
+        let stage = Stage::new();
+        stage.play_only(&format!("echo \"$*\" >>\"$TMPDIR/asked\"; {version}"));
+        let mut job = live_job();
+        job.continues_after_limit = continues;
+
+        let opened = stage.runner.open(&stage.place(), job).await;
+
+        let Opened { launch, login } = opened.expect("opens");
+        let goes_on = "\"autoContinueAtUsageLimit\":true";
+        let mut options = launch.args.iter().filter_map(|option| option.to_str());
+        let is_on = options.any(|option| option.contains(goes_on));
+        assert_eq!(is_on, expected == Some(true), "{version}");
+        let asked = stage.fake.temp.join("asked").exists();
+        assert_eq!(asked, expected.is_some(), "{version}");
+        login.finish().await;
+    }
 }
 
 #[tokio::test]
@@ -165,6 +197,51 @@ async fn without_a_login_the_user_hears_what_to_run() {
     assert!(command.ends_with("claude auth login"), "{command}");
     assert!(!stage.task().exists());
     assert_eq!(stage.works(), 0, "nothing was said in it");
+}
+
+/// The program would say that only in its terminal, once it runs.
+#[tokio::test]
+async fn an_agent_whose_conversation_is_gone_does_not_go_on() {
+    let stage = Stage::new();
+    let going_on = || LiveJob {
+        conversation: Conversation {
+            id: CONVERSATION,
+            is_started: true,
+        },
+        brief: None,
+        ..live_job()
+    };
+
+    let place = stage.place();
+    let why = stage.runner.open(&place, going_on()).await.err();
+
+    let expected = "Its conversation is gone, or never began. Start an agent for the story \
+                    instead: it finds the files as they are.";
+    assert_eq!(why, Some(NotOpened::Failed(expected.into())));
+    assert_eq!((stage.copies(), stage.works()), (0, 0));
+
+    // As the program saves it, in a folder named after the one that it works in.
+    let id = CONVERSATION;
+    let home = stage
+        .data
+        .join(format!("agent-homes/claude/works/{id}/{id}"));
+    let file = home.join(format!("projects/-work/{id}.jsonl"));
+    fs::create_dir_all(file.parent().expect("a folder")).expect("folders");
+    write(&file, "{}");
+    let opened = stage.runner.open(&place, going_on()).await;
+    let Opened { launch, login } = opened.expect("opens");
+    let args: Vec<_> = launch
+        .args
+        .iter()
+        .map(|arg| arg.to_string_lossy())
+        .collect();
+    let goes_on = args
+        .windows(2)
+        .any(|two| two[0] == "--resume" && two[1] == id.to_string());
+    assert!(goes_on, "{args:?}");
+    assert!(!stage.task().exists(), "it is told nothing new");
+    login.finish().await;
+    assert!(file.exists());
 }
 
 /// An agent before it could have put something there.

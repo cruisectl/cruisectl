@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::list::{Entry, ListState};
 use super::table::{Column, Group, Table};
-use super::words::{Mark, age, needs_user, notice, session_mark, story_title};
+use super::words::{Mark, about_limit, age, needs_user, notice, session_mark, story_title};
 use super::{Screen, View};
 use crate::domain::{Action, ItemRef, Session, SessionState, Shell, Snapshot, Story};
 use crate::ui::Cmd;
@@ -56,6 +56,7 @@ struct Row<'a> {
     state: &'a SessionState,
     since: Timestamp,
     notes: &'a [String],
+    can_resume: bool,
 }
 
 impl Entry for Row<'_> {
@@ -87,6 +88,7 @@ impl<'a> Row<'a> {
             state: &session.state,
             since: session.since,
             notes: &session.notes,
+            can_resume: session.can_resume,
         }
     }
 
@@ -99,17 +101,19 @@ impl<'a> Row<'a> {
             state: &shell.state,
             since: shell.since,
             notes: &shell.notes,
+            can_resume: false,
         }
     }
 
     /// What it waits for or why it failed, and what the engine has to say.
     fn remarks(&self) -> Vec<String> {
         let own = match self.state {
-            SessionState::Waiting(why) => Some(&why.text),
-            SessionState::Failed(why) => Some(why),
+            SessionState::Waiting(why) => Some(why.text.clone()),
+            SessionState::Limited(limit) => Some(about_limit(limit)),
+            SessionState::Failed(why) => Some(why.clone()),
             _ => None,
         };
-        let all = own.into_iter().chain(self.notes);
+        let all = own.iter().chain(self.notes);
         let all = all
             .map(|text| clean(text))
             .filter(|text| !text.trim().is_empty());
@@ -179,6 +183,7 @@ impl Screen for Agents {
             (Cmd::Open, row.is_some()),
             (Cmd::Shell, true),
             (Cmd::Stop, runs),
+            (Cmd::Rerun, row.is_some_and(|row| row.can_resume)),
             (Cmd::Story, has_story),
         ];
         let own = own
@@ -253,7 +258,11 @@ fn groups(s: &Snapshot) -> Vec<Group<Row<'_>>> {
     };
     vec![
         group("Needs you", "Nothing waits for you.", &needs_user),
-        group("Running", "Nothing is running.", &SessionState::is_active),
+        group(
+            "Running",
+            "Nothing is running.",
+            &SessionState::is_under_way,
+        ),
         group("Ended", "Nothing has ended yet.", &SessionState::is_over),
     ]
 }

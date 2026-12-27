@@ -92,6 +92,7 @@ mod moved;
 mod named_changes;
 mod nested;
 mod newest;
+mod open_work;
 mod place;
 mod private;
 mod program;
@@ -133,6 +134,7 @@ mod versions;
 mod walk;
 mod way;
 mod work_folder;
+mod worktrees;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -158,6 +160,7 @@ pub use missing::{Missing, MissingChange, MissingLines};
 pub use moved::Spot;
 pub use nested::{Guarded, NestedRepo};
 pub use newest::Newest;
+pub use open_work::OpenWork;
 pub use program::Git;
 pub use push::DroppedBranch;
 pub use refused::{Doubt, Doubtful, Refused};

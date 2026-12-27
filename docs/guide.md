@@ -50,6 +50,16 @@ The board shows the open pull requests of a story, and `:work` those that wait f
 
 A pull request belongs to the story whose key is in its branch, or else in its title. A key that is only in its text is a guess, marked with `?`. If that is wrong, select the pull request in `:work` or open it, and type `:link`. It offers the stories of your board, "No story", and later also to let the branch and the title decide again. This changes nothing on GitHub.
 
+## The changes of a pull request
+
+The Changes tab lists the files and shows their lines. `]c` and `[c` go to the next and to the previous change. Files with more than 400 changed lines and generated ones, such as lock files, begin folded. `Enter` on the name of a file folds or unfolds it, and a search looks into all of them.
+
+Comments stand below the line that they are about. A resolved conversation takes one row, and a long one shows its first and its last comments. `Enter` on a comment goes to its conversation in the Review tab, where you can answer it. Comments on code that has changed since are only counted at the file.
+
+If commits came since you last looked, the tab says so, and `d` shows only what they changed. `d` again shows everything. What you have seen is kept on this computer, for each pull request up to its newest commit. A commit counts as seen once you press a key or use the mouse while its changes are in front of you, so what comes while you are away is still new when you are back. If somebody has rewritten the branch, or GitHub no longer has the old commit, you see all changes and why. After a merge from another branch, files that the pull request itself doesn't change are left out and counted.
+
+`e` opens the file under the cursor in your own editor, at that line. If one of your folders of the repo is at the commit that you see, your own file opens, so you can change it. Otherwise, or if you have changed that line there, you get a read-only copy of the file as it is in that commit, and cruisectl says why. While its engine runs, copies are deleted about a day later, and all of them when you log out of GitHub. A file whose name has signs that can't be shown doesn't open, because another file could have nearly the same name. cruisectl can tell the line to vi, Vim, Neovim, nano, micro, Emacs, Kakoune, Helix, VS Code, Zed, Sublime Text and some others. Other editors open the file at its start.
+
 ## Comments on a pull request
 
 The Review tab shows all comments of a pull request by conversation: first those where somebody waits, then the answered ones, then the resolved ones. A conversation about a line shows the code that it is about. If that code has changed since, it is marked as outdated and shows the lines as they were. A suggestion is shown as a change. Comments of an AI are marked with "(AI)", yours with "(you)".
@@ -59,6 +69,8 @@ The Review tab shows all comments of a pull request by conversation: first those
 - `c` writes an answer. A general comment has no conversation on GitHub, so the answer goes below the pull request. While you have a review on GitHub that you began and didn't send, GitHub takes no answers in conversations.
 - `a` resolves the conversation, or opens it again. It only resolves what you could read: if somebody has written there or changed a comment since, it changes nothing and tells you to look again. Opening a conversation again also takes back what you said here about its comments. If GitHub doesn't let you resolve it, or there is nothing to resolve, `a` marks a comment of a person or an overview by Copilot as seen, so that it no longer counts under "Needs you". Press `a` again to take that back.
 - `x` rejects a comment of an AI. You have to say why.
+- What an agent has fixed or rejected, you can take back: with `a`, or in a conversation at a line of code with `x` and then `Ctrl+x`, since `a` resolves it on GitHub there.
+- `s` gives a comment of a person to the agent that works on this pull request by itself, after a question that shows it. The [reference](reference.md#agents-that-work-by-themselves) says more.
 
 That you have seen or rejected a comment stays on your computer, and on GitHub nothing changes. Every comment of an AI but such an overview has to be resolved or rejected before the pull request is `clean`; to have seen it isn't enough. If the AI changes the text of a comment later, what you said about the old text no longer counts. In a conversation that is resolved on GitHub, such a change isn't noticed.
 
@@ -135,6 +147,16 @@ Without a note, `:ai` looks for stories that are missing: in the epic of the sto
 
 If a repo names `agents`, no other program gets its stories. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off.
 
+### Improve a story
+
+`:improve say what happens after a refund` lets the AI rewrite the title and the description of the story under the cursor, or of the one that is open. Without a note, it brings the story into your template and makes it clearer. A right click on the story has the same, and `:improve` once more stops it. The AI gets the title and the description, your note and your template. It doesn't see your code or the comments. cruisectl asks you before the first story goes there.
+
+You then see which lines would change. Nothing goes to Jira before you say yes to that. If you say no, the change is kept: edit the story to go on with it, or throw it away there. If somebody changed the same in Jira meanwhile, cruisectl asks which version counts. After saving, `u` takes the change back.
+
+The AI can't add pictures, links with other words than their address, or people to call with an `@`. Those that the story has stay if the AI keeps them. If it leaves out a picture or something else that an editor for text can't show, cruisectl names it and asks once more.
+
+An AI can't improve a story if you can't edit its description, or if that has more than 20,000 characters. If the story has a change of yours that Jira doesn't have yet, save it or throw it away first.
+
 ## Is a story ready?
 
 `:ready` checks the story under the cursor, or the one that is open: is it clear, can its criteria be tested, and is it small enough for one pull request? A right click on the story has the same. What cruisectl can tell by itself, such as missing criteria, costs nothing. Otherwise it asks the first AI program that may write your stories. That program gets the text of the story, its criteria and comments, the names of its files, and the titles of its subtasks and linked stories. It gets no tools, and it doesn't see your code. cruisectl asks you before the first story goes there. `:ready` once more stops the check.
@@ -146,6 +168,10 @@ If anything happened to the story in Jira after the check, also a comment or a m
 `:ready yes` says that the story is ready, whatever an AI thinks. That counts until its title, description or criteria change. If Jira has a newer version of the story than the one on your screen, cruisectl shows you its title and asks first. `:ready no` takes your word back, and then the last answer of an AI counts again.
 
 `:ready ask` opens a comment with the open questions. Change them as you like. When you send it, cruisectl first shows the whole text, and nothing goes to Jira before you say yes. If you send the questions just as they are, the story stays unclear until somebody answers or changes it. Any other text of yours could already be an answer, so the mark then says "check again".
+
+With stories selected by `v`, `:ready` checks all of them. `:ready sprint` checks the sprint of the story under the cursor, or else the active one. Both leave out stories that somebody has started, also if that happens during the checks, and `:ready sprint` also leaves out sub-tasks. cruisectl first reads the stories, which costs nothing, and then asks you: the question says how many checks an AI has to do, and how long one takes at most. If an answer can't be used, the AI is asked once more. How much each one costs, and how much of your usage is left, only the AI program knows. Stories with an answer that still holds aren't in that number. At most 50 stories can be checked at once.
+
+The checks run one after the other, and the top of the window shows how far they are. `:ready stop` ends them all, also from another window, and what is checked stays. If the AI program fails, for example at the end of your usage, the rest isn't tried. The same goes if it gives no useful answer twice in a row, or if an answer can't be saved. Type the same command again later: only the rest is checked then.
 
 cruisectl never checks a story by itself for these marks, and it checks one at a time.
 
@@ -204,6 +230,42 @@ While it works:
 - `:agents` lists it, also after you closed cruisectl.
 
 After its end, its commits get onto the branch in that folder. Files that it didn't commit stay there too, and the next agent for the story goes on with them. If you both made commits, nothing is merged; the entry in `:agents` tells you the commands for it. They first commit all that lies in the folder, because the files of the agent are there already and Git would refuse to merge over them. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password: the next push takes everything along, and what was committed once stays in the history even if a later commit deletes it. If Git then finds nothing to commit, go on with the merge. An entry with **note** has something to say: select it, or open it. cruisectl pushes nothing.
+
+`x` in `:agents` stops an agent. The question before that says how many changes are not committed, where a new folder counts as one, and how many commits aren't pushed, as far as the last fetch knows. They stay in the work folder. Files that Git ignores don't count, and nobody looks into submodules or further worktrees; the question says if there are any. Only the temporary folder of the agent is deleted at its end, so what it has put there is gone. If cruisectl can't find out what is open, it says so.
+
+`r` on an agent of Claude Code that has ended goes on with its conversation, in the same folder. That also works after a restart of the computer. The agent is told nothing new, so write in its terminal what it should do next. It starts with the model that your settings name now, and only if they still allow it for the repo. OpenCode can't go on yet. Start a new agent for the story instead, which finds the files as they are.
+
+### When an agent needs you
+
+A story is in **Needs you** when its agent asks something, is done with its turn, has finished, failed or stalled, or has stopped at a usage limit. cruisectl also sends a notification to your desktop, even while no window of it is open, but not about an agent that you are typing to. It only names the story and says why, such as "PAY-1: claude asks you".
+
+This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, nothing is sent. To turn notifications off, put this at the top of your [settings file](reference.md#files):
+
+```toml
+notifications = false
+```
+
+An agent that needs you again and again for the same reason is only told every two minutes. While your desktop is slow to show notifications, several can become one, such as "4 agents need you".
+
+### Usage limits
+
+Claude Code tells cruisectl when it has reached a usage limit. You then see its own words in `:agents` and in the story, often with the time when the limit ends. In its terminal, Claude Code shows a menu once for each limit. There you can choose **Wait here, then continue automatically** to let it go on by itself just this once. cruisectl doesn't notice that choice, so the story stays in **Needs you**. Or close the menu, and tell the agent to go on once the limit is over. `/rate-limit-options` opens the menu again.
+
+Claude Code can also always go on by itself, for limits of your claude.ai plan that end within a day. If you want that, put this at the top of your settings file. It counts for agents that you start or go on with after that, and needs Claude Code 2.1.234 or newer:
+
+```toml
+continue_after_limit = true
+```
+
+While such an agent waits, its story isn't in **Needs you**. It comes back there if the agent needs you after all:
+
+- You typed in its terminal, which can end the wait.
+- It reached the limit again after it went on three times by itself.
+- Your computer slept while the limit ended. Then press `Enter` in its terminal.
+- The limit is only for one kind of model, such as Opus. Claude Code doesn't always wait for those.
+- cruisectl has heard nothing for more than a day.
+
+OpenCode doesn't tell about usage limits, so it looks quiet or stalled then. So does Claude Code if its hooks are off, through your company or through `disableAllHooks` in your settings or those of the repo.
 
 ## Panes and tabs
 

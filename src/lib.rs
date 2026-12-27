@@ -17,6 +17,7 @@ pub mod http;
 pub mod jira;
 pub mod paths;
 pub mod ports;
+mod problem;
 pub mod protocol;
 pub mod pty;
 pub mod ready;

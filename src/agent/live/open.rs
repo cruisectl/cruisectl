@@ -13,18 +13,21 @@ use uuid::Uuid;
 use super::{LiveError, LiveJob, LiveStart, Places, live_start};
 use crate::agent::about::About;
 use crate::agent::copy::StepCopy;
-use crate::agent::home::{Folders, HomeError, delete_unused, login_command};
+use crate::agent::home::{Folders, HomeError, delete_unused, is_conversation_gone, login_command};
 use crate::agent::keeper::Keeper;
 use crate::agent::opencode::Service;
+use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::run::with_left;
 use crate::agent::start::{Care, add_variables, crashed};
 use crate::agent::{AgentPlace, Runner};
 use crate::ai::Program;
-use crate::domain::work::WorkId;
+use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Launch};
 
 const NO_TASK: &str = "The task for the agent can't be saved";
+const LOST: &str = "Its conversation is gone, or never began. Start an agent for the story \
+     instead: it finds the files as they are.";
 
 /// What the engine needs to start an agent in a terminal.
 pub struct Opened {
@@ -76,6 +79,7 @@ impl LiveAgents for Runner {
                     command: login_command(&self.data_dir, program),
                 }
             }
+            Refusal::Home(HomeError::Lost) => NotOpened::Failed(LOST.into()),
             _ => NotOpened::Failed(refusal.to_string()),
         })
     }
@@ -100,7 +104,12 @@ impl Runner {
             about_left: Arc::clone(&self.about_left),
             own,
         };
-        match self.describe_live(home, &login.care, place, job).await {
+        let described = if self.has_lost(&job).await {
+            Err(Refusal::Home(HomeError::Lost))
+        } else {
+            self.describe_live(home, &login.care, place, job).await
+        };
+        match described {
             Ok(launch) => Ok(Opened {
                 launch,
                 login: Box::new(login),
@@ -111,6 +120,19 @@ impl Runner {
                 Err(refusal)
             }
         }
+    }
+
+    /// Whether there is nothing to go on with. The program would say so too, but only in
+    /// its terminal, and by then the session before would count as gone on with. The home
+    /// is there by now, so one that was deleted is empty.
+    async fn has_lost(&self, job: &LiveJob) -> bool {
+        let Conversation { id, is_started } = job.conversation;
+        if !is_started {
+            return false;
+        }
+        let (data_dir, program) = (self.data_dir.clone(), job.choice.program);
+        let look = move || is_conversation_gone(&data_dir, program, &WorkId(id), id);
+        spawn_blocking(look).await.unwrap_or(false)
     }
 
     async fn home_for(
@@ -159,7 +181,12 @@ impl Runner {
             environment,
             mut network,
             task,
-        } = describe(&job, place, &home.folder)?;
+        } = describe(
+            &job,
+            place,
+            &home.folder,
+            &self.version_for(&job, place).await,
+        )?;
         add_variables(&mut home, environment)?;
         if let Care::Key(_) = care {
             self.asks_the_user(&home, place).await?;
@@ -178,20 +205,36 @@ impl Runner {
         Ok(self.launch(program, arguments, place, limits))
     }
 
+    /// What the program says about its version, or nothing if that doesn't matter or if it
+    /// doesn't say it. Copilot CLI looks at it too, but it can't start.
+    async fn version_for(&self, job: &LiveJob, place: &AgentPlace) -> String {
+        let program = job.choice.program;
+        if program != Program::Claude || !job.continues_after_limit {
+            return String::new();
+        }
+        let stop = CancellationToken::new();
+        let answer = self.ask_program(program, &["--version"], place, None, &stop);
+        answer.await.and_then(Answer::whole).unwrap_or_default()
+    }
+
     fn keeper(&self, copy: StepCopy) -> Keeper {
         let (registry, seen) = (Arc::clone(&self.registry), Arc::clone(&self.seen));
         Keeper::new(copy, registry, seen, self.pause)
     }
 }
 
-fn describe(job: &LiveJob, place: &AgentPlace, home: &Path) -> Result<LiveStart, Refusal> {
+fn describe(
+    job: &LiveJob,
+    place: &AgentPlace,
+    home: &Path,
+    version: &str,
+) -> Result<LiveStart, Refusal> {
     let places = Places {
         folder: place.folder.clone(),
         home: home.into(),
         temp: place.temp.clone(),
     };
-    // Only Copilot CLI looks at its version, and it can't start.
-    live_start(job, &places, "").map_err(|error| unusable(&error))
+    live_start(job, &places, version).map_err(|error| unusable(&error))
 }
 
 fn unusable(error: &LiveError) -> Refusal {

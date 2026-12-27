@@ -107,10 +107,11 @@ impl Detail {
         let room = usize::from(area.width).saturating_sub(width(&place) + 2);
         if let Some(rows) = selection {
             let rows = doc.rows.get(rows).unwrap_or_default();
-            let lines = rows
-                .iter()
-                .filter(|row| matches!(row.about, Some(About::Line { .. })));
-            let lines = words::count(lines.count(), "line", "lines");
+            let lines = rows.iter().filter_map(|row| row.about);
+            let mut lines: Vec<_> = lines.filter(|x| matches!(x, About::Line { .. })).collect();
+            // What stands below a line isn't one more.
+            lines.dedup();
+            let lines = words::count(lines.len(), "line", "lines");
             let text = format!("{lines} selected");
             frame.render_widget(Line::styled(text, doc.theme.dim()), footer);
         } else if !self.search.is_empty() {

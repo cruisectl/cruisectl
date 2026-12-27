@@ -70,6 +70,16 @@ impl Web {
         Self::of(for_strangers(names::system).gzip(true))
     }
 
+    /// Only for addresses of this computer, which have no encryption. No proxy hears of
+    /// what is asked there.
+    pub fn to_this_computer() -> Result<Self, PortError> {
+        let web = Self::of(for_this_computer(limited(names::system)))?;
+        Ok(Self {
+            scheme: "http",
+            ..web
+        })
+    }
+
     fn of(http: ClientBuilder) -> Result<Self, PortError> {
         // With rustls, only missing root certificates can make this fail.
         let http = http.build().map_err(|_| {
@@ -103,6 +113,16 @@ impl Web {
         Self {
             http: http.build().expect("should build"),
             scheme: "https",
+        }
+    }
+
+    /// The same as [`Web::to_this_computer`], although there is a proxy.
+    #[cfg(test)]
+    pub fn real_to_this_computer(proxy: reqwest::Proxy) -> Self {
+        let http = for_this_computer(limited(names::system).proxy(proxy));
+        Self {
+            http: http.build().expect("should build"),
+            scheme: "http",
         }
     }
 
@@ -179,6 +199,11 @@ fn only_https(lookup: Lookup) -> ClientBuilder {
 
 fn for_strangers(lookup: Lookup) -> ClientBuilder {
     only_https(lookup).dns_resolver(PublicNames(lookup))
+}
+
+fn for_this_computer(http: ClientBuilder) -> ClientBuilder {
+    // Also not one that the variables of the user name.
+    http.no_proxy()
 }
 
 fn limited(lookup: Lookup) -> ClientBuilder {

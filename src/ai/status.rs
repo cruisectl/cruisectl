@@ -1,12 +1,13 @@
 //! Which programs are there, without asking them for an answer.
 
+use std::ffi::OsString;
+
 use tokio_util::sync::CancellationToken;
 
-use super::copilot;
 use super::run::writer;
 use super::talk::{Talk, agreed};
 use super::version::Version;
-use super::{AiError, Choice, Host, Launch, Program};
+use super::{AiError, Choice, Environment, Host, Launch, Program, claude, copilot, open_code};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Login {
@@ -49,6 +50,24 @@ pub async fn status(host: &Host, choice: &Choice) -> Status {
         status.problem = Some(problem);
     }
     status
+}
+
+/// How to ask for the version without a [`Host`], since that needs a folder: the
+/// arguments, and all variables that the program may see. They are the same as
+/// elsewhere, so it looks for no update and writes no log.
+pub(crate) fn version_question(
+    program: Program,
+    environment: &Environment,
+) -> (Vec<String>, Vec<(OsString, OsString)>) {
+    let launch = match program {
+        Program::Claude => claude::version(),
+        Program::Copilot => copilot::version(),
+        Program::OpenCode => open_code::version(),
+    };
+    let mut variables = environment.passed(program, &[]);
+    let ours = launch.variables.into_iter();
+    variables.extend(ours.map(|(name, value)| (name.into(), value)));
+    (launch.arguments, variables)
 }
 
 /// What is true for every program.

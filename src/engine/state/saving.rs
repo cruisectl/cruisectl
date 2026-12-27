@@ -59,6 +59,7 @@ impl State {
                 Source::SavedAnswers => self.unsaved_answers.clear(),
                 Source::SavedLinks => self.links.are_saved(),
                 Source::SavedDeeds => self.deeds_are_saved(),
+                Source::SavedLooks => self.last_looks.are_saved(),
                 Source::SavedReviews => self.reviews_are_saved(),
                 _ => {}
             }

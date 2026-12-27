@@ -184,7 +184,11 @@ impl App {
                     let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
                     available.insert(at.unwrap_or(available.len()), Cmd::Reload);
                 }
-                if self.story_to_comment().is_some() {
+                if self.can_give_comment() {
+                    // Next to the other keys for a comment.
+                    let at = available.iter().rposition(|cmd| *cmd == Cmd::Comment);
+                    available.insert(at.map_or(1, |at| at + 1), Cmd::StartAgent);
+                } else if self.story_to_comment().is_some() {
                     available.push(Cmd::StartAgent);
                 }
                 self.key_hints(&available)
@@ -201,6 +205,10 @@ impl App {
 
     fn name_of_open(&self) -> Option<&'static str> {
         self.detail.as_ref()?.name_of_open(self.snapshot.as_ref()?)
+    }
+
+    fn name_of_new(&self) -> Option<&'static str> {
+        self.detail.as_ref()?.name_of_new(self.snapshot.as_ref()?)
     }
 
     fn name_in_code(&self, cmd: Cmd) -> Option<&'static str> {
@@ -228,14 +236,18 @@ impl App {
                 Cmd::Filter => "Filter",
                 Cmd::Browser => "Browser",
                 Cmd::Answer => "Answer",
+                Cmd::StartAgent if self.can_give_comment() => "Give to agent",
                 Cmd::EditComment => "Edit comment",
                 Cmd::Reload => "Reload",
                 Cmd::Shell => "New shell",
                 Cmd::Sprints => "Sprints",
                 Cmd::Stop => "Stop",
+                Cmd::Rerun if self.has_list_of_sessions() => "Go on",
                 Cmd::Approve if self.doubt().is_some() => "Settled",
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
+                Cmd::OnlyNew => self.name_of_new().unwrap_or(binding.action.description),
+                Cmd::Edit if self.code_at_cursor().is_some() => "Open in editor",
                 Cmd::Open => self.name_of_open().unwrap_or(binding.action.description),
                 _ => binding.action.description,
             };

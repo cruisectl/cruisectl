@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::new_story::What;
+use super::ready_many::AT_WORK;
 use super::{App, Effect};
 use crate::domain::{
     AiRequest, Holds, Readiness, ReadyBy, Story, StoryKey, StoryMark, StoryRequest, is_unstarted,
@@ -14,7 +15,7 @@ use crate::ui::hits::Target;
 use crate::ui::text::clean;
 
 const NO_STORY: &str = "Open a story first, or go to one in a list.";
-const ONE_AT_A_TIME: &str = "Only one story at a time can be checked. Press Esc to end the \
+const ONE_AT_A_TIME: &str = "This works for one story at a time. Press Esc to end the \
                              selection, and go to the story.";
 
 /// For the menu that a right click opens.
@@ -26,19 +27,29 @@ const ASK: &str = "Ask its open questions in Jira (:ready ask)";
 
 impl App {
     pub(super) fn run_ready(&mut self, cmd: ReadyCmd) -> Vec<Effect> {
-        if self.detail.is_none() && self.subject().is_several() {
-            self.messages.inform(ONE_AT_A_TIME);
-            return Vec::new();
-        }
-        let Some(key) = self.story_to_comment() else {
-            self.messages.inform(NO_STORY);
-            return Vec::new();
-        };
+        let is_several = self.detail.is_none() && self.subject().is_several();
         match cmd {
-            ReadyCmd::Check => self.check_story(key),
-            ReadyCmd::Yes => self.say_ready(key, true),
-            ReadyCmd::No => self.say_ready(key, false),
-            ReadyCmd::Ask => self.ask_questions(key),
+            ReadyCmd::Stop => self.stop_checks(),
+            ReadyCmd::Sprint => self.check_sprint(),
+            ReadyCmd::Check if is_several => self.check_selection(),
+            _ if is_several => {
+                self.messages.inform(ONE_AT_A_TIME);
+                Vec::new()
+            }
+            ReadyCmd::Check => self.with_story(Self::check_story),
+            ReadyCmd::Yes => self.with_story(|app, key| app.say_ready(key, true)),
+            ReadyCmd::No => self.with_story(|app, key| app.say_ready(key, false)),
+            ReadyCmd::Ask => self.with_story(Self::ask_questions),
+        }
+    }
+
+    fn with_story(&mut self, run: impl FnOnce(&mut Self, StoryKey) -> Vec<Effect>) -> Vec<Effect> {
+        match self.story_to_comment() {
+            Some(key) => run(self, key),
+            None => {
+                self.messages.inform(NO_STORY);
+                Vec::new()
+            }
         }
     }
 
@@ -46,6 +57,10 @@ impl App {
     fn check_story(&mut self, key: StoryKey) -> Vec<Effect> {
         if let Some(id) = self.check_under_way(&key) {
             return self.stop_ai(id);
+        }
+        if self.is_checked_with_others(&key) {
+            self.messages.inform(AT_WORK);
+            return Vec::new();
         }
         let request = AiRequest::Check {
             id: Uuid::new_v4(),
@@ -109,13 +124,14 @@ impl App {
 
     /// What can be done about the story under the cursor. The header has no room for it.
     pub(super) fn ready_entries(&self) -> Vec<(String, Target)> {
+        let several = self.entries_for_several();
         let subject = self.subject();
         let key = self
             .story_to_comment()
             .filter(|_| !self.shows_no_item() && !subject.is_several());
         let story = key.and_then(|key| self.story(&key));
         let Some((snapshot, story)) = self.snapshot.as_ref().zip(story) else {
-            return Vec::new();
+            return several;
         };
         let mark = story.mark.as_deref();
         let is_open = is_unstarted(snapshot, story);
@@ -134,7 +150,8 @@ impl App {
         };
         let ask = mark.filter(|mark| has_questions(mark));
         let ask = ask.map(|_| entry(ReadyCmd::Ask, ASK));
-        [check, word, ask].into_iter().flatten().collect()
+        let one = [check, word, ask].into_iter().flatten();
+        one.chain(several).collect()
     }
 }
 

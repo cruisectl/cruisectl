@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
 
-use super::doc::Doc;
+use super::doc::{About, Doc};
 use super::search::Match;
 use crate::ui::Cmd;
 use crate::ui::hits::{Hits, RowId, Target};
@@ -21,6 +21,27 @@ struct Place {
     offset: usize,
     /// The row, in case the part is gone.
     index: usize,
+    /// The line of code, and how many rows below it. Comments that come between the code
+    /// must not move the cursor to another line.
+    line: Option<(About, usize)>,
+}
+
+impl Place {
+    /// The row of the same line of code, if it isn't where it was.
+    fn moved(&self, doc: &Doc, start: usize) -> Option<usize> {
+        let (line, below) = self.line?;
+        let is_same = |row: usize| doc.rows.get(row).is_some_and(|x| x.about == Some(line));
+        let was = start + self.offset;
+        let is_there = is_same(was) && was.checked_sub(below).is_some_and(is_same);
+        if is_there && !was.checked_sub(below + 1).is_some_and(is_same) {
+            return None;
+        }
+        let rows = (start..doc.rows.len()).take_while(|row| doc.rows[*row].part == self.part);
+        let first = rows.into_iter().find(|row| is_same(*row))?;
+        (first..=first + below)
+            .take_while(|row| is_same(*row))
+            .last()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -60,6 +81,9 @@ impl Pager {
         let Some(start) = doc.start(&place.part) else {
             return place.index.min(last);
         };
+        if let Some(row) = place.moved(doc, start) {
+            return row;
+        }
         let is_in_part = |index: &usize| {
             let row = doc.rows.get(*index);
             row.is_some_and(|row| row.part == place.part)
@@ -160,10 +184,18 @@ impl Pager {
             return;
         };
         let start = doc.start(&part);
+        let about = doc.rows[index].about;
+        let line = about.filter(|about| matches!(about, About::Line { .. }));
+        let line = line.map(|line| {
+            let above = doc.rows[..index].iter().rev();
+            let above = above.take_while(|row| row.about == Some(line));
+            (line, above.count())
+        });
         self.place = Some(Place {
             part,
             offset: index - start.unwrap_or(index),
             index,
+            line,
         });
         self.row.set(row);
     }

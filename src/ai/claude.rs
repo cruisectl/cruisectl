@@ -50,9 +50,14 @@ impl Claude {
     }
 }
 
+/// It is the same without any folder of ours.
+pub(super) fn version() -> Launch {
+    Claude::question(["--version"])
+}
+
 impl Writer for Claude {
     fn version(&self) -> Launch {
-        Self::question(["--version"])
+        version()
     }
 
     fn command(&self, job: &Job, _: &[Output], problem: Option<&str>) -> Result<Launch, AiError> {

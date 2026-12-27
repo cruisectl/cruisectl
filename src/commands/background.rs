@@ -18,6 +18,7 @@ use crate::engine::github_account::{GitHubAccess, GitHubAccount};
 use crate::engine::lifecycle::{EngineError, run_engine};
 use crate::engine::lock::Lock;
 use crate::engine::log::Hidden;
+use crate::engine::remove_all_copies;
 use crate::engine::settings_file::SettingsFile;
 use crate::files::is_missing;
 use crate::github::connect;
@@ -127,30 +128,39 @@ async fn tell_the_next(paths: &Paths, service: Service) -> Told {
     }
 }
 
-/// Deletes what the database has of a service, which only an engine or this may
-/// use. So no engine may be running. The error says what is left and what is next.
+/// Deletes what the disk has of a service. Only an engine or this may use the database,
+/// so no engine may be running. The error says what is left and what is next.
 pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> {
     let database = &context.paths.database;
-    if is_missing(database) {
-        return Ok(());
-    }
-    let result = match service {
+    let files = match service {
+        Service::Jira => Ok(()),
+        Service::Github => remove_all_copies(&context.paths.data_dir),
+    };
+    let saved = match service {
+        _ if is_missing(database) => Ok(true),
         Service::Jira => with_store(context.paths, |store| store.forget_board(Copies::Delete)),
         Service::Github => with_store(context.paths, Store::forget_github),
     };
-    let why = match result {
-        Ok(true) => return Ok(()),
-        Ok(false) => "The engine starts or stops just now.".to_string(),
-        Err(error) => error.to_string(),
+    let saved = match saved {
+        Ok(true) => None,
+        Ok(false) => Some("The engine starts or stops just now.".to_string()),
+        Err(error) => Some(error.to_string()),
     };
-    let (what, name) = match service {
-        Service::Jira => ("board is", "jira"),
-        Service::Github => ("pull requests are", "github"),
+    let (what, why) = match (saved, files) {
+        (None, Ok(())) => return Ok(()),
+        (None, Err(error)) => ("files for the editor are", format!("{}.", error.kind())),
+        (Some(why), Err(_)) => ("pull requests and files for the editor are", why),
+        (Some(why), Ok(())) if service == Service::Jira => ("board is", why),
+        (Some(why), Ok(())) => ("pull requests are", why),
+    };
+    let (it, name) = match service {
+        Service::Jira => ("it", "jira"),
+        Service::Github => ("them", "github"),
     };
     let next = if service == Service::Jira && store::is_marked(database) {
         "The next start of cruisectl deletes it. To do it now, run"
     } else {
-        "To delete it, run"
+        &format!("To delete {it}, run")
     };
     let flags = &context.flags;
     Err(format!(

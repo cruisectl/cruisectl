@@ -11,7 +11,7 @@ use crate::ui::key::{Key, as_everywhere, display};
 use crate::ui::keymap::Press;
 use crate::ui::screens::prompt::{Kind, Prompt, Typed};
 
-/// Restarts a stopped engine if the action "Run again" has no key.
+/// Restarts a stopped engine if the action "Run again or go on" has no key.
 const RESTART_KEY: char = 'r';
 /// Does the same everywhere, also where letters are text.
 const RESTART_ANYWHERE: &str = "Ctrl+r";
@@ -35,6 +35,7 @@ impl App {
         if event.kind == KeyEventKind::Release {
             return self.on_key_up(event);
         }
+        self.note_seen(now);
         self.note = None;
         self.made = None;
         self.last_click = None;
@@ -250,7 +251,10 @@ impl App {
                 if is_shutdown && prompt.is_clicked {
                     return self.shut_down(true);
                 }
-                self.run_typed(prompt.text())
+                match command::improve(prompt.text()) {
+                    Some(note) => self.improve_story(note, prompt.story.as_ref()),
+                    None => self.run_typed(prompt.text()),
+                }
             }
             Some(prompt) => {
                 self.set_filter(prompt.text());

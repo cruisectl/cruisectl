@@ -8,7 +8,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub use crate::clean::clean;
 use crate::columns::start;
 pub use crate::columns::{fit, width};
-use crate::domain::BAR;
+use crate::domain::{BAR, CHANGED};
 
 /// [`clean()`] for a text beside marks of ours in one line: without anything that
 /// looks like the rules between them.
@@ -74,6 +74,43 @@ pub fn wrap_quoted(line: &str, limit: usize) -> Vec<String> {
         return vec![BAR.into()];
     }
     rows.into_iter().map(|row| format!("{BAR}{row}")).collect()
+}
+
+/// A line of an edit in rows, or `None` if it is none. Each row has the sign, or it could
+/// pass for a line of its own. No space is left out but the one where a row ends.
+pub fn wrap_changed(line: &str, limit: usize) -> Option<Vec<String>> {
+    let after = line.strip_prefix(CHANGED)?;
+    let sign = CHANGED.len()
+        + after
+            .char_indices()
+            .nth(2)
+            .map_or(after.len(), |(at, _)| at);
+    let (sign, mut rest) = line.split_at(sign);
+    let limit = limit.saturating_sub(width(sign)).max(1);
+    let mut rows = Vec::new();
+    while width(rest) > limit {
+        let piece = start(rest, limit);
+        // Not at the spaces that the line starts with.
+        let is_end = |at: &usize| !rest[..*at].ends_with(' ') && *at > 0;
+        let most = piece.len() + usize::from(rest[piece.len()..].starts_with(' '));
+        let mut ends = rest[..most].match_indices(' ').map(|(at, _)| at);
+        if let Some(end) = ends.rfind(is_end) {
+            rows.push(rest[..end].to_string());
+            rest = &rest[end + 1..];
+        } else if piece.is_empty() {
+            // A single character can be wider than the row.
+            let first = rest.graphemes(true).next().map_or(rest.len(), str::len);
+            rows.push(fit(&rest[..first], limit));
+            rest = &rest[first..];
+        } else {
+            rows.push(piece.to_string());
+            rest = &rest[piece.len()..];
+        }
+    }
+    if !rest.is_empty() || rows.is_empty() {
+        rows.push(rest.to_string());
+    }
+    Some(rows.into_iter().map(|row| format!("{sign}{row}")).collect())
 }
 
 /// A word in pieces that fit.

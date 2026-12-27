@@ -32,6 +32,7 @@ impl Turn<'_> {
             Wish::AskCopilot => self.ask_copilot(work),
             Wish::WithoutCopilot => self.without_copilot(work),
             Wish::SendBack(text) => self.send_back(work, text),
+            Wish::Pick(comment) => self.pick(work, comment),
             Wish::Sent if work.pr.is_none() || work.hold == Some(Hold::TakenOver) => {
                 Next::rest(work)
             }
@@ -175,19 +176,21 @@ impl Turn<'_> {
     }
 
     fn send_back(self, work: Work, text: &str) -> Next {
-        let rests = matches!(work.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
-        let may = work.hold.is_some() || rests;
-        let is_theirs = work.hold == Some(Hold::TakenOver) || work.base.is_none();
-        if !may || is_theirs || clean(text).trim().is_empty() {
+        if !work.takes_orders() || clean(text).trim().is_empty() {
             return Next::rest(work);
         }
+        let text = text.to_owned();
+        self.begin_with(work, |id| Open::Wish { id, text })
+    }
+
+    /// An agent begins with this order and with all that is open.
+    pub(super) fn begin_with(self, work: Work, order: impl FnOnce(OrderId) -> Open) -> Next {
         // Whoever sends it back from there knows that people read it.
         let is_finishing = work.is_finishing
             || work.phase == Phase::WithTeam
             || matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
         let is_answer = readiness::is_asked(&work);
-        let text = text.to_owned();
-        let work = with_order(work, |id| Open::Wish { id, text });
+        let work = with_order(work, order);
         let work = Work {
             is_finishing,
             round: 0,
@@ -353,6 +356,14 @@ impl Turn<'_> {
 }
 
 impl Work {
+    /// Whether nothing is under way that an order of the user would have to wait for.
+    pub(super) fn takes_orders(&self) -> bool {
+        let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
+        let may = self.hold.is_some() || rests;
+        let is_theirs = self.hold == Some(Hold::TakenOver) || self.base.is_none();
+        may && !is_theirs
+    }
+
     /// Whether it asks something that goes away without a review by Copilot, or with another
     /// request for one.
     pub fn asks_about_copilot(&self) -> bool {
@@ -394,7 +405,7 @@ impl Work {
 }
 
 /// The work with one order more, which gets the next number.
-fn with_order(work: Work, order: impl FnOnce(OrderId) -> Open) -> Work {
+pub(super) fn with_order(work: Work, order: impl FnOnce(OrderId) -> Open) -> Work {
     let OrderId(number) = work.next_order;
     let order = order(work.next_order);
     Work {

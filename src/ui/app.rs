@@ -7,6 +7,7 @@ mod account;
 mod address;
 mod before;
 mod choices;
+mod code;
 mod commands;
 mod count;
 mod deeds;
@@ -14,6 +15,8 @@ mod dialogs;
 mod dragging;
 mod engine;
 mod frame;
+mod giving;
+mod going_on;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
@@ -39,6 +42,7 @@ mod posts;
 mod questions;
 mod reading;
 mod ready;
+mod ready_many;
 mod right_click;
 mod shown;
 mod split;
@@ -48,6 +52,7 @@ mod split_mouse;
 mod split_stories;
 mod sprints;
 mod start_agent;
+mod stopping;
 mod subject;
 mod terminals;
 mod together;
@@ -80,7 +85,7 @@ use super::screens::{self, Page};
 use super::theme::Theme;
 use super::unsaved::among_others;
 use super::{Cmd, ScreenId};
-use crate::domain::{Action, ItemRef, Snapshot};
+use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
@@ -115,6 +120,8 @@ pub enum Effect {
     /// The same for a text that is nowhere on disk. Tell
     /// [`App::on_edited_text`].
     EditText(String),
+    /// Show the user this file in an editor of their own, and tell [`App::on_viewed`].
+    View(FoundFile),
     /// Put this into the clipboard. The user wants it or has agreed.
     Copy(String),
     /// Keep this arrangement of panes for the next time, see
@@ -241,6 +248,10 @@ pub struct App {
     agents: start_agent::Agents,
     /// What the screens show from GitHub. The detail view has its own.
     looks: Looks,
+    /// The file that the user waits for.
+    opening: Option<code::Opening>,
+    /// What the engine doesn't know yet.
+    seen_commits: Vec<(PrId, Sha)>,
     ai: new_story::AiStories,
     posts: posts::Posts,
     /// The host name of Jira.
@@ -325,6 +336,8 @@ impl App {
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
             looks: Looks::default(),
+            opening: None,
+            seen_commits: Vec::new(),
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,
@@ -433,6 +446,7 @@ impl App {
                 self.follow_notes();
                 self.follow_story_held();
                 self.follow_session_held();
+                self.close_old_stops();
                 self.follow_names();
                 self.follow_deeds();
             }
@@ -469,6 +483,7 @@ impl App {
             ToUi::Details { ask, key, answer } => self.on_details(ask, &key, answer),
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
+            ToUi::File { ask, answer } => self.on_file(ask, answer),
             ToUi::Bye => self.on_disconnect(),
             message => self.on_session(message),
         }

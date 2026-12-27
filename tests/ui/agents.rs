@@ -59,6 +59,34 @@ fn everything_that_runs_is_listed_with_its_state_and_age() {
 }
 
 #[test]
+fn an_agent_with_a_usage_limit_says_how_it_goes_on() {
+    let by_itself = "goes on by itself after that";
+    let by_user = "tell the agent in its terminal to go on. It may show a menu there first.";
+    for (goes_on, group, other, next) in [
+        (true, "Running", "Needs you", by_itself),
+        (false, "Needs you", "Running", by_user),
+    ] {
+        let s = with(|s| {
+            s.sessions.retain(|session| session.story.0 == "PAY-151");
+            session_in(s, 151).state = limited(goes_on);
+        });
+        let ui = agents(s, (200, 30));
+        let text = ui.text();
+        let line = text.lines().find(|line| line.contains("PAY-151"));
+        assert!(line.expect("a line").contains("usage limit"), "{text}");
+        let place = |part: &str| {
+            text.find(part)
+                .unwrap_or_else(|| panic!("no {part}: {text}"))
+        };
+        let (own, other) = (place(group), place(other));
+        let is_there = own < place("PAY-151") && !(own < other && other < place("PAY-151"));
+        assert!(is_there, "{text}");
+        assert!(text.contains("resets 3pm. "), "{text}");
+        assert!(text.contains(next), "{text}");
+    }
+}
+
+#[test]
 fn a_note_of_the_engine_is_shown() {
     let note = "Too many files to watch, so \"stalled\" can be wrong.";
     let s = with(|s| {
@@ -76,7 +104,8 @@ fn the_choice_stays_with_its_session() {
     ui.keys("j");
     let chosen = |ui: &mut Ui| {
         let effects = ui.keys("x");
-        assert_eq!(effects, [], "it asks first");
+        let stops = |x: &Effect| matches!(x, Effect::Send(ToEngine::StopSession { .. }));
+        assert!(!effects.iter().any(stops), "it asks first");
         let text = ui.text();
         ui.key(ESC);
         let line = text.lines().find(|line| line.contains("Stop "));

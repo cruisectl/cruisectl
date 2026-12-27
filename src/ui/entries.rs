@@ -1,7 +1,7 @@
 //! Everything the user can do, in one list: with a key, a command or both.
 
 use super::actions::{ACTIONS, Action};
-use super::command::{COMMANDS, Command};
+use super::command::{COMMANDS, Command, ReadyCmd};
 use super::{Cmd, ScreenId};
 use crate::domain::BoardKind;
 
@@ -62,7 +62,9 @@ pub fn entries(board: BoardKind) -> Vec<Entry> {
 fn is_on(cmd: Cmd, board: BoardKind) -> bool {
     match cmd {
         Cmd::ToggleSprint => board.has_backlog(),
-        Cmd::Sprints | Cmd::Sprint(_) | Cmd::ToSprint => board.has_sprints(),
+        Cmd::Sprints | Cmd::Sprint(_) | Cmd::ToSprint | Cmd::Ready(ReadyCmd::Sprint) => {
+            board.has_sprints()
+        }
         _ => true,
     }
 }
