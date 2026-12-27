@@ -2,6 +2,8 @@
 
 #[path = "engine/finding.rs"]
 mod finding;
+#[path = "engine/going_back.rs"]
+mod going_back;
 #[path = "engine/keys.rs"]
 mod keys;
 #[path = "engine/too_large.rs"]

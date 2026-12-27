@@ -3,7 +3,7 @@
 use std::fs::{self, OpenOptions};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
@@ -452,6 +452,7 @@ fn what_github_told_the_same_person_stays() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
     let mut store = of_alex(&path, [true, true]);
+    let made = set_date(&copy_of(&path), 1_000_000_000);
 
     let forgot = store.forget_github_of_others(&person("U_alex"));
 
@@ -459,6 +460,9 @@ fn what_github_told_the_same_person_stays() {
     assert_eq!(pr_titles(&store), [TITLE]);
     assert_eq!(store.old_github(), None);
     drop(store);
+    let about = fs::metadata(copy_of(&path)).expect("a copy");
+    let date = about.modified().expect("a date");
+    assert_eq!(date, made, "the way back goes by it");
     let copy = Store::open(&copy_of(&path)).expect("open");
     assert_eq!(pr_titles(&copy), [TITLE]);
 }
@@ -485,6 +489,21 @@ fn what_github_told_somebody_else_goes_everywhere() {
     }
 }
 
+#[test]
+fn what_is_left_beside_a_copy_that_is_gone_goes_without_the_rest() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = of_alex(&path, [true, true]);
+    let left = suffixed(&path, ".before-v2-wal");
+    fs::write(&left, "of somebody else").expect("write");
+
+    let forgot = store.forget_github_of_others(&person("U_alex"));
+
+    forgot.expect("look");
+    assert!(!left.exists());
+    assert_eq!(pr_titles(&store), [TITLE]);
+}
+
 /// Nobody can tell whose it is, so the user hears of it, and a later sync goes on.
 #[test]
 fn a_copy_that_can_not_be_read_counts_as_somebody_elses() {
@@ -501,4 +520,104 @@ fn a_copy_that_can_not_be_read_counts_as_somebody_elses() {
         assert!(text.contains(&broken.display().to_string()), "{text}");
         assert_eq!(store.old_github(), Some(OldGitHub::Copies));
     }
+}
+
+/// Whoever went back to this version after an update can have copies that only newer
+/// ones made.
+#[test]
+fn copies_of_newer_versions_are_not_left_out() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    drop(with_a_pr_in_a_copy(&path));
+    let made = MIGRATIONS.len() + 1;
+    let later = suffixed(&path, &format!(".before-v{}", made + 7));
+    fs::rename(copy_of(&path), &later).expect("rename");
+    let half = suffixed(&path, &format!(".before-v{}.partial", made + 8));
+    fs::write(&half, TITLE).expect("write");
+    let mut store = open_next(&path);
+
+    store.forget_github().expect("forget");
+
+    assert!(!files_hold(dir.path(), TITLE));
+    assert!(later.exists() && !half.exists());
+    store.forget_board(Copies::Delete).expect("forget");
+    assert!(!later.exists());
+}
+
+fn set_date(copy: &Path, seconds: u64) -> SystemTime {
+    let made = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+    let file = fs::File::options().append(true).open(copy).expect("open");
+    file.set_modified(made).expect("change its date");
+    made
+}
+
+/// It tells which copy is the newest.
+#[test]
+fn a_copy_that_is_cleaned_keeps_its_date() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = with_a_pr_in_a_copy(&path);
+    let made = set_date(&copy_of(&path), 1_000_000_000);
+
+    store.forget_github().expect("forget");
+
+    assert!(!files_hold(dir.path(), TITLE));
+    let date = copy_of(&path).metadata().expect("metadata").modified();
+    assert_eq!(date.expect("a date"), made);
+}
+
+/// Runs the command that this version shows for a newer database.
+fn go_back(path: &Path) {
+    let text = WayBack::find(path).to_string();
+    let command = text.lines().last().expect("a command");
+    let status = std::process::Command::new("sh")
+        .args(["-c", command])
+        .status();
+    assert!(status.expect("a shell").success(), "{text}");
+}
+
+#[test]
+fn going_back_after_a_logout_opens_the_right_copy_without_pull_requests() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = with_a_pr_in_a_copy(&path);
+    // An older one with a higher number, as after going back once.
+    let older = suffixed(&path, &format!(".before-v{}", MIGRATIONS.len() + 5));
+    fs::copy(copy_of(&path), &older).expect("copy");
+    let mut old = Store::open(&older).expect("open");
+    old.replace(&[story("PAY-1")]).expect("save");
+    drop(old);
+    let mut newest = Store::open(&copy_of(&path)).expect("open");
+    newest.replace(&[story("PAY-2")]).expect("save");
+    drop(newest);
+    set_date(&older, 1_000_000_000);
+    set_date(&copy_of(&path), 1_000_000_060);
+
+    store.forget_github().expect("forget");
+    drop(store);
+    go_back(&path);
+
+    let store = Store::open(&path).expect("open");
+    assert_eq!(store.load::<Story>().expect("load").items, [story("PAY-2")]);
+    assert_eq!(store.load::<Pr>().expect("load").items, []);
+}
+
+/// The logout couldn't clean it, and then it becomes the database.
+#[test]
+fn going_back_to_a_copy_that_a_logout_did_not_get_to_goes_on_with_the_logout() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = with_a_pr_in_a_copy(&path);
+    let writer = Connection::open(copy_of(&path)).expect("open");
+    writer.execute_batch("BEGIN IMMEDIATE").expect("lock");
+    store.forget_github().expect_err("it is locked");
+    drop((store, writer));
+    assert!(files_hold(dir.path(), TITLE));
+
+    go_back(&path);
+
+    let mut store = Store::open(&path).expect("open");
+    store.finish_github_logout().expect("goes on");
+    assert_eq!(store.load::<Pr>().expect("load").items, []);
+    assert!(!files_hold(dir.path(), TITLE));
 }

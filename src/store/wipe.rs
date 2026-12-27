@@ -1,14 +1,16 @@
 //! Deletes what a service told, so that nothing of it stays in the files.
 
 use std::cell::Cell;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND};
-use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed, user_version};
+use super::go_back::names_of_copies;
+use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
 
@@ -36,7 +38,7 @@ fn mark_file(database: &Path) -> PathBuf {
 
 impl OldGitHub {
     /// Tells the next start of it, if it is still there by then.
-    fn note(self, database: &Path) -> PathBuf {
+    pub(super) fn note(self, database: &Path) -> PathBuf {
         suffixed(
             database,
             match self {
@@ -125,6 +127,10 @@ impl Store {
     pub fn forget_github_of_others(&mut self, me: &Person) -> Result<(), StoreError> {
         let is_found = Cell::new(is_of_others(&self.conn, me).unwrap_or(true));
         let looked = self.for_each_copy(|copy| {
+            if files::is_missing(copy) {
+                // What is left beside it helps nobody, and nobody knows whose it is.
+                return delete_copy(copy);
+            }
             is_found.set(is_found.get() || is_copy_of_others(copy, me));
             Ok(())
         });
@@ -220,8 +226,8 @@ impl Store {
         work: impl Fn(&Path) -> Result<(), StoreError>,
     ) -> Result<(), StoreError> {
         let mut errors = Vec::new();
-        for version in 1..=user_version(&self.conn)? {
-            let copy = suffixed(&self.path, &format!(".before-v{version}"));
+        let copies = names_of_copies(&self.path).map_err(|source| file_error(&self.path, source));
+        for copy in copies? {
             errors.extend(delete_copy(&suffixed(&copy, ".partial")).err());
             errors.extend(work(&copy).err());
         }
@@ -264,7 +270,7 @@ fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
         conn.busy_timeout(BUSY_LIMIT)?;
         is_of_others(&conn, me)
     };
-    !files::is_missing(copy) && look().unwrap_or(true)
+    look().unwrap_or(true)
 }
 
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone
@@ -275,7 +281,12 @@ fn clean_copy(copy: &Path, kinds: Kinds) -> Result<(), StoreError> {
     if files::is_missing(copy) {
         return delete_copy(copy);
     }
-    let error = match delete_kinds(copy, kinds) {
+    let made = copy.metadata().and_then(|about| about.modified());
+    let deleted = delete_kinds(copy, kinds);
+    if let Err(error) = made.and_then(|made| set_date(copy, made)) {
+        tracing::warn!("a copy of the database lost its date: {}", error.kind());
+    }
+    let error = match deleted {
         Ok(true) => return Ok(()),
         Ok(false) => return Err(StoreError::CopyInUse { path }),
         Err(error) => error,
@@ -290,6 +301,12 @@ fn clean_copy(copy: &Path, kinds: Kinds) -> Result<(), StoreError> {
             source: io::Error::other(error.to_string()),
         }),
     }
+}
+
+/// The date tells which copy is the newest.
+fn set_date(copy: &Path, made: SystemTime) -> io::Result<()> {
+    let file = File::options().append(true).open(copy)?;
+    file.set_modified(made)
 }
 
 /// Returns whether nothing of them is left in the files. Another program that reads

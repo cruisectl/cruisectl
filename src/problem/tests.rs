@@ -215,7 +215,7 @@ fn a_profile_with_a_name_is_not_named() {
         };
         below(&report(&sources), "cruisectl").to_string()
     };
-    let version = env!("CARGO_PKG_VERSION");
+    let version = VERSION;
     let expected = |name| format!("- Version: {version}\n- Profile: {name}");
     assert_eq!(of(Profile::default()), expected("the usual one"));
     assert_eq!(of(Profile::demo()), expected("the demo"));

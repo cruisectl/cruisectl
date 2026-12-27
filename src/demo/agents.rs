@@ -40,6 +40,7 @@ fn play(output: &str, folder: &Path) -> Launch {
         args: ["-c", PLAY, "agent", output].map(Into::into).into(),
         folder: folder.into(),
         env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        more: Vec::new(),
         // The engine knows better.
         size: Size {
             rows: 24,

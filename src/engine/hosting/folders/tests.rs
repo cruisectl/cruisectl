@@ -812,6 +812,7 @@ async fn the_sandbox_of_a_step_is_noticed() {
         tools: Vec::new(),
         temp,
         network: Network::default(),
+        variables: Vec::new(),
     };
     let (stop, limit) = (CancellationToken::new(), Duration::from_secs(60));
     let runner = &site.folders.runner;

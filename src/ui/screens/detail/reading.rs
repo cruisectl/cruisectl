@@ -5,6 +5,7 @@ use ratatui::style::Style;
 
 use super::words::{LOADING_STORY, age};
 use crate::domain::{StoryDetails, StoryKey, Unread};
+use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -207,7 +208,7 @@ impl Reading {
                 (_, "now") => "This text is from just now.".into(),
                 (_, age) => format!("This text is from {age} ago."),
             };
-            return Some((format!("! {text} {problem}"), theme.warning()));
+            return Some((format!("{LOOK} {text} {problem}"), theme.warning()));
         }
         let is_first = self.details.is_none() && self.is_waiting();
         is_first.then(|| (LOADING_STORY.into(), theme.dim()))

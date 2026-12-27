@@ -7,7 +7,7 @@ use toml::de::{DeTable, DeValue};
 use super::Checker;
 use crate::config::{AgentEntry, AiConfig, AiStories};
 
-const PROGRAMS: [&str; 3] = ["claude", "copilot", "opencode"];
+const PROGRAMS: [&str; 4] = ["claude", "codex", "copilot", "opencode"];
 
 impl Checker<'_> {
     /// Call this after the repos were read.
@@ -43,6 +43,7 @@ impl Checker<'_> {
                 continue;
             }
             let name = entry.name;
+            // Codex can't write any yet, so nobody is sent to it.
             let text = "can't write stories. Use claude, copilot or opencode.";
             self.report(at, format!("\"{name}\" {text}"));
         }
