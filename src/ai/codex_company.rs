@@ -31,21 +31,22 @@ pub(super) fn check_company(place: &Path) -> Result<(), AiError> {
 
 fn stop(key: &str, value: &Value) -> Option<Stop> {
     let is_fine = match key {
-        // The user reads that these run.
-        "hooks" | "allow_managed_hooks_only" => true,
-        // Which login and which service it takes. The user reads that we can't show those.
-        "allowed_login_methods"
+        // The user reads that its hooks run, and that we can't show which login and which
+        // service it takes. Where Codex would ask, nobody is there, and then it refuses.
+        "allow_managed_hooks_only"
+        | "allowed_approval_policies"
+        | "allowed_login_methods"
+        | "approval_policy"
         | "chatgpt_base_url"
         | "cli_auth_credentials_store"
         | "forced_chatgpt_workspace_id"
         | "forced_login_method"
+        | "hooks"
         | "model"
         | "model_provider"
         | "model_providers"
         | "model_reasoning_effort"
         | "openai_base_url" => true,
-        // Nobody is there who could answer, and then Codex refuses.
-        "allowed_approval_policies" | "approval_policy" => true,
         // Our permissions still hold with these.
         "allowed_sandbox_modes" => {
             let modes = value.as_array();
