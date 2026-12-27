@@ -530,15 +530,22 @@ fn a_refused_note_answers_nothing_about_red_tests() {
     );
 }
 
+#[test]
+fn only_notes_count_as_done_notes() {
+    let work = checking(wish(&clean_work(), send("Also for Visa", [7])).work);
+    assert_eq!(work.done_notes, [OrderId(2)]);
+}
+
 /// The list of all notes shows only the newest, so nobody needs the number of an older one.
 #[test]
 fn a_note_counts_as_done_once_it_is_pushed() {
     let work = wish(&clean_work(), send("Also for Visa", 1..=30)).work;
     let mut work = until(work, Step::Push);
     assert_eq!(work.done_notes, []);
-    work.done_notes = vec![OrderId(1)];
+    // The user has wanted an older one all the same, so it is done after a newer one.
+    work.done_notes = vec![OrderId(1), OrderId(40)];
     let work = checking(work);
-    let newest: Vec<OrderId> = (2..=31).map(OrderId).collect();
+    let newest: Vec<OrderId> = (3..=31).chain([40]).map(OrderId).collect();
     assert_eq!(work.done_notes, newest);
     let text = serde_json::to_string(&work).expect("JSON");
     assert_eq!(Work::read(&work.place(), &text), work);

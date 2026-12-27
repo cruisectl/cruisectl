@@ -731,12 +731,11 @@ impl Form for SettleForm {
     }
 
     fn on_works(&mut self, works: &[WorkView]) -> bool {
-        let work = works.iter().find(|work| work.id == self.work);
-        // The answer that is on its way can be what the agent has to do.
-        self.has_orders = work.is_some_and(WorkView::has_orders_after_notes);
         if self.sent.is_some() {
             return false;
         }
+        let work = works.iter().find(|work| work.id == self.work);
+        self.has_orders = work.is_some_and(WorkView::has_orders_after_notes);
         let is_same_time = work.is_some_and(|work| work.since == self.seen);
         let mut now = work.map(points).unwrap_or_default();
         now.retain(|point| !is_same_time || !self.answered.contains(point));

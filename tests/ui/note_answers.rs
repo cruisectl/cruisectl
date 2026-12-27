@@ -1,6 +1,8 @@
 //! What became of the user's notes on lines, and what they do with one that the agent hasn't
 //! done.
 
+use std::time::Duration;
+
 use crossterm::event::KeyCode;
 use cruisectl::domain::work::{
     Hold, LeftOver, Need, NoteEnd, Noted, OrderId, RefusedNote, SeenNote, ToSettle, Unsettled,
@@ -245,33 +247,45 @@ fn who_types_a_reason_leaves_no_other_note() {
 fn a_yes_counts_only_a_moment_after_the_question() {
     let notes = two();
     let mut ui = deciding(&notes);
-    ui.keys("a");
-    ui.buffer();
-    assert_eq!(asked_for(&ui.key_after(399, KeyCode::Char('y'))), []);
-    let later = asked_once(&ui.key_after(400, KeyCode::Char('y')));
+    ui.key_after(1_000, KeyCode::Char('a'));
+    ui.buffer_at(now() + Duration::from_secs(1));
+    assert_eq!(asked_for(&ui.key_after(1_399, KeyCode::Char('y'))), []);
+    let later = asked_once(&ui.key_after(1_400, KeyCode::Char('y')));
     assert_eq!(later.1, decides(&notes[0], Some("")));
 }
 
 /// It costs money, and here it is the last answer that starts it.
 #[test]
 fn who_leaves_the_last_note_knows_whether_the_agent_starts() {
-    let notes = two();
+    let mut notes = two();
+    notes.push(refused(3, "Use the constant", Some(WHY)));
     let starts = "Leave it as it is? The agent then starts with what you still want.";
-    let mut ui = deciding(&notes);
-    ui.keys("x");
-    let (number, _) = asked_once(&ui.keys("y"));
-    let mut now = asking(&notes[1..]);
-    let left = LeftOver {
-        orders: notes.iter().map(RefusedNote::point).collect(),
-        ..LeftOver::default()
+    // Those before `asked` are decided, and the user either wants or leaves all of them.
+    let now = |asked: usize, wants: bool| {
+        let mut now = asking(&notes[asked..]);
+        let open = if wants { &notes[..] } else { &notes[asked..] };
+        let left = LeftOver {
+            orders: open.iter().map(RefusedNote::point).collect(),
+            ..LeftOver::default()
+        };
+        now.works.as_mut().expect("works")[0].left = Some(left);
+        ToUi::Snapshot(Box::new(now))
     };
-    now.works.as_mut().expect("works")[0].left = Some(left);
-    ui.app.on_message(ToUi::Snapshot(Box::new(now)));
-    ui.app
-        .on_message(outcome(number, ActionOutcome::Done(String::new())));
-    assert!(ui.shows("Why not refund()?"), "{}", ui.text());
-    ui.keys("a");
-    assert!(ui.shows(starts), "{}", ui.text());
+    for wants in [true, false] {
+        let mut ui = deciding(&notes);
+        for asked in 1..=2 {
+            ui.keys("a");
+            assert!(!ui.shows(starts), "{}", ui.text());
+            ui.keys(if wants { "nx" } else { "na" });
+            let (number, _) = asked_once(&ui.keys("y"));
+            ui.app.on_message(now(asked, wants));
+            ui.app
+                .on_message(outcome(number, ActionOutcome::Done(String::new())));
+        }
+        assert!(ui.shows("Use the constant"), "{}", ui.text());
+        ui.keys("a");
+        assert_eq!(ui.shows(starts), wants, "{}", ui.text());
+    }
 }
 
 #[test]
