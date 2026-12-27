@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::answer::{PARTS, QUESTIONS, READY, TOO_BIG, UNCLEAR};
 use crate::ai::{Field, Job, Shape};
+use crate::clean::cut_with;
 use crate::domain::{
     Fingerprint, LeftOut, Linked, StoryDetails, is_cut, missing, plain, read_criteria,
 };
@@ -268,9 +269,5 @@ fn fill(texts: Vec<String>, most: usize) -> (Vec<String>, bool) {
 /// The start of the text with a mark, if it is longer than `most` characters,
 /// and whether it is.
 fn cut(text: &str, most: usize) -> (String, bool) {
-    if text.chars().count() <= most {
-        return (text.into(), false);
-    }
-    let start = text.chars().take(most.saturating_sub(CUT.len()));
-    (start.chain(CUT.chars()).collect(), true)
+    cut_with(text, most, CUT)
 }

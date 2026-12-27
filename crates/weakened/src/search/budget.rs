@@ -15,7 +15,7 @@ const OF_FILE: usize = 100_000_000;
 const OF_COMMIT: usize = 2_000_000_000;
 
 #[derive(Debug)]
-pub(crate) struct Budget {
+pub struct Budget {
     left: usize,
     of_file: usize,
 }
@@ -30,8 +30,8 @@ impl Default for Budget {
 }
 
 impl Budget {
-    #[cfg(test)]
-    pub(crate) fn of(left: usize, of_file: usize) -> Self {
+    /// So many steps for all files, and so many for one.
+    pub fn of(left: usize, of_file: usize) -> Self {
         Self { left, of_file }
     }
 

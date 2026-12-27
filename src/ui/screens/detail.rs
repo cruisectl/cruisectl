@@ -283,6 +283,12 @@ impl Detail {
         Vec::new()
     }
 
+    /// Whether a key for moving around does something here.
+    pub fn has_use(&self, cmd: Cmd, s: &Snapshot) -> bool {
+        let subject = Subject::find(&self.item, s);
+        subject.is_some_and(|subject| self.answer(cmd, &subject).is_none())
+    }
+
     /// What to say about a key that has no use here.
     fn answer(&self, cmd: Cmd, subject: &Subject) -> Option<String> {
         let tabs = subject.tabs();

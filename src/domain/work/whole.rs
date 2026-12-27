@@ -5,7 +5,7 @@ use std::iter;
 
 use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, Need, Open, Standstill};
-use crate::domain::quote::without_quotes;
+use crate::domain::quote::{in_quotes, without_quotes};
 use crate::domain::{Readiness, ReadyAnswer};
 
 impl Hold {
@@ -137,6 +137,57 @@ fn details(left: &LeftOver, points: &[Open]) -> Vec<String> {
     all.extend(commit.map(|commit| format!("the commit \"{}\"", without_quotes(&commit.0))));
     all.extend((left.change == Change::Yes).then(|| "uncommitted changes".into()));
     all
+}
+
+/// In characters, of what the user wants.
+const LONGEST_WISH: usize = 100;
+/// Of what an agent had to settle, so many checks and so many wishes are named. A change can
+/// break every check of a big repo.
+const MOST_NAMED: usize = 3;
+
+/// What an agent had to settle: these points, and our own tests if they had failed. Short, and
+/// safe to show.
+pub fn in_few_words(points: &[Open], had_failed_tests: bool) -> Vec<String> {
+    let wishes = points.iter().filter_map(|point| match point {
+        Open::Wish { text, .. } => Some(your_words(text)),
+        _ => None,
+    });
+    let mut all: Vec<String> = wishes.collect();
+    if all.len() > MOST_NAMED + 1 {
+        let more = all.split_off(MOST_NAMED).len();
+        all.push(format!("{more} more things that you told it"));
+    }
+    all.extend(had_failed_tests.then(|| "the tests that failed".into()));
+    let checks = points.iter().filter_map(|point| match point {
+        Open::Check { name, .. } => Some(in_quotes(name)),
+        _ => None,
+    });
+    let checks: Vec<String> = checks.collect();
+    all.extend(match &checks[..] {
+        [] => None,
+        [only] => Some(format!("the check {only}")),
+        [first @ .., last] if first.len() <= MOST_NAMED => {
+            Some(format!("the checks {} and {last}", first.join(", ")))
+        }
+        many => {
+            let (named, rest) = many.split_at(MOST_NAMED);
+            let named = named.join(", ");
+            Some(format!("the checks {named} and {} more", rest.len()))
+        }
+    });
+    let others = points.iter();
+    all.extend(named(
+        others.filter(|point| !matches!(point, Open::Check { .. })),
+    ));
+    all
+}
+
+fn your_words(text: &str) -> String {
+    let text = without_quotes(text);
+    match text.char_indices().nth(LONGEST_WISH) {
+        Some((end, _)) => format!("your words \"{}…\"", &text[..end]),
+        None => format!("your words \"{text}\""),
+    }
 }
 
 fn check(name: &str) -> String {
