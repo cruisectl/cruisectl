@@ -133,14 +133,15 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
 
 #[test]
 fn the_page_has_the_words_with_which_the_form_says_that_code_stays_here() {
-    let part = PAGE
+    let (_, part) = PAGE
         .split_once("### Only models on your computer")
-        .unwrap()
-        .1;
-    let part = part.split("\n## ").next().unwrap();
+        .expect("the part about models on this computer");
+    let part = part.split_once("\n## ").map_or(part, |(part, _)| part);
     let form = include_str!("../src/ui/screens/start_agent/local.rs");
-    let words = form.split_once("const NOBODY_ELSE: &str = \"").unwrap().1;
-    let words = words.split_once("\";").unwrap().0;
+    let (_, words) = form
+        .split_once("const NOBODY_ELSE: &str = \"")
+        .expect("the words of the form");
+    let (words, _) = words.split_once("\";").expect("their end");
     assert!(part.contains(&format!("\"{words}\"")), "{words}");
 }
 
