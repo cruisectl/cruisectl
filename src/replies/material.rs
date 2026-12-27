@@ -1,14 +1,15 @@
 //! What an AI gets of the comments, and what it doesn't get.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{ReplyGap, ThreadGap, ToAnswer};
+use super::{Asked, AskedThread, ReplyGap, ThreadGap, ToAnswer};
 use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
-use crate::domain::{Person, Remark, Row, RowKind, Thread};
+use crate::domain::{Person, Remark, Row, RowKind, Thread, ThreadKind};
 use crate::git::{begins_key, is_private};
 
 /// In characters, as they are sent: some signs take several there. GitHub takes no title
@@ -27,21 +28,19 @@ pub(super) const THREADS: usize = 40;
 /// What stands around each of them in JSON.
 const AROUND_LINE: usize = 3;
 const AROUND_REMARK: usize = 50;
-const AROUND_THREAD: usize = 250;
+const AROUND_THREAD: usize = 400;
 const CUT: &str = "\n[cut here]";
 
-/// It is the same each time for the same pull request, so an answer can be compared with
-/// what was asked.
 pub(super) struct Material<'a> {
     title: String,
     text: String,
     /// Those that the AI gets. Their numbers begin at 1.
     pub threads: Vec<Shown<'a>>,
-    pub gaps: Vec<ReplyGap>,
+    gaps: Vec<ReplyGap>,
 }
 
 pub(super) struct Shown<'a> {
-    pub thread: &'a Thread,
+    thread: &'a Thread,
     path: Option<String>,
     lines: Vec<String>,
     remarks: Vec<ShownRemark>,
@@ -57,16 +56,23 @@ struct ShownRemark {
 impl<'a> Material<'a> {
     pub fn new(about: &ToAnswer<'a>) -> Self {
         let mut gaps = Vec::new();
-        let (title, is_title_cut) = cut(&without_secrets(&clean(about.title)), TITLE);
-        let (text, is_text_cut) = cut(&without_secrets(&clean_draft(about.text)), TEXT);
+        let people = People::new(about);
+        let title = people.unnamed(&without_secrets(&clean(about.title)));
+        let (title, is_title_cut) = cut(&title, TITLE);
+        let text = people.unnamed(&without_secrets(&clean_draft(about.text)));
+        let (text, is_text_cut) = cut(&text, TEXT);
         gaps.extend(is_title_cut.then_some(ReplyGap::Title));
         gaps.extend(is_text_cut.then_some(ReplyGap::Text));
         gaps.extend(about.talk.is_cut.then_some(ReplyGap::MoreComments));
-        let people = People::new(about);
+        let is_silent_below = |thread: &Thread| {
+            let has_words = thread.remarks.iter().any(Remark::has_words);
+            thread.kind != ThreadKind::Lines && has_words && !people.is_waiting_in(thread)
+        };
+        let are_others_below = about.talk.threads.iter().any(is_silent_below);
         let mut threads = Vec::new();
         let mut room = ALL;
         for thread in &about.talk.threads {
-            if !thread.remarks.iter().any(|one| people.is_waiting(one)) {
+            if !people.is_waiting_in(thread) {
                 continue;
             }
             let gap = |gap| ReplyGap::Thread(thread.id.clone(), gap);
@@ -75,7 +81,10 @@ impl<'a> Material<'a> {
                 gaps.push(gap(ThreadGap::NewestUnread));
                 continue;
             }
-            let shown = Shown::new(thread, &people);
+            let mut shown = Shown::new(thread, &people);
+            if are_others_below && thread.kind != ThreadKind::Lines {
+                shown.gaps.push(ThreadGap::OtherComments);
+            }
             let rest = room.checked_sub(shown.length());
             let Some(rest) = rest.filter(|_| threads.len() < THREADS) else {
                 gaps.push(gap(ThreadGap::NoRoom));
@@ -102,6 +111,16 @@ impl<'a> Material<'a> {
             "threads": threads,
             "left_out": self.left_out(),
         })
+    }
+
+    pub fn asked(self) -> Asked {
+        let threads = self.threads.iter();
+        Asked {
+            threads: threads
+                .map(|shown| AskedThread::new(shown.thread))
+                .collect(),
+            gaps: self.gaps,
+        }
     }
 
     /// What is missing in a thread stands there.
@@ -133,10 +152,11 @@ impl<'a> Shown<'a> {
         let (lines, are_lines_missing) = if is_private {
             (Vec::new(), false)
         } else {
-            lines(&thread.lines)
+            let (sent, is_missing) = lines(&thread.lines);
+            (sent, is_missing || !has_all_lines(thread))
         };
         let texts = thread.remarks.iter().map(|one| {
-            let text = without_secrets(&clean_draft(&one.text));
+            let text = people.unnamed(&without_secrets(&clean_draft(&one.text)));
             if one.is_cut {
                 (cut_off(&text, REMARK), true)
             } else {
@@ -144,23 +164,29 @@ impl<'a> Shown<'a> {
             }
         });
         let texts: Vec<_> = texts.collect();
-        let lengths: Vec<_> = texts.iter().map(|(text, _)| length(text)).collect();
-        let newest = newest(&lengths);
+        let waits = thread.remarks.iter().map(|one| people.is_waiting(one));
+        let lengths = texts.iter().map(|(text, _)| length(text));
+        let kept = kept(&lengths.zip(waits).collect::<Vec<_>>());
         let mut is_any_cut = false;
+        let (mut is_waiting_gone, mut is_older_gone) = (false, false);
         let mut remarks = Vec::new();
         for (at, (one, (text, is_cut))) in thread.remarks.iter().zip(texts).enumerate() {
-            if at > 0 && at < newest {
+            let waits = people.is_waiting(one);
+            if !kept[at] {
+                is_waiting_gone |= waits;
+                is_older_gone |= !waits;
                 continue;
             }
             is_any_cut |= is_cut;
             remarks.push(ShownRemark {
                 who: people.name(one),
-                waits: people.is_waiting(one),
+                waits,
                 text,
             });
         }
         let gaps = [
-            (ThreadGap::OlderRemarks, newest > 1),
+            (ThreadGap::WaitingRemarks, is_waiting_gone),
+            (ThreadGap::OlderRemarks, is_older_gone),
             (ThreadGap::LongRemark, is_any_cut),
             (ThreadGap::Lines, are_lines_missing),
             (ThreadGap::PrivateLines, is_private),
@@ -191,7 +217,9 @@ impl<'a> Shown<'a> {
         let left_out = self.gaps.iter().map(|gap| match gap {
             ThreadGap::NewestUnread => "the newest remarks",
             ThreadGap::NoRoom => "everything",
-            ThreadGap::OlderRemarks => "remarks after the first one",
+            ThreadGap::WaitingRemarks => "older remarks that wait",
+            ThreadGap::OlderRemarks => "older remarks that don't wait",
+            ThreadGap::OtherComments => "other comments below the pull request",
             ThreadGap::LongRemark => "the end of a remark",
             ThreadGap::Lines => "some of the lines",
             ThreadGap::PrivateLines => "the lines, which look like a key or a login",
@@ -219,7 +247,7 @@ impl<'a> Shown<'a> {
 struct People<'a> {
     author: &'a Person,
     /// In the order in which they first said something.
-    reviewers: Vec<&'a str>,
+    reviewers: Vec<&'a Person>,
 }
 
 impl<'a> People<'a> {
@@ -229,8 +257,12 @@ impl<'a> People<'a> {
             reviewers: Vec::new(),
         };
         for one in about.talk.threads.iter().flat_map(|thread| &thread.remarks) {
-            if people.is_colleague(one) && !people.reviewers.contains(&&*one.author.id) {
-                people.reviewers.push(&one.author.id);
+            let is_known = people
+                .reviewers
+                .iter()
+                .any(|known| known.id == one.author.id);
+            if people.is_colleague(one) && !is_known {
+                people.reviewers.push(&one.author);
             }
         }
         people
@@ -244,11 +276,49 @@ impl<'a> People<'a> {
         remark.open && self.is_colleague(remark) && remark.has_words()
     }
 
+    fn is_waiting_in(&self, thread: &Thread) -> bool {
+        thread.remarks.iter().any(|one| self.is_waiting(one))
+    }
+
+    /// The text without the logins of these people after an `@`. Nobody can tell the names of
+    /// others from words.
+    fn unnamed(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some((before, after)) = rest.split_once('@') {
+            out += before;
+            let is_part = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+            let end = after.find(|c| !is_part(c)).unwrap_or(after.len());
+            let login = after[..end].trim_end_matches(['-', '_']);
+            let is_apart = !out.ends_with(|c: char| c.is_ascii_alphanumeric());
+            match self.who_is(login).filter(|_| is_apart) {
+                Some(who) => {
+                    out.extend(["[", &who, "]"]);
+                    rest = &after[login.len()..];
+                }
+                None => {
+                    out.push('@');
+                    rest = after;
+                }
+            }
+        }
+        out + rest
+    }
+
+    fn who_is(&self, login: &str) -> Option<String> {
+        let is = |person: &Person| person.name.eq_ignore_ascii_case(login);
+        if is(self.author) {
+            return Some("you".into());
+        }
+        let place = self.reviewers.iter().position(|person| is(person))?;
+        Some(format!("reviewer {}", place + 1))
+    }
+
     fn name(&self, remark: &Remark) -> String {
         let place = self
             .reviewers
             .iter()
-            .position(|id| **id == remark.author.id);
+            .position(|known| known.id == remark.author.id);
         match place {
             _ if remark.from_ai => "an AI".into(),
             _ if remark.is_bot => "a bot".into(),
@@ -258,21 +328,41 @@ impl<'a> People<'a> {
     }
 }
 
-/// From where on the remarks have room beside the first one. It is 1 if all have.
-fn newest(lengths: &[usize]) -> usize {
-    let Some((first, others)) = lengths.split_first() else {
-        return 1;
+/// Which remarks have room, from their lengths and whether they wait. First come those that
+/// wait, then the first one of the thread, since the others are about it. Of the rest, the
+/// newest count more.
+fn kept(remarks: &[(usize, bool)]) -> Vec<bool> {
+    let places = |is_wanted: bool| {
+        let newest = remarks.iter().enumerate().rev();
+        newest.filter(move |(_, (_, waits))| *waits == is_wanted)
     };
-    let mut room = REMARKS.saturating_sub(*first);
-    let mut from = lengths.len();
-    for length in others.iter().rev() {
-        let Some(rest) = room.checked_sub(*length) else {
-            break;
-        };
-        room = rest;
-        from -= 1;
+    let first = places(false).filter(|(at, _)| *at == 0);
+    let mut kept = vec![false; remarks.len()];
+    let mut room = REMARKS;
+    for group in [
+        places(true).collect::<Vec<_>>(),
+        first.collect(),
+        places(false).filter(|(at, _)| *at > 0).collect(),
+    ] {
+        for (at, (length, _)) in group {
+            let Some(rest) = room.checked_sub(*length) else {
+                break;
+            };
+            room = rest;
+            kept[at] = true;
+        }
     }
-    from
+    kept
+}
+
+/// Whether all lines that the comment is about are there. One about lines has at least one.
+fn has_all_lines(thread: &Thread) -> bool {
+    let Some((first, last)) = thread.about else {
+        return thread.kind != ThreadKind::Lines || !thread.lines.is_empty();
+    };
+    let numbers: BTreeSet<_> = thread.lines.iter().filter_map(|row| row.new).collect();
+    let there = numbers.range(first..=last.max(first)).count();
+    u64::try_from(there).ok() == Some(u64::from(last.max(first) - first) + 1)
 }
 
 /// By the name of the file, and by what is in the lines.
@@ -305,7 +395,7 @@ fn lines(rows: &[Row]) -> (Vec<String>, bool) {
         let line = format!(
             "{}{sign}{}",
             number.unwrap_or_default(),
-            code_without_secrets(code)
+            code_without_secrets(&clean(&code.replace('\t', "    ")))
         );
         let Some(rest) = room.checked_sub(length(&line) + AROUND_LINE) else {
             is_missing = true;

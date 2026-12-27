@@ -5,7 +5,9 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::domain::{FilePlace, RemarkId, RemarkKind, Row, RowKind, ThreadKind, ThreadRights};
+use crate::domain::{
+    Answered, FilePlace, Remark, RemarkId, RemarkKind, Row, RowKind, ThreadKind, ThreadRights,
+};
 
 const ME: &str = "me";
 const ANNA: &str = "anna";
@@ -76,6 +78,17 @@ fn asked(id: &str, who: &str, text: &str) -> Thread {
     thread(id, vec![remark(&format!("{id}-1"), who, text)])
 }
 
+/// A comment below the pull request, which is alone in its thread.
+fn below(id: &str, who: &str, text: &str) -> Thread {
+    Thread {
+        kind: ThreadKind::Conversation,
+        place: None,
+        lines: Vec::new(),
+        about: None,
+        ..asked(id, who, text)
+    }
+}
+
 fn talk(threads: Vec<Thread>) -> Talk {
     Talk {
         threads,
@@ -95,9 +108,13 @@ fn with<T>(talk: &Talk, run: impl FnOnce(&ToAnswer) -> T) -> T {
     })
 }
 
+fn question(threads: Vec<Thread>) -> Option<Question> {
+    with(&talk(threads), replies_question)
+}
+
 /// What the AI gets about these threads.
 fn data(threads: Vec<Thread>) -> Value {
-    with(&talk(threads), replies_job).expect("a job").data
+    question(threads).expect("a question").job.data
 }
 
 /// One entry of an answer.
@@ -107,5 +124,6 @@ fn said(thread: &str, kind: &str, words: &str) -> Value {
 
 fn read(threads: Vec<Thread>, answers: &[Value]) -> Replies {
     let answer = json!({"answers": answers});
-    with(&talk(threads), |about| read_replies(&answer, about)).expect("replies")
+    let question = question(threads).expect("a question");
+    read_replies(&answer, &question.asked).expect("replies")
 }

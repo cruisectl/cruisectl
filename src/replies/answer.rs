@@ -1,14 +1,15 @@
 //! What an AI said about the comments. It may say anything, so whatever isn't clear
 //! stays with the user.
 
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use std::ops::Range;
+
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::material::Material;
-use super::{Proposal, Proposed, Replies, ToAnswer};
+use super::{Asked, Proposal, Proposed, Replies};
 use crate::clean::{clean, clean_draft};
-use crate::domain::Remark;
+use crate::domain::pr_text::calls_nobody;
 
 pub(super) const REPLY: &str = "reply";
 pub(super) const CHANGE: &str = "change";
@@ -42,16 +43,15 @@ struct SaidOne {
     words: String,
 }
 
-/// Reads a checked answer to the job about the same pull request. Each thread that the AI
-/// got has a proposal in the end, also if the AI forgot it.
-pub fn read_replies(answer: &Value, about: &ToAnswer) -> Result<Replies, BadReplies> {
+/// Reads a checked answer to the job of the same question. Each thread that the AI got has
+/// a proposal in the end, also if the AI forgot it.
+pub fn read_replies(answer: &Value, asked: &Asked) -> Result<Replies, BadReplies> {
     // A list would also be read as the fields in their order.
     if !answer.is_object() {
         return Err(BadReplies);
     }
     let said = Said::deserialize(answer).map_err(|_| BadReplies)?;
-    let material = Material::new(about);
-    let mut found: Vec<Option<Proposed>> = vec![None; material.threads.len()];
+    let mut found: Vec<Option<Proposed>> = vec![None; asked.threads.len()];
     let mut made_up = 0;
     for one in said.answers {
         let what = proposed(&one).ok_or(BadReplies)?;
@@ -68,18 +68,17 @@ pub fn read_replies(answer: &Value, about: &ToAnswer) -> Result<Replies, BadRepl
     if found.iter().all(Option::is_none) {
         return Err(BadReplies);
     }
-    let proposals = material.threads.iter().zip(found).map(|(shown, what)| {
-        let thread = shown.thread;
-        Proposal {
-            thread: thread.id.clone(),
+    let proposals = asked
+        .threads
+        .iter()
+        .zip(found)
+        .map(|(thread, what)| Proposal {
             what: what.unwrap_or_else(|| Proposed::Decide(NO_ANSWER.into())),
-            seen: thread.remarks.iter().map(Remark::as_seen).collect(),
-            was_resolved: thread.is_resolved,
-        }
-    });
+            asked: thread.clone(),
+        });
     Ok(Replies {
         proposals: proposals.collect(),
-        gaps: material.gaps,
+        gaps: asked.gaps.clone(),
         made_up,
     })
 }
@@ -93,7 +92,7 @@ fn proposed(said: &SaidOne) -> Option<Proposed> {
     Some(match said.kind.as_str() {
         // Cut first: without its end, code is no code any more.
         REPLY => with(short(&clean_draft(&said.words), WORDS), |text| {
-            Proposed::Reply(calls_nobody(&text))
+            Proposed::Reply(sets_off_nothing(&text))
         }),
         CHANGE => with(note(), Proposed::Change),
         DECIDE => with(note(), Proposed::Decide),
@@ -114,12 +113,38 @@ fn short(text: &str, most: usize) -> Option<String> {
     Some(text.chars().take(most - 1).chain(['…']).collect())
 }
 
-/// Puts a space after each `@` that could notify somebody or start an agent, and into what
-/// HTML can write instead of it. In code, neither does anything.
-fn calls_nobody(text: &str) -> String {
+/// The same draft, but it notifies nobody and starts no agent and no bot: a space stands
+/// between `@` and a name, and after the slash of a command such as `/merge`. GitHub calls
+/// nobody from code, but many bots don't know what code is.
+fn sets_off_nothing(text: &str) -> String {
+    let lines = text.split_inclusive('\n').map(|line| {
+        let words = line.trim_start();
+        if is_command(words) {
+            line.replacen('/', "/ ", 1)
+        } else {
+            line.into()
+        }
+    });
+    let text: String = lines.collect();
+    let code = code(&text);
+    calls_nobody(&text, |at| !code.iter().any(|range| range.contains(&at)))
+}
+
+/// Whether a bot could take the line for an order. A path goes on with another slash.
+fn is_command(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix('/') else {
+        return false;
+    };
+    let word = rest.split(char::is_whitespace).next().unwrap_or_default();
+    word.starts_with(|c: char| c.is_ascii_alphabetic()) && !word.contains('/')
+}
+
+/// Where code stands in it, as GitHub reads it.
+fn code(text: &str) -> Vec<Range<usize>> {
     let mut code = Vec::new();
     let mut is_block = false;
-    for (event, range) in Parser::new(text).into_offset_iter() {
+    // In a table, a cell ends even inside of code.
+    for (event, range) in Parser::new_ext(text, Options::ENABLE_TABLES).into_offset_iter() {
         match event {
             Event::Start(Tag::CodeBlock(_)) => is_block = true,
             Event::End(TagEnd::CodeBlock) => is_block = false,
@@ -128,24 +153,5 @@ fn calls_nobody(text: &str) -> String {
             _ => {}
         }
     }
-    let mut safe = String::with_capacity(text.len());
-    for (at, sign) in text.char_indices() {
-        safe.push(sign);
-        let after = &text[at + sign.len_utf8()..];
-        let calls = match sign {
-            '@' => {
-                let is_apart = !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric());
-                is_apart && after.starts_with(char::is_alphanumeric)
-            }
-            '&' => {
-                let name = after.get(.."commat".len());
-                after.starts_with('#') || name.is_some_and(|x| x.eq_ignore_ascii_case("commat"))
-            }
-            _ => false,
-        };
-        if calls && !code.iter().any(|range| range.contains(&at)) {
-            safe.push(' ');
-        }
-    }
-    safe
+    code
 }

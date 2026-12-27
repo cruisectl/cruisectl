@@ -51,3 +51,6 @@ pub use template::{
     Filled, Filling, Section, Template, TemplateAt, choose_template, fill, find_template, headings,
 };
 pub use title::{TitleStory, title};
+
+// Also for what an AI writes to colleagues.
+pub(crate) use quiet::calls_nobody;

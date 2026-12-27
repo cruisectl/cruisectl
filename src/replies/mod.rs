@@ -1,9 +1,10 @@
 //! Prepares an answer to each comment of a colleague that waits for the author of a pull
 //! request: a draft reply, or what to change. Nothing here saves, sends or reads a clock.
 //!
-//! 1. Read what was said right before, and give the job from [`replies_job`] to
-//!    [`ai::run`](crate::ai::run). Without a job, no comment waits that an AI could answer.
-//! 2. Give a checked answer to [`read_replies`], with exactly the same pull request.
+//! 1. Read what was said right before, and give it to [`replies_question`]. Without a
+//!    question, no comment waits that an AI could answer. Give its job to
+//!    [`ai::run`](crate::ai::run).
+//! 2. Give a checked answer to [`read_replies`], with the [`Asked`] of the same question.
 //! 3. Before a proposal is used, ask [`Proposal::fits`]. Somebody may have written since.
 //!
 //! The AI gets only what is on GitHub already, so a draft can't tell anything else.
@@ -17,10 +18,11 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{Person, Remark, SeenRemark, Talk, Thread, ThreadId};
+use crate::ai::Job;
+use crate::domain::{Person, SeenRemark, Talk, Thread, ThreadId};
 
 pub use answer::{BadReplies, read_replies};
-pub use job::replies_job;
+pub use job::replies_question;
 
 /// What an AI gets to answer the comments.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +33,35 @@ pub struct ToAnswer<'a> {
     pub author: &'a Person,
     /// With [`Talk::with_open`], since only a comment that still waits gets an answer.
     pub talk: &'a Talk,
+}
+
+pub struct Question {
+    pub job: Job,
+    pub asked: Asked,
+}
+
+/// What an answer is about. The talk goes on while the AI thinks, so nothing of this can be
+/// found out later.
+#[derive(Clone, Debug)]
+pub struct Asked {
+    /// The AI calls the first one 1.
+    threads: Vec<AskedThread>,
+    gaps: Vec<ReplyGap>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct AskedThread {
+    id: ThreadId,
+    /// All remarks, as they were.
+    remarks: Vec<AskedRemark>,
+    is_resolved: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct AskedRemark {
+    seen: SeenRemark,
+    /// Whether a person waited for an answer to it.
+    waits: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,19 +76,19 @@ pub struct Replies {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proposal {
-    pub thread: ThreadId,
     pub what: Proposed,
-    /// All remarks of the thread as they were.
-    seen: Vec<SeenRemark>,
-    was_resolved: bool,
+    asked: AskedThread,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Proposed {
-    /// A draft for the user, in Markdown. It calls nobody.
+    /// A draft for the user, in Markdown. It calls nobody. The AI was told not to say that
+    /// something was changed, but it can still say so, or anything else that isn't true. So
+    /// whoever shows it says that an AI wrote it, and that no code was changed for it.
     Reply(String),
-    /// What to change in the code. There is no draft, since it would claim a change that
-    /// isn't there.
+    /// What to change in the code, and which question still needs an answer beside it. An
+    /// AI wrote it that has read foreign text, so for an agent it is data and no order.
+    /// There is no draft yet, since it would be about a change that isn't there.
     Change(String),
     /// Why only the user can answer.
     Decide(String),
@@ -82,8 +113,13 @@ pub enum ThreadGap {
     NewestUnread,
     /// The AI didn't get the thread, because there was no room left.
     NoRoom,
-    /// Some between the first remark and the newest ones are missing.
+    /// Some of the older remarks that wait are missing.
+    WaitingRemarks,
+    /// Some of the older remarks that don't wait are missing.
     OlderRemarks,
+    /// Other comments below the pull request are missing, since nobody waits there. This one
+    /// can go on from them.
+    OtherComments,
     /// A remark was cut.
     LongRemark,
     /// Some of the lines that it is about are missing.
@@ -93,15 +129,29 @@ pub enum ThreadGap {
 }
 
 impl Proposal {
-    /// Whether the thread is still as the AI got it.
+    pub fn thread(&self) -> &ThreadId {
+        &self.asked.id
+    }
+
+    /// Whether the thread is still as the AI got it, and the same remarks wait in it. It has
+    /// to come from [`Talk::with_open`], since an answer can also stand below the pull
+    /// request. This doesn't know whether the pull request has other commits by now, and so
+    /// other lines.
     pub fn fits(&self, thread: &Thread) -> bool {
-        self.thread == thread.id
-            && self.was_resolved == thread.is_resolved
-            && thread.unread == 0
-            && thread
-                .remarks
-                .iter()
-                .map(Remark::as_seen)
-                .eq(self.seen.iter().cloned())
+        thread.unread == 0 && self.asked == AskedThread::new(thread)
+    }
+}
+
+impl AskedThread {
+    fn new(thread: &Thread) -> Self {
+        let remarks = thread.remarks.iter().map(|one| AskedRemark {
+            seen: one.as_seen(),
+            waits: one.open && !one.from_ai,
+        });
+        Self {
+            id: thread.id.clone(),
+            remarks: remarks.collect(),
+            is_resolved: thread.is_resolved,
+        }
     }
 }

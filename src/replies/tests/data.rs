@@ -10,8 +10,8 @@ fn texts(data: &Value, thread: usize) -> Vec<&str> {
         .collect()
 }
 
-fn gaps(threads: Vec<Thread>) -> Vec<ReplyGap> {
-    let count = threads.len();
+/// The gaps if the AI gets so many threads.
+fn gaps(threads: Vec<Thread>, count: usize) -> Vec<ReplyGap> {
     let answers: Vec<_> = (1..=count)
         .map(|n| said(&n.to_string(), "nothing", ""))
         .collect();
@@ -57,15 +57,12 @@ fn only_what_a_colleague_waits_for_is_asked() {
         of(|one| one.text = " \u{200b}\n".into()),
     ];
     for thread in threads {
-        assert!(
-            with(&talk(vec![thread.clone()]), replies_job).is_none(),
-            "{thread:?}"
-        );
+        assert!(question(vec![thread.clone()]).is_none(), "{thread:?}");
     }
     // My own remark counts as mine even if it is marked as open.
     let mut mine = remark("x", ME, "Hello?");
     mine.open = true;
-    assert!(with(&talk(vec![thread("a", vec![mine])]), replies_job).is_none());
+    assert!(question(vec![thread("a", vec![mine])]).is_none());
 }
 
 #[test]
@@ -122,20 +119,41 @@ fn people_have_no_names_but_can_be_told_apart() {
 
 #[test]
 fn a_comment_below_the_pull_request_has_no_lines() {
-    let below = Thread {
-        kind: ThreadKind::Conversation,
-        place: None,
-        lines: Vec::new(),
-        about: None,
-        ..asked("a", ANNA, "When is it done?")
-    };
-
-    let data = data(vec![below]);
+    let data = data(vec![below("a", ANNA, "When is it done?")]);
 
     let thread = &data["threads"][0];
     assert_eq!(thread["path"], Value::Null);
     assert_eq!(thread["about"], Value::Null);
     assert_eq!(thread["lines"], json!([]));
+    assert_eq!(thread["left_out"], json!([]));
+}
+
+#[test]
+fn the_ai_hears_that_other_comments_below_are_missing() {
+    let mut old = below("a", ANNA, "Why no Visa?");
+    old.remarks[0].open = false;
+    let new = below("c", ANNA, "And refunds?");
+    let gap = ReplyGap::Thread(ThreadId("c".into()), ThreadGap::OtherComments);
+    for earlier in [old, below("b", ME, "Not in this one")] {
+        let threads = vec![earlier, new.clone(), asked("d", ANNA, "Why?")];
+
+        let data = data(threads.clone());
+
+        assert_eq!(texts(&data, 0), ["And refunds?"]);
+        let told = json!(["other comments below the pull request"]);
+        assert_eq!(data["threads"][0]["left_out"], told);
+        // This one is about lines, so what was said before stands in it.
+        assert_eq!(data["threads"][1]["left_out"], json!([]));
+        assert_eq!(gaps(threads, 2), std::slice::from_ref(&gap));
+    }
+    // An empty one says nothing, what waits gets there, and lines are something else.
+    let whole = vec![
+        below("a", ME, " "),
+        below("b", LENA, "Why?"),
+        asked("d", ME, "So"),
+        new,
+    ];
+    assert_eq!(gaps(whole, 2), []);
 }
 
 #[test]
@@ -174,14 +192,14 @@ fn a_thread_with_unread_remarks_is_left_out_and_named() {
     assert_eq!(texts(&data, 0), ["And here?"]);
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::NewestUnread);
     assert_eq!(read(threads, &[said("1", "nothing", "")]).gaps, [gap]);
-    assert!(with(&talk(vec![long]), replies_job).is_none());
+    assert!(question(vec![long]).is_none());
 }
 
 #[test]
 fn a_long_remark_is_cut_and_named() {
     let gap = |gap| ReplyGap::Thread(ThreadId("a".into()), gap);
     let fits = asked("a", ANNA, &"é".repeat(4_000));
-    assert_eq!(gaps(vec![fits]), []);
+    assert_eq!(gaps(vec![fits], 1), []);
     let long = asked("a", ANNA, &"é".repeat(4_001));
 
     let data = data(vec![long.clone()]);
@@ -189,7 +207,7 @@ fn a_long_remark_is_cut_and_named() {
     let text = texts(&data, 0)[0];
     assert!(text.ends_with("é\n[cut here]"), "{text}");
     assert_eq!(length(text), 4_000);
-    assert_eq!(gaps(vec![long]), [gap(ThreadGap::LongRemark)]);
+    assert_eq!(gaps(vec![long], 1), [gap(ThreadGap::LongRemark)]);
     assert_eq!(
         data["threads"][0]["left_out"],
         json!(["the end of a remark"])
@@ -202,16 +220,17 @@ fn a_long_remark_is_cut_and_named() {
         texts(&super::data(vec![cut.clone()]), 0),
         ["Why\n[cut here]"]
     );
-    assert_eq!(gaps(vec![cut]), [gap(ThreadGap::LongRemark)]);
+    assert_eq!(gaps(vec![cut], 1), [gap(ThreadGap::LongRemark)]);
 }
 
 #[test]
 fn a_long_thread_keeps_its_first_and_its_newest_remarks() {
     let text = |n: usize| format!("{n:02}{}", "x".repeat(2_998));
-    let remarks = (0..10)
-        .map(|n| remark(&n.to_string(), ANNA, &text(n)))
-        .collect();
-    let long = thread("a", remarks);
+    let of = |n: usize| Remark {
+        open: n == 9,
+        ..remark(&n.to_string(), ANNA, &text(n))
+    };
+    let long = thread("a", (0..10).map(of).collect());
 
     let data = data(vec![long.clone()]);
 
@@ -219,10 +238,140 @@ fn a_long_thread_keeps_its_first_and_its_newest_remarks() {
     assert_eq!(starts, ["00", "05", "06", "07", "08", "09"]);
     assert_eq!(
         data["threads"][0]["left_out"],
-        json!(["remarks after the first one"])
+        json!(["older remarks that don't wait"])
     );
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::OlderRemarks);
-    assert_eq!(gaps(vec![long]), [gap]);
+    assert_eq!(gaps(vec![long], 1), [gap]);
+}
+
+#[test]
+fn a_question_that_waits_has_room_before_all_others() {
+    let long = |n: usize| Remark {
+        from_ai: true,
+        ..remark(&n.to_string(), "copilot", &"x".repeat(4_000))
+    };
+    let done = Remark {
+        open: false,
+        ..remark("a", ANNA, "Why?")
+    };
+    let mut remarks = vec![
+        done,
+        remark("b", ME, "So"),
+        remark("c", ANNA, "THE QUESTION"),
+    ];
+    remarks.extend((0..5).map(long));
+    let thread = thread("a", remarks);
+
+    let data = data(vec![thread.clone()]);
+
+    let remarks = data["threads"][0]["remarks"].as_array().expect("remarks");
+    let found: Vec<_> = remarks
+        .iter()
+        .map(|one| (one["who"].as_str().expect("who"), one["waits"] == true))
+        .collect();
+    let ai = ("an AI", false);
+    let anna = |waits| ("reviewer 1", waits);
+    assert_eq!(found, [anna(false), anna(true), ai, ai, ai, ai]);
+    assert_eq!(texts(&data, 0)[..2], ["Why?", "THE QUESTION"]);
+    let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::OlderRemarks);
+    assert_eq!(gaps(vec![thread], 1), [gap]);
+}
+
+#[test]
+fn questions_that_wait_and_have_no_room_are_named() {
+    let long = |n: usize| remark(&n.to_string(), ANNA, &format!("{n}{}", "x".repeat(3_998)));
+    let thread = thread("a", (0..6).map(long).collect());
+
+    let data = data(vec![thread.clone()]);
+
+    let starts: Vec<_> = texts(&data, 0).iter().map(|text| &text[..1]).collect();
+    assert_eq!(starts, ["1", "2", "3", "4", "5"]);
+    let told = json!(["older remarks that wait"]);
+    assert_eq!(data["threads"][0]["left_out"], told);
+    let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::WaitingRemarks);
+    assert_eq!(gaps(vec![thread], 1), [gap]);
+}
+
+#[test]
+fn lines_that_are_not_there_are_named() {
+    let rows = |from: u32, to: u32| -> Vec<_> {
+        let row = |n| row(RowKind::Added, None, Some(n), "a");
+        (from..=to).map(row).collect()
+    };
+    let half = [
+        rows(8, 11),
+        vec![row(RowKind::Removed, Some(12), None, "a")],
+    ]
+    .concat();
+    let removed = vec![row(RowKind::Removed, Some(3), None, "a")];
+    let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::Lines);
+    for (about, lines, is_missing) in [
+        (Some((10, 60)), rows(31, 60), true),
+        (Some((10, 12)), Vec::new(), true),
+        (Some((10, 12)), half, true),
+        (Some((10, 12)), rows(8, 12), false),
+        // About removed lines, or nobody knows the numbers.
+        (None, removed, false),
+        (None, Vec::new(), true),
+    ] {
+        let expected: &[_] = if is_missing {
+            std::slice::from_ref(&gap)
+        } else {
+            &[]
+        };
+        let thread = Thread {
+            lines,
+            about,
+            ..asked("a", ANNA, "Why?")
+        };
+        assert_eq!(gaps(vec![thread], 1), expected, "{about:?}");
+    }
+}
+
+#[test]
+fn a_line_keeps_its_tabs_as_spaces_and_no_hidden_sign() {
+    let token = format!("ghp_{}", "a1B2".repeat(10));
+    let split = token.replacen("a1", "a\u{200b}1", 1);
+    let thread = Thread {
+        lines: vec![
+            row(RowKind::Added, None, Some(10), "\t\tif a {"),
+            row(RowKind::Added, None, Some(11), &format!("let a = {split};")),
+        ],
+        ..asked("a", ANNA, "Why?")
+    };
+
+    let lines = &data(vec![thread])["threads"][0]["lines"];
+
+    assert_eq!(
+        *lines,
+        json!(["10 +        if a {", "11 +let a = (hidden);"])
+    );
+}
+
+#[test]
+fn names_after_an_at_sign_become_who_they_are() {
+    let talk = talk(vec![
+        asked("a", ANNA, "@me why? @Lena said so, _@anna_ too"),
+        asked("b", LENA, "a@lena.example, @lena-b, @lena_b, @zoe and @"),
+    ]);
+    let author = person(ME);
+    let about = ToAnswer {
+        title: "Pay, by @me",
+        text: "With @lena.",
+        author: &author,
+        talk: &talk,
+    };
+
+    let data = replies_question(&about).expect("a question").job.data;
+
+    assert_eq!(
+        texts(&data, 0),
+        ["[you] why? [reviewer 2] said so, _[reviewer 1]_ too"]
+    );
+    let others = "a@lena.example, @lena-b, @lena_b, @zoe and @";
+    assert_eq!(texts(&data, 1), [others]);
+    assert_eq!(data["title"], "Pay, by [you]");
+    assert_eq!(data["text"], "With [reviewer 2].");
 }
 
 #[test]
@@ -249,6 +398,7 @@ fn the_lines_next_to_the_comment_stay() {
     let line = |n: u32| row(RowKind::Added, None, Some(n), &"x".repeat(1_000));
     let long = Thread {
         lines: (1..=6).map(line).collect(),
+        about: Some((6, 6)),
         ..asked("a", ANNA, "Why?")
     };
 
@@ -261,7 +411,7 @@ fn the_lines_next_to_the_comment_stay() {
         .collect();
     assert_eq!(starts, ["4 +", "5 +", "6 +"]);
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::Lines);
-    assert_eq!(gaps(vec![long]), [gap]);
+    assert_eq!(gaps(vec![long], 1), [gap]);
 }
 
 #[test]
@@ -272,6 +422,7 @@ fn a_line_that_was_cut_says_so() {
             row(RowKind::Added, None, Some(9), "a"),
             row(RowKind::NoNewline, None, None, "No newline at end of file"),
         ],
+        about: Some((9, 9)),
         ..asked("a", ANNA, "Why?")
     };
 
@@ -280,14 +431,15 @@ fn a_line_that_was_cut_says_so() {
         json!(["9 +a"])
     );
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::Lines);
-    assert_eq!(gaps(vec![mark]), std::slice::from_ref(&gap));
+    assert_eq!(gaps(vec![mark], 1), std::slice::from_ref(&gap));
     // GitHub's reader has cut this one, and its start is short once the token is hidden.
     let secret = format!("ghp_{}…", "a1B2".repeat(Row::MOST / 4 - 1));
     let long = Thread {
         lines: vec![row(RowKind::Added, None, Some(9), &secret)],
+        about: Some((9, 9)),
         ..asked("a", ANNA, "Why?")
     };
-    assert_eq!(gaps(vec![long.clone()]), [gap]);
+    assert_eq!(gaps(vec![long.clone()], 1), [gap]);
     let line = &data(vec![long])["threads"][0]["lines"][0];
     assert!(
         line.as_str()
@@ -299,7 +451,7 @@ fn a_line_that_was_cut_says_so() {
 #[test]
 fn a_thread_without_room_is_named_and_a_shorter_one_still_fits() {
     let big = |id: &str| {
-        let remarks = (0..4).map(|n| remark(&format!("{id}{n}"), ANNA, &"x".repeat(4_000)));
+        let remarks = (0..4).map(|n| remark(&format!("{id}{n}"), ANNA, &"x".repeat(3_900)));
         thread(id, remarks.collect())
     };
     let mut threads: Vec<_> = ["a", "b", "c", "d", "e", "f", "g"].map(big).into();
@@ -341,9 +493,10 @@ fn long_words_of_the_pull_request_are_cut_and_named() {
         talk: &talk,
     };
 
-    let data = replies_job(&about).expect("a job").data;
+    let question = replies_question(&about).expect("a question");
+    let data = question.job.data;
     let answer = json!({"answers": [said("1", "nothing", "")]});
-    let read = read_replies(&answer, &about).expect("replies");
+    let read = read_replies(&answer, &question.asked).expect("replies");
 
     assert_eq!(data["title"].as_str().map(length), Some(500));
     assert_eq!(data["text"].as_str().map(length), Some(10_000));
@@ -361,9 +514,9 @@ fn long_words_of_the_pull_request_are_cut_and_named() {
 
 #[test]
 fn our_instructions_hold_nothing_of_the_pull_request() {
-    let job = with(&talk(vec![asked("a", ANNA, "Why the zebra?")]), replies_job);
+    let question = question(vec![asked("a", ANNA, "Why the zebra?")]);
 
-    let job = job.expect("a job");
+    let job = question.expect("a question").job;
 
     for foreign in ["zebra", "Pay by card", "Adds Visa", "src/pay.rs"] {
         assert!(!job.instructions.contains(foreign), "{foreign}");
@@ -399,7 +552,7 @@ fn a_token_is_hidden_wherever_it_stands() {
         talk: &talk,
     };
 
-    let data = replies_job(&about).expect("a job").data;
+    let data = replies_question(&about).expect("a question").job.data;
 
     let whole = data.to_string();
     assert!(!whole.contains(&token), "{whole}");
@@ -436,7 +589,7 @@ fn lines_that_look_like_a_key_stay_here() {
         assert_eq!(texts(&data, 0), ["Why is it here?"]);
         let told = json!(["the lines, which look like a key or a login"]);
         assert_eq!(data["threads"][0]["left_out"], told);
-        assert_eq!(gaps(vec![thread]), std::slice::from_ref(&gap));
+        assert_eq!(gaps(vec![thread], 1), std::slice::from_ref(&gap));
     }
 }
 
