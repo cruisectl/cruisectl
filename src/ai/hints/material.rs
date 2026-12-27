@@ -79,7 +79,7 @@ impl<'a> Material<'a> {
     }
 
     pub fn has_lines(&self) -> bool {
-        self.files.iter().any(|shown| !shown.lines.is_empty())
+        self.files.iter().any(Shown::has_lines)
     }
 
     /// Whether the AI got the criterion at this place in the story, from 1.
@@ -227,9 +227,16 @@ impl<'a> Shown<'a> {
         if count < self.lines.len() {
             self.lines.truncate(count);
             self.is_cut = true;
-            self.lines.iter().find(|(line, _)| line.is_some())?;
+            if !self.has_lines() {
+                return None;
+            }
         }
         Some(self.size())
+    }
+
+    /// More than the start of a part and notes about it.
+    fn has_lines(&self) -> bool {
+        self.lines.iter().any(|(line, _)| line.is_some())
     }
 
     /// The line that the AI calls so. `None` if it didn't get such a line.

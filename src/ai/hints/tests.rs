@@ -458,6 +458,10 @@ fn nothing_is_asked_without_a_line() {
         vec![file("logo.png", ChangeBody::Binary)],
         vec![file("new.rs", ChangeBody::OnlyRenamed)],
         vec![long(".env", 1, "KEY=1")],
+        vec![file(
+            "a.rs",
+            rows(vec![row(RowKind::Cut, 0, 0, "Too long")]),
+        )],
     ];
     for files in nothing {
         assert!(hints_job(&about(&changes(files), None)).is_none());
