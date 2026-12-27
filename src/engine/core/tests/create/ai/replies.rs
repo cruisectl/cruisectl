@@ -13,6 +13,7 @@ use crate::domain::{
     Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::core::tests::github::{of_demo, tell};
+use crate::engine::state::State;
 use crate::ports::PortError;
 
 const RUN: Uuid = Uuid::from_u128(12);
@@ -189,6 +190,8 @@ async fn nothing_is_sent_before_the_yes() {
     assert!(question.starts_with(&begins), "{question}");
     for part in [
         "its comments",
+        "with those around them",
+        "the names of their files",
         "names can stay",
         "Only you see",
         "all repos",
@@ -229,18 +232,47 @@ async fn a_repo_that_allows_no_agent_sends_no_comment() {
 /// The user was told so when they handed over its story.
 #[tokio::test(start_paused = true)]
 async fn comments_go_to_no_ai_service_after_a_promise() {
+    // It counts also as long as nobody knows what is on the board.
+    for has_board in [true, false] {
+        let a = commented().await;
+        a.hands_over(STORY, |saved| {
+            saved.work.repo = "shop/other".into();
+            saved.work.branch = "x".into();
+            saved.work.pr = None;
+            saved.beside.only_here = true;
+        });
+        if !has_board {
+            a.w.t.engine.change(State::empty_board);
+        }
+        let why = failed(a.prepares().await);
+        let promised = "When you handed over PAY-142, cruisectl said that its code goes to no AI \
+                        service";
+        assert!(why.contains(promised), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// The question names no story, so it can't say something wrong about one.
+#[tokio::test(start_paused = true)]
+async fn answers_need_no_board() {
     let a = commented().await;
-    a.hands_over(STORY, |saved| {
-        saved.work.repo = "shop/other".into();
-        saved.work.branch = "x".into();
-        saved.work.pr = None;
-        saved.beside.only_here = true;
+    a.w.t.engine.change(State::empty_board);
+    assert_eq!(a.prepares().await, done(PREPARED));
+}
+
+/// `gh` can log in somebody else without a word to cruisectl.
+#[tokio::test(start_paused = true)]
+async fn drafts_are_not_shown_to_another_person_on_github() {
+    let a = commented().await;
+    a.ai.take(60);
+    let task = a.start(replies_to(pr())).await;
+    a.w.t.engine.change(|state| {
+        let me = state.github.data.me.as_mut();
+        me.expect("a person").id = "another".into();
     });
-    let why = failed(a.prepares().await);
-    let promised = "When you handed over PAY-142, cruisectl said that its code goes to no AI \
-                    service";
-    assert!(why.contains(promised), "{why}");
-    assert!(a.sent().is_empty());
+    let why = failed(task.await.expect("no panic"));
+    assert!(why.starts_with("The login changed meanwhile"), "{why}");
+    assert_eq!(a.prepared().await, None);
 }
 
 #[tokio::test(start_paused = true)]

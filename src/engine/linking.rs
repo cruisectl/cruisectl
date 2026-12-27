@@ -170,24 +170,6 @@ pub struct NamedByPr {
     pub keys: Vec<StoryKey>,
 }
 
-/// What a pull request says about its story.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NamedByPr {
-    pub story: StoryOfPr,
-    /// All that looks like the key of a story, also `UTF-8`, and the story itself. Empty if
-    /// the user said that it belongs to none.
-    pub keys: Vec<StoryKey>,
-}
-
-impl StoryOfPr {
-    pub fn key(self) -> Option<StoryKey> {
-        match self {
-            Self::None => None,
-            Self::Known(key) | Self::Elsewhere(key) => Some(key),
-        }
-    }
-}
-
 impl State {
     /// `None` if we know no such open pull request.
     pub fn named_by_pr(&self, id: &PrId) -> Option<NamedByPr> {
