@@ -261,7 +261,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),
         (*public_story, "stories may be public"),
-        (review_column.is_some(), "a column for reviews"),
+        (review_column.is_some(), "a status or column for reviews"),
         (local_port.is_some(), "a port"),
     ];
     all.extend(
