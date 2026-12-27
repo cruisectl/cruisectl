@@ -84,7 +84,7 @@ github = "secret/gone"
     has("GitHub: github.com, with a user, login from gh, 1 more AI that reviews");
     has("Mouse: no");
     has("Own keys: 1, with 1 mistake");
-    has("Warnings: 1");
+    has("Warnings: 2");
     has("Repos: 2");
     has("Repos of GitHub without their folder: 1");
     has("AI for texts: claude, 0 variables");
@@ -105,6 +105,7 @@ fn nothing_set_is_said_too() {
     for line in [
         "Own keys: 0",
         "Notifications: yes",
+        "Sounds: no",
         "Agents go on after a usage limit: no",
     ] {
         assert!(lines.contains(&line.to_string()), "{line}: {lines:?}");
@@ -139,7 +140,6 @@ fn every_setting_is_in_the_report() {
     let lines = lines(
         r#"
 mouse = false
-notifications = true
 continue_after_limit = true
 leave_terminal = "ctrl+g"
 [jira]
@@ -186,6 +186,9 @@ ai_stories = "create"
 [[repos]]
 path = "~/secret-gone"
 ai_stories = "draft"
+[notifications.sounds]
+needs_me = "~/secret.oga"
+failed = false
 "#,
     );
     assert_eq!(
@@ -199,10 +202,11 @@ ai_stories = "draft"
              15 hours, 16 dollars",
             "Mouse: no",
             "Notifications: yes",
+            "Sounds: an own one for needs the user, the usual one for finished, none for failed",
             "Agents go on after a usage limit: yes",
             "Key that leaves a terminal: an own one",
             "Own keys: 0",
-            "Warnings: 1",
+            "Warnings: 2",
             "Repos: 2",
             "Repos of GitHub without their folder: 0",
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \

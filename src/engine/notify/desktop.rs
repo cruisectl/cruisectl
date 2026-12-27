@@ -11,9 +11,13 @@ use tokio::process::Command;
 use tokio::sync::mpsc::Receiver;
 use tokio::time::timeout;
 
+use super::Message;
+
 const PROGRAM: &str = "notify-send";
+/// Or some desktops make a sound of their own on top of ours.
+const SILENT: &str = "--hint=boolean:suppress-sound:true";
 /// What it needs to find the desktop. The rest of the environment can have secrets.
-const VARIABLES: [&str; 6] = [
+pub(super) const VARIABLES: [&str; 6] = [
     "DBUS_SESSION_BUS_ADDRESS",
     "XDG_RUNTIME_DIR",
     "DISPLAY",
@@ -46,15 +50,15 @@ impl Desktop {
     }
 
     /// One after the other, until nobody sends any more.
-    pub async fn show_all(&self, mut messages: Receiver<String>) {
-        while let Some(text) = messages.recv().await {
-            self.show(&text).await;
+    pub async fn show_all(&self, mut messages: Receiver<Message>) {
+        while let Some(message) = messages.recv().await {
+            self.show(&message).await;
         }
     }
 
     /// Without the program or a desktop, nothing happens.
-    async fn show(&self, text: &str) {
-        let result = self.send(text).await;
+    async fn show(&self, message: &Message) {
+        let result = self.send(message).await;
         let had_failed = self.has_failed.swap(result.is_err(), Ordering::Relaxed);
         if let Err(error) = result
             && !had_failed
@@ -63,23 +67,53 @@ impl Desktop {
         }
     }
 
-    async fn send(&self, text: &str) -> io::Result<()> {
+    async fn send(&self, message: &Message) -> io::Result<()> {
+        let text = &message.text;
+        if message.has_sound {
+            let result = self.send_with(&[SILENT], text).await;
+            // An older program doesn't know this and shows nothing then.
+            if result.is_ok() || is_too_late(&result) {
+                return result;
+            }
+        }
+        self.send_with(&[], text).await
+    }
+
+    async fn send_with(&self, options: &[&str], text: &str) -> io::Result<()> {
         let mut command = Command::new(&self.program);
         command
-            .args(["--app-name=cruisectl", "--", text])
-            .env_clear()
-            .envs(self.env.iter().map(|(name, value)| (name, value)))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        let status = timeout(self.patience, command.status()).await;
-        let status = status.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
-        if status.success() {
-            return Ok(());
-        }
-        Err(io::Error::other(format!("{PROGRAM} ended with {status}")))
+            .arg("--app-name=cruisectl")
+            .args(options)
+            .args(["--", text])
+            .stdin(Stdio::null());
+        run(command, &self.env, self.patience).await
     }
+}
+
+/// Runs it with nothing else of the environment, and ends it if it takes too long.
+pub(super) async fn run(
+    mut command: Command,
+    env: &[(&'static str, OsString)],
+    patience: Duration,
+) -> io::Result<()> {
+    command
+        .env_clear()
+        .envs(env.iter().map(|(name, value)| (name, value)))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let status = timeout(patience, command.status()).await;
+    let status = status.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    if status.success() {
+        return Ok(());
+    }
+    let program = command.as_std().get_program().display();
+    Err(io::Error::other(format!("{program} ended with {status}")))
+}
+
+fn is_too_late(result: &io::Result<()>) -> bool {
+    let error = result.as_ref().err();
+    error.is_some_and(|error| error.kind() == io::ErrorKind::TimedOut)
 }
 
 #[cfg(test)]
@@ -104,6 +138,13 @@ mod tests {
         }
     }
 
+    fn silent(text: &str) -> Message {
+        Message {
+            text: text.into(),
+            has_sound: false,
+        }
+    }
+
     fn script(folder: &Path, text: &str) -> PathBuf {
         let file = folder.join("program");
         fs::write(&file, format!("#!/bin/sh\n{text}\n")).expect("write");
@@ -123,7 +164,7 @@ mod tests {
         let desktop = desktop(script(dir.path(), &body));
 
         desktop
-            .send("--help; $(touch x) <b>PAY-1</b>")
+            .send(&silent("--help; $(touch x) <b>PAY-1</b>"))
             .await
             .expect("sent");
 
@@ -149,21 +190,50 @@ mod tests {
     #[tokio::test]
     async fn a_program_that_is_missing_fails_or_hangs_holds_up_nothing() {
         let missing = desktop("/no/such/program".into());
-        assert!(missing.send("PAY-1").await.is_err());
-        missing.show("PAY-1").await;
+        assert!(missing.send(&silent("PAY-1")).await.is_err());
+        missing.show(&silent("PAY-1")).await;
 
         let dir = tempfile::tempdir().expect("temp dir");
         let failing = desktop(script(dir.path(), "exit 1"));
-        assert!(failing.send("PAY-1").await.is_err());
+        assert!(failing.send(&silent("PAY-1")).await.is_err());
 
         let hanging = Desktop {
             patience: Duration::from_millis(100),
             ..desktop(script(dir.path(), "exec sleep 60"))
         };
         let start = Instant::now();
-        let error = hanging.send("PAY-1").await.expect_err("no end");
+        let error = hanging.send(&silent("PAY-1")).await.expect_err("no end");
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(start.elapsed() < Duration::from_secs(30));
+    }
+
+    #[tokio::test]
+    async fn the_desktop_makes_no_sound_of_its_own_beside_ours() {
+        let message = Message {
+            has_sound: true,
+            ..silent("PAY-1")
+        };
+        let hint = "--app-name=cruisectl --hint=boolean:suppress-sound:true -- PAY-1\n";
+        // The second one is too old to know it, and the third one hangs.
+        let old = format!("{hint}--app-name=cruisectl -- PAY-1\n");
+        for (does, expected, is_shown) in [
+            ("exit 0", hint, true),
+            ("[ $# = 3 ]", old.as_str(), true),
+            ("exec sleep 60", hint, false),
+        ] {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let args = dir.path().join("args");
+            let body = format!("echo \"$@\" >> '{}'; {does}", args.display());
+            let desktop = Desktop {
+                patience: Duration::from_secs(2),
+                ..desktop(script(dir.path(), &body))
+            };
+
+            let result = desktop.send(&message).await;
+
+            assert_eq!(result.is_ok(), is_shown, "{does}");
+            assert_eq!(read(dir.path(), "args"), expected, "{does}");
+        }
     }
 
     #[tokio::test]
@@ -176,7 +246,7 @@ mod tests {
             ..desktop(script(dir.path(), &body))
         };
 
-        hanging.send("PAY-1").await.expect_err("no end");
+        hanging.send(&silent("PAY-1")).await.expect_err("no end");
 
         let process = Path::new("/proc").join(read(dir.path(), "pid").trim());
         let gone = async {

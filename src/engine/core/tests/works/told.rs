@@ -6,6 +6,7 @@ use super::super::github::{of_demo, tell};
 use super::*;
 use crate::domain::fixtures::{at, jonas, pr, remark};
 use crate::domain::{Pr, Repo, Sha};
+use crate::engine::notify::Message;
 use crate::ports::GitHubData;
 
 /// What GitHub says once a colleague has commented at this second.
@@ -25,10 +26,11 @@ async fn commented(office: &Office, number: u32, second: i64) -> GitHubData {
     data
 }
 
-async fn messages(office: &Office) -> Receiver<String> {
+async fn messages(office: &Office) -> Receiver<Message> {
     let (send, messages) = channel(1);
+    let (play, _) = channel(1);
     let engine = office.t.engine.clone();
-    tokio::spawn(async move { engine.run_notifications(send).await });
+    tokio::spawn(async move { engine.run_notifications(send, play).await });
     tokio::task::yield_now().await;
     messages
 }
@@ -55,7 +57,7 @@ async fn a_new_comment_is_told_and_an_old_one_is_not() {
     office.t.engine.sync().await;
 
     assert_eq!(
-        messages.recv().await.as_deref(),
+        messages.recv().await.map(|message| message.text).as_deref(),
         Some("pay#9002: a colleague commented")
     );
     let next = tokio::time::timeout(FOREVER, messages.recv()).await;
@@ -81,7 +83,8 @@ async fn a_change_of_the_settings_counts_for_the_next_message() {
         office.t.engine.sync().await;
         let told = tokio::time::timeout(FOREVER, messages.recv()).await;
         let expected = is_told.then(|| format!("pay#{number}: a colleague commented"));
-        assert_eq!(told.ok().flatten(), expected);
+        let text = told.ok().flatten().map(|message| message.text);
+        assert_eq!(text, expected);
     }
 }
 

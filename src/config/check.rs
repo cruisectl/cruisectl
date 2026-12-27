@@ -5,6 +5,7 @@ mod github;
 mod network;
 mod notifications;
 pub(super) mod repo;
+mod sounds;
 mod templates;
 pub(super) mod tools;
 mod work_loop;
@@ -169,6 +170,7 @@ impl Checker<'_> {
             mouse: self.flag(document, "mouse", true),
             leave_terminal: self.as_written(document, "leave_terminal"),
             notifications: self.notifications(document),
+            sounds: self.sounds(document),
             continue_after_limit: self.flag(document, "continue_after_limit", false),
             keys: keys.map_or_else(BTreeMap::new, |value| self.keys(value)),
             key_lines: keys.map_or_else(BTreeMap::new, |value| self.key_lines(value)),

@@ -282,6 +282,23 @@ comments = false   # A colleague commented on your pull request
 pipelines = false  # A pipeline failed
 ```
 
+With `sounds`, you also hear them. There is one sound for what needs you, which includes reviews and comments, one for an agent that has finished, and one for what failed, which includes pipelines. When several notifications come at the same moment, you hear only the most urgent one:
+
+```toml
+[notifications]
+sounds = true
+```
+
+Or choose them, with a file of your own or `false` for none. What you leave out has the usual sound:
+
+```toml
+[notifications.sounds]
+needs_me = "~/sounds/hello.oga"
+finished = false
+```
+
+This needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on most systems, or `pw-play` of PipeWire. Files such as `.wav`, `.oga` and `.flac` work, and a sound ends after five seconds. If your file can't be played, you hear the usual sound.
+
 The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 
 ### Usage limits

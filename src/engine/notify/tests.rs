@@ -73,7 +73,7 @@ fn told_every(seconds: u16, all: &[Snapshot]) -> Vec<String> {
 
 /// All that is due, for a user who sees none of it.
 fn texts(calls: &mut Calls, now: Instant) -> Vec<String> {
-    std::iter::from_fn(|| calls.take(now, |_| false)).collect()
+    std::iter::from_fn(|| calls.take(now, |_| false).map(|told| told.text)).collect()
 }
 
 use SessionState::{Finished, Stalled, Working};
@@ -179,7 +179,7 @@ fn what_the_user_sees_is_not_told_later_either() {
     let sees = |call: &Call| call.about == "PAY-1";
 
     let later = start + SETTLES;
-    let text = calls.take(later, sees);
+    let text = calls.take(later, sees).map(|told| told.text);
 
     assert_eq!(text.as_deref(), Some("PAY-2: claude has stalled"));
     assert_eq!(calls.next(), None);
@@ -421,7 +421,7 @@ fn what_was_not_wanted_is_not_told_later_either() {
         let mut calls = Calls::new(&before, at(BEGIN));
         calls.look(&after, start, at(BEGIN + 1));
         let later = start + SETTLES;
-        assert_eq!(calls.take(later, |_| true), None);
+        assert!(calls.take(later, |_| true).is_none());
 
         calls.look(&after, later, at(BEGIN + 1));
 
@@ -744,9 +744,71 @@ fn what_is_not_wanted_does_not_count() {
     calls.look(&s, start, at(BEGIN + 1));
     let is_comment = |call: &Call| call.why.kind() == crate::domain::Kind::Comment;
 
-    let texts: Vec<_> = std::iter::from_fn(|| calls.take(start + SETTLES, is_comment)).collect();
+    let mut next = || calls.take(start + SETTLES, is_comment);
+    let texts: Vec<_> = std::iter::from_fn(|| next().map(|told| told.text)).collect();
 
     assert_eq!(texts.len(), 3, "{texts:?}");
     assert!(!texts.contains(&COMMENTED.to_string()));
     assert_eq!(calls.next(), None);
+}
+
+/// The kinds of each message that is due, by what is new to the ear.
+fn heard(calls: &mut Calls, now: Instant) -> Vec<Vec<Kind>> {
+    std::iter::from_fn(|| calls.take(now, |_| false).map(|told| told.kinds)).collect()
+}
+
+/// Three messages would be three sounds, one over the other.
+#[test]
+fn what_is_told_together_makes_one_sound() {
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    let mut all = vec![
+        ("PAY-1", Finished, 1),
+        ("PAY-2", SessionState::Failed(String::new()), 1),
+    ];
+    calls.look(&with(&all), start, at(BEGIN + 1));
+    let later = start + SETTLES;
+
+    let first = heard(&mut calls, later);
+    // The next one is not of the same moment.
+    all.push(("PAY-3", Stalled, 1));
+    calls.look(&with(&all), later, at(BEGIN + 3));
+    let second = heard(&mut calls, later + SETTLES);
+
+    assert_eq!(first, [vec![Kind::Finished, Kind::Failed], vec![]]);
+    assert_eq!(second, [[Kind::NeedsMe]]);
+}
+
+#[test]
+fn one_message_for_many_has_the_sounds_of_all() {
+    let all = [
+        ("PAY-1", Finished, 1),
+        ("PAY-2", Stalled, 1),
+        ("PAY-3", SessionState::Failed(String::new()), 1),
+        ("PAY-4", Finished, 1),
+    ];
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    calls.look(&with(&all), start, at(BEGIN + 1));
+
+    let kinds = heard(&mut calls, start + SETTLES);
+
+    let expected = [Kind::Finished, Kind::NeedsMe, Kind::Failed, Kind::Finished];
+    assert_eq!(kinds, [expected]);
+}
+
+/// It was heard while another one was shown, but then something new happened to it.
+#[test]
+fn an_agent_that_needs_the_user_again_is_heard_again() {
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    calls.look(&with(&[("PAY-1", Stalled, 1)]), start, at(BEGIN + 1));
+    let mut now = start + SETTLES;
+    assert_eq!(heard(&mut calls, now), [[Kind::NeedsMe]]);
+    calls.look(&with(&[("PAY-1", Working, 2)]), now, at(BEGIN + 3));
+    now += PAUSE;
+
+    calls.look(&with(&[("PAY-1", Stalled, 3)]), now, at(BEGIN + 200));
+
+    assert_eq!(heard(&mut calls, now + SETTLES), [[Kind::NeedsMe]]);
 }
