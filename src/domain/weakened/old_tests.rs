@@ -93,7 +93,10 @@ fn changes_test_code(file: &FilePair, new_tests: &[Range]) -> bool {
     if is_all_tests && language.is_none() {
         return is_moved || file.now.as_ref() != Some(was);
     }
-    let (Text::Whole(was), Some(Text::Whole(now))) = (was, &file.now) else {
+    // A file that is gone has no code any more.
+    let nothing = Text::Whole(String::new());
+    let now = file.now.as_ref().unwrap_or(&nothing);
+    let (Text::Whole(was), Text::Whole(now)) = (was, now) else {
         return is_all_tests;
     };
     let code = |text: &str| match language {

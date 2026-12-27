@@ -255,6 +255,18 @@ fn a_file_of_tests_without_a_test_counts_too() {
         ..pair("tests/common/mod.rs", was, "")
     };
     assert!(changes_old_tests(&[gone]).is_some());
+    let gone = |was: &str| FilePair {
+        now: None,
+        ..pair("src/a.rs", was, "")
+    };
+    let helper = format!("#[cfg(test)]\n{was}");
+    assert!(changes_old_tests(&[gone(&helper)]).is_some());
+    assert_eq!(changes_old_tests(&[gone(was)]), None);
+    let link = FilePair {
+        now: Some(Text::Link("sum.rs".into())),
+        ..pair("tests/common/mod.rs", was, "")
+    };
+    assert!(changes_old_tests(&[link]).is_some());
     // A program could compare with every line of it.
     assert!(changes("src/a.golden", "a\n", "a\n\n"));
 }

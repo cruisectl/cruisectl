@@ -8,6 +8,8 @@
 //!
 //! - New code in another file that changes what old tests do, such as a new helper of the
 //!   same name, or new code that is only built for tests.
+//! - What the body of a new test does to old ones in its file, such as `process.exit(0)`.
+//! - A macro around code for tests in a file with other code, such as `ignore! { ... }`.
 //! - What belongs to tests in a file with other code: everything but the tests themselves,
 //!   unless it is Rust. There it misses `#[cfg_attr(test, ...)]`, `if cfg!(test)` and an item
 //!   with a comma behind a block in its head, as in `A<{ 1 }, 2>`.
