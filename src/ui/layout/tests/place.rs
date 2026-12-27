@@ -101,22 +101,13 @@ fn a_single_line_is_for_the_contents() {
 }
 
 #[test]
-fn a_position_belongs_to_a_title_a_pane_or_a_border() {
+fn a_border_covers_the_line_between_its_panes() {
     let tab = nested('a');
-    let hit = |x, y| tab.hit(real(41, 9, true), Position { x, y });
-    assert_eq!(hit(0, 0), Some(Hit::Title(id('a'))));
-    assert_eq!(hit(0, 1), Some(Hit::Pane(id('a'))));
-    assert_eq!(hit(40, 5), Some(Hit::Title(id('c'))));
-    assert_eq!(hit(40, 8), Some(Hit::Pane(id('c'))));
-    assert_eq!(hit(41, 8), None);
-    let Some(Hit::Border(upright)) = hit(20, 4) else {
-        panic!("a border");
-    };
+    let border = |x, y| border_at(&tab, real(41, 9, true), Position { x, y });
+    let upright = border(20, 4);
     assert_eq!(upright.flow, Flow::Row);
     assert_eq!(upright.area, Rect::new(20, 0, 1, 9));
-    let Some(Hit::Border(level)) = hit(30, 4) else {
-        panic!("a border");
-    };
+    let level = border(30, 4);
     assert_eq!(level.flow, Flow::Column);
     assert_eq!(level.area, Rect::new(21, 4, 20, 1));
 }

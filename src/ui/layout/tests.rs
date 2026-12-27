@@ -10,7 +10,7 @@ mod sizes;
 mod tabs;
 mod tree;
 
-use ratatui::layout::{Rect, Size};
+use ratatui::layout::{Position, Rect, Size};
 
 use super::*;
 
@@ -60,6 +60,12 @@ fn three(focused: char) -> Tab {
 fn nested(focused: char) -> Tab {
     let right = column([(1, pane('b')), (1, pane('c'))]);
     tab(focused, row([(1, pane('a')), (1, right)]))
+}
+
+fn border_at(tab: &Tab, space: Space, at: Position) -> Border {
+    let mut borders = tab.place(space).borders.into_iter();
+    let border = borders.find(|border| border.area.contains(at));
+    border.unwrap_or_else(|| panic!("no border at {at}"))
 }
 
 fn letter(tab: &Tab, pane: PaneId) -> char {
