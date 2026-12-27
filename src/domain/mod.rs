@@ -39,6 +39,7 @@ pub mod proof;
 mod quote;
 mod ready;
 mod repo;
+pub mod repo_check;
 pub mod report;
 pub mod review;
 pub mod review_column;
