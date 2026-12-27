@@ -6,7 +6,7 @@ use cruisectl::domain::report::{
     AgentTime, Day, Done, Facts, Hours, HoursSource, Item, Missing, Period, Place, Report,
     ReportOf, Source, StoryLine, To, Unread, Who, Zone,
 };
-use cruisectl::domain::{Content, PrId, Sha, Snapshot, Subject};
+use cruisectl::domain::{BoardId, Content, PrId, Sha, Snapshot, Subject};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect, NewFile, Saved};
 use cruisectl::ui::keymap::KeyMap;
@@ -1276,7 +1276,7 @@ fn another_account_doesnt_see_the_report() {
     let account = |site: &str| cruisectl::domain::JiraAccount {
         site: site.into(),
         email: "alex@shop.example".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     };
     let mut other = real_snapshot();
     other.account = Some(account("other.atlassian.net"));
