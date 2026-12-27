@@ -91,6 +91,8 @@ fn about(config: &Config) -> Part {
     part.say("Mouse", Words::yes_or_no(*mouse));
     part.say("Notifications", about_notifications(*notifications));
     part.say("Sounds", about_sounds(sounds));
+    let has_quiet = notifications.quiet.is_some();
+    part.say("Quiet hours", Words::yes_or_no(has_quiet));
     part.say(
         "Agents go on after a usage limit",
         Words::yes_or_no(*continue_after_limit),
@@ -247,8 +249,11 @@ fn about_notifications(wanted: Notifications) -> Words {
         reviews,
         comments,
         pipelines,
+        // It has a line of its own.
+        quiet: _,
     } = wanted;
-    if wanted == Notifications::all(needs_me) {
+    let kinds = [needs_me, finished, failed, reviews, comments, pipelines];
+    if kinds.iter().all(|is_wanted| *is_wanted == needs_me) {
         return Words::yes_or_no(needs_me);
     }
     let all = [

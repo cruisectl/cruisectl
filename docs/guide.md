@@ -315,6 +315,15 @@ This needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on
 
 cruisectl plays the sounds itself, so you also hear them while your desktop is set to "do not disturb". They come from the computer that the engine runs on, so you don't hear them over SSH.
 
+With `quiet` in the table, you get neither notifications nor sounds during these hours, every day:
+
+```toml
+[notifications]
+quiet = "22:00-07:00"
+```
+
+What happens meanwhile isn't sent afterwards, but you see it in cruisectl.
+
 The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 
 ### Usage limits
