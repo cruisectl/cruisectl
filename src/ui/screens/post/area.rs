@@ -183,6 +183,12 @@ impl Area {
         }
     }
 
+    /// How many rows it has with so many columns.
+    pub fn count_rows(&self, columns: usize) -> usize {
+        self.columns.set(columns.max(1));
+        self.rows().len()
+    }
+
     /// The rows that are visible with so much room, so that the cursor is among
     /// them.
     pub fn view(&self, columns: usize, height: usize) -> Range<usize> {

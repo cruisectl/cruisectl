@@ -117,6 +117,7 @@ fn talk(remarks: Vec<Remark>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 

@@ -271,6 +271,12 @@ impl Script for World {
         Ok(criteria)
     }
 
+    async fn for_others(&self, _: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        let harmless =
+            |reason: &String| (!reason.contains("secret")).then(|| reason.to_uppercase());
+        reasons.iter().map(harmless).collect()
+    }
+
     async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {
         self.point().await;
         let time = self.truth().plan.facts_take.unwrap_or(SHORT);

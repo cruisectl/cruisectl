@@ -316,6 +316,7 @@ impl Stage {
             answers: self.world.clone(),
             clock: self.world.clone(),
             hidden: self.team.as_ref().expect("a team").hidden.clone(),
+            reasons: ReasonTurn::default(),
         }
     }
 

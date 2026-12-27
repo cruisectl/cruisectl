@@ -476,6 +476,7 @@ fn talk() -> Talk {
         has_pending_review: true,
         is_cut: true,
         is_refused: true,
+        for_others: vec![(RemarkId("AI_2".into()), "Nobody pays in yen.".into())],
     }
 }
 
