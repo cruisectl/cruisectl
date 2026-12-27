@@ -87,6 +87,7 @@ fn about<'a>(changes: &'a Changes, story: Option<&'a StoryDetails>) -> ToReviewW
         title: "feat: pay by card",
         text: "Sends the card.",
         story,
+        perhaps_stories: &[],
         changes,
     }
 }

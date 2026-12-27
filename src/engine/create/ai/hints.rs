@@ -19,13 +19,17 @@ use crate::domain::{
     AiTarget, Changes, Content, KnownHints, PrId, ReviewHints, Sha, StoryAnswer, StoryDetails,
     StoryKey, Subject,
 };
-use crate::engine::linking::StoryOfPr;
+use crate::engine::linking::{NamedByPr, StoryOfPr};
+use crate::engine::state::State;
 use crate::engine::text::{Label, REPORT};
 use crate::ports::PrTexts;
 use crate::store::{SavedHints, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone.";
+const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
+const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
+                         again.";
 const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
                               nothing was sent.";
 
@@ -37,16 +41,20 @@ pub(super) struct Wanted<'a> {
 }
 
 /// Whose texts they are. After a logout, the account can still look the same.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Logins {
     jira: u64,
     github: u64,
+    /// `gh` can log in somebody else, and only the next sync notices.
+    person: String,
 }
 
 /// All that a question needs, as it was just read.
 struct Material {
     texts: PrTexts,
     story: Option<StoryDetails>,
+    /// All keys that the pull request names, whether they are stories or not.
+    keys: Vec<StoryKey>,
     changes: Changes,
 }
 
@@ -56,12 +64,18 @@ impl Material {
             title: &self.texts.title,
             text: &self.texts.body,
             story: self.story.as_ref(),
+            perhaps_stories: if self.story.is_some() {
+                &[]
+            } else {
+                &self.keys
+            },
             changes: &self.changes,
         }
     }
 
-    fn project(&self) -> Option<&str> {
-        self.story.as_ref().and_then(|story| story.key.project())
+    fn projects(&self) -> Vec<String> {
+        let projects = self.keys.iter().filter_map(StoryKey::project);
+        projects.map(String::from).collect()
     }
 }
 
@@ -69,7 +83,7 @@ impl Material {
 struct Question {
     material: Arc<Material>,
     job: Job,
-    /// Stands for all that the AI gets.
+    /// See [`print`].
     print: String,
 }
 
@@ -107,16 +121,16 @@ impl Engine {
         wanted: &Wanted<'_>,
         cancel: &CancellationToken,
     ) -> Result<StoryAnswer, String> {
-        let logins = self.logins_now();
+        let logins = self.logins_now(&self.lock()).ok_or(NO_PERSON)?;
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
-        let read = || self.question_about(account, logins, wanted);
+        let read = || self.question_about(account, &logins, wanted);
         let choose = async |question: &Question| {
-            let (repo, project) = (&wanted.pr.repo, question.material.project());
-            let mut rules = desk.rules_for_code(repo, project).await?;
+            let (repo, projects) = (&wanted.pr.repo, question.material.projects());
+            let mut rules = desk.rules_for_code(repo, projects).await?;
             if rules.stays_here.is_none() {
-                let story = question.material.story.as_ref();
-                rules.stays_here = self.promise(account, wanted.pr, story).await?;
+                let keys = &question.material.keys;
+                rules.stays_here = self.promise(account, wanted.pr, keys).await?;
             }
             ai.choose(account, (repo, Purpose::Hints), &rules, wanted.agreed)
                 .await
@@ -163,7 +177,7 @@ impl Engine {
         self.log_hints(program, wanted.pr, "ok");
         let saved = SavedHints {
             asked: print,
-            whose: self.lock().github_id().map(Into::into),
+            whose: Some(logins.person.clone()),
             told: KnownHints {
                 pr: wanted.pr.clone(),
                 head: wanted.head.clone(),
@@ -172,16 +186,18 @@ impl Engine {
                 hints,
             },
         };
-        self.keep_hints(account, logins, saved)?;
+        self.keep_hints(account, &logins, saved)?;
         let text = format!("{program} has looked at {}.", wanted.pr);
         Ok(StoryAnswer::Done(text))
     }
 
-    fn logins_now(&self) -> Logins {
-        Logins {
+    /// `None` as long as GitHub hasn't said who is logged in.
+    fn logins_now(&self, state: &State) -> Option<Logins> {
+        Some(Logins {
             jira: *self.logins().borrow(),
             github: *self.github_logins().borrow(),
-        }
+            person: state.github_id()?.into(),
+        })
     }
 
     /// Reads all of it anew. Whatever can't be read stops it, so that the AI never takes it
@@ -189,18 +205,20 @@ impl Engine {
     async fn question_about(
         &self,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
         wanted: &Wanted<'_>,
     ) -> Result<First, String> {
         let pr = wanted.pr;
-        let story = self.lock().story_of_pr(pr);
-        let story = story.ok_or_else(|| format!("{pr} isn't among the open pull requests."))?;
+        let named = self.lock().named_by_pr(pr);
+        let NamedByPr { story, keys } =
+            named.ok_or_else(|| format!("{pr} isn't among the open pull requests."))?;
         let changes = self.changes_now(logins, wanted).await?;
         let (github, asked) = (self.ports().github.clone(), pr.clone());
         let texts = async move { github.pr_texts(&asked).await };
         let texts = self.ask_github_for_user(logins.github, texts).await?;
         let story = match story {
-            StoryOfPr::None => None,
+            StoryOfPr::Unread => return Err(unread(pr, &keys)),
+            StoryOfPr::None | StoryOfPr::Unsure => None,
             StoryOfPr::Known(key) => Some(self.story_for_hints(account, pr, key, "").await?),
             StoryOfPr::Elsewhere(key) => {
                 let but = " If it isn't its story, link the pull request to another one or to \
@@ -211,6 +229,7 @@ impl Engine {
         let material = Arc::new(Material {
             texts,
             story,
+            keys,
             changes,
         });
         let of = material.clone();
@@ -220,6 +239,9 @@ impl Engine {
             Some((job, print))
         });
         let (job, print) = job.await?.ok_or(NOTHING_TO_SEE)?;
+        if self.logins_now(&self.lock()).as_ref() != Some(logins) {
+            return Err(OTHER_LOGIN.into());
+        }
         if let Some(answer) = self.known_hints(account, logins, wanted, &print) {
             return Ok(First::Known(answer));
         }
@@ -231,12 +253,13 @@ impl Engine {
     }
 
     /// Why the code of this pull request goes to no AI service, if the user was told so when
-    /// they handed over its story. That stays true, whatever the settings say later.
+    /// they handed over its story, or another one that it names. That stays true, whatever
+    /// the settings say later, for as long as cruisectl knows the work.
     async fn promise(
         &self,
         account: &Account,
         pr: &PrId,
-        story: Option<&StoryDetails>,
+        keys: &[StoryKey],
     ) -> Result<Option<String>, String> {
         let branch = {
             let state = self.lock();
@@ -247,7 +270,6 @@ impl Engine {
         let is_its_place = |repo: &str, of: &str| {
             repo.eq_ignore_ascii_case(&pr.repo) && branch.as_deref() == Some(of)
         };
-        let is_its_story = |key: &StoryKey| story.is_some_and(|story| story.key == *key);
         let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
         let (works, lost) = self.book().call(read).await.map_err(|error| {
             format!(
@@ -257,7 +279,7 @@ impl Engine {
         })?;
         if let Some(lost) = lost
             .iter()
-            .find(|lost| is_its_story(&lost.story) || is_its_place(&lost.repo, &lost.branch))
+            .find(|lost| keys.contains(&lost.story) || is_its_place(&lost.repo, &lost.branch))
         {
             return Ok(Some(format!(
                 "What you agreed to when you handed over {} can't be read any more, so its code \
@@ -268,10 +290,13 @@ impl Engine {
         let is_about_it = |saved: &&SavedWork| {
             let (work, whose) = (&saved.work, &saved.beside.account);
             // Another site can have a story with the same key.
-            let is_same_site = whose.is_none() || whose == account;
+            let is_same_site = whose.as_ref().is_none_or(|whose| {
+                let ours = account.as_ref();
+                ours.is_some_and(|ours| ours.has_same_site(whose))
+            });
             work.pr.as_ref() == Some(pr)
                 || is_its_place(&work.repo, &work.branch)
-                || is_same_site && is_its_story(&work.story)
+                || is_same_site && keys.contains(&work.story)
         };
         let mut promised = works.iter().filter(|saved| saved.beside.only_here);
         Ok(promised.find(is_about_it).map(|saved| {
@@ -284,7 +309,7 @@ impl Engine {
     }
 
     /// The changes, if they still lead to the commit that the user sees.
-    async fn changes_now(&self, logins: Logins, wanted: &Wanted<'_>) -> Result<Changes, String> {
+    async fn changes_now(&self, logins: &Logins, wanted: &Wanted<'_>) -> Result<Changes, String> {
         let github = self.ports().github.clone();
         let at = Subject::Changes(wanted.pr.clone());
         let look = async move { github.look(&at).await };
@@ -323,7 +348,7 @@ impl Engine {
     fn known_hints(
         &self,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
         wanted: &Wanted<'_>,
         print: &str,
     ) -> Option<StoryAnswer> {
@@ -344,11 +369,12 @@ impl Engine {
     fn keep_hints(
         &self,
         account: &Account,
-        logins: Logins,
+        logins: &Logins,
         hints: SavedHints,
     ) -> Result<(), String> {
         let mut state = self.lock();
-        if state.whose.account != *account || self.logins_now() != logins {
+        let now = self.logins_now(&state);
+        if state.whose.account != *account || now.as_ref() != Some(logins) {
             return Err(LOGIN_CHANGED.into());
         }
         state.keep_hints(hints);
@@ -382,10 +408,48 @@ async fn hints_of(
     read.await?.map_err(|bad| bad.to_string())
 }
 
+fn unread(pr: &PrId, keys: &[StoryKey]) -> String {
+    let keys: Vec<_> = keys.iter().map(StoryKey::to_string).collect();
+    format!(
+        "{pr} names {}, and Jira hasn't said yet what is on your board, so nothing was sent to an \
+         AI. Sync, then ask again.",
+        keys.join(", ")
+    )
+}
+
+/// Stands for all that we ask and tell. An update with better instructions asks anew.
+///
+/// The program isn't in it: which one works is only known after asking each, and as long as
+/// the first choice is out of order, the user would pay for both in turn.
 fn print(job: &Job) -> String {
+    let mut all = Sha256::new();
+    all.update(&job.instructions);
+    all.update([0]);
+    all.update(job.data.to_string());
     let mut print = String::new();
-    for byte in Sha256::digest(job.data.to_string()) {
+    for byte in all.finalize() {
         let _ = write!(print, "{byte:02x}");
     }
     print
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::ai::Shape;
+
+    #[test]
+    fn other_words_or_other_data_are_another_question() {
+        let job = |instructions: &str, data: &str| Job {
+            instructions: instructions.into(),
+            data: json!(data),
+            shape: Shape::Flag,
+        };
+        let first = print(&job("Look", "at this"));
+        assert_eq!(first, print(&job("Look", "at this")));
+        assert_ne!(first, print(&job("Look closely", "at this")));
+        assert_ne!(first, print(&job("Look", "at that")));
+    }
 }

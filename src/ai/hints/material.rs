@@ -74,6 +74,8 @@ impl<'a> Material<'a> {
             gaps.extend(of_story);
             story
         });
+        let perhaps = about.perhaps_stories.to_vec();
+        gaps.extend((!perhaps.is_empty()).then_some(HintGap::PerhapsStories(perhaps)));
         let (files, of_files) = files(about.changes);
         gaps.extend(of_files);
         Self {

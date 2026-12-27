@@ -63,8 +63,9 @@ impl Purpose {
             ),
             Self::Hints => format!(
                 "May {name} look at pull requests of {project} for you? It gets each one that you \
-                 ask about: its title, its text and its changed lines from GitHub, and the title, \
-                 the description and the criteria of its story from Jira, without the comments. \
+                 ask about: its title, its text, its changed lines with those around them, and \
+                 the names of its files from GitHub, and the title, the description and the \
+                 criteria of its story from Jira, without the comments. \
                  cruisectl leaves out tokens and files that look like a key or a login, but it \
                  doesn't recognize every password. A yes counts for all repos that let {name} \
                  see their code. Each look counts towards your usage."
@@ -72,13 +73,12 @@ impl Purpose {
         }
     }
 
-    /// Why no program of the settings may do it.
+    /// Why no program of the settings may do it, if the rules don't know it better.
     fn refusal(self, project: &str) -> String {
         if self == Self::Hints {
             return format!(
-                "Your settings let no AI program see the code of {project}, so nothing was sent. \
-                 Name one under \"agents\" of each folder of this repo. If you name its model there, \
-                 or have \"programs\" under [ai], add it to those too, with the same model."
+                "Your settings don't let the program that you said yes to see the code of \
+                 {project} any more, so nothing was sent. Ask again."
             );
         }
         format!(
@@ -164,7 +164,8 @@ impl AiDesk {
             }));
         }
         if problems.is_empty() {
-            return Err(purpose.refusal(project));
+            let refusal = rules.refusal.clone();
+            return Err(refusal.unwrap_or_else(|| purpose.refusal(project)));
         }
         Err(problems.join(" "))
     }

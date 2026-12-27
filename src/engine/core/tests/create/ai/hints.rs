@@ -8,11 +8,12 @@ use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
 use crate::domain::{
-    Changes, Content, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId, PrState, Sha,
-    StoryKey, Subject,
+    Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId, PrState,
+    Sha, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
+use crate::engine::state::State;
 use crate::ports::PrTexts;
 use crate::store::wipe_tests::open_next;
 use crate::store::{SavedHints, SavedWork, saved_works};
@@ -180,6 +181,9 @@ async fn a_reviewer_gets_hints_about_the_commit_that_they_see() {
     let story = story.expect("the story");
     assert!(sent.contains(&story.title), "{sent}");
     assert_eq!(known.hints.criteria.len(), story.criteria.len());
+    // Its story is known, so nothing else can be it.
+    let is_perhaps = |gap: &HintGap| matches!(gap, HintGap::PerhapsStories(_));
+    assert!(!known.hints.gaps.iter().any(is_perhaps));
 }
 
 #[tokio::test(start_paused = true)]
@@ -191,7 +195,12 @@ async fn nothing_is_sent_before_the_yes() {
 
     let begins = format!("May Claude Code look at pull requests of {REPO} for you?");
     assert!(question.starts_with(&begins), "{question}");
-    for part in ["its changed lines", "without the comments", "all repos"] {
+    for part in [
+        "its changed lines with those around them",
+        "the names of its files",
+        "without the comments",
+        "all repos",
+    ] {
         assert!(question.contains(part), "{part} in {question}");
     }
     assert!(a.sent().is_empty());
@@ -242,10 +251,162 @@ async fn a_repo_that_allows_no_agent_sends_nothing() {
         let a = reviewer_with(&settings).await;
         a.agree_to("Hints");
         let why = failed(a.asks().await);
-        let begins = format!("Your settings let no AI program see the code of {REPO}");
-        assert!(why.starts_with(&begins), "{why} with {settings}");
+        assert!(
+            why.contains("so nothing was sent."),
+            "{why} with {settings}"
+        );
         assert!(a.sent().is_empty(), "{settings}");
     }
+}
+
+/// The settings count for a project also while no story of it is on the board.
+#[tokio::test(start_paused = true)]
+async fn a_project_that_the_board_lacks_keeps_its_settings() {
+    let other = |agents: &str| {
+        let folder = "path = \"/stories\"\njira_projects = [\"PAY\"]";
+        let claude = repo("/nowhere", "\"claude\"");
+        format!("{claude}[[repos]]\n{folder}\nagents = [{agents}]\n")
+    };
+    let only_local = "Your settings allow only models on this computer for PAY";
+    for (agents, begins) in [
+        ("\"codex\"", "No AI program that may see the code"),
+        (
+            "\"opencode: ollama/qwen3:8b\"",
+            "No AI program that may see",
+        ),
+    ] {
+        let a = reviewer_with(&other(agents)).await;
+        a.agree_to("Hints");
+        has_an_empty_board(&a);
+        a.ai.say(Ok(answer()));
+        let why = failed(a.asks().await);
+        assert!(why.starts_with(begins), "{why}");
+        assert!(a.sent().is_empty());
+    }
+    let local = "\"opencode: ollama/qwen3:8b\"";
+    let settings = format!("[ai]\nprograms = [{local}]\n")
+        + &repo("/nowhere", &format!("{local}, \"claude\""))
+        + &format!(
+            "[[repos]]\npath = \"/stories\"\njira_projects = [\"PAY\"]\nagents = [{local}]\n"
+        );
+    let a = reviewer_with(&settings).await;
+    has_an_empty_board(&a);
+    runs_at(&a, elsewhere());
+    let why = failed(a.asks().await);
+    assert!(why.contains(only_local), "{why}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_settings_of_each_project_that_the_pull_request_names_count() {
+    let settings = repo("/nowhere", "\"claude\"")
+        + "[[repos]]\npath = \"/ops\"\njira_projects = [\"OPS\"]\nagents = [\"codex\"]\n";
+    let a = reviewer_with(&settings).await;
+    a.agree_to("Hints");
+    a.turns(|pr| pr.also = vec![StoryKey("OPS-12".into())])
+        .await;
+    a.ai.say(Ok(answer()));
+    let why = failed(a.asks().await);
+    assert!(why.contains("may also read stories of OPS"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_that_nobody_knows_is_told_beside_the_answer() {
+    let a = reviewer().await;
+    has_an_empty_board(&a);
+    a.ai.say(Ok(answer()));
+
+    assert_eq!(a.asks().await, done(LOOKED));
+
+    let known = a.known().await.expect("hints");
+    let gap = HintGap::PerhapsStories(vec![StoryKey(STORY.into())]);
+    assert!(known.hints.gaps.contains(&gap), "{:?}", known.hints.gaps);
+    let sent = &a.sent()[0];
+    assert_eq!(sent["story"], Value::Null);
+    let left_out = sent["left_out"].to_string();
+    assert!(left_out.contains(STORY), "{left_out}");
+}
+
+/// Such as after an upgrade: GitHub's answer is there, but Jira can't be reached.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_as_long_as_nobody_knows_the_board() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    let forgets = || {
+        a.w.t.engine.change(State::empty_board);
+    };
+    forgets();
+
+    let why = failed(a.asks().await);
+
+    let begins = "shop/billing-api#91 names PAY-129, and Jira hasn't said yet what is on your \
+                  board";
+    assert!(why.starts_with(begins), "{why}");
+    assert!(a.sent().is_empty());
+
+    // It names nothing, so the board doesn't matter.
+    a.turns(|pr| {
+        pr.branch = "token".into();
+        pr.title = "Token refresh".into();
+        pr.also = Vec::new();
+    })
+    .await;
+    forgets();
+    assert_eq!(a.asks().await, done(LOOKED));
+}
+
+/// What to do is something else in each case.
+#[tokio::test(start_paused = true)]
+async fn a_refusal_names_what_stops_it() {
+    let claude = repo("/nowhere", "\"claude\"");
+    let of_pay =
+        "[[repos]]\npath = \"/stories\"\njira_projects = [\"PAY\"]\nagents = [\"codex\"]\n";
+    for (settings, words) in [
+        (
+            String::new(),
+            "Your settings don't know shop/billing-api, so nothing was sent. Add it under \
+             [[repos]], with its \"path\", and name the programs that may see its code under \
+             \"agents\".",
+        ),
+        (
+            format!("[ai]\nprograms = []\n{claude}"),
+            "Your settings turn off all AI programs, so nothing was sent. Name one in \
+             \"programs\" under [ai] first.",
+        ),
+        (
+            claude.clone() + of_pay,
+            "No AI program that may see the code of shop/billing-api may also read stories of \
+             PAY, which this pull request names, so nothing was sent. Look at \"agents\" of the \
+             repos of PAY.",
+        ),
+        (
+            repo("/nowhere", "\"codex\""),
+            "Your settings let no AI program see the code of shop/billing-api, so nothing was \
+             sent. Name one under \"agents\" of each folder of this repo. If you name its model \
+             there, or have \"programs\" under [ai], add it to those too, with the same model.",
+        ),
+    ] {
+        let a = reviewer_with(&settings).await;
+        a.agree_to("Hints");
+        assert_eq!(failed(a.asks().await), words, "{settings}");
+        assert!(a.sent().is_empty(), "{settings}");
+    }
+}
+
+/// The user said yes to one that they have taken away since.
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_a_program_that_is_not_allowed_any_more_counts_for_nothing() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    let request = AiRequest::Hints {
+        id: RUN,
+        pr: pr(),
+        head: a.head(),
+        agreed: Some(target(Program::Copilot)),
+    };
+    let why = failed(a.ask(request).await);
+    let words = "Your settings don't let the program that you said yes to see the code of \
+                 shop/billing-api any more, so nothing was sent. Ask again.";
+    assert_eq!(why, words);
 }
 
 #[tokio::test(start_paused = true)]
@@ -438,19 +599,28 @@ async fn a_pull_request_without_a_story_is_looked_at_too() {
     assert_eq!(a.sent()[0]["story"], Value::Null);
 }
 
-/// Whatever its branch says.
-#[tokio::test(start_paused = true)]
-async fn the_user_says_that_there_is_no_story() {
-    let a = reviewer().await;
-    a.turns(|pr| pr.branch = "PAY-9999-token".into()).await;
+fn links(a: &Author, story: Option<&str>) {
     let link = crate::domain::Deed::Link {
         pr: pr(),
-        story: None,
+        story: story.map(|key| StoryKey(key.into())),
     };
     a.w.t.engine.change(|state| {
         let kept = crate::engine::linking::keep_link(state, &link);
         kept.map(drop).expect("linked");
     });
+}
+
+/// Whatever its branch says, and whatever is on the board.
+#[tokio::test(start_paused = true)]
+async fn the_user_says_that_there_is_no_story() {
+    let a = reviewer().await;
+    a.turns(|pr| pr.branch = "PAY-9999-token".into()).await;
+    a.hands_over("PAY-9999", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    links(&a, None);
     let shown =
         a.w.t
             .now()
@@ -460,9 +630,46 @@ async fn the_user_says_that_there_is_no_story() {
             .cloned();
     assert_eq!(shown.expect("it").link, Link::Manual);
 
+    a.w.t.engine.change(State::empty_board);
     a.ai.say(Ok(answer()));
     assert_eq!(a.asks().await, done(LOOKED));
     assert_eq!(a.sent()[0]["story"], Value::Null);
+    let known = a.known().await.expect("hints");
+    let is_perhaps = |gap: &HintGap| matches!(gap, HintGap::PerhapsStories(_));
+    assert!(!known.hints.gaps.iter().any(is_perhaps));
+}
+
+/// Then nobody has to know the board.
+#[tokio::test(start_paused = true)]
+async fn the_story_that_the_user_linked_is_sent_before_the_board_is_known() {
+    let a = reviewer().await;
+    links(&a, Some(STORY));
+    a.w.t.engine.change(State::empty_board);
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+    assert_ne!(a.sent()[0]["story"], Value::Null);
+}
+
+/// The pull request itself doesn't name it.
+#[tokio::test(start_paused = true)]
+async fn a_promise_counts_for_the_story_that_the_user_linked() {
+    let a = reviewer().await;
+    a.turns(|pr| {
+        pr.branch = "token".into();
+        pr.title = "Token refresh".into();
+        pr.also = Vec::new();
+    })
+    .await;
+    a.hands_over(STORY, |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    a.ai.say(Ok(answer()));
+    links(&a, Some(STORY));
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over PAY-129"), "{why}");
+    assert!(a.sent().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -604,6 +811,61 @@ async fn what_an_ai_says_about_the_story_of_another_account_is_gone() {
     let why = failed(task.await.expect("no panic"));
     assert!(why.starts_with("The login changed meanwhile"), "{why}");
     assert_eq!(a.known().await, None);
+}
+
+/// `gh` can log in somebody else without a word to cruisectl.
+#[tokio::test(start_paused = true)]
+async fn what_an_ai_says_is_not_shown_to_another_person_on_github() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.ai.take(60);
+    let task = a.start(a.hints()).await;
+    let mut data = of_demo(&a.w.t).await;
+    data.me.as_mut().expect("a person").id = "another".into();
+    tell(&a.w.t, data);
+    a.w.t.engine.sync().await;
+
+    let why = failed(task.await.expect("no panic"));
+
+    assert!(why.starts_with("The login changed meanwhile"), "{why}");
+    assert_eq!(a.known().await, None);
+    a.w.t.engine.saved().await;
+    assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+}
+
+/// While it waited for another question, so nobody has paid yet.
+#[tokio::test(start_paused = true)]
+async fn another_person_on_github_stops_a_question_that_waits() {
+    let a = reviewer().await;
+    a.ai.take(60);
+    let other = author_story(&a).await;
+    let task = a.begin(a.hints());
+    wait_ms(1_000).await;
+    a.w.t.engine.change(|state| {
+        let me = state.github.data.me.as_mut();
+        me.expect("a person").id = "another".into();
+    });
+
+    let why = failed(task.await.expect("no panic"));
+
+    assert_eq!(
+        why,
+        "The login changed meanwhile, so nothing was sent. Ask again."
+    );
+    other.await.expect("no panic");
+    assert_eq!(a.sent().len(), 1, "only the other question");
+}
+
+/// Nobody could tell later whose hints they are, and they would be paid for in vain.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_before_github_says_who_is_logged_in() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.w.t.engine.change(|state| state.github.data.me = None);
+    let why = failed(a.asks().await);
+    let words = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask again.";
+    assert_eq!(why, words);
+    assert!(a.sent().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -1014,6 +1276,89 @@ async fn a_promise_about_something_else_stops_nobody() {
     });
     a.ai.say(Ok(answer()));
     assert_eq!(a.asks().await, done(LOOKED));
+}
+
+/// Between two sprints it can be empty.
+fn has_an_empty_board(a: &Author) {
+    a.w.t.engine.change(|state| state.board.stories.clear());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_counts_also_for_a_story_that_the_board_lacks() {
+    let elsewhere = |saved: &mut SavedWork| {
+        saved.work.repo = "shop/other".into();
+        saved.work.branch = "x".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    };
+    let named_by_text = |pr: &mut crate::domain::Pr| {
+        pr.branch = "token".into();
+        pr.title = "Token refresh".into();
+        pr.also = vec![StoryKey("PAY-129".into())];
+    };
+    for is_in_text in [false, true] {
+        let a = reviewer().await;
+        a.hands_over(STORY, elsewhere);
+        if is_in_text {
+            a.turns(named_by_text).await;
+        }
+        has_an_empty_board(&a);
+        a.ai.say(Ok(answer()));
+
+        let why = failed(a.asks().await);
+
+        assert!(why.contains("When you handed over PAY-129"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// Its code can be in there as well.
+#[tokio::test(start_paused = true)]
+async fn a_promise_counts_for_each_story_that_the_pull_request_names() {
+    let a = reviewer().await;
+    a.hands_over("OPS-12", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    a.turns(|pr| pr.also = vec![StoryKey("OPS-12".into())])
+        .await;
+    a.ai.say(Ok(answer()));
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over OPS-12"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_stays_with_another_board_of_the_same_site() {
+    let ours = JiraAccount {
+        site: "shop.example".into(),
+        email: "x@example.com".into(),
+        board: 1,
+    };
+    let changes: [fn(&mut JiraAccount); 3] = [
+        |account| account.board = 2,
+        |account| account.site = "Shop.example".into(),
+        |account| account.email = "y@example.com".into(),
+    ];
+    for change in changes {
+        let a = reviewer().await;
+        a.hands_over(STORY, |saved| {
+            let mut theirs = ours.clone();
+            change(&mut theirs);
+            saved.work.repo = "shop/other".into();
+            saved.work.pr = None;
+            saved.beside.only_here = true;
+            saved.beside.account = Some(theirs);
+        });
+        let account = Some(ours.clone());
+        let engine = &a.w.t.engine;
+        engine.lock().whose.account.clone_from(&account);
+        let why = engine.new_story(account, StoryRequest::Ai(a.hints())).await;
+        let why = failed(why);
+        assert!(why.contains("When you handed over PAY-129"), "{why}");
+        assert!(a.sent().is_empty());
+    }
 }
 
 /// Older versions didn't save whose story it is.

@@ -20,7 +20,8 @@ const _: fn(IsThere, HintPlace, HintGap, NoLines) = |is_there, place, gap, no_li
         | HintGap::TextOfPr
         | HintGap::Story(_)
         | HintGap::Comments
-        | HintGap::Attachments => {}
+        | HintGap::Attachments
+        | HintGap::PerhapsStories(_) => {}
     }
     match no_lines {
         NoLines::Private
@@ -100,5 +101,6 @@ fn gaps() -> Vec<HintGap> {
         HintGap::Story(LeftOut::Description),
         HintGap::Comments,
         HintGap::Attachments,
+        HintGap::PerhapsStories(vec![StoryKey("OPS-12".into())]),
     ]
 }

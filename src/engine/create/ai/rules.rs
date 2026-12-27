@@ -15,6 +15,8 @@ pub(super) struct Rules {
     pub creates: bool,
     /// Why only a model on this computer may get the texts, as a sentence, if that is so.
     pub stays_here: Option<String>,
+    /// Why there is no program for this code, and what to do.
+    pub refusal: Option<String>,
 }
 
 impl Rules {
@@ -31,29 +33,75 @@ impl Rules {
             variables: config.ai.variables.clone(),
             creates: config.ai.stories(project) == AiStories::Create,
             stays_here: stays_here(config, project).then(|| only_here(project)),
+            refusal: None,
         }
     }
-}
 
-impl Rules {
-    /// For code of this repo, together with a story of this project. A program needs a yes
-    /// for each folder of the repo, and has to be allowed for the story too.
-    fn of_code(config: &Config, repo: &str, project: Option<&str>) -> Self {
-        let mut rules = Self::of(config, project.unwrap_or_default());
+    /// For code of this repo, together with stories of these projects. A program needs a yes
+    /// for each folder of the repo, and has to be allowed for each project too.
+    fn of_code(config: &Config, repo: &str, projects: &[String]) -> Self {
+        let mut rules = Self::of(config, "");
+        if rules.programs.is_empty() {
+            rules.refusal = Some(ALL_OFF.into());
+            return rules;
+        }
         let folders = folders_of(config, repo);
+        if folders.is_empty() {
+            rules.programs.clear();
+            rules.refusal = Some(unknown(repo));
+            return rules;
+        }
         rules.programs.retain(|(program, model)| {
             let program = AgentEntry {
                 name: program.command().into(),
                 model: model.clone(),
             };
             let may_see = |agents: &[AgentEntry]| agents.iter().any(|one| one.allows(&program));
-            !folders.is_empty() && folders.iter().all(|(_, agents)| may_see(agents))
+            folders.iter().all(|(_, agents)| may_see(agents))
         });
+        if rules.programs.is_empty() {
+            rules.refusal = Some(not_for_repo(repo));
+        }
+        for project in projects {
+            let of_project = Self::of(config, project);
+            let theirs = &of_project.programs;
+            rules.programs.retain(|program| theirs.contains(program));
+            if rules.programs.is_empty() && rules.refusal.is_none() {
+                rules.refusal = Some(not_for_project(repo, project));
+            }
+            rules.stays_here = rules.stays_here.or(of_project.stays_here);
+        }
         if folders.iter().any(|(_, agents)| are_all_local(agents)) {
             rules.stays_here = Some(only_here(repo));
         }
         rules
     }
+}
+
+const ALL_OFF: &str = "Your settings turn off all AI programs, so nothing was sent. Name one in \
+                       \"programs\" under [ai] first.";
+
+fn unknown(repo: &str) -> String {
+    format!(
+        "Your settings don't know {repo}, so nothing was sent. Add it under [[repos]], with its \
+         \"path\", and name the programs that may see its code under \"agents\"."
+    )
+}
+
+fn not_for_repo(repo: &str) -> String {
+    format!(
+        "Your settings let no AI program see the code of {repo}, so nothing was sent. Name one \
+         under \"agents\" of each folder of this repo. If you name its model there, or have \
+         \"programs\" under [ai], add it to those too, with the same model."
+    )
+}
+
+fn not_for_project(repo: &str, project: &str) -> String {
+    format!(
+        "No AI program that may see the code of {repo} may also read stories of {project}, which \
+         this pull request names, so nothing was sent. Look at \"agents\" of the repos of \
+         {project}."
+    )
 }
 
 /// Whoever allows only models of Ollama wants to keep everything on this computer, unless
@@ -88,14 +136,14 @@ impl Desk {
     pub(super) async fn rules_for_code(
         &self,
         repo: &str,
-        project: Option<&str>,
+        projects: Vec<String>,
     ) -> Result<Rules, String> {
         // The demo has no settings that could allow it, and its AI is made up.
         if self.settings.is_none() {
-            return self.rules(project.unwrap_or_default()).await;
+            return self.rules("").await;
         }
-        let (repo, project) = (repo.to_string(), project.map(String::from));
-        let read = move |config| Rules::of_code(&with_names(config), &repo, project.as_deref());
+        let repo = repo.to_string();
+        let read = move |config| Rules::of_code(&with_names(config), &repo, &projects);
         self.read_rules(read).await
     }
 

@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LeftOut, PrId, Sha, Side};
+use super::{LeftOut, PrId, Sha, Side, StoryKey};
 
 /// The last hints about a pull request. They are only on this computer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +99,9 @@ pub enum HintGap {
     Comments,
     /// The story has files, and the AI got none of them.
     Attachments,
+    /// The pull request names them, but the board has no story of their projects. So nobody
+    /// knows whether one of them is its story, or something else such as `UTF-8`.
+    PerhapsStories(Vec<StoryKey>),
 }
 
 /// Why the AI got no line of a file.
@@ -126,6 +129,13 @@ impl HintGap {
             Self::Story(part) => format!("in the story: {}", part.words()),
             Self::Comments => "the comments of the story".into(),
             Self::Attachments => "the files attached to the story".into(),
+            Self::PerhapsStories(keys) => {
+                let keys: Vec<_> = keys.iter().map(StoryKey::to_string).collect();
+                format!(
+                    "the story, if one of these names is one: {}",
+                    keys.join(", ")
+                )
+            }
         }
     }
 }
