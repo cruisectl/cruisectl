@@ -91,6 +91,27 @@ fn slow_answers_keep_nothing_from_being_read() {
     }
 }
 
+/// The neighbor still shows what it has.
+#[test]
+fn a_page_that_nobody_has_read_goes_before_the_update_of_its_neighbor() {
+    let mut ui = two(true);
+    for wanted in all() {
+        let question = asks_for(&mut ui, 1, &wanted);
+        reply(&mut ui, question);
+    }
+    asks_for(&mut ui, 30, &changes(88));
+    window(&mut ui, "l");
+    ui.keys("6");
+
+    let (ask, about) = ui.looks_for(at(31)).expect("a question");
+    assert!(matches!(about, Subject::Failure { .. }), "{about:?}");
+    assert_eq!(ui.looks_for(at(60)), None, "nothing goes before that");
+    reply(&mut ui, (ask, about));
+
+    asks_for(&mut ui, 61, &talk(88));
+    assert!(!ui.shows("Loading..."), "{}", ui.text());
+}
+
 #[test]
 fn a_pull_request_in_another_tab_is_asked_for_again_once_it_shows() {
     let mut ui = two(false);

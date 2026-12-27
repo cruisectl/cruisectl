@@ -127,8 +127,9 @@ impl App {
     }
 
     /// What the user sees counts, so the screen behind a story waits. Several stories in view
-    /// wait for each other's answer. Whoever has waited longest comes first, or a slow answer
-    /// for one would keep the others from ever being read.
+    /// wait for each other's answer, but not for one that only updates what is there. Whoever
+    /// has waited longest comes first, or a slow answer for one would keep the others from
+    /// ever being read.
     fn ask_for_look(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
         let visible = self.panes.visible();
@@ -145,15 +146,22 @@ impl App {
             let wanted = self.pages[self.open].screen.looks_at(snapshot);
             views.push((&mut self.looks, wanted));
         }
-        if views.iter().any(|(looks, wanted)| looks.awaits_any(wanted)) {
+        let due = views
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (looks, wanted))| {
+                let at = looks.due(wanted, now)?;
+                Some((looks.asked_at(&at), index, at))
+            });
+        let (asked, index, at) = due.min_by_key(|(asked, ..)| *asked)?;
+        if !views
+            .iter()
+            .all(|(looks, wanted)| looks.lets_in(wanted, asked))
+        {
             return None;
         }
-        let due = views.into_iter().filter_map(|(looks, wanted)| {
-            let at = looks.due(wanted, now)?;
-            Some((looks, at))
-        });
-        let (looks, at) = due.min_by_key(|(looks, at)| looks.asked_at(at))?;
-        looks.ask(ask, at.clone(), now);
+        let (looks, wanted) = &mut views[index];
+        looks.ask(ask, at.clone(), wanted, now);
         self.last_ask = ask;
         self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
