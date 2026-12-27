@@ -16,8 +16,8 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, OwnWords, UserWish, Wish, WorkId, WorkRequest};
-use crate::domain::{Story, StoryKey};
+use crate::domain::work::{HandOver, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::{LineRemark, Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
@@ -30,6 +30,12 @@ const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
 const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
 const GIVEN: &str = "The agent gets this comment.";
+const OTHER_NOTES: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s \
+    to see them as they are now.";
+const OLDER_NOTES: &str = "The code has changed since you looked, so it checks first whether \
+    everything still fits.";
+const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
+    again after a restart.";
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
@@ -59,15 +65,58 @@ impl Engine {
                 match may_act {
                     _ if is_new => Err(MOVED_ON.into()),
                     Err(why) => Err(why.into()),
-                    Ok(()) => {
-                        let told = host.pass_on(work, seen, what).await;
-                        told.map(|()| said.into())
-                    }
+                    Ok(()) => match what {
+                        UserWish::SendNotes { text, notes } => {
+                            self.send_notes(&host, work, seen, text, notes).await
+                        }
+                        what => {
+                            let told = host.pass_on(work, seen, what).await;
+                            told.map(|()| said.into())
+                        }
+                    },
                 }
             }
         };
         self.show_works(&host);
         result.map_or_else(ActionOutcome::Failed, ActionOutcome::Done)
+    }
+
+    /// The notes stay on the list of the user until the work has them on the disk. If the
+    /// engine ends in between, they are there twice, but none is lost.
+    async fn send_notes(
+        &self,
+        host: &Host,
+        work: WorkId,
+        seen: Timestamp,
+        text: String,
+        notes: Vec<Noted>,
+    ) -> Result<String, String> {
+        let mut states = host.works.states().into_iter();
+        let its = states.find(|state| state.saved.work.id == work);
+        let its = its.map(|state| state.saved.work);
+        let is_ahead = |one: &Noted| its.as_ref().is_some_and(|work| work.is_ahead_of(one));
+        let is_older = notes.iter().any(is_ahead);
+        let pr = its.and_then(|work| work.pr);
+        let own: Vec<LineRemark> = notes.iter().map(|one| one.note.clone()).collect();
+        if let Some(pr) = &pr
+            && !self.lock().has_notes(pr, &own)
+        {
+            return Err(OTHER_NOTES.into());
+        }
+        let wish = UserWish::SendNotes { text, notes };
+        host.pass_on(work, seen, wish).await?;
+        let is_saved = match &pr {
+            Some(pr) => self.drop_notes(pr, &own).await,
+            None => true,
+        };
+        let given = match own.len() {
+            1 => "The agent has your note now.".into(),
+            count => format!("The agent has your {count} notes now."),
+        };
+        let older = is_older.then_some(OLDER_NOTES);
+        let listed = (!is_saved).then_some(STILL_LISTED);
+        let said = [older, listed].into_iter().flatten();
+        Ok(said.fold(given, |said, more| format!("{said} {more}")))
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
@@ -233,6 +282,9 @@ impl Host {
             UserWish::AskCopilot => Wish::AskCopilot,
             UserWish::WithoutCopilot => Wish::WithoutCopilot,
             UserWish::SendBack(text) => Wish::SendBack(text),
+            UserWish::SendNotes { text, notes } => {
+                return self.works.send_notes(work, text, notes).await;
+            }
             UserWish::Pick(comment) => return self.works.pick(work, comment).await,
             UserWish::Drop => Wish::Drop,
             UserWish::Forget { left } => {

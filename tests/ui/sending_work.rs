@@ -148,7 +148,8 @@ fn a_right_click_offers_it_once() {
 /// The user has written what to change, and the engine has it.
 fn sent_back(s: Snapshot, story_number: u32) -> Ui {
     let mut ui = page_of(s, story_number);
-    ui.keys("C");
+    let effects = ui.keys("C");
+    has_notes(&mut ui, &effects, None);
     ui.keys("Round down");
     let (id, request) = asked_once(&ui.ctrl('s'));
     let WorkRequest::Tell { what, .. } = request else {
@@ -158,6 +159,31 @@ fn sent_back(s: Snapshot, story_number: u32) -> Ui {
     let done = ActionOutcome::Done(String::new());
     ui.app.on_message(outcome(id, done));
     ui
+}
+
+fn one_note(s: &Snapshot, number: u32) -> ReviewDraft {
+    let id = pr_id(number);
+    let pr = s.prs.iter().find(|pr| pr.id == id).expect("known");
+    let note = LineRemark {
+        id: uuid::Uuid::from_u128(1),
+        path: "src/pay.rs".into(),
+        side: Side::New,
+        line: 3,
+        from: None,
+        code: "pay();".into(),
+        near: None,
+        written_at: None,
+        body: "Round down".into(),
+    };
+    ReviewDraft {
+        head: pr.head.clone(),
+        pr: id,
+        verdict: None,
+        body: String::new(),
+        lines: vec![note],
+        lost: Vec::new(),
+        at: now(),
+    }
 }
 
 fn with_team(work: &mut WorkView) {
@@ -199,6 +225,24 @@ fn what_goes_back_to_the_agent_can_be_a_draft_again_and_its_story_goes_back() {
     let back = Action::move_story(StoryKey(IN_REVIEW.into()), status("In Progress").id);
     assert_eq!(*action, back);
     assert_eq!(deeds(&tick(&mut ui)), []);
+}
+
+/// Notes alone take it away from the team just as well.
+#[test]
+fn what_goes_back_with_notes_alone_can_be_a_draft_again() {
+    let s = working(IN_REVIEW, READY, with_team);
+    let mut ui = page_of(s.clone(), 133);
+    let effects = ui.keys("C");
+    let notes = one_note(&s, READY);
+    has_notes(&mut ui, &effects, Some(notes));
+    let (id, _) = asked_once(&ui.ctrl('s'));
+    ui.app
+        .on_message(outcome(id, ActionOutcome::Done(String::new())));
+    let asked = deeds(&tick(&mut ui));
+    assert!(
+        matches!(&asked[..], [(_, Deed::SetDraft { draft: true, .. })]),
+        "{asked:?}"
+    );
 }
 
 #[test]
@@ -294,7 +338,8 @@ fn a_story_that_nobody_can_move_back_stays() {
     for mut s in [elsewhere, no_column] {
         pr_in(&mut s, READY).draft = true;
         let mut ui = open_at_queue_or_page(s);
-        ui.keys("C");
+        let effects = ui.keys("C");
+        has_notes(&mut ui, &effects, None);
         ui.keys("Round down");
         let (id, _) = asked_once(&ui.ctrl('s'));
         let done = ActionOutcome::Done(String::new());
