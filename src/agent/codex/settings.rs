@@ -1,0 +1,109 @@
+//! The settings that Codex gets from us, as the file `config.toml` in its home.
+//!
+//! What makes it ask is the folder without trust: its policy is then `untrusted`, which no
+//! setting can name. In a folder with trust, the repo could switch the questions off.
+
+use std::fmt::Write;
+
+use toml::Value;
+
+/// Parts that no agent needs, or that would ask somebody else than the user, start programs
+/// or talk to other servers.
+pub(super) const OFF: [&str; 21] = [
+    "api_key_model_discovery",
+    "apps",
+    "browser_use",
+    "browser_use_external",
+    "browser_use_full_cdp_access",
+    "computer_use",
+    "daemon_auto_start",
+    "daemon_updates",
+    "external_agent_memory_import",
+    "goals",
+    "guardian_approval",
+    "hooks",
+    "image_generation",
+    "in_app_browser",
+    "memories",
+    "plugin_sharing",
+    "plugins",
+    "remote_plugin",
+    "skill_mcp_dependency_install",
+    "statsig_gates",
+    "tool_suggest",
+];
+/// Every agent has this one. Where it is missing, the answer isn't the list that we know, and
+/// says nothing about the others.
+pub(super) const ALWAYS: &str = "shell_tool";
+
+/// Codex would offer the newer one before the first question, and Enter would take it. It
+/// asks once for each pair, so this says that it has. For a model that isn't here, the user
+/// still sees the offer.
+const NEWER: [(&str, &str); 4] = [
+    ("gpt-5.5", "gpt-6-sol"),
+    ("gpt-5.6-luna", "gpt-6-luna"),
+    ("gpt-5.6-sol", "gpt-6-sol"),
+    ("gpt-5.6-terra", "gpt-6-sol"),
+];
+
+/// Its own sandbox is off, since it can't start inside ours.
+const SAME: &str = r#"approvals_reviewer = "user"
+check_for_update_on_startup = false
+cli_auth_credentials_store = "file"
+forced_login_method = "api"
+sandbox_mode = "danger-full-access"
+web_search = "disabled"
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+[history]
+persistence = "none"
+
+[otel]
+exporter = "none"
+metrics_exporter = "none"
+trace_exporter = "none"
+
+[skills.bundled]
+enabled = false
+"#;
+
+/// For an agent in this folder.
+pub(super) fn settings(folder: &str) -> String {
+    let mut text = String::from(SAME);
+    text += "\n[features]\n";
+    for part in OFF {
+        let _ = writeln!(text, "{part} = false");
+    }
+    text += "\n[notice.model_migrations]\n";
+    for (old, new) in NEWER {
+        let _ = writeln!(text, "\"{old}\" = \"{new}\"");
+    }
+    let folder = Value::String(folder.into());
+    let _ = write!(text, "\n[projects.{folder}]\ntrust_level = \"untrusted\"\n");
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use toml::Table;
+
+    use super::*;
+
+    /// The real Codex 0.180.0 was asked whether it knows all of these names, with
+    /// `--strict-config`. After a change here, ask it again.
+    #[test]
+    fn a_folder_with_any_name_has_no_trust() {
+        for folder in ["/w", "/a folder/it's", "/say \"x\"", "/a.b/ä]", "/a\\b"] {
+            let settings: Table = settings(folder).parse().expect(folder);
+            let trust = &settings["projects"][folder]["trust_level"];
+            assert_eq!(trust.as_str(), Some("untrusted"), "{folder}");
+            assert_eq!(settings["approvals_reviewer"].as_str(), Some("user"));
+            assert_eq!(settings["features"]["hooks"].as_bool(), Some(false));
+        }
+    }
+}

@@ -308,12 +308,9 @@ fn may_start(
     program: Option<Program>,
 ) -> Result<Option<String>, String> {
     let program = match program {
-        Some(program @ (Program::Claude | Program::OpenCode)) => program,
+        Some(program @ (Program::Claude | Program::OpenCode | Program::Codex)) => program,
         Some(Program::Copilot) => {
             return Err(LiveError::UnknownRights(Program::Copilot).to_string());
-        }
-        Some(Program::Codex) => {
-            return Err(LiveError::NotYet(Program::Codex.name().into()).to_string());
         }
         None => return Err(LiveError::NotYet(clean(id)).to_string()),
     };

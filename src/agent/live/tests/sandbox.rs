@@ -14,6 +14,7 @@ async fn an_agent_in_the_sandbox_finds_its_task_and_its_variables() {
         (Program::Claude, CLAUDE, "CLAUDE_CONFIG_DIR"),
         (Program::Copilot, COPILOT, "COPILOT_HOME"),
         (Program::OpenCode, "", "XDG_CONFIG_HOME"),
+        (Program::Codex, "", "CODEX_HOME"),
     ] {
         let fake = Fake::new();
         let places = Places {

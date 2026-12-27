@@ -16,6 +16,7 @@
 
 mod brief;
 mod claude;
+mod codex;
 mod copilot;
 mod error;
 mod limit;
@@ -130,7 +131,7 @@ fn describe(job: &LiveJob, places: &Places, version: &str) -> Result<LiveStart, 
         Program::Claude => &claude::Claude,
         Program::Copilot => &copilot::Copilot,
         Program::OpenCode => &open_code::OpenCode,
-        Program::Codex => return Err(LiveError::NotYet(choice.program.name().into())),
+        Program::Codex => &codex::Codex,
     };
     let command = adapter.command(ask)?;
     let hosts = command.hosts.iter().map(ToString::to_string);
@@ -182,8 +183,7 @@ pub fn check_model(program: Program, model: Option<&str>) -> Result<(), LiveErro
     match (program, model) {
         (Program::OpenCode, Some(model)) => Service::of(model).map(drop).map_err(LiveError::Model),
         (Program::OpenCode, None) => Err(LiveError::NoModel(program)),
-        (Program::Codex, _) => Err(LiveError::NotYet(program.name().into())),
-        (Program::Claude | Program::Copilot, _) => Ok(()),
+        (Program::Claude | Program::Copilot | Program::Codex, _) => Ok(()),
     }
 }
 

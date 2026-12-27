@@ -165,7 +165,10 @@ impl Runner {
                 opened.map(|(home, step)| (home, Care::Key(step)))
             }
             Program::Copilot => Err(unusable(&LiveError::UnknownRights(choice.program))),
-            Program::Codex => Err(unusable(&LiveError::NotYet(choice.program.name().into()))),
+            Program::Codex => {
+                let opened = self.codex_in_terminal(place, *conversation).await;
+                opened.map(|(home, step)| (home, Care::Codex(step)))
+            }
         }
     }
 
@@ -189,8 +192,10 @@ impl Runner {
             &self.version_for(&job, place).await,
         )?;
         add_variables(&mut home, environment)?;
-        if let Care::Key(_) = care {
-            self.asks_the_user(&home, place).await?;
+        match care {
+            Care::Login(_) => {}
+            Care::Key(_) => self.asks_the_user(&home, place).await?,
+            Care::Codex(_) => self.codex_asks(&home, place).await?,
         }
         if let Some(task) = task {
             let saved = spawn_blocking(move || task.save()).await.map_err(crashed)?;

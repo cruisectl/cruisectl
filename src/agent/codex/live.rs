@@ -1,0 +1,109 @@
+//! Codex in a terminal, and whether it asks the user there.
+//!
+//! In a folder without trust it asks before each command and each change of a file. But a
+//! company can switch that off without a word, and so could a later version. So it is asked
+//! before each start what it makes of our settings.
+
+use std::sync::PoisonError;
+
+use serde_json::Value;
+use tokio::task::spawn_blocking;
+use tokio_util::sync::CancellationToken;
+
+use super::home::{self, StepHome};
+use super::settings::{ALWAYS, OFF};
+use crate::agent::home::HomeError;
+use crate::agent::refusal::Refusal;
+use crate::agent::start::crashed;
+use crate::agent::{AgentPlace, Runner};
+use crate::ai::{self, AiError, Version};
+use crate::domain::work::Conversation;
+use crate::pty::AgentHome;
+
+const PROGRAM: ai::Program = ai::Program::Codex;
+/// The oldest one that was seen asking.
+const FIRST: Version = Version(0, 180, 0);
+const AFTER: Version = Version(1, 0, 0);
+
+const ASKS_NOTHING: &str = "Codex doesn't say that it would ask you before it changes files or \
+    runs commands, so the agent didn't start. Update cruisectl, or choose another AI program.";
+const CANT_GO_ON: &str = "Codex can't go on with an earlier conversation in a terminal yet. Start \
+    a new agent for the story.";
+const ODD_FOLDER: &str = "The work folder has a name that isn't text, so Codex can't use it.";
+
+impl Runner {
+    /// Makes the home for a conversation in a terminal, with the key.
+    ///
+    /// It has to be a new one, since nothing of an earlier one is kept.
+    pub(in crate::agent) async fn codex_in_terminal(
+        &self,
+        place: &AgentPlace,
+        conversation: Conversation,
+    ) -> Result<(AgentHome, StepHome), Refusal> {
+        let unusable = |why: &str| Refusal::Home(HomeError::Unusable(why.into()));
+        if conversation.is_started {
+            return Err(unusable(CANT_GO_ON));
+        }
+        let stop = CancellationToken::new();
+        let version = self.ask_program(PROGRAM, &["--version"], place, None, &stop);
+        check_version(&version.await?.whole()?).map_err(Refusal::Version)?;
+
+        let folder = place.folder.to_str().ok_or_else(|| unusable(ODD_FOLDER))?;
+        let (data_dir, folder) = (self.data_dir.clone(), folder.to_string());
+        let company = self.company_folder(PROGRAM);
+        let opening = spawn_blocking(move || home::open(&data_dir, &folder, company));
+        let opened = opening.await.map_err(crashed)?.map_err(Refusal::Home);
+        let (home, step, values) = opened?;
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.add(values);
+        Ok((home, step))
+    }
+
+    /// Asks Codex what it makes of the settings in its home. It has the key then, but no
+    /// network, and can change nothing in the folder.
+    pub(in crate::agent) async fn codex_asks(
+        &self,
+        home: &AgentHome,
+        place: &AgentPlace,
+    ) -> Result<(), Refusal> {
+        let stop = CancellationToken::new();
+        let question = ["doctor", "--json"];
+        let asked = self.ask_program(PROGRAM, &question, place, Some(home.clone()), &stop);
+        // It ends with an error, because it looks for the network too.
+        let answer = asked.await?.text;
+        let about: Value = serde_json::from_str(&answer).map_err(|_| Refusal::Silent)?;
+        if asks(&about["checks"]) {
+            Ok(())
+        } else {
+            Err(Refusal::Home(HomeError::Unusable(ASKS_NOTHING.into())))
+        }
+    }
+}
+
+/// Its own verdict is "ok" also if a company has changed how it asks, so only the values
+/// count. One that is missing is no yes.
+fn asks(checks: &Value) -> bool {
+    let policy = &checks["sandbox.helpers"]["details"]["approval policy"];
+    let settings = &checks["config.load"]["details"];
+    let Some(parts) = settings["enabled feature flags"].as_str() else {
+        return false;
+    };
+    let parts: Vec<_> = parts.split(", ").collect();
+    policy == "UnlessTrusted"
+        && settings["mcp servers"] == "0"
+        && parts.contains(&ALWAYS)
+        && !OFF.iter().any(|part| parts.contains(part))
+}
+
+/// Refuses versions that nobody has looked at, since they may not keep to our settings.
+fn check_version(text: &str) -> Result<(), AiError> {
+    let version = Version::find(text);
+    if version.is_some_and(|version| version >= FIRST && version < AFTER) {
+        return Ok(());
+    }
+    Err(AiError::WrongVersion {
+        program: PROGRAM,
+        version: version.map(|version| version.to_string()),
+        advice: "Agents need Codex 0.180.0 or newer, but not 1.0 yet.",
+    })
+}

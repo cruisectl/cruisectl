@@ -33,6 +33,7 @@ mod runner;
 #[cfg(test)]
 pub(crate) mod samples;
 mod start;
+mod steps;
 mod task;
 mod test_run;
 #[cfg(test)]
