@@ -216,7 +216,7 @@ fn a_story_that_nobody_may_read_is_only_asked_for_by_hand() {
         });
     };
     refuse(&mut ui, 1);
-    let text = "! Only the short text is here. The token lacks a scope.";
+    let text = "! The whole story isn't here. The token lacks a scope.";
     assert!(ui.shows(text), "{}", ui.text());
     for seconds in [20, 300, 3600] {
         assert_eq!(ui.app.on_tick(at(seconds)), [], "{seconds}");

@@ -14,8 +14,10 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::carry_out::{Task, carry_out};
-use super::entries::{accepted, agreed, learned, lines, with_login, with_word, without_request};
+use super::carry_out::{Task, TextNow, carry_out};
+use super::entries::{
+    accepted, agreed, learned, lines, with_login, with_text, with_word, without_request,
+};
 use super::look_up::look_up;
 use super::outside::Page;
 use super::shelf::Hub;
@@ -68,6 +70,7 @@ pub(super) struct Outcome {
     pub weakened: Option<Vec<SeenChange>>,
     /// The story as it was looked at to find out whether it is ready.
     pub checked: Option<Fingerprint>,
+    pub text: Option<TextNow>,
     pub notes: Vec<(NoteKind, Note)>,
 }
 
@@ -80,6 +83,7 @@ impl From<Event> for Outcome {
             story: None,
             weakened: None,
             checked: None,
+            text: None,
             notes: Vec::new(),
         }
     }
@@ -240,7 +244,7 @@ impl Driver {
     async fn take(&mut self, news: &News) -> Result<bool, StoreError> {
         let now = self.hub.outside.clock.now();
         let before = &self.saved;
-        let rules = self.hub.rules_of(&before.work.repo);
+        let rules = self.hub.rules_for(before);
         let (event, outcome) = match news {
             News::Restart => (None, None),
             News::Mail(mail) => (Some(&mail.event), None),
@@ -257,6 +261,7 @@ impl Driver {
                     .unwrap_or_else(|| after_restart(&before.work))
             }
         };
+        let work = with_text(work, outcome);
         let order = order.or_else(|| self.look_at_github(&work, event, now));
         if order == Some(Order::Stop) {
             // It ends even if this can't be saved: that does no harm.
