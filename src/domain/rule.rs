@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::review::Said;
 use super::work::FindingId;
 use super::{FilePlace, Likeness, PrId, RemarkId};
-pub use answer::{NoSuggestions, read_suggestions, shape};
+pub use answer::{NoSuggestions, read_suggestions};
 
 /// A pattern has to come from at least so many comments.
 pub const LEAST_COMMENTS: usize = 3;
@@ -183,7 +183,7 @@ fn that_count(comments: &[Comment]) -> Vec<&Comment> {
 }
 
 impl<'a> Asked<'a> {
-    /// `declined` is all that the user didn't want so far.
+    /// `declined` is all that the user didn't want so far, the newest last.
     pub fn new(
         comments: &'a [Comment],
         guide: &'a [GuideFile],
@@ -212,6 +212,10 @@ impl<'a> Asked<'a> {
 
     pub fn guide(&self) -> &'a [GuideFile] {
         self.guide
+    }
+
+    pub fn declined(&self) -> &'a [Suggestion] {
+        self.declined
     }
 
     /// Whether the comments could make a rule at all. Otherwise nobody has to pay for a

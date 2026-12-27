@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::{
     Asked, LONGEST_SENTENCE, LONGEST_WORDS, MOST_SUGGESTIONS, Removal, Rule, Source, Suggestion,
@@ -16,53 +16,6 @@ use crate::domain::review::Said;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the AI gave no answer in the form that it was asked for")]
 pub struct NoSuggestions;
-
-/// The form of an answer, as a JSON Schema. What the parts mean, the question has to say.
-///
-/// In a rule:
-/// - `way`: who can watch over it, the first of `linter`, `test` and `sentence` that can.
-/// - `words`: the rule, or what the linter or the test should do.
-/// - `why`: why no linter and no test can do it. Only a `sentence` needs it.
-/// - `comments`: the numbers of the comments that it comes from.
-///
-/// In a removal:
-/// - `file`, `first` and `last`: the lines of the guide that can go.
-/// - `text`: these lines word for word, so that a wrong number is noticed.
-/// - `same_as`: the line of the same file that says the same, or `null` if they are outdated.
-/// - `why`: why they can go.
-pub fn shape() -> Value {
-    let object = |parts: Value| {
-        let names: Vec<&String> = parts
-            .as_object()
-            .into_iter()
-            .flat_map(|it| it.keys())
-            .collect();
-        json!({
-            "type": "object",
-            "required": names,
-            "properties": parts,
-            "additionalProperties": false,
-        })
-    };
-    let list = |of: Value| json!({ "type": "array", "items": of });
-    let number = || json!({ "type": "integer" });
-    let text = || json!({ "type": "string" });
-    let rule = object(json!({
-        "way": { "type": "string", "enum": ["linter", "test", "sentence"] },
-        "words": text(),
-        "why": { "type": ["string", "null"] },
-        "comments": list(number()),
-    }));
-    let removal = object(json!({
-        "file": text(),
-        "first": number(),
-        "last": number(),
-        "text": text(),
-        "same_as": { "type": ["integer", "null"] },
-        "why": text(),
-    }));
-    object(json!({ "rules": list(rule), "removals": list(removal) }))
-}
 
 /// What of an answer holds. `asked` has to be what the AI got, since another list has other
 /// numbers.
@@ -103,7 +56,9 @@ pub fn read_suggestions(answer: &Value, asked: &Asked<'_>) -> Result<Suggestions
 struct RawRule {
     way: RawWay,
     words: String,
-    why: Option<String>,
+    /// Empty if a linter or a test can do it.
+    why: String,
+    /// Their numbers.
     comments: Vec<u64>,
 }
 
@@ -121,8 +76,10 @@ struct RawRemoval {
     file: String,
     first: usize,
     last: usize,
+    /// The lines word for word, so that a wrong number is noticed.
     text: String,
-    same_as: Option<usize>,
+    /// The line that says the same, or 0 if they are outdated.
+    same_as: usize,
     why: String,
 }
 
@@ -151,7 +108,7 @@ impl RawRule {
             RawWay::Linter => Way::Linter,
             RawWay::Test => Way::Test,
             RawWay::Sentence => Way::Sentence {
-                why: said(self.why.as_deref().unwrap_or_default(), LONGEST_WORDS)?,
+                why: said(&self.why, LONGEST_WORDS)?,
             },
         };
         let rule = Rule {
@@ -206,12 +163,11 @@ impl RawRemoval {
             return Err(WhyDropped::MadeUp);
         }
         let same_as = match self.same_as {
-            Some(number) => {
-                let index = number.checked_sub(1).ok_or(WhyDropped::MadeUp)?;
-                let line = all.get(index).filter(|line| says_something(line));
+            0 => None,
+            number => {
+                let line = all.get(number - 1).filter(|line| says_something(line));
                 Some((number, line.ok_or(WhyDropped::MadeUp)?.to_string()))
             }
-            None => None,
         };
         let removal = Removal {
             file: self.file.clone(),

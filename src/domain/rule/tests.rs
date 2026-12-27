@@ -61,7 +61,7 @@ fn removal(first: usize, last: usize, text: &str, same_as: Option<usize>) -> Val
         "first": first,
         "last": last,
         "text": text,
-        "same_as": same_as,
+        "same_as": same_as.unwrap_or(0),
         "why": "Line 3 says it.",
     })
 }
@@ -197,7 +197,7 @@ mod rules_from_comments {
     fn a_linter_and_a_test_need_no_reason() {
         for (name, way) in [("linter", Way::Linter), ("test", Way::Test)] {
             let mut raw = rule(name, RULE, &[1, 2, 4]);
-            raw["why"] = Value::Null;
+            raw["why"] = json!("");
             let found = rules(&[raw]);
             let [Suggestion::Rule(rule)] = &found.good[..] else {
                 panic!("one rule for {name}, but got {found:?}");
@@ -208,9 +208,9 @@ mod rules_from_comments {
 
     #[test]
     fn a_sentence_has_to_say_why_no_check_can_do_it() {
-        for why in [Value::Null, json!(" - ")] {
+        for why in ["", " - "] {
             let mut raw = rule("sentence", RULE, &[1, 2, 4]);
-            raw["why"] = why;
+            raw["why"] = json!(why);
             assert_eq!(rules(&[raw]), dropped(WhyDropped::Unclear));
         }
     }
@@ -401,7 +401,6 @@ mod removing {
             removal(2, 2, "", None),
             removal(6, 6, text, Some(2)),
             removal(6, 6, text, Some(8)),
-            removal(6, 6, text, Some(0)),
         ];
         for raw in wrong {
             let found = removals(slice::from_ref(&raw));
@@ -509,7 +508,7 @@ mod forms {
             json!({ "rules": [], "removals": {} }),
             json!({ "rules": [], "removals": [], "more": 1 }),
             json!([[], []]),
-            answer(&[json!(["linter", RULE, null, [1, 2, 4]])], &[]),
+            answer(&[json!(["linter", RULE, "", [1, 2, 4]])], &[]),
             answer(&[Value::Null], &[]),
             answer(&[rule("wish", RULE, &[1, 2, 4])], &[]),
         ];
@@ -521,28 +520,6 @@ mod forms {
     #[test]
     fn nothing_to_suggest_is_an_answer() {
         assert_eq!(rules(&[]), Suggestions::default());
-    }
-
-    #[test]
-    fn the_form_asks_for_every_part() {
-        let shape = shape();
-        for (list, part) in [
-            ("rules", rule("test", RULE, &[1])),
-            ("removals", removal(1, 1, "a", None)),
-        ] {
-            let items = &shape["properties"][list]["items"];
-            let asked: BTreeSet<&String> = items["properties"]
-                .as_object()
-                .expect("parts")
-                .keys()
-                .collect();
-            let given: BTreeSet<&String> = part.as_object().expect("parts").keys().collect();
-            assert_eq!(asked, given, "{list}");
-            assert_eq!(
-                items["required"].as_array().map(Vec::len),
-                Some(given.len())
-            );
-        }
     }
 
     #[test]
