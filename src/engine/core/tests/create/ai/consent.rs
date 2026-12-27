@@ -182,7 +182,7 @@ async fn the_next_program_is_never_used_without_a_question() {
         let (question, asked) = consent(a.ask(request.clone()).await);
         assert!(
             question.starts_with(
-                "Claude Code isn't logged in. Run this in a terminal: claude auth login\n\
+                "Claude Code isn't logged in. Run `claude auth login` in a terminal.\n\
                  May GitHub Copilot CLI write"
             ),
             "{question}"
@@ -218,4 +218,35 @@ async fn the_consent_of_another_account_doesnt_count() {
         consent(a.ask(write(NOTE)).await);
     }
     assert!(a.ai.runs().is_empty());
+}
+
+/// Otherwise nobody could tell where a command ends.
+#[tokio::test(start_paused = true)]
+async fn a_command_to_type_is_apart_from_what_follows_it() {
+    let a = author().await;
+    a.ai.say(Err(AiError::Failed {
+        program: Program::Claude,
+        code: Some(1),
+    }));
+    let result = ended(a.ask(write(NOTE)).await);
+    assert_eq!(
+        result.text,
+        "Not created. Claude Code stopped with an error (exit code 1). To see why, run `claude` \
+         in a terminal. It's a draft in :backlog."
+    );
+
+    let file = a.w.t.dir.path().join("settings.toml");
+    std::fs::write(file, "[ai]\nprograms = [\"claude\", \"copilot\"]\n").expect("write");
+    for program in [Program::Claude, Program::Copilot] {
+        a.ai.is(crate::ai::Status {
+            login: Login::No,
+            ..ready(program)
+        });
+    }
+    let result = ended(a.ask(write("Something else")).await);
+    assert_eq!(
+        result.text,
+        "Not created. Claude Code isn't logged in. Run `claude auth login` in a terminal. GitHub \
+         Copilot CLI isn't logged in. Run `copilot login` in a terminal. It's a draft in :backlog."
+    );
 }

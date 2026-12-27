@@ -174,7 +174,7 @@ fn problem(status: &Status) -> Option<String> {
     }
     let command = &status.login_command;
     (status.login == Login::No)
-        .then(|| format!("{program} isn't logged in. Run this in a terminal: {command}"))
+        .then(|| format!("{program} isn't logged in. Run `{command}` in a terminal."))
 }
 
 fn target(choice: &Choice) -> AiTarget {
