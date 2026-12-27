@@ -1,3 +1,18 @@
+[workspace]
+members = ["crates/*"]
+# Without these, `cargo test` and the like would silently leave the inner crates out.
+default-members = [".", "crates/*"]
+
+# What more than one crate uses.
+[workspace.dependencies]
+fastrand = "2"
+jiff = { version = "1.1", features = ["serde"] }
+saphyr-parser = "0.4"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11.3"
+thiserror = "2"
+toml = "1"
+
 [package]
 name = "cruisectl"
 version = "0.1.0"
@@ -36,10 +51,11 @@ base64 = "0.23"
 clap = { version = "4.6", features = ["derive"] }
 # The other way to read misses what comes at once until the next key.
 crossterm = { version = "0.29", features = ["use-dev-tty"] }
+cruisectl-weakened = { version = "0.1.0", path = "crates/weakened" }
 directories = "6"
-fastrand = "2"
+fastrand.workspace = true
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
-jiff = { version = "1.1", features = ["serde"] }
+jiff.workspace = true
 keyring-core = "1.1"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 process-wrap = { version = "11.1", default-features = false, features = ["process-session", "tokio1"] }
@@ -50,18 +66,18 @@ rpassword = "7"
 rusqlite = { version = "0.43", features = ["backup", "bundled"] }
 rusqlite_migration = "2.9"
 rustix = { version = "1", features = ["event", "fs", "net", "process", "pty", "stdio", "termios", "time"] }
-saphyr-parser = "0.4"
-serde = { version = "1", features = ["derive"] }
+saphyr-parser.workspace = true
+serde.workspace = true
 serde_json = { version = "1", features = ["float_roundtrip"] }
-sha2 = "0.11.3"
+sha2.workspace = true
 signal-hook = "0.4"
 similar = { version = "3.3", default-features = false, features = ["std", "text"] }
 strsim = "0.11"
 tempfile = "3"
-thiserror = "2"
+thiserror.workspace = true
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
-toml = "1"
+toml.workspace = true
 tracing = { version = "0.1", default-features = false }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 unicode-segmentation = "1.12"
@@ -82,10 +98,13 @@ vt100 = "0.18"
 [profile.dev.package."*"]
 opt-level = 1
 
-[lints.rust]
+[lints]
+workspace = true
+
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 cargo = { level = "warn", priority = -1 }

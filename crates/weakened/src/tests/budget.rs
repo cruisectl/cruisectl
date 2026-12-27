@@ -129,10 +129,10 @@ fn every_file_takes_from_the_budget_of_its_commit() {
     assert_eq!([read(), read(), read(), read()], [true, true, false, false]);
 }
 
-/// This file has more tests than most of the others here.
+/// Together they have more tests than most files.
 #[test]
 fn real_files_stay_far_below_the_budget() {
-    let source = include_str!("../../proof/tests.rs");
+    let source = [include_str!("search.rs"), include_str!("limits.rs")].concat();
     let names: Vec<_> = source
         .split("\n    fn ")
         .chain(source.split("\nfn "))
@@ -141,7 +141,7 @@ fn real_files_stay_far_below_the_budget() {
     let names: Vec<_> = names.filter(|name| name.contains('_')).collect();
     assert!(names.len() > 30, "{names:?}");
     work::take();
-    let text = Text::Whole(source.into());
+    let text = Text::Whole(source.clone());
     let named = tests_named("src/a.rs", &text, &names, true, &mut Budget::default());
     assert!(!named.found.is_empty());
     let steps = work::take();
