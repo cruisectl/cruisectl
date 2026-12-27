@@ -1,5 +1,6 @@
 //! Tokens: kept in the keyring or the environment, and never shown.
 
+mod ending;
 pub mod github;
 pub mod jira;
 
@@ -21,6 +22,7 @@ use zeroize::Zeroizing;
 
 use crate::cli::Service;
 use crate::engine::blocking;
+use ending::{Ended, unless_it_ends};
 
 const KEYRING_NAME: &str = "cruisectl";
 /// A part of something shorter could be a part of any word.
@@ -91,11 +93,11 @@ impl Keyring {
         }
     }
 
-    fn ask<T>(
+    fn ask<T: Send + 'static>(
         &self,
         service: Service,
         repeat: Repeat,
-        question: impl Fn(&Entry) -> keyring_core::Result<T>,
+        question: impl Fn(&Entry) -> keyring_core::Result<T> + Clone + Send + 'static,
     ) -> Result<Option<T>, SecretError> {
         let kind = match service {
             Service::Jira => "jira",
@@ -103,12 +105,13 @@ impl Keyring {
         };
         let user = format!("{}/{kind}", self.profile);
         let answer = ask_over(&KEPT, Store::new, repeat, |store| {
-            question(&store.build(KEYRING_NAME, &user, None)?)
+            let (store, user, question) = (store.clone(), user.clone(), question.clone());
+            unless_it_ends(move || question(&store.build(KEYRING_NAME, &user, None)?))
         });
         match answer {
-            Ok(answer) => Ok(Some(answer)),
-            Err(Error::NoEntry) => Ok(None),
-            Err(_) => Err(SecretError::Unreachable),
+            Ok(Ok(answer)) => Ok(Some(answer)),
+            Ok(Err(Error::NoEntry)) => Ok(None),
+            Ok(Err(_)) | Err(Ended) => Err(SecretError::Unreachable),
         }
     }
 }
@@ -120,7 +123,8 @@ impl SecretStore for Keyring {
     }
 
     fn set(&self, service: Service, secret: &Secret) -> Result<(), SecretError> {
-        let save = |entry: &Entry| entry.set_password(secret.expose());
+        let secret = secret.clone();
+        let save = move |entry: &Entry| entry.set_password(secret.expose());
         let saved = self.ask(service, Repeat::Never, save)?;
         saved.ok_or(SecretError::Unreachable)
     }
@@ -141,30 +145,34 @@ enum Repeat {
 }
 
 /// Asks over the kept connection, or over a new one. A connection ends with the
-/// keyring, so one that failed is never kept.
+/// keyring, so one that failed is never kept. If the keyring ended while it was asked,
+/// that is the answer: the next one could show another window.
 fn ask_over<C, T>(
     kept: &Mutex<Option<C>>,
     connect: impl Fn() -> keyring_core::Result<C>,
     repeat: Repeat,
-    question: impl Fn(&C) -> keyring_core::Result<T>,
-) -> keyring_core::Result<T> {
+    question: impl Fn(&C) -> Result<keyring_core::Result<T>, Ended>,
+) -> Result<keyring_core::Result<T>, Ended> {
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(connection) = kept.take() {
-        let answer = question(&connection);
+        let answer = question(&connection)?;
         if is_from_the_keyring(&answer) {
             *kept = Some(connection);
-            return answer;
+            return Ok(answer);
         }
         if repeat == Repeat::Never {
-            return answer;
+            return Ok(answer);
         }
     }
-    let connection = connect()?;
-    let answer = question(&connection);
+    let connection = match connect() {
+        Ok(connection) => connection,
+        Err(error) => return Ok(Err(error)),
+    };
+    let answer = question(&connection)?;
     if is_from_the_keyring(&answer) {
         *kept = Some(connection);
     }
-    answer
+    Ok(answer)
 }
 
 /// Such an answer is final. Asked again after a "no", the owner of a locked keyring
