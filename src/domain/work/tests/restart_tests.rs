@@ -91,6 +91,11 @@ fn after_a_restart_the_user_hears_whether_a_program_is_in_their_folder() {
         assert!(!free.may_be_in_folder(), "{step:?}");
         assert_eq!(free.hold, Some(Hold::TakenOver));
         assert_eq!(send(&free, &Event::Time), Next::rest(free.clone()));
+
+        let stopping = taken(step);
+        assert!(stopping.may_be_in_folder(), "{step:?}");
+        let stopped = send(&stopping, &ends(&stopping, StepEnd::Stopped)).work;
+        assert!(!stopped.may_be_in_folder(), "{step:?}");
     }
     // These run elsewhere, and are only looked up once the user hands the work back.
     for step in [Step::Push, Step::Describe] {

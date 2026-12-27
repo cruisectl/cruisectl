@@ -177,11 +177,6 @@ impl Folders for GitFolders {
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let (folders, folder) = self.open(work).await?;
         let path = clean(&folder.path().to_string_lossy());
-        if !is_folder_quiet(&folder).await? {
-            return Err(question(format!(
-                "A program from an earlier step still runs in the work folder {path}"
-            )));
-        }
         if look_at_programs(&folder, quiet::has_visitor).await? {
             return Err(question(format!(
                 "A terminal or another program is still open in the work folder {path}"

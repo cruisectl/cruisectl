@@ -57,10 +57,8 @@ impl Look<'_> {
             _ => Ok(Found::NotDone),
         };
         match found {
-            // A push has to be known, but all else is tested and committed anew.
-            Ok(Found::Unclear) if self.is_with_user() && self.record.step != Step::Push => {
-                Found::NotDone
-            }
+            // All of it is tested and committed anew, and the next push looks again.
+            Ok(Found::Unclear) if self.is_with_user() => Found::NotDone,
             found => found.unwrap_or_else(|failure| later(&failure)),
         }
     }
@@ -148,7 +146,7 @@ impl Look<'_> {
         };
         match self.pr(id).await {
             Ok(pr) if pr.state != PrState::Open => Found::ClosedPr(id.clone()),
-            Ok(pr) if !pr.draft && !work.is_ready => Found::ReadyPr,
+            Ok(pr) if !pr.draft => Found::ReadyPr,
             Ok(_) => Found::NotDone,
             Err(found) => found,
         }

@@ -104,6 +104,10 @@ impl Turn<'_> {
         let Some(record) = open_step(&work, id) else {
             return Next::rest(work);
         };
+        if *found == Found::ReadyPr {
+            let is_ready = true;
+            return self.found(Work { is_ready, ..work }, id, &Found::NotDone, spent);
+        }
         // While nobody knows how it ended, the time isn't known either.
         let spent = match found {
             Found::Unclear | Found::Failed { .. } => spent,
@@ -153,22 +157,13 @@ impl Turn<'_> {
             }
             _ if is_left(&work, &record) => self.proceed(closed(work)),
             Found::Done(result) => self.done(work, &record, result),
-            Found::ReadyPr => {
-                let is_ready = true;
-                let work = closed(Work { is_ready, ..work });
-                if work.hold.is_some() {
-                    Next::rest(work)
-                } else {
-                    self.begin(work, step)
-                }
-            }
-            Found::NotDone if record.attempt > 0 => {
+            Found::NotDone | Found::ReadyPr if record.attempt > 0 => {
                 let unknown = || "it didn't come to an end".into();
                 let why = record.why.clone().unwrap_or_else(unknown);
                 self.retry(work, &record, Need::StepFailed { step, why })
             }
-            Found::NotDone if work.hold.is_some() => Next::rest(closed(work)),
-            Found::NotDone => self.begin(work, step),
+            Found::NotDone | Found::ReadyPr if work.hold.is_some() => Next::rest(closed(work)),
+            Found::NotDone | Found::ReadyPr => self.begin(work, step),
             Found::ForeignCommit => self.ask(closed(work), Need::ForeignCommit),
             Found::ClosedPr(pr) => self.ask(closed(work), Need::PrClosed(pr.clone())),
         }

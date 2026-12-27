@@ -276,3 +276,32 @@ async fn as_long_as_a_program_may_be_in_the_folder_the_user_can_see_that() {
     assert_eq!(shown(&stage), None);
     assert_eq!(stage.work(id).hold, Some(Hold::TakenOver));
 }
+
+/// Only the user who has the folder can solve them there.
+#[tokio::test(start_paused = true)]
+async fn the_marks_of_our_merge_are_shown_to_the_user_who_has_the_folder() {
+    let (stage, id) = taken(Plan::default()).await;
+    let mut state = stage.state(id);
+    let files = vec!["src/pay.rs".to_owned()];
+    state.saved.work.open = vec![Open::Conflict(files.clone())];
+    assert_eq!(seen(state.clone(), &[], false).conflict, files);
+    state.saved.work.hold = Some(Hold::Paused);
+    assert_eq!(seen(state, &[], false).conflict, Vec::<String>::new());
+}
+
+/// After a pause nothing is tested anew, so a commit of somebody else would be taken for ours.
+#[tokio::test(start_paused = true)]
+async fn a_strange_commit_during_a_pause_is_still_unclear() {
+    let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
+    stage.until_step(id, Step::Commit).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.kill();
+    commit_by_hand(&stage, "+strange");
+    stage.start().await;
+    stage.wish(id, Wish::Go).await;
+    sleep(Duration::from_secs(120)).await;
+    let work = stage.work(id);
+    assert_eq!(work.phase, Phase::Doing(Step::Commit));
+    assert_eq!(work.wait.map(|wait| wait.why), Some(Why::StepUnclear));
+}
