@@ -4,7 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use tokio::runtime::{Builder, Runtime};
-use tokio::task::spawn_blocking;
+use tokio::task::{JoinHandle, spawn_blocking};
 
 use super::super::child::{last_step, stop_all_with};
 use super::super::start::start_sending;
@@ -109,15 +109,16 @@ fn an_agent_ends_with_the_runtime() {
 
 /// Ignores the closed terminal, but has it open.
 const STUBBORN: &str = "trap '' HUP; echo ready; while :; do sleep 0.05; done";
+/// Needs a moment to save something once its terminal is closed.
+const SLOW: &str = "trap 'sleep 0.3; : >saved; exit' HUP; echo ready; while :; do sleep 0.01; done";
 
 #[tokio::test]
 async fn all_are_stopped_at_the_same_time() {
     let shells = [Shell::new(), Shell::new(), Shell::new()];
     let mut all = vec![with_job(&shells[0]).await];
     all.push(shells[1].start(&format!("({STUBBORN}) & read -r _")));
-    // One that needs a moment, and doesn't get it if it has to wait for others.
-    let slow = "trap 'sleep 0.3; : >saved; exit' HUP; echo ready; while :; do sleep 0.01; done";
-    all.push(shells[2].start(slow));
+    // It doesn't get its moment if it has to wait for others.
+    all.push(shells[2].start(SLOW));
     let fake = Fake::new();
     if has_sandbox() {
         let launch = fake.launch(STUBBORN, fake.agent());
@@ -144,27 +145,45 @@ fn one_second_is_kept_for_killing_or_half_of_a_short_limit() {
     }
 }
 
-#[tokio::test]
-async fn whoever_is_left_for_the_last_step_gets_no_more_time() {
-    let shell = Shell::new();
-    let running = shell.start(&format!("({STUBBORN}) & read -r _"));
-    read_until(&running, "ready").await;
-    // This clock stands still while the thread below looks, but for one step. So
-    // nobody's time to end by itself is ever over.
-    tokio::time::pause();
-    let looking = spawn_blocking(move || {
+/// Looks until this is true, for as long as a busy computer may need. A clock that
+/// was paused stands still meanwhile.
+fn look_for(is_true: impl Fn() -> bool + Send + 'static) -> JoinHandle<bool> {
+    spawn_blocking(move || {
         let begin = Instant::now();
-        while !shell.all().is_empty() && begin.elapsed() < PATIENCE {
+        while !is_true() {
+            if begin.elapsed() > PATIENCE {
+                return false;
+            }
             thread::sleep(Duration::from_millis(10));
         }
-        shell.all()
-    });
+        true
+    })
+}
 
-    let stopping = stop_all_with([&running], LIMIT, LIMIT);
-    let step = tokio::time::advance(Duration::from_millis(1));
-    let (left, _, ()) = tokio::join!(looking, stopping, step);
+#[tokio::test]
+async fn nobody_is_killed_before_the_last_step_or_waited_for_after_it_began() {
+    let [first, second] = [Shell::new(), Shell::new()];
+    let stubborn = first.start(&format!("({STUBBORN}) & read -r _"));
+    let slow = second.start(SLOW);
+    for one in [&stubborn, &slow] {
+        read_until(one, "ready").await;
+    }
+    // From here on, only the steps below move the clock. So the time that a program
+    // has to end by itself is never over.
+    tokio::time::pause();
+    let steps = async {
+        let saved = second.path("saved");
+        let saved = look_for(move || saved.exists());
+        // The last of the two seconds is for killing.
+        tokio::time::advance(Duration::from_millis(999)).await;
+        assert!(saved.await.expect("should look"), "no time to save");
 
-    assert_eq!(left.expect("should look"), [0; 0]);
+        let gone = look_for(move || first.all().is_empty());
+        tokio::time::advance(Duration::from_millis(2)).await;
+        assert!(gone.await.expect("should look"), "not killed in time");
+    };
+
+    tokio::join!(stop_all([&stubborn, &slow], LIMIT), steps);
 }
 
 #[tokio::test]
