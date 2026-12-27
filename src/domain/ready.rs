@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::plain::comparable;
-use super::{Linked, Missing, Readiness, RichComment, Story, StoryDetails};
+use super::{Linked, Missing, Readiness, RichComment, StoryDetails};
 use crate::clean::clean;
 
 mod mark;
@@ -46,7 +46,8 @@ impl Fingerprint {
 
     /// Take the details as a whole. If the comments could not be read, this can
     /// be another one than before, although nobody changed the story.
-    pub fn of(story: &Story, details: &StoryDetails) -> Self {
+    #[cfg(test)]
+    pub fn of(story: &super::Story, details: &StoryDetails) -> Self {
         Self::with_title(&story.title, details)
     }
 

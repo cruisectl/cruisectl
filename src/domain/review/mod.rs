@@ -319,6 +319,7 @@ impl ReviewAnswer {
     /// Whether no finding stands in the way of `head`: none is open, disputed or
     /// unanswered, and no important one was left out. It says nothing about the
     /// criteria.
+    #[cfg(test)]
     pub fn is_settled(&self, head: &Sha) -> bool {
         self.left_out.high == 0
             && self.open_for(head).is_some_and(|open| open.is_empty())

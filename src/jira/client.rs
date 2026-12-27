@@ -203,6 +203,7 @@ impl Client {
     /// Changes something. It's sent once: Jira can't tell a repeated change
     /// from a second one. If it's unknown whether the change was made, the
     /// error is [`PortError::NoAnswer`].
+    #[cfg(test)]
     pub async fn send(
         &self,
         method: Method,

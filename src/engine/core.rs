@@ -123,6 +123,7 @@ impl Engine {
     /// Shows the action at once and returns when Jira has answered. It goes on
     /// even if the caller stops waiting. A client answers a question with the
     /// same `request` number and `confirmed`. Needs a Tokio runtime.
+    #[cfg(test)]
     pub async fn act(
         &self,
         client: Uuid,

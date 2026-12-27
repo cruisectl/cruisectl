@@ -7,8 +7,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::ai::local::{
-    LocalError, LocalModel, OLLAMA_PORT, Warning, Weakness, look_at, look_for_agent_with,
-    look_with, runs_here,
+    LocalError, LocalModel, OLLAMA_PORT, Warning, Weakness, look_for_agent_with, look_with,
+    runs_here,
 };
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
@@ -413,7 +413,8 @@ async fn a_redirect_is_not_followed() {
          Content-Length: 0\r\nConnection: close\r\n\r\n"
     );
     let (port, mut asked) = listening(redirect).await;
-    assert_eq!(look_at(port, NAME).await, Err(unclear()));
+    let web = Web::to_this_computer().expect("a client");
+    assert_eq!(look_with(&web, port, NAME).await, Err(unclear()));
     assert!(
         asked
             .try_recv()
