@@ -241,6 +241,11 @@ async fn a_status_is_named_with_its_column_if_that_has_another_name() {
         .await;
     only(vec![way("21", "Start", None, ("2", "In Progress"))]);
     let done = reader.jira.move_story(&to_status(1, TO_DO, &["4"])).await;
+    only(vec![way("11", "Stop", None, ("1", "To Do"))]);
+    let back = reader
+        .jira
+        .move_story(&to_status(2, "4", &IN_PROGRESS))
+        .await;
 
     let text = "Jira's workflow has no way from To Do to Doing. From To Do, it can go to Done \
         (column Closed).";
@@ -248,6 +253,9 @@ async fn a_status_is_named_with_its_column_if_that_has_another_name() {
     let text = "Jira's workflow has no way from To Do to Done (column Closed). From To Do, it can \
         go to In Progress (column Doing).";
     assert_eq!(done, refused(text));
+    // The column TO DO only has other capitals.
+    let text = "Jira's workflow has no way from Done to Doing. From Done, it can go to To Do.";
+    assert_eq!(back, refused(text));
 }
 
 #[tokio::test(start_paused = true)]
