@@ -193,7 +193,7 @@ impl App {
         })])
     }
 
-    fn agent(&self, id: Uuid) -> Option<&Session> {
+    pub(super) fn agent(&self, id: Uuid) -> Option<&Session> {
         let mut sessions = self.snapshot.as_ref()?.sessions.iter();
         sessions.find(|session| session.id == id)
     }

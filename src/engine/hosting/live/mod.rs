@@ -7,6 +7,7 @@ mod demo;
 mod follow;
 mod left;
 mod offer;
+mod resume;
 mod start;
 
 use std::collections::HashSet;
@@ -130,6 +131,14 @@ impl Engine {
                     let starting = self.start_live(host, live, account.as_ref(), *start, screen);
                     // It has many steps, so it's large.
                     Box::pin(starting).await
+                }
+                AgentRequest::Resume(session) => {
+                    let going_on = self.resume_live(host, live, account.as_ref(), session, screen);
+                    Box::pin(going_on).await
+                }
+                AgentRequest::OpenWork(session) => {
+                    let open = self.open_work_of(live, session).await;
+                    open.map(AgentAnswer::OpenWork)
                 }
             },
             _ if self.lock().demo => {
