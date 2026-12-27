@@ -1,6 +1,9 @@
 //! The GitHub login of the user. It's connected when it's first needed, and again
 //! after a new login or other settings.
 
+// The port would give a default answer for a method that is forgotten here.
+#![deny(clippy::missing_trait_methods)]
+
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
