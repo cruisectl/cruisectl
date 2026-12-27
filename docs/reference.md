@@ -285,7 +285,7 @@ cruisectl never commits or pushes one of these files, and you can't allow it by 
 - a file with less than 16 bytes at another path
 - a copy in another encoding at another path
 
-Each story has a name and a port of its own, so that two stories don't get in each other's way, for example with their databases. Agents, tests, the setup and the terminals in a work folder find them in the variables `CRUISECTL_STORY` and `CRUISECTL_PORT`. The name can be part of the name of a database, such as `createdb "test_$CRUISECTL_STORY"`. A story that you drop and begin anew has the same name, so it finds its old database. The port is one that no other story of this profile has, but cruisectl doesn't look whether another program uses it.
+Each story has a name and a port of its own, so that two stories don't get in each other's way, for example with their databases. Agents, tests and the setup find them in the variables `CRUISECTL_STORY` and `CRUISECTL_PORT`. The name can be part of the name of a database, such as `createdb "test_$CRUISECTL_STORY"`. A story that you drop and begin anew has the same name, so it finds its old database. The port is one that no other story of this profile has, but cruisectl doesn't look whether another program uses it.
 
 ## What agents and tests can reach
 
