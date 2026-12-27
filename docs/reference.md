@@ -259,7 +259,7 @@ For Codex:
 - Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work yet. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["codex"]`, Codex takes the one that it prefers.
 - Codex doesn't say what a step costs, so `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and a turn is a command or a change of files. cruisectl asks you after each step that fails.
-- Codex rarely says when a limit of the service ends. cruisectl then asks you how to go on.
+- With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
 
 With `agents = ["opencode: ollama/qwen3:8b"]`, the agent works with this model of Ollama on your computer:
 

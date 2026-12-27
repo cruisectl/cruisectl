@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::Codex;
+use super::start::command;
 use super::thread::Thread;
 use crate::agent::lines::Lines;
 use crate::agent::program::Program as _;
@@ -14,6 +15,7 @@ use crate::agent::samples::job;
 use crate::agent::{AgentEnd, Rights, Sign, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::pty::AgentHome;
 
 const TOOK: Duration = Duration::from_millis(95_900);
 const BUILD: &str = include_str!("lines/build.jsonl");
@@ -291,8 +293,31 @@ fn a_run_without_its_end_is_a_failure() {
         let (_, end) = read(&writer(), BUILD, code);
         assert!(failure(&end).0, "{code:?}");
     }
+    let unreadable = end(&odd);
+    let (_, why) = failure(&unreadable);
+    assert!(why.contains("a line that cruisectl can't read"), "{why}");
     let spent = end("").spent;
     assert_eq!((spent.turns, spent.tokens), (None, None));
+}
+
+/// Such as one that a service has put into its answer.
+#[test]
+fn the_words_of_an_error_can_not_change_the_terminal() {
+    let (_, end) = read(&writer(), &failing("oops \u{1b}[31mred"), Some(1));
+
+    assert!(end.words.contains("oops"), "{}", end.words);
+    assert!(!end.words.contains('\u{1b}'), "{:?}", end.words);
+}
+
+#[test]
+fn a_step_reaches_only_the_service_of_openai() {
+    let job = writer();
+    let home = AgentHome::new("/h".into());
+
+    let call = command(&Codex::new(&job), None, &job, &home);
+
+    assert_eq!(call.hosts, ["api.openai.com"]);
+    assert_eq!(call.model, None);
 }
 
 #[test]
@@ -413,6 +438,13 @@ fn only_its_own_conversation_is_gone_on_with() {
     ));
     assert!(!thread.is_in(&sessions));
     write(format!("rollout-2026-12-27T13-19-03-{id}.jsonl"));
+    assert!(thread.is_in(&sessions));
+
+    let file = day.join(format!("rollout-2026-12-27T13-19-03-{id}.jsonl"));
+    std::fs::rename(&file, folder.path().join("other")).expect("move");
+    std::os::unix::fs::symlink(folder.path().join("other"), &file).expect("link");
+    assert!(!thread.is_in(&sessions));
+    std::fs::rename(folder.path().join("other"), &file).expect("move");
     assert!(thread.is_in(&sessions));
 
     // Nothing is looked for behind a link.

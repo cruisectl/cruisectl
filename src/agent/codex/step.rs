@@ -13,7 +13,7 @@ use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
-use crate::agent::words::{MOST_WORDS, Words, identifier, name};
+use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
 
@@ -158,8 +158,7 @@ impl Codex {
 
     fn say(&mut self, text: &str) -> Sign {
         self.last_words = Words::of(text);
-        // An answer that is longer than this is none that anybody asked for.
-        self.last_text = (text.len() <= 4 * MOST_WORDS).then(|| text.into());
+        self.last_text = Some(text.into());
         let shown = self.words.add(text);
         if shown.is_empty() {
             return Sign::Alive;

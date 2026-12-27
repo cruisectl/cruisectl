@@ -66,6 +66,8 @@ async fn codex_does_a_step() {
     assert!(stage.0.note("key").contains(KEY));
     let env = stage.0.note("env");
     assert!(!env.contains(SECRET) && !env.contains(KEY), "{env}");
+    // Otherwise its own notes would hide why a step failed.
+    assert!(env.contains("RUST_LOG=off\n"), "{env}");
     let settings: toml::Table = stage.0.note("settings").parse().expect("TOML");
     assert_eq!(settings["approval_policy"].as_str(), Some("never"));
     assert_eq!(settings["agents"]["enabled"].as_bool(), Some(false));

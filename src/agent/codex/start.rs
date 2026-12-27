@@ -63,7 +63,12 @@ impl Runner {
 }
 
 /// `thread` is the conversation to go on with.
-fn command(program: &Codex, thread: Option<Thread>, job: &StepJob, home: &AgentHome) -> Call {
+pub(super) fn command(
+    program: &Codex,
+    thread: Option<Thread>,
+    job: &StepJob,
+    home: &AgentHome,
+) -> Call {
     let mut arguments: Vec<String> = vec![
         "exec".into(),
         // A setting that this version doesn't know is an error, and not left out.
