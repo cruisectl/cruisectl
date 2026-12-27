@@ -193,7 +193,7 @@ impl Prompt {
         let (before, after) = self.input.visible(limit);
         let shown = format!("{before}{after}");
         let used = 1 + width(&shown);
-        let mut spans = vec![Span::styled(sign, theme.key()), Span::raw(shown)];
+        let mut spans = vec![Span::styled(sign, theme.here()), Span::raw(shown)];
         let matches = note.map_or_else(|| self.other_matches(), |_| Vec::new());
         let beside = note.map_or_else(|| matches.join(BETWEEN), String::from);
         if let Some(hits) = hits {

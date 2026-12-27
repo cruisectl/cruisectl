@@ -13,7 +13,7 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 
 use super::lock::{Lock, LockError};
-use super::log::{self, CRASH, Hidden};
+use super::log::{self, CRASH, ENGINE, Hidden, STARTED};
 use super::notify::Desktop;
 use super::open_file::CodeFiles;
 use super::server::Server;
@@ -21,6 +21,7 @@ use super::socket::Socket;
 use super::{Desk, Engine};
 use crate::ai::{Environment, Host, Limits, Programs};
 use crate::cli::Service;
+use crate::cli::VERSION;
 use crate::demo;
 use crate::engine::hosting::{Host as WorkHost, settings_in};
 use crate::paths::{Paths, Profile, SocketTooLong};
@@ -85,7 +86,7 @@ pub fn run_engine(
     hide_environment(&hidden);
     log::start(&paths.log_dir, hidden.clone()).map_err(file_error(&paths.log_dir))?;
     log_panics();
-    tracing::info!("engine {} started", env!("CARGO_PKG_VERSION"));
+    tracing::info!("{ENGINE}{VERSION}{STARTED}");
     clear_leftovers();
     let ports = ports(&hidden);
     let result = run_holding(lock, BLOCKING_LIMIT, async |lock| {

@@ -1,5 +1,6 @@
 //! A list from which the user chooses one entry, also by typing a part of its name.
 
+use crate::ui::signs::CURSOR;
 use std::cell::Cell;
 
 use crossterm::event::{KeyCode, KeyEvent};
@@ -13,7 +14,6 @@ use crate::ui::screens::prompt::input::Input;
 use crate::ui::text::{clean, fit, pad, width};
 use crate::ui::theme::Theme;
 
-pub const CURSOR: &str = "▌";
 const GAP: &str = "  ";
 const SEARCH: &str = "Search > ";
 const NOTHING_FOUND: &str = "Nothing matches.";
@@ -186,7 +186,7 @@ pub fn row_line(text: &str, has_cursor: bool, columns: u16, theme: Theme) -> Lin
         return Line::raw(format!("{GAP}{text}"));
     }
     Line::from(vec![
-        Span::styled(CURSOR, theme.key()),
+        Span::styled(CURSOR, theme.here()),
         " ".into(),
         Span::styled(text, theme.selected()),
     ])

@@ -1,6 +1,7 @@
 //! A story that is dropped on another one gets its place, and on the name of a
 //! sprint it goes there. Each drop is one change, so that one undo takes it back.
 
+use crate::ui::signs;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
@@ -101,10 +102,10 @@ impl Backlog {
         };
         let (sign, style) = match landing {
             Landing::Sends(Action::Rank { before, .. }, _) if before.as_ref() == Some(&onto) => {
-                ("↑", view.theme.key())
+                ("↑", view.theme.here())
             }
-            Landing::Sends(..) => ("↓", view.theme.key()),
-            _ => ("✗", view.theme.warning()),
+            Landing::Sends(..) => ("↓", view.theme.here()),
+            _ => (signs::FAILED, view.theme.warning()),
         };
         let row = Rect {
             y: held.at.y,

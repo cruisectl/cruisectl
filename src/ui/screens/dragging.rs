@@ -80,7 +80,7 @@ pub fn sign(goes: bool, theme: Theme) -> Span<'static> {
 pub fn mark_end(frame: &mut Frame, row: Rect, goes: bool, theme: Theme) {
     let sign = sign(goes, theme);
     let room = cells(width(&sign.content)).min(row.width);
-    let style = if goes { theme.key() } else { theme.warning() };
+    let style = if goes { theme.here() } else { theme.warning() };
     frame.buffer_mut().set_style(row, style);
     let end = Rect {
         x: row.right() - room,
@@ -93,7 +93,7 @@ pub fn mark_end(frame: &mut Frame, row: Rect, goes: bool, theme: Theme) {
 /// Turns the row into a line with the sign in it.
 pub fn mark_line(frame: &mut Frame, row: Rect, goes: bool, theme: Theme) {
     let (symbol, style) = if goes {
-        ("═", theme.key())
+        ("═", theme.here())
     } else {
         ("╌", theme.warning())
     };

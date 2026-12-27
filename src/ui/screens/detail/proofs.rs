@@ -16,8 +16,9 @@ use crate::domain::work::{Phase, WorkId, WorkView};
 use crate::domain::{self, Snapshot};
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::proof::Proven;
+use crate::ui::signs;
 use crate::ui::text::clean;
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 
 /// Below the mark of a criterion.
 const INDENT: &str = "  ";
@@ -86,7 +87,11 @@ pub fn short(commit: &str) -> String {
 fn draw_page(doc: &mut Doc, work: WorkId, page: &ProofPage) {
     let warning = doc.theme.warning();
     for text in &page.unread {
-        doc.wrapped(Span::styled("! ", warning), text, warning);
+        doc.wrapped(
+            Span::styled(format!("{} ", signs::LOOK), warning),
+            text,
+            warning,
+        );
     }
     let Some(criteria) = &page.criteria else {
         return;
@@ -106,14 +111,18 @@ fn draw_page(doc: &mut Doc, work: WorkId, page: &ProofPage) {
 }
 
 /// Never only a color.
+fn sign(proof: &SeenProof) -> (&'static str, Tone) {
+    match &proof.state {
+        ProofState::Missing(Why::NotMet | Why::Failed) => (signs::FAILED, Tone::Bad),
+        ProofState::Missing(_) | ProofState::Old => (signs::UNSURE, Tone::Quiet),
+        ProofState::Holds { .. } if proof.is_disputed() => (signs::LOOK, Tone::Ask),
+        ProofState::Holds { .. } => (signs::DONE, Tone::Good),
+    }
+}
+
 pub fn mark(proof: &SeenProof, theme: Theme) -> Span<'static> {
-    let (symbol, style) = match &proof.state {
-        ProofState::Missing(Why::NotMet | Why::Failed) => ("✗ ", theme.danger()),
-        ProofState::Missing(_) | ProofState::Old => ("? ", theme.warning()),
-        ProofState::Holds { .. } if proof.is_disputed() => ("! ", theme.warning()),
-        ProofState::Holds { .. } => ("✓ ", theme.good()),
-    };
-    Span::styled(symbol, style)
+    let (sign, tone) = sign(proof);
+    Span::styled(format!("{sign} "), theme.sign(tone))
 }
 
 fn draw_proof(doc: &mut Doc, proof: &SeenProof) {
@@ -123,7 +132,7 @@ fn draw_proof(doc: &mut Doc, proof: &SeenProof) {
     let style = if proof.holds() {
         Style::new()
     } else {
-        doc.theme.warning()
+        doc.theme.word(sign(proof).1)
     };
     said(doc, &state(proof), style);
     if let Some(doubt) = &proof.doubt {

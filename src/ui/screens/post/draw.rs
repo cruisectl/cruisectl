@@ -1,8 +1,10 @@
 //! How the form for a comment looks.
 
+use crate::ui::signs::CURSOR;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
 
@@ -15,7 +17,6 @@ use crate::ui::screens::prompt::input::Input;
 use crate::ui::text::{clean, fit, pad, width, wrap};
 use crate::ui::theme::Theme;
 
-const CURSOR: &str = "▌";
 /// Columns for the names of the rows, with the cursor.
 const LABELS: usize = 16;
 /// Rows of the comment that is answered.
@@ -122,7 +123,7 @@ impl PostSheet {
             fit(&clean(line.text()), limit)
         };
         let text = Line::from(vec![
-            Span::styled(sign, theme.key()),
+            Span::styled(sign, theme.here()),
             Span::styled(pad(label, LABELS - 2), style),
             Span::raw(" "),
             Span::raw(shown),
@@ -147,7 +148,7 @@ impl PostSheet {
         if let Some(area) = rows.rows().nth(TEXT) {
             let label = Span::styled("Comment, if you like", style);
             frame.render_widget(
-                Line::from(vec![Span::styled(sign, theme.key()), label]),
+                Line::from(vec![Span::styled(sign, theme.here()), label]),
                 area,
             );
         }
@@ -229,10 +230,10 @@ impl PostSheet {
             let (sign, style) = if is_here {
                 (CURSOR, theme.selected())
             } else {
-                (" ", theme.key())
+                (" ", Style::new())
             };
             let name = pad(name, usize::from(columns).saturating_sub(1));
-            let line = vec![Span::styled(sign, theme.key()), Span::styled(name, style)];
+            let line = vec![Span::styled(sign, theme.here()), Span::styled(name, style)];
             frame.render_widget(Line::from(line), row);
             hits.add(row, Target::Choice(person.id.clone()));
             if is_here {
