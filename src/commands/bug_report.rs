@@ -44,20 +44,8 @@ pub(super) fn run(profile: &Profile) -> Result<(), String> {
     let sources = sources(profile);
     let is_done = Arc::new(AtomicBool::new(false));
     let editing = Editing::default();
-    let is_stopped = Arc::new(AtomicBool::new(false));
-    let started = sources.started.clone();
-    end_with_this(
-        started,
-        is_done.clone(),
-        is_stopped.clone(),
-        editing.clone(),
-    );
-    let report = report(&sources);
-    // Its programs were ended, so it isn't the report that somebody asked for. The signal
-    // ends this program in a moment.
-    while is_stopped.load(Ordering::SeqCst) {
-        thread::park();
-    }
+    end_with_this(sources.started.clone(), is_done.clone(), editing.clone());
+    let report = unless_stopped(report(&sources));
     // Somebody has to be there to see it and to answer.
     if io::stdin().is_terminal() && io::stdout().is_terminal() {
         is_done.store(wait_for_editors(&editing.may_end), Ordering::SeqCst);
@@ -65,6 +53,16 @@ pub(super) fn run(profile: &Profile) -> Result<(), String> {
     } else {
         print(&report, &mut io::stdout(), &mut io::stderr())
     }
+}
+
+/// Without a report, a signal has ended its programs and ends this one in a moment. Until
+/// then nothing may go on here, or it could end first, as if all were well.
+fn unless_stopped(report: Option<String>) -> String {
+    report.unwrap_or_else(|| {
+        loop {
+            thread::park();
+        }
+    })
 }
 
 /// What a signal has to know about the editor of the user.
@@ -164,13 +162,7 @@ fn wait_for_editors(may_end: &Arc<AtomicBool>) -> bool {
 
 /// If the system has no thread or no signal for this, the report is worth more.
 /// Once `is_done`, no program is left, and somebody else takes care of Ctrl-C.
-/// `is_stopped` is set before the programs are ended.
-fn end_with_this(
-    started: Started,
-    is_done: Arc<AtomicBool>,
-    is_stopped: Arc<AtomicBool>,
-    editing: Editing,
-) {
+fn end_with_this(started: Started, is_done: Arc<AtomicBool>, editing: Editing) {
     let Ok(mut signals) = Signals::new([SIGINT, SIGTERM, SIGHUP]) else {
         return;
     };
@@ -179,7 +171,6 @@ fn end_with_this(
             if signal == SIGINT && is_done.load(Ordering::SeqCst) {
                 continue;
             }
-            is_stopped.store(true, Ordering::SeqCst);
             started.end_all();
             if let Some(file) = editing.file().take() {
                 remove_with_copies(&file);

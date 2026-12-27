@@ -1,6 +1,7 @@
 //! The programs that run for the report.
 
 use std::io;
+use std::mem;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -35,9 +36,14 @@ struct Groups {
 impl Started {
     /// Ends all of them. No other one can start any more. Whoever calls this may end this
     /// program next, and then nobody would be left to end one that is just starting.
-    pub fn end_all(&self) {
+    /// `false` if somebody else has done it before.
+    pub fn end_all(&self) -> bool {
+        self.end_all_within(STARTING)
+    }
+
+    fn end_all_within(&self, limit: Duration) -> bool {
         let mut groups = self.groups();
-        groups.is_over = true;
+        let is_first = !mem::replace(&mut groups.is_over, true);
         for group in groups.running.drain(..) {
             end(group);
         }
@@ -45,8 +51,9 @@ impl Started {
         let waited = self
             .0
             .has_started
-            .wait_timeout_while(groups, STARTING, is_starting);
+            .wait_timeout_while(groups, limit, is_starting);
         drop(waited);
+        is_first
     }
 
     pub(super) fn start(&self, command: &mut Command) -> io::Result<(Child, Pid)> {
@@ -154,10 +161,13 @@ mod tests {
 
         let result = started.start_with(|| {
             thread::spawn(move || {
-                other.end_all();
+                // Longer than this test waits: it has to hear that the program is there.
+                other.end_all_within(6 * LONG);
                 let _ = ends.send(());
             });
-            // Nobody else knows yet that there will be a program.
+            while !started.groups().is_over {
+                thread::yield_now();
+            }
             let early = ended.recv_timeout(Duration::from_millis(100));
             early.expect_err("it should wait");
             Command::new("/bin/sleep")
