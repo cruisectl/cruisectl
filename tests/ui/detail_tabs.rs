@@ -250,9 +250,9 @@ fn empty_tabs_say_what_is_missing() {
     assert!(without_files.shows("No changed files."));
 }
 
-/// It could be in a repo that nobody has read.
+/// It could be in a repo that nobody has read, or in what was too much for one message.
 #[test]
-fn no_pull_request_is_called_missing_before_all_repos_were_read() {
+fn no_pull_request_is_called_missing_if_nobody_can_tell() {
     let offline = "No connection to GitHub yet.";
     let never_answered = |s: &mut Snapshot| {
         s.repos.clear();
@@ -270,6 +270,11 @@ fn no_pull_request_is_called_missing_before_all_repos_were_read() {
                 s.problems = vec![offline.into()];
             }),
             offline,
+        ),
+        // The repos are still there then.
+        (
+            with(|s| s.is_cut = true),
+            "Some data is too large to show, so a pull request can be missing.",
         ),
     ] {
         for (number, text) in [

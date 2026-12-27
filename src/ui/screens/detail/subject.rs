@@ -156,9 +156,13 @@ impl<'a> Subject<'a> {
         story.is_some_and(|story| is_unstarted(self.snapshot, story)) && self.prs.is_empty()
     }
 
-    /// Whether a pull request that isn't here is nowhere: all repos were read. Without a repo,
-    /// only the login tells an answer of GitHub from none.
+    /// Whether a pull request that isn't here is nowhere.
     pub fn knows_prs(&self) -> bool {
+        self.were_all_repos_read() && !self.snapshot.is_cut
+    }
+
+    /// Without a repo, only the login tells an answer of GitHub from none.
+    fn were_all_repos_read(&self) -> bool {
         let repos = &self.snapshot.repos;
         let has_answered = !repos.is_empty() || self.snapshot.github_me.is_some();
         has_answered && repos.iter().all(|repo| repo.knows_prs)
@@ -169,7 +173,12 @@ impl<'a> Subject<'a> {
         if self.knows_prs() {
             return "No pull request yet.".into();
         }
-        not_connected(self.snapshot, GITHUB).unwrap_or_else(|| NOT_ALL_READ.into())
+        let otherwise = if self.were_all_repos_read() {
+            "Some data is too large to show, so a pull request can be missing."
+        } else {
+            NOT_ALL_READ
+        };
+        not_connected(self.snapshot, GITHUB).unwrap_or_else(|| otherwise.into())
     }
 
     /// The runs of a pull request: those that count, and those that newer ones
