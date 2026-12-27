@@ -46,6 +46,7 @@ impl App {
                 prompt.story = self.story_to_comment();
                 self.prompt = Some(prompt);
             }
+            Cmd::Menu => self.open_all_actions(),
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {
                 self.say_when_it_syncs();
@@ -66,6 +67,7 @@ impl App {
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
             Cmd::Improve => return self.ask_what_to_improve(),
+            Cmd::Shell if self.is_for_work(cmd) => return self.open_shell_for_work(),
             Cmd::Shell => return self.open_shell(),
             Cmd::LeaveTyping => {
                 if let Some(pane) = self.panes.open_mut() {

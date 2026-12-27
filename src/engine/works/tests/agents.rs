@@ -195,7 +195,10 @@ impl Script for World {
         let misreads = self.truth().plan.misreads;
         assert_ne!(misreads, Some(saved.work.id), "a mistake");
         match record.step {
-            Step::Plan => Reading::Plan("First the form".into()),
+            Step::Plan => Reading::Plan {
+                text: "First the form".into(),
+                checks: None,
+            },
             Step::Review => Reading::Reviewed(vec![Note {
                 id: "f1".into(),
                 version: 1,
@@ -209,6 +212,9 @@ impl Script for World {
     async fn message(&self, saved: &SavedWork) -> Result<String, Failure> {
         let mistake = self.truth().plan.mistake;
         assert_ne!(mistake, Some(saved.work.id), "a mistake");
+        if self.truth().plan.has_slow_messages {
+            sleep(SHORT).await;
+        }
         Ok("Pay by card".into())
     }
 
@@ -372,6 +378,7 @@ impl Truth {
             pr: match pr.map(|pr| pr.state) {
                 Some(State::Merged(_)) => PrState::Merged,
                 Some(State::Closed(_)) => PrState::Closed,
+                _ if self.plan.is_sent => PrState::Ready,
                 _ => PrState::Draft,
             },
         }

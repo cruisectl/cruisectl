@@ -14,7 +14,7 @@ use super::words::{POINT, age, count, duration, price, work_mark};
 use crate::clean::in_one_line;
 use crate::domain::work::{
     CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step,
-    TestsEnd, WorkId, WorkPage, WorkView,
+    TestsEnd, Tried, WorkId, WorkPage, WorkView,
 };
 use crate::domain::{BAR, Subject};
 use crate::ui::screens::looks::Looks;
@@ -43,6 +43,10 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
     draw_question(doc, work);
     draw_left(doc, work);
     let page = looks.work(work.id);
+    if let Some(page) = page.filter(|_| is_at_end_of_rounds(work)) {
+        doc.part(format!("{name} tried"));
+        draw_tries(doc, page, context);
+    }
     let tests = page.and_then(|page| page.tests.as_ref());
     // Whoever answers has to know what the tests lacked.
     let is_about_tests = asks_about_tests(work);
@@ -135,6 +139,14 @@ fn left(end: Timestamp, context: &Context) -> String {
     age(end, context.now)
 }
 
+/// An agent has used up its rounds, or they don't help.
+fn is_at_end_of_rounds(work: &WorkView) -> bool {
+    matches!(
+        work.hold,
+        Some(Hold::Needs(Need::RoundsUsed(_) | Need::NoProgress { .. }))
+    )
+}
+
 fn asks_about_tests(work: &WorkView) -> bool {
     match &work.hold {
         Some(Hold::Needs(need)) => match need {
@@ -159,7 +171,23 @@ fn draw_question(doc: &mut Doc, work: &WorkView) {
     doc.gap();
     doc.wrapped(Span::raw(""), &hold.to_string(), warning);
     draw_whole(doc, &hold.details(), &hold.unsaid());
+    if work.can_be_handed_back() && work.step.is_some() {
+        doc.wrapped(Span::raw(""), STILL_IN_FOLDER, Style::new());
+    }
+    if !work.conflict.is_empty() {
+        let files: Vec<_> = work.conflict.iter().map(|file| clean(file)).collect();
+        let text = format!(
+            "cruisectl was merging the main branch. Solve the marks of the conflict in {}, if \
+             there are any left.",
+            files.join(", ")
+        );
+        doc.gap();
+        doc.wrapped(Span::raw(""), &text, Style::new());
+    }
 }
+
+const STILL_IN_FOLDER: &str =
+    "Its last step is still ending. Wait with your changes until this line is gone.";
 
 /// What the words of a question have no room for.
 fn draw_whole(doc: &mut Doc, details: &[String], unsaid: &[String]) {
@@ -403,6 +431,56 @@ fn draw_steps(doc: &mut Doc, page: &WorkPage, work: &WorkView, context: &Context
     }
 }
 
+/// More tries than these are only counted at a question.
+const MOST_TRIES: usize = 5;
+
+/// Whoever decides about more rounds has to know what came of the last ones.
+fn draw_tries(doc: &mut Doc, page: &WorkPage, context: &Context) {
+    let steps = page.steps.iter().rev();
+    let tries: Vec<_> = steps.filter(|step| step.tried.is_some()).collect();
+    if tries.is_empty() {
+        return;
+    }
+    doc.gap();
+    doc.heading("What was tried", "the newest first");
+    for step in tries.iter().take(MOST_TRIES) {
+        draw_step(doc, step, false, context);
+    }
+    if tries.len() > MOST_TRIES {
+        let earlier = tries.len() - MOST_TRIES;
+        doc.note(&count(earlier, "earlier try", "earlier tries"));
+    }
+}
+
+/// What an agent had to settle, and what it says about it.
+fn draw_tried(doc: &mut Doc, tried: &Tried, runs: bool) {
+    let Tried {
+        about,
+        fixed,
+        rejected,
+    } = tried;
+    let lead = " ".repeat(INDENT);
+    let is = if runs { "is" } else { "was" };
+    let text = format!("It {is} about {}.", listed(about));
+    doc.wrapped(Span::raw(lead.clone()), &text, Style::new());
+    let says = match (*fixed, *rejected) {
+        (0, 0) => return,
+        (fixed, 0) => format!("fixed {fixed}"),
+        (0, rejected) => format!("rejected {rejected}"),
+        (fixed, rejected) => format!("fixed {fixed} and rejected {rejected}"),
+    };
+    let text = format!("Of the comments and findings, the agent says that it {says}.");
+    doc.wrapped(Span::raw(lead), &text, Style::new());
+}
+
+/// As in a sentence.
+fn listed(names: &[String]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
+}
+
 fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
     let theme = doc.theme;
     let how = past.end.as_ref().map(|end| &end.how);
@@ -435,6 +513,9 @@ fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
         Long::text(Span::raw(past.step.to_string())),
         rest,
     );
+    if let Some(tried) = &past.tried {
+        draw_tried(doc, tried, runs);
+    }
     if let Some(text) = text {
         doc.quoted(INDENT, text);
     }

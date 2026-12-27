@@ -242,7 +242,8 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         !self.filter.is_empty()
     }
 
-    fn has_match(&self) -> bool {
+    /// Whether a filter is on and leaves something.
+    pub fn has_match(&self) -> bool {
         self.is_filtered() && self.current().is_some()
     }
 

@@ -30,6 +30,7 @@ fn remark(id: &str, who: &str, text: &str) -> Remark {
         kind: RemarkKind::Thread,
         at: Timestamp::UNIX_EPOCH,
         edited: None,
+        edited_by: None,
         text: text.into(),
         is_cut: false,
         answer: None,

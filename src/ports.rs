@@ -226,6 +226,9 @@ pub struct Current {
     pub jira: Option<Arc<dyn Jira>>,
 }
 
+/// A default here is for a service that can't do this. Whatever hands the calls on to
+/// another one has to have all methods. `#![deny(clippy::missing_trait_methods)]` in its file
+/// finds those that it lacks.
 #[async_trait]
 pub trait Jira: Send + Sync {
     async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError>;
@@ -318,7 +321,7 @@ pub trait Jira: Send + Sync {
 
     /// How far the history of the story goes now, `None` if Jira doesn't tell.
     async fn history_mark(&self, _: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
-        Ok(None)
+        Err(cannot_edit())
     }
 
     /// Looks what Jira has of a change whose answer got lost.
@@ -363,7 +366,7 @@ pub trait Jira: Send + Sync {
     /// What the user surely may not do in these projects. A right that can't be
     /// read isn't there, because that is no clear no.
     async fn denied(&self, _projects: &[String]) -> Result<Vec<Denied>, PortError> {
-        Ok(Vec::new())
+        Err(no_sprints())
     }
 
     /// What the user did in this time, also outside of cruisectl: stories that they

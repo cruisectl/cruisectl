@@ -152,6 +152,11 @@ pub trait Screen {
         None
     }
 
+    /// Whether a filter is on, and the cursor can go from match to match.
+    fn has_match(&self, _snapshot: &Snapshot) -> bool {
+        false
+    }
+
     /// What the cursor is on if nobody knows whether it was made, which
     /// [`Cmd::Approve`] settles for the user.
     fn doubt(&self, _snapshot: &Snapshot) -> Option<Doubt> {

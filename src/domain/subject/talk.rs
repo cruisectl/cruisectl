@@ -71,9 +71,11 @@ impl Talk {
                 is_bot: remark.is_bot,
                 kind: remark.kind,
                 at: remark.at,
+                sent: None,
                 place: thread.place.clone(),
                 open: remark.open,
                 edited: remark.edited,
+                edited_by: remark.edited_by.clone(),
                 thread: (thread.kind == ThreadKind::Lines).then(|| ThreadHead {
                     id: thread.id.clone(),
                     is_resolved: thread.is_resolved,
@@ -162,6 +164,11 @@ pub struct Remark {
     pub at: Timestamp,
     /// When its text was changed the last time, `None` if it never was.
     pub edited: Option<Timestamp>,
+    /// Who has changed its text the last time, if that wasn't its author. Whoever may change
+    /// the repo can do that. GitHub calls somebody `ghost` whom it doesn't name, and an older
+    /// copy doesn't tell. Only the name of a bot ends with `[bot]`.
+    #[serde(default)]
+    pub edited_by: Option<Person>,
     /// As it was written, in Markdown.
     pub text: String,
     /// Whether the text goes on.

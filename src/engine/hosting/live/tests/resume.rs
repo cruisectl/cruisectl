@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::domain::{
-    Actor, AgentAnswer, AgentRequest, How, JiraAccount, OpenWork, Session, SessionState,
+    Actor, AgentAnswer, AgentRequest, BoardId, How, JiraAccount, OpenWork, Session, SessionState,
 };
 use crate::engine::hosting::folders::{NotOpen, NotReady};
 use crate::engine::works::{Prepared, TestRun};
@@ -199,7 +199,7 @@ async fn an_agent_goes_on_whatever_the_board_shows() {
     let account = Some(JiraAccount {
         email: "other@example.com".into(),
         site: "other.example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     let ask = || {
         let screen = (SIZE, crate::terminal::Colors::default());

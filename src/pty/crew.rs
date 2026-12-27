@@ -259,6 +259,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_agent_in_a_terminal_has_three_seconds_and_one_that_nobody_watches_has_ten() {
+        let leader = Pid::from_raw(1).expect("a number");
+        let mark = || OsString::from("made-up");
+        let (watched, alone) = (
+            Crew::in_sandbox(leader, mark()),
+            Crew::with_pipes(leader, mark()),
+        );
+        assert_eq!(watched.patience(), Duration::from_secs(3));
+        assert_eq!(alone.patience(), Duration::from_secs(10));
+    }
+
+    #[test]
     fn parents_come_before_their_children() {
         let one = |(id, parent)| Process {
             id,

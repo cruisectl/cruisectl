@@ -112,7 +112,7 @@ fn a_work_of_another_site_is_not_shown_as_a_story_of_this_one() {
         Some(JiraAccount {
             site: site.into(),
             email: "alex@example.com".into(),
-            board: 1,
+            board: BoardId::Jira(1),
         })
     };
     let held = WorkView {

@@ -44,6 +44,39 @@ pub fn clean(text: &str) -> String {
     out
 }
 
+/// What stands for the rest of a text that was cut.
+const CUT: &str = "…";
+
+/// The text, or its first `most` characters with `…` behind them if it is longer.
+pub fn cut_after(text: &str, most: usize) -> String {
+    match first(text, most) {
+        Some(start) => format!("{start}{CUT}"),
+        None => text.into(),
+    }
+}
+
+/// The same, but `…` counts too, so that it never has more than `most` characters.
+pub fn cut_to(text: &str, most: usize) -> String {
+    cut_with(text, most, CUT).0
+}
+
+/// The same with another mark, and whether the text was longer. If `most` has no room
+/// for the mark, the whole mark is all that is left, so that nobody misses the cut.
+pub fn cut_with(text: &str, most: usize, mark: &str) -> (String, bool) {
+    if first(text, most).is_none() {
+        return (text.into(), false);
+    }
+    let room = most.saturating_sub(mark.chars().count());
+    let start = first(text, room).unwrap_or(text);
+    (format!("{start}{mark}"), true)
+}
+
+/// The first characters, or `None` if there are no more than these.
+fn first(text: &str, most: usize) -> Option<&str> {
+    let (end, _) = text.char_indices().nth(most)?;
+    Some(&text[..end])
+}
+
 /// The start of what [`clean`] gives, for a text that may be long while nobody
 /// needs all of it. If there is more, it has at least `chars` characters without
 /// the spaces around it.
