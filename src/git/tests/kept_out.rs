@@ -328,7 +328,7 @@ async fn a_file_that_main_has_by_now_can_be_changed() {
     assert_eq!(push(&story).await, Ok(()));
     // What the user had there is still a secret.
     story.write(FILE, TEXT);
-    assert_eq!(story.try_commit(&merged).await, refused([itself(FILE)]));
+    assert_eq!(story.try_commit(&merged).await, refused([copy(FILE)]));
 }
 
 /// It lies in the work folder while the conflict of another file is open.
@@ -337,7 +337,11 @@ async fn a_file_that_comes_with_a_conflict_is_no_copy() {
     let story = with_copy().await;
     story.write("total.rs", "ours\n");
     let ours = story.commit(&story.start).await;
-    let files = [("total.rs", "theirs\n"), (FILE, "for = \"everybody\"\n")];
+    let files = [
+        ("total.rs", "theirs\n"),
+        (FILE, "for = \"everybody\"\n"),
+        ("example.toml", TEXT),
+    ];
     let main = story.main_moves(&files, &[]).await;
     fs::remove_file(story.path(FILE)).expect("delete");
     let merged = story.merge(&ours, &main).await;
@@ -346,6 +350,8 @@ async fn a_file_that_comes_with_a_conflict_is_no_copy() {
         "{merged:?}"
     );
     story.write("total.rs", "ours\ntheirs\n");
+    // This merge still brings both.
+    story.main_moves(&[], &[FILE, "example.toml"]).await;
 
     story.finish(&ours, &main).await.expect("finish");
 
@@ -502,6 +508,12 @@ async fn the_message_says_what_helps_and_nothing_of_the_content() {
         "Files that Git ignores can hold secrets, so nothing was committed or pushed. These are \
          such files: local/settings.toml. Let Git ignore them, and take them out of all commits \
          that aren't pushed yet. They can stay in the work folder."
+    );
+    assert_eq!(
+        message(vec![copy(FILE)]),
+        "Files that Git ignores can hold secrets, so nothing was committed or pushed. These are \
+         copies: local/settings.toml. Delete them or put something else into them, and take them \
+         out of all commits that aren't pushed yet."
     );
     assert_eq!(
         message(vec![like("c.txt"), copy("a.txt"), copy("b\u{1b}.txt")]),

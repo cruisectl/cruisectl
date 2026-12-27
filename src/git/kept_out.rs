@@ -44,7 +44,8 @@ pub struct KeptOut {
 pub enum CopyOf {
     /// It is the given file.
     Itself,
-    /// It has what the user had in this one when it was given.
+    /// It has what the user had in this one when it was given. That can be at its own path,
+    /// if the repo has a file there by now.
     Given(PathBuf),
     /// It has what is in this one now, which somebody has written there since. Nobody can
     /// tell which of the two was first, so it can also be harmless.
@@ -204,6 +205,7 @@ pub(super) fn ways_out(copies: &[KeptOut]) -> String {
     };
     let itself = named(|copy| (copy.why == CopyOf::Itself).then(|| readable(&copy.path)));
     let given = named(|copy| match &copy.why {
+        CopyOf::Given(of) if *of == copy.path => Some(readable(of)),
         CopyOf::Given(of) => Some(format!("{} of {}", readable(&copy.path), readable(of))),
         _ => None,
     });
