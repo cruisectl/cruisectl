@@ -113,6 +113,11 @@ impl Viewers {
         }
     }
 
+    /// Whether a user types in it right now.
+    pub fn has_focus(&self) -> bool {
+        self.all.iter().any(|viewer| viewer.has_focus)
+    }
+
     /// Only those whose user looks at something else.
     pub fn tell_away(&self, session: Uuid, news: impl Fn(&mut Mail)) {
         for viewer in self.all.iter().filter(|viewer| !viewer.has_focus) {

@@ -2,16 +2,17 @@
 
 use std::borrow::Cow;
 
+use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::domain::{
-    FailedJob, FailedStep, Failure, Finding, Job, LineKind, Log, LogLine, NoLog, Run, RunState,
-    Source,
+    FailedJob, FailedStep, FailedTest, FailedTests, Failure, Finding, Job, LineKind, Log, LogLine,
+    NoJobs, NoLog, Run, RunState, Source,
 };
 use crate::ui::screens::detail::doc::{Doc, GAP, Join, code, pieces};
 use crate::ui::screens::looks::{BROKEN, NO_FAILED_JOB, NO_NOTES, missing_jobs, place};
-use crate::ui::screens::words::{count, run_mark};
+use crate::ui::screens::words::{age, count, duration, run_mark};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -19,6 +20,10 @@ use crate::ui::theme::Theme;
 pub const MESSAGE: &str = "message";
 const EMPTY: &str = "The log is empty.";
 const INDENT: &str = "    ";
+/// So many tests are compared with other runs, and so many of these are named. The log
+/// has to stay near.
+const MOST_TESTS: usize = 5;
+const MOST_RUNS: usize = 3;
 /// Before the line with the message.
 const POINTER: &str = "  > ";
 
@@ -77,17 +82,35 @@ impl Text {
 
     /// The row with the name of a job. What follows belongs to it.
     fn job(&mut self, log: LogOf) {
-        let theme = self.doc.theme;
         self.doc.part(log.part());
-        let mark = run_mark(log.state, theme);
         let step = log.step.as_ref().map(|step| clean(&step.name));
+        self.name(log.state, &log.name, step);
+        self.logs.push(log);
+    }
+
+    fn name(&mut self, state: RunState, name: &str, about: Option<String>) {
+        let theme = self.doc.theme;
+        let mark = run_mark(state, theme);
         self.doc.line(vec![
             Span::styled(format!("{} ", mark.symbol), mark.style),
-            Span::styled(clean(&log.name), theme.title()),
+            Span::styled(clean(name), theme.title()),
             self.doc
-                .dim(step.map_or_else(String::new, |step| format!("{GAP}{step}"))),
+                .dim(about.map_or_else(String::new, |about| format!("{GAP}{about}"))),
         ]);
-        self.logs.push(log);
+    }
+
+    /// A job that didn't fail, with its whole log if it can have one.
+    fn other_job(&mut self, job: &Job) {
+        let time = job.seconds.map(duration);
+        let about = time.unwrap_or_else(|| run_mark(job.state, self.doc.theme).word.into());
+        if is_without_log(job.state) {
+            self.doc.part(format!("no log {}", job.id));
+        } else {
+            let log = whole_log(job);
+            self.doc.part(log.part());
+            self.logs.push(log);
+        }
+        self.name(job.state, &job.name, Some(about));
     }
 
     fn warning(&mut self, text: &str) {
@@ -152,26 +175,68 @@ fn said(line: &LogLine) -> String {
     format!("{kind}{}", line.text)
 }
 
-/// Why the run failed. The reason comes first.
-pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> Text {
+/// Whether nothing of the job ran, at least so far.
+fn is_without_log(state: RunState) -> bool {
+    matches!(
+        state,
+        RunState::Queued
+            | RunState::Skipped
+            | RunState::WaitingForApproval
+            | RunState::ActionRequired
+    )
+}
+
+fn whole_log(job: &Job) -> LogOf {
+    LogOf {
+        job: job.id,
+        name: job.name.clone(),
+        step: None,
+        state: job.state,
+        message: None,
+    }
+}
+
+/// Why the run failed. The reason comes first. One that didn't fail names its jobs.
+pub fn why(
+    failure: Option<&Failure>,
+    run: &Run,
+    (width, theme): (usize, Theme),
+    now: Timestamp,
+) -> Text {
     let mut text = Text::new(width, theme);
     let Some(failure) = failure else {
         return text;
     };
     let mut jobs = failure.jobs.iter();
+    let has_ended_well = failure.has_ended_well();
+    if failure.state == RunState::Passed && !failure.jobs.is_empty() {
+        text.doc.note("The run passed, although a job failed.");
+        text.doc.gap();
+    }
     if failure.is_workflow_broken {
         text.warning(BROKEN);
         text.page_of(&run.url);
     } else if let Some(first) = jobs.next() {
         text.job(log_of(first));
-        reason(&mut text, first);
-    } else if failure.is_running {
+        reason(&mut text, first, |text| {
+            tests(text, &failure.tests, run, now);
+        });
+    } else if failure.is_running() {
         text.doc.note("No job has failed so far.");
+    } else if has_ended_well {
+        if failure.rest.is_empty() && failure.missing.is_none() {
+            text.doc.note("This run has no jobs.");
+        }
     } else {
         text.warning(NO_FAILED_JOB);
         text.page_of(&run.url);
     }
-    if let Some(note) = missing_jobs(failure) {
+    let missing = failure.missing.filter(|_| has_ended_well);
+    let missing = missing.map(|why| match why {
+        NoJobs::TooMany => "This run has too many jobs to read all of them. Open it on GitHub.",
+        NoJobs::Failed => "GitHub didn't send all jobs. cruisectl tries it again.",
+    });
+    if let Some(note) = missing.or_else(|| missing_jobs(failure)) {
         text.doc.gap();
         text.warning(note);
     }
@@ -187,8 +252,8 @@ pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> 
     let has_failed = |job: &&Job| failure.jobs.iter().any(|failed| failed.id == job.id);
     let running = run.known_jobs().iter();
     let running = running.filter(|job| job.state == RunState::Running && !has_failed(job));
-    let running: Vec<&Job> = running.filter(|_| failure.is_running).collect();
-    let is_unknown = failure.is_running && run.jobs.is_none();
+    let running: Vec<&Job> = running.filter(|_| failure.is_running()).collect();
+    let is_unknown = failure.is_running() && run.jobs.is_none();
     if !running.is_empty() || is_unknown {
         text.doc.gap();
         text.doc.part("running");
@@ -197,13 +262,22 @@ pub fn why(failure: Option<&Failure>, run: &Run, width: usize, theme: Theme) -> 
             text.doc.note("  Jobs not read yet.");
         }
         for job in running {
-            text.job(LogOf {
-                job: job.id,
-                name: job.name.clone(),
-                step: None,
-                state: job.state,
-                message: None,
-            });
+            text.job(whole_log(job));
+        }
+    }
+    // Those that run stand above, with what is newest about them.
+    let is_other = |job: &&Job| !failure.is_running() || job.state != RunState::Running;
+    let rest: Vec<&Job> = failure.rest.iter().filter(is_other).collect();
+    if !rest.is_empty() {
+        text.doc.gap();
+        text.doc.part("rest");
+        if has_ended_well && failure.jobs.is_empty() {
+            text.doc.heading("Jobs", "");
+        } else {
+            text.doc.heading("Other jobs", "");
+        }
+        for job in rest {
+            text.other_job(job);
         }
     }
     text.doc.trim_end();
@@ -229,7 +303,8 @@ fn message(job: &FailedJob) -> Option<usize> {
     job.finding.as_ref()?.index_in(&job.log.lines)
 }
 
-fn reason(text: &mut Text, job: &FailedJob) {
+/// `more` adds what comes before the log.
+fn reason(text: &mut Text, job: &FailedJob, more: impl FnOnce(&mut Text)) {
     let lines = &job.log.lines[..];
     let lines = if job.log.is_blank() { &[] } else { lines };
     let theme = text.doc.theme;
@@ -246,6 +321,9 @@ fn reason(text: &mut Text, job: &FailedJob) {
         });
         let said = finding.text[start.unwrap_or(0)..].join("\n");
         text.doc.recorded(INDENT.len(), &said, theme.danger());
+    }
+    more(text);
+    if job.finding.is_some() {
         if !lines.is_empty() {
             let title = match message(job) {
                 Some(_) => "  The log around it",
@@ -267,6 +345,74 @@ fn reason(text: &mut Text, job: &FailedJob) {
         text.lines(lines, message(job));
     }
     notes(text, job);
+}
+
+/// In which other runs the same tests failed. Then the change is often not the reason.
+fn tests(text: &mut Text, failed: &FailedTests, run: &Run, now: Timestamp) {
+    if failed.shown.is_empty() {
+        return;
+    }
+    text.doc.gap();
+    if failed.compared == 0 {
+        let unknown = "cruisectl has read no other run with failed tests to compare with yet.";
+        text.doc
+            .wrapped(Span::raw("  "), unknown, text.doc.theme.dim());
+        text.doc.gap();
+        return;
+    }
+    let others = count(failed.compared, "other failed run", "other failed runs");
+    let title = format!("  The same tests in the {others} that cruisectl has read");
+    let title = Span::styled(title, text.doc.theme.title());
+    text.doc.line(vec![title]);
+    for test in failed.shown.iter().take(MOST_TESTS) {
+        let is_sure = failed.in_part == 0;
+        let said = elsewhere(test, run, is_sure, now);
+        text.doc.wrapped(Span::raw(INDENT), &said, Style::new());
+    }
+    let shown = failed.shown.iter().take(MOST_TESTS);
+    if failed.in_part > 0 && shown.into_iter().any(|test| test.elsewhere.is_empty()) {
+        let unsure = "Not everything that failed in them was read, so that isn't sure.";
+        text.doc
+            .wrapped(Span::raw(INDENT), unsure, text.doc.theme.dim());
+    }
+    let more = failed.shown.len().saturating_sub(MOST_TESTS) + failed.more;
+    if more > 0 {
+        let more = count(more, "more test", "more tests");
+        text.doc.note(&format!("{INDENT}{more} failed here"));
+    }
+    text.doc.gap();
+}
+
+/// `cart::adds also failed on main, 2d ago`
+fn elsewhere(test: &FailedTest, run: &Run, is_sure: bool, now: Timestamp) -> String {
+    let runs = test.elsewhere.iter().take(MOST_RUNS).map(|at| {
+        let place = if at.run == run.id {
+            format!("in attempt {} of this run", at.attempt)
+        } else {
+            format!("on {}", at.branch)
+        };
+        match &age(now, at.at)[..] {
+            "now" => format!("{place} just now"),
+            age => format!("{place}, {age} ago"),
+        }
+    });
+    let mut runs: Vec<String> = runs.collect();
+    let more = test.elsewhere.len().saturating_sub(MOST_RUNS) + test.more;
+    if more > 0 {
+        runs.push(format!(
+            "on {}",
+            count(more, "more branch", "more branches")
+        ));
+    }
+    if runs.is_empty() {
+        let not_there = if is_sure {
+            "failed in none of them"
+        } else {
+            "wasn't found in them"
+        };
+        return format!("{} {not_there}", test.name);
+    }
+    format!("{} also failed {}", test.name, runs.join(", and "))
 }
 
 /// Why something about a job is missing.

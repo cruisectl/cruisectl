@@ -35,6 +35,8 @@ pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
         added: 0,
         removed: 0,
         body: ChangeBody::Unreadable,
+        // This one is the real path. Nobody shows it from here.
+        has_odd_path: false,
     };
     let now = match &file.now {
         None => "",

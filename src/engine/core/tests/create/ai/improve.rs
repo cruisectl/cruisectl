@@ -455,6 +455,18 @@ async fn a_stopped_ai_leaves_no_change() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn ending_all_checks_ends_no_other_work_of_an_ai() {
+    let a = editor().await;
+    a.ai.take(60);
+    a.adds_a_line().await;
+    let run = a.begin_to_improve().await;
+
+    a.window(StoryRequest::Ai(AiRequest::StopChecks)).await;
+
+    improved(run.await.expect("no panic"));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_change_that_the_user_begins_meanwhile_stays_too() {
     let a = editor().await;
     a.ai.take(60);

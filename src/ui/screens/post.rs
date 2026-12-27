@@ -248,6 +248,7 @@ impl PostSheet {
     /// A click on a row, `column` cells behind the start of its value.
     pub fn on_click(&mut self, row: usize, limit: usize, column: usize) {
         self.focus = row.min(TEXT);
+        self.offered = None;
         let line = match row {
             SPENT => &mut self.spent,
             STARTED => &mut self.started,

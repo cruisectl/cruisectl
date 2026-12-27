@@ -294,6 +294,7 @@ pub fn prs() -> Vec<Pr> {
                 thread: Some(ThreadHead {
                     id: ThreadId("PRRT_1".into()),
                     is_resolved: true,
+                    unread: 0,
                 }),
                 ..remark()
             }]),
@@ -305,6 +306,20 @@ pub fn prs() -> Vec<Pr> {
             ..pr
         }),
     ]
+}
+
+pub fn last_look() -> LastLook {
+    LastLook {
+        pr: pr_id(),
+        newest: SeenCommit {
+            commit: sha(),
+            at: at(6),
+        },
+        before: Some(SeenCommit {
+            commit: Sha("0ld".into()),
+            at: at(4),
+        }),
+    }
 }
 
 /// One with what only the engine knows. It is shown, but never saved.
@@ -389,16 +404,24 @@ pub fn run() -> Run {
         pr: Some(pr_id()),
         state: RunState::Failed,
         jobs: Some(states.map(job).into()),
+        waits_for: None,
         at: at(4),
     }
 }
 
-/// One with its jobs, and one of which only the run itself was read.
+/// One with its jobs, one of which only the run itself was read, and one that waits.
 pub fn runs() -> Vec<Run> {
     let unread = Run {
         id: 8,
         jobs: None,
         ..run()
     };
-    vec![run(), unread]
+    let waiting = Run {
+        id: 10,
+        state: RunState::WaitingForApproval,
+        jobs: Some(Vec::new()),
+        waits_for: Some(vec!["production".into()]),
+        ..run()
+    };
+    vec![run(), unread, waiting]
 }

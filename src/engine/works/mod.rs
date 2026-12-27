@@ -21,8 +21,10 @@ mod old;
 mod open_points;
 mod outside;
 mod page;
+mod people;
 mod plan;
 mod proofs;
+mod questions;
 mod readiness;
 mod review;
 mod saying;
@@ -46,7 +48,7 @@ use uuid::Uuid;
 
 pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
-use self::findings::{Findings, decision_note};
+use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
     Newest, Outside, Page, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start,
@@ -293,7 +295,7 @@ impl Works {
         let finding = known.decided(work, &point, &decision)?;
         let is_wanted = decision == Decision::Wants;
         let now = self.hub.outside.clock.now();
-        let note = decision_note(&finding, decision, now, known.seen(&point));
+        let note = known.decision_note(&point, &finding, decision, now);
         let wish = Wish::Decide { point, is_wanted };
         self.send(id, wish, Said::Decision(note)).await
     }

@@ -63,12 +63,14 @@ async fn snapshot(ports: &Ports) -> Snapshot {
         sessions: ports.agents.sessions().await.expect("demo agents answer"),
         shells: Vec::new(),
         works: Some(Vec::new()),
+        checks: None,
         pending: Vec::new(),
         putting_back: Vec::new(),
         under_way: Vec::new(),
         doubts: Vec::new(),
         texts: Vec::new(),
         reviews: Vec::new(),
+        last_looks: Vec::new(),
         cancelled: Vec::new(),
         ended: Vec::new(),
         is_cut: false,
@@ -132,7 +134,7 @@ async fn demo_fills_every_group() {
             ("PAY-142", "your check"),
             ("PAY-157", "unclear"),
             ("run 2", "Nightly e2e failed on main"),
-            ("run 3", "deployment waits"),
+            ("run 3", "deploy to production waits"),
         ])
     );
     assert_eq!(

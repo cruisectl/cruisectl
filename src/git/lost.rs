@@ -29,8 +29,8 @@ pub struct LostCommit {
     pub is_amended: bool,
 }
 
-/// The commits that `which` finds and that are not `known`. What is known can
-/// be missing here.
+/// The commits that `which` finds and that are not `known`. It is an error if one of the
+/// known ones is missing here.
 pub(super) async fn lost_commits(
     stand_in: &StandIn<'_>,
     which: &[&str],

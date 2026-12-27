@@ -23,14 +23,14 @@ fn check(key: &str) -> AiRequest {
     }
 }
 
-fn answer(readiness: &str, reason: &str, questions: &[&str]) -> Answer {
+pub fn answer(readiness: &str, reason: &str, questions: &[&str]) -> Answer {
     Answer::Checked(json!({
         "readiness": readiness, "reason": reason, "parts": [], "questions": questions,
     }))
 }
 
 /// The user has agreed that Claude checks stories.
-async fn checker() -> Author {
+pub async fn checker() -> Author {
     let a = author_with("").await;
     let consents = json!([
         {"account": null, "target": target(Program::Claude), "purpose": "Check"}
@@ -40,14 +40,14 @@ async fn checker() -> Author {
     a
 }
 
-fn done(answer: StoryAnswer) -> String {
+pub fn done(answer: StoryAnswer) -> String {
     match answer {
         StoryAnswer::Done(text) => text,
         other => panic!("a result, not {other:?}"),
     }
 }
 
-fn failed(answer: StoryAnswer) -> String {
+pub fn failed(answer: StoryAnswer) -> String {
     match answer {
         StoryAnswer::Failed(text) => text,
         other => panic!("a failure, not {other:?}"),
@@ -75,7 +75,7 @@ impl Author {
     }
 
     /// Somebody changes what the story says.
-    async fn change(&self, key: &str) {
+    pub async fn change(&self, key: &str) {
         let comment = NewPost::Comment(NewComment {
             key: StoryKey(key.into()),
             mark: Uuid::new_v4(),

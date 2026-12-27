@@ -11,9 +11,13 @@ use super::error::Failed;
 use super::line::{WHOLE_READ_OF_USER, Whose};
 use super::reader::{Hands, Reader};
 use super::repos::{Lists, Watched};
+use super::test_history::TestHistory;
 use super::writing::WHOLE;
-use super::{changes, deeds, deployments, failure, merge_plan, now, repos, talk, texts, workflows};
-use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Subject};
+use super::{
+    changes, deeds, deployments, failure, file, merge_plan, now, repos, talk, texts, workflows,
+    writers,
+};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT,
     LoginProblem, PortError, PrTexts, Sent, other_login,
@@ -28,12 +32,17 @@ const _: () = assert!(WHOLE_READ_OF_USER.as_secs() < LOOK_LIMIT.as_secs());
 pub struct GitHubCloud {
     client: Client,
     lists: Lists,
+    tests: TestHistory,
 }
 
 impl GitHubCloud {
     pub fn new(client: Client, watched: Watched) -> Self {
         let lists = Lists::new(watched);
-        Self { client, lists }
+        Self {
+            client,
+            lists,
+            tests: TestHistory::default(),
+        }
     }
 
     /// The settings changed, and the login is still the same.
@@ -53,6 +62,9 @@ impl GitHubCloud {
     async fn look_at(&self, on: &Reader, at: &Subject) -> Result<Content, Failed> {
         match at {
             Subject::Changes(pr) => changes::read(on, pr).await.map(Content::Changes),
+            Subject::Since { pr, from, to } => {
+                changes::since(on, pr, from, to).await.map(Content::Since)
+            }
             Subject::Talk(pr) => {
                 let ai_reviewers = self.lists.ai_reviewers();
                 talk::read(on, pr, &ai_reviewers).await.map(Content::Talk)
@@ -66,7 +78,7 @@ impl GitHubCloud {
                 plan.map(Content::NewPr)
             }
             Subject::Failure { repo, run, attempt } => {
-                let read = failure::read(on, repo, *run, *attempt).await;
+                let read = failure::read(on, &self.tests, repo, *run, *attempt).await;
                 read.map(Content::Failure)
             }
             Subject::Log {
@@ -125,8 +137,16 @@ impl GitHub for GitHubCloud {
         Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
     }
 
+    async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
+        Ok(writers::read(&self.reader().for_user(), repo, person).await?)
+    }
+
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
         Ok(texts::read(&self.reader().for_user(), pr).await?)
+    }
+
+    async fn file_at(&self, pr: &PrId, commit: &Sha, path: &str) -> Result<Vec<u8>, PortError> {
+        Ok(file::read(&self.reader().for_user(), pr, commit, path).await?)
     }
 
     fn try_login_again(&self) {

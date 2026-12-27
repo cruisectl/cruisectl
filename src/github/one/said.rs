@@ -404,12 +404,14 @@ fn alone(remark: Remark, kind: ThreadKind) -> crate::domain::Thread {
             reopen: false,
         },
         remarks: vec![remark],
+        unread: 0,
     }
 }
 
 /// `None` if there is nothing but a draft in it.
 fn of_lines(thread: Thread, around: &Around) -> Option<crate::domain::Thread> {
     let about = thread.about();
+    let unread = thread.comments.unread();
     let comments = thread.comments.nodes.into_iter().flatten();
     // Nobody but its author sees a draft.
     let is_sent = |comment: &Comment| comment.state.as_deref() != Some("PENDING");
@@ -434,6 +436,7 @@ fn of_lines(thread: Thread, around: &Around) -> Option<crate::domain::Thread> {
             reopen: thread.viewer_can_unresolve,
         },
         remarks: remarks.collect(),
+        unread,
     })
 }
 

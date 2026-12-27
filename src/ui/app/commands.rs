@@ -143,8 +143,9 @@ impl App {
     /// What is not kept yet, and the end.
     pub(super) fn quit(&mut self) -> Vec<Effect> {
         self.end_drag();
-        self.keep_panes()
-            .into_iter()
+        let panes = self.keep_panes().into_iter();
+        panes
+            .chain(self.tell_seen())
             .chain([Effect::Quit])
             .collect()
     }
@@ -206,7 +207,7 @@ impl App {
             return self.undo_latest();
         }
         if cmd == Cmd::Edit {
-            return self.edit_here();
+            return self.edit_at_cursor();
         }
         let (effects, notice) = match &mut self.detail {
             Some(detail) if cmd == Cmd::Back => {

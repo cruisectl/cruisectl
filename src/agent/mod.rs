@@ -25,6 +25,7 @@ mod owner;
 mod passed;
 mod plain;
 mod program;
+mod question;
 mod refusal;
 mod run;
 mod runner;
@@ -41,6 +42,7 @@ mod words;
 
 pub use ending::{AgentEnd, PriceBefore, PriceOf};
 pub use fake::{Act, FakeRunner};
+pub(crate) use home::has_login;
 pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
 #[cfg(test)]

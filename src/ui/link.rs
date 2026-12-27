@@ -124,6 +124,7 @@ impl Link {
             | Effect::Edit(_)
             | Effect::EditPost(_)
             | Effect::EditText(_)
+            | Effect::View(_)
             | Effect::Copy(_)
             | Effect::KeepPanes(_) => return,
         };

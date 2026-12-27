@@ -71,6 +71,7 @@ pub(super) struct Question(&'static str);
 impl Question {
     pub const STORIES: Self = Self("/rest/api/3/issue/bulkfetch");
     pub const SEARCH: Self = Self("/rest/api/3/search/jql");
+    pub const CHANGES: Self = Self("/rest/api/3/changelog/bulkfetch");
 }
 
 /// A failed read, with the status of the answer if there was one.

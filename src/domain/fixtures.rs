@@ -64,12 +64,14 @@ pub fn snapshot() -> Snapshot {
         sessions: Vec::new(),
         shells: Vec::new(),
         works: Some(Vec::new()),
+        checks: None,
         pending: Vec::new(),
         putting_back: Vec::new(),
         under_way: Vec::new(),
         doubts: Vec::new(),
         texts: Vec::new(),
         reviews: Vec::new(),
+        last_looks: Vec::new(),
         cancelled: Vec::new(),
         ended: Vec::new(),
         is_cut: false,
@@ -188,6 +190,7 @@ pub fn run(id: u64, state: RunState) -> Run {
         pr: None,
         state,
         jobs: None,
+        waits_for: None,
         at: at(1),
     }
 }

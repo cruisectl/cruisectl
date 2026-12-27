@@ -120,7 +120,7 @@ pub enum Doubtful {
 const LONGEST_NAME: usize = 100;
 
 /// The first ones. Names of files come from an agent and can be very long.
-fn listed<'a>(paths: impl ExactSizeIterator<Item = &'a Path>) -> String {
+pub(super) fn listed<'a>(paths: impl ExactSizeIterator<Item = &'a Path>) -> String {
     const SHOWN: usize = 3;
     let readable = |path: &Path| {
         let name = path.display().to_string();

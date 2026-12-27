@@ -14,6 +14,7 @@ mod list;
 mod log;
 pub mod looks;
 pub(super) mod new_story;
+pub(super) mod new_there;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;

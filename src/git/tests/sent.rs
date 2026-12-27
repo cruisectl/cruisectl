@@ -53,6 +53,76 @@ async fn a_damaged_list_does_not_make_a_commit_a_pushed_one() {
     is_never_removed(&world, &folder).await;
 }
 
+/// Why a fetch has failed, which has to name this folder.
+#[track_caller]
+pub(super) fn in_the_way(fetched: Result<(), GitError>, of: &WorkFolder) -> GitError {
+    match fetched {
+        Err(GitError::NoNotes { folder, why }) if folder == of.path() => *why,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Another Git command, a full disk or missing rights can be in the way of the note.
+#[tokio::test]
+async fn a_damaged_list_stays_if_a_story_does_not_get_its_note() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    let commit = world.work(&folder, "round.rs");
+    let list = world.folders.store().beside(".before");
+    fs::write(&list, "half").expect("write");
+    let notes = folder.path().join(".git/refs/agent");
+    let lock = notes.join(format!("sent/{commit}.lock"));
+    fs::create_dir_all(notes.join("sent")).expect("folder");
+    fs::write(&lock, "").expect("write");
+
+    let fetched = world.folders.store().fetch().await;
+
+    let why = in_the_way(fetched, &folder);
+    assert!(matches!(why, GitError::InUse(_)), "{why:?}");
+    assert!(list.exists(), "locked");
+    fs::remove_dir_all(&notes).expect("delete");
+    // Where a folder belongs.
+    fs::write(&notes, "").expect("write");
+    let fetched = world.folders.store().fetch().await;
+    let why = in_the_way(fetched, &folder);
+    assert!(matches!(why, GitError::Failed(_)), "{why:?}");
+    assert!(list.exists(), "in the way");
+
+    fs::remove_file(&notes).expect("delete");
+    let pushed = world.push(&folder).await;
+    assert!(matches!(pushed, Err(GitError::Deleted(_))), "{pushed:?}");
+    assert!(!list.exists());
+}
+
+/// It can't be pushed either, and the others need the remote.
+#[tokio::test]
+async fn a_story_that_nobody_can_use_does_not_keep_a_damaged_list() {
+    for is_whole in [true, false] {
+        let world = World::new().await;
+        let folder = world.create().await;
+        let commit = world.work(&folder, "round.rs");
+        let other = world.create_for("feat/PAY-7-other").await;
+        world.work(&other, "other.rs");
+        let list = world.folders.store().beside(".before");
+        fs::write(&list, "half").expect("write");
+        let data = folder.path().join(".git");
+        let gone = if is_whole {
+            let (start, rest) = commit.as_str().split_at(2);
+            data.join("objects").join(start).join(rest)
+        } else {
+            data.join("HEAD")
+        };
+        fs::remove_file(gone).expect("delete");
+
+        let fetched = world.folders.store().fetch().await;
+
+        assert_eq!(fetched, Ok(()), "{is_whole}");
+        assert!(!list.exists(), "{is_whole}");
+        let other = notes(&world, &other);
+        assert_eq!(other.lines().count(), 1, "{is_whole}: {other}");
+    }
+}
+
 /// Git ends as if the network was gone, after the remote has the branch.
 #[tokio::test]
 async fn a_push_that_lost_its_connection_is_remembered() {

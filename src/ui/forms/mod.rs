@@ -278,8 +278,13 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
 fn for_run(cmd: Cmd, id: u64, tab: Option<Tab>, s: &Snapshot) -> Option<Wanted> {
     let run = s.runs.iter().find(|run| run.id == id)?;
     let waits = run.state == RunState::WaitingForApproval;
+    let nothing_began = [
+        RunState::Queued,
+        RunState::Skipped,
+        RunState::ActionRequired,
+    ];
     // The steps that are done can be read while the others still run.
-    let has_logs = run.state.has_failed() || run.state == RunState::Running;
+    let has_logs = !nothing_began.contains(&run.state);
     match cmd {
         Cmd::Approve if waits => Some(Wanted::Deploy(id, true)),
         Cmd::Stop if waits => Some(Wanted::Deploy(id, false)),

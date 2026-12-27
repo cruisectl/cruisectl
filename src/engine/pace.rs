@@ -322,9 +322,12 @@ mod tests {
     /// Such as from the check of a change.
     #[tokio::test(start_paused = true)]
     async fn a_pause_that_begins_during_the_rest_counts_too() {
-        let turns = Turns::new(MIN_PAUSE);
+        let turns = Turns {
+            clock: || Timestamp::UNIX_EPOCH,
+            ..Turns::new(MIN_PAUSE)
+        };
         let busy = |ms| {
-            let until = in_ms(ms);
+            let until = Timestamp::UNIX_EPOCH + SignedDuration::from_millis(ms);
             async move { Err::<(), _>(PortError::Busy { until }) }
         };
         let start = Instant::now();
@@ -336,7 +339,7 @@ mod tests {
 
         tokio::join!(turns.wait(), another);
 
-        assert_eq!(start.elapsed().as_secs(), 61);
+        assert_eq!(start.elapsed(), Duration::from_millis(61_500));
     }
 
     #[tokio::test(start_paused = true)]

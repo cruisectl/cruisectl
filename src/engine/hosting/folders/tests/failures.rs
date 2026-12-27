@@ -77,6 +77,24 @@ fn a_merge_that_was_cut_short_is_judged_by_what_went_wrong() {
     assert_eq!((&*failure.why, failure.again), (text, true));
 }
 
+/// One work folder keeps all others from the remote, so its name has to be there.
+#[test]
+fn a_story_that_is_in_the_way_of_a_fetch_is_named() {
+    let of = |why| {
+        failed(GitError::NoNotes {
+            folder: "/work/pay".into(),
+            why: Box::new(why),
+        })
+    };
+
+    let slow = of(GitError::TimedOut);
+
+    assert!(slow.why.contains("the work folder /work/pay first"));
+    assert!(slow.why.ends_with("stopped. Try again"), "{}", slow.why);
+    assert!(slow.again);
+    assert!(!of(GitError::NotInstalled).again);
+}
+
 #[test]
 fn what_says_try_again_is_tried_again() {
     let failure = failed(GitError::TookTooLong(BRANCH.into()));

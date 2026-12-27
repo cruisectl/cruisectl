@@ -92,14 +92,16 @@ fn a_failed_restart_says_so_and_can_be_tried_again() {
 
 /// What the made-up engine does when it is told to stop.
 #[derive(Clone, Copy, PartialEq)]
-enum When {
+pub enum When {
     AtOnce,
     /// Only once the client has left.
     Never,
+    /// The client leaves without telling it to stop.
+    Untold,
 }
 
 /// Behaves like the engine of another version until it is told to stop.
-fn old_engine(paths: &Paths, stops: When) -> thread::JoinHandle<()> {
+pub fn old_engine(paths: &Paths, stops: When) -> thread::JoinHandle<()> {
     paths.create_dirs().expect("folders");
     let lock = File::create(&paths.lock).expect("lock");
     lock.try_lock().expect("free");
@@ -121,6 +123,9 @@ fn old_engine(paths: &Paths, stops: When) -> thread::JoinHandle<()> {
         };
         write_frame(&mut client, &welcome).await.expect("write");
         let next = read_frame(&mut client).await.expect("read");
+        if stops == When::Untold {
+            return assert_eq!(next, None);
+        }
         assert_eq!(next, Some(ToEngine::Shutdown));
         if stops == When::Never {
             let next: Option<ToEngine> = read_frame(&mut client).await.expect("read");

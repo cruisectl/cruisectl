@@ -62,6 +62,22 @@ async fn with_file(file: Value) -> FileChange {
     changes.files.remove(0)
 }
 
+/// Two names that look the same are two files.
+#[tokio::test(start_paused = true)]
+async fn a_name_that_can_not_be_shown_as_it_is_is_marked() {
+    let odd = ["src/tax\u{200b}.rs", "a\tb.rs", "\u{1b}[31mred.rs"];
+    for (name, is_odd) in odd
+        .map(|name| (name, true))
+        .into_iter()
+        .chain([("src/é b.rs", false)])
+    {
+        let file = with_file(patched(name, PATCH)).await;
+        assert_eq!(file.has_odd_path, is_odd, "{name:?}");
+    }
+    let long = format!("{}.rs", "a".repeat(5000));
+    assert!(with_file(patched(&long, PATCH)).await.has_odd_path);
+}
+
 /// Page after page of the files, with one file on each.
 fn page(number: usize, all: usize) -> Reply {
     let files = json!([patched(&format!("{number}.rs"), PATCH)]);

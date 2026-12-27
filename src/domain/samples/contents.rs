@@ -15,6 +15,7 @@ use uuid::Uuid;
 const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body, change| {
     match subject {
         Subject::Changes(_)
+        | Subject::Since { .. }
         | Subject::Talk(_)
         | Subject::MergePlan(_)
         | Subject::NewPr { .. }
@@ -30,6 +31,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
     }
     match content {
         Content::Changes(_)
+        | Content::Since(Since::Added(_) | Since::Rewritten | Since::Gone)
         | Content::Talk(_)
         | Content::MergePlan(_)
         | Content::NewPr(_)
@@ -116,6 +118,11 @@ pub fn subjects() -> Vec<Subject> {
     };
     vec![
         Subject::Changes(pr_id()),
+        Subject::Since {
+            pr: pr_id(),
+            from: Sha("0ld".into()),
+            to: sha(),
+        },
         Subject::Talk(pr_id()),
         Subject::MergePlan(pr_id()),
         Subject::NewPr {
@@ -152,6 +159,9 @@ pub fn subjects() -> Vec<Subject> {
 pub fn contents() -> Vec<Content> {
     vec![
         Content::Changes(changes()),
+        Content::Since(Since::Added(changes())),
+        Content::Since(Since::Rewritten),
+        Content::Since(Since::Gone),
         Content::Talk(talk()),
         Content::MergePlan(merge_plan()),
         Content::NewPr(NewPr {
@@ -180,13 +190,7 @@ pub fn contents() -> Vec<Content> {
             title: "Add card form".into(),
             started_by: Some("lena".into()),
             is_mine: false,
-            waiting: vec![Deployment {
-                environment: 5,
-                name: "production".into(),
-                may_approve: Some(true),
-                reviewers: vec!["Alex".into()],
-                wait_minutes: 10,
-            }],
+            waiting: deployments(),
         }),
     ]
     .into_iter()
@@ -388,6 +392,7 @@ fn changes() -> Changes {
     ];
     let file = |(kind, body)| FileChange {
         path: "src/card.rs".into(),
+        has_odd_path: false,
         old_path: Some("src/form.rs".into()),
         kind,
         added: 1,
@@ -438,6 +443,7 @@ fn talk() -> Talk {
         about: Some((1, 2)),
         is_resolved: true,
         is_outdated: true,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -533,10 +539,70 @@ fn failure() -> Failure {
     let jobs = [job(Source::Log(3), log_lines())];
     Failure {
         jobs: jobs.into_iter().chain(without_log).collect(),
+        rest: vec![Job {
+            id: 9,
+            name: "lint".into(),
+            state: RunState::Passed,
+            seconds: Some(31),
+            steps: Vec::new(),
+        }],
+        tests: FailedTests {
+            shown: vec![FailedTest {
+                name: "cart::adds".into(),
+                elsewhere: vec![FailedIn {
+                    run: 4,
+                    attempt: 1,
+                    branch: "main".into(),
+                    at: at(4),
+                }],
+                more: 1,
+            }],
+            more: 2,
+            compared: 3,
+            in_part: 1,
+        },
         is_workflow_broken: true,
-        is_running: true,
+        state: RunState::Running,
         missing: Some(NoJobs::Failed),
     }
+}
+
+fn deployments() -> Vec<Deployment> {
+    let commit = |author| NewCommit {
+        sha: sha(),
+        title: "Add card form".into(),
+        author,
+    };
+    let since = |doubt| {
+        Some(NewThere::Since(Shipped {
+            from: sha(),
+            at: at(5),
+            doubt,
+            ahead: 3,
+            behind: 1,
+            commits: vec![commit(Some("lena".into())), commit(None)],
+        }))
+    };
+    let unknown = NewThere::Unknown("You're offline.".into());
+    let all = [
+        since(None),
+        since(Some(Unsure::Running)),
+        since(Some(Unsure::Failed)),
+        since(Some(Unsure::Ended)),
+        since(Some(Unsure::Unread(100))),
+        Some(NewThere::First),
+        Some(unknown),
+        None,
+    ];
+    let deployment = |new_there| Deployment {
+        environment: 5,
+        name: "production".into(),
+        may_approve: Some(true),
+        reviewers: vec!["Alex".into()],
+        wait_minutes: 10,
+        new_there,
+    };
+    all.map(deployment).into()
 }
 
 fn inputs() -> Vec<Input> {
