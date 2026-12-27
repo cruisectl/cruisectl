@@ -329,8 +329,14 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
     saved.work.story = key("shop/pay#3");
     t.save_work(&saved, &[]);
     let mut found = Vec::new();
-    for (closes, knows_closed) in [(true, true), (false, true), (false, false)] {
-        let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+    for (branch, closes, knows_closed) in [
+        ("patch-1", true, true),
+        ("patch-1", false, true),
+        ("patch-1", false, false),
+        // It was handed over, so its story is known.
+        (BRANCH, false, false),
+    ] {
+        let mut did = github(REPO, branch, [commit(later(30), REPO, "b2")]);
         did.prs[0].id.number = 9;
         did.prs[0].issues = PrIssues {
             named: closes
@@ -353,6 +359,7 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
         (Some(key("shop/pay#3")), None),
         (None, None),
         (None, Some(REPO.to_string())),
+        (Some(key("shop/pay#3")), None),
     ];
     assert_eq!(found, expected);
 }

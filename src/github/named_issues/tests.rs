@@ -82,6 +82,7 @@ fn whatever_only_looks_like_an_issue_is_none() {
         "https://gitlab.com/shop/pay/issues/12",
         "https://notgithub.com/shop/pay/issues/12",
         "https://ghe.com.evil.test/shop/pay/issues/12",
+        "https://other.test/github.com/shop/pay/issues/12",
         "shop/pay/issues/12",
     ] {
         assert_eq!(found(text), [] as [&str; 0], "{text}");
@@ -98,7 +99,7 @@ fn issues_come_in_the_order_of_the_text() {
 #[test]
 fn what_github_closes_comes_before_all_that_the_texts_say() {
     let closed = closed(1, &json!([issue("shop/web", 7)]));
-    let body = "Closes #7, like #4 and #3";
+    let body = "Closes shop/web#7, like #7, #4 and #3";
     let found = named("feat/2-tax-issue-1", "Tax (#3)", body, Some(&closed));
     let expected = [
         ("shop/web#7", Link::Closes),

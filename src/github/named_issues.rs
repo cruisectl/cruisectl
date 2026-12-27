@@ -79,7 +79,7 @@ pub(super) fn issues(texts: &Texts, closed: Option<&Part<Closed>>) -> PrIssues {
         .chain(body.into_iter().map(with(Link::Guess)));
     let mut others: Vec<(StoryKey, Link)> = Vec::new();
     for (key, link) in texts {
-        if others.len() < MOST_NAMED && !has(&others, &key) {
+        if !has(&others, &key) {
             others.push((key, link));
         }
     }
