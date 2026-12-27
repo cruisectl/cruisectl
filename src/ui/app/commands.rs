@@ -42,7 +42,9 @@ impl App {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
             Cmd::CommandPrompt => {
-                self.prompt = Some(Prompt::new(Kind::Command, &self.typed_commands));
+                let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
+                prompt.story = self.story_to_comment();
+                self.prompt = Some(prompt);
             }
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {
@@ -63,6 +65,7 @@ impl App {
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
+            Cmd::Improve => return self.ask_what_to_improve(),
             Cmd::Shell => return self.open_shell(),
             Cmd::LeaveTyping => {
                 if let Some(pane) = self.panes.open_mut() {
@@ -171,7 +174,8 @@ impl App {
             return self.write_post(cmd);
         }
         if cmd == Cmd::StartAgent {
-            return self.begin_agent();
+            let given = self.give_comment();
+            return given.unwrap_or_else(|| self.begin_agent());
         }
         if let Cmd::Ready(cmd) = cmd {
             return self.run_ready(cmd);

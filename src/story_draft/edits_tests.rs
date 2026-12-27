@@ -39,6 +39,7 @@ fn edit(title: &str) -> StoryEdit {
         state: EditState::Writing,
         to_show: None,
         may_arrive: false,
+        ai: None,
         since: Timestamp::now(),
     }
 }
@@ -97,6 +98,24 @@ fn what_can_t_be_read_stays_and_is_named() {
     assert!(problems[0].contains("It is damaged"), "{problems:?}");
     assert!(problems[1].contains("newer cruisectl"), "{problems:?}");
     assert!(store.folder.join("a.json").exists());
+}
+
+/// The first version didn't know which edits an AI wrote.
+#[test]
+fn an_edit_of_the_first_version_is_one_of_the_user() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    let one = edit("New");
+    store.save(&one).expect("saved");
+    let path = store.path(one.id);
+    let mut file: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).expect("read")).expect("JSON");
+    // A program of the first version would send the change of an AI without a word.
+    assert_eq!(file["version"], 2);
+    file["version"] = json!(1);
+    file["edit"].as_object_mut().expect("fields").remove("ai");
+    fs::write(&path, file.to_string()).expect("written");
+    assert_eq!(store.all(), (vec![one], Vec::new()));
 }
 
 #[test]

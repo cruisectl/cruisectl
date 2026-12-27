@@ -167,6 +167,51 @@ async fn without_a_login_the_user_hears_what_to_run() {
     assert_eq!(stage.works(), 0, "nothing was said in it");
 }
 
+/// The program would say that only in its terminal, once it runs.
+#[tokio::test]
+async fn an_agent_whose_conversation_is_gone_does_not_go_on() {
+    let stage = Stage::new();
+    let going_on = || LiveJob {
+        conversation: Conversation {
+            id: CONVERSATION,
+            is_started: true,
+        },
+        brief: None,
+        ..live_job()
+    };
+
+    let place = stage.place();
+    let why = stage.runner.open(&place, going_on()).await.err();
+
+    let expected = "Its conversation is gone, or never began. Start an agent for the story \
+                    instead: it finds the files as they are.";
+    assert_eq!(why, Some(NotOpened::Failed(expected.into())));
+    assert_eq!((stage.copies(), stage.works()), (0, 0));
+
+    // As the program saves it, in a folder named after the one that it works in.
+    let id = CONVERSATION;
+    let home = stage
+        .data
+        .join(format!("agent-homes/claude/works/{id}/{id}"));
+    let file = home.join(format!("projects/-work/{id}.jsonl"));
+    fs::create_dir_all(file.parent().expect("a folder")).expect("folders");
+    write(&file, "{}");
+    let opened = stage.runner.open(&place, going_on()).await;
+    let Opened { launch, login } = opened.expect("opens");
+    let args: Vec<_> = launch
+        .args
+        .iter()
+        .map(|arg| arg.to_string_lossy())
+        .collect();
+    let goes_on = args
+        .windows(2)
+        .any(|two| two[0] == "--resume" && two[1] == id.to_string());
+    assert!(goes_on, "{args:?}");
+    assert!(!stage.task().exists(), "it is told nothing new");
+    login.finish().await;
+    assert!(file.exists());
+}
+
 /// An agent before it could have put something there.
 #[tokio::test]
 async fn a_task_that_can_not_be_saved_leaves_no_login_behind() {

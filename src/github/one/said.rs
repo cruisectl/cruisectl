@@ -345,6 +345,7 @@ fn texts_of(
         let (text, is_cut) = first_lines(&review.body);
         alone(
             Remark {
+                by_agent: false,
                 id: RemarkId(review.id.clone()),
                 author,
                 from_ai,
@@ -373,6 +374,7 @@ fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
     let author = comment.author.as_ref();
     let (text, is_cut) = first_lines(&comment.body);
     Remark {
+        by_agent: false,
         id: RemarkId(comment.id),
         author: person(author),
         from_ai: around.is_ai(author, comment.is_copilot_code_review),

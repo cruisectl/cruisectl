@@ -50,6 +50,7 @@ fn asked() -> Thread {
 
 fn remark(id: &str, text: &str) -> Remark {
     Remark {
+        by_agent: false,
         id: RemarkId(id.into()),
         author: person("Lena"),
         from_ai: false,

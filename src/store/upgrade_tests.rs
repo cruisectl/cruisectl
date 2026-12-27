@@ -63,6 +63,7 @@ fn links_drafts_and_works_survive_the_migration() {
         answer: Answered::Seen,
         at: samples::at(5),
         edited: None,
+        by_agent: false,
     };
     let draft = samples::review_draft();
     let mut store = Store::open(&path).expect("open");

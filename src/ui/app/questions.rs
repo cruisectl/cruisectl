@@ -20,10 +20,11 @@ use super::pasted::Texts;
 use super::posts::PostYes;
 use super::shown::Shown;
 use super::sprints;
+use super::stopping::Unsaved;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
-use crate::ui::text::{clean, wrap_quoted};
+use crate::ui::text::{clean, wrap_changed, wrap_quoted};
 use crate::ui::theme::Theme;
 
 const NO_TEXT: &str = "This needs your OK. Go ahead?";
@@ -59,7 +60,10 @@ pub(super) enum Answer {
     Copy(Uuid, String),
     /// Open this address in the browser.
     Link(String),
-    Stop(Uuid),
+    /// End this session, of which the user knows what isn't saved.
+    Stop(Uuid, Unsaved),
+    /// Put this command for the terminal into the clipboard.
+    Command(String),
     /// Close the program, though a text is on its way.
     Quit,
     /// Go on with this login on GitHub, and send this.
@@ -218,6 +222,11 @@ impl Question {
         }
     }
 
+    /// Whether it shows a change that an AI has written. The engine keeps that on disk.
+    pub fn is_about_improved(&self) -> bool {
+        matches!(self.yes, Answer::Story(Yes::SaveImproved(..)))
+    }
+
     /// The comment that stays after a no.
     pub fn kept_post(&self) -> Option<Uuid> {
         match &self.yes {
@@ -261,6 +270,13 @@ impl Question {
             needs_reading: self.needs_reading,
             ..Self::new(self.paragraphs, self.yes)
         }
+    }
+
+    /// It says something else now, so it has to be read again.
+    pub fn show_again(&mut self) {
+        self.offset = 0;
+        self.read.set(false);
+        self.shown = Shown::default();
     }
 
     pub fn was_drawn(&self) -> bool {
@@ -346,7 +362,8 @@ impl Question {
     /// With the blank lines.
     fn wrapped(&self) -> Vec<String> {
         let rows = self.paragraphs.iter().flat_map(|paragraph| {
-            let rows = wrap_quoted(paragraph, INNER);
+            let rows = wrap_changed(paragraph, INNER);
+            let rows = rows.unwrap_or_else(|| wrap_quoted(paragraph, INNER));
             if rows.is_empty() {
                 vec![String::new()]
             } else {

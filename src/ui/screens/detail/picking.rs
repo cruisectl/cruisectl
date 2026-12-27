@@ -222,6 +222,13 @@ impl Detail {
         })
     }
 
+    /// The remark that these keys are about if a person has written it, and its pull request.
+    pub(in crate::ui) fn comment_to_give(&self, s: &Snapshot) -> Option<(PrId, Said)> {
+        let said = self.said_at_cursor(s)?;
+        let pr = self.pr.clone()?;
+        (!said.remark.from_ai).then_some((pr, said))
+    }
+
     /// What this key does to the remark under the cursor, for a hint. `None` if that is
     /// nothing.
     pub(in crate::ui) fn name_in_talk(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
