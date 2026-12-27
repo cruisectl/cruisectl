@@ -1,12 +1,14 @@
 //! What a made-up Ollama says about its models.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use crate::ai::local::{LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_with};
+use crate::ai::local::{
+    LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_with, runs_here,
+};
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
 
@@ -388,6 +390,33 @@ async fn a_redirect_is_not_followed() {
             .is_ok_and(|text| text.starts_with("POST /api/show "))
     );
     assert!(asked_there.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn where_a_model_runs_is_a_single_question() {
+    let most = Duration::from_secs(20);
+    let (port, mut asked) = listening(ok(&with("serving_context_length", json!(null)))).await;
+    assert_eq!(runs_here(port, NAME, most).await, Ok(()));
+    let question = asked.try_recv().expect("a question");
+    assert!(question.starts_with("POST /api/show "), "{question}");
+    // Ollama would ask the internet itself.
+    let error = runs_here(port, "a:cloud", most).await.expect_err("a cloud");
+    assert!(matches!(error, LocalError::Elsewhere { .. }), "{error:?}");
+    assert!(asked.try_recv().is_err());
+
+    let (port, _asked) = listening(ok(&with("remote_host", json!("a.example")))).await;
+    let error = runs_here(port, NAME, most).await.expect_err("elsewhere");
+    assert!(matches!(error, LocalError::Elsewhere { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn an_ollama_that_says_nothing_is_not_waited_for() {
+    let silent = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let port = silent.local_addr().expect("an address").port();
+    let (most, start) = (Duration::from_millis(50), Instant::now());
+    assert_eq!(runs_here(port, NAME, most).await, Err(LocalError::Slow));
+    // The client itself waits for longer.
+    assert!(start.elapsed() < Duration::from_secs(10));
 }
 
 #[tokio::test]

@@ -6,8 +6,11 @@
 //!
 //! What it says counts for now. Another model can get the same name later.
 
+use std::time::Duration;
+
 use reqwest::{Method, Request, Url};
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use super::local_answer::{Object, Running, Shown};
 use crate::clean::clean_start;
@@ -101,23 +104,44 @@ pub async fn look_at(port: u16, name: &str) -> Result<LocalModel, LocalError> {
     look_with(&web, port, name).await
 }
 
+/// Fails if this model doesn't surely run on this computer, or if Ollama takes too long to say.
+/// What the model can do isn't asked.
+pub(super) async fn runs_here(port: u16, name: &str, most: Duration) -> Result<(), LocalError> {
+    let web = Web::to_this_computer();
+    let web = web.map_err(|error| LocalError::NoClient(error.to_string()))?;
+    check_name(name)?;
+    let shown = timeout(most, show(&web, port, name)).await;
+    read(port, name, shown.map_err(|_| LocalError::Slow)?).map(|_| ())
+}
+
 pub(super) async fn look_with(web: &Web, port: u16, name: &str) -> Result<LocalModel, LocalError> {
     check_name(name)?;
-    let ask = async |method, path, body: Option<Value>| {
-        let url = format!("http://127.0.0.1:{port}{path}");
-        let url: Url = url.parse().map_err(|_| Failure::Lost)?;
-        let mut request = Request::new(method, url);
-        *request.body_mut() = body.map(|body| body.to_string().into());
-        web.send(request).await
-    };
-    let shown = ask(Method::POST, "/api/show", Some(json!({ "model": name }))).await;
-    let mut model = read(port, name, shown)?;
+    let mut model = read(port, name, show(web, port, name).await)?;
     if model.tokens.is_none() {
         // Without an answer, it stays unknown.
-        let running = ask(Method::GET, "/api/ps", None).await;
+        let running = ask(web, port, Method::GET, "/api/ps", None).await;
         model.tokens_now = running.ok().and_then(|running| tokens_of(name, &running));
     }
     Ok(model)
+}
+
+async fn show(web: &Web, port: u16, name: &str) -> Result<Reply, Failure> {
+    let body = json!({ "model": name });
+    ask(web, port, Method::POST, "/api/show", Some(body)).await
+}
+
+async fn ask(
+    web: &Web,
+    port: u16,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Reply, Failure> {
+    let url = format!("http://127.0.0.1:{port}{path}");
+    let url: Url = url.parse().map_err(|_| Failure::Lost)?;
+    let mut request = Request::new(method, url);
+    *request.body_mut() = body.map(|body| body.to_string().into());
+    web.send(request).await
 }
 
 /// Names that Ollama itself takes as those of models on the internet are refused here. It

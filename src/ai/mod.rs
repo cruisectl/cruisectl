@@ -135,7 +135,7 @@ pub struct Host {
     /// its own in it, and the login for Copilot stays there.
     pub folder: PathBuf,
     pub limits: Limits,
-    /// Says where a model of Ollama runs.
+    /// Says whether a model of Ollama runs on this computer.
     pub models: Arc<dyn Models>,
 }
 

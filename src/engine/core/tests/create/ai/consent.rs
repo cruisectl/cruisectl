@@ -259,26 +259,6 @@ fn only(agents: &str) -> String {
     )
 }
 
-/// `OpenCode`, once the user agreed to every place.
-fn runs(place: Place) -> crate::ai::Status {
-    let host = match &place {
-        Place::Elsewhere { host, .. } => Some(host.clone()),
-        Place::Unknown { .. } => Some("a place that nobody knows".into()),
-        _ => None,
-    };
-    crate::ai::Status {
-        problem: host.map(|host| AiError::OtherService {
-            program: Program::OpenCode,
-            services: vec![Service {
-                setting: "the model qwen3:8b of Ollama".into(),
-                address: Some(host),
-            }],
-        }),
-        place: Some(place),
-        ..ready(Program::OpenCode)
-    }
-}
-
 fn here() -> Place {
     let model = "qwen3:8b".into();
     Place::Here { model }
@@ -300,7 +280,10 @@ fn unknown() -> Place {
 
 fn now(a: &Author, place: Place) {
     a.ai.statuses.lock().expect("lock").clear();
-    a.ai.is(runs(place));
+    a.ai.is(crate::ai::Status {
+        place: Some(place),
+        ..ready(Program::OpenCode)
+    });
 }
 
 #[tokio::test(start_paused = true)]
@@ -329,6 +312,61 @@ async fn the_question_names_where_a_cloud_model_runs() {
     );
     assert!(a.ai.runs().is_empty());
     assert!(ended(a.ask(agreeing(request, asked)).await).is_ok);
+}
+
+/// Such as if Ollama took too long the first time.
+#[tokio::test(start_paused = true)]
+async fn a_place_that_was_found_before_the_last_one_is_not_agreed_to() {
+    let a = author_with(LOCAL).await;
+    now(&a, unknown());
+    let request = write(NOTE);
+    let (_, asked) = consent(a.ask(request.clone()).await);
+
+    now(&a, here());
+    let (question, asked) = consent(a.ask(agreeing(request.clone(), asked)).await);
+    assert!(!question.contains("nobody knows"), "{question}");
+    assert_eq!(asked.services, Vec::<String>::new());
+    assert!(ended(a.ask(agreeing(request, asked)).await).is_ok);
+    assert_eq!(a.ai.agreed(), [Vec::new()]);
+
+    now(&a, elsewhere());
+    a.ai.say(Ok(story("Something else entirely", AI_TEXT)));
+    let request = write("Something else");
+    let (_, asked) = consent(a.ask(request.clone()).await);
+    ended(a.ask(agreeing(request, asked)).await);
+    assert_eq!(a.ai.agreed()[1], [elsewhere().service().expect("a place")]);
+}
+
+/// The strictest repo of a project counts, and those of other projects don't.
+#[tokio::test(start_paused = true)]
+async fn one_repo_can_keep_the_stories_of_its_project_here() {
+    let repo = |path: &str, project: &str, agents: &str| {
+        format!(
+            "[[repos]]\npath = \"/{path}\"\njira_projects = [\"{project}\"]\nagents = [{agents}]\n"
+        )
+    };
+    let strict = "\"opencode: ollama/*\"";
+    let free = "\"opencode: ollama/*\", \"claude\"";
+    for (other, is_strict) in [("PAY", true), ("WEB", false)] {
+        for turned in [false, true] {
+            let mut repos = [repo("a", "PAY", free), repo("b", other, strict)];
+            if turned {
+                repos.reverse();
+            }
+            let a = author_with(&format!("{LOCAL}{}", repos.concat())).await;
+            now(&a, elsewhere());
+            let answer = a.ask(write(NOTE)).await;
+            if is_strict {
+                let text = failure(answer);
+                assert!(
+                    text.contains("only models on this computer for PAY"),
+                    "{text}"
+                );
+            } else {
+                consent(answer);
+            }
+        }
+    }
 }
 
 /// Next time, the same words can stand for another place.

@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::error::explain;
 use super::events::{candidate, events};
 use super::open_code_settings::{AGENT, of_version_1, of_version_2};
-use super::place::{Server, Wanted, wanted};
+use super::place::{Server, UNREAD, Wanted, wanted};
 use super::prompt::prompt;
 use super::services::Service;
 use super::user_settings::{Provider, with_one_model};
@@ -81,20 +81,20 @@ impl OpenCode {
         })
     }
 
-    /// What the user, and for version 1 an organization, has set for the provider.
+    /// What the user and an organization have set for the provider.
     fn found(&self, answers: &[Output]) -> Result<Found, AiError> {
         let version = answers.first().ok_or(AiError::Unusable(PROGRAM))?;
         let release = release(version)?;
         let chosen = (self.provider.as_str(), self.model_name());
         let provider = user_settings::provider(&self.environment, chosen, release)?;
-        let resolved = match release {
-            Release::One => Some(resolved(answers.get(1))?),
-            Release::Two => None,
+        let said = match release {
+            Release::One => Some(vec![resolved(answers.get(1))?]),
+            Release::Two => answers.get(1).and_then(sources),
         };
         Ok(Found {
             release,
             provider,
-            resolved,
+            said,
         })
     }
 
@@ -111,9 +111,13 @@ impl OpenCode {
             &self.addresses(&found.settings(&self.provider))?,
             &self.choice,
         )?;
-        let ours = match &found.resolved {
-            Some(resolved) => of_version_1(&self.model, &self.provider, &servers(resolved)),
-            None => of_version_2(&self.provider),
+        let ours = match found.release {
+            Release::One => {
+                let said = found.said.iter().flatten();
+                let servers: Vec<_> = said.flat_map(servers).collect();
+                of_version_1(&self.model, &self.provider, &servers)
+            }
+            Release::Two => of_version_2(&self.provider),
         };
         let Found {
             release,
@@ -170,8 +174,10 @@ impl OpenCode {
 struct Found {
     release: Release,
     provider: Provider,
-    /// What version 1 says itself. What an organization adds comes from here.
-    resolved: Option<Value>,
+    /// What `OpenCode` says itself. What an organization adds comes from here. Version 1 has
+    /// put all of it together, and version 2 has one for each place. That one is only asked
+    /// about a model of Ollama, and `None` if it gave no clear answer.
+    said: Option<Vec<Value>>,
 }
 
 impl Found {
@@ -179,8 +185,8 @@ impl Found {
     fn settings(&self, provider: &str) -> Vec<&Value> {
         let names = ["provider", "providers"];
         let ours = names.map(|name| self.provider.settings.get(name)?.get(provider));
-        let resolved = self.resolved.as_ref();
-        let more = names.map(|name| resolved?.get(name)?.get(provider));
+        let said = self.said.iter().flatten();
+        let more = said.flat_map(|said| names.map(|name| said.get(name)?.get(provider)));
         ours.into_iter().chain(more).flatten().collect()
     }
 }
@@ -207,7 +213,14 @@ impl Writer for OpenCode {
         };
         let release = release(version)?;
         if release == Release::Two {
-            return Ok(None);
+            // For all others, the user reads that cruisectl can't know it.
+            let is_asked = self.wanted(answers)?.is_some();
+            return Ok(is_asked.then(|| Launch {
+                arguments: ["debug", "config", "--standalone"]
+                    .map(String::from)
+                    .to_vec(),
+                ..launch(release, &self.without_provider(release))
+            }));
         }
         user_settings::refuse_tool_files(&self.environment)?;
         user_settings::refuse_home_settings(&self.environment)?;
@@ -246,7 +259,14 @@ impl Writer for OpenCode {
         let settings: Vec<_> = settings.iter().collect();
         let addresses = self.addresses(&settings)?.into_iter();
         let addresses: Vec<_> = addresses.filter_map(|one| one.address).collect();
-        Ok(wanted((&self.provider, model), &settings, &addresses))
+        let wanted = wanted((&self.provider, model), &settings, &addresses);
+        Ok(wanted.map(|wanted| Wanted {
+            server: match found.said {
+                Some(_) => wanted.server,
+                None => Server::Unclear(UNREAD),
+            },
+            ..wanted
+        }))
     }
 
     fn read(&self, output: &Output) -> Result<Candidate, AiError> {
@@ -380,6 +400,17 @@ fn resolved(output: Option<&Output>) -> Result<Value, AiError> {
     }
     let settings: Value = serde_json::from_str(output.text.trim()).unwrap_or_default();
     settings.is_object().then_some(settings).ok_or(unknown)
+}
+
+/// The settings that version 2 would use from each place, with the secrets replaced. `None`
+/// if any of it isn't clear.
+fn sources(output: &Output) -> Option<Vec<Value>> {
+    let all: Vec<Value> = serde_json::from_str(output.text.trim()).ok()?;
+    let all = all.iter().filter(|one| one["type"] != "directory");
+    let settings = all.map(|one| one.get("info").filter(|info| info.is_object()).cloned());
+    settings
+        .collect::<Option<_>>()
+        .filter(|_| output.is_success)
 }
 
 fn servers(settings: &Value) -> Vec<String> {

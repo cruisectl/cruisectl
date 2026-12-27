@@ -53,7 +53,7 @@ pub enum AiError {
     /// Something changed after the user has agreed.
     #[error(
         "{model} may hand on your text to another place than the one you agreed to, so nothing \
-         was sent. Try again: cruisectl then says where it goes, and asks you."
+         was sent. Try again to see where it would go now."
     )]
     Moved { model: String },
     #[error(

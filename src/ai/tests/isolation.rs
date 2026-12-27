@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::fake::{SERVER_TOKEN, wait_until};
 use super::*;
+use crate::ai::local::LocalError;
 
 /// The value of a variable that the program got.
 fn variable(fake: &Fake, place: &str, name: &str) -> Option<String> {
@@ -346,6 +347,10 @@ async fn the_status_says_who_else_could_see_a_text() {
         assert!(!known.contains("proxy"), "{known}");
 
         fake.set_variable("https_proxy", "http://me:pass@proxy.example.com");
+        // It gets nothing that goes to a model of Ollama on this computer.
+        let is_here = matches!(kind, Kind::OpenCode1 | Kind::OpenCode2);
+        assert_eq!(notes(&fake).await.contains("proxy"), !is_here);
+        fake.ollama.say(&[Err(LocalError::Slow)]);
 
         let known = notes(&fake).await;
         assert!(known.contains("proxy") && known.contains("http://"));

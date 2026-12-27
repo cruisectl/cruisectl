@@ -147,8 +147,8 @@ impl AiDesk {
         Err(problems.join(" "))
     }
 
-    /// With every service that the program would use. Nothing goes there before
-    /// the user has agreed.
+    /// With every service that the program would use, and with no other place of the model
+    /// than the last one found. Nothing goes there before the user has agreed.
     async fn with_services(&self, mut choice: Choice) -> (Choice, Status) {
         let mut status = self.programs.status(&choice).await;
         for _ in 0..ROUNDS {
@@ -158,6 +158,8 @@ impl AiDesk {
             choice.services.extend(services.iter().cloned());
             status = self.programs.status(&choice).await;
         }
+        let place = status.place.as_ref().and_then(Place::service);
+        choice.services.extend(place);
         (choice, status)
     }
 

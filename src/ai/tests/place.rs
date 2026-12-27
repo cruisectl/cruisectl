@@ -3,8 +3,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::super::local::{LocalError, LocalModel, OLLAMA_PORT};
+use super::super::local::{LocalError, OLLAMA_PORT};
 use super::super::place::{Server, wanted};
+use super::fake::sources;
 use super::*;
 use crate::ai::Status;
 
@@ -26,9 +27,12 @@ async fn agreed_to(fake: &Fake) -> (Choice, Status) {
     let mut choice = fake.choice();
     for _ in 0..4 {
         let status = status_of(fake, &choice).await;
-        match status.problem {
-            Some(AiError::OtherService { services, .. }) => choice.services.extend(services),
-            _ => return (choice, status),
+        if let Some(AiError::OtherService { services, .. }) = status.problem {
+            choice.services.extend(services);
+        } else {
+            let place = status.place.as_ref().and_then(Place::service);
+            choice.services.extend(place);
+            return (choice, status);
         }
     }
     panic!("asked again and again: {:?}", choice.services);
@@ -158,13 +162,87 @@ async fn what_version_1_says_itself_counts_too() {
     assert!(note.starts_with("Ollama says"), "{note}");
 }
 
+/// The settings of an organization win over those that we hand over. Version 2 lists them.
+#[tokio::test]
+async fn what_an_organization_sets_for_version_2_counts_too() {
+    let fake = Fake::new(Kind::OpenCode2);
+    let say = |provider: Value| {
+        let settings = json!({"providers": {"ollama": provider}});
+        fake.reply("debug-config", &sources(&settings));
+    };
+    let address = "https://gw.example.com/v1";
+    say(json!({"settings": {"baseURL": address}}));
+    let error = send(&fake, &fake.choice()).await.expect_err("refused");
+    assert!(matches!(error, AiError::OtherService { .. }), "{error:?}");
+    let (choice, status) = agreed_to(&fake).await;
+    assert_eq!(place_of(&choice), [Some(address)]);
+    let model = "qwen3:8b".into();
+    assert_eq!(status.place, Some(Place::OtherServer { model }));
+
+    for provider in [
+        json!({"canonical": "ollama-cloud"}),
+        json!({"models": {"qwen3:8b": {"modelID": "x:cloud"}}}),
+    ] {
+        say(provider);
+        let place = agreed_to(&fake).await.1.place;
+        assert!(matches!(place, Some(Place::Unknown { .. })), "{place:?}");
+    }
+    assert!(fake.ollama.asked().is_empty());
+
+    // Beside another address of the user, nobody knows which one counts.
+    put_settings(
+        &fake,
+        &json!({"options": {"baseURL": "http://localhost:5555/v1"}}),
+    );
+    say(json!({"settings": {"baseURL": address}}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.contains("more than one address"), "{note}");
+    assert!(!fake.has("args-1"));
+}
+
+#[tokio::test]
+async fn an_answer_about_the_settings_that_is_not_clear_is_not_called_local() {
+    let fake = Fake::new(Kind::OpenCode2);
+    let is_unread = async || {
+        let note = agreed_to(&fake).await.1.place.expect("a place").note();
+        note.contains("OpenCode doesn't say what your organization has set")
+    };
+    for text in [
+        "",
+        "{}",
+        "[1]",
+        r#"[{"type": "document", "info": 5}]"#,
+        "[{}]",
+    ] {
+        fake.reply("debug-config", text);
+        assert!(is_unread().await, "{text}");
+    }
+    fake.reply("debug-config", &sources(&json!({})));
+    assert!(!is_unread().await);
+    fake.reply("debug-config.code", "1");
+    assert!(is_unread().await);
+    assert_eq!(fake.ollama.asked().len(), 1);
+}
+
+/// It takes a second.
+#[tokio::test]
+async fn version_2_only_lists_its_settings_for_a_model_of_ollama() {
+    let fake = Fake::new(Kind::OpenCode2);
+    let mut choice = fake.choice();
+    choice.model = Some("anthropic/claude-sonnet-5".into());
+    status_of(&fake, &choice).await;
+    assert!(!fake.get("questions").contains("debug config"));
+    status_of(&fake, &fake.choice()).await;
+    assert!(fake.get("questions").contains("debug config --standalone"));
+}
+
 /// Never says anything, and tells when it is asked.
 #[derive(Default)]
 struct Silent(tokio::sync::Notify);
 
 #[async_trait::async_trait]
 impl Models for Silent {
-    async fn look_at(&self, _: u16, _: &str) -> Result<LocalModel, LocalError> {
+    async fn runs_here(&self, _: u16, _: &str) -> Result<(), LocalError> {
         self.0.notify_one();
         std::future::pending().await
     }
@@ -259,6 +337,11 @@ fn settings_that_are_not_clear_are_not_called_local() {
         assert!(is_clear(&settings, &[here]), "{settings}");
     }
     assert!(is_clear(&json!({"name": "Mine"}), &[]));
+    assert!(is_clear(
+        &json!({"canonical": "x", "package": "x"}),
+        &[here]
+    ));
+    assert!(is_clear(&models(json!({"limit": {"context": 1}})), &[]));
     assert!(is_clear(&json!({}), &[here, "http://127.0.0.1:11434"]));
 
     assert!(!is_clear(&json!({}), &[here, "https://a.example"]));
@@ -267,6 +350,10 @@ fn settings_that_are_not_clear_are_not_called_local() {
         json!({"npm": "@ai-sdk/anthropic"}),
         models(json!({"provider": {"npm": "@ai-sdk/anthropic"}})),
         json!({"package": "x"}),
+        json!({"canonical": "ollama-cloud"}),
+        json!({"nobody": "knows it yet"}),
+        models(json!({"canonical": "ollama-cloud"})),
+        models(json!({"nobody": "knows it yet"})),
     ] {
         assert!(!is_clear(&settings, &[]), "{settings}");
     }

@@ -3,27 +3,34 @@
 //! Ollama hands on the texts for some of its models to the internet, and `OpenCode` can't
 //! tell. So Ollama is asked before the user is, and once more before each text.
 
+use std::time::Duration;
+
 use async_trait::async_trait;
 use reqwest::Url;
 use serde_json::Value;
 
 use super::address::shown;
-use super::local::{LocalError, LocalModel, OLLAMA_PORT, look_at};
+use super::local::{LocalError, OLLAMA_PORT, runs_here};
 use super::services::Service;
+
+/// How long Ollama may take to say where a model runs. The user waits for the question
+/// meanwhile, and Ollama only reads a small file for it.
+const MOST_WAIT: Duration = Duration::from_secs(3);
 
 /// Who to ask about a model, so that a test can have a made-up Ollama.
 #[async_trait]
 pub trait Models: Send + Sync {
-    /// Asks the Ollama at this port of 127.0.0.1.
-    async fn look_at(&self, port: u16, name: &str) -> Result<LocalModel, LocalError>;
+    /// Asks the Ollama at this port of 127.0.0.1. Fails if the model doesn't surely run on
+    /// this computer.
+    async fn runs_here(&self, port: u16, name: &str) -> Result<(), LocalError>;
 }
 
 pub struct Ollama;
 
 #[async_trait]
 impl Models for Ollama {
-    async fn look_at(&self, port: u16, name: &str) -> Result<LocalModel, LocalError> {
-        look_at(port, name).await
+    async fn runs_here(&self, port: u16, name: &str) -> Result<(), LocalError> {
+        runs_here(port, name, MOST_WAIT).await
     }
 }
 
@@ -51,8 +58,9 @@ impl Place {
                 )
             }
             Self::OtherServer { model } => format!(
-                "cruisectl can't tell where {model} runs, because it only asks an Ollama on this \
-                 computer. Another one could hand on your texts."
+                "cruisectl can't tell where {model} runs, because it only asks an Ollama at \
+                 http://127.0.0.1 or http://localhost. If yours is on this computer, write its \
+                 address like that in OpenCode's settings."
             ),
             Self::Unknown { model, why } => {
                 format!("cruisectl can't tell whether {model} runs on this computer. {why}")
@@ -61,7 +69,7 @@ impl Place {
     }
 
     /// Where the texts go besides the addresses in the settings.
-    pub(super) fn service(&self) -> Option<Service> {
+    pub fn service(&self) -> Option<Service> {
         let (model, address) = match self {
             Self::Here { .. } | Self::OtherServer { .. } => return None,
             Self::Elsewhere { model, host } => (model, host.as_str()),
@@ -91,12 +99,44 @@ pub(super) enum Server {
     Unclear(&'static str),
 }
 
-const SEVERAL: &str =
-    "OpenCode's settings name more than one address for it. Leave only one there.";
-const NO_ADDRESS: &str = "OpenCode's settings name a package for it, but no address. Add its \
-                          baseURL there, such as http://127.0.0.1:11434/v1.";
+const SEVERAL: &str = "OpenCode's settings, with those of your organization, name more than one \
+                       address for it. Leave only one there.";
+const NO_ADDRESS: &str = "OpenCode's settings for it can lead to another place. Add its baseURL \
+                          there, such as http://127.0.0.1:11434/v1.";
 const OTHER_NAME: &str = "OpenCode's settings give it another name. Use the name there that Ollama \
                           has.";
+/// What a program doesn't say itself is no sign that nothing is set.
+pub(super) const UNREAD: &str = "OpenCode doesn't say what your organization has set for it. \
+                                 Update OpenCode and try again.";
+
+/// What a provider can have without another address coming from it. A new version of
+/// `OpenCode` can add something that leads elsewhere, as `canonical` and `package` do.
+const HARMLESS: [&str; 7] = [
+    "body", "env", "headers", "models", "name", "options", "settings",
+];
+/// The same for a model.
+const HARMLESS_IN_MODEL: [&str; 20] = [
+    "attachment",
+    "body",
+    "capabilities",
+    "cost",
+    "disabled",
+    "family",
+    "headers",
+    "id",
+    "interleaved",
+    "limit",
+    "modalities",
+    "modelID",
+    "name",
+    "options",
+    "reasoning",
+    "release_date",
+    "settings",
+    "temperature",
+    "tool_call",
+    "variants",
+];
 
 /// `None` if the texts don't go to an Ollama. `settings` are those of the provider with
 /// only this model, each from another file, and `addresses` are all that are set for it.
@@ -115,7 +155,7 @@ pub(super) fn wanted(
     let model = model.split('#').next().unwrap_or(model);
     let server = match *servers {
         _ if settings.iter().any(|one| is_renamed(model, one)) => Server::Unclear(OTHER_NAME),
-        [] if settings.iter().any(|one| has_package(one)) => Server::Unclear(NO_ADDRESS),
+        [] if !settings.iter().all(|one| is_harmless(one)) => Server::Unclear(NO_ADDRESS),
         [] => Server::Here(OLLAMA_PORT),
         [Some(port)] => Server::Here(port),
         [None] => Server::Elsewhere,
@@ -134,9 +174,14 @@ fn port_here(address: &str) -> Option<u16> {
     (is_here && url.scheme() == "http").then(|| url.port_or_known_default())?
 }
 
-/// Whether another package than the usual one could decide where the texts go.
-fn has_package(settings: &Value) -> bool {
-    any_field(settings, &|key, _| ["npm", "package"].contains(&key))
+/// Whether these settings of a provider lead nowhere else, if there is no address in them.
+fn is_harmless(settings: &Value) -> bool {
+    let has_only = |value: &Value, known: &[&str]| {
+        let mut fields = value.as_object().into_iter().flatten();
+        fields.all(|(key, _)| known.contains(&key.as_str()))
+    };
+    let mut models = settings["models"].as_object().into_iter().flatten();
+    has_only(settings, &HARMLESS) && models.all(|(_, model)| has_only(model, &HARMLESS_IN_MODEL))
 }
 
 /// Whether Ollama gets another name for the model than the one in our settings.
@@ -171,8 +216,8 @@ pub(super) async fn look(models: &dyn Models, wanted: Wanted) -> Place {
             return Place::Unknown { model, why };
         }
     };
-    match models.look_at(port, &model).await {
-        Ok(_) => Place::Here { model },
+    match models.runs_here(port, &model).await {
+        Ok(()) => Place::Here { model },
         Err(LocalError::Elsewhere { host, .. }) => {
             // Any text could stand there, also one that calms the user.
             let host = shown(&host).unwrap_or_else(|| "another place".into());

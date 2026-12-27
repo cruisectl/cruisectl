@@ -12,7 +12,7 @@ use rustix::process::{Pid, test_kill_process};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::super::local::{LocalError, LocalModel};
+use super::super::local::LocalError;
 use super::super::*;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ai/tests/fake.sh");
@@ -76,7 +76,7 @@ impl FakeOllama {
 
 #[async_trait]
 impl Models for FakeOllama {
-    async fn look_at(&self, port: u16, name: &str) -> Result<LocalModel, LocalError> {
+    async fn runs_here(&self, port: u16, name: &str) -> Result<(), LocalError> {
         self.asked.lock().expect("lock").push((port, name.into()));
         let mut says = self.says.lock().expect("lock");
         let answer = if says.len() > 1 {
@@ -84,13 +84,7 @@ impl Models for FakeOllama {
         } else {
             says.front().cloned()
         };
-        answer.unwrap_or(Ok(())).map(|()| LocalModel {
-            name: name.into(),
-            has_tools: false,
-            most_tokens: None,
-            tokens: None,
-            tokens_now: None,
-        })
+        answer.unwrap_or(Ok(()))
     }
 }
 
@@ -151,6 +145,7 @@ impl Fake {
             }
             Kind::OpenCode2 => {
                 self.reply("--version", "opencode v2.6.7\n");
+                self.reply("debug-config", &sources(&json!({})));
                 self.reply("auth-list", r#"[{"id": "a", "connections": [{}]}]"#);
             }
         }
@@ -323,6 +318,18 @@ impl Fake {
             .map(|pid| pid.parse().expect("a number"));
         pids.filter(|pid| is_running(*pid)).count()
     }
+}
+
+/// How version 2 lists its settings, with those of an organization.
+pub fn sources(organization: &Value) -> String {
+    let folder = "/etc/opencode";
+    json!([
+        {"type": "directory", "path": "/tmp/settings"},
+        {"type": "document", "info": {"share": "disabled"}},
+        {"type": "document", "path": format!("{folder}/opencode.json"), "info": organization},
+        {"type": "directory", "path": folder},
+    ])
+    .to_string()
 }
 
 fn lines(events: &[Value]) -> String {
