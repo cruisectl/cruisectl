@@ -16,8 +16,8 @@ use super::save_queue::{Job, Part, SaveQueue};
 use super::trouble::Source;
 use crate::domain::{JiraAccount, LastLook, LogEntry, ReviewDraft};
 use crate::store::{
-    self, Cached, Loaded, Meta, PrLink, RemarkAnswer, SavedDeed, SavedReady, SavedSession, Store,
-    StoreError,
+    self, Cached, Loaded, Meta, OldGitHub, PrLink, RemarkAnswer, SavedDeed, SavedReady,
+    SavedSession, Store, StoreError,
 };
 
 /// How long to try while another program has locked the database.
@@ -118,6 +118,11 @@ impl Disk {
     /// Leaves the board to the next start. Blocks, but not for the store.
     pub fn mark(&self) -> io::Result<()> {
         store::mark(&self.0.database)
+    }
+
+    /// See [`Store::old_github`].
+    pub fn old_github(&self) -> Option<OldGitHub> {
+        lock(&self.0.store).old_github()
     }
 
     pub fn recent_log(&self, limit: usize) -> Result<Loaded<LogEntry>, StoreError> {

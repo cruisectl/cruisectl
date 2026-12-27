@@ -188,10 +188,10 @@ impl Environment {
         values.any(|value| !value.is_empty())
     }
 
-    /// The full path of the program. Relative folders in `PATH` don't count.
-    pub(super) fn find(&self, program: Program) -> Option<PathBuf> {
+    /// The full path of the program with this command. Relative folders in `PATH` don't count.
+    pub(crate) fn find(&self, command: &str) -> Option<PathBuf> {
         let folders = std::env::split_paths(self.get("PATH")?);
-        let files = folders.map(|folder| folder.join(program.command()));
+        let files = folders.map(|folder| folder.join(command));
         let mut files = files.filter(|file| file.is_absolute());
         files.find(|file| {
             let metadata = file.metadata();
