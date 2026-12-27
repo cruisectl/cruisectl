@@ -247,7 +247,7 @@ fn nothing_is_sent_to_a_stopped_engine() {
 #[test]
 fn another_version_offers_a_restart_and_names_busy_agents() {
     let mut ui = Ui::demo();
-    ui.app.on_message(welcome(PROTOCOL, "0.0.9\x1b", 2));
+    ui.app.on_message(welcome(PROTOCOL + 1, "0.0.9\x1b", 2));
 
     let text = ui.text();
     assert!(text.contains("0.0.9"), "{text}");
@@ -307,13 +307,13 @@ fn a_kept_engine_is_restarted_only_after_asking_about_its_agents() {
 }
 
 #[test]
-fn a_kept_engine_without_real_work_is_restarted_at_once() {
-    for (mut ui, busy) in [(Ui::fresh(), 0), (Ui::fresh_demo(), 0)] {
-        ui.app.on_message(welcome(PROTOCOL + 1, "0.0.9", busy));
-        ui.keys("n");
+fn a_kept_engine_of_a_demo_without_a_shell_is_restarted_at_once() {
+    let mut ui = Ui::fresh_demo();
+    ui.app.on_message(welcome(PROTOCOL + 1, "0.0.9", 0));
+    assert!(!ui.shows("by themselves"), "{}", ui.text());
+    ui.keys("n");
 
-        assert_eq!(ui.keys("r"), [Effect::RestartEngine]);
-    }
+    assert_eq!(ui.keys("r"), [Effect::RestartEngine]);
 }
 
 #[test]
@@ -338,6 +338,7 @@ fn a_kept_engine_asks_with_your_own_keys_too() {
 fn refusing_the_restart_keeps_the_engine_and_says_how_to_do_it_later() {
     let mut ui = Ui::demo();
     ui.app.on_message(welcome(PROTOCOL, "0.0.9", 0));
+    ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
 
     assert_eq!(ui.keys("n"), []);
     assert!(ui.bottom().contains(":shutdown"), "{}", ui.bottom());

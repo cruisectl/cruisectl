@@ -313,6 +313,8 @@ The report has the version of cruisectl with the commit it was built from, if th
 
 Stop the engine before you update cruisectl, with `cruisectl stop`. The new version starts its own.
 
+If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as no session, no shell and no agent runs in it. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
+
 If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v12`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 
 An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:

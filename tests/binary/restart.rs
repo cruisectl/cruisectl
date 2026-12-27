@@ -198,6 +198,18 @@ fn an_engine_that_was_kept_can_still_be_replaced() {
     ui.quit();
 }
 
+#[test]
+fn enter_keeps_an_engine_of_another_version_and_quits() {
+    let home = Home::new();
+    let engine = old_engine(&home.paths(&Profile::demo()), When::Untold);
+    let mut ui = home.open(&["--demo"]);
+    ui.wait_for(&["Enter Keep it and quit"]);
+    ui.answer("\r");
+
+    assert_eq!(ui.ended(), 0);
+    engine.join().expect("nobody should stop it");
+}
+
 /// Nobody can tell whether its session is made up or a shell.
 #[test]
 fn a_kept_engine_of_a_demo_stops_after_a_question() {

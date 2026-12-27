@@ -68,6 +68,13 @@ impl WorkView {
         self.goes_on_later() && self.trouble.is_none()
     }
 
+    /// Whether the engine does something for it right now, or is about to. A step can
+    /// still run while the work is held.
+    pub fn is_working(&self) -> bool {
+        let is_between = matches!(self.phase, Phase::Doing(_)) && self.is_under_way();
+        self.step.is_some() || is_between && self.wait.is_none()
+    }
+
     /// The same after the next start of the engine, which tries again what failed.
     pub fn goes_on_later(&self) -> bool {
         matches!(self.phase, Phase::Doing(_) | Phase::Checking) && self.hold.is_none()

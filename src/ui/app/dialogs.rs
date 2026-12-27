@@ -19,7 +19,7 @@ use super::questions::{Answer, Question, ToShow};
 use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
-use super::{App, Effect};
+use super::{App, Effect, Engine};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::hits::Hits;
@@ -136,7 +136,7 @@ impl Dialog {
     }
 
     pub fn is_restart(&self) -> bool {
-        matches!(self, Self::Question(question) if matches!(question.yes, Answer::Restart(_)))
+        matches!(self, Self::Question(question) if question.is_restart())
     }
 
     /// Whether it is the form that a question about its sprint lies on top of. It
@@ -340,6 +340,9 @@ impl App {
             }
             return Vec::new();
         }
+        if question.keeps_and_quits(event, now) {
+            return self.ask_to_quit();
+        }
         if let Some(doubt) = question.is_not_there(event, now) {
             return self.settle_doubt(doubt, false);
         }
@@ -451,16 +454,21 @@ impl App {
                 self.ask_for_shutdown();
                 Vec::new()
             }
-            Answer::Restart(named) if self.sessions_to_lose().has_more_than(&named) => {
+            Answer::Replace(named) if self.sessions_to_lose().has_more_than(&named) => {
                 self.dialogs.pop_front();
-                self.ask_for_restart(self.sessions_to_lose());
+                self.ask_to_replace(self.sessions_to_lose());
+                Vec::new()
+            }
+            Answer::Restart if self.engine == Engine::Connected && !self.is_idle() => {
+                self.dialogs.pop_front();
+                self.offer_later();
                 Vec::new()
             }
             Answer::Shutdown(_) => {
                 self.dialogs.pop_front();
                 vec![Effect::Send(ToEngine::Shutdown)]
             }
-            Answer::Restart(_) => self.restart_engine(),
+            Answer::Restart | Answer::Replace(_) => self.restart_engine(),
             Answer::Story(yes) => self.on_yes(yes),
             Answer::Post(yes) => self.on_post_yes(yes),
             Answer::Sprint(yes) => self.on_sprint_yes(yes),
