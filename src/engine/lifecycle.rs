@@ -19,6 +19,7 @@ use super::open_file::CodeFiles;
 use super::server::Server;
 use super::socket::Socket;
 use super::{Desk, Engine};
+use crate::agent::company::PLACE;
 use crate::ai::{Environment, Host, Limits, Ollama, Programs};
 use crate::cli::Service;
 use crate::cli::VERSION;
@@ -198,6 +199,7 @@ fn programs(paths: &Paths, demo: bool) -> Arc<dyn Programs> {
     Arc::new(Host {
         environment: Environment::of_this_process(),
         folder: paths.data_dir.join(AI_FOLDER),
+        company: PLACE.into(),
         limits: Limits::default(),
         models: Arc::new(Ollama),
     })

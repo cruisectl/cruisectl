@@ -311,7 +311,7 @@ impl Works {
         let read = timeout(LONGEST_READ, read).await;
         let text = read.unwrap_or_else(|_| Err(slow()));
         let text = text.map_err(|failure| unread(&failure))?;
-        let (shown, commit) = (clean(path), short(&proposal.commit));
+        let (shown, commit) = (clean(path), proposal.commit.short());
         let text = match text {
             Some(Text::Whole(text)) => text,
             None => return Err(format!("The commit {commit} has no file {shown}.")),
@@ -943,13 +943,13 @@ fn settlement(finding: &AiFinding) -> SeenDispute {
         (Some(Decision::Rejects(reason)), _) => (true, "You rejected it.".into(), Some(reason)),
         (_, FindingState::Gone { fixed }) => {
             let fixed = fixed.as_ref();
-            let fixed = fixed.map(|commit| format!("Fixed in {}. ", short(commit)));
+            let fixed = fixed.map(|commit| format!("Fixed in {}. ", commit.short()));
             let fixed = fixed.unwrap_or_default();
             let how = format!("{fixed}The reviewing agent doesn't see it any more.");
             (true, how, None)
         }
         (_, FindingState::Fixed(commit)) => {
-            let commit = short(commit);
+            let commit = commit.short();
             let how = format!(
                 "The agent that wrote the change says that {commit} fixes it. Nobody has checked \
                  that yet."
@@ -1026,10 +1026,6 @@ fn slow() -> Failure {
 fn unread(failure: &Failure) -> String {
     let why = clean(&failure.why);
     format!("Nobody could look into the commit: {why}.")
-}
-
-fn short(commit: &Sha) -> String {
-    clean(&commit.0).chars().take(7).collect()
 }
 
 #[cfg(test)]

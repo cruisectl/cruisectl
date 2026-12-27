@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::fields::{EDIT, Fields, SEND, short};
+use super::fields::{EDIT, Fields, SEND};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
@@ -210,7 +210,7 @@ impl MergeForm {
         };
         let mut about = vec![format!(
             "Commit {} into {}.",
-            short(&self.head),
+            self.head.short(),
             in_quotes(&plan.base)
         )];
         if plan.head != self.head {

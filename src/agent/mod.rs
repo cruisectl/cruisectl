@@ -7,8 +7,8 @@
 mod about;
 mod account;
 mod claude;
-mod codex;
-mod company;
+pub(crate) mod codex;
+pub(crate) mod company;
 mod copy;
 mod disks;
 mod ending;

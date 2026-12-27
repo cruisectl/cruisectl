@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{Candidate, Job, Shape};
-use crate::clean::{clean_draft, clean_lines};
+use crate::clean::{clean_draft, clean_lines, cut_to};
 
 /// Fixed, and so allowed in an argument.
 pub(super) const RULES: &str = "You write one answer as JSON for a program. \
@@ -105,10 +105,7 @@ pub(crate) fn with_texts(value: &Value, change: fn(&str) -> String) -> Value {
 pub(super) fn draft(text: &str) -> Option<String> {
     let text = clean_lines(text);
     let text = text.trim();
-    if text.chars().count() > LONGEST_DRAFT {
-        return Some(text.chars().take(LONGEST_DRAFT - 1).chain(['…']).collect());
-    }
-    (!text.is_empty()).then(|| text.to_string())
+    (!text.is_empty()).then(|| cut_to(text, LONGEST_DRAFT))
 }
 
 #[cfg(test)]
