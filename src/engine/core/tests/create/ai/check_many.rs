@@ -414,3 +414,60 @@ impl Author {
         std::fs::write(file, consents.to_string()).expect("write");
     }
 }
+
+/// Only tries of the AI cost something, and only they tell whether it works.
+#[tokio::test(start_paused = true)]
+async fn what_costs_nothing_does_not_count_as_a_try() {
+    let useless = || Err(AiError::Unusable(Program::Claude));
+    let a = checker().await;
+    a.ai.say(useless());
+    a.ai.say(useless());
+    let list = [FIRST, BARE, "PAY-9999", SECOND, THIRD];
+    failed(a.ask(agreed(&list)).await);
+    assert_eq!(a.ai.runs().len(), 2, "the last one never began");
+
+    let a = checker().await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+    let why = failed(a.ask(agreed(&["PAY-9998", "PAY-9999", FIRST])).await);
+    assert!(
+        why.starts_with("1 of 3 stories is checked: 1 ready."),
+        "{why}"
+    );
+}
+
+/// The next story can still get a useful one.
+#[tokio::test(start_paused = true)]
+async fn whatever_is_wrong_with_one_answer_the_next_story_gets_its_try() {
+    let odd = |readiness| answer(readiness, "", &[]);
+    let wrong = [
+        Err(AiError::TooSlow(Program::Claude)),
+        Err(AiError::TooLarge(Program::Claude)),
+        Ok(Answer::Checked(json!("ready"))),
+        Ok(odd("perhaps")),
+        Ok(Answer::Raw("It is ready.".into())),
+    ];
+    for answered in wrong {
+        let a = checker().await;
+        let shown = format!("{answered:?}");
+        a.ai.say(answered);
+        a.ai.say(Ok(answer("ready", "", &[])));
+
+        let why = failed(a.ask(agreed(&[FIRST, SECOND])).await);
+
+        assert!(
+            why.starts_with("1 of 2 stories is checked: 1 ready."),
+            "{shown}: {why}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_odd_answer_from_jira_is_about_one_story() {
+    let a = checker().await;
+    let odd = PortError::Other("Jira's answer couldn't be read.".into());
+    a.w.t.fake.on_story(failing(odd));
+
+    let why = failed(a.ask(many(&[FIRST, SECOND])).await);
+
+    assert!(why.starts_with("2 can't be checked"), "{why}");
+}

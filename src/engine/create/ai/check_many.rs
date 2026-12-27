@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::check::{Checked, First, Told, Trouble};
+use super::check::{Checked, First, Told, Trouble, TroubleKind};
 use super::consent::{AskFirst, Chosen, target};
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, Engine};
@@ -101,7 +101,7 @@ impl Engine {
             match unless_stopped(cancel, self.look_first(account, key)).await {
                 Ok(First::Known(told)) => known.add(&told),
                 Ok(First::Ask(_)) => open.push(key.clone()),
-                Err(trouble) if trouble.is_about_story => {
+                Err(trouble) if trouble.kind != TroubleKind::All => {
                     known.failed.push((key.clone(), trouble.why));
                 }
                 Err(trouble) => return Err(trouble.why),
@@ -157,7 +157,11 @@ impl Engine {
             }
             let checked = self.check_in_turn(account, key, Some(agreed), cancel);
             let trouble = match checked.await {
-                Ok(Checked::Told(told)) => {
+                Ok(Checked::Known(told)) => {
+                    tally.add(&told);
+                    continue;
+                }
+                Ok(Checked::Judged(told)) => {
                     tally.add(&told);
                     has_just_failed = false;
                     continue;
@@ -170,12 +174,13 @@ impl Engine {
                 Err(trouble) => trouble,
             };
             // Each try can cost something, so an AI that keeps failing gets no more.
-            if !trouble.is_about_story || has_just_failed {
+            let is_useless = trouble.kind == TroubleKind::Answer;
+            if trouble.kind == TroubleKind::All || (is_useless && has_just_failed) {
                 end = Some(End::Trouble(trouble.why));
                 break;
             }
             tally.failed.push((key.clone(), trouble.why));
-            has_just_failed = true;
+            has_just_failed |= is_useless;
         }
         tally.after_checks(stories.len(), end)
     }

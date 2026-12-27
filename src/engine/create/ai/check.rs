@@ -57,7 +57,9 @@ impl Told {
 
 /// How one check went.
 pub(super) enum Checked {
-    Told(Told),
+    /// No AI had to look at it any more.
+    Known(Told),
+    Judged(Told),
     /// The AI got nothing, because the user has to say yes to this first.
     NeedsYes(AskFirst),
 }
@@ -65,15 +67,24 @@ pub(super) enum Checked {
 /// Why a story isn't checked.
 pub(super) struct Trouble {
     pub why: String,
-    /// Whether another story can still be checked.
-    pub is_about_story: bool,
+    pub kind: TroubleKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TroubleKind {
+    /// Another story would have the same.
+    All,
+    /// Only this story can't be read or judged, and no AI got it.
+    Story,
+    /// An AI got the story, and its answer is of no use.
+    Answer,
 }
 
 impl From<String> for Trouble {
     fn from(why: String) -> Self {
         Self {
             why,
-            is_about_story: false,
+            kind: TroubleKind::All,
         }
     }
 }
@@ -86,33 +97,37 @@ impl From<&'static str> for Trouble {
 
 impl From<PortError> for Trouble {
     fn from(error: PortError) -> Self {
+        let kind = match error {
+            PortError::Refused(_) | PortError::Other(_) => TroubleKind::Story,
+            _ => TroubleKind::All,
+        };
         Self {
             why: error.to_string(),
-            is_about_story: matches!(
-                error,
-                PortError::Refused(_) | PortError::Changed { .. } | PortError::Other(_)
-            ),
+            kind,
         }
     }
 }
 
 impl From<AiError> for Trouble {
     fn from(error: AiError) -> Self {
+        let kind = match error {
+            AiError::TooSlow(_) | AiError::TooLarge(_) | AiError::Unusable(_) => {
+                TroubleKind::Answer
+            }
+            _ => TroubleKind::All,
+        };
         Self {
             why: error.to_string(),
-            is_about_story: matches!(
-                error,
-                AiError::TooSlow(_) | AiError::TooLarge(_) | AiError::Unusable(_)
-            ),
+            kind,
         }
     }
 }
 
 impl Trouble {
-    fn of_story(why: impl Into<String>) -> Self {
+    fn bad_answer() -> Self {
         Self {
-            why: why.into(),
-            is_about_story: true,
+            why: BAD_ANSWER.into(),
+            kind: TroubleKind::Answer,
         }
     }
 }
@@ -140,7 +155,7 @@ impl Engine {
             }
             let checked = self.check_in_turn(account, key, agreed, &cancel).await?;
             Ok(match checked {
-                Checked::Told(told) => told.into_answer(),
+                Checked::Known(told) | Checked::Judged(told) => told.into_answer(),
                 Checked::NeedsYes(first) => needs_yes(first),
             })
         };
@@ -184,7 +199,7 @@ impl Engine {
         let _turn = unless_stopped(cancel, turn).await?;
         // It can have waited for long, and somebody else may have asked the same.
         let story = match unless_stopped(cancel, self.look_first(account, key)).await? {
-            First::Known(told) => return Ok(Checked::Told(told)),
+            First::Known(told) => return Ok(Checked::Known(told)),
             First::Ask(story) => story,
         };
         let project = key.project().unwrap_or_default();
@@ -195,7 +210,7 @@ impl Engine {
             Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
         };
         let record = self.judge(ai, &choice, &story, cancel).await?;
-        Ok(Checked::Told(self.tell_judged(*story, record).await))
+        Ok(Checked::Judged(self.tell_judged(*story, record).await))
     }
 
     /// The user's own word, which counts more than any other, or takes it back.
@@ -288,11 +303,14 @@ impl Engine {
         match rules(&story.details) {
             Some(Readiness::Unknown) => {
                 let why = story.details.comments_problem.unwrap_or_default();
-                Err(Trouble::of_story(format!(
-                    "The comments of {} couldn't be read, so nobody can tell whether it's \
-                     ready: {why}",
-                    story.key
-                )))
+                Err(Trouble {
+                    why: format!(
+                        "The comments of {} couldn't be read, so nobody can tell whether it's \
+                         ready: {why}",
+                        story.key
+                    ),
+                    kind: TroubleKind::Story,
+                })
             }
             Some(readiness) => {
                 let now = Timestamp::now();
@@ -339,11 +357,11 @@ impl Engine {
         let job = ready_job(&story.details, None);
         let reply = ai.programs.run(choice, &job, cancel).await?;
         let Answer::Checked(value) = reply.answer else {
-            return Err(Trouble::of_story(BAD_ANSWER));
+            return Err(Trouble::bad_answer());
         };
-        let answer = read_answer(&value).map_err(|_| Trouble::of_story(BAD_ANSWER))?;
+        let answer = read_answer(&value).map_err(|_| Trouble::bad_answer())?;
         if answer.readiness == Readiness::Unknown {
-            return Err(Trouble::of_story(BAD_ANSWER));
+            return Err(Trouble::bad_answer());
         }
         Ok(ReadyRecord::by_agent(
             story.print.clone(),
