@@ -18,6 +18,7 @@ const SAME: &[&[&str]] = &[
     &["new", "create", "add"],
     &["edit", "update"],
     &["answer", "reply"],
+    &["comment", "write comment"],
     &["complete", "finish"],
     &["stop", "cancel", "abort"],
     &["sync", "refresh", "reload"],
@@ -62,27 +63,38 @@ enum Fit {
     Typo,
 }
 
-/// The places of all that fits to what was typed, the best first. What fits
-/// equally well keeps its order.
+/// What fits to the words of the user.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    /// The best first. What fits equally well keeps its order.
+    pub places: Vec<usize>,
+    /// Whether it fits only if the user made a typo, so perhaps none of it is meant.
+    pub is_guess: bool,
+}
+
+/// All that fits to what was typed.
 ///
 /// Typos count only if nothing fits without one. So search everything at once and
 /// split what was found, not the other way round.
-pub fn find(typed: &str, among: &[Findable]) -> Vec<usize> {
+pub fn find(typed: &str, among: &[Findable]) -> Found {
     if typed.trim().chars().count() > LONGEST {
-        return Vec::new();
+        return Found::default();
     }
     let search = Search::new(typed);
     let fits = among.iter().enumerate();
     let fits = fits.filter_map(|(index, one)| Some((search.fit(one)?, index)));
     let mut fits: Vec<_> = fits.collect();
     fits.sort_unstable();
-    if fits
+    let is_guess = fits
         .first()
-        .is_some_and(|((worst, _), _)| *worst < Fit::Typo)
-    {
+        .is_some_and(|((worst, _), _)| *worst == Fit::Typo);
+    if !is_guess {
         fits.retain(|((worst, _), _)| *worst < Fit::Typo);
     }
-    fits.into_iter().map(|(_, index)| index).collect()
+    Found {
+        places: fits.into_iter().map(|(_, index)| index).collect(),
+        is_guess,
+    }
 }
 
 /// What was typed, ready to be compared.

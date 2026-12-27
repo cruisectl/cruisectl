@@ -300,7 +300,7 @@ fn a_check_is_about_the_title_if_its_first_error_quotes_all_of_it() {
 #[test]
 fn a_title_that_people_read_is_not_changed() {
     let work = checking(queued());
-    let work = wish(&work, Wish::Sent).work;
+    let work = wish(&work, Wish::Sent(Told::default())).work;
     let next = told(
         &work,
         Facts {

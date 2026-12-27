@@ -78,6 +78,7 @@ mod recover;
 mod rules;
 mod saved;
 mod settle;
+mod standing;
 mod state;
 mod step;
 #[cfg(test)]
@@ -97,8 +98,9 @@ use super::StoryKey;
 pub use super::weakened::WeakId;
 
 pub use agree::ChecksLeft;
+pub(super) use copilot::is_about_copilot;
 pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
-pub use event::{Event, Facts, FirstError, Found, Next, Order, Wish};
+pub use event::{Event, Facts, FirstError, Found, Next, Order, Told, Wish};
 pub use files::{Files, Folder};
 pub use hold::{
     Answer, Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Rejection, Settled, Standstill,
@@ -113,6 +115,7 @@ pub use order_text::{
 pub use own_words::OwnWords;
 pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
+pub(super) use points::each_once;
 pub use points::{failed_checks, page_of};
 pub use progress::Fingerprint;
 pub use queue::may_start;
