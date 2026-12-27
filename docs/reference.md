@@ -59,7 +59,7 @@ On a pull request, `a` approves the code, `x` asks for changes and `p` sends it 
 
 In a story, `Enter` also opens the link in the selected row, and `Esc` then goes back to the story before.
 
-On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done. On a run that didn't fail, `Enter` lists its jobs, and `Enter` on a job shows its log.
+On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done. On a run that has begun and didn't fail, `Enter` lists its jobs, and `Enter` on a job shows its log.
 
 If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only runs whose failure you opened since the engine started, so "in none of them" doesn't mean that a test never failed before.
 
