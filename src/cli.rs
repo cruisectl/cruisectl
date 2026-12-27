@@ -5,9 +5,13 @@ use std::ffi::OsString;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
 use serde::{Deserialize, Serialize};
 
+/// The version with its commit, if the build knew one. Between the UI and the engine only
+/// the plain version counts, since another commit alone is no reason for a restart.
+pub const VERSION: &str = env!("CRUISECTL_VERSION");
+
 /// A terminal UI for issues, pull requests and coding agents.
 #[derive(Debug, Parser)]
-#[command(version)]
+#[command(version = VERSION)]
 pub struct Cli {
     /// Show sample data instead of connecting to Jira and GitHub
     #[arg(long, global = true, conflicts_with = "profile")]

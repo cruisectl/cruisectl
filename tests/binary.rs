@@ -37,6 +37,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use cruisectl::cli::VERSION;
 use home::Home;
 use rustix::process::Signal;
 use tempfile::TempDir;
@@ -94,7 +95,8 @@ fn version_is_printed() {
     let output = cruisectl(&["--version"]);
 
     assert_eq!(output.status.code(), Some(0));
-    assert_eq!(text(&output.stdout), "cruisectl 0.1.0\n");
+    assert_eq!(text(&output.stdout), format!("cruisectl {VERSION}\n"));
+    assert!(VERSION.starts_with(env!("CARGO_PKG_VERSION")));
 }
 
 #[test]

@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 
+use crate::cli::VERSION;
 use crate::engine::blocking::{NoAnswer, begin};
 use crate::paths::{PathError, Paths, Profile};
 use place::Place;
@@ -134,7 +135,7 @@ fn report_within(limit: Duration, sources: &Sources) -> String {
 
 fn about_program(profile: &Profile) -> Part {
     let mut part = Part::new("cruisectl");
-    part.say("Version", env!("CARGO_PKG_VERSION"));
+    part.say("Version", VERSION);
     let profile = if *profile == Profile::demo() {
         "the demo"
     } else if *profile == Profile::default() {
