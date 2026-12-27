@@ -110,7 +110,7 @@ pub use order_text::{
 pub use own_words::OwnWords;
 pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
-pub use points::failed_checks;
+pub use points::{failed_checks, page_of};
 pub use progress::Fingerprint;
 pub use queue::may_start;
 pub use readiness::CheckWord;
