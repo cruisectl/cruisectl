@@ -24,7 +24,7 @@ use crate::domain::{RunState, Subject};
 use crate::ui::app::{Hint, place};
 use crate::ui::forms::{Form, FormStep, Opened};
 use crate::ui::hits;
-use crate::ui::text::{clean, short_commit};
+use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
 /// The part of a file with the proof.
@@ -117,7 +117,7 @@ impl Evidence {
             return Line::default();
         };
         let line = file.line.map(|line| format!(":{line}"));
-        let commit = format!("{GAP}as of {}", short_commit(&file.commit));
+        let commit = format!("{GAP}as of {}", file.commit.short());
         let after = vec![Span::raw(line.unwrap_or_default()), dim(commit)];
         let path = Long::path(Span::raw(clean(&file.path)));
         fit_with(Vec::new(), path, after, width).0

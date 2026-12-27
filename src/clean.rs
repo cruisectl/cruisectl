@@ -60,7 +60,8 @@ pub fn cut_to(text: &str, most: usize) -> String {
     cut_with(text, most, CUT).0
 }
 
-/// The same with another mark, and whether the text was longer.
+/// The same with another mark, and whether the text was longer. If `most` has no room
+/// for the mark, the whole mark is all that is left, so that nobody misses the cut.
 pub fn cut_with(text: &str, most: usize, mark: &str) -> (String, bool) {
     if first(text, most).is_none() {
         return (text.into(), false);

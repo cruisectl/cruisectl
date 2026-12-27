@@ -12,7 +12,7 @@ use crate::domain::{Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject,
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
-use crate::ui::text::{clean, short_commit};
+use crate::ui::text::clean;
 
 const BRANCH: &str = "Branch";
 const TITLE: &str = "Title";
@@ -260,7 +260,7 @@ impl OpenPrForm {
             Step::Texts => {
                 let branch = self.branch.as_deref().map(in_quotes).unwrap_or_default();
                 let head = self.plan.as_ref().and_then(|plan| plan.head.as_ref());
-                let head = head.map(|head| format!(", now at {}", short_commit(head)));
+                let head = head.map(|head| format!(", now at {}", head.short()));
                 let head = head.unwrap_or_default();
                 vec![format!("In {repo}, from {branch}{head}.")]
             }

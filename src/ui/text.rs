@@ -8,7 +8,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub use crate::clean::clean;
 use crate::columns::start;
 pub use crate::columns::{fit, width};
-use crate::domain::{BAR, CHANGED, Sha};
+use crate::domain::{BAR, CHANGED};
 
 /// [`clean()`] for a text beside marks of ours in one line: without anything that
 /// looks like the rules between them.
@@ -18,11 +18,6 @@ pub fn plain(text: &str) -> String {
             | '\u{2500}'..='\u{257f}' | '\u{25ac}' | '\u{2e3a}' | '\u{2e3b}')
     };
     clean(text).replace(is_rule, "-")
-}
-
-/// So many characters of a commit are enough to tell it from others.
-pub fn short_commit(commit: &Sha) -> String {
-    clean(&commit.0).chars().take(7).collect()
 }
 
 /// The text in exactly `columns` columns, cut or filled up with spaces.

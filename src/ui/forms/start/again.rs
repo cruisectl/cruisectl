@@ -10,7 +10,7 @@ use crate::domain::{Deed, RerunWhat, Run, RunState, in_quotes};
 use crate::ui::forms::{Form, FormStep};
 use crate::ui::screens::View;
 use crate::ui::screens::words::run_word;
-use crate::ui::text::{clean, short_commit};
+use crate::ui::text::clean;
 
 const FAILED: &str = "failed";
 const ALL: &str = "all";
@@ -36,7 +36,7 @@ impl AgainForm {
             .iter()
             .map(|job| Entry::new(&job.id.to_string(), &job.name, run_word(job.state)));
         let entries = failed.into_iter().chain([Entry::new(ALL, "All jobs", "")]);
-        let commit = short_commit(&run.head);
+        let commit = run.head.short();
         let commit = format!(
             "This is run {}, attempt {}. It uses the same commit as before, {commit}, even if \
              there are newer ones. Jobs that need a chosen one run again too.",

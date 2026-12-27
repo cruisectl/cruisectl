@@ -14,7 +14,7 @@ use crate::domain::{
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
-use crate::ui::text::{clean, short_commit};
+use crate::ui::text::clean;
 
 const HOW: &str = "How";
 const TITLE: &str = "Title";
@@ -210,7 +210,7 @@ impl MergeForm {
         };
         let mut about = vec![format!(
             "Commit {} into {}.",
-            short_commit(&self.head),
+            self.head.short(),
             in_quotes(&plan.base)
         )];
         if plan.head != self.head {

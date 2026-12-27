@@ -5,12 +5,12 @@ use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
 
+use crate::domain::Sha;
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::screens::post::Area;
 use crate::ui::screens::prompt::input::Input;
-pub use crate::ui::text::short_commit as short;
 use crate::ui::text::{clean, fit, pad, width};
 
 /// Before the number of a row of a long text, in what a click names. No line of text can
@@ -22,6 +22,11 @@ const MARKDOWN: &str = "Markdown.";
 
 pub const SEND: KeyEvent = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
 pub const EDIT: KeyEvent = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL);
+
+/// The start of a commit, for the forms.
+pub fn short(commit: &Sha) -> String {
+    commit.short()
+}
 
 #[derive(Debug)]
 enum Value {

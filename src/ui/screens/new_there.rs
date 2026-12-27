@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use super::words::{age, count};
 use crate::domain::{Deployment, NewCommit, NewThere, Shipped, Unsure, in_quotes};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, fit, short_commit, width, wrap};
+use crate::ui::text::{clean, fit, width, wrap};
 use crate::ui::theme::Theme;
 
 const GAP: &str = "  ";
@@ -73,7 +73,7 @@ fn title(new: &Shipped, name: &str, now: Timestamp) -> String {
         "now" => "deployed just now".into(),
         age => format!("deployed {age} ago"),
     };
-    let from = short_commit(&new.from);
+    let from = new.from.short();
     let is_sure = new.doubt.is_none();
     match (new.ahead, new.behind) {
         (0, 0) if is_sure => format!("{name} already has this commit, {deployed}."),
@@ -132,7 +132,7 @@ fn line(commit: &NewCommit, columns: usize, theme: Theme) -> Line<'static> {
     let author = commit.author.as_deref().map(clean);
     let author = author.map(|author| format!("{GAP}{}", fit(&author, MOST_OF_AUTHOR)));
     let author = author.unwrap_or_default();
-    let sha = format!("{GAP}{}{GAP}", short_commit(&commit.sha));
+    let sha = format!("{GAP}{}{GAP}", commit.sha.short());
     let title = clean(&commit.title);
     let title = title.trim();
     let title = if title.is_empty() {

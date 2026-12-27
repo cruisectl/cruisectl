@@ -17,7 +17,7 @@ use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::screens::{View, new_there};
-use crate::ui::text::{clean, fit, pad, short_commit, width};
+use crate::ui::text::{clean, fit, pad, width};
 
 const NOTHING_WAITS: &str = "Nothing waits for an answer any more.";
 const OTHER_RUN: &str = "The run isn't as you saw it any more. Close this and look at it again.";
@@ -209,7 +209,7 @@ impl DeployForm {
         if !self.is_same_run(seen) {
             return vec![OTHER_RUN.into()];
         }
-        let commit = short_commit(&seen.head);
+        let commit = seen.head.short();
         let title = if clean(&seen.title).trim().is_empty() {
             String::new()
         } else {

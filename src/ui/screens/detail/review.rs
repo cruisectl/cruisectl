@@ -17,7 +17,7 @@ use crate::domain::{
 };
 use crate::ui::forms::posting::Posted;
 use crate::ui::screens::looks::{self, Looks};
-use crate::ui::text::{clean, pad, short_commit, width};
+use crate::ui::text::{clean, pad, width};
 
 /// Before what was said.
 const INDENT: usize = 2;
@@ -429,13 +429,13 @@ fn answer(remark: &Remark, after: &str) -> Option<String> {
             commit,
             in_branch: Some(true),
         } if remark.by_agent => {
-            let commit = short_commit(commit);
+            let commit = commit.short();
             format!("An agent fixed this in {commit}, and the reviewing one agrees. {after}")
         }
         Answered::Seen => format!("Seen. {ONLY_HERE}"),
         Answered::Rejected(why) => format!("Rejected: {} {ONLY_HERE}", ended(&clean(why))),
         Answered::Fixed { commit, in_branch } => {
-            let commit = short_commit(commit);
+            let commit = commit.short();
             match in_branch {
                 Some(true) => format!("Fixed in {commit}."),
                 Some(false) => format!("Fixed in {commit}, which isn't in the branch."),
