@@ -243,7 +243,13 @@ pub(in crate::engine) async fn set_aside(
         return Ok(Some(Vec::new()));
     };
     let aside = on_disk(move || files.set_aside(&texts)).await?;
-    aside.map_err(|error| format!("The files of your editor can't be moved: {}.", error.kind()))
+    aside.map_err(|error| {
+        format!(
+            "The files of your editor can't be moved: {}. Check the disk space and their \
+             permissions, then try again.",
+            error.kind()
+        )
+    })
 }
 
 /// See [`Engine::end_aside`].

@@ -15,7 +15,7 @@ use super::rank::with_place;
 use super::writer::{Rounds, Writer};
 use crate::clock::Moment;
 use crate::domain::{IssueId, ON_BOARD, Story, StoryKey, ranked};
-use crate::ports::{Moving, Place, PortError, Refusal, SprintMove, Unplanned};
+use crate::ports::{LOOK_AT_STORY, Moving, Place, PortError, Refusal, SprintMove, Unplanned};
 
 /// The most stories that Jira moves with one request.
 const BATCH: usize = 50;
@@ -316,6 +316,7 @@ impl Progress<'_> {
         if let Some(Same { why, stories, .. }) = same {
             let is_all = !self.has_moved && self.refused.len() == *stories;
             let which = if is_all { "first" } else { "last" };
+            let why = why.replace(LOOK_AT_STORY, "Look at those in Jira.");
             let why =
                 format!("Not tried, because Jira refused the {which} {stories} stories: {why}");
             self.refuse_the_rest(&why);
