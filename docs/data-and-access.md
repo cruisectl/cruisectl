@@ -26,6 +26,7 @@ The data folder is open only to your user, but nothing in it is encrypted. It co
 - `agent-homes`: the logins of agents and their conversations. **These logins are plain files, not entries in the keyring.** The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them.
 - `read-only`: copies of files of pull requests that you opened in your editor. While the engine runs, it deletes them after about a day. All of them go when you run `cruisectl logout github`.
 - `agent-temp` and `ai`: temporary files. If you use Copilot to write issues, its login can be in `ai/copilot`, or in your keyring.
+- `last-crash.json`: when and where in its code the window of cruisectl crashed the last time, and its version. It has no text from Jira, GitHub or an agent, and is only for [`cruisectl bug-report`](reference.md#report-a-problem).
 - `panes.json`, `ai-consents.json`, `ai-rejected.json`, `jira-not-now`, `engine.lock` and `run`: your panes, which AI may get your texts, titles from an AI that you didn't want, and small files that cruisectl needs to work.
 
 ## What agents can read, change and reach

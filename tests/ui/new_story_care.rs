@@ -285,7 +285,7 @@ fn the_engine_can_be_restarted_wherever_text_is_typed() {
     let mut ui = form();
     ui.keys("Pay");
     tick(&mut ui, 1);
-    ui.app.on_disconnect();
+    ui.app.on_message(ToUi::Bye);
     let text = "The engine stopped. Press Ctrl+r to restart it.";
     assert_eq!(ui.bottom().trim(), text);
     // It isn't a command and text at once.

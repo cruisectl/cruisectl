@@ -25,6 +25,9 @@ use signal_hook::low_level::emulate_default_handler;
 use super::Input;
 use super::editing::LOAN;
 use super::outer::{self, Answers};
+use crate::engine::blocking::begin;
+use crate::paths::Paths;
+use crate::problem::{Crash, command};
 use crate::ui::inbox::Sender;
 
 /// Asks for clicks, drags and the wheel, also far to the right in a wide window.
@@ -37,8 +40,6 @@ pub(super) const EXACT_KEYS: KeyboardEnhancementFlags =
     KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
         .union(KeyboardEnhancementFlags::REPORT_EVENT_TYPES)
         .union(KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS);
-
-const ISSUES: &str = "https://github.com/cruisectl/cruisectl/issues";
 
 /// How long a stuck terminal may keep the program from ending.
 const PATIENCE: Duration = Duration::from_millis(500);
@@ -253,27 +254,42 @@ pub(super) fn leave(out: &mut impl Write) -> io::Result<()> {
 }
 
 /// From now on, a panic in any thread gives the terminal back, says where it
-/// happened and ends the program. Call this before threads start and before
-/// [`run`](super::run).
-pub fn end_on_panic() {
-    on_panic(crash);
+/// happened, keeps that for the report and ends the program. Call this before
+/// threads start and before [`run`](super::run).
+pub fn end_on_panic(paths: &Paths) {
+    let folder = paths.data_dir.clone();
+    let is_first = AtomicBool::new(true);
+    on_panic(paths.profile.flags(), move |text, crash| {
+        let folder = folder.clone();
+        // Another one can follow from it, even one while it is kept.
+        let is_first = is_first.swap(false, Ordering::SeqCst);
+        end_after_crash(text, move || {
+            if is_first {
+                // The report then has none or an older one, with its time.
+                let _ = crash.keep(&folder);
+            }
+        });
+    });
 }
 
 /// Hands a text about every panic, in any thread, to `end`. The message of the
-/// panic itself is left out, since it can hold any data.
-pub(super) fn on_panic(end: impl Fn(String) + Send + Sync + 'static) {
+/// panic itself is left out, since it can hold any data. `flags` is the option of
+/// the profile.
+pub(super) fn on_panic(flags: String, end: impl Fn(String, Crash) + Send + Sync + 'static) {
     panic::set_hook(Box::new(move |info| {
-        let place = info.location().map(|place| format!(" at {place}"));
+        let crash = Crash::now(info.location());
+        let place = crash.place().map(|place| format!(" at {place}"));
         let place = place.unwrap_or_default();
-        end(format!(
-            "cruisectl crashed{place}.\nPlease report it: {ISSUES}"
-        ));
+        let command = command(&flags);
+        let text = format!("cruisectl crashed{place}.\nTo report it, run: {command}");
+        end(text, crash);
     }));
 }
 
 /// Ends the whole program: without one of its threads, the UI could only show
-/// a frozen screen.
-fn crash(text: String) {
+/// a frozen screen. Neither the terminal nor the disk of `keep` holds up the other.
+pub(super) fn end_after_crash(text: String, keep: impl FnOnce() + Send + 'static) {
+    let kept = begin(keep);
     within(PATIENCE, move || {
         let mut active = active();
         let was_active = take_back_keys(&mut active);
@@ -284,6 +300,9 @@ fn crash(text: String) {
         }
         // If nobody can read it, there is nobody left to tell.
         let _ = writeln!(io::stderr(), "{text}");
+        if let Ok(kept) = kept {
+            let _ = kept.recv();
+        }
         process::exit(1);
     });
     process::exit(1);

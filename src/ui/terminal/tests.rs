@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::panic;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc;
 use std::thread;
@@ -446,7 +447,7 @@ fn a_panic_is_reported_without_its_message() {
     let (end, me) = (Mutex::new(end), thread::current().id());
     let original = panic::take_hook();
 
-    on_panic(move |text| {
+    on_panic(" --profile work".into(), move |text, _| {
         // Tests in other threads may panic as well.
         if thread::current().id() == me {
             end.lock().expect("lock").send(text).expect("send");
@@ -461,8 +462,46 @@ fn a_panic_is_reported_without_its_message() {
         text.starts_with("cruisectl crashed at src/ui/terminal/tests.rs:"),
         "{text}"
     );
-    assert!(text.ends_with("Please report it: https://github.com/cruisectl/cruisectl/issues"));
+    let command = "\nTo report it, run: cruisectl bug-report --profile work";
+    assert!(text.ends_with(command), "{text}");
     assert!(!text.contains("made up"), "{text}");
+}
+
+/// It ends the process, so it gets one of its own.
+#[test]
+#[ignore = "started by the next test, in a process of its own"]
+fn crash_on_a_disk_that_hangs() {
+    end_after_crash("told".into(), || {
+        loop {
+            thread::park();
+        }
+    });
+}
+
+#[test]
+fn a_disk_that_hangs_does_not_keep_the_terminal_after_a_crash() {
+    let test = "ui::terminal::tests::crash_on_a_disk_that_hangs";
+    let program = std::env::current_exe().expect("this program");
+    let mut crashes = Command::new(program)
+        .args(["--exact", test, "--ignored", "--nocapture"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("should run");
+    let end = Instant::now() + Duration::from_secs(30);
+    let ended = loop {
+        match crashes.try_wait().expect("wait") {
+            Some(status) => break Some(status),
+            None if Instant::now() >= end => break None,
+            None => thread::sleep(Duration::from_millis(20)),
+        }
+    };
+    let _ = crashes.kill();
+    let output = crashes.wait_with_output().expect("wait");
+
+    assert_eq!(ended.and_then(|status| status.code()), Some(1));
+    let told = String::from_utf8_lossy(&output.stderr);
+    assert!(told.contains("told"), "{told}");
 }
 
 /// Terminals disagree about the width of some emojis, so half of one can stay

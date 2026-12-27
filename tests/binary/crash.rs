@@ -5,6 +5,7 @@
 
 use std::io::stdout;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 use std::{env, fs, io, thread};
@@ -16,7 +17,8 @@ use cruisectl::ui::inbox::{Receiver, Sender, channel};
 use cruisectl::ui::keymap::KeyMap;
 use cruisectl::ui::terminal::{self, Input};
 
-use super::home::{Home, until};
+use super::bug_report::assert_line;
+use super::home::{Home, PROGRAM, until};
 use super::ui::Ui;
 
 /// The home folder of the test, where files tell each side what to do.
@@ -25,8 +27,9 @@ pub fn file(name: &str) -> PathBuf {
 }
 
 pub fn run_ui(sender: Sender, inputs: &Receiver, on_effect: impl FnMut(Effect)) -> io::Result<()> {
-    terminal::end_on_panic();
     let paths = Paths::for_profile(&Profile::demo()).expect("paths");
+    fs::create_dir_all(&paths.data_dir).expect("create");
+    terminal::end_on_panic(&paths);
     let editor = Editor::of_user(&paths, |_| None);
     terminal::run(
         App::new(KeyMap::default()),
@@ -102,7 +105,7 @@ fn assert_crash_report(ui: &Ui) {
     ui.assert_normal_terminal();
     ui.wait_for(&[
         "cruisectl crashed at tests/binary/crash.rs",
-        "Please report it",
+        "To report it, run: cruisectl bug-report --demo",
     ]);
     assert!(!ui.shows("Loading..."), "{}", ui.text());
     assert!(!ui.shows("made up"), "{}", ui.text());
@@ -118,6 +121,48 @@ fn a_panic_in_the_background_ends_the_program() {
 
     assert_eq!(ui.ended(), 1);
     assert_crash_report(&ui);
+}
+
+/// The next one takes the place of the last one.
+#[test]
+fn the_report_says_where_the_last_crash_was_but_not_its_message() {
+    let home = home_of_this_program();
+    let file = home
+        .paths(&Profile::demo())
+        .data_dir
+        .join("last-crash.json");
+    let mut kept = Vec::new();
+    for test in [
+        "ui_with_a_panic_in_the_background",
+        "ui_with_a_panic_while_it_closes",
+    ] {
+        let mut ui = open(&home, test);
+        fs::write(home.path().join("panic"), "").expect("write");
+        ui.command(":sync");
+        assert_eq!(ui.ended(), 1);
+        kept.push(fs::read_to_string(&file).expect("read"));
+    }
+
+    let said = |text: &str, name: &str| {
+        let json: serde_json::Value = serde_json::from_str(text).expect("JSON");
+        json[name].as_str().expect("a text").to_string()
+    };
+    let (first, last) = (said(&kept[0], "place"), said(&kept[1], "place"));
+    assert_ne!(first, last);
+    let report = Command::new(PROGRAM)
+        .args(["bug-report", "--demo"])
+        .env_clear()
+        .envs(home.env())
+        .stdin(Stdio::null())
+        .output()
+        .expect("should run");
+    let report = String::from_utf8(report.stdout).expect("text");
+    assert!(last.starts_with("tests/binary/crash.rs:"), "{last}");
+    assert_line(&report, &format!("- Where: {last}"));
+    assert!(!report.contains(&first), "{report}");
+    for text in kept.iter().chain([&report]) {
+        assert!(!text.contains("made up"), "{text}");
+    }
 }
 
 #[test]
@@ -149,6 +194,8 @@ fn a_panic_with_paused_output_still_gives_the_keys_back() {
 
     assert_eq!(ui.ended(), 1);
     ui.assert_normal_keys();
+    let folder = home.paths(&Profile::demo()).data_dir;
+    assert!(folder.join("last-crash.json").exists(), "for the report");
 }
 
 #[test]

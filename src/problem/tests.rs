@@ -62,7 +62,7 @@ pub(super) fn program(folder: &TempDir, name: &str, script: &str) {
     assert!(done.expect("should run").success());
 }
 
-const PARTS: [&str; 8] = [
+const PARTS: [&str; 9] = [
     "cruisectl",
     "System",
     "Terminal",
@@ -70,6 +70,7 @@ const PARTS: [&str; 8] = [
     "Settings",
     "Engine",
     "Data",
+    "Last crash of the window",
     "Last errors of the engine",
 ];
 
@@ -93,6 +94,7 @@ fn every_part_that_fails_is_named_and_the_rest_stays() {
     fs::create_dir_all(&paths.config_file).expect("create");
     write(&paths.log_dir, "a file in the way");
     write(&paths.database, "damaged");
+    fs::create_dir(paths.data_dir.join("last-crash.json")).expect("create");
     let lock = File::create(&paths.lock).expect("create");
     lock.try_lock().expect("free");
     let socket = folder.path().join("s");
@@ -119,6 +121,10 @@ fn every_part_that_fails_is_named_and_the_rest_stays() {
         ("Engine", "- running, but it didn't answer in time"),
         ("Data", "- Database: the file isn't a database"),
         (
+            "Last crash of the window",
+            "- couldn't be read: is a directory",
+        ),
+        (
             "Last errors of the engine",
             "- couldn't be read: not a directory",
         ),
@@ -134,7 +140,7 @@ fn without_a_home_folder_the_rest_stays() {
     let report = report(&sources_with(&[("TERM", "xterm")]));
 
     assert_eq!(titles(&report), PARTS);
-    for title in ["Settings", "Engine", "Data", "Last errors of the engine"] {
+    for title in PARTS.into_iter().skip(4) {
         let line = "- couldn't be read: there is no home folder";
         assert_eq!(below(&report, title), line);
     }

@@ -26,6 +26,16 @@ impl Place {
         is_path.then(|| Self(place.unwrap_or_else(|| ELSEWHERE.into())))
     }
 
+    /// Reads one that was kept as it is shown. `None` if this is something else.
+    pub fn read_short(text: &str) -> Option<Self> {
+        if text == ELSEWHERE {
+            return Some(Self(text.into()));
+        }
+        let (file, line) = text.rsplit_once(".rs:")?;
+        let is_short = !file.starts_with('/') && has_usual_signs(file);
+        (is_short && line.parse::<u32>().is_ok()).then(|| Self(text.into()))
+    }
+
     /// Whether it is in this file of ours.
     pub fn is_in(&self, file: &str) -> bool {
         self.0
@@ -54,8 +64,12 @@ fn short(file: &str) -> Option<&str> {
         let library = after("/registry/src/").map(|file| in_our_package(file).unwrap_or(file));
         library.or_else(|| after("/rustc/"))?
     };
+    has_usual_signs(short).then_some(short)
+}
+
+fn has_usual_signs(file: &str) -> bool {
     let is_usual = |c: char| c.is_ascii_alphanumeric() || "_-+./".contains(c);
-    (short.chars().all(is_usual) && !short.contains("..")).then_some(short)
+    file.chars().all(is_usual) && !file.contains("..")
 }
 
 /// The path inside our own package. Cargo builds it like a library if it comes from a

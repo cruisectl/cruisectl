@@ -158,7 +158,7 @@ impl App {
             return (Vec::new(), self.key_hints(&keys));
         }
         let optional = match (self.engine, &self.snapshot, self.pages.get(self.open)) {
-            (Engine::Stopped | Engine::OtherVersion, _, _) => {
+            (Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion, _, _) => {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }

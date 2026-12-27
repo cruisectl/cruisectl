@@ -12,6 +12,7 @@ use super::dialogs::Dialog;
 use super::pane_frame::HELD;
 use super::{App, Engine, Note, header};
 use crate::domain::{BoardKind, ItemRef, work_list};
+use crate::problem::command;
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -478,10 +479,18 @@ impl App {
             ""
         };
         let engine = match self.engine {
-            Engine::Stopped => {
+            Engine::Stopped | Engine::BrokeOff => {
                 let key = self.restart_key();
-                let text = format!("The engine stopped. Press {first}{key} to restart it.");
-                Some(Message::new(text, self.theme.danger()))
+                let report = if self.engine == Engine::BrokeOff {
+                    format!(" To report it: {}", command(&self.flags))
+                } else {
+                    String::new()
+                };
+                let text = format!("The engine stopped. Press {first}{key} to restart it.{report}");
+                Some(Message {
+                    may_grow: !self.has_panes_in_view(),
+                    ..Message::new(text, self.theme.danger())
+                })
             }
             Engine::Starting => {
                 let text = "Waiting for the engine...".into();
