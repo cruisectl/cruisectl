@@ -196,7 +196,7 @@ fn a_pane_that_waits_for_its_story_offers_no_undo() {
 }
 
 /// The program after a restart, where a pane showed this item.
-fn with_pane_of(item: &ItemRef) -> Ui {
+pub fn with_pane_of(item: &ItemRef) -> Ui {
     let mut split = start(None);
     split.keys("/PAY-151");
     split.key(ENTER);

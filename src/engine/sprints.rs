@@ -11,7 +11,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use self::wording::{active_already, may_not, question, unclear};
 use super::Engine;
-use super::text::{Label, NOT_SENT, not_logged, one_line};
+use super::text::{Label, NEXT_START, NOT_SENT, not_logged, one_line};
 use crate::domain::sprint_name::called_among;
 use crate::domain::{
     JiraAccount, Right, SprintAnswer, SprintFacts, SprintRequest, SprintState, is_same_name,
@@ -24,7 +24,7 @@ type Account = Option<JiraAccount>;
 const BUSY: &str = "Another change of a sprint is still on its way. Try again in a moment.";
 const NO_NAME: &str = "The sprint needs a name.";
 const NO_TIME: &str = "The sprint has to end after it starts.";
-const OVER: &str = "The last day of the sprint is already over.";
+const OVER: &str = "The last day of the sprint is already over. Choose a later one.";
 const GONE: &str = "This sprint isn't on the board any more. Look at the board again.";
 
 /// A change of a sprint whose entry in the log has no result yet.
@@ -220,7 +220,7 @@ impl Engine {
             Err(failure) => {
                 let why = match failure {
                     Failure::NotLogged(why) => not_logged(&why),
-                    _ => NOT_SENT.into(),
+                    _ => format!("{NOT_SENT} {NEXT_START}"),
                 };
                 self.change(|state| state.log_end(id, &logged.label, &why));
                 Err(why)

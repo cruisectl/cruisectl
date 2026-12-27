@@ -36,7 +36,7 @@ async fn every_story_can_be_read() {
         }
     }
     let missing = ports.jira.details(&key("PAY-1"), None).await;
-    let refused = PortError::Refused("PAY-1 doesn't exist.".into());
+    let refused = PortError::Refused("PAY-1 doesn't exist. Look at the board again.".into());
     assert_eq!(missing, Err(refused));
 }
 

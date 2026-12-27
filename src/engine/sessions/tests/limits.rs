@@ -53,7 +53,10 @@ async fn only_so_many_last_views_stay() {
     looker.until("number 1").await;
     let late = Looker::new(&world, sessions[0].id);
     let opened = world.terminals.open(sessions[0].id, late.client, SIZE);
-    assert_eq!(opened, Err("This session is not there any more."));
+    assert_eq!(
+        opened,
+        Err("This session is not there any more. Look at :agents.")
+    );
 }
 
 #[tokio::test]

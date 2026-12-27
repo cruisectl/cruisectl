@@ -187,7 +187,8 @@ async fn a_conflict_shows_both_places() {
 
     let moved = t.act(to_done(1)).await;
 
-    let text = "PAY-1 was in To Do and is now in In Progress. Someone else moved it.";
+    let text = "PAY-1 was in To Do and is now in In Progress. Someone else moved it. Look at it \
+        before you move it again.";
     assert_eq!(moved, Failed(text.into()));
     assert_eq!(t.status(1), "In Progress");
 
@@ -203,11 +204,31 @@ async fn a_conflict_shows_both_places() {
     let planned = planned.act(plan(5, Some(1))).await;
 
     let text = "PAY-6 was in the backlog (before PAY-7) and is now in the backlog \
-                (at the end). Someone else moved it.";
+                (at the end). Someone else moved it. Look at it before you move it again.";
     assert_eq!(ranked, Failed(text.into()));
     assert_eq!(t.shown(None), ["PAY-4", "PAY-7", "PAY-6"]);
-    let text = "PAY-5: Someone else moved it from the backlog to Sprint 2.";
+    let text = "PAY-5: Someone else moved it from the backlog to Sprint 2. Look at it before you \
+        move it again.";
     assert_eq!(planned, Failed(text.into()));
+}
+
+/// Only Jira knows more about its rules, for one story and for several.
+#[tokio::test(start_paused = true)]
+async fn for_a_rule_of_jira_the_user_is_sent_to_the_story() {
+    let t = Together::with(backlog()).await;
+    t.fake.edit(|data| data.writes.locked = vec![4, 5]);
+    let to_sprint = |keys| Action::SetSprint {
+        keys,
+        sprint: Some(2),
+    };
+
+    let one = t.act(to_sprint(vec![key(4)])).await;
+    let two = t.act(to_sprint(vec![key(4), key(5)])).await;
+
+    let text = "PAY-4: Some issues are locked. Look at the story in Jira.";
+    assert_eq!(one, Failed(text.into()));
+    let text = "PAY-4, PAY-5: Some issues are locked. Look at the stories in Jira.";
+    assert_eq!(two, Failed(text.into()));
 }
 
 /// Only the place changed, so what follows says nothing about it.

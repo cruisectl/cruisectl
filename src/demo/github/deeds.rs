@@ -42,7 +42,9 @@ pub(in crate::demo) fn make(
         } => {
             let run = known(&mut site.data, repo, *run, *attempt)?;
             if run.state.may_go_on() {
-                return Err(refused("This run isn't over yet."));
+                return Err(refused(
+                    "This run isn't over yet. Wait for its end, or cancel it first.",
+                ));
             }
             let starts = |job: &Job| match what {
                 RerunWhat::All => true,
@@ -50,7 +52,7 @@ pub(in crate::demo) fn make(
                 RerunWhat::Job(id) => job.id == *id,
             };
             if !run.known_jobs().iter().any(starts) {
-                return Err(refused("This run has no such job."));
+                return Err(refused("This run has no such job. Look at it again."));
             }
             for job in run.jobs.iter_mut().flatten().filter(|job| starts(job)) {
                 *job = Job {
@@ -88,7 +90,7 @@ pub(in crate::demo) fn make(
             let waiting: Vec<_> = waiting.map(|its| (its.environment, its.name)).collect();
             let is_known = known.head == *head && !waiting.is_empty() && waiting == *environments;
             if !is_known {
-                return Err(refused("This run doesn't wait for that."));
+                return Err(refused("This run doesn't wait for that. Look at it again."));
             }
             let state = if *approve {
                 RunState::Running
@@ -202,7 +204,9 @@ fn start(
     let found = all.find(|known| known.id == workflow);
     let asks = workflows::inputs(repo, workflow).and_then(|found| found.inputs);
     let (Some(found), Some(asks)) = (found, asks) else {
-        return Err(refused("This workflow can't be started by hand."));
+        return Err(refused(
+            "This workflow can't be started by hand. Choose another one.",
+        ));
     };
     let is_missing = |ask: &&Input| {
         let mut given = given.iter();
@@ -210,7 +214,10 @@ fn start(
         ask.required && !has_value
     };
     if let Some(ask) = asks.iter().find(is_missing) {
-        return Err(refused(&format!("The input {} is missing.", ask.name)));
+        return Err(refused(&format!(
+            "The input {} is missing. Fill it in.",
+            ask.name
+        )));
     }
     let id = data.runs.iter().map(|run| run.id).max().unwrap_or(0) + 1;
     data.runs.insert(0, runs::started(id, repo, &found, branch));

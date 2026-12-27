@@ -13,7 +13,8 @@ async fn ranking() -> (Setup, JoinHandle<ActionOutcome>) {
 
 fn theirs(was: &str, place: &str) -> ActionOutcome {
     failed(&format!(
-        "PAY-155 was in {was} and is now in {place}. Someone else moved it."
+        "PAY-155 was in {was} and is now in {place}. Someone else moved it. Look at it before you \
+            move it again."
     ))
 }
 
@@ -192,7 +193,8 @@ async fn a_yes_that_comes_too_late_undoes_nothing_else() {
 
     let late = t.engine.act(t.me, 7, t.latest_undo(), true).await;
 
-    let text = "The change of PAY-155 can't be undone any more.";
+    let text = "The change of PAY-155 can't be undone any more. If you still want that, change it \
+        back yourself.";
     assert_eq!(late, failed(text));
     assert_eq!(t.fake.changes().len(), sent);
 }

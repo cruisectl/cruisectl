@@ -31,7 +31,7 @@ impl Watcher {
             let Some(undone) = &mut running.undone else {
                 continue;
             };
-            let facts = Facts::new(&running.plan, &got[running.calls_before..]);
+            let facts = Facts::new(&running.plan, &got[running.calls_before..], true);
             if facts.refused.len() == undone.refused {
                 continue;
             }

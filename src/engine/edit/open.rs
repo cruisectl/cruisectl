@@ -187,7 +187,7 @@ impl Engine {
         if now.id == *id {
             return Ok(now);
         }
-        let why = format!("{key} is another story in Jira now.");
+        let why = format!("{key} is another story in Jira now. Look for the old one there.");
         Err(PortError::Refused(why))
     }
 }

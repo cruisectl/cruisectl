@@ -12,8 +12,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
-| `Enter` | Open |
-| `Esc` | Back |
+| `Enter` | Open what is chosen |
+| `Esc` | Go back |
 | `/` | Filter or search |
 | `H` | Card left |
 | `L` | Card right |
@@ -21,10 +21,10 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `K` | Rank up |
 | `M` | Move to a sprint |
 | `o` | Open in the browser |
-| `R` | Read the story again |
+| `R` | Reload the story |
 | `w` | New story |
-| `e` | Edit |
-| `c` | Comment |
+| `e` | Edit a story or code |
+| `c` | Comment on the story |
 | `C` | Answer a comment |
 | `E` | Edit your comment |
 | `T` | Log time |
@@ -35,9 +35,12 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `x` | Stop or reject |
 | `p` | Send to the team |
 | `r` | Run again or go on |
-| `u` | Undo |
+| `u` | Undo the last change |
+| `Space` | Menu to search in |
 | `:` | Type a command |
-| `?` | All keys |
+| `?` | Show all keys |
+
+`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
 
@@ -67,6 +70,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 
 | Command | What it does |
 |---|---|
+| `:menu` | Search everything you can do, like `Space` |
 | `:work` | What needs you, and what is next |
 | `:board` | The board of the sprint, or the whole board if it has no sprints |
 | `:backlog` | The sprints and the backlog in order |
@@ -96,7 +100,7 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [keys]
-half_down = ["ctrl+d", "space"]
+half_down = ["ctrl+d", "z"]
 undo = ["U"]
 next_tab = ["g t"]
 ```
@@ -236,6 +240,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, or the title or the description of the pull request is wrong, it opens the page where you decide |
 | `r` | Check the story again while cruisectl asks whether it is ready, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
+| `p` | Send the pull request to the team, also from `:queue` |
 | `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. `PgDn` and `PgUp` move a long question |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
 | `t` | Take over by hand, or hand the work back, each after a question |
@@ -267,9 +272,13 @@ The agent gets no other comment of a person unless you pick it: with the cursor 
 
 Every commit takes all that has changed in the work folder, also what you changed there yourself, but nothing that Git ignores. Then it is pushed, and cruisectl can't take it back. So move away what doesn't belong in the pull request, such as notes or a password, before you go on or tell the agent something.
 
+When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, and what the second agent still says. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. Work that nobody has pushed doesn't go along. While cruisectl is pushing, you can't send it: wait until that is done. From your yes until GitHub has answered, the agent begins nothing new, so the team gets what the question showed. If the answer gets lost, cruisectl asks you before the next push, unless GitHub says that it's still a draft. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
+
+Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
+
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database, and the action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
-Claude Code and OpenCode can work by themselves. You can name `codex` in your settings too, but so far it only works [in a terminal](guide.md#an-agent-for-a-story). If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
+Claude Code, OpenCode and Codex can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
 
 - You need version 2, from 2.2.6 on.
 - Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode`, `openrouter` or, for a model on this computer, `ollama`.
@@ -277,6 +286,16 @@ Claude Code and OpenCode can work by themselves. You can name `codex` in your se
 - OpenCode rarely says when a limit of the service ends. cruisectl then asks you how to go on.
 - OpenCode sums up a long conversation by itself. What that costs is only known once the step has ended, so a step can cost more than `dollars` by that much.
 - If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A model on this computer costs nothing.
+
+For Codex:
+
+- You need version 0.180.0 or newer.
+- Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work yet. If the key is missing, cruisectl shows the command to add it.
+- Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
+- Codex doesn't say what a step costs, so `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
+- In steps that only read, such as the check of the story, the plan and the review, Codex can still run commands, also programs of the repo, and send something to OpenAI. It can't change the files of the work.
+- If your company forbids Codex a command, the agent hears that, but cruisectl can't name it, because Codex doesn't tell.
+- With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
 
 With `agents = ["opencode: ollama/qwen3:8b"]`, the agent works with this model of Ollama on your computer:
 
