@@ -72,4 +72,8 @@ fn a_setting_below_a_table_it_does_not_belong_to_is_explained() {
         ));
         assert_eq!(found, (3, expected));
     }
+    let below_another = problem("[loop]\nagents = 1\nnotifications = false");
+    let expected =
+        "\"notifications\" belongs to no table. Move it above the first line like [this].";
+    assert_eq!(below_another, (3, expected.into()));
 }
