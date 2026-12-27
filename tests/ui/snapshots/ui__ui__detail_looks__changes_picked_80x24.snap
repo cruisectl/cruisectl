@@ -25,4 +25,4 @@ expression: ui.text()
         43 +     sender(&server).deliver(hook()).await.expect("delivered");
  2 lines selected                                                    3-16 of 24
 
- p Send it to the team   Esc Clear the selection   c Note   Space Menu   ? Keys
+ p Send to the team   Esc Clear the selection   c Note   Space Menu   ? Keys

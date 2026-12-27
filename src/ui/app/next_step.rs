@@ -155,7 +155,7 @@ fn failure() -> Matter {
 }
 
 fn send() -> Matter {
-    let send = (Cmd::SendToTeam, "Send it to the team");
+    let send = (Cmd::SendToTeam, "Send to the team");
     Matter::new("See what is finished", &[send])
 }
 

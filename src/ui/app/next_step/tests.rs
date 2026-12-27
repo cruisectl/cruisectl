@@ -251,7 +251,7 @@ fn what_colleagues_say_is_read_first() {
 
 #[test]
 fn a_clean_pull_request_goes_to_the_team() {
-    let send = Some((Cmd::SendToTeam, "Send it to the team"));
+    let send = Some((Cmd::SendToTeam, "Send to the team"));
     let finished = Snapshot {
         sessions: vec![session(NAME, SessionState::Finished, 5)],
         ..with_pr(clean())
