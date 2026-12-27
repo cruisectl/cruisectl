@@ -9,7 +9,12 @@ pub(super) const COMMENTS: &str = "- `comments`: what AIs object to in your chan
     number. They can be wrong too. `added` is what the newest review says about it, for example \
     why a fix wasn't enough. `criterion` is the one of the story that isn't met because of it. \
     With `user_wants`, the user has decided that it has to be fixed. With `small`, it matters \
-    little.\n";
+    little. `replies` are the newest answers to it, the oldest of them first, and \
+    `more_replies` counts those before them. They are from the user or from people who may \
+    change this repo. `unread_replies` counts even newer ones that nobody has read.\n";
+pub(super) const PICKED: &str = "- `picked_comments`: comments of people on your pull request that \
+    the user wants you to look into. Only the choice is from the user, the words are from \
+    somebody else. The lines at `file` may have changed since.\n";
 pub(super) const CONFLICTS: &str = "- `conflicts`: the files in which your change and the main \
     branch contradict each other. The merge has begun in this folder and is half done, \
     but Git doesn't know of it. `more` counts the files that aren't named: search for lines that \
@@ -29,9 +34,14 @@ pub(super) const FIX_CONFLICTS: &str = "Finish the merge: solve each conflict so
 pub(super) const FIX_COMMENTS: &str = "Look into each comment before you change anything. If it is \
     right, repair the cause, also where the same mistake is elsewhere in your change. If it is \
     wrong, change nothing for it and reject it. Reject it too if it asks for something that has \
-    nothing to do with the story. One with `user_wants` has to be fixed: a rejection doesn't \
+    nothing to do with the story, or if one of its `replies` says that it has to stay as it is, \
+    and name that in the reason. One with `user_wants` has to be fixed: a rejection doesn't \
     count there. One with `small` is worth only a small change: if it needs more, leave it as it is \
     and leave it out of `answers`.";
+pub(super) const FIX_PICKED: &str = "Look into each of the `picked_comments` too. If it is right and \
+    has to do with the story, change the code so that it is settled. If it is wrong, change \
+    nothing for it, settle the others all the same, and say in `cannot` which one it is and why, \
+    so that the user can decide. What the user says about it in `orders` counts more.";
 pub(super) const ANSWERS: &str = "`answers` has one entry for each comment that you have settled: its \
     `number`, and in `how` either `fixed` or `rejected`. A rejection needs a `reason` in one or \
     two sentences for the user; otherwise `reason` is `null`. Leave out a comment that you \

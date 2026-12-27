@@ -3,13 +3,17 @@
 use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
-use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{AiFinding, Decision, Found, ReviewAnswer};
-use crate::domain::work::{FindingId, Open};
+use crate::domain::work::{FindingId, Open, Picked};
+use crate::domain::{Remark, RemarkId, TalkAnswers};
 
 /// In characters. A longer one is hardly about one thing.
 const LONGEST: usize = 4_000;
+/// The newest ones say how it stands.
+const MOST_REPLIES: usize = 5;
+/// In characters.
+const LONGEST_REPLY: usize = 1_000;
 const OLD_PLACE: &str = "The lines may have changed since, so the place may be another one";
 
 /// Which comments come first.
@@ -132,7 +136,13 @@ fn criterion<'a>(finding: &AiFinding, criteria: &'a [String]) -> Option<&'a str>
     found.map(String::as_str)
 }
 
-pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result<Comment, NotTold> {
+/// `answers` are those in the same talk.
+pub(super) fn remark(
+    id: &RemarkId,
+    known: &PointFacts,
+    answers: Option<&TalkAnswers>,
+    texts: &Texts,
+) -> Result<Comment, NotTold> {
     let threads = known.talk.iter().flat_map(|talk| &talk.threads);
     let mut all = threads.flat_map(|thread| thread.remarks.iter().map(move |one| (thread, one)));
     let (thread, remark) = all.find(|(_, one)| one.id == *id).ok_or(NotTold::NotRead)?;
@@ -146,9 +156,9 @@ pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result
     if text.trim().is_empty() {
         return Err(NotTold::NotRead);
     }
-    let mut data = json!({ "text": text });
-    if !is_whole || remark.is_cut {
-        data["missing"] = "The end of the text is missing".into();
+    let mut data = with_text(&text, is_whole && !remark.is_cut);
+    if let Some(answers) = answers {
+        add_replies(&mut data, answers, remark, texts);
     }
     if let Some(place) = &thread.place {
         add_place(&mut data, &place.path, place.line, texts);
@@ -162,6 +172,44 @@ pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result
         Rank::Remark
     };
     Ok(Comment::new(rank, data))
+}
+
+/// A comment of a person that the user has picked.
+pub(super) fn picked(comment: &Picked, texts: &Texts) -> Value {
+    let (text, is_whole) = texts.start(&comment.text, LONGEST);
+    let mut data = with_text(&text, is_whole && !comment.is_cut);
+    if let Some(place) = &comment.place {
+        add_place(&mut data, &place.path, place.line, texts);
+    }
+    data
+}
+
+fn with_text(text: &str, is_whole: bool) -> Value {
+    let mut data = json!({ "text": text });
+    if !is_whole {
+        data["missing"] = "The end of the text is missing".into();
+    }
+    data
+}
+
+/// What people have answered since, which can speak against it.
+fn add_replies(data: &mut Value, answers: &TalkAnswers, remark: &Remark, texts: &Texts) {
+    let unread = answers.unread(&remark.id);
+    if unread > 0 {
+        data["unread_replies"] = unread.into();
+    }
+    let replies = answers.to(&remark.id).into_iter();
+    let replies = replies.filter(|one| one.has_words());
+    let replies = replies.map(|one| texts.start(&one.text, LONGEST_REPLY).0);
+    let replies: Vec<String> = replies.collect();
+    if replies.is_empty() {
+        return;
+    }
+    let more = replies.len().saturating_sub(MOST_REPLIES);
+    data["replies"] = replies[more..].to_vec().into();
+    if more > 0 {
+        data["more_replies"] = more.into();
+    }
 }
 
 fn add_place(data: &mut Value, path: &str, line: Option<u32>, texts: &Texts) {

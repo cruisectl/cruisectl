@@ -49,6 +49,7 @@ impl Engine {
             state: EditState::Saved,
             to_show: Some(notice),
             may_arrive: false,
+            ai: None,
             since: Timestamp::now(),
         };
         let saved = self.save_edit(&edit).await;

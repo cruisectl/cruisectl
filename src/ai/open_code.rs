@@ -150,11 +150,16 @@ impl OpenCode {
     }
 }
 
+/// Without options, since nobody knows yet which ones it has.
+pub(super) fn version() -> Launch {
+    let mut launch = Launch::question(["--version"]);
+    launch.variables = alone();
+    launch
+}
+
 impl Writer for OpenCode {
-    /// Without options, since nobody knows yet which ones it has.
     fn version(&self) -> Launch {
-        let mut launch = Launch::question(["--version"]);
-        launch.variables = alone();
+        let mut launch = version();
         launch
             .run_files
             .extend([NO_SETTINGS_OF_1, NO_SETTINGS_OF_2]);

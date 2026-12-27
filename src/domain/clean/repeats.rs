@@ -3,6 +3,8 @@
 //! Copilot reads all of a pull request anew each time, and forgets what became of its
 //! earlier remarks.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Answered, OwnAnswer, is_blank};
@@ -35,6 +37,7 @@ impl Repeat {
             answer: answer.clone(),
             at: own.at,
             edited: self.remark.edited,
+            by_agent: own.by_agent,
         })
     }
 }
@@ -59,6 +62,72 @@ impl Talk {
             (!of.is_empty()).then_some(Repeat { remark, of })
         };
         firsts.iter().filter_map(repeat).collect()
+    }
+
+    /// To find what people have answered. That compares all threads with each other, so it is
+    /// done once for all remarks.
+    pub fn answers(&self) -> TalkAnswers<'_> {
+        TalkAnswers {
+            talk: self,
+            same: Same::of(&self.repeats()),
+        }
+    }
+}
+
+/// Which remarks of an AI say the same, whichever of them came first.
+#[derive(Default)]
+pub struct Same(HashMap<RemarkId, usize>);
+
+impl Same {
+    pub fn of(repeats: &[Repeat]) -> Self {
+        let mut groups: HashMap<RemarkId, usize> = HashMap::new();
+        for (number, repeat) in repeats.iter().enumerate() {
+            let all = || repeat.of.iter().chain([&repeat.remark]);
+            let group = all().find_map(|one| groups.get(&one.id).copied());
+            let group = group.unwrap_or(number);
+            for one in all() {
+                if !groups.contains_key(&one.id) {
+                    groups.insert(one.id.clone(), group);
+                }
+            }
+        }
+        Self(groups)
+    }
+
+    pub fn are(&self, one: &RemarkId, other: &RemarkId) -> bool {
+        let group = self.0.get(one);
+        one == other || group.is_some() && group == self.0.get(other)
+    }
+}
+
+pub struct TalkAnswers<'a> {
+    talk: &'a Talk,
+    same: Same,
+}
+
+impl<'a> TalkAnswers<'a> {
+    /// The threads of this remark and of those that say the same, each with what was said.
+    fn threads_about(&self, remark: &RemarkId) -> impl Iterator<Item = (&'a Thread, &'a Remark)> {
+        self.talk.threads.iter().filter_map(|thread| {
+            let mut remarks = thread.remarks.iter();
+            Some((thread, remarks.find(|one| self.same.are(remark, &one.id))?))
+        })
+    }
+
+    /// What people have written below this remark of an AI and below those that say the same,
+    /// the oldest first.
+    pub fn to(&self, remark: &RemarkId) -> Vec<&'a Remark> {
+        let threads = self.threads_about(remark);
+        let answers = threads.flat_map(|(thread, one)| thread.answers_of_people(&one.id));
+        let mut answers: Vec<&Remark> = answers.collect();
+        answers.sort_by_key(|answer| answer.at);
+        answers
+    }
+
+    /// How many more there can be that nobody has read.
+    pub fn unread(&self, remark: &RemarkId) -> usize {
+        let threads = self.threads_about(remark);
+        threads.map(|(thread, _)| thread.unread).sum()
     }
 }
 

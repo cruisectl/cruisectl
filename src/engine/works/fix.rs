@@ -6,13 +6,15 @@ use serde_json::{Value, json};
 use super::build::{self, RULES, Undo};
 use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
+use super::people::Withheld;
 use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
-use crate::domain::StoryDetails;
+use crate::clean::clean;
 use crate::domain::work::{
     Answer, FixOrder, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord, Work,
     answers_shape, fix_order, read_answers,
 };
+use crate::domain::{StoryDetails, in_quotes};
 
 /// If nothing is open but what the user wants, or tests that fail.
 const TASK: &str = "Your change is in a pull request. Go on with it now: do what `orders`, `undo` \
@@ -34,11 +36,23 @@ const LEFT_OVER: &str = "Your change is in a pull request, and by now nothing is
 const NOT_OURS: &str = "the folder has changes no agent made. Undo them, or tell the agent to add \
     them to the pull request";
 
+const ANSWERED: &str = "The agent changed something for a comment of an AI that you have \
+    answered on GitHub. Look whether the change is still right:";
+
+/// Whoever may not write can still be right, and only the user can tell.
+const WITHHELD: &str = "These answers below comments of an AI didn't go to the agent, because \
+    GitHub doesn't confirm that whoever wrote them may change this repo:";
+/// More than these are only counted. In a public repo, everybody can write any number of them.
+const MOST_WITHHELD: usize = 5;
+
 /// What the writer was given. Its answer names the comments by their number.
 #[derive(Clone)]
 pub struct Given {
     asked: Vec<Open>,
     not_told: Vec<Open>,
+    /// See [`OnGitHub::answered`]. Not of the comments that the user wants fixed.
+    answered: Vec<(Open, [String; 2])>,
+    withheld: Vec<Withheld>,
 }
 
 pub(super) struct Order {
@@ -109,9 +123,17 @@ impl Words {
                 return Err(Failure { why, again: false }.into());
             }
         }
+        let is_wanted = |point: &Open| {
+            let mut wanted = findings.wanted().iter();
+            wanted.any(|id| *point == Open::Remark(id.clone()))
+        };
+        let mut answered = known.answered();
+        answered.retain(|(point, _)| !is_wanted(point));
         let given = Given {
             asked: order.asked.clone(),
             not_told,
+            answered,
+            withheld: known.withheld.clone(),
         };
         Ok(Order {
             text: order,
@@ -165,6 +187,12 @@ impl Words {
             Err(why) => return no_answer(&why.to_string()),
         };
         built.answers = read.answers;
+        let to_know = [
+            self.changed_all_the_same(given, &built.answers),
+            self.not_heard(given),
+        ];
+        let to_know: Vec<String> = to_know.into_iter().flatten().collect();
+        built.to_know = (!to_know.is_empty()).then(|| to_know.join("\n\n"));
         let head = work.pushed.as_ref();
         let note = head.and_then(|head| known.claims_note(head, &given.asked, &built.answers));
         built.notes.extend(note);
@@ -175,6 +203,52 @@ impl Words {
         });
         built.answers.extend(against);
         Reading::Built(built)
+    }
+
+    /// The newest answers that the writer hasn't got below the comments that it was asked about.
+    fn not_heard(&self, given: &Given) -> Option<String> {
+        let withheld = given.withheld.iter();
+        let withheld = withheld.filter(|one| given.asked.contains(&one.point));
+        let mut lines: Vec<String> = Vec::new();
+        for one in withheld {
+            let quote = |text: &String| in_quotes(&self.hidden.redact(text));
+            let (comment, name) = (quote(&one.comment), quote(&one.name));
+            let text = if clean(&one.text).trim().is_empty() {
+                "something that can't be shown here".into()
+            } else {
+                quote(&one.text)
+            };
+            let line = format!("{comment}, answered by {name} with {text}");
+            // Two comments that say the same have the same answers.
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
+        let more = lines.len().saturating_sub(MOST_WITHHELD);
+        let mut text = format!("{WITHHELD}\n{}", lines[more..].join("\n"));
+        if more > 0 {
+            text.extend(["\nand ", &more.to_string(), " more on GitHub"]);
+        }
+        (!lines.is_empty()).then_some(text)
+    }
+
+    /// Names the comments that the writer has changed something for although the user has
+    /// answered them. Whether that answer speaks against it, nobody can tell for sure.
+    fn changed_all_the_same(&self, given: &Given, answers: &[Answer]) -> Option<String> {
+        let is_fixed = |point: &Open| {
+            let mut fixed = answers.iter().filter(|one| one.how == Settled::Fixed);
+            fixed.any(|one| one.point == *point)
+        };
+        let known = given.answered.iter().filter(|(point, _)| is_fixed(point));
+        let lines = known.map(|(_, texts)| {
+            let [comment, answer] = texts.each_ref().map(|text| {
+                // A cut must not leave half of a secret.
+                in_quotes(&self.hidden.redact(text))
+            });
+            format!("{comment}, answered with {answer}")
+        });
+        let lines: Vec<String> = lines.collect();
+        (!lines.is_empty()).then(|| format!("{ANSWERED}\n{}", lines.join("\n")))
     }
 }
 

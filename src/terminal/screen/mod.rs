@@ -306,6 +306,7 @@ impl Parts {
             Order::Report(report) => self.report(report, effects),
             Order::Prompt if self.has_status => self.report(Report::clear_all(), effects),
             Order::Attention(text) => effects.attention(text),
+            Order::AgentNews(news) => effects.agent_news(news),
             Order::Copy(text) => effects.copy(text),
             // The screen does the updates.
             Order::Prompt | Order::Update(_) | Order::TellUpdate => {}

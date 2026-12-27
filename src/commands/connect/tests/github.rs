@@ -1,5 +1,6 @@
 //! GitHub in `cruisectl login`, `logout` and `setup`.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::super::super::background::tests::engine_of;
@@ -195,6 +196,59 @@ fn a_logout_without_an_engine_deletes_the_saved_pull_requests() {
     assert_eq!(outcome.result, Ok(()));
     let store = Store::open(&paths.database).expect("store");
     assert!(store.load::<Pr>().expect("load").items.is_empty());
+}
+
+/// A file as it opened in the editor. Returns the folder of all of them.
+fn with_a_copy(world: &World) -> PathBuf {
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    let copies = paths.data_dir.join("read-only");
+    let copy = copies.join(format!("f00d-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&copy).expect("create");
+    std::fs::write(copy.join("retry.rs"), "sleep(5)").expect("write");
+    copies
+}
+
+fn count_in(folder: &Path) -> usize {
+    std::fs::read_dir(folder).expect("a folder").count()
+}
+
+#[test]
+fn a_logout_without_an_engine_deletes_the_files_for_the_editor() {
+    for has_database in [false, true] {
+        let world = with_repos("", &["shop/pay"]);
+        let copies = with_a_copy(&world);
+        let database = world.paths().database;
+        if has_database {
+            drop(Store::open(&database).expect("store"));
+        }
+
+        assert_eq!(world.run(&["logout", "jira"], "").result, Ok(()));
+        assert_eq!(count_in(&copies), 1, "Jira has nothing to do with them");
+        assert_eq!(world.run(&["logout", "github"], "").result, Ok(()));
+        assert_eq!(count_in(&copies), 0, "{has_database}");
+        assert_eq!(database.exists(), has_database);
+    }
+}
+
+#[test]
+fn a_logout_says_if_files_for_the_editor_are_left() {
+    let world = with_repos("", &["shop/pay"]);
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    let copies = paths.data_dir.join("read-only");
+    std::fs::write(&copies, "no folder").expect("write");
+
+    let error = failure(world.run(&["logout", "github", "--profile", "work"], ""));
+    let start = "There was no token in the keyring, but the saved files for the editor are still \
+                 on the disk: ";
+    let end = " To delete them, run: cruisectl logout github --profile work";
+    assert!(error.starts_with(start) && error.ends_with(end), "{error}");
+
+    std::fs::write(&paths.database, "no database").expect("write");
+    let error = failure(world.run(&["logout", "github"], ""));
+    let both = "the saved pull requests and files for the editor are still on the disk: ";
+    assert!(error.contains(both), "{error}");
 }
 
 /// The setup adds an account to settings that have repos already.

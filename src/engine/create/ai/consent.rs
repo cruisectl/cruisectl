@@ -33,6 +33,7 @@ pub(super) enum Purpose {
     Write,
     /// Whether a story can be started.
     Check,
+    Improve,
 }
 
 impl Purpose {
@@ -53,6 +54,11 @@ impl Purpose {
                  you check from Jira: its text, its comments, and the names of its files, \
                  subtasks and linked stories. Each check counts towards your usage."
             ),
+            Self::Improve => format!(
+                "May {name} rewrite stories of {project}? It gets each story that you want to \
+                 improve: its title and its description from Jira. It also gets your note and \
+                 your template. You see each change before Jira gets it."
+            ),
         }
     }
 }
@@ -60,7 +66,21 @@ impl Purpose {
 pub(super) enum Chosen {
     Go(Choice),
     /// The user has to say yes first.
-    Ask(String, AiTarget),
+    Ask(AskFirst),
+}
+
+pub(super) struct AskFirst {
+    /// Why it isn't the user's first choice.
+    pub problems: Vec<String>,
+    pub question: String,
+    pub target: AiTarget,
+}
+
+impl AskFirst {
+    pub fn text(&self) -> String {
+        let lines = self.problems.iter().chain([&self.question]);
+        lines.map(String::as_str).collect::<Vec<_>>().join("\n")
+    }
 }
 
 impl AiDesk {
@@ -104,13 +124,12 @@ impl AiDesk {
             if at == 0 && self.has(consent).await {
                 return Ok(Chosen::Go(choice));
             }
-            let question = question(
-                &choice,
-                &status,
-                &purpose.question(program.name(), project),
-                &problems,
-            );
-            return Ok(Chosen::Ask(question, target));
+            let ask = purpose.question(program.name(), project);
+            return Ok(Chosen::Ask(AskFirst {
+                problems,
+                question: question(&choice, &status, &ask),
+                target,
+            }));
         }
         if problems.is_empty() {
             return Err(format!(
@@ -177,7 +196,7 @@ fn problem(status: &Status) -> Option<String> {
         .then(|| format!("{program} isn't logged in. Run \"{command}\" in a terminal."))
 }
 
-fn target(choice: &Choice) -> AiTarget {
+pub(super) fn target(choice: &Choice) -> AiTarget {
     let mut services: Vec<String> = choice.services.iter().map(shown).collect();
     services.sort();
     AiTarget {
@@ -201,7 +220,7 @@ fn provider(choice: &Choice) -> Option<&str> {
     (choice.program == Program::OpenCode).then_some(provider)
 }
 
-fn question(choice: &Choice, status: &Status, ask: &str, problems: &[String]) -> String {
+fn question(choice: &Choice, status: &Status, ask: &str) -> String {
     let own = match choice.program {
         Program::Claude => "Anthropic, or the service you logged in to",
         Program::Copilot => "GitHub",
@@ -216,9 +235,7 @@ fn question(choice: &Choice, status: &Status, ask: &str, problems: &[String]) ->
     } else {
         places.join(", ")
     };
-    let ask = format!("{ask} They go to: {place}.");
-    let mut lines = problems.to_vec();
-    lines.push(ask);
+    let mut lines = vec![format!("{ask} They go to: {place}.")];
     lines.extend(status.notes.iter().cloned());
     lines.join("\n")
 }

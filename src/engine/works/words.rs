@@ -13,7 +13,8 @@ use tokio::time::timeout;
 
 use super::build::{self, Undo};
 use super::outside::{
-    Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script, Settings,
+    Answers, Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script,
+    Settings,
 };
 use super::readiness::doubts;
 use super::saying::Saying;
@@ -75,6 +76,7 @@ pub struct Words {
     pub folders: Arc<dyn Folders>,
     pub book: Arc<dyn Book>,
     pub github: Arc<dyn GitHub>,
+    pub answers: Arc<dyn Answers>,
     pub clock: Arc<dyn Clock>,
     /// The logins that cruisectl knows.
     pub hidden: Hidden,
@@ -182,6 +184,7 @@ impl Wanted {
                 | Open::Remark(_)
                 | Open::Finding(_)
                 | Open::Conflict(_)
+                | Open::Picked { .. }
                 | Open::Weakened(_) => return not_yet(),
             }
         }
@@ -431,7 +434,7 @@ impl Script for Words {
         let story = self.sources.story(saved).await?;
         // The story can take minutes, and until then a check can have passed.
         let fix = if step == Step::Fix {
-            let known = self.on_github(&saved.work, open).await?;
+            let known = self.on_github(saved, open).await?;
             Some(self.order(&saved.work, record, &story, &known).await?)
         } else {
             None

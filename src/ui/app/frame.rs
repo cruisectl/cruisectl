@@ -2,7 +2,7 @@
 
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Margin, Rect};
+use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
@@ -11,6 +11,7 @@ use super::dialogs::Dialog;
 use super::pane_frame::HELD;
 use super::{App, Engine, Note, header};
 use crate::domain::{BoardKind, ItemRef, work_list};
+use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
 use crate::ui::pane::Pane;
@@ -54,6 +55,12 @@ struct Bottom {
     offers: Vec<(Vec<Span<'static>>, Option<Target>)>,
     /// The keys so far, on the right.
     pending: String,
+}
+
+impl Bottom {
+    fn is_empty(&self) -> bool {
+        self.pending.is_empty() && self.rows.iter().all(String::is_empty)
+    }
 }
 
 impl Message {
@@ -122,6 +129,12 @@ fn in_rows(text: &str, more: &str, columns: usize, room: usize, most: usize) -> 
 }
 
 impl App {
+    /// Where the row or the card with the cursor was drawn. The hidden cursor of the
+    /// terminal belongs there, for screen readers.
+    pub fn chosen_place(&self) -> Option<Position> {
+        self.hits.chosen()
+    }
+
     pub fn draw(&self, frame: &mut Frame, now: Timestamp) {
         self.keep_last_frame();
         self.drawn_at.set(now);
@@ -200,15 +213,21 @@ impl App {
         } else {
             words
         };
+        let is_free = words.is_empty();
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
             let waiting = behind.filter(|dialog| !dialog.is_sprint_form()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
+            self.hits.forget_chosen();
             match (dialog, view.as_ref()) {
                 (Dialog::Form(form), Some(view)) => form.draw(frame, body, view),
                 _ => dialog.draw(frame, body, self.theme, now, waiting, &self.hits),
+            }
+            let can_send = is_free && self.hits.has(&Target::Key(SEND));
+            if let Some(advice) = self.how_to_send.filter(|_| can_send) {
+                frame.render_widget(advice, bottom);
             }
         }
         self.remember_frame();
@@ -226,7 +245,7 @@ impl App {
         frame.render_widget(right.right_aligned(), top);
         // A styled line would dim the names of the screens as well.
         // There is no room for both in a small window.
-        let work = self.ai_at_work().map(String::from);
+        let work = self.ai_at_work();
         let age = work.unwrap_or_else(|| header::age(view));
         let age = Line::from(Span::styled(age, self.theme.dim()));
         frame.render_widget(age.right_aligned(), tabs.inner(Margin::new(1, 0)));

@@ -61,6 +61,7 @@ pub(super) enum Order {
     TellStatusSupport,
     Report(Report),
     Attention(String),
+    AgentNews(String),
     Copy(Copied),
     /// A shell waits for the next command, so the one before has ended.
     Prompt,

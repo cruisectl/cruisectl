@@ -17,13 +17,13 @@ fn while_typing_every_key_goes_to_the_program() {
     assert!(open.ui.shows("TYPING"), "{}", open.ui.text());
 
     let mut sent = open.ui.keys(":q?u/ x1");
-    for code in [ENTER, ESC, TAB, KeyCode::Up] {
+    for code in [ENTER, ESC, TAB, KeyCode::Up, KeyCode::F(2)] {
         sent.extend(open.ui.key(code));
     }
     sent.extend(open.ui.ctrl('c'));
     sent.extend(open.ui.ctrl('w'));
 
-    let expected = ":q?u/ x1<Enter><Escape><Tab><Up>^c^w";
+    let expected = ":q?u/ x1<Enter><Escape><Tab><Up><Function(2)>^c^w";
     assert_eq!(typed(&sent), expected);
     assert!(open.ui.shows("TYPING"));
 }
@@ -113,6 +113,10 @@ fn a_question_waits_while_the_user_types() {
     assert!(!open.ui.shows("Really?"), "{}", open.ui.text());
     assert!(open.ui.shows("Something needs your answer."));
     assert_eq!(open.ui.keys("y").len(), 0, "the program isn't open yet");
+    open.ui.app.on_tick(now());
+    open.write("$ ");
+    // In a form it would send.
+    assert_eq!(typed(&open.ui.key(KeyCode::F(2))), "<Function(2)>");
     open.leave();
     assert!(open.ui.shows("Really?"), "{}", open.ui.text());
 }

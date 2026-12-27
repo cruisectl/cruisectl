@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 
 use super::deeds::no_look;
-use super::findings::{Findings, Standing};
+use super::findings::Findings;
 use super::texts::NoTitle;
 use super::words::Words;
 use crate::domain::work::{
@@ -21,31 +21,55 @@ use crate::store::{NoteKind, SavedWork, StepPart, StepResult};
 /// each takes several requests.
 const MOST_RUNS: usize = 5;
 
+/// What nobody could read.
+const PULL_REQUEST: &str = "the pull request";
+const ANSWERS: &str = "the answers to the comments";
+
 impl Words {
     pub(super) async fn read_facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {
         let work = &saved.work;
-        let standing = match (
-            self.book.notes(NoteKind::Finding, work.id).await,
-            &work.pushed,
-        ) {
-            (Ok(notes), Some(head)) => Findings::of(&notes, work).standing(head),
-            // As long as nobody can look, nobody has reviewed it.
-            _ => Standing::default(),
-        };
         let read = match &work.pr {
             Some(id) => github.pr_with_evidence(id).await.ok().flatten(),
             None => None,
         };
+        let pushes = self.pushes(work).await;
+        // As long as nobody can look, nobody has reviewed it.
+        let notes = self.book.notes(NoteKind::Finding, work.id).await.ok();
+        let known = (notes.as_ref()).zip(work.pushed.as_ref());
+        let standing = || {
+            let known = known.map(|(notes, head)| Findings::of(notes, work).standing(head));
+            known.unwrap_or_default()
+        };
         let is_read = read.is_some();
         let base = read.as_ref().map(|(pr, _)| pr.base.clone());
-        let (title, pr, copilot, evidence) = match read {
+        let (title, state, copilot, evidence, standing) = match read {
             Some((pr, evidence)) => {
-                let (title, state) = (pr.title.clone(), state_of(&pr));
-                (title, state, pr.copilot_review(), evidence)
+                let (evidence, standing) = match known {
+                    Some((notes, head)) => {
+                        let ours: Vec<Sha> = pushes.iter().map(|(sha, _)| sha.clone()).collect();
+                        let with = self
+                            .with_answers(github, saved, notes, (&pr, evidence), &ours, head)
+                            .await;
+                        // An agent could be told of what is settled.
+                        with.unwrap_or_else(|_| (nothing_read(work, ANSWERS), standing()))
+                    }
+                    // What was settled can't be told from what is open then.
+                    None if notes.is_none() => (nothing_read(work, ANSWERS), standing()),
+                    None => (evidence, standing()),
+                };
+                let copilot = pr.copilot_review();
+                (pr.title.clone(), state_of(&pr), copilot, evidence, standing)
             }
             None => {
-                let (state, evidence) = (known_state(work), nothing_read(work));
-                (String::new(), state, CopilotReview::NotRead, evidence)
+                let evidence = nothing_read(work, PULL_REQUEST);
+                let copilot = CopilotReview::NotRead;
+                (
+                    String::new(),
+                    known_state(work),
+                    copilot,
+                    evidence,
+                    standing(),
+                )
             }
         };
         let mut facts = Facts {
@@ -60,8 +84,8 @@ impl Words {
             title,
             can_retitle: false,
             title_waits: None,
-            since_push: self.since_push(work).await,
-            pr,
+            since_push: self.since_push(work, &pushes),
+            pr: state,
         };
         self.add_judged(github, saved, base.as_deref(), &mut facts)
             .await;
@@ -72,22 +96,27 @@ impl Words {
         facts
     }
 
-    /// How long GitHub has had this commit. If nobody knows, its checks may still start.
-    async fn since_push(&self, work: &Work) -> SignedDuration {
+    /// The commits that this work has pushed, each with its time.
+    async fn pushes(&self, work: &Work) -> Vec<(Sha, Timestamp)> {
         let steps = self.book.steps(work.id).await.map(|steps| steps.items);
         let ends = steps.iter().flatten().filter_map(|line| match &line.part {
             StepPart::Ended { result, at, .. } => match result {
                 StepResult::Said(StepEnd::Done(Yield::Pushed(commit)))
-                | StepResult::Seen(Yield::Pushed(commit))
-                    if Some(commit) == work.pushed.as_ref() =>
-                {
-                    Some(*at)
-                }
+                | StepResult::Seen(Yield::Pushed(commit)) => Some((commit.clone(), *at)),
                 _ => None,
             },
             StepPart::Began(_) => None,
         });
-        let passed = ends.max().map(|at| self.clock.now().duration_since(at));
+        ends.collect()
+    }
+
+    /// How long GitHub has had this commit. If nobody knows, its checks may still start.
+    fn since_push(&self, work: &Work, pushes: &[(Sha, Timestamp)]) -> SignedDuration {
+        let its = pushes
+            .iter()
+            .filter(|(sha, _)| Some(sha) == work.pushed.as_ref());
+        let passed = its.map(|(_, at)| *at).max();
+        let passed = passed.map(|at| self.clock.now().duration_since(at));
         passed.unwrap_or_default()
     }
 
@@ -177,7 +206,7 @@ fn known_state(work: &Work) -> PrState {
     }
 }
 
-fn nothing_read(work: &Work) -> Evidence {
+fn nothing_read(work: &Work, what: &str) -> Evidence {
     Evidence {
         head: work.pushed.clone().unwrap_or_else(|| Sha(String::new())),
         checks: Vec::new(),
@@ -186,6 +215,6 @@ fn nothing_read(work: &Work) -> Evidence {
         ai_remarks: Vec::new(),
         conflict: None,
         changed_checks: Vec::new(),
-        gaps: vec![Gap::SourceFailed("the pull request".into())],
+        gaps: vec![Gap::SourceFailed(what.into())],
     }
 }

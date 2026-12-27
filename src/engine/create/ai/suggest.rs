@@ -11,7 +11,9 @@ use super::consent::{Chosen, Purpose};
 use super::verdict::capital;
 use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Backlog, Choice, Known, Whole, ideas_job, read_ideas};
-use crate::domain::{AiIdea, AiIdeas, AiTarget, Likeness, Story, StoryAnswer, StoryKey, plain};
+use crate::domain::{
+    AiIdea, AiIdeas, AiTarget, ChecksUnderWay, Likeness, Story, StoryAnswer, StoryKey, plain,
+};
 use crate::engine::text::STOPPING;
 
 /// With fewer stories and no epic, an AI could only guess.
@@ -24,10 +26,20 @@ const EMPTY_EPIC: &str = "This epic has neither a title nor a text that an AI co
 const NOTHING: &str = "The AI found nothing useful that is missing here.";
 const NO_FORM: &str = "The AI didn't answer as asked. Try again.";
 
-/// An AI that looks for stories now, or that checks one.
+/// An AI that looks for stories now, or that checks some.
 pub(in crate::engine) struct Look {
     pub id: Uuid,
     pub cancel: CancellationToken,
+    pub kind: LookKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::engine) enum LookKind {
+    Ideas,
+    Check,
+    /// Several checks. It has begun once the user has agreed to their number.
+    Checks(Option<ChecksUnderWay>),
+    Improve,
 }
 
 /// What a search needs before the AI gets anything.
@@ -53,24 +65,26 @@ impl Engine {
         epic: Option<StoryKey>,
         agreed: Option<&AiTarget>,
     ) -> Result<StoryAnswer, String> {
-        let cancel = self.begin_look(id)?;
+        let cancel = self.begin_look(id, LookKind::Ideas)?;
         let found = self.look_for(account, epic, agreed, &cancel).await;
         self.lock().new_stories.looks.retain(|look| look.id != id);
         if cancel.is_cancelled() {
-            return Err(STOPPED.into());
+            return Err(self.lock().new_stories.why_stopped().into());
         }
         found
     }
 
-    pub(super) fn begin_look(&self, id: Uuid) -> Result<CancellationToken, String> {
+    pub(super) fn begin_look(&self, id: Uuid, kind: LookKind) -> Result<CancellationToken, String> {
         let mut state = self.lock();
         if state.new_stories.is_closing || state.stop.is_on {
             return Err(STOPPING.into());
         }
+        state.new_stories.no_other_checks(kind)?;
         let cancel = CancellationToken::new();
         let look = Look {
             id,
             cancel: cancel.clone(),
+            kind,
         };
         state.new_stories.looks.push(look);
         Ok(cancel)
@@ -127,10 +141,10 @@ impl Engine {
             .await?
         {
             Chosen::Go(choice) => choice,
-            Chosen::Ask(question, target) => {
+            Chosen::Ask(first) => {
                 return Ok(Start::Ask(StoryAnswer::NeedsAiConsent {
-                    question,
-                    target: Box::new(target),
+                    question: first.text(),
+                    target: Box::new(first.target),
                     unsaved: Vec::new(),
                 }));
             }
@@ -151,7 +165,7 @@ impl Engine {
         prepared: &Prepared,
         cancel: &CancellationToken,
     ) -> Result<Vec<AiIdea>, String> {
-        let turn = async { Ok(ai.turn.lock().await) };
+        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
         let _turn = unless_stopped(cancel, turn).await?;
         let rejected = prepared.rejected.clone();
         let reading = self.backlog(account, epic, rejected.clone());
@@ -242,10 +256,10 @@ impl Engine {
 }
 
 /// Only for work that can be left at any point.
-pub(super) async fn unless_stopped<T>(
+pub(super) async fn unless_stopped<T, E: From<&'static str>>(
     cancel: &CancellationToken,
-    work: impl Future<Output = Result<T, String>>,
-) -> Result<T, String> {
+    work: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
     tokio::select! {
         biased;
         () = cancel.cancelled() => Err(STOPPED.into()),

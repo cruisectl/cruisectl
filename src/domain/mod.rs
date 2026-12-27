@@ -13,6 +13,7 @@ mod attention;
 mod checks;
 mod clean;
 mod closing;
+mod code_file;
 mod copilot_review;
 mod criteria;
 mod deed;
@@ -20,6 +21,7 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+mod last_look;
 mod likeness;
 mod live;
 mod merging;
@@ -32,6 +34,7 @@ pub mod proof;
 mod quote;
 mod ready;
 mod repo;
+pub mod report;
 pub mod review;
 pub mod review_column;
 mod rich;
@@ -61,17 +64,20 @@ pub use account::JiraAccount;
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
-    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, LONGEST_NOTE, MOST_AI_STORIES,
+    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,
+    MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    ItemRef, WorkItem, WorkList, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
+    AgentCall, Caller, ItemRef, Reason, WorkItem, WorkList, agent_calls, is_done, is_mergeable,
+    is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};
 pub use clean::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
-    RemarkId, RemarkKind, Repeat, ResolvedThread, cleanliness, settles,
+    RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,
 };
 pub use closing::closes_nothing;
+pub use code_file::{FileWish, FoundFile};
 pub use copilot_review::{
     CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
 };
@@ -87,6 +93,7 @@ pub use edit::{
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
 };
 pub use entries::{Entries, valid_line, valid_row};
+pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
@@ -102,7 +109,7 @@ pub use post::{
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
-pub use quote::{BAR, in_line, in_quotes, named, quoted};
+pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
 };
@@ -113,7 +120,7 @@ pub use rich::{
 };
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::RunIndex;
-pub use session::{How, Session, SessionState, Shell, Wants, Why};
+pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
     Sprint, Stage, list_name,
@@ -127,8 +134,8 @@ pub use story::{Comment, IssueId, Person, Readiness, Status, StatusId, Story, St
 pub use subject::{
     ChangeBody, ChangeKind, Changes, Content, Deployment, Deployments, FailedJob, FailedStep,
     Failure, FileChange, Inputs, Log, MergeMethod, MergePlan, MergeWay, NewPr, NoJobs, NoLog,
-    Remark, SeenRemark, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Workflow,
-    Workflows,
+    Remark, SeenRemark, Since, Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights,
+    Workflow, Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
 pub use unsaved::{

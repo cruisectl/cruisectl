@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LimitKind, Step};
+use super::{LimitKind, Picked, Step};
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
 
@@ -49,6 +49,13 @@ pub enum Need {
         why: String,
     },
     Stalled(Step),
+    /// An agent broke off and nobody knows what it cost, so the price limit can't count it.
+    PriceUnknown {
+        step: Step,
+        why: String,
+        /// It reached a usage limit, so another try at once would only do the same.
+        is_limited: bool,
+    },
     /// One step reached its limit.
     StepLimit {
         step: Step,
@@ -181,6 +188,11 @@ pub enum Open {
     },
     /// Somebody weakened it after the last push.
     Weakened(WeakId),
+    /// The user wants the agent to look into this comment of a person.
+    Picked {
+        id: OrderId,
+        comment: Picked,
+    },
 }
 
 impl Open {
@@ -188,7 +200,7 @@ impl Open {
     /// settled.
     pub fn order(&self) -> Option<OrderId> {
         match self {
-            Self::Wish { id, .. } | Self::Undo { id, .. } => Some(*id),
+            Self::Wish { id, .. } | Self::Undo { id, .. } | Self::Picked { id, .. } => Some(*id),
             _ => None,
         }
     }
