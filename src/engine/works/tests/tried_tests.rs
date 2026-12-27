@@ -101,10 +101,15 @@ fn what_the_agent_never_heard_of_is_not_in_its_try() {
         not_told: vec![comment()],
         to_know: None,
     };
-    let end = StepResult::Said(StepEnd::Done(files));
-
-    let seen = tried(&[comment(), wish], Some((&end, None))).expect("a try");
-    assert_eq!(seen.about, ["your words \"Use the mock\""]);
+    // The engine can have ended before the agent, and looked afterwards what is there.
+    let ends = [
+        StepResult::Said(StepEnd::Done(files.clone())),
+        StepResult::Seen(files),
+    ];
+    for end in ends {
+        let seen = tried(&[comment(), wish.clone()], Some((&end, None))).expect("a try");
+        assert_eq!(seen.about, ["your words \"Use the mock\""]);
+    }
 }
 
 /// Anybody can name a check in a pull request.

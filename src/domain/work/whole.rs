@@ -141,7 +141,7 @@ fn details(left: &LeftOver, points: &[Open]) -> Vec<String> {
 /// In characters, of what the user wants.
 const LONGEST_WISH: usize = 100;
 
-/// All of these points, also what the user wants in their own words.
+/// All of these points, also what the user wants in their own words. Safe to show.
 pub fn in_few_words(points: &[Open]) -> Vec<String> {
     let wishes = points.iter().filter_map(|point| match point {
         Open::Wish { text, .. } => Some(without_quotes(text)),

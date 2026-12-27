@@ -189,7 +189,7 @@ pub(super) fn tried(told: &[Open], end: Option<(&StepResult, Option<&Spent>)>) -
     let fixed = answers.iter().filter(|answer| answer.how == Settled::Fixed);
     let fixed = fixed.count();
     (!about.is_empty()).then(|| Tried {
-        about: about.iter().map(|text| clean(text)).collect(),
+        about,
         fixed,
         rejected: answers.len() - fixed,
     })
