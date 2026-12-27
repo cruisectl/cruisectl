@@ -1,7 +1,6 @@
 //! The settings for tidying up, which the user sets for each repo.
 
 use super::tests::{one, parse, problems, repo};
-use super::*;
 use crate::domain::tidy_up::{TidyEvery, TidyTopic, TidyTopics, TidyUps};
 
 const VALUES: &str = "\"tidy\" must be \"daily\", \"weekly\", \"monthly\" or \"off\".";
