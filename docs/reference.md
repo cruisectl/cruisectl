@@ -278,7 +278,7 @@ Instead of sending it, press `C` on the Agent tab and write what should change. 
 
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database, and the action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
-Claude Code and OpenCode can work by themselves. You can name `codex` in your settings too, but so far it only works [in a terminal](guide.md#an-agent-for-a-story). If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
+Claude Code, OpenCode and Codex can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
 
 - You need version 2, from 2.2.6 on.
 - Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode`, `openrouter` or, for a model on this computer, `ollama`.
@@ -286,6 +286,16 @@ Claude Code and OpenCode can work by themselves. You can name `codex` in your se
 - OpenCode rarely says when a limit of the service ends. cruisectl then asks you how to go on.
 - OpenCode sums up a long conversation by itself. What that costs is only known once the step has ended, so a step can cost more than `dollars` by that much.
 - If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A model on this computer costs nothing.
+
+For Codex:
+
+- You need version 0.180.0 or newer.
+- Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work yet. If the key is missing, cruisectl shows the command to add it.
+- Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
+- Codex doesn't say what a step costs, so `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
+- In steps that only read, such as the check of the story, the plan and the review, Codex can still run commands, also programs of the repo, and send something to OpenAI. It can't change the files of the work.
+- If your company forbids Codex a command, the agent hears that, but cruisectl can't name it, because Codex doesn't tell.
+- With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
 
 With `agents = ["opencode: ollama/qwen3:8b"]`, the agent works with this model of Ollama on your computer:
 

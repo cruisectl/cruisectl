@@ -7,7 +7,6 @@
 //! nothing about the price of that. So we ask for the price of the whole conversation
 //! before and after a step.
 
-mod answer;
 mod command;
 mod company;
 mod events;
@@ -26,6 +25,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use serde_json::Value;
 
+use super::answer;
 use super::ending::micro_dollars;
 use super::program::Program;
 use super::words::Words;
