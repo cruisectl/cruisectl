@@ -32,7 +32,7 @@ pub use markdown::markdown;
 pub use pages::{Page, Span, StoryPart};
 
 /// A quarter of a year.
-const MOST_DAYS: i64 = 92;
+pub const MOST_DAYS: i64 = 92;
 /// The day may be longer on which clocks go back.
 const LONGEST: SignedDuration = SignedDuration::from_hours(24 * MOST_DAYS + 1);
 
@@ -120,6 +120,23 @@ impl Period {
         let day = |at: Timestamp| zone.to_datetime(at).date();
         let last = day(ends - SignedDuration::from_nanos(1));
         Self::of_days(day(starts), last, zone)
+    }
+
+    /// The same, but of a time that is too long only the last days. Then this is `true`.
+    pub fn end_of(
+        starts: Timestamp,
+        ends: Timestamp,
+        zone: &TimeZone,
+    ) -> Result<(Self, bool), PeriodProblem> {
+        match Self::around(starts, ends, zone) {
+            Err(PeriodProblem::TooLong) => {
+                let last = zone.to_datetime(ends - SignedDuration::from_nanos(1)).date();
+                let first = last.checked_sub(jiff::Span::new().days(MOST_DAYS - 1));
+                let first = first.map_err(|_| PeriodProblem::TooFar)?;
+                Ok((Self::of_days(first, last, zone)?, true))
+            }
+            period => Ok((period?, false)),
+        }
     }
 
     pub fn starts(&self) -> Timestamp {

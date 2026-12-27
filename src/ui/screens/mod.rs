@@ -20,6 +20,7 @@ pub(super) mod post;
 pub(super) mod prompt;
 pub mod proof;
 pub(in crate::ui) mod queue;
+pub(super) mod report;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -168,6 +169,15 @@ pub trait Screen {
         Vec::new()
     }
 
+    /// The report of what was done has commands that no other screen knows.
+    fn report(&self) -> Option<&report::ReportScreen> {
+        None
+    }
+
+    fn report_mut(&mut self) -> Option<&mut report::ReportScreen> {
+        None
+    }
+
     /// For stories that the mouse can drag here.
     fn drags(&self) -> Option<&dyn dragging::Drags> {
         None
@@ -208,5 +218,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Agents, "Agents", agents::screen()),
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
+        Page::new(ScreenId::Report, "Report", report::screen()),
     ]
 }

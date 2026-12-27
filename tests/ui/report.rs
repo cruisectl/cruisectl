@@ -1,0 +1,803 @@
+//! What was done on each day.
+
+use std::path::PathBuf;
+
+use cruisectl::domain::report::{
+    AgentTime, Day, Done, Facts, Hours, HoursSource, Item, Missing, Period, Place, Report,
+    ReportOf, Source, StoryLine, To, Unread, Who,
+};
+use cruisectl::domain::{Content, PrId, Sha, Snapshot, Subject};
+use cruisectl::protocol::{ToEngine, ToUi};
+use cruisectl::ui::app::{App, Effect, NewFile, Saved};
+use cruisectl::ui::keymap::KeyMap;
+use jiff::civil::Date;
+use jiff::tz::{Offset, TimeZone};
+use jiff::{SignedDuration, Timestamp};
+use ratatui::style::Modifier;
+
+use super::lists::*;
+use super::support::*;
+
+const JIRA: &str = "https://shop.atlassian.net/browse";
+const GITHUB: &str = "https://github.com/shop/billing-api";
+
+fn date(text: &str) -> Date {
+    text.parse().expect("a date")
+}
+
+fn at(text: &str) -> Timestamp {
+    text.parse().expect("a time")
+}
+
+fn days(first: &str, last: &str) -> Period {
+    Period::of_days(date(first), date(last), &TimeZone::UTC).expect("a period")
+}
+
+fn pr(number: u32) -> PrId {
+    PrId {
+        repo: "shop/billing-api".into(),
+        number,
+    }
+}
+
+fn item(when: &str, story: Option<&str>, done: Done, link: &str) -> Item {
+    Item {
+        at: Some(at(when)),
+        who: Who::Me,
+        story: story.map(story_key),
+        done,
+        link: Some(link.into()),
+        source: Source::Service,
+    }
+}
+
+fn line(name: &str, title: &str) -> StoryLine {
+    StoryLine {
+        key: story_key(name),
+        title: Some(title.into()),
+        link: Some(format!("{JIRA}/{name}")),
+    }
+}
+
+fn unread(what: Missing, place: Option<&str>, why: &str) -> Unread {
+    Unread {
+        what,
+        place: place.map(Into::into),
+        why: why.into(),
+    }
+}
+
+/// The last three days before [`now`], with nothing on the one in the middle.
+fn facts() -> Facts {
+    let merged = Done::Merged {
+        pr: pr(93),
+        title: "Retry failed webhooks".into(),
+    };
+    let committed = Done::Committed {
+        repo: "shop/billing-api".into(),
+        sha: Sha("4f2a9c1d77".into()),
+        title: "Wait longer after each try".into(),
+    };
+    let reviewed = Done::Reviewed {
+        pr: pr(88),
+        title: "Audit log endpoint".into(),
+        verdict: cruisectl::domain::Verdict::Approved,
+    };
+    let moved = Done::Moved(To::Status("In Review".into()));
+    let mut commit = item(
+        "2026-03-10T09:12:00Z",
+        Some("PAY-142"),
+        committed,
+        &format!("{GITHUB}/commit/4f2a9c1d77"),
+    );
+    commit.who = Who::Agent("claude".into());
+    let hours = |day: &str, minutes| Hours {
+        story: story_key("PAY-142"),
+        day: Day::At(at(day)),
+        minutes,
+        source: HoursSource::Jira,
+    };
+    Facts {
+        stories: vec![
+            line("PAY-142", "Retry failed webhooks"),
+            line("OLD-7", "Not on this board"),
+        ],
+        items: vec![
+            item(
+                "2026-03-08T10:00:00Z",
+                Some("PAY-142"),
+                moved,
+                &format!("{JIRA}/PAY-142"),
+            ),
+            item(
+                "2026-03-10T08:30:00Z",
+                None,
+                reviewed,
+                &format!("{GITHUB}/pull/88"),
+            ),
+            commit,
+            item(
+                "2026-03-10T10:05:00Z",
+                Some("PAY-142"),
+                merged,
+                &format!("{GITHUB}/pull/93"),
+            ),
+            item(
+                "2026-03-10T11:00:00Z",
+                Some("OLD-7"),
+                Done::Answered(Place::Story),
+                &format!("{JIRA}/OLD-7?focusedCommentId=5"),
+            ),
+        ],
+        undone: Vec::new(),
+        hours: vec![
+            hours("2026-03-08T09:00:00Z", 60),
+            hours("2026-03-10T09:00:00Z", 90),
+        ],
+        agent_time: vec![AgentTime {
+            story: story_key("PAY-142"),
+            agent: "claude".into(),
+            at: at("2026-03-10T09:00:00Z"),
+            seconds: 3900,
+        }],
+        unread: Vec::new(),
+    }
+}
+
+fn report(facts: Facts) -> Report {
+    Report {
+        period: days("2026-03-08", "2026-03-10"),
+        facts,
+    }
+}
+
+fn with_gaps() -> Facts {
+    Facts {
+        unread: vec![
+            unread(
+                Missing::Commits,
+                Some("shop/billing-api"),
+                "GitHub took too long.",
+            ),
+            unread(Missing::WhoDidIt, None, "The log is damaged."),
+        ],
+        ..facts()
+    }
+}
+
+fn asked(ui: &mut Ui) -> Option<ReportOf> {
+    match ui.looks_for(now()) {
+        Some((_, Subject::Report(of))) => Some(of),
+        Some(other) => panic!("{other:?}"),
+        None => None,
+    }
+}
+
+/// Lets the engine answer the question that is due.
+fn answer(ui: &mut Ui, answer: Result<Report, &str>) {
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = answer.map(|report| Box::new(Content::Report(Box::new(report))));
+    let answer = answer.map_err(Into::into);
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+}
+
+fn showing(facts: Facts) -> Ui {
+    let mut ui = open(":report", real_snapshot());
+    answer(&mut ui, Ok(report(facts)));
+    ui
+}
+
+fn without_sprints() -> Snapshot {
+    Snapshot {
+        sprints: Vec::new(),
+        ..real_snapshot()
+    }
+}
+
+fn copied(ui: &mut Ui) -> String {
+    match &ui.keys("y")[..] {
+        [Effect::Copy(text)] => text.clone(),
+        other => panic!("{other:?}\n{}", ui.text()),
+    }
+}
+
+fn written(effects: &[Effect]) -> NewFile {
+    match effects {
+        [Effect::Save(file)] => (**file).clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn it_opens_the_sprint_on_the_page_of_today() {
+    let mut ui = open(":report", real_snapshot());
+
+    assert!(ui.shows("Putting the report together"), "{}", ui.text());
+    answer(&mut ui, Ok(report(facts())));
+
+    assert_shows(
+        &ui,
+        &[
+            "Today",
+            "Tue 10 March 2026",
+            "1h 30m of work",
+            "PAY-142  Retry failed webhooks",
+            "10:05",
+            "Merged shop/billing-api#93: Retry failed webhooks",
+            "claude",
+            "ran for 1h 5m, which is no time of work",
+            "Without a story",
+        ],
+    );
+    assert!(!ui.shows("Moved to In Review"), "{}", ui.text());
+    insta::assert_snapshot!("report_80x24", ui.text());
+}
+
+#[test]
+fn the_question_is_about_the_active_sprint() {
+    let mut ui = open(":report", real_snapshot());
+    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+}
+
+#[test]
+fn a_board_without_sprints_takes_the_last_days() {
+    let mut ui = open(":report", without_sprints());
+    let expected = ReportOf::Days(days("2026-02-25", "2026-03-10"));
+    assert_eq!(asked(&mut ui), Some(expected));
+}
+
+#[test]
+fn the_days_are_those_of_the_user() {
+    let west = TimeZone::fixed(Offset::constant(-11));
+    // It is still the 10th there, but only since an hour.
+    let mut ui = open_in(west.clone(), ":report", without_sprints());
+    let (first, last) = (date("2026-02-25"), date("2026-03-10"));
+    let expected = Period::of_days(first, last, &west).expect("a period");
+    assert_eq!(asked(&mut ui), Some(ReportOf::Days(expected)));
+}
+
+#[test]
+fn any_days_can_be_typed() {
+    for (typed, first, last) in [
+        (":report 2026-01-05 2026-01-09", "2026-01-05", "2026-01-09"),
+        ("  :report   2026-01-05  ", "2026-01-05", "2026-01-05"),
+    ] {
+        let mut ui = Ui::real();
+        ui.command(typed.trim());
+        let expected = ReportOf::Days(days(first, last));
+        assert_eq!(asked(&mut ui), Some(expected), "{typed}");
+    }
+}
+
+#[test]
+fn a_mistyped_date_says_how_to_write_it() {
+    for (typed, why) in [
+        (":report 5.1.2026", "Write a day like 2026-12-01"),
+        (":report 2026-02-30", "Write a day like 2026-12-01"),
+        (":report yesterday", "Write a day like 2026-12-01"),
+        (
+            ":report 2026-01-01 2026-01-02 2026-01-03",
+            "Write a day like 2026-12-01",
+        ),
+        (":report 2026-01-09 2026-01-05", "The last day has to be"),
+        (":report 2025-01-01 2026-01-05", "92 days at most"),
+    ] {
+        let mut ui = Ui::real();
+        ui.command(typed);
+        assert_shows(&ui, &[why]);
+        assert_eq!(asked(&mut ui), None, "{typed}");
+    }
+}
+
+#[test]
+fn a_report_isnt_read_again_by_itself() {
+    let mut ui = showing(facts());
+    for minutes in [1, 60, 24 * 60] {
+        let later = now() + SignedDuration::from_mins(minutes);
+        assert_eq!(ui.looks_for(later), None, "after {minutes} minutes");
+    }
+
+    ui.keys("R");
+    assert_shows(&ui, &["Putting the report together again."]);
+    assert!(ui.shows("Merged"), "the old one stays:\n{}", ui.text());
+    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+    // Once is enough.
+    ui.keys("R");
+    assert_eq!(asked(&mut ui), None);
+}
+
+#[test]
+fn a_report_that_failed_waits_for_the_user_too() {
+    let mut ui = open(":report", real_snapshot());
+    answer(&mut ui, Err("Jira is down.\u{1b}[31m GitHub is down."));
+
+    assert_shows(&ui, &["! Jira is down.", "GitHub is down."]);
+    let later = now() + SignedDuration::from_mins(60);
+    assert_eq!(ui.looks_for(later), None);
+    ui.keys("R");
+    answer(&mut ui, Ok(report(facts())));
+    assert!(ui.shows("Merged") && !ui.shows("is down"), "{}", ui.text());
+}
+
+#[test]
+fn an_old_report_says_from_when_it_is() {
+    let mut ui = showing(facts());
+    let later = now() + SignedDuration::from_mins(5);
+    let text = lines(&ui.buffer_at(later)).join("\n");
+    assert!(text.contains("read 5m ago"), "{text}");
+
+    ui.keys("R");
+    answer(&mut ui, Err("Jira is down."));
+    assert_shows(&ui, &["This is from", "Jira is down.", "Merged"]);
+}
+
+/// Else the user would wait for an answer that never comes.
+#[test]
+fn without_the_engine_nothing_is_promised() {
+    let mut ui = showing(facts());
+    ui.app.on_disconnect();
+    ui.keys("R");
+    assert!(!ui.shows("together again"), "{}", ui.text());
+}
+
+#[test]
+fn each_opening_reads_it_anew() {
+    let mut ui = showing(facts());
+    ui.command(":log");
+    ui.command(":report");
+    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+}
+
+/// The engine answers only the last question, and a story asks too.
+#[test]
+fn a_story_in_between_doesnt_lose_the_report() {
+    let mut ui = open(":report", real_snapshot());
+    assert!(asked(&mut ui).is_some());
+    ui.command(":work");
+    ui.keys("j");
+    ui.key(ENTER);
+    ui.keys("2");
+    ui.app.on_tick(now());
+    ui.key(ESC);
+    let screens = ":log";
+    ui.command(screens);
+    ui.command(":report");
+    answer(&mut ui, Ok(report(facts())));
+    assert_shows(&ui, &["Merged"]);
+}
+
+#[test]
+fn keys_and_clicks_go_from_day_to_day() {
+    let mut ui = showing(facts());
+    ui.keys("h");
+    assert_shows(&ui, &["Yesterday", "Nothing was found."]);
+    ui.key(crossterm::event::KeyCode::Left);
+    assert_shows(&ui, &["Sun 8 March", "Moved to In Review", "1h of work"]);
+    ui.keys("h");
+    assert_shows(&ui, &["Sun 8 March", "This is the first day."]);
+
+    ui.keys("lll");
+    assert_shows(&ui, &["All 3 days", "Moved to In Review", "8 Mar", "Merged"]);
+    assert_shows(&ui, &["2h 30m of work"]);
+    ui.keys("l");
+    assert_shows(&ui, &["All 3 days", "There is nothing later."]);
+    ui.key(TAB);
+    assert_shows(&ui, &["Today"]);
+    ui.key(TAB);
+    assert_shows(&ui, &["All 3 days"]);
+}
+
+#[test]
+fn a_day_stays_open_when_the_report_is_read_again() {
+    let mut ui = showing(facts());
+    ui.keys("hhR");
+    answer(&mut ui, Ok(report(facts())));
+    assert_shows(&ui, &["Sun 8 March"]);
+
+    // And if it is gone, the newest one is there.
+    ui.keys("R");
+    let period = days("2026-03-10", "2026-03-10");
+    let shorter = Report {
+        period,
+        facts: facts(),
+    };
+    answer(&mut ui, Ok(shorter));
+    assert_shows(&ui, &["Today"]);
+}
+
+#[test]
+fn a_single_day_has_no_page_for_all() {
+    let mut ui = open(":report 2026-03-10", real_snapshot());
+    let period = days("2026-03-10", "2026-03-10");
+    answer(
+        &mut ui,
+        Ok(Report {
+            period,
+            facts: facts(),
+        }),
+    );
+    assert_shows(&ui, &["Today"]);
+    ui.keys("l");
+    assert_shows(&ui, &["Today", "There is nothing later."]);
+    ui.key(TAB);
+    assert_shows(&ui, &["Today", "This is the only day."]);
+}
+
+#[test]
+fn typed_days_open_with_all_of_them() {
+    let mut ui = open(":report 2026-03-08 2026-03-10", real_snapshot());
+    answer(&mut ui, Ok(report(facts())));
+    assert_shows(&ui, &["All 3 days"]);
+}
+
+#[test]
+fn what_could_not_be_read_stands_above_the_list() {
+    let mut ui = showing(with_gaps());
+    assert_order(
+        &ui,
+        &[
+            "! Not everything could be read.",
+            "Could not be read",
+            "Commits in shop/billing-api: GitHub took too long.",
+            "What was done by agents and what by you: The log is damaged.",
+            "PAY-142",
+        ],
+    );
+    // A filter hides the reasons, but not that something is missing.
+    ui.keys("/audit");
+    ui.key(ENTER);
+    assert_shows(&ui, &["! Not everything could be read.", "Audit log"]);
+    assert!(!ui.shows("took too long"), "{}", ui.text());
+}
+
+#[test]
+fn a_long_reason_can_be_read_to_its_end() {
+    let why = format!("{} and this is the end.", "GitHub took too long".repeat(8));
+    let gap = unread(Missing::Commits, None, &why);
+    let ui = showing(Facts {
+        unread: vec![gap],
+        ..facts()
+    });
+    assert_shows(&ui, &["and this is the end."]);
+}
+
+#[test]
+fn an_empty_day_with_a_gap_doesnt_look_like_a_free_day() {
+    let mut ui = showing(with_gaps());
+    ui.keys("h");
+    assert_shows(
+        &ui,
+        &["Yesterday", "Nothing was found in what could be read."],
+    );
+    assert!(!ui.shows("Nothing was found.\n"), "{}", ui.text());
+}
+
+#[test]
+fn enter_opens_the_story_or_the_pull_request() {
+    let mut ui = showing(facts());
+    go_to(&mut ui, "Merged");
+    ui.key(ENTER);
+    assert_shows(&ui, &["PAY-142", "Overview"]);
+    ui.key(ESC);
+    assert_shows(&ui, &["Today", "Merged"]);
+
+    go_to(&mut ui, "Answered a comment");
+    ui.key(ENTER);
+    assert_shows(&ui, &["OLD-7 isn't on the board. Press o for its page."]);
+}
+
+#[test]
+fn only_pages_of_jira_and_github_open_in_the_browser() {
+    let page = |story: Option<&str>, link: &str| {
+        let moved = Done::Moved(To::Status("Done".into()));
+        let mut ui = Ui::with(
+            App::new(KeyMap::default()).with_site(Some("shop.atlassian.net".into())),
+        );
+        ui.app.on_message(same_version());
+        receive(&mut ui, real_snapshot());
+        ui.command(":report");
+        let items = vec![item("2026-03-10T10:00:00Z", story, moved, link)];
+        let facts = Facts { items, ..Facts::default() };
+        answer(&mut ui, Ok(report(facts)));
+        ui.keys("o")
+    };
+    let story = format!("{JIRA}/PAY-142");
+    let commit = format!("{GITHUB}/commit/4f2a");
+    for link in [&story, &commit] {
+        let opened = page(Some("PAY-142"), link);
+        assert_eq!(opened, [Effect::Browse(link.clone())]);
+    }
+    for link in [
+        "https://evil.example/shop/pull/1",
+        "http://github.com/shop/billing-api/pull/1",
+        "https://github.com.evil.example/x",
+        "https://me:secret@github.com/x",
+        "https://github.com:8443/x",
+        "javascript:alert(1)",
+    ] {
+        assert_eq!(page(Some("PAY-142"), link), [], "{link}");
+    }
+}
+
+#[test]
+fn the_demo_has_no_pages_to_open() {
+    let mut ui = open(":report", snapshot());
+    ui.app = App::new(KeyMap::default()).for_demo(true);
+    ui.app.on_message(same_version());
+    receive(&mut ui, snapshot());
+    ui.command(":report");
+    answer(&mut ui, Ok(report(facts())));
+    assert_eq!(ui.keys("o"), []);
+    assert_shows(&ui, &["What was done in the demo has no page."]);
+}
+
+#[test]
+fn copying_takes_the_page_that_is_open() {
+    let mut ui = showing(facts());
+    let today = copied(&mut ui);
+    assert!(today.starts_with("# 2026-03-10\n"), "{today}");
+    assert!(today.contains("4f2a9c1"), "{today}");
+    assert_shows(&ui, &["Copied 2026-03-10 as Markdown."]);
+
+    ui.keys("/audit");
+    ui.key(ENTER);
+    assert_eq!(copied(&mut ui), today);
+    assert_shows(&ui, &["The filter doesn't count for it."]);
+    ui.key(ESC);
+    ui.key(TAB);
+    let all = copied(&mut ui);
+    assert!(all.starts_with("# 2026-03-08 to 2026-03-10\n"), "{all}");
+}
+
+#[test]
+fn copying_keeps_the_choice_for_a_client() {
+    let mut ui = showing(facts());
+    ui.command(":report client");
+    assert_shows(&ui, &["For a client: without agents, commit IDs and names of repos."]);
+    for hidden in ["claude", "4f2a9c1", "shop/billing-api", "ran for"] {
+        assert!(!ui.shows(hidden), "{hidden}\n{}", ui.text());
+    }
+    // Another day and a new reading change nothing about it.
+    ui.keys("hlR");
+    answer(&mut ui, Ok(report(facts())));
+    let text = copied(&mut ui);
+    for hidden in ["claude", "4f2a9c1", "shop/billing-api"] {
+        assert!(!text.contains(hidden), "{hidden}\n{text}");
+    }
+    ui.command(":report");
+    answer(&mut ui, Ok(report(facts())));
+    assert_shows(&ui, &["For a client"]);
+
+    ui.command(":report client");
+    assert!(!ui.shows("For a client"), "{}", ui.text());
+    assert!(copied(&mut ui).contains("4f2a9c1"));
+}
+
+#[test]
+fn a_client_gets_no_page_of_a_repo_either() {
+    let mut ui = showing(facts());
+    ui.command(":report client");
+    go_to(&mut ui, "Merged");
+    let app = std::mem::replace(&mut ui.app, App::new(KeyMap::default()));
+    ui.app = app.with_site(Some("shop.atlassian.net".into()));
+    assert_eq!(
+        ui.keys("o"),
+        [Effect::Browse(format!("{JIRA}/PAY-142"))]
+    );
+}
+
+fn in_folder(mut ui: Ui) -> Ui {
+    let app = std::mem::replace(&mut ui.app, App::new(KeyMap::default()));
+    let folders = app.with_folders(Vec::new(), PathBuf::from("/home/alex"));
+    ui.app = folders.with_folder(PathBuf::from("/home/alex/work"));
+    ui
+}
+
+#[test]
+fn a_report_is_saved_as_markdown_or_csv() {
+    for (typed, path) in [
+        (":report save week.md", "/home/alex/work/week.md"),
+        (":report save My week.CSV", "/home/alex/work/My week.CSV"),
+        (":report save ~/week.csv", "/home/alex/week.csv"),
+        (":report save /tmp/week.md", "/tmp/week.md"),
+        (":report save ../week.md", "/home/alex/work/../week.md"),
+    ] {
+        let mut ui = in_folder(showing(facts()));
+        let file = written(&ui.command(typed));
+        assert_eq!(file.path, PathBuf::from(path), "{typed}");
+        assert!(!file.replaces);
+        let is_csv = path.to_lowercase().ends_with(".csv");
+        assert_eq!(file.text.starts_with('\u{feff}'), is_csv, "{typed}");
+        let start = if is_csv { "day,story" } else { "# 2026-03-10" };
+        let text = file.text.trim_start_matches('\u{feff}');
+        assert!(text.starts_with(start), "{text}");
+
+        ui.app.on_saved(file, Ok(Saved::Done));
+        assert_shows(&ui, &[&format!("Saved {path}")]);
+    }
+}
+
+#[test]
+fn another_kind_of_file_is_refused() {
+    for typed in [
+        ":report save week",
+        ":report save week.txt",
+        ":report save .md",
+        ":report save folder/",
+    ] {
+        let mut ui = in_folder(showing(facts()));
+        assert_eq!(ui.command(typed), [], "{typed}");
+        assert_shows(&ui, &["The name has to end with .md or .csv"]);
+    }
+}
+
+#[test]
+fn a_name_is_offered_for_keys_and_the_mouse() {
+    let mut ui = in_folder(showing(facts()));
+    assert_eq!(ui.command(":report save"), []);
+    assert_shows(
+        &ui,
+        &[
+            "Save in /home/alex/work",
+            "report-2026-03-10.md for reading",
+            "report-2026-03-10.csv for a spreadsheet",
+        ],
+    );
+    let file = written(&ui.click("report-2026-03-10.csv"));
+    let path = "/home/alex/work/report-2026-03-10.csv";
+    assert_eq!(file.path, PathBuf::from(path));
+
+    ui.key(TAB);
+    ui.command(":report client");
+    ui.command(":report save");
+    let file = written(&ui.key(ENTER));
+    let path = "/home/alex/work/report-2026-03-08-to-2026-03-10-client.md";
+    assert_eq!(file.path, PathBuf::from(path));
+}
+
+#[test]
+fn an_existing_file_is_asked_about() {
+    let mut ui = in_folder(showing(facts()));
+    let file = written(&ui.command(":report save week.md"));
+    ui.app.on_saved(file.clone(), Ok(Saved::IsThere));
+    assert_shows(&ui, &["/home/alex/work/week.md is there already.", "Replace it?"]);
+    assert_eq!(ui.keys("n"), []);
+    assert_shows(&ui, &["The file stays as it was."]);
+
+    ui.app.on_saved(file.clone(), Ok(Saved::IsThere));
+    let again = written(&ui.keys("y"));
+    assert_eq!(again, NewFile { replaces: true, ..file });
+}
+
+#[test]
+fn a_folder_that_isnt_there_is_named() {
+    let mut ui = in_folder(showing(facts()));
+    let file = written(&ui.command(":report save old/week.md"));
+    let why = "The folder /home/alex/work/old isn't there.";
+    ui.app.on_saved(file, Err(why.into()));
+    assert_shows(&ui, &[why]);
+}
+
+/// Half a second is enough to lose it.
+#[test]
+fn closing_waits_for_a_file_that_is_being_saved() {
+    let mut ui = in_folder(showing(facts()));
+    let file = written(&ui.command(":report save week.md"));
+    assert_eq!(ui.command(":q"), []);
+    assert_shows(&ui, &["The report is still being saved. Quit anyway?"]);
+    ui.keys("n");
+    ui.app.on_saved(file, Ok(Saved::Done));
+    assert!(ui.command(":q").contains(&Effect::Quit));
+}
+
+#[test]
+fn nothing_is_saved_or_copied_before_the_report_is_there() {
+    let mut ui = open(":report", real_snapshot());
+    assert_eq!(ui.keys("y"), []);
+    assert_shows(&ui, &["The report isn't here yet."]);
+    for typed in [":report save", ":report save week.md"] {
+        assert_eq!(ui.command(typed), [], "{typed}");
+        assert_shows(&ui, &["The report isn't here yet."]);
+    }
+}
+
+#[test]
+fn elsewhere_the_commands_lead_to_the_report() {
+    for typed in [":report save", ":report save week.md", ":report client"] {
+        let mut ui = in_folder(Ui::real());
+        assert_eq!(ui.command(typed), [], "{typed}");
+        assert_shows(&ui, &["Open the report first, with :report."]);
+        ui.click(":report");
+        assert_shows(&ui, &["Putting the report together"]);
+    }
+}
+
+#[test]
+fn a_narrow_window_still_shows_the_day() {
+    let mut data = with_gaps();
+    for story in &mut data.stories {
+        story.title = Some("A very long title ".repeat(12));
+    }
+    let ui = showing(data);
+    assert_eq!(ui.size, (80, 24));
+    assert_shows(&ui, &["Today", "PAY-142", "Merged", "1h 30m of work"]);
+}
+
+#[test]
+fn every_size_draws() {
+    let mut data = with_gaps();
+    for story in &mut data.stories {
+        story.title = Some("日本語 👨‍👩‍👧‍👦 e\u{301}".repeat(9));
+    }
+    let mut ui = showing(data);
+    for keys in ["", "h", "l", "l"] {
+        ui.keys(keys);
+        for width in (80..=170).step_by(7) {
+            for height in [24, 25, 30, 45] {
+                ui.size = (width, height);
+                ui.buffer();
+            }
+        }
+    }
+}
+
+#[test]
+fn what_others_wrote_is_only_text() {
+    let evil = "\u{1b}[31mred\u{202e}\nnext";
+    let mut data = with_gaps();
+    data.stories[0].title = Some(evil.into());
+    data.unread[0].why = evil.into();
+    data.unread[0].place = Some(evil.into());
+    data.agent_time[0].agent = evil.into();
+    for item in &mut data.items {
+        item.who = Who::With(evil.into());
+        if let Done::Merged { title, .. } = &mut item.done {
+            *title = evil.into();
+        }
+    }
+    let ui = showing(data);
+    assert_shows(&ui, &["[31mred"]);
+    assert!(!ui.shows("\u{1b}") && !ui.shows("\u{202e}"), "{}", ui.text());
+}
+
+/// Its stories can have the same keys.
+#[test]
+fn another_account_doesnt_see_the_report() {
+    let mut ui = showing(facts());
+    let account = |site: &str| cruisectl::domain::JiraAccount {
+        site: site.into(),
+        email: "alex@shop.example".into(),
+        board: 1,
+    };
+    let mut other = real_snapshot();
+    other.account = Some(account("other.atlassian.net"));
+    receive(&mut ui, other);
+    assert!(!ui.shows("Merged"), "{}", ui.text());
+    answer(&mut ui, Ok(report(facts())));
+
+    let mut other = real_snapshot();
+    other.account = Some(account("other.atlassian.net"));
+    let me = other.github_me.as_mut().expect("a login");
+    me.id = "U_somebody".into();
+    receive(&mut ui, other);
+    assert!(!ui.shows("Merged"), "{}", ui.text());
+}
+
+#[test]
+fn the_tab_is_only_there_while_the_report_is_open() {
+    let mut ui = Ui::real();
+    assert!(!ui.lines()[1].contains("Report"));
+    ui.command(":report");
+    assert!(ui.lines()[1].contains(" Report "));
+    assert_shows(&ui, &["synced 20s ago"]);
+    let (x, y) = ui.place_of("Report");
+    assert!(ui.buffer()[(x, y)].modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn a_report_asks_the_engine_for_nothing_else() {
+    let mut ui = showing(facts());
+    let sent = ui.app.on_tick(now());
+    let is_look = |x: &Effect| matches!(x, Effect::Send(ToEngine::Look { .. }));
+    assert!(!sent.iter().any(is_look), "{sent:?}");
+}

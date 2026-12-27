@@ -128,8 +128,27 @@ pub fn address(link: Option<&str>) -> Option<&str> {
     link.filter(|link| is_harmless(link))
 }
 
+impl Page {
+    /// What could not be read, one line each.
+    pub fn gaps(&self, detail: Detail) -> Vec<String> {
+        gaps(self, detail)
+    }
+}
+
+impl AgentTime {
+    /// Such as `ran for 1h 5m, which is no time of work`.
+    pub fn text(&self) -> String {
+        format!("ran for {}", running_time(self))
+    }
+}
+
 impl Item {
-    pub(super) fn address(&self, detail: Detail) -> Option<&str> {
+    /// What was done, and the title of what it was done to. Both are clean.
+    pub fn deed(&self, detail: Detail) -> (String, Option<String>) {
+        deed(&self.done, detail)
+    }
+
+    pub fn address(&self, detail: Detail) -> Option<&str> {
         match detail {
             Detail::All => address(self.link.as_deref()),
             Detail::ForClient => None,
@@ -140,7 +159,7 @@ impl Item {
 impl StoryPart {
     /// The items to show, those of the user before those of agents. A client doesn't get
     /// to know that there is a difference.
-    pub(super) fn lists(&self, detail: Detail) -> (Vec<&Item>, Vec<&Item>) {
+    pub fn lists(&self, detail: Detail) -> (Vec<&Item>, Vec<&Item>) {
         let mut mine: Vec<&Item> = self.mine.iter().collect();
         let mut agents: Vec<&Item> = self.agents.iter().collect();
         if detail == Detail::ForClient {
@@ -151,14 +170,14 @@ impl StoryPart {
     }
 
     /// The time to show of agents.
-    pub(super) fn running(&self, detail: Detail) -> &[AgentTime] {
+    pub fn running(&self, detail: Detail) -> &[AgentTime] {
         match detail {
             Detail::All => &self.agent_time,
             Detail::ForClient => &[],
         }
     }
 
-    pub(super) fn is_empty(&self, detail: Detail) -> bool {
+    pub fn is_empty(&self, detail: Detail) -> bool {
         let has_items = !self.mine.is_empty() || !self.agents.is_empty();
         !has_items && self.hours.is_empty() && self.running(detail).is_empty()
     }

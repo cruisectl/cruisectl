@@ -87,6 +87,7 @@ mod ui {
     mod ready;
     mod ready_many;
     mod refreshing;
+    mod report;
     mod reviewing;
     mod reviewing_team;
     mod runs;

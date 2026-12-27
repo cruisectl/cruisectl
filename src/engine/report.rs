@@ -21,7 +21,9 @@ use super::Engine;
 use super::details::LOGIN_CHANGED;
 use super::linking::Links;
 use super::text::one_line;
-use crate::domain::report::{Done, Facts, Item, Missing, Period, Report, ReportOf, Unread, Who};
+use crate::domain::report::{
+    Done, Facts, Item, MOST_DAYS, Missing, Period, Report, ReportOf, Unread, Who,
+};
 use crate::domain::{Link, PrId, SprintState, StoryKey};
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, PortError};
 
@@ -50,7 +52,7 @@ impl Engine {
             let is_same = *self.logins().borrow() == login;
             is_same && *self.github_logins().borrow() == github_login
         };
-        let period = self.period_of(of, &jira, login).await?;
+        let (period, is_cut) = self.period_of(of, &jira, login).await?;
         let time = period.to_read();
         let ask_jira = {
             let (jira, time) = (jira.clone(), time.clone());
@@ -106,17 +108,28 @@ impl Engine {
                 why: MAYBE_TWICE.into(),
             });
         }
+        if is_cut {
+            parts.unread.insert(0, Unread {
+                what: Missing::Something,
+                place: None,
+                why: format!(
+                    "The sprint is longer than a report can be, so only its last {MOST_DAYS} \
+                     days are here."
+                ),
+            });
+        }
         Ok(Report::new(period, parts.facts(&state.links)))
     }
 
+    /// Whether it lacks the first days of its sprint too.
     async fn period_of(
         &self,
         of: ReportOf,
         jira: &Arc<dyn Jira>,
         login: u64,
-    ) -> Result<Period, String> {
+    ) -> Result<(Period, bool), String> {
         let id = match of {
-            ReportOf::Days(period) => return Ok(period),
+            ReportOf::Days(period) => return Ok((period, false)),
             ReportOf::Sprint(id) => id,
         };
         let jira = jira.clone();
@@ -130,7 +143,7 @@ impl Engine {
             // Jira doesn't have the day for every old one.
             SprintState::Closed => sprint.closed.or(sprint.ends).ok_or(NO_END)?.min(now),
         };
-        let period = Period::around(starts.ok_or(NOT_STARTED)?, ends, &TimeZone::system());
+        let period = Period::end_of(starts.ok_or(NOT_STARTED)?, ends, &TimeZone::system());
         period.map_err(|why| why.to_string())
     }
 

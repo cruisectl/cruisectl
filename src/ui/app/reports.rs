@@ -1,0 +1,289 @@
+//! The commands for the report of what was done.
+
+use std::path::{Path, PathBuf};
+
+use jiff::ToSpan;
+use jiff::civil::Date;
+
+use super::dialogs::Dialog;
+use super::menu::Menu;
+use super::questions::Question;
+use super::{App, Effect, Engine, NewFile, Note, Saved};
+use crate::domain::Subject;
+use crate::domain::report::{Period, ReportOf};
+use crate::ui::browser;
+use crate::ui::command::{ReportCmd, ReportCommand};
+use crate::ui::hits::Target;
+use crate::ui::saving::Format;
+use crate::ui::screens::report::ReportScreen;
+use crate::ui::text::{clean, width};
+use crate::ui::{Cmd, ScreenId};
+
+const NOT_OPEN: &str = "Open the report first, with :report.";
+const NOT_HERE: &str = "The report isn't here yet.";
+const OTHER_ENDING: &str =
+    "The name has to end with .md or .csv, for example \":report save week.md\".";
+/// How many days before today a report has where there is no sprint.
+const DAYS_BEFORE: i64 = 13;
+/// So much of a folder fits into the title of a list.
+const FOLDER: usize = 40;
+
+impl App {
+    /// Where files go that the user names without a folder.
+    #[must_use]
+    pub fn with_folder(self, folder: PathBuf) -> Self {
+        Self { folder, ..self }
+    }
+
+    fn report_screen(&mut self) -> Option<&mut ReportScreen> {
+        let mut pages = self.pages.iter_mut();
+        pages.find_map(|page| page.screen.report_mut())
+    }
+
+    /// The report, if nothing lies on top of it.
+    fn open_report(&self) -> Option<&ReportScreen> {
+        if self.detail.is_some() || self.help.is_some() {
+            return None;
+        }
+        self.pages.get(self.open)?.screen.report()
+    }
+
+    pub(super) fn run_report(&mut self, cmd: ReportCmd) {
+        self.help = None;
+        match cmd {
+            ReportCmd::Open => {
+                let of = self.usual_report();
+                self.read_report(of, false);
+            }
+            ReportCmd::Save => self.offer_files(),
+            ReportCmd::Client if self.open_report().is_none() => self.say_not_open(),
+            ReportCmd::Client => {
+                if let Some(screen) = self.report_screen() {
+                    screen.turn_for_client();
+                }
+            }
+        }
+    }
+
+    pub(super) fn run_typed_report(
+        &mut self,
+        command: Result<ReportCommand, &'static str>,
+    ) -> Vec<Effect> {
+        self.help = None;
+        match command {
+            Ok(ReportCommand::Days(first, last)) => {
+                match Period::of_days(first, last, &self.time_zone) {
+                    Ok(period) => self.read_report(Some(ReportOf::Days(period)), first != last),
+                    Err(why) => self.messages.fail(&why.to_string()),
+                }
+                Vec::new()
+            }
+            Ok(ReportCommand::Save(name)) => self.save_as(&name),
+            Err(why) => {
+                self.messages.fail(why);
+                Vec::new()
+            }
+        }
+    }
+
+    /// The active sprint, or the last days. `None` as long as nobody knows the sprints.
+    fn usual_report(&self) -> Option<ReportOf> {
+        let snapshot = self.snapshot.as_ref()?;
+        let sprint = snapshot.sprints.iter().find(|sprint| sprint.active);
+        if let Some(sprint) = sprint {
+            return Some(ReportOf::Sprint(sprint.id));
+        }
+        let today = self.today();
+        let first = today.checked_sub(DAYS_BEFORE.days()).ok()?;
+        let period = Period::of_days(first, today, &self.time_zone);
+        period.ok().map(ReportOf::Days)
+    }
+
+    fn today(&self) -> Date {
+        self.time_zone.to_datetime(self.drawn_at.get()).date()
+    }
+
+    /// Shows this report and reads it anew. `has_all` says whether the page of all days
+    /// comes first.
+    fn read_report(&mut self, of: Option<ReportOf>, has_all: bool) {
+        self.show(ScreenId::Report);
+        let Some(of) = of else {
+            return;
+        };
+        if let Some(screen) = self.report_screen() {
+            screen.open(of, has_all);
+        }
+        let at = Subject::Report(of);
+        if self.looks.awaited() != Some(&at) {
+            self.looks.read_again(&at);
+        }
+    }
+
+    /// The report that the user looks at has to be about something, also before the first
+    /// data and after another login.
+    pub(super) fn settle_report(&mut self) {
+        let is_open = |page: &super::Page| page.id == ScreenId::Report;
+        if !self.pages.get(self.open).is_some_and(is_open) {
+            return;
+        }
+        let usual = self.usual_report();
+        if let Some(screen) = self.report_screen()
+            && screen.of().is_none()
+            && let Some(of) = usual
+        {
+            screen.open(of, false);
+        }
+    }
+
+    /// It was about somebody else.
+    pub(super) fn forget_reports(&mut self) {
+        self.looks.forget_reports();
+        if let Some(screen) = self.report_screen() {
+            screen.forget();
+        }
+    }
+
+    /// `None` if the command isn't for the report, or if the report can do it by itself.
+    pub(super) fn run_on_report(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let screen = self.open_report()?;
+        match cmd {
+            Cmd::Browser => {
+                let link = screen.link();
+                Some(self.open_deed(link))
+            }
+            Cmd::Reload => {
+                let at = Subject::Report(screen.of()?);
+                self.read_report_again(&at);
+                Some(Vec::new())
+            }
+            _ => None,
+        }
+    }
+
+    fn read_report_again(&mut self, at: &Subject) {
+        if self.engine != Engine::Connected {
+            self.note = Some(Note::NoEngine);
+            return;
+        }
+        if self.looks.awaited() == Some(at) {
+            self.messages.inform("The report is on its way already.");
+            return;
+        }
+        self.looks.read_again(at);
+        self.messages.inform("Putting the report together again.");
+    }
+
+    /// Addresses come from outside, so only pages of Jira and GitHub are opened.
+    fn open_deed(&mut self, link: Option<String>) -> Vec<Effect> {
+        let Some(link) = link else {
+            self.messages.inform("This row has no page.");
+            return Vec::new();
+        };
+        if self.demo {
+            let text = "What was done in the demo has no page.";
+            self.messages.inform(text);
+            return Vec::new();
+        }
+        if let Some(page) = browser::page_on_github(&link) {
+            self.messages.inform("Opening the page in the browser.");
+            return vec![Effect::Browse(page)];
+        }
+        self.browse("this row", |site| browser::address(&link, site))
+    }
+
+    fn say_not_open(&mut self) {
+        let offer = Target::Typed(":report");
+        self.messages.inform_with(NOT_OPEN, Some(offer));
+    }
+
+    /// Lets the user choose between the kinds of file, and shows their names.
+    fn offer_files(&mut self) {
+        let Some(screen) = self.open_report() else {
+            return self.say_not_open();
+        };
+        let Some(name) = screen.name_of_file() else {
+            return self.messages.inform(NOT_HERE);
+        };
+        let entry = |format: Format, what: &str| {
+            let label = format!("{name}.{} {what}", format.ending());
+            (label, Target::SaveReport(format))
+        };
+        let entries = vec![
+            entry(Format::Markdown, "for reading"),
+            entry(Format::Csv, "for a spreadsheet"),
+        ];
+        let title = format!("Save in {}", end_of(&self.folder));
+        let menu = Menu::new(title, entries, self.subject());
+        self.dialogs.extend(menu.map(Dialog::Menu));
+    }
+
+    /// Under the name that the list has shown.
+    pub(super) fn save_report(&mut self, format: Format) -> Vec<Effect> {
+        let name = self.open_report().and_then(ReportScreen::name_of_file);
+        let Some(name) = name else {
+            self.messages.inform(NOT_HERE);
+            return Vec::new();
+        };
+        self.save_as(&format!("{name}.{}", format.ending()))
+    }
+
+    fn save_as(&mut self, name: &str) -> Vec<Effect> {
+        let path = match name.strip_prefix("~/") {
+            Some(rest) => self.panes.home.join(rest),
+            None => self.folder.join(name),
+        };
+        let Some(format) = Format::of(&path).filter(|_| !name.ends_with('/')) else {
+            self.messages.fail(OTHER_ENDING);
+            return Vec::new();
+        };
+        let Some(screen) = self.open_report() else {
+            self.say_not_open();
+            return Vec::new();
+        };
+        let Some(text) = screen.text(format) else {
+            self.messages.inform(NOT_HERE);
+            return Vec::new();
+        };
+        self.write(NewFile {
+            path,
+            text,
+            replaces: false,
+        })
+    }
+
+    pub(super) fn write(&mut self, file: NewFile) -> Vec<Effect> {
+        self.saving += 1;
+        vec![Effect::Save(Box::new(file))]
+    }
+
+    /// What became of [`Effect::Save`].
+    pub fn on_saved(&mut self, file: NewFile, saved: Result<Saved, String>) {
+        self.saving = self.saving.saturating_sub(1);
+        match saved {
+            Ok(Saved::Done) => {
+                let path = clean(&file.path.to_string_lossy());
+                self.messages.inform(&format!("Saved {path}"));
+            }
+            Ok(Saved::IsThere) => self.dialogs.push_back(Question::replace(file).into()),
+            Err(why) => self.messages.fail(&why),
+        }
+    }
+}
+
+/// The name of a folder, whose end says the most.
+fn end_of(folder: &Path) -> String {
+    let name = clean(&folder.to_string_lossy());
+    if width(&name) <= FOLDER {
+        return name;
+    }
+    let parts: Vec<&str> = name.split('/').collect();
+    let mut end = String::new();
+    for part in parts.iter().rev() {
+        let longer = format!("/{part}{end}");
+        if width(&longer) >= FOLDER {
+            break;
+        }
+        end = longer;
+    }
+    format!("...{end}")
+}

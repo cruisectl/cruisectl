@@ -8,6 +8,7 @@ use ratatui::style::Style;
 
 use super::words::{LOADING, age};
 use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::report::Report;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
     Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, Person, PrId,
@@ -46,6 +47,10 @@ struct Look {
 impl Look {
     /// A clock that was set back must not put a question off.
     fn is_due(&self, now: Timestamp) -> bool {
+        // It takes very many requests, so the user says when.
+        if matches!(self.at, Subject::Report(_)) {
+            return self.asked == Timestamp::UNIX_EPOCH;
+        }
         let content = self.content.as_ref().map(|(content, _)| &**content);
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
@@ -201,6 +206,10 @@ impl Looks {
         if let Some((_, at)) = self.open.take() {
             self.known
                 .retain(|look| look.at != at || look.content.is_some());
+            // It isn't due by itself.
+            if matches!(at, Subject::Report(_)) {
+                self.read_again(&at);
+            }
         }
     }
 
@@ -289,6 +298,20 @@ impl Looks {
             Content::Proof(file) => Some(file),
             _ => None,
         }
+    }
+
+    pub fn report(&self, at: &Subject) -> Option<&Report> {
+        match self.content(at)? {
+            Content::Report(report) => Some(report),
+            _ => None,
+        }
+    }
+
+    /// What was done with another login is nobody's business now.
+    pub fn forget_reports(&mut self) {
+        let is_report = |at: &Subject| matches!(at, Subject::Report(_));
+        self.open.take_if(|(_, at)| is_report(at));
+        self.known.retain(|look| !is_report(&look.at));
     }
 
     /// When the content was asked for that is here.

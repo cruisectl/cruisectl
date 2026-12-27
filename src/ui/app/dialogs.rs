@@ -443,6 +443,10 @@ impl App {
                 self.send_deed(*asked, Consent::Yes)
             }
             Answer::Quit => self.quit(),
+            Answer::Replace(file) => {
+                self.dialogs.pop_front();
+                self.write(*file)
+            }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();
                 let (now, errand) = *both;

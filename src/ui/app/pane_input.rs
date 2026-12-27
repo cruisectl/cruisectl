@@ -133,6 +133,7 @@ impl App {
             | Answer::Post(_)
             | Answer::Sprint(_)
             | Answer::Quit
+            | Answer::Replace(_)
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords

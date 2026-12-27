@@ -323,11 +323,15 @@ impl App {
     }
 
     pub(in crate::ui::app) fn ask_to_quit(&mut self) -> Vec<Effect> {
-        if self.has_text_at_risk() {
-            self.dialogs.push_front(Question::quit().into());
-            return Vec::new();
-        }
-        self.quit()
+        let why = if self.has_text_at_risk() {
+            "Your text is still on its way."
+        } else if self.saving > 0 {
+            "The report is still being saved."
+        } else {
+            return self.quit();
+        };
+        self.dialogs.push_front(Question::quit(why).into());
+        Vec::new()
     }
 
     /// Nobody will say what became of the deeds on their way. The texts stay.

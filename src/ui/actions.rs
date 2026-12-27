@@ -116,6 +116,6 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Shell, "shell", "Open a shell", "Actions", &["S"]),
     action(Cmd::Undo, "undo", "Undo the last change", "Actions", &["u"]),
     action(Cmd::Type, "type", "Type in the terminal", "Terminals", &["i"]),
-    action(Cmd::Copy, "copy", "Copy selected text", "Terminals", &["y"]),
+    action(Cmd::Copy, "copy", "Copy text", "Terminals", &["y"]),
     action(Cmd::Story, "story", "Open an agent's story", "Terminals", &["g s"]),
 ];

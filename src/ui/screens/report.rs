@@ -1,0 +1,468 @@
+//! What was done on each day, by the user and by agents.
+//!
+//! The report is read once, and a page of it is one day or all days. What is on the screen
+//! is what goes into a file or into the clipboard.
+
+mod rows;
+
+use std::cell::{Cell, RefCell};
+
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::text::{Line, Span as Words};
+use ratatui::widgets::Paragraph;
+
+use super::list::{Entry, ListState};
+use super::log::day_name;
+use super::looks::Looks;
+use super::table::{Column, Group, Table};
+use super::words::{age, notice};
+use super::{Screen, View};
+use crate::domain::report::{Detail, Page, Report, ReportOf, Span, csv, markdown};
+use crate::domain::{Action, ItemRef, Snapshot, Subject, work_time};
+use crate::ui::Cmd;
+use crate::ui::app::Effect;
+use crate::ui::hits::{Pane, RowId, Spot};
+use crate::ui::saving::Format;
+use crate::ui::signs::LOOK;
+use crate::ui::text::{clean, fit, width, wrap};
+use rows::Row;
+
+const COMING: &str = "Putting the report together. This can take half a minute.";
+const HAS_GAPS: &str = "Not everything could be read.";
+const FOR_CLIENT: &str = "For a client: without agents, commit IDs and names of repos.";
+const NOTHING: &str = "Nothing was found.";
+const COLUMNS: [Column; 3] = [Column::Left, Column::Title, Column::Left];
+/// Without it, a spreadsheet takes the text for that of an old Windows.
+const BYTE_ORDER_MARK: &str = "\u{feff}";
+
+pub(super) fn screen() -> Box<dyn Screen> {
+    Box::new(ReportScreen {
+        list: ListState::new(),
+        notice: None,
+        of: None,
+        chosen: Chosen::Newest,
+        detail: Detail::All,
+        seen: RefCell::new(None),
+        today: Cell::new(Date::MIN),
+    })
+}
+
+pub struct ReportScreen {
+    list: ListState<RowId>,
+    notice: Option<String>,
+    /// `None` until the user opens it.
+    of: Option<ReportOf>,
+    chosen: Chosen,
+    /// Stays as the user left it, or the next page could go to a client with too much.
+    detail: Detail,
+    /// From the last frame, since commands come without it.
+    seen: RefCell<Option<Seen>>,
+    today: Cell<Date>,
+}
+
+/// The page that the user wants to see.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Chosen {
+    /// Today, for as long as the days go on.
+    Newest,
+    Day(Date),
+    All,
+}
+
+/// To make pages takes a while, so that happens once for each report.
+struct Seen {
+    report: Report,
+    /// All days first, and then each one, the newest first.
+    pages: Vec<Page>,
+    zone: TimeZone,
+}
+
+impl Seen {
+    fn has_several_days(&self) -> bool {
+        self.pages.len() > 2
+    }
+
+    fn index(&self, chosen: Chosen) -> usize {
+        let newest = 1.min(self.pages.len().saturating_sub(1));
+        match chosen {
+            Chosen::All if self.has_several_days() => 0,
+            Chosen::All | Chosen::Newest => newest,
+            Chosen::Day(day) => {
+                let mut pages = self.pages.iter();
+                let place = pages.position(|page| page.span == Span::Day(day));
+                place.unwrap_or(newest)
+            }
+        }
+    }
+
+    /// The page behind this one, on the way to earlier days.
+    fn earlier(&self, index: usize) -> Option<usize> {
+        Some(index + 1).filter(|index| *index < self.pages.len())
+    }
+
+    fn later(&self, index: usize) -> Option<usize> {
+        let later = index.checked_sub(1)?;
+        (later > 0 || self.has_several_days()).then_some(later)
+    }
+}
+
+impl ReportScreen {
+    pub fn of(&self) -> Option<ReportOf> {
+        self.of
+    }
+
+    pub fn open(&mut self, of: ReportOf, has_all: bool) {
+        self.of = Some(of);
+        self.chosen = if has_all { Chosen::All } else { Chosen::Newest };
+        self.start_anew();
+    }
+
+    pub fn forget(&mut self) {
+        self.of = None;
+        self.seen.take();
+    }
+
+    pub fn turn_for_client(&mut self) {
+        self.detail = match self.detail {
+            Detail::All => Detail::ForClient,
+            Detail::ForClient => Detail::All,
+        };
+    }
+
+    /// The page of what the cursor is on. It comes from outside.
+    pub fn link(&self) -> Option<String> {
+        self.at_cursor()?.link
+    }
+
+    /// Without an ending. `None` as long as there is no report.
+    pub fn name_of_file(&self) -> Option<String> {
+        let days = self.with_page(|_, page| days_of(page, "-to-"))?;
+        let client = match self.detail {
+            Detail::All => "",
+            Detail::ForClient => "-client",
+        };
+        Some(format!("report-{days}{client}"))
+    }
+
+    /// The open page. The filter is only for finding something.
+    pub fn text(&self, format: Format) -> Option<String> {
+        self.with_page(|seen, page| match format {
+            Format::Markdown => markdown(page, self.detail, &seen.zone),
+            Format::Csv => {
+                let table = csv(page, self.detail, &seen.zone);
+                format!("{BYTE_ORDER_MARK}{table}")
+            }
+        })
+    }
+
+    fn with_page<T>(&self, tell: impl FnOnce(&Seen, &Page) -> T) -> Option<T> {
+        let seen = self.seen.borrow();
+        let seen = seen.as_ref()?;
+        let page = seen.pages.get(seen.index(self.chosen))?;
+        Some(tell(seen, page))
+    }
+
+    fn groups(&self, room: usize) -> Option<Vec<Group<Row>>> {
+        self.with_page(|seen, page| rows::groups(page, self.detail, &seen.zone, room))
+    }
+
+    fn update(&self) {
+        let groups = self.groups(usize::MAX).unwrap_or_default();
+        self.list.update(groups.iter().flat_map(|x| &x.entries));
+    }
+
+    fn at_cursor(&self) -> Option<Row> {
+        let groups = self.groups(usize::MAX)?;
+        self.list.update(groups.iter().flat_map(|x| &x.entries));
+        let current = self.list.current()?;
+        let mut rows = groups.into_iter().flat_map(|group| group.entries);
+        rows.find(|row| row.id() == current)
+    }
+
+    /// Another page has other rows, so the cursor starts at the top. The filter stays.
+    fn start_anew(&mut self) {
+        let filter = self.list.filter().to_string();
+        self.list = ListState::new();
+        self.list.set_filter(&filter);
+    }
+
+    fn go(&mut self, way: impl FnOnce(&Seen, usize) -> Option<usize>) -> bool {
+        let seen = self.seen.borrow();
+        let next = seen.as_ref().and_then(|seen| {
+            let index = way(seen, seen.index(self.chosen))?;
+            Some(match (index, seen.pages.get(index)?.span) {
+                (1, _) => Chosen::Newest,
+                (_, Span::Whole { .. }) => Chosen::All,
+                (_, Span::Day(day)) => Chosen::Day(day),
+            })
+        });
+        drop(seen);
+        let Some(next) = next else {
+            return false;
+        };
+        self.chosen = next;
+        self.start_anew();
+        true
+    }
+
+    fn copy(&mut self) -> Vec<Effect> {
+        let Some(text) = self.text(Format::Markdown) else {
+            self.notice = Some("The report isn't here yet.".into());
+            return Vec::new();
+        };
+        let days = self.with_page(|_, page| days_of(page, " to "));
+        let mut said = format!("Copied {} as Markdown.", days.unwrap_or_default());
+        if self.list.is_filtered() {
+            said += " The filter doesn't count for it.";
+        }
+        self.notice = Some(said);
+        vec![Effect::Copy(text)]
+    }
+
+    /// Why `Enter` did nothing.
+    fn why_closed(&self) -> Option<String> {
+        let row = self.at_cursor()?;
+        let key = clean(&row.story?.0);
+        row.link?;
+        Some(format!(
+            "{key} isn't on the board. Press {{browser}} for its page."
+        ))
+    }
+
+    /// Keeps the pages for as long as the report stays the same.
+    fn take(&self, report: Option<&Report>, zone: &TimeZone) {
+        let mut seen = self.seen.borrow_mut();
+        let Some(report) = report else {
+            *seen = None;
+            return;
+        };
+        if seen.as_ref().is_none_or(|seen| seen.report != *report) {
+            *seen = Some(Seen {
+                report: report.clone(),
+                pages: report.pages(zone),
+                zone: zone.clone(),
+            });
+        }
+    }
+
+    /// What stands above the list: the days, and what to know about all of it.
+    fn head(
+        &self,
+        (seen, page): (&Seen, &Page),
+        at: &Subject,
+        view: &View,
+        columns: usize,
+    ) -> Vec<Line<'static>> {
+        let theme = view.theme;
+        let (name, days) = self.name(seen, page);
+        let mut parts = vec![days];
+        let minutes = page.minutes();
+        parts.extend((minutes > 0).then(|| format!("{} of work", work_time(minutes))));
+        let right = when(view.looks, at, view);
+        let room = columns.saturating_sub(width(&name) + width(&right) + 4);
+        let left = fit(&parts.join("   "), room);
+        let gap = room.saturating_sub(width(&left)) + 2;
+        let mut lines = vec![Line::from(vec![
+            Words::styled(name, theme.title()),
+            Words::raw("  "),
+            Words::raw(left),
+            Words::raw(" ".repeat(gap)),
+            Words::styled(right, theme.dim()),
+        ])];
+        let mut say = |text: &str, style| {
+            let rows = wrap(text, columns).into_iter();
+            lines.extend(rows.map(|row| Line::styled(row, style)));
+        };
+        if self.detail == Detail::ForClient {
+            say(FOR_CLIENT, theme.here());
+        }
+        if let Some((text, style)) = view.looks.state(at, view.now, theme) {
+            say(&text, style);
+        }
+        if !page.gaps(self.detail).is_empty() {
+            say(&format!("{LOOK} {HAS_GAPS}"), theme.warning());
+        }
+        lines.push(Line::default());
+        lines
+    }
+
+    fn name(&self, seen: &Seen, page: &Page) -> (String, String) {
+        let long = |day: Date| day.strftime("%a %-d %B %Y").to_string();
+        match page.span {
+            Span::Whole { first, last } => {
+                let count = seen.pages.len() - 1;
+                (
+                    format!("All {count} days"),
+                    format!("{} to {}", long(first), long(last)),
+                )
+            }
+            Span::Day(day) => {
+                let name = day_name(day, self.today.get());
+                // The name of an older day is its date.
+                let is_word = !name.contains(' ');
+                (name, if is_word { long(day) } else { String::new() })
+            }
+        }
+    }
+}
+
+impl Screen for ReportScreen {
+    fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
+        self.today.set(view.time_zone.to_datetime(view.now).date());
+        let Some(of) = self.of else {
+            return;
+        };
+        let at = Subject::Report(of);
+        self.take(view.looks.report(&at), view.time_zone);
+        let columns = usize::from(area.width);
+        let head = self.with_page(|seen, page| self.head((seen, page), &at, view, columns));
+        let Some(head) = head else {
+            let failed = view.looks.has_failed(std::slice::from_ref(&at));
+            let state = view.looks.state(&at, view.now, view.theme);
+            let (text, style) = state.filter(|_| failed).unwrap_or((COMING.into(), view.theme.dim()));
+            let rows = wrap(&text, columns).into_iter();
+            let lines: Vec<Line> = rows.map(|row| Line::styled(row, style)).collect();
+            frame.render_widget(Paragraph::new(lines), area);
+            return;
+        };
+        let height = u16::try_from(head.len()).unwrap_or(u16::MAX);
+        // The list keeps some room, however long a reason is.
+        let height = height.min(area.height / 2);
+        let [top, area] =
+            Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area);
+        frame.render_widget(Paragraph::new(head), top);
+        let table = Table {
+            list: &self.list,
+            groups: &self.groups(columns).unwrap_or_default(),
+            columns: &COLUMNS,
+            empty: Some(NOTHING),
+            // Here a reason or a long title has its only place.
+            wraps: true,
+        };
+        table.draw(frame, area, view, |row| row.cells(view.theme));
+    }
+
+    fn on_cmd(&mut self, cmd: Cmd, _: &Snapshot) -> Vec<Effect> {
+        self.update();
+        self.notice = None;
+        match cmd {
+            Cmd::MoveLeft => {
+                if !self.go(Seen::earlier) {
+                    self.notice = Some("This is the first day.".into());
+                }
+            }
+            Cmd::MoveRight => {
+                if !self.go(Seen::later) {
+                    self.notice = Some("There is nothing later.".into());
+                }
+            }
+            Cmd::NextTab | Cmd::PreviousTab => {
+                let has_turned = self.go(|seen, index| {
+                    let other = usize::from(index == 0);
+                    seen.has_several_days().then_some(other)
+                });
+                if !has_turned {
+                    self.notice = Some("This is the only day.".into());
+                }
+            }
+            Cmd::Copy => return self.copy(),
+            _ if self.list.on_cmd(cmd) => {}
+            Cmd::Open => {
+                let why = self.why_closed();
+                self.notice = why.or_else(|| notice(cmd, self.list.is_filtered()));
+            }
+            _ => self.notice = notice(cmd, self.list.is_filtered()),
+        }
+        Vec::new()
+    }
+
+    fn plan(&self, _: Cmd, _: &Snapshot) -> Option<Action> {
+        None
+    }
+
+    fn has_match(&self, _: &Snapshot) -> bool {
+        self.update();
+        self.list.has_match()
+    }
+
+    fn available(&self, _: &Snapshot) -> Vec<Cmd> {
+        self.update();
+        let days = self.with_page(|seen, _| {
+            let index = seen.index(self.chosen);
+            let earlier = seen.earlier(index).map(|_| Cmd::MoveLeft);
+            let later = seen.later(index).map(|_| Cmd::MoveRight);
+            let all = seen.has_several_days().then_some(Cmd::NextTab);
+            let days = [earlier, later, all].into_iter().flatten();
+            days.chain([Cmd::Copy]).collect::<Vec<_>>()
+        });
+        let link = self.link().map(|_| Cmd::Browser);
+        let again = self.of.map(|_| Cmd::Reload);
+        let days = days.into_iter().flatten();
+        days.chain(self.list.hints())
+            .chain(link)
+            .chain(again)
+            .collect()
+    }
+
+    fn select(&mut self, spot: &Spot, _: &Snapshot) -> bool {
+        self.update();
+        matches!(spot, Spot::Done(id) if self.list.go_to(id))
+    }
+
+    fn wheel(&mut self, _: &Pane, lines: isize, _: &Snapshot) {
+        self.list.turn_wheel(lines);
+    }
+
+    fn set_filter(&mut self, filter: &str) {
+        self.list.set_filter(filter);
+    }
+
+    /// Its story, or else its pull request, if the board has it.
+    fn current(&self, snapshot: &Snapshot) -> Option<ItemRef> {
+        let row = self.at_cursor()?;
+        let mut stories = snapshot.stories.iter();
+        let story = row.story.filter(|key| stories.any(|story| story.key == *key));
+        let mut prs = snapshot.prs.iter();
+        let pr = row.pr.filter(|id| prs.any(|pr| pr.id == *id));
+        story.map(ItemRef::Story).or(pr.map(ItemRef::Pr))
+    }
+
+    fn looks_at(&self, _: &Snapshot) -> Vec<Subject> {
+        self.of.map(Subject::Report).into_iter().collect()
+    }
+
+    fn report(&self) -> Option<&ReportScreen> {
+        Some(self)
+    }
+
+    fn report_mut(&mut self) -> Option<&mut ReportScreen> {
+        Some(self)
+    }
+
+    fn take_notice(&mut self) -> Option<String> {
+        self.notice.take()
+    }
+}
+
+/// When it was read, or that it comes anew.
+fn when(looks: &Looks, at: &Subject, view: &View) -> String {
+    if looks.awaited() == Some(at) {
+        return "reading it again...".into();
+    }
+    let read = looks.read_at(at);
+    read.map_or(String::new(), |read| match age(view.now, read).as_str() {
+        "now" => "read just now".into(),
+        age => format!("read {age} ago"),
+    })
+}
+
+/// The days of a page as a file would name them.
+fn days_of(page: &Page, between: &str) -> String {
+    match page.span {
+        Span::Whole { first, last } => format!("{first}{between}{last}"),
+        Span::Day(day) => day.to_string(),
+    }
+}

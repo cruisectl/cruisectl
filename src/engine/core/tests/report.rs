@@ -442,3 +442,22 @@ async fn a_sprint_that_was_closed_early_ends_today() {
 
     assert!(report.period.ends() <= Timestamp::now() + SignedDuration::from_hours(25));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_sprint_that_is_too_long_shows_its_last_days() {
+    let t = synced_engine().await;
+    *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
+        sprint.state = SprintState::Closed;
+        sprint.starts = Some(at("2026-01-05T12:00:00Z"));
+        sprint.closed = Some(at("2026-12-10T12:00:00Z"));
+    };
+
+    let report = t.try_report(ReportOf::Sprint(42)).await.expect("a report");
+
+    let days = report.pages(&TimeZone::system()).len() - 1;
+    assert_eq!(days, 92);
+    assert!(report.period.contains(at("2026-12-10T11:00:00Z")));
+    let why = "The sprint is longer than a report can be, so only its last 92 days are here.";
+    let named = report.facts.unread.iter().find(|unread| unread.why == why);
+    assert_eq!(named.map(|unread| unread.what), Some(Missing::Something));
+}
