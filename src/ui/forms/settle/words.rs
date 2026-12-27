@@ -82,7 +82,7 @@ fn code(text: &str) -> Vec<Text> {
 /// A note of the user, and why the agent did nothing about it.
 pub fn of_note(refused: &RefusedNote, writer: Option<&str>) -> Vec<Text> {
     let RefusedNote { note, reason, .. } = refused;
-    let place = clean_code(&note.note.place());
+    let place = note.note.place();
     let mut texts = vec![ours(format!("You wrote this at {place}{}:", note.doubt()))];
     texts.extend(quoted(&note.note.body));
     texts.push(Text::Gap);

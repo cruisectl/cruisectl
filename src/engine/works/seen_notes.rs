@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use uuid::Uuid;
 
-use crate::clean::{clean, clean_code, clean_lines};
+use crate::clean::{clean, clean_lines};
 use crate::domain::Sha;
 use crate::domain::work::{
     NoteEnd, Noted, Open, OrderId, RefusedNote, SeenNote, Settled, StepEnd, StepRecord, Work, Yield,
@@ -81,11 +81,11 @@ pub(super) fn seen_notes(work: &Work, lines: &[StepLine]) -> (Vec<SeenNote>, usi
         } else if open.contains(&id) && !work.phase.is_over() {
             NoteEnd::Open
         } else {
-            settled(told.end)
+            settled(told.end.as_ref())
         };
         let note = told.note;
         SeenNote {
-            place: format!("{}{}", clean_code(&note.note.place()), note.doubt()),
+            place: format!("{}{}", note.note.place(), note.doubt()),
             text: clean_lines(&note.note.body).trim().to_owned(),
             end,
         }
@@ -93,10 +93,10 @@ pub(super) fn seen_notes(work: &Work, lines: &[StepLine]) -> (Vec<SeenNote>, usi
     (shown.collect(), earlier)
 }
 
-fn settled(end: Option<End<'_>>) -> NoteEnd {
+fn settled(end: Option<&End<'_>>) -> NoteEnd {
     match end {
         None | Some(End::SameFiles) => NoteEnd::Dropped,
-        Some(End::Rejected(reason)) => NoteEnd::Left(reason.and_then(words)),
+        Some(End::Rejected(reason)) => NoteEnd::Left((*reason).and_then(words)),
         Some(End::Changed {
             words: said,
             commit,

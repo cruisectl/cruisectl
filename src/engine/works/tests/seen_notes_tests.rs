@@ -98,7 +98,9 @@ fn done(what: Yield) -> StepResult {
 }
 
 fn work() -> Work {
-    new_work(1).work
+    let (id, story) = (WorkId(Uuid::from_u128(1)), StoryKey("PAY-1".into()));
+    let (repo, branch) = ("shop/pay".into(), "feat/pay-1".into());
+    Work::new(id, story, repo, branch, Timestamp::UNIX_EPOCH)
 }
 
 fn claims(words: &str) -> Settled {

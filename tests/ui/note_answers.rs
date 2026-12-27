@@ -74,9 +74,9 @@ fn page(asked: &[RefusedNote], notes: Vec<SeenNote>) -> WorkPage {
 }
 
 /// The page on which the user decides about these notes, one after the other.
-fn deciding(notes: Vec<RefusedNote>) -> Ui {
-    let page = page(&notes, Vec::new());
-    let mut ui = open_work(asking(&notes), page.clone());
+fn deciding(notes: &[RefusedNote]) -> Ui {
+    let page = page(notes, Vec::new());
+    let mut ui = open_work(asking(notes), page.clone());
     ui.size = (80, 24);
     assert_eq!(asked_for(&ui.keys("a")), []);
     tell_page(&mut ui, Ok(page));
@@ -180,7 +180,7 @@ fn the_words_of_others_stand_behind_a_bar() {
 
 #[test]
 fn a_note_that_is_not_done_shows_what_the_agent_says() {
-    let mut ui = deciding(two());
+    let mut ui = deciding(&two());
     for part in [
         "Note that isn't done 1 of 2 in PAY-155",
         "You wrote this at src/pay.rs:12:",
@@ -207,7 +207,7 @@ fn a_note_that_is_not_done_shows_what_the_agent_says() {
 #[test]
 fn a_note_is_left_without_a_reason() {
     let notes = two();
-    let mut ui = deciding(notes.clone());
+    let mut ui = deciding(&notes);
     let (number, request) = asked_once(&ui.click("a Leave it"));
     assert_eq!(request, decides(&notes[0], Some("")));
     ui.app
@@ -224,7 +224,7 @@ fn a_note_is_left_without_a_reason() {
 #[test]
 fn the_next_note_is_left_only_a_moment_after_it_is_shown() {
     let notes = two();
-    let mut ui = deciding(notes.clone());
+    let mut ui = deciding(&notes);
     let (number, _) = asked_once(&ui.keys("a"));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
@@ -237,7 +237,7 @@ fn the_next_note_is_left_only_a_moment_after_it_is_shown() {
 #[test]
 fn a_note_is_wanted_all_the_same_only_after_a_yes() {
     let notes = two();
-    let mut ui = deciding(notes.clone());
+    let mut ui = deciding(&notes);
     assert_eq!(asked_for(&ui.click("x Do it")), []);
     let question = "Have it done all the same? The agent starts once all notes are decided.";
     assert!(ui.shows(question), "{}", ui.text());
@@ -250,7 +250,7 @@ fn a_note_is_wanted_all_the_same_only_after_a_yes() {
 fn a_long_note_is_left_only_once_it_is_read() {
     let long = "One more thing.\n".repeat(60);
     let notes = vec![refused(1, &long, Some(WHY))];
-    let mut ui = deciding(notes.clone());
+    let mut ui = deciding(&notes);
     assert_eq!(asked_for(&ui.keys("a")), []);
     assert!(ui.shows("Read it to the end first."), "{}", ui.text());
     for _ in 0..5 {

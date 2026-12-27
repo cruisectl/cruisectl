@@ -233,8 +233,8 @@ fn reject(point: Open, reason: &str) -> Answer {
     Answer { point, how }
 }
 
-fn change(point: Open) -> Answer {
-    changed(&point).expect("a note")
+fn change(point: &Open) -> Answer {
+    changed(point).expect("a note")
 }
 
 /// A fix with these notes has come to its end and says this.
@@ -266,13 +266,19 @@ const WHY: &str = "The name is used elsewhere.";
 
 /// One was refused, and the other one is done and pushed.
 fn asked() -> Work {
-    let work = fixed(&[7, 8], vec![reject(point(1, 7), WHY), change(point(2, 8))]);
+    let work = fixed(
+        &[7, 8],
+        vec![reject(point(1, 7), WHY), change(&point(2, 8))],
+    );
     checking(work)
 }
 
 #[test]
 fn a_note_that_the_agent_refuses_is_a_question_once_the_rest_is_pushed() {
-    let fixed = fixed(&[7, 8], vec![reject(point(1, 7), WHY), change(point(2, 8))]);
+    let fixed = fixed(
+        &[7, 8],
+        vec![reject(point(1, 7), WHY), change(&point(2, 8))],
+    );
     assert_eq!(
         (fixed.phase, &fixed.hold),
         (Phase::Doing(Step::Test), &None)
@@ -374,7 +380,7 @@ fn a_note_that_the_user_still_wants_goes_back_to_the_agent() {
 
     let again = checking(end_fix(&work, vec![reject(wanted.clone(), WHY)]));
     assert_eq!(need(&again), &Need::NotesRefused(vec![wanted.clone()]));
-    let done = checking(end_fix(&work, vec![change(wanted)]));
+    let done = checking(end_fix(&work, vec![change(&wanted)]));
     assert_eq!((done.hold, done.refused_notes), (None, vec![]));
 }
 
@@ -429,7 +435,7 @@ fn a_note_that_came_later_is_not_refused() {
     let work = wish(&paused, send("", [8])).work;
     let done = Yield::Files {
         tree: Tree("late".into()),
-        answers: vec![change(point(1, 7))],
+        answers: vec![change(&point(1, 7))],
         not_told: vec![],
         to_know: None,
     };

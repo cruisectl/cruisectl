@@ -209,19 +209,9 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         order.add("picked_comments", picked, words::PICKED, words::FIX_PICKED);
     }
     let mut asked: Vec<Open> = comments.into_iter().map(|(point, _)| point).collect();
-    let (has_comments, has_notes) = (!asked.is_empty(), !noted.is_empty());
-    if has_notes {
-        // The answers name all of them by one count.
-        let (points, noted): (Vec<Open>, Vec<Value>) = noted.into_iter().unzip();
-        let numbered = (asked.len() + 1..).zip(noted);
-        let noted = numbered.map(|(number, mut note)| {
-            note["number"] = number.into();
-            note
-        });
-        let noted = noted.collect();
-        order.add("line_comments", noted, words::NOTED, words::FIX_NOTED);
-        asked.extend(points);
-    }
+    let has_comments = !asked.is_empty();
+    let has_notes = !noted.is_empty();
+    asked.extend(order.add_notes(noted, asked.len() + 1));
     if !files.is_empty() {
         let files = conflicts(&files, &texts);
         order.add("conflicts", files, words::CONFLICTS, words::FIX_CONFLICTS);
@@ -282,6 +272,22 @@ impl Writer {
         self.data.insert(name.into(), value);
         self.explains.push_str(explains);
         self.tasks.push(task);
+    }
+
+    /// The answers name them by one count with the comments, which goes on at `first`. Gives
+    /// back their points in that order.
+    fn add_notes(&mut self, noted: Vec<(Open, Value)>, first: usize) -> Vec<Open> {
+        if noted.is_empty() {
+            return Vec::new();
+        }
+        let (points, noted): (Vec<Open>, Vec<Value>) = noted.into_iter().unzip();
+        let numbered = (first..).zip(noted).map(|(number, mut note)| {
+            note["number"] = number.into();
+            note
+        });
+        let noted = numbered.collect();
+        self.add("line_comments", noted, words::NOTED, words::FIX_NOTED);
+        points
     }
 
     /// `answers` is how to answer, if there is anything to do.

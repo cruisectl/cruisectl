@@ -172,8 +172,8 @@ impl Turn<'_> {
         if is_wanted {
             let may_not_fit = note.may_not_fit || work.is_ahead_of(&note);
             let note = Noted {
-                is_wanted,
                 may_not_fit,
+                is_wanted,
                 ..note
             };
             work.open.push(Open::Noted { id, note });
