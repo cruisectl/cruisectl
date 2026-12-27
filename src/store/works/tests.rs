@@ -295,6 +295,22 @@ fn without_price() -> SavedWork {
     }
 }
 
+/// It asks about a check that GitHub has no log of.
+fn failed_elsewhere() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_elsewhere),
+            ..queued(115)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_elsewhere(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::CheckElsewhere { .. }))
+}
+
 fn is_about_story(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
 }
@@ -382,8 +398,10 @@ pub fn saved_works() -> Vec<SavedWork> {
         )
     };
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
-    let is_later =
-        |hold: &Hold| is_about_story(hold) || is_about_price(hold) || *hold == about_copilot;
+    let is_later = |hold: &Hold| {
+        let is_alone = is_about_price(hold) || is_elsewhere(hold);
+        is_about_story(hold) || is_alone || *hold == about_copilot
+    };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
@@ -435,6 +453,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         from_the_form(),
         with_picked_comment(),
         without_price(),
+        failed_elsewhere(),
     ];
     works.chain(last).collect()
 }

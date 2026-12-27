@@ -242,8 +242,10 @@ impl App {
             {
                 return Some(IN_TERMINAL);
             }
-            Cmd::Rerun if let Some(id) = self.current_session() => {
-                return self.why_not_go_on(id).map(|(_, why)| why);
+            Cmd::Rerun if self.current_session().is_some() => {
+                let session = self.current_session();
+                let problem = session.and_then(|id| self.why_not_go_on(id));
+                return problem.map(|(_, why)| why);
             }
             Cmd::Show(_)
             | Cmd::Help

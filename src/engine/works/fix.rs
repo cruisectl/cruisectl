@@ -81,6 +81,7 @@ impl Words {
             let facts = PointFacts {
                 head,
                 failures: &known.failures,
+                pages: &known.pages,
                 logs: &known.logs,
                 talk: known.talk.as_ref(),
                 review: findings.review(),

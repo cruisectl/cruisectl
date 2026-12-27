@@ -233,6 +233,7 @@ fn another_log_is_not_taken_for_the_whole_one() {
         let known = PointFacts {
             wanted: &[],
             head: &head(),
+            pages: &[],
             failures: &case.failures,
             logs,
             talk: None,
@@ -266,6 +267,7 @@ fn the_whole_log_of_an_unread_job_is_told() {
         let known = PointFacts {
             wanted: &[],
             head: &head(),
+            pages: &[],
             failures: &[(7, failure(vec![few.clone()]))],
             logs: &[(9, log)],
             talk: None,
@@ -420,6 +422,14 @@ fn what_nobody_could_read_is_said() {
     assert_eq!(told(job)["missing"], json!([notes]));
 }
 
+fn no_run() -> Open {
+    Open::Check {
+        name: "sonar".into(),
+        run: None,
+        job: None,
+    }
+}
+
 #[test]
 fn a_check_that_nobody_could_look_into_is_still_told() {
     let nobody = json!([{
@@ -430,13 +440,47 @@ fn a_check_that_nobody_could_look_into_is_still_told() {
     let mut case = Case::with_job(job(5, log(3)));
     assert_eq!(case.data()["failed_checks"], nobody);
 
-    // Such as the check of another service.
-    case.told = vec![Open::Check {
-        name: "tests".into(),
-        run: None,
-        job: None,
-    }];
-    assert_eq!(case.data()["failed_checks"], nobody);
+    // Without another point, no agent hears of it.
+    case.told = vec![no_run(), check()];
+    let mut told = json!({
+        "check": "sonar",
+        "jobs": [],
+        "missing": ["It isn't a run of GitHub Actions, so there is no log of it"],
+    });
+    assert_eq!(case.data()["failed_checks"][0], told);
+    // Its page can have a login in its address.
+    case.pages = vec![
+        (check(), "https://other.example".into()),
+        (no_run(), format!("https://sonar.example/{TOKEN}")),
+    ];
+    told["page"] = "https://sonar.example/***".into();
+    assert_eq!(case.data()["failed_checks"][0], told);
+}
+
+/// An agent could only guess why it failed, and a small finding is no reason either.
+#[test]
+fn a_check_that_is_no_run_is_told_only_beside_another_point() {
+    let mut case = Case::new();
+    case.review = Some(review(vec![AiFinding {
+        weight: Weight::Low,
+        ..finding("s", "Name it better.")
+    }]));
+    for told in [vec![no_run()], vec![no_run(), Open::Conflict(vec![])]] {
+        case.told = told;
+        let order = case.order();
+        assert!(order.data.is_empty() && order.asked.is_empty());
+        assert_eq!(order.not_told[0], (no_run(), NotTold::NoLog));
+        assert_eq!(order.not_told.len(), case.told.len());
+    }
+    for other in [wish(), check(), Open::Conflict(vec!["a.rs".into()])] {
+        case.told = vec![no_run(), other.clone()];
+        let order = case.order();
+        assert_eq!(
+            order.data["failed_checks"][0]["check"], "sonar",
+            "{other:?}"
+        );
+        assert_eq!(order.asked.len(), 1, "the small one goes along: {other:?}");
+    }
 }
 
 #[test]

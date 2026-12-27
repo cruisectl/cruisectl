@@ -326,6 +326,7 @@ fn work_pages() -> Vec<WorkPage> {
     });
     let tests = |how| SeenTests {
         command: Some("just test".into()),
+        is_setup: true,
         how,
         output: "1 failed".into(),
         blocked: vec!["example.com".into()],
