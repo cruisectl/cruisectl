@@ -728,6 +728,64 @@ async fn a_new_conversation_gets_the_plan_too() {
     );
 }
 
+/// The first run cost nothing, but that says nothing about the second.
+#[tokio::test(start_paused = true)]
+async fn a_new_conversation_without_a_price_is_a_question_too() {
+    let failed = || StepEnd::Failed {
+        why: "it is gone".into(),
+        again: true,
+    };
+    let lost = Turn {
+        is_lost: true,
+        ..Turn::ends(failed())
+    };
+    let crash = Turn {
+        is_unpriced: true,
+        ..Turn::ends(failed())
+    };
+    let (stage, id) = office(plan(), [Turn::plans(), lost, crash]).await;
+
+    stage.until_held(id).await;
+
+    let need = Need::PriceUnknown {
+        step: Step::Build,
+        why: "it is gone".into(),
+        is_limited: false,
+    };
+    assert_eq!(stage.work(id).hold, Some(Hold::Needs(need)));
+    assert_eq!(jobs(&stage).len(), 3);
+}
+
+/// Otherwise nobody could count what the next run in the conversation costs.
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_did_not_start_leaves_the_price_known() {
+    let costs = |turn, micro_dollars| Turn {
+        micro_dollars: Some(micro_dollars),
+        ..turn
+    };
+    let not_started = Turn {
+        has_no_start: true,
+        ..Turn::ends(StepEnd::Failed {
+            why: "it could not start".into(),
+            again: true,
+        })
+    };
+    let turns = [
+        costs(Turn::plans(), 100),
+        not_started,
+        costs(Turn::builds("+form"), 250),
+    ];
+    let (stage, id) = office(plan(), turns).await;
+
+    until_pushed(&stage, id).await;
+
+    let spent = stage.work(id).spent;
+    assert_eq!(
+        (spent.micro_dollars, spent.is_price_complete),
+        (Some(250), true)
+    );
+}
+
 /// Nothing that is missing looks as if it had never been there.
 #[tokio::test(start_paused = true)]
 async fn an_agent_hears_that_the_plan_or_the_tests_can_not_be_read() {

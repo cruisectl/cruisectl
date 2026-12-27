@@ -8272,9 +8272,10 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "StepLimit": {
-                  "kind": "Turns",
-                  "step": "Build"
+                "PriceUnknown": {
+                  "is_limited": true,
+                  "step": "Fix",
+                  "why": "it stopped"
                 }
               }
             },
@@ -8313,7 +8314,12 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "UsageLimit"
+              "Needs": {
+                "StepLimit": {
+                  "kind": "Turns",
+                  "step": "Build"
+                }
+              }
             },
             "id": "00000000-0000-0000-0000-00000000000f",
             "last_run": null,
@@ -8345,9 +8351,7 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "Login": "claude /login"
-              }
+              "Needs": "UsageLimit"
             },
             "id": "00000000-0000-0000-0000-000000000010",
             "last_run": null,
@@ -8387,7 +8391,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "GaveUp": "I can't"
+                "Login": "claude /login"
               }
             },
             "id": "00000000-0000-0000-0000-000000000011",
@@ -8428,7 +8432,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "StepUnclear": "Open"
+                "GaveUp": "I can't"
               }
             },
             "id": "00000000-0000-0000-0000-000000000012",
@@ -8468,7 +8472,9 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "TestsRed"
+              "Needs": {
+                "StepUnclear": "Open"
+              }
             },
             "id": "00000000-0000-0000-0000-000000000013",
             "last_run": null,
@@ -8505,7 +8511,7 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "NoChange"
+              "Needs": "TestsRed"
             },
             "id": "00000000-0000-0000-0000-000000000014",
             "last_run": null,
@@ -8537,9 +8543,7 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "WorkLimit": "Price"
-              }
+              "Needs": "NoChange"
             },
             "id": "00000000-0000-0000-0000-000000000015",
             "last_run": null,
@@ -8574,6 +8578,47 @@
               "is_question": false,
               "part": {
                 "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WorkLimit": "Price"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000016",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
               }
             },
             "has_begun": true,
@@ -8616,7 +8661,7 @@
                 ]
               }
             },
-            "id": "00000000-0000-0000-0000-000000000016",
+            "id": "00000000-0000-0000-0000-000000000017",
             "last_run": null,
             "left": null,
             "me": null,
@@ -8645,10 +8690,10 @@
             "branch": "feat/pay-1",
             "copilot": {
               "can_ask": true,
-              "can_skip": true,
+              "can_skip": false,
               "is_question": false,
               "part": {
-                "LeftOut": "It never came."
+                "Off": "No reviews are left."
               }
             },
             "has_begun": true,
@@ -8694,49 +8739,6 @@
                 }
               }
             },
-            "id": "00000000-0000-0000-0000-000000000017",
-            "last_run": null,
-            "left": null,
-            "me": null,
-            "phase": "Checking",
-            "place": null,
-            "pr": null,
-            "repo": "shop/pay",
-            "round": 2,
-            "since": "1970-01-01T00:00:01Z",
-            "spent": {
-              "is_price_complete": true,
-              "micro_dollars": null,
-              "seconds": 0,
-              "tokens": null,
-              "turns": null
-            },
-            "step": null,
-            "story": "PAY-1",
-            "trouble": null,
-            "wait": null,
-            "wrong_words": []
-          },
-          {
-            "account": null,
-            "agent": null,
-            "branch": "feat/pay-1",
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": {
-                "Off": "No reviews are left."
-              }
-            },
-            "has_begun": true,
-            "hold": {
-              "Needs": {
-                "RerunsUsed": {
-                  "run": 5
-                }
-              }
-            },
             "id": "00000000-0000-0000-0000-000000000018",
             "last_run": null,
             "left": null,
@@ -8772,7 +8774,11 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "MergesUsed"
+              "Needs": {
+                "RerunsUsed": {
+                  "run": 5
+                }
+              }
             },
             "id": "00000000-0000-0000-0000-000000000019",
             "last_run": null,
@@ -8804,7 +8810,7 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": "ReviewsUsed"
+              "Needs": "MergesUsed"
             },
             "id": "00000000-0000-0000-0000-00000000001a",
             "last_run": null,
@@ -8839,6 +8845,45 @@
               "is_question": false,
               "part": {
                 "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "ReviewsUsed"
+            },
+            "id": "00000000-0000-0000-0000-00000000001b",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
               }
             },
             "has_begun": true,
@@ -8881,7 +8926,7 @@
                 ]
               }
             },
-            "id": "00000000-0000-0000-0000-00000000001b",
+            "id": "00000000-0000-0000-0000-00000000001c",
             "last_run": null,
             "left": null,
             "me": null,
@@ -8910,10 +8955,10 @@
             "branch": "feat/pay-1",
             "copilot": {
               "can_ask": true,
-              "can_skip": true,
+              "can_skip": false,
               "is_question": false,
               "part": {
-                "LeftOut": "It never came."
+                "Off": "No reviews are left."
               }
             },
             "has_begun": true,
@@ -9005,45 +9050,6 @@
                 }
               }
             },
-            "id": "00000000-0000-0000-0000-00000000001c",
-            "last_run": null,
-            "left": null,
-            "me": null,
-            "phase": "Checking",
-            "place": null,
-            "pr": null,
-            "repo": "shop/pay",
-            "round": 2,
-            "since": "1970-01-01T00:00:01Z",
-            "spent": {
-              "is_price_complete": true,
-              "micro_dollars": null,
-              "seconds": 0,
-              "tokens": null,
-              "turns": null
-            },
-            "step": null,
-            "story": "PAY-1",
-            "trouble": null,
-            "wait": null,
-            "wrong_words": []
-          },
-          {
-            "account": null,
-            "agent": null,
-            "branch": "feat/pay-1",
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": {
-                "Off": "No reviews are left."
-              }
-            },
-            "has_begun": true,
-            "hold": {
-              "Needs": "ForeignCommit"
-            },
             "id": "00000000-0000-0000-0000-00000000001d",
             "last_run": null,
             "left": null,
@@ -9079,12 +9085,7 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "PrClosed": {
-                  "number": 12,
-                  "repo": "shop/pay"
-                }
-              }
+              "Needs": "ForeignCommit"
             },
             "id": "00000000-0000-0000-0000-00000000001e",
             "last_run": null,
@@ -9116,7 +9117,12 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": "ConflictUnclear"
+              "Needs": {
+                "PrClosed": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
             },
             "id": "00000000-0000-0000-0000-00000000001f",
             "last_run": null,
@@ -9155,9 +9161,7 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "CheckNeedsYou": "deploy"
-              }
+              "Needs": "ConflictUnclear"
             },
             "id": "00000000-0000-0000-0000-000000000020",
             "last_run": null,
@@ -9197,11 +9201,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "Unproven": [
-                  {
-                    "ChecksChanged": "a.yml"
-                  }
-                ]
+                "CheckNeedsYou": "deploy"
               }
             },
             "id": "00000000-0000-0000-0000-000000000021",
@@ -9238,6 +9238,49 @@
               "part": {
                 "Off": "No reviews are left."
               }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "Unproven": [
+                  {
+                    "ChecksChanged": "a.yml"
+                  }
+                ]
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000022",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
             },
             "has_begun": true,
             "hold": {
@@ -9279,45 +9322,6 @@
                 ]
               }
             },
-            "id": "00000000-0000-0000-0000-000000000022",
-            "last_run": null,
-            "left": null,
-            "me": null,
-            "phase": "Checking",
-            "place": null,
-            "pr": null,
-            "repo": "shop/pay",
-            "round": 2,
-            "since": "1970-01-01T00:00:01Z",
-            "spent": {
-              "is_price_complete": true,
-              "micro_dollars": null,
-              "seconds": 0,
-              "tokens": null,
-              "turns": null
-            },
-            "step": null,
-            "story": "PAY-1",
-            "trouble": null,
-            "wait": null,
-            "wrong_words": []
-          },
-          {
-            "account": null,
-            "agent": null,
-            "branch": "feat/pay-1",
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": "OffByUser"
-            },
-            "has_begun": true,
-            "hold": {
-              "Needs": {
-                "WaitedTooLong": "AiReview"
-              }
-            },
             "id": "00000000-0000-0000-0000-000000000023",
             "last_run": null,
             "left": null,
@@ -9349,9 +9353,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "NotReadable": [
-                  "phase"
-                ]
+                "WaitedTooLong": "AiReview"
               }
             },
             "id": "00000000-0000-0000-0000-000000000024",
@@ -9392,7 +9394,9 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "ReviewerLogin": "opencode auth login"
+                "NotReadable": [
+                  "phase"
+                ]
               }
             },
             "id": "00000000-0000-0000-0000-000000000025",
@@ -9433,14 +9437,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "NotReady": {
-                  "questions": [
-                    "Who pays?"
-                  ],
-                  "readiness": {
-                    "Unclear": "Nobody says who pays."
-                  }
-                }
+                "ReviewerLogin": "opencode auth login"
               }
             },
             "id": "00000000-0000-0000-0000-000000000026",
@@ -9481,7 +9478,14 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "NotChecked": "The answer could not be read"
+                "NotReady": {
+                  "questions": [
+                    "Who pays?"
+                  ],
+                  "readiness": {
+                    "Unclear": "Nobody says who pays."
+                  }
+                }
               }
             },
             "id": "00000000-0000-0000-0000-000000000027",
@@ -9520,10 +9524,44 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "WaitedTooLong": "CopilotReview"
+                "NotChecked": "The answer could not be read"
               }
             },
             "id": "00000000-0000-0000-0000-000000000028",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "CopilotReview"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000029",
             "last_run": null,
             "left": null,
             "me": null,
