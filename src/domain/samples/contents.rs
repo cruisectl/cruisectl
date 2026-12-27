@@ -7,7 +7,8 @@ use crate::domain::proof::{
 };
 use crate::domain::report::ReportOf;
 use crate::domain::work::{
-    HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
+    HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, Tried, WorkId,
+    WorkPage,
 };
 use crate::domain::*;
 use uuid::Uuid;
@@ -322,6 +323,11 @@ fn work_pages() -> Vec<WorkPage> {
         id: Uuid::from_u128(number),
         step: Step::Test,
         began: at(1),
+        tried: (number == 1).then(|| Tried {
+            about: vec!["the check \"unit\"".into(), "3 comments of AIs".into()],
+            fixed: 2,
+            rejected: 1,
+        }),
         end: how.map(|how| PastEnd {
             at: at(2),
             how,
@@ -434,6 +440,7 @@ fn talk() -> Talk {
         author: alex(),
         from_ai: true,
         is_bot: true,
+        edited_by: Some(alex()),
         kind: RemarkKind::Thread,
         at: at(1),
         text: "Why twice?".into(),

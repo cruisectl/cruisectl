@@ -54,7 +54,10 @@ async fn what_a_program_reports_is_put_into_plain_words() {
         let old = AiError::WrongVersion {
             program,
             version: None,
-            advice: "Update it and try again.",
+            advice: match kind {
+                Kind::Codex => "Update cruisectl, or choose another AI program.",
+                _ => "Update it and try again.",
+            },
         };
         let cases = [
             ("error: unknown option '--safe-mode'", Some(old)),

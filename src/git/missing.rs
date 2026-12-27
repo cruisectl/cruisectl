@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use super::listing::Entry;
 use super::moved::Spot;
 use super::place::Lacks;
-use crate::clean::clean;
+use crate::clean::{clean, cut_to};
 
 /// More lines only make it harder to see what is wrong.
 const MOST_IN_FILE: usize = 20;
@@ -175,11 +175,7 @@ pub(super) fn limited(mut changes: Vec<MissingChange>) -> Vec<MissingChange> {
 /// The space at the start says where a line belongs, but [`clean`] keeps it.
 fn readable(line: &[u8]) -> String {
     let line = clean(&String::from_utf8_lossy(line));
-    let line = line.trim_end();
-    if line.chars().count() <= LONGEST_LINE {
-        return line.to_string();
-    }
-    line.chars().take(LONGEST_LINE - 1).chain(['…']).collect()
+    cut_to(line.trim_end(), LONGEST_LINE)
 }
 
 #[cfg(test)]

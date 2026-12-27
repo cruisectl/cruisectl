@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn programs_of_agents_get_what_keeps_them_quiet() {
         let folder = TempDir::new().expect("temp dir");
-        for name in ["gh", "claude", "copilot", "opencode"] {
+        for name in ["gh", "claude", "copilot", "opencode", "codex"] {
             let file = folder.path().join(format!("{name}.saw"));
             let script = format!("(echo \"$@\"; /usr/bin/env) >'{}'", file.display());
             program(&folder, name, &script);
@@ -263,6 +263,7 @@ mod tests {
             "opencode",
             &["--version\n", "OPENCODE_DISABLE_AUTOUPDATE=1"],
         );
+        saw("codex", &["--version\n", "RUST_LOG=off"]);
     }
 
     #[test]

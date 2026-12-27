@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::outside::Reading;
 use super::words::{CANNOT, cannot, no_answer};
+use crate::domain::agreed::checks_shape;
 use crate::domain::work::{StepEnd, Yield};
 use crate::store::{StepLine, StepPart, StepResult};
 
@@ -15,13 +16,46 @@ const TASK: &str = "Make a plan for this story. You can only read now, and you b
     - `risks`: what can go wrong, and what you aren't sure of. The user reads it. It can be \
     empty.";
 
-pub(super) fn task() -> String {
-    format!("{TASK}\n- {CANNOT}")
+const CHECKS: &str = "- `checks`: how somebody can see later that each criterion in `criteria` is \
+    met. You settle that now, before you build. Give exactly one entry for each of them, with its \
+    `number`, and in `check`:\n\
+    \u{20} - `kind`: `test` for a test that runs by itself, `run` for a run of a pipeline on the \
+    pull request, or `look` for something that only a person can see in the app. Take `test` \
+    wherever a test can show it.\n\
+    \u{20} - `what`: what the test shows, the name of the run, or where to look and what has to be \
+    there. One or two short sentences.\n\
+    \u{20} - `path`: the file that the test will be in, from the root of the repo. `null` if it isn't \
+    a test.\n\
+    \u{20} Name a check also for a criterion that the user doesn't want or has changed. It is \
+    about the criterion as it is in the story, and you don't have to build it for that.";
+
+/// Whether the answer has to name checks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Checks {
+    NotAsked,
+    /// An answer without them, or with others than we asked for, is none.
+    Whole,
+    /// They are asked for, but an answer counts whatever it has there. The programs of the
+    /// agents refuse one as a whole if a part has another form, and the plan would be lost.
+    Any,
 }
 
-pub(super) fn shape() -> Value {
+/// What to do, and the form of the answer.
+pub(super) fn order(checks: Checks) -> (String, Value) {
+    (task(checks), shape(checks))
+}
+
+fn task(checks: Checks) -> String {
+    let checks = match checks {
+        Checks::NotAsked => String::new(),
+        Checks::Whole | Checks::Any => format!("\n{CHECKS}"),
+    };
+    format!("{TASK}{checks}\n- {CANNOT}")
+}
+
+pub(super) fn shape(checks: Checks) -> Value {
     let list = json!({ "type": "array", "items": { "type": "string" } });
-    json!({
+    let mut shape = json!({
         "type": "object",
         "properties": {
             "steps": list,
@@ -31,9 +65,19 @@ pub(super) fn shape() -> Value {
         },
         "required": ["steps", "tests", "risks", "cannot"],
         "additionalProperties": false,
-    })
+    });
+    match checks {
+        Checks::NotAsked => {}
+        Checks::Whole => {
+            shape["properties"]["checks"] = checks_shape();
+            shape["required"] = json!(["steps", "tests", "risks", "checks", "cannot"]);
+        }
+        Checks::Any => shape["properties"]["checks"] = json!({}),
+    }
+    shape
 }
 
+/// Without the checks, which are read with the list that the agent got.
 pub(super) fn read(answer: &Value) -> Reading {
     if let Some(why) = cannot(answer) {
         return Reading::GaveUp(why);
@@ -57,7 +101,10 @@ pub(super) fn read(answer: &Value) -> Reading {
         list("Risks", points("risks")),
     ];
     let parts: Vec<String> = parts.into_iter().flatten().collect();
-    Reading::Plan(parts.join("\n\n"))
+    Reading::Plan {
+        text: parts.join("\n\n"),
+        checks: None,
+    }
 }
 
 fn texts(list: &Value) -> Vec<&str> {

@@ -1,4 +1,4 @@
-use crate::domain::weakened::digest::Digest;
+use crate::digest::Digest;
 
 #[test]
 fn where_a_part_ends_counts() {

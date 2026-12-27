@@ -3,21 +3,23 @@
 //! is open.
 
 mod desktop;
+mod sound;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use tokio::sync::mpsc::{Sender, channel};
+use tokio::sync::mpsc::{Sender, UnboundedSender, channel, unbounded_channel};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
 pub use self::desktop::Desktop;
+pub use self::sound::Speaker;
 use super::Engine;
-use crate::config::Notifications;
+use crate::config::{Notifications, Play, Sounds};
 use crate::domain::{
-    Call, Caller, CallsNow, JiraAccount, Person, Pipeline, Reason, Repo, Sha, Snapshot, calls,
+    Call, Caller, CallsNow, JiraAccount, Kind, Person, Pipeline, Reason, Repo, Sha, Snapshot, calls,
 };
 
 /// How long an agent has to need the user before they hear of it. Some states only last
@@ -28,29 +30,47 @@ const MOST: usize = 3;
 /// So long, an agent isn't told again for the same reason. One that stalls and works in turn
 /// would never let the user alone.
 const PAUSE: Duration = Duration::from_secs(2 * 60);
+
+/// What the desktop shows.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Message {
+    pub text: String,
+    /// Whether cruisectl makes the sounds, also if there is none for this one.
+    pub has_our_sounds: bool,
+}
+
 impl Engine {
     /// Shows them on this desktop until the engine stops.
-    pub(super) async fn tell_desktop(&self, desktop: &Desktop) {
+    pub(super) async fn tell_desktop(&self, desktop: &Desktop, speaker: &Speaker) {
         // While the desktop takes its time, nothing piles up here. Whatever still needs the
         // user afterwards is told then.
         let (send, receive) = channel(1);
-        tokio::join!(self.run_notifications(send), desktop.show_all(receive));
+        let (play, sounds) = unbounded_channel();
+        tokio::join!(
+            self.run_notifications(send, play),
+            desktop.show_all(receive),
+            speaker.play_all(sounds)
+        );
     }
 
     /// Sends a message for all that calls the user from now on, until the engine stops.
     /// What was so before is no news.
-    pub(super) async fn run_notifications(&self, messages: Sender<String>) {
+    pub(super) async fn run_notifications(
+        &self,
+        messages: Sender<Message>,
+        sounds: UnboundedSender<Play>,
+    ) {
         tokio::select! {
             () = self.wait_for_stop() => {}
-            () = self.notify(messages) => {}
+            () = self.notify(messages, sounds) => {}
         }
     }
 
-    async fn notify(&self, messages: Sender<String>) {
+    async fn notify(&self, messages: Sender<Message>, sounds: UnboundedSender<Play>) {
         let mut updates = self.subscribe();
         let mut calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
         // Nobody knows before the settings were read once.
-        let mut wanted = Notifications::all(false);
+        let mut wanted = (Notifications::all(false), Sounds::default());
         loop {
             let next = calls.next();
             let is_due = next.is_some_and(|due| due <= Instant::now());
@@ -80,9 +100,16 @@ impl Engine {
             if updates.has_changed().is_ok_and(|has_changed| has_changed) {
                 look(&mut calls, &mut updates);
             }
-            let is_no_use = |call: &Call| self.is_seen(call) || !wanted.wants(call.why.kind());
-            if let Some(text) = calls.take(Instant::now(), is_no_use) {
-                room.send(text);
+            let is_no_use = |call: &Call| self.is_seen(call) || !wanted.0.wants(call.why.kind());
+            if let Some(Told { text, kinds }) = calls.take(Instant::now(), is_no_use) {
+                if let Some(sound) = wanted.1.for_all(&kinds) {
+                    // Without a speaker, the message still counts.
+                    let _ = sounds.send(sound);
+                }
+                room.send(Message {
+                    text,
+                    has_our_sounds: wanted.1.are_on(),
+                });
             }
         }
     }
@@ -127,6 +154,14 @@ struct Known {
     call: Call,
     /// When to tell it. `None` if it was told, or if there is no need to.
     due: Option<Instant>,
+    /// Whether it was in a sound already, together with another one.
+    is_heard: bool,
+}
+
+struct Told {
+    text: String,
+    /// What is new to the ear. More than the text is about if more is due.
+    kinds: Vec<Kind>,
 }
 
 /// How a pipeline stood when it was seen last.
@@ -192,7 +227,9 @@ impl Calls {
             let old = before.iter().position(is_same);
             let old = old.map(|at| before.swap_remove(at));
             let is_the_same = old.as_ref().is_some_and(|old| old.call == call);
+            let is_heard = old.as_ref().is_some_and(|old| old.is_heard);
             let due = old.and_then(|old| old.due);
+            let was_due = due.is_some();
             let new_due = || Some((now + SETTLES).max(self.end_of_pause(&call).unwrap_or(now)));
             let due = if call.from.is_agent() {
                 let is_old =
@@ -208,7 +245,11 @@ impl Calls {
             } else {
                 None
             };
-            self.all.push(Known { call, due });
+            self.all.push(Known {
+                call,
+                due,
+                is_heard: is_heard && was_due,
+            });
         }
     }
 
@@ -356,10 +397,10 @@ impl Calls {
 
     /// The next message, about one call or about all if there are many. What is of no use
     /// now is never told, also not later.
-    fn take(&mut self, now: Instant, is_no_use: impl Fn(&Call) -> bool) -> Option<String> {
+    fn take(&mut self, now: Instant, is_no_use: impl Fn(&Call) -> bool) -> Option<Told> {
         let is_due = |known: &&mut Known| known.due.is_some_and(|due| due <= now);
         let due = self.all.iter_mut().filter(is_due);
-        let (no_use, due): (Vec<_>, Vec<_>) = due.partition(|known| is_no_use(&known.call));
+        let (no_use, mut due): (Vec<_>, Vec<_>) = due.partition(|known| is_no_use(&known.call));
         let no_use = no_use.into_iter().map(|known| {
             known.due = None;
             known.call.clone()
@@ -369,6 +410,12 @@ impl Calls {
         let at_once = if count > MOST { count } else { 1 };
         let all_agents = due.iter().all(|known| known.call.from.is_agent());
         let who = if all_agents { "agents" } else { "things" };
+        let new = due.iter_mut().filter(|known| !known.is_heard);
+        let kinds = new.map(|known| {
+            known.is_heard = true;
+            known.call.why.kind()
+        });
+        let kinds: Vec<Kind> = kinds.collect();
         let told = due.into_iter().take(at_once).map(|known| {
             known.due = None;
             known.call.clone()
@@ -382,11 +429,12 @@ impl Calls {
             self.has_told(call);
         }
         let first = told.first()?.to_string();
-        Some(if told.len() == 1 {
+        let text = if told.len() == 1 {
             first
         } else {
             format!("{count} {who} need you")
-        })
+        };
+        Some(Told { text, kinds })
     }
 }
 
