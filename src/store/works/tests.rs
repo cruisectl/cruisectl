@@ -100,6 +100,7 @@ fn full() -> Work {
             is_retitled: false,
             more: 1,
             rounds: 0,
+            is_round_due: false,
         },
         ..queued(1)
     }

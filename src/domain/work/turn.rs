@@ -156,12 +156,16 @@ impl Turn<'_> {
             Step::ReadFolder => work.phase,
             _ => Phase::Doing(step),
         };
+        // Another try of the same fix is no other round.
+        let is_new_round = step == Step::Fix && work.counts.is_round_due;
         let work = Work {
             step: Some(record.clone()),
             conversation: conversation.filter(|_| is_writer).or(work.conversation),
             wait: None,
             counts: Counts {
                 steps: work.counts.steps.wrapping_add(1),
+                rounds: work.counts.rounds.saturating_add(is_new_round.into()),
+                is_round_due: work.counts.is_round_due && !is_new_round,
                 ..work.counts
             },
             files,
@@ -250,7 +254,7 @@ impl Turn<'_> {
         };
         let counts = Counts {
             is_merged: false,
-            rounds: work.counts.rounds.saturating_add(1),
+            is_round_due: true,
             ..work.counts
         };
         let work = Work {
