@@ -233,7 +233,7 @@ pub enum StoreError {
     #[error("Could not save data: {0}. Please report this.")]
     Encode(#[from] serde_json::Error),
     #[error(
-        "Could not delete {}, which still holds an old board: {source}. Delete it yourself.",
+        "Could not delete {}, which can still hold old data: {source}. Delete it yourself.",
         path.display()
     )]
     OldCopy { path: PathBuf, source: io::Error },

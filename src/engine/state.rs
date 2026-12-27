@@ -96,6 +96,8 @@ pub struct State {
     pub last_looks: LastLooks,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
+    /// Whether the disk may still hold what GitHub told before a logout.
+    has_old_github: bool,
     /// As the agents tell them.
     sessions: Vec<Session>,
     /// Those that the engine started itself.
@@ -155,6 +157,7 @@ impl State {
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
             unsaved_answers: Vec::new(),
+            has_old_github: false,
             sessions: Vec::new(),
             own: Own::default(),
             works: None,

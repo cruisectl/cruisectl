@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
-use crate::domain::Story;
+use crate::domain::{Person, Pr, Repo, Run, Story, samples};
 
 pub const TITLE: &str = "A title that nobody else may read";
 
@@ -162,9 +162,9 @@ fn every_later_migration_keeps_the_account() {
 #[test]
 fn nothing_that_github_told_stays_in_the_files() {
     let (dir, mut store) = temp_store();
-    let pr = crate::domain::Pr {
+    let pr = Pr {
         title: TITLE.into(),
-        ..crate::domain::samples::pr()
+        ..samples::pr()
     };
     store.replace(&[pr]).expect("save");
     assert!(files_hold(dir.path(), TITLE));
@@ -172,4 +172,81 @@ fn nothing_that_github_told_stays_in_the_files() {
     store.forget_github().expect("forget");
 
     assert!(!files_hold(dir.path(), TITLE), "while the store is open");
+}
+
+/// The store after an upgrade. A pull request with [`TITLE`] is still in it and
+/// in the copy from before.
+fn with_a_pr_in_a_copy(path: &Path) -> Store {
+    let pr = Pr {
+        title: TITLE.into(),
+        ..samples::pr()
+    };
+    let mut store = Store::open(path).expect("open");
+    store.replace(&[pr.clone()]).expect("save");
+    drop(store);
+    let mut store = open_next(path);
+    store.replace(&[pr]).expect("save");
+    store
+}
+
+#[test]
+fn a_copy_that_can_not_be_cleaned_does_not_keep_the_others() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = with_a_pr_in_a_copy(&path);
+    let broken = suffixed(&path, ".before-v2");
+    fs::create_dir(&broken).expect("create");
+    assert!(files_hold(dir.path(), TITLE));
+
+    store.forget_github().expect_err("the user has to know");
+
+    assert!(!files_hold(dir.path(), TITLE));
+    fs::remove_dir(&broken).expect("remove");
+    store.forget_github().expect("forget");
+}
+
+/// The user is still logged in to Jira, and an older version may need the rest.
+#[test]
+fn of_a_copy_only_what_github_told_can_go() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let pr = samples::pr();
+    let link = PrLink {
+        pr: pr.id.clone(),
+        story: None,
+    };
+    let mut old = Store::open(&path).expect("open");
+    old.replace(&[samples::alex()]).expect("save");
+    old.replace(&[samples::repo()]).expect("save");
+    old.replace(&[Pr {
+        title: TITLE.into(),
+        ..pr
+    }])
+    .expect("save");
+    old.replace(&[samples::run()]).expect("save");
+    old.save_board(&meta(), &[], &[story("PAY-1")])
+        .expect("save");
+    old.save_link(&link).expect("save");
+    old.append_log(&entry("moved")).expect("log");
+    drop(old);
+    let mut store = open_next(&path);
+    let broken = suffixed(&path, ".before-v2");
+    fs::write(&broken, "no database".repeat(200)).expect("write");
+    fs::write(suffixed(&path, ".before-v3.partial"), TITLE).expect("write");
+    assert!(files_hold(dir.path(), TITLE));
+
+    store.forget_github().expect("forget");
+
+    assert!(!files_hold(dir.path(), TITLE), "while the store is open");
+    assert!(!broken.exists(), "nobody knows what it holds");
+    let copy = suffixed(&path, &format!(".before-v{}", MIGRATIONS.len() + 1));
+    let copy = Store::open(&copy).expect("open the copy");
+    assert_eq!(copy.load::<Person>().expect("load").items, []);
+    assert_eq!(copy.load::<Repo>().expect("load").items, []);
+    assert_eq!(copy.load::<Pr>().expect("load").items, []);
+    assert_eq!(copy.load::<Run>().expect("load").items, []);
+    assert_eq!(copy.load_meta().expect("load"), Some(meta()));
+    assert_eq!(copy.load::<Story>().expect("load").items, [story("PAY-1")]);
+    assert_eq!(copy.links().expect("links").items, [link]);
+    assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
 }

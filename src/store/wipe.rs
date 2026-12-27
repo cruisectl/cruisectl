@@ -1,4 +1,4 @@
-//! Deletes the board of an account so that nothing of it stays in the files.
+//! Deletes what a service told, so that nothing of it stays in the files.
 
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -45,7 +45,10 @@ fn remove_if_there(path: &Path) -> io::Result<()> {
 }
 
 const DELETE: &str = "DELETE FROM cache WHERE kind IN (?1, ?2, ?3, ?4)";
-const KINDS: [&str; 4] = [Sprint::KIND, Story::KIND, META_KIND, ACCOUNT_KIND];
+/// What of the cache goes together.
+type Kinds = [&'static str; 4];
+const BOARD: Kinds = [Sprint::KIND, Story::KIND, META_KIND, ACCOUNT_KIND];
+const GITHUB: Kinds = [Person::KIND, Repo::KIND, Pr::KIND, Run::KIND];
 
 impl Store {
     /// Deletes the whole board, such as after a logout. If another program
@@ -58,17 +61,19 @@ impl Store {
         {
             tracing::warn!("could not note that a board has to go: {}", error.kind());
         }
-        self.conn.execute(DELETE, KINDS)?;
+        self.conn.execute(DELETE, BOARD)?;
         self.wipe_rest()
     }
 
-    /// Deletes all that GitHub told, such as after a logout.
+    /// Deletes all that GitHub told, such as after a logout. Of the copies that
+    /// upgrades left, the rest stays: the board in them is still the user's.
     pub fn forget_github(&mut self) -> Result<(), StoreError> {
-        self.replace::<Person>(&[])?;
-        self.replace::<Repo>(&[])?;
-        self.replace::<Pr>(&[])?;
-        self.replace::<Run>(&[])?;
-        self.empty_wal().map(drop)
+        // The next start doesn't know of a logout. If this ends in the middle, it
+        // still shows the pull requests, so the user sees that something is left.
+        let cleaned = self.clean_copies(GITHUB);
+        self.conn.execute(DELETE, GITHUB)?;
+        self.empty_wal()?;
+        cleaned
     }
 
     /// Does nothing if there is no rest. The board itself has to be gone.
@@ -76,8 +81,10 @@ impl Store {
         let Some(copies) = self.rest else {
             return Ok(());
         };
-        self.clean_copies(copies)?;
-        if copies == Copies::Delete {
+        if copies == Copies::KeepLog {
+            self.clean_copies(BOARD)?;
+        } else {
+            self.delete_copies()?;
             let mark = mark_file(&self.path);
             remove_if_there(&mark).map_err(|source| file_error(&mark, source))?;
         }
@@ -100,16 +107,34 @@ impl Store {
         })
     }
 
-    /// Each upgrade left a copy of the database from before.
-    fn clean_copies(&self, copies: Copies) -> Result<(), StoreError> {
+    fn delete_copies(&self) -> Result<(), StoreError> {
+        self.for_each_copy(delete_copy)
+    }
+
+    /// Deletes these kinds from all copies, and a copy where that isn't possible.
+    fn clean_copies(&self, kinds: Kinds) -> Result<(), StoreError> {
+        self.for_each_copy(|copy| {
+            if is_without(copy, kinds)? {
+                Ok(())
+            } else {
+                delete_copy(copy)
+            }
+        })
+    }
+
+    /// Each upgrade left a copy of the database from before. One that fails does
+    /// not keep the others. Returns the first error.
+    fn for_each_copy(
+        &self,
+        work: impl Fn(&Path) -> Result<(), StoreError>,
+    ) -> Result<(), StoreError> {
+        let mut done = Ok(());
         for version in 1..=user_version(&self.conn)? {
             let copy = suffixed(&self.path, &format!(".before-v{version}"));
-            delete_copy(&suffixed(&copy, ".partial"))?;
-            if copies == Copies::Delete || !has_only_the_log(&copy)? {
-                delete_copy(&copy)?;
-            }
+            let half = suffixed(&copy, ".partial");
+            done = done.and(delete_copy(&half)).and(work(&copy));
         }
-        Ok(())
+        done
     }
 }
 
@@ -127,22 +152,22 @@ fn delete_copy(copy: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Deletes the board in a copy. Returns whether it could: what is no database
-/// has no log either.
-fn has_only_the_log(copy: &Path) -> Result<bool, StoreError> {
+/// Deletes these kinds from a copy. Returns whether it could: what is no database
+/// holds nothing that anyone can still read.
+fn is_without(copy: &Path, kinds: Kinds) -> Result<bool, StoreError> {
     if !copy.exists() {
         return Ok(true);
     }
-    match empty_copy(copy) {
+    match clean_copy(copy, kinds) {
         Ok(is_empty) => Ok(is_empty),
         Err(error) if is_damaged(&error) => Ok(false),
         Err(error) => Err(error.into()),
     }
 }
 
-fn empty_copy(copy: &Path) -> rusqlite::Result<bool> {
+fn clean_copy(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.execute_batch("PRAGMA secure_delete = ON")?;
-    conn.execute(DELETE, KINDS)?;
+    conn.execute(DELETE, kinds)?;
     empty_wal(&conn)
 }

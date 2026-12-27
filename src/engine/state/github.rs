@@ -80,7 +80,12 @@ impl State {
 
     pub fn save_github(&mut self) {
         let data = self.github.data.clone();
+        // A new save replaces one that still waits, so it has to do this too.
+        let has_old = self.has_old_github;
         let save = move |store: &mut Store| {
+            if has_old {
+                store.forget_github()?;
+            }
             store.replace(data.me.as_slice())?;
             store.replace(&data.repos)?;
             store.replace(&data.prs)?;
@@ -90,10 +95,11 @@ impl State {
     }
 
     /// The user logged out, so nothing of the login may stay, also not in the
-    /// database. Copies of it from before an upgrade are not touched.
+    /// database and in the copies of it from before an upgrade.
     pub fn empty_github(&mut self) {
         self.github.empty();
         self.trouble.forget(Source::GitHub);
+        self.has_old_github = true;
         self.save_github();
     }
 
