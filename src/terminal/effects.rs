@@ -1,5 +1,7 @@
 //! What a program causes besides a change of its screen.
 
+use std::collections::VecDeque;
+
 use super::filter::Copied;
 use super::report::{Report, Status};
 
@@ -8,6 +10,8 @@ const MAX_ANSWERS: usize = 16 * 1024;
 /// Without those that clear something. They would leave a wrong status behind,
 /// and there are never more than the input has room for.
 const MAX_REPORTS: usize = 64;
+/// An agent tells one or two things at once.
+const MAX_NEWS: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
@@ -16,6 +20,8 @@ pub enum Effect {
     Bell,
     /// A notification: one line of plain text.
     Attention(String),
+    /// What an agent of ours tells through a hook, as it came. Never show it.
+    AgentNews(String),
     Report(Report),
     /// The program wants this text in the clipboard. Ask the user first.
     CopyRequest(String),
@@ -25,13 +31,14 @@ pub enum Effect {
     Broken,
 }
 
-/// The effects of one piece of output. Only the newest of a kind counts, so a
-/// flood of them stays small.
+/// The effects of one piece of output. Only the newest of a kind counts, or the newest
+/// few, so a flood of them stays small.
 #[derive(Debug, Default)]
 pub(super) struct Effects {
     answers: Vec<u8>,
     bell: bool,
     attention: Option<String>,
+    agent_news: VecDeque<String>,
     reports: Vec<Report>,
     copy: Option<Copied>,
     broken: bool,
@@ -50,6 +57,13 @@ impl Effects {
 
     pub(super) fn attention(&mut self, text: String) {
         self.attention = Some(text);
+    }
+
+    pub(super) fn agent_news(&mut self, news: String) {
+        if self.agent_news.len() == MAX_NEWS {
+            self.agent_news.pop_front();
+        }
+        self.agent_news.push_back(news);
     }
 
     pub(super) fn report(&mut self, report: Report) {
@@ -81,6 +95,7 @@ impl Effects {
         let mut list: Vec<_> = answers.into_iter().collect();
         list.extend(self.bell.then_some(Effect::Bell));
         list.extend(self.attention.map(Effect::Attention));
+        list.extend(self.agent_news.into_iter().map(Effect::AgentNews));
         list.extend(self.reports.into_iter().map(Effect::Report));
         list.extend(self.copy.map(|copied| match copied {
             Copied::Text(text) => Effect::CopyRequest(text),
