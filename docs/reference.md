@@ -325,7 +325,7 @@ tidy_topics = ["duplicate code", "outdated docs", "broken rules"] # what to look
 
 **With `tidy`, you allow all later runs at once, and each one costs usage**, also one that finds nothing. If you set it now, the runs begin as soon as you have a version that can do them. To stop them, remove the line or write `tidy = "off"`, which keeps your topics.
 
-Write the topics in your own words, each with at most 200 characters. Each run takes the next one of them. Your stories always go first, and in each repo there is only one open pull request of this kind at a time. Runs that were missed, for example because your computer was off, aren't made up for.
+Write the topics in your own words, each with at most 200 characters. Each run takes the next one of them. The first run begins as soon as no story waits, since your stories always go first. The next one in the same repo also waits until the pull request of the one before is merged or closed. If several runs were missed, for example because your computer was off, only one follows.
 
 ## Prepare a repo
 
