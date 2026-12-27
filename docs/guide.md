@@ -38,6 +38,10 @@ If other people can see your comment than the form said, or cruisectl can't find
 
 In the backlog, `M` lists the sprints and the backlog, to move the story or all selected ones there. If two sprints have the same name, their IDs in Jira stand beside them wherever you choose a sprint, in the backlog and in messages. To complete such a sprint, you type its name and its ID.
 
+## Columns
+
+`H` and `L` move a card to the column beside it. `m` lists all other columns of the board, so a card can also go past one, such as when the workflow in Jira leads from To Do straight to Done.
+
 ## Kanban boards
 
 A board without sprints shows all of its stories in their columns. If it has a backlog, `:backlog` lists the board and the backlog, and `b` takes a story from one to the other. In a company-managed project the backlog is a column of the board, so there the story gets another status. In a team-managed project, finished stories stay on the board.

@@ -18,7 +18,7 @@ use ratatui::layout::Rect;
 
 use super::dragging::{Drags, Held};
 use super::words::{before_jira, denied, not_connected, notice};
-use super::{Screen, View};
+use super::{Screen, View, Way};
 use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -39,7 +39,7 @@ struct BoardScreen {
     cursor: RefCell<Cursor>,
     filter: String,
     /// The cursor from before the filter, until it or a card is moved.
-    unfiltered: Option<Cursor>,
+    unfiltered: RefCell<Option<Cursor>>,
     scroll: Scroll,
     /// The card that the mouse holds.
     held: RefCell<Option<Held>>,
@@ -78,12 +78,12 @@ impl Screen for BoardScreen {
         let refused = refused(snapshot, &cursor);
         let action = self.plan(cmd, snapshot);
         if action.is_some() {
-            self.unfiltered = None;
+            self.unfiltered.take();
         }
         match cmd {
             Cmd::Back => self.set_filter(""),
             Cmd::CardLeft | Cmd::CardRight if action.is_some() => {}
-            Cmd::CardLeft | Cmd::CardRight => {
+            Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
                 self.notice = refused.or_else(|| Some(stuck(cmd, &cursor).into()));
             }
             _ => {
@@ -98,7 +98,7 @@ impl Screen for BoardScreen {
                     Some(_) if is_hidden => {}
                     Some(moved) => {
                         self.cursor.replace(moved);
-                        self.unfiltered = None;
+                        self.unfiltered.take();
                     }
                     None => self.notice = notice(cmd, is_filtered),
                 }
@@ -151,7 +151,7 @@ impl Screen for BoardScreen {
             return false;
         };
         self.cursor.replace(selected);
-        self.unfiltered = None;
+        self.unfiltered.take();
         true
     }
 
@@ -173,14 +173,35 @@ impl Screen for BoardScreen {
         let current = self.cursor.borrow().clone();
         let start = self.unfiltered.take().unwrap_or(current);
         self.filter = clean(filter).trim().to_string();
-        self.unfiltered = (!self.filter.is_empty()).then(|| start.clone());
-        self.cursor.replace(start.seeking(!self.filter.is_empty()));
+        let is_filtered = !self.filter.is_empty();
+        self.unfiltered.replace(is_filtered.then(|| start.clone()));
+        self.cursor.replace(start.seeking(is_filtered));
     }
 
     fn current(&self, snapshot: &Snapshot) -> Option<ItemRef> {
         let board = Board::new(snapshot, &self.filter);
         let cursor = self.cursor.borrow().settled(&board);
         cursor.story.map(ItemRef::Story)
+    }
+
+    fn ways(&self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Way> {
+        if cmd != Cmd::Status {
+            return Vec::new();
+        }
+        let board = Board::new(snapshot, &self.filter);
+        let cursor = self.cursor.borrow().settled(&board);
+        if refused(snapshot, &cursor).is_some() {
+            return Vec::new();
+        }
+        let way = |to: usize| {
+            Some(Way {
+                label: board.label(to),
+                name: board.columns[to].name.into(),
+                action: move_card(&board, cursor.story.as_ref(), Some(to))?,
+            })
+        };
+        let others = (0..board.columns.len()).filter(|index| *index != cursor.column);
+        others.filter_map(way).collect()
     }
 
     fn drags(&self) -> Option<&dyn Drags> {
@@ -231,6 +252,7 @@ fn refused(s: &Snapshot, cursor: &Cursor) -> Option<String> {
 fn stuck(cmd: Cmd, cursor: &Cursor) -> &'static str {
     match cmd {
         _ if cursor.story.is_none() => "There is no card here.",
+        Cmd::Status => "There is no other column.",
         Cmd::CardLeft => "There is no column to the left.",
         _ => "There is no column to the right.",
     }

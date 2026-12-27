@@ -1496,8 +1496,7 @@ fn your_own_keys_are_shown() {
 #[test]
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    assert!(!texts(&all).contains(&"Change status"));
-    for keys in ["m", ":report", ":demo"] {
+    for keys in [":report", ":demo"] {
         assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
     }
     // It is open already.

@@ -61,6 +61,7 @@ mod together;
 mod typed;
 mod undoing;
 mod way;
+mod ways_out;
 mod works;
 
 pub(super) use choices::list::List;

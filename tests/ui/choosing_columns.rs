@@ -1,0 +1,321 @@
+//! Moving a card into any column of the board, without a mouse.
+
+use crossterm::event::KeyCode;
+use cruisectl::domain::{
+    Action, BoardKind, Denied, Right, Snapshot, Status, StatusId, Story, UnsavedStage,
+};
+use cruisectl::ui::app::Effect;
+
+use super::dragging::carry;
+use super::kanban::kanban;
+use super::lists::*;
+use super::new_story_support::unsaved;
+use super::split_support::UP;
+use super::support::*;
+
+const GONE: &str = "This has changed, so nothing was done.";
+
+fn board_with(data: Snapshot) -> Ui {
+    let mut ui = open(":board", data);
+    ui.size = (160, 45);
+    ui
+}
+
+fn board() -> Ui {
+    board_with(snapshot())
+}
+
+/// The list of columns for the card.
+fn choosing(ui: &mut Ui, card: &str) {
+    ui.click(card);
+    assert_eq!(ui.keys("m"), [], "it only asks where to");
+    assert_shows(ui, &[&format!("Move {card} to"), "Esc Close"]);
+}
+
+fn move_to(id: u64, key: &str, to: &str) -> Effect {
+    act(id, Action::move_story(story_key(key), status(to).id), false)
+}
+
+fn change(data: &mut Snapshot, name: &str, change: impl FnOnce(&mut Story)) {
+    let mut stories = data.stories.iter_mut();
+    change(stories.find(|story| story.key.0 == name).expect("a story"));
+}
+
+/// What stands behind the numbers.
+fn entries(ui: &Ui) -> Vec<String> {
+    let lines = ui.lines();
+    let entry = |number: usize| {
+        let number = format!("│  {number}  ");
+        let (_, text) = lines.iter().find_map(|line| line.split_once(&number))?;
+        let (text, _) = text.split_once('│')?;
+        Some(text.trim().to_string())
+    };
+    (1..).map_while(entry).collect()
+}
+
+#[test]
+fn a_card_goes_past_a_column() {
+    let mut ui = board();
+    choosing(&mut ui, "PAY-155");
+    assert_eq!(entries(&ui), ["In Progress", "In Review", "Done"]);
+    assert_eq!(ui.keys("3"), [move_to(1, "PAY-155", "Done")]);
+    assert!(!ui.shows("Move PAY-155 to"), "{}", ui.text());
+
+    // Also back again, and with the arrows.
+    choosing(&mut ui, "PAY-133");
+    assert_eq!(entries(&ui), ["To Do", "In Progress", "Done"]);
+    ui.key(KeyCode::Down);
+    ui.key(KeyCode::Up);
+    assert_eq!(ui.key(ENTER), [move_to(2, "PAY-133", "To Do")]);
+}
+
+#[test]
+fn it_sends_what_a_drop_on_the_column_sends() {
+    for (card, onto, key) in [
+        ("PAY-155", "In Review", "2"),
+        ("PAY-155", "Done 1", "3"),
+        ("PAY-133", "To Do", "1"),
+    ] {
+        let mut dragged = board();
+        let to = carry(&mut dragged, card, onto);
+        let mut chosen = board();
+        choosing(&mut chosen, card);
+        let sent = chosen.keys(key);
+        assert_eq!(sent.len(), 1, "{card}");
+        assert_eq!(sent, dragged.mouse(UP, to), "{card}");
+    }
+}
+
+#[test]
+fn it_works_in_a_small_window() {
+    let mut ui = open(":board", snapshot());
+    choosing(&mut ui, "PAY-155");
+    assert_eq!(ui.keys("3"), [move_to(1, "PAY-155", "Done")]);
+}
+
+#[test]
+fn esc_moves_nothing() {
+    let mut ui = board();
+    choosing(&mut ui, "PAY-155");
+    assert_eq!(ui.key(ESC), []);
+    assert!(!ui.shows("Move PAY-155 to"), "{}", ui.text());
+}
+
+/// The backlog has a key of its own.
+#[test]
+fn it_offers_the_columns_that_the_board_shows() {
+    for kind in [
+        BoardKind::Columns,
+        BoardKind::ColumnsAndBacklog,
+        BoardKind::BacklogColumn,
+    ] {
+        let mut ui = board_with(kanban(kind));
+        choosing(&mut ui, "PAY-155");
+        assert_eq!(
+            entries(&ui),
+            ["In Progress", "In Review", "Done"],
+            "{kind:?}"
+        );
+    }
+}
+
+/// Its cards have a status that no column has, so nobody could get there.
+#[test]
+fn a_card_can_only_leave_the_column_without_a_status() {
+    let mut data = snapshot();
+    data.columns.retain(|column| column.name != "In Review");
+    let mut ui = board_with(data);
+    choosing(&mut ui, "PAY-155");
+    assert_eq!(entries(&ui), ["In Progress", "Done"]);
+    ui.key(ESC);
+    choosing(&mut ui, "PAY-133");
+    assert_eq!(entries(&ui), ["To Do", "In Progress", "Done"]);
+}
+
+#[test]
+fn columns_with_the_same_name_can_be_told_apart() {
+    // These only look the same.
+    for name in ["In Progress", " In\u{a0}Progress\u{200b} "] {
+        let mut data = snapshot();
+        data.columns[2].name = name.into();
+        let mut ui = board_with(data);
+        choosing(&mut ui, "PAY-155");
+        assert_eq!(
+            entries(&ui),
+            ["In Progress (column 2)", "In Progress (column 3)", "Done"]
+        );
+        assert_eq!(ui.keys("2"), [move_to(1, "PAY-155", "In Review")]);
+    }
+}
+
+#[test]
+fn names_of_columns_are_only_text() {
+    let mut data = snapshot();
+    data.columns[3].name = "\u{1b}[31mEvil\u{7}".into();
+    let mut ui = board_with(data);
+    choosing(&mut ui, "PAY-155");
+    assert!(!ui.text().contains(['\u{1b}', '\u{7}']), "{}", ui.text());
+}
+
+/// Whoever chooses from an old list may mean something else.
+#[test]
+fn a_choice_from_before_a_change_does_nothing() {
+    let changes: [fn(&mut Snapshot); 5] = [
+        |data| data.stories.retain(|story| story.key.0 != "PAY-155"),
+        |data| drop(data.columns.remove(3)),
+        |data| data.columns[3].name = "Shipped".into(),
+        |data| data.columns[3].statuses = vec![StatusId("another".into())],
+        // Somebody else has moved it meanwhile.
+        |data| change(data, "PAY-155", |story| story.status = status("In Review")),
+    ];
+    for (index, change) in changes.into_iter().enumerate() {
+        let mut ui = board();
+        choosing(&mut ui, "PAY-155");
+        let mut data = snapshot();
+        change(&mut data);
+        receive(&mut ui, data);
+        assert_eq!(ui.keys("3"), [], "{index}");
+        assert_shows(&ui, &[GONE]);
+    }
+
+    // What has nothing to do with it doesn't matter.
+    let mut ui = board();
+    choosing(&mut ui, "PAY-155");
+    let mut data = snapshot();
+    data.stories.retain(|story| story.key.0 != "PAY-133");
+    receive(&mut ui, data);
+    assert_eq!(ui.keys("3"), [move_to(1, "PAY-155", "Done")]);
+}
+
+#[test]
+fn it_says_why_there_is_nothing_to_choose() {
+    let denied = Snapshot {
+        denied: vec![Denied {
+            project: "PAY".into(),
+            right: Right::Move,
+        }],
+        ..snapshot()
+    };
+    let mut alone = snapshot();
+    alone.columns.truncate(1);
+    alone.stories.retain(|story| story.status.name == "To Do");
+    let mut empty = snapshot();
+    empty.stories.clear();
+    for (data, why) in [
+        (denied, "Your Jira account may not move stories of PAY."),
+        (alone, "There is no other column."),
+        (empty, "There is no card here."),
+    ] {
+        let mut ui = board_with(data);
+        assert_eq!(ui.keys("m"), []);
+        assert_shows(&ui, &[why]);
+        assert!(!ui.shows("Esc Close"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_story_that_is_not_in_jira_stays() {
+    let mut ui = board_with(unsaved(&[(1, Some(42), UnsavedStage::Writing)]));
+    ui.click("not saved");
+    assert_eq!(ui.keys("m"), []);
+    assert_shows(&ui, &["This story isn't in Jira yet."]);
+}
+
+#[test]
+fn a_card_that_the_filter_hides_stays() {
+    let mut ui = board();
+    ui.keys("/nobody");
+    ui.key(ENTER);
+    assert_eq!(ui.keys("m"), []);
+    assert_shows(&ui, &["There is no card here."]);
+}
+
+/// As after a move with the other keys: who moved a card wants to go on from there.
+#[test]
+fn the_cursor_stays_on_the_card_once_the_filter_is_cleared() {
+    let moves: [fn(&mut Ui) -> Vec<Effect>; 2] = [
+        |ui| ui.keys("L"),
+        |ui| {
+            ui.keys("m");
+            ui.keys("1")
+        },
+    ];
+    for move_it in moves {
+        let mut ui = board();
+        ui.click("PAY-155");
+        ui.keys("/PAY-133");
+        ui.key(ENTER);
+        assert_eq!(move_it(&mut ui).len(), 1);
+        ui.key(ESC);
+        assert_shows(&ui, &["PAY-155"]);
+        ui.key(ENTER);
+        assert_shows(&ui, &["#83 Add audit log endpoint"]);
+    }
+}
+
+#[test]
+fn without_an_engine_it_does_not_ask_first() {
+    let mut ui = board();
+    ui.click("PAY-155");
+    ui.app.on_disconnect();
+    assert_eq!(ui.keys("m"), []);
+    assert_shows(&ui, &["The engine isn't running."]);
+    assert!(!ui.shows("Move PAY-155 to"), "{}", ui.text());
+}
+
+#[test]
+fn it_works_with_the_mouse() {
+    let mut ui = board();
+    ui.right_click("PAY-155");
+    ui.click("Move to a column (m)");
+    assert_eq!(ui.click("3  Done"), [move_to(1, "PAY-155", "Done")]);
+
+    // It isn't offered where it could do nothing.
+    let mut data = snapshot();
+    data.columns.truncate(1);
+    data.stories.retain(|story| story.status.name == "To Do");
+    let mut ui = board_with(data);
+    ui.right_click("PAY-155");
+    assert_shows(&ui, &["Type a command ("]);
+    assert!(!ui.shows("Move to a column"), "{}", ui.text());
+}
+
+#[test]
+fn the_menu_has_it_also_as_a_change_of_the_status() {
+    for typed in ["column", "status"] {
+        let mut ui = board();
+        ui.click("PAY-155");
+        ui.keys(" ");
+        ui.keys(typed);
+        assert_shows(&ui, &["Move to a column"]);
+        assert_eq!(ui.key(ENTER), []);
+        assert_shows(&ui, &["Move PAY-155 to"]);
+        assert_eq!(ui.keys("3"), [move_to(1, "PAY-155", "Done")], "{typed}");
+    }
+}
+
+#[test]
+fn the_menu_says_where_it_works() {
+    let mut ui = open(":backlog", snapshot());
+    ui.keys(" ");
+    ui.keys("to a column");
+    let lines = ui.lines();
+    let row = lines.iter().find(|line| line.contains("Move to a column"));
+    let row = row.expect("a row");
+    assert!(row.contains("only on the board"), "{row}");
+}
+
+/// A status that isn't the first one of its column.
+#[test]
+fn the_column_of_the_card_is_never_offered() {
+    let mut data = snapshot();
+    let blocked = Status {
+        id: StatusId("blocked".into()),
+        name: "Blocked".into(),
+    };
+    data.columns[1].statuses.push(blocked.id.clone());
+    change(&mut data, "PAY-155", |story| story.status = blocked);
+    let mut ui = board_with(data);
+    choosing(&mut ui, "PAY-155");
+    assert_eq!(entries(&ui), ["To Do", "In Review", "Done"]);
+}

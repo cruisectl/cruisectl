@@ -17,11 +17,11 @@ expression: ui.text()
    ○ PAY-1│  8  Log time (T)                                         │    2 pts
           │  9  Start an agent (s)                                   │
           │     Undo: PAY-158 to In Progress (u)                     │
+          │     Move to a column (m)                                 │
           │     Open a pull request (:pr)                            │
           │     Type a command (:)                                   │
           │     All keys (?)                                         │
           │     Let an AI improve it (:improve)                      │
           │     Check if it's ready (:ready)                         │
-          │     Call it ready (:ready yes)                           │
           │ 1-9 Choose   j Down   k Up   Esc Close                   │
-          └────────────────────────────────────────────── 1-16 of 17 ┘
+          └────────────────────────────────────────────── 1-16 of 18 ┘

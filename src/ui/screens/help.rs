@@ -16,7 +16,6 @@ use crate::ui::text::{pad, width};
 use crate::ui::theme::Theme;
 
 /// The heading for keys that do nothing yet.
-const LATER: &str = "Later";
 const MOST_COLUMNS: usize = 3;
 const GAP: usize = 3;
 
@@ -144,12 +143,7 @@ fn groups(keymap: &KeyMap, board: BoardKind) -> Vec<Group> {
             continue;
         };
         let row = key_row(binding, what);
-        // Those without a use so far have a heading of their own.
-        let name = if cmd.is_later() {
-            LATER
-        } else {
-            binding.action.group
-        };
+        let name = binding.action.group;
         match groups.iter_mut().find(|group| group.name == name) {
             Some(group) => group.rows.push(row),
             None => groups.push(Group {
@@ -158,8 +152,6 @@ fn groups(keymap: &KeyMap, board: BoardKind) -> Vec<Group> {
             }),
         }
     }
-    // The least useful ones come last.
-    groups.sort_by_key(|group| group.name == LATER);
     groups
 }
 
@@ -281,17 +273,6 @@ mod tests {
         let mut known: Vec<_> = COMMANDS.iter().flat_map(|x| x.names).copied().collect();
         known.sort_unstable();
         assert_eq!(explained, known);
-    }
-
-    #[test]
-    fn keys_without_a_use_so_far_are_under_later() {
-        let groups = groups(&KeyMap::default(), BoardKind::Sprints);
-
-        let last = groups.last().expect("a group");
-        assert_eq!(last.name, "Later");
-        let mut keys: Vec<_> = last.rows.iter().map(|row| row.keys.as_str()).collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["m"]);
     }
 
     #[test]

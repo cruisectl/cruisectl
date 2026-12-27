@@ -71,7 +71,7 @@ impl View<'_> {
     }
 }
 
-/// A sprint or the backlog, where the chosen stories can go.
+/// A column, a sprint or the backlog, where the chosen stories can go.
 pub struct Way {
     /// What a list to choose from says about it.
     pub label: String,
@@ -163,8 +163,9 @@ pub trait Screen {
         None
     }
 
-    /// The sprints and the backlog, as far as the chosen stories can go there.
-    fn ways(&self, _snapshot: &Snapshot) -> Vec<Way> {
+    /// The places that [`Cmd::Status`] or [`Cmd::ToSprint`] offers, as far as the chosen
+    /// stories can go there.
+    fn ways(&self, _cmd: Cmd, _snapshot: &Snapshot) -> Vec<Way> {
         Vec::new()
     }
 
