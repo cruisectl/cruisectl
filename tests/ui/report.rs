@@ -174,6 +174,7 @@ fn asked(ui: &mut Ui) -> Option<ReportOf> {
 }
 
 /// Lets the engine answer the question that is due.
+#[track_caller]
 fn answer(ui: &mut Ui, answer: Result<Report, &str>) {
     let (ask, at) = ui.looks_for(now()).expect("a question");
     let answer = answer.map(|report| Box::new(Content::Report(Box::new(report))));
@@ -201,6 +202,7 @@ fn copied(ui: &mut Ui) -> String {
     }
 }
 
+#[track_caller]
 fn written(effects: &[Effect]) -> NewFile {
     match effects {
         [Effect::Save(file)] => (**file).clone(),
@@ -354,13 +356,12 @@ fn a_story_in_between_doesnt_lose_the_report() {
     let mut ui = open(":report", real_snapshot());
     assert!(asked(&mut ui).is_some());
     ui.command(":work");
-    ui.keys("j");
+    go_to(&mut ui, "PAY-129");
     ui.key(ENTER);
-    ui.keys("2");
-    ui.app.on_tick(now());
+    // The engine answers only the last question.
+    let (_, other) = ui.looks_for(now()).expect("a question about the story");
+    assert!(!matches!(other, Subject::Report(_)), "{other:?}");
     ui.key(ESC);
-    let screens = ":log";
-    ui.command(screens);
     ui.command(":report");
     answer(&mut ui, Ok(report(facts())));
     assert_shows(&ui, &["Merged"]);
@@ -378,7 +379,7 @@ fn keys_and_clicks_go_from_day_to_day() {
 
     ui.keys("lll");
     assert_shows(&ui, &["All 3 days", "Moved to In Review", "8 Mar", "Merged"]);
-    assert_shows(&ui, &["2h 30m of work"]);
+    assert_shows(&ui, &["8 March to 10 March 2026   2h 30m of work"]);
     ui.keys("l");
     assert_shows(&ui, &["All 3 days", "There is nothing later."]);
     ui.key(TAB);
@@ -458,7 +459,8 @@ fn a_long_reason_can_be_read_to_its_end() {
         unread: vec![gap],
         ..facts()
     });
-    assert_shows(&ui, &["and this is the end."]);
+    // The last words can stand in the next line.
+    assert_shows(&ui, &["and this is", "the end."]);
 }
 
 #[test]
@@ -639,8 +641,8 @@ fn a_name_is_offered_for_keys_and_the_mouse() {
         &ui,
         &[
             "Save in /home/alex/work",
-            "report-2026-03-10.md for reading",
-            "report-2026-03-10.csv for a spreadsheet",
+            "1  report-2026-03-10.md (text)",
+            "2  report-2026-03-10.csv (table)",
         ],
     );
     let file = written(&ui.click("report-2026-03-10.csv"));
@@ -650,7 +652,7 @@ fn a_name_is_offered_for_keys_and_the_mouse() {
     ui.key(TAB);
     ui.command(":report client");
     ui.command(":report save");
-    let file = written(&ui.key(ENTER));
+    let file = written(&ui.keys("1"));
     let path = "/home/alex/work/report-2026-03-08-to-2026-03-10-client.md";
     assert_eq!(file.path, PathBuf::from(path));
 }

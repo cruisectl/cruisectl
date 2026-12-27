@@ -294,10 +294,10 @@ impl ReportScreen {
         match page.span {
             Span::Whole { first, last } => {
                 let count = seen.pages.len() - 1;
-                (
-                    format!("All {count} days"),
-                    format!("{} to {}", long(first), long(last)),
-                )
+                let same_year = first.year() == last.year();
+                let first = first.strftime(if same_year { "%-d %B" } else { "%-d %B %Y" });
+                let last = last.strftime("%-d %B %Y");
+                (format!("All {count} days"), format!("{first} to {last}"))
             }
             Span::Day(day) => {
                 let name = day_name(day, self.today.get());

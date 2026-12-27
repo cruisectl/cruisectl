@@ -1,0 +1,21 @@
+---
+source: tests/ui/report.rs
+expression: ui.text()
+---
+ Sprint 42   4 days left                     6 need you   2 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log  Report         synced 20s ago
+ h Move left   l Move right   Tab Next tab   …   : Type a command   ? All keys
+────────────────────────────────────────────────────────────────────────────────
+ Today  Tue 10 March 2026   1h 30m of work                        read just now
+
+ PAY-142  Retry failed webhooks  1h 30m of work
+   10:05  Merged shop/billing-api#93: Retry failed webhooks
+   09:12  Committed 4f2a9c1 in shop/billing-api: Wait longer after eac…  claude
+   09:00  Logged 1h 30m
+   09:00  ran for 1h 5m, which is no time of work                        claude
+
+ OLD-7  Not on this board
+   11:00  Answered a comment
+
+ Without a story
+   08:30  Approved shop/billing-api#88: Audit log endpoint

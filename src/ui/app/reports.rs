@@ -209,8 +209,8 @@ impl App {
             (label, Target::SaveReport(format))
         };
         let entries = vec![
-            entry(Format::Markdown, "for reading"),
-            entry(Format::Csv, "for a spreadsheet"),
+            entry(Format::Markdown, "(text)"),
+            entry(Format::Csv, "(table)"),
         ];
         let title = format!("Save in {}", end_of(&self.folder));
         let menu = Menu::new(title, entries, self.subject());
