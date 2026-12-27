@@ -254,8 +254,10 @@ fn task(brief: &Brief, temp: &str) -> Result<TaskFile, LiveError> {
 
 /// They hold the rule about foreign text as well, so that the agent knows it
 /// before it reads any. The number of lines is there because programs show only
-/// the first part of a long file. A weak model would look for the code beside the file. The
-/// name of the work folder has the story in it, so it can't be in here.
+/// the first part of a long file. A weak model would look for the code beside the file.
+///
+/// The path of the work folder must not be in here: it has the key of the story in it, and
+/// these words are an argument, which everybody on this computer can read.
 fn first_words(task: &TaskFile) -> String {
     format!(
         "Read all {} lines of the file `{}` before you begin, and follow its instructions. \
