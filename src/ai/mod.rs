@@ -75,8 +75,31 @@ pub enum Program {
     Codex,
 }
 
+/// Outside of `impl`, so that already `cargo check` says if it has another length.
+const ALL: [Program; 4] = {
+    let mut all = [Program::Claude; 4];
+    let mut last = 0;
+    while let Some(next) = all[last].next() {
+        last += 1;
+        all[last] = next;
+    }
+    assert!(last + 1 == all.len(), "one is missing");
+    all
+};
+
 impl Program {
-    pub const ALL: [Self; 4] = [Self::Claude, Self::Copilot, Self::OpenCode, Self::Codex];
+    /// In the order of [`Program::next`], so that none is forgotten.
+    pub const ALL: [Self; 4] = ALL;
+
+    /// The one after it. Only the last one has none.
+    const fn next(self) -> Option<Self> {
+        match self {
+            Self::Claude => Some(Self::Copilot),
+            Self::Copilot => Some(Self::OpenCode),
+            Self::OpenCode => Some(Self::Codex),
+            Self::Codex => None,
+        }
+    }
 
     fn about(self) -> &'static About {
         match self {

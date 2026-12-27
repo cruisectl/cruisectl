@@ -24,6 +24,7 @@ use crate::agent::program::Call;
 use crate::agent::refusal::Refusal;
 use crate::agent::start::add_variables;
 use crate::agent::task::task;
+use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai;
 use crate::domain::work::WorkId;
@@ -102,6 +103,10 @@ impl Care for Kept {
 
     fn is_over(&self) -> bool {
         self.meter.as_ref().is_some_and(Meter::is_over)
+    }
+
+    async fn verdict(&mut self) -> Verdict {
+        Verdict::Ours
     }
 
     async fn finish(self: Box<Self>) -> Finished {

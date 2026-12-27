@@ -210,9 +210,7 @@ where
 #[async_trait]
 pub(super) trait Care: Send + Sync {
     /// Ends when the agent may not go on, or when it is `over`. Don't drop it before.
-    async fn watch(&mut self, over: &CancellationToken) {
-        over.cancelled().await;
-    }
+    async fn watch(&mut self, over: &CancellationToken);
 
     /// Whether the step was ended for a limit that we count while it runs.
     fn is_over(&self) -> bool {
@@ -221,9 +219,7 @@ pub(super) trait Care: Send + Sync {
 
     /// What is wrong with the login after [`Care::watch`] has ended by itself. A key is the
     /// same until the end.
-    async fn verdict(&mut self) -> Verdict {
-        Verdict::Ours
-    }
+    async fn verdict(&mut self) -> Verdict;
 
     /// The model on this computer, if it uses one.
     fn local(&self) -> Option<&Local> {
