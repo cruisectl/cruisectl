@@ -128,8 +128,34 @@ impl Folders for World {
     }
 
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        if self.truth().is_rebasing {
+            return Err(Failure {
+                why: "The work folder is in the middle of a rebase".into(),
+                again: false,
+            });
+        }
         let files = |truth: &mut Truth| Tree(truth.folder(work).files.clone());
         Ok(self.in_folder(work, files).await)
+    }
+
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+        let no = |why: &str| {
+            Err(Failure {
+                why: why.into(),
+                again: false,
+            })
+        };
+        if self.truth().has_visitor {
+            return no("A terminal is still open there");
+        }
+        let has_it = |truth: &mut Truth| {
+            let mut commits = truth.folder(work).commits.iter();
+            commits.any(|one| one.sha == *since)
+        };
+        if !self.in_folder(work, has_it).await {
+            return no("The branch was rewritten");
+        }
+        self.tree(work).await
     }
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
@@ -349,9 +375,12 @@ impl Folders for World {
             if is_merge && newest(folder).parents == [since.clone(), main_branch()] {
                 return Some(newest(folder).sha.clone());
             }
-            assert_eq!(newest(folder).sha, *since);
+            // The user can have made some since.
+            let is_known = folder.commits.iter().any(|one| one.sha == *since);
+            assert!(is_known, "the branch was rewritten");
             if newest(folder).files == folder.files {
-                return None;
+                let tip = newest(folder).sha.clone();
+                return Some(tip).filter(|tip| tip != since);
             }
             let merged = is_merge.then(main_branch);
             let parents = [newest(folder).sha.clone()].into_iter().chain(merged);
