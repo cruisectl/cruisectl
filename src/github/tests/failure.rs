@@ -286,11 +286,28 @@ async fn a_failed_test_is_compared_again_later() {
     assert!(!read.is_final());
 }
 
+/// The same tests often run on several systems.
+#[tokio::test(start_paused = true)]
+async fn a_test_that_failed_in_two_jobs_is_told_once() {
+    let jobs = [failed_job(51, "linux", 3), failed_job(52, "macos", 4)];
+    let (fake, client) = start(alex().attempt(FAILED, &jobs)).await;
+    for id in [51, 52] {
+        let log = format!("{TIME} test cart::adds ... FAILED\n{}", log_of_tests());
+        put_log(&fake, id, Some(3), ok(log));
+    }
+
+    let tests = failure(&client).await.expect("a failure").tests;
+
+    let names: Vec<_> = tests.shown.iter().map(|test| &test.name[..]).collect();
+    let adds = names.iter().filter(|name| **name == "cart::adds");
+    assert_eq!(adds.count(), 1, "{names:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_run_that_passed_names_its_jobs() {
     let jobs = [
         job(51, "build", PASSED, 3, &[PASSED]),
-        job(52, "deploy", SKIPPED, 3, &[]),
+        job(52, "de\u{202e}ploy", SKIPPED, 3, &[]),
     ];
     let (_fake, client) = start(alex().attempt(PASSED, &jobs)).await;
 

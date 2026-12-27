@@ -188,6 +188,7 @@ fn many_failed_tests_leave_room_for_the_log() {
             "The log around it",
         ],
     );
+    assert!(!ui.shows("PAY-3"), "{}", ui.text());
 }
 
 /// A run of the demo that ended well.

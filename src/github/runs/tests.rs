@@ -346,23 +346,21 @@ async fn environments_that_nobody_may_read_are_no_trouble() {
     }
 }
 
-/// The next request would only fail in the same way.
+/// Each request without an answer takes a while.
 #[tokio::test(start_paused = true)]
-async fn after_the_limit_nobody_asks_for_environments() {
-    let repo = Repo::with([waiting(1)]).await;
-    let limit = Reply::says(403, "API rate limit exceeded").left("core", 0, 600);
-    let path = format!("{RUNS}/1/jobs");
-    repo.fake.on("GET", API, &path, limit);
+async fn after_two_failures_nobody_asks_for_environments() {
+    let repo = Repo::with([waiting(1), waiting(2)]).await;
+    for run in [1, 2] {
+        repo.put_environments(run, &["production"]);
+        repo.break_down(&format!("{RUNS}/{run}/jobs"));
+    }
 
     let read = repo.read(due()).await;
 
-    assert!(matches!(read.trouble, Some(Failed::Limit { .. })));
-    let asked = repo.asked();
-    assert!(
-        !asked
-            .iter()
-            .any(|path| path.ends_with("pending_deployments"))
-    );
+    assert!(matches!(read.trouble, Some(Failed::NoAnswer(_))));
+    let asked = repo.asked().into_iter();
+    let asked = asked.filter(|path| path.ends_with("pending_deployments"));
+    assert_eq!(asked.count(), 1, "only the first one's");
 }
 
 #[tokio::test(start_paused = true)]

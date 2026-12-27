@@ -81,8 +81,8 @@ impl Scroll {
     }
 
     fn down(&self, rows: usize) {
-        let top = self.top.get() + rows;
-        self.top.set(top.min(self.last_top.get()));
+        // The drawing takes back what is too much.
+        self.top.set(self.top.get().saturating_add(rows));
     }
 
     fn up(&self, rows: usize) {

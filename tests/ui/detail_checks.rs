@@ -369,7 +369,7 @@ fn a_running_job_names_its_step_in_the_tab() {
     let running = Job {
         steps: vec![
             step(1, "Check out", RunState::Passed),
-            step(2, "Run tests", RunState::Running),
+            step(2, "Run\u{202e} tests\u{200b}", RunState::Running),
         ],
         ..job(1, RunState::Running)
     };
