@@ -16,7 +16,7 @@ use super::{
 pub enum Login {
     Yes,
     No,
-    /// The program has no way to ask, or needs no login for a local model.
+    /// The program has no way to ask, or needs no login for a local model or with a key.
     Unknown,
 }
 

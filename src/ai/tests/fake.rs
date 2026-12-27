@@ -154,6 +154,12 @@ impl Fake {
             Kind::Codex => {
                 self.reply("--version", "codex-cli 0.180.0\n");
                 self.reply("login-status", "Logged in using ChatGPT\n");
+                let off =
+                    codex::switched_off().map(|name| format!("{name}  under development  false\n"));
+                self.reply(
+                    "features-list",
+                    &format!("undo  removed  true\n{}", off.collect::<String>()),
+                );
             }
         }
     }
@@ -194,6 +200,7 @@ impl Fake {
                 .map(|(name, value)| (name.into(), value.into()))
                 .collect(),
             folder: self.path("runs"),
+            company: self.path("etc"),
             limits: self.limits,
             models: self.ollama.clone(),
         }

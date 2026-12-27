@@ -167,7 +167,8 @@ async fn questions_are_asked_like_a_real_run() {
             Kind::Copilot => ("--disable-mcp-server=computer-use ", 0),
             Kind::OpenCode1 => ("--pure ", 1),
             Kind::OpenCode2 => ("--standalone", 1),
-            Kind::Codex => ("login status", 1),
+            // It has tests of its own for this.
+            Kind::Codex => ("", 1),
         };
         assert!(questions.lines().count() > 1);
         for question in questions.lines().skip(known) {

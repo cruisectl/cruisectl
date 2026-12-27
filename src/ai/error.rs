@@ -96,6 +96,32 @@ pub enum AiError {
         folder.display()
     )]
     ToolFiles { folder: PathBuf },
+    #[error(
+        "Your organization has settings for {} on this computer, and {} can give it more than \
+         cruisectl allows, such as your files or the internet. Nothing was sent. Choose another AI \
+         program, or ask whoever manages this computer.",
+        program.name(),
+        setting.as_ref().map_or_else(
+            || file.display().to_string(),
+            |name| format!("{name:?} in {}", file.display())
+        )
+    )]
+    Organization {
+        program: Program,
+        /// Without one, it is the whole file.
+        setting: Option<String>,
+        file: PathBuf,
+    },
+    #[error(
+        "cruisectl switches off {tool:?} in {}, but {0} doesn't say that it is off. Nothing was \
+         sent. Your organization may have switched it on. Choose another AI program, or ask \
+         whoever manages this computer.",
+        program.name(),
+    )]
+    ToolOn {
+        program: Program,
+        tool: &'static str,
+    },
     #[error("{} is needed for {}, but can't be read. Check it and try again.", file.display(), program.name())]
     Settings { program: Program, file: PathBuf },
     #[error("This version of {} doesn't work with cruisectl{}. {advice}", program.name(), found(version.as_deref()))]
@@ -114,8 +140,16 @@ pub enum AiError {
     BadModel(String),
     #[error("{} doesn't know the model in your settings. Check its name.", .0.name())]
     UnknownModel(Program),
-    #[error("{} took too long and was stopped. Try again, or choose a faster model.", .0.name())]
+    #[error("{} took too long and was stopped. Check your internet connection, or choose a faster model.", .0.name())]
     TooSlow(Program),
+    #[error("{} can't reach its service. Check your internet connection and try again.", .0.name())]
+    Offline(Program),
+    #[error(
+        "{} can't answer now, because a limit of your account is reached. Try again later, or \
+         choose another AI program.",
+        .0.name()
+    )]
+    Limit(Program),
     #[error(
         "Another answer of Copilot is still being written. Try again when it is done, also in \
          another cruisectl."
@@ -157,7 +191,7 @@ fn found(version: Option<&str>) -> String {
 
 /// Words that the programs use, in lowercase. They are only looked for where a
 /// program reports an error, never in an answer.
-const LOGIN: [&str; 12] = [
+const LOGIN: [&str; 14] = [
     "not logged in",
     "/login",
     "no authentication information",
@@ -170,6 +204,8 @@ const LOGIN: [&str; 12] = [
     "api key is missing",
     "oauth token",
     "status code 401",
+    "token could not be refreshed",
+    "log out and sign in again",
 ];
 const OLD: [&str; 6] = [
     "unknown option",
@@ -179,12 +215,26 @@ const OLD: [&str; 6] = [
     "unexpected argument",
     "unknown configuration field",
 ];
-const MODEL: [&str; 5] = [
+const MODEL: [&str; 6] = [
     "model not found",
     "modelnotfound",
     "unknown model",
     "issue with the selected model",
     "does not exist or you do not have access to it",
+    "model is not supported when using codex",
+];
+const LIMIT: [&str; 6] = [
+    "hit your usage limit",
+    "usage limit reached",
+    "quota exceeded",
+    "429 too many requests",
+    "rate limit exceeded",
+    "rate limit reached",
+];
+const OFFLINE: [&str; 3] = [
+    "connection failed: error sending request",
+    "failed to lookup address",
+    "waiting for network",
 ];
 
 /// What a program means with its error. `text` is only looked at, not kept.
@@ -200,10 +250,18 @@ pub(super) fn explain(program: Program, text: &str, code: Option<i32>) -> AiErro
         AiError::WrongVersion {
             program,
             version: None,
-            advice: "Update it and try again.",
+            advice: match program {
+                // One that is too old was already refused, so an option is gone in a newer one.
+                Program::Codex => "Update cruisectl, or choose another AI program.",
+                _ => "Update it and try again.",
+            },
         }
     } else if says(&MODEL) {
         AiError::UnknownModel(program)
+    } else if says(&LIMIT) {
+        AiError::Limit(program)
+    } else if says(&OFFLINE) {
+        AiError::Offline(program)
     } else {
         AiError::Failed { program, code }
     }
@@ -216,19 +274,37 @@ mod tests {
     #[test]
     fn what_codex_says_is_understood() {
         let means = |text| explain(Program::Codex, text, Some(1));
-        let model = "The model `gpt-9` does not exist or you do not have access to it.";
-        assert_eq!(means(model), AiError::UnknownModel(Program::Codex));
+        for text in [
+            "The model `gpt-9` does not exist or you do not have access to it.",
+            "The 'gpt-9' model is not supported when using Codex with a ChatGPT account.",
+        ] {
+            assert_eq!(means(text), AiError::UnknownModel(Program::Codex), "{text}");
+        }
         for text in [
             "error: unexpected argument '--no-subagents' found",
             "Error loading config.toml: unknown configuration field `features.apps`",
         ] {
-            assert!(
-                matches!(means(text), AiError::WrongVersion { .. }),
-                "{text}"
-            );
+            let error = means(text);
+            assert!(matches!(error, AiError::WrongVersion { .. }), "{text}");
+            // Codex itself is new enough by then.
+            assert!(error.to_string().contains("Update cruisectl"), "{error}");
         }
-        let login = means("unexpected status 401 Unauthorized: Missing bearer");
-        assert!(matches!(login, AiError::NotLoggedIn { .. }));
+        for text in [
+            "unexpected status 401 Unauthorized: Missing bearer",
+            "Your access token could not be refreshed because your refresh token has expired. \
+             Please log out and sign in again.",
+        ] {
+            assert!(matches!(means(text), AiError::NotLoggedIn { .. }), "{text}");
+        }
+        for text in [
+            "You've hit your usage limit. Try again at 4:46 PM.",
+            "Quota exceeded. Check your plan and billing details.",
+            "exceeded retry limit, last status: 429 Too Many Requests",
+        ] {
+            assert_eq!(means(text), AiError::Limit(Program::Codex), "{text}");
+        }
+        let offline = means("Connection failed: error sending request");
+        assert_eq!(offline, AiError::Offline(Program::Codex));
     }
 
     /// Another sentence can follow, and the user has to see where the command ends.

@@ -6,7 +6,8 @@ home=${0%/*/*}
 name=${0##*/}
 
 # A question about the program itself, if it has an answer.
-for words in "--version" "auth status" "auth list" "login status" "mcp list" "debug config"; do
+for words in "--version" "auth status" "auth list" "login status" "mcp list" "debug config" \
+    "features list"; do
     case " $* " in
     *" $words "*)
         file="$home/$name/$(echo "$words" | tr ' ' '-')"

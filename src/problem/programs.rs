@@ -25,7 +25,9 @@ const PATIENCE: Duration = Duration::from_secs(3);
 const LAST_WAIT: Duration = Duration::from_secs(1);
 /// A program that writes without an end stops at this.
 const MOST_OUTPUT: u64 = 64 * 1024;
-const NAMES: [&str; 6] = ["git", "gh", "bwrap", "claude", "copilot", "opencode"];
+const NAMES: [&str; 7] = [
+    "git", "gh", "bwrap", "claude", "copilot", "opencode", "codex",
+];
 /// Those that can work by themselves, which use a login of their own.
 const LOGINS: [(&str, Program); 2] = [
     ("Login of claude for agents", Program::Claude),
@@ -230,7 +232,7 @@ mod tests {
     #[test]
     fn programs_of_agents_get_what_keeps_them_quiet() {
         let folder = TempDir::new().expect("temp dir");
-        for name in ["gh", "claude", "copilot", "opencode"] {
+        for name in ["gh", "claude", "copilot", "opencode", "codex"] {
             let file = folder.path().join(format!("{name}.saw"));
             let script = format!("(echo \"$@\"; /usr/bin/env) >'{}'", file.display());
             program(&folder, name, &script);
@@ -259,6 +261,7 @@ mod tests {
             "opencode",
             &["--version\n", "OPENCODE_DISABLE_AUTOUPDATE=1"],
         );
+        saw("codex", &["--version\n", "RUST_LOG=off"]);
     }
 
     #[test]
@@ -343,7 +346,7 @@ mod tests {
 
         let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
         assert_eq!(
-            lines[6..],
+            lines[7..],
             [
                 "CRUISECTL_JIRA_TOKEN: set",
                 "CRUISECTL_GITHUB_TOKEN: not set",
