@@ -230,7 +230,8 @@ fn files_of_tests_are_known_by_their_paths() {
         "web/pay.spec.ts",
         "web/__tests__/pay.js",
         "app/test_pay.py",
-        "spec/pay_spec.rb",
+        "lib/pay_spec.rb",
+        "lib/pay.feature",
         "tests/data/pay.json",
         "tests/README.md",
         "pay/testdata/pay.golden",
@@ -321,6 +322,13 @@ fn a_dependency_is_no_tidy_up() {
             assert_eq!(judged(&[file]), expected, "{path}");
         }
     }
+    // A file can also become one.
+    let moved = FilePair {
+        old_path: Some("a.txt".into()),
+        ..changed("Cargo.toml", "a\n", "a\n")
+    };
+    let expected = refused(NoTidyUp::Dependency, "Cargo.toml");
+    assert_eq!(judged(&[moved]), expected);
     for path in ["docs/requirements/pay.md", "docs/vendors.md", "src/lock.rs"] {
         let change = judged(&[changed(path, "a\n", "b\n")]);
         assert_eq!(change, TidyChange::Small, "{path}");

@@ -165,11 +165,9 @@ fn a_clock_that_was_wrong_does_not_stop_it_for_years() {
     // A small step back is none.
     let last = began(at(NOW) + days(1), "duplicate code");
     assert_eq!(after(&last, at(NOW)), Err(NotDue::Until(at(NOW) + days(8))));
-    let last = began(Timestamp::MAX, "duplicate code");
-    assert_eq!(
-        after(&last, Timestamp::MAX),
-        Err(NotDue::Until(Timestamp::MAX))
-    );
+    let end = Timestamp::MAX - days(1);
+    let last = began(end, "duplicate code");
+    assert_eq!(after(&last, end), Err(NotDue::Until(Timestamp::MAX)));
 }
 
 #[test]

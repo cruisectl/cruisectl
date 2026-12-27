@@ -334,7 +334,7 @@ fn code_for_tests_is_found_quickly() {
             let text = closed(&piece.repeat(size));
             let files = [pair("src/a.rs", &text, &format!("{text}\n"))];
             work::take();
-            old_tests::changes_old_tests(&files);
+            changes_old_tests(&files);
             work::take()
         };
         let (one, two) = (steps(200), steps(400));

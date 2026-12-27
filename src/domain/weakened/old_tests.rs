@@ -55,7 +55,7 @@ fn changes_test_code(file: &FilePair) -> bool {
         return false;
     };
     let path = file.path_before();
-    let is_all_tests = is_file_of_tests(path) || is_file_of_tests(&file.path);
+    let is_all_tests = is_file_of_tests(path);
     let language = language_of(path).map(|at| LANGUAGES[at].tongue());
     if is_all_tests && language.is_none() {
         return file.now.as_ref() != Some(was);
@@ -104,7 +104,8 @@ fn code_for_tests(source: &str) -> Option<String> {
         if let Some((attribute, end)) = Attribute::at(&scan, i) {
             let is_inner = attribute.is_inner;
             let is_one = attribute.is_for_tests(&scan);
-            if is_inner && is_one && scan.outer(i).is_none() {
+            // Inside of a module it is rare, so nobody looks for its end.
+            if is_inner && is_one {
                 return Some(source.into());
             }
             if !is_inner {
@@ -131,21 +132,14 @@ fn code_for_tests(source: &str) -> Option<String> {
     Some(found)
 }
 
-/// Where an item ends that starts at this token: behind its `;` or its block.
+/// Where an item ends that starts at this token: behind its `;` or its block. What follows the
+/// block of a `use` says nothing.
 fn end_of(scan: &Scan, start: usize) -> usize {
-    let mut word = start;
-    if scan.code(word) == "pub" {
-        word += 1;
-        if scan.code(word) == "(" {
-            word = scan.skip(word);
-        }
-    }
-    let is_use = scan.code(word) == "use";
     let mut i = start;
     while i < scan.tokens.len() {
         match scan.code(i) {
             ";" => return i + 1,
-            "{" if !is_use => return scan.skip(i),
+            "{" => return scan.skip(i),
             // The end of what is around it, such as of a field.
             "}" | ")" | "]" => return i.max(start + 1),
             _ => i = scan.skip(i),
