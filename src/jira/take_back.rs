@@ -70,7 +70,8 @@ impl Writer<'_> {
         let is_ours = ours == Some(mark.to_string().as_str());
         if !is_ours || text(&story["key"]).as_deref() != Some(key.0.as_str()) {
             return refused(format!(
-                "{key} isn't the story any more that cruisectl created, so it stays."
+                "{key} isn't the story any more that cruisectl created, so it stays. Look \
+                 at it in Jira."
             ));
         }
         if Self::has_additions(&story["fields"]) || self.was_changed(&story) {

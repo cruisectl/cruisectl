@@ -30,6 +30,7 @@ pub use item::{
 };
 pub use markdown::markdown;
 pub use pages::{Page, Span, StoryPart};
+pub(super) use words::one_line;
 
 /// A quarter of a year.
 const MOST_DAYS: i64 = 92;

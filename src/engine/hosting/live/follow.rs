@@ -39,6 +39,7 @@ impl Engine {
             session,
             work,
             opening,
+            has_lost,
             mut login,
             claim,
         } = started;
@@ -87,6 +88,13 @@ impl Engine {
         folders.leave(&opening.place).await;
         about.lasting.push(put_away(&opening.place.folder));
         self.change(|state| state.note(session, about.lasting));
+        // Now that stays with the session, whatever happens.
+        if has_lost && let Err(failure) = folders.told_of_lost(&work).await {
+            tracing::warn!(
+                "the next agent says again what a setup undid: {}",
+                failure.why
+            );
+        }
         drop(claim);
     }
 
