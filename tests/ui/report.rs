@@ -357,18 +357,252 @@ fn each_opening_reads_it_anew() {
 /// The engine answers only the last question, and a story asks too.
 #[test]
 fn a_story_in_between_doesnt_lose_the_report() {
+    let other = |ui: &mut Ui| {
+        // The engine answers only the last question.
+        let (_, other) = ui.looks_for(now()).expect("a question about the story");
+        assert!(!matches!(other, Subject::Report(_)), "{other:?}");
+    };
     let mut ui = open(":report", real_snapshot());
     assert!(asked(&mut ui).is_some());
     ui.command(":work");
     go_to(&mut ui, "PAY-129");
     ui.key(ENTER);
-    // The engine answers only the last question.
-    let (_, other) = ui.looks_for(now()).expect("a question about the story");
-    assert!(!matches!(other, Subject::Report(_)), "{other:?}");
-    ui.key(ESC);
+    other(&mut ui);
     ui.command(":report");
     answer(&mut ui, Ok(report(facts())));
-    assert_shows(&ui, &["Merged"]);
+
+    // The same with an old one that is being read again.
+    ui.keys("R");
+    assert!(asked(&mut ui).is_some());
+    assert_shows(&ui, &["reading it again...", "Merged"]);
+    go_to(&mut ui, "Merged");
+    ui.key(ENTER);
+    ui.keys("4");
+    other(&mut ui);
+    ui.key(ESC);
+    assert_shows(&ui, &["Today", "Merged"]);
+    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+}
+
+#[test]
+fn a_report_that_is_on_its_way_isnt_asked_for_twice() {
+    let mut ui = open(":report", real_snapshot());
+    assert!(asked(&mut ui).is_some());
+    ui.command(":report");
+    assert_eq!(asked(&mut ui), None);
+}
+
+#[test]
+fn another_report_doesnt_show_the_old_one() {
+    let mut ui = showing(facts());
+    ui.command(":report 2026-01-05");
+    assert!(!ui.shows("Merged"), "{}", ui.text());
+    let expected = ReportOf::Days(days("2026-01-05", "2026-01-05"));
+    assert_eq!(asked(&mut ui), Some(expected));
+    // New data of the board changes nothing about it.
+    receive(&mut ui, real_snapshot());
+    assert_eq!(asked(&mut ui), None);
+    assert_shows(&ui, &["Putting the report together"]);
+}
+
+#[test]
+fn a_sprint_that_hasnt_started_isnt_taken() {
+    let mut data = real_snapshot();
+    data.sprints.sort_by_key(|sprint| sprint.active);
+    assert!(!data.sprints[0].active);
+    let mut ui = open(":report", data);
+    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+}
+
+#[test]
+fn a_new_day_comes_by_itself() {
+    let mut ui = showing(facts());
+    ui.keys("hl");
+    ui.keys("R");
+    let longer = Report {
+        period: days("2026-03-08", "2026-03-11"),
+        facts: facts(),
+    };
+    answer(&mut ui, Ok(longer.clone()));
+    assert_shows(&ui, &["Wed 11 March"]);
+
+    // Who looks at a certain day stays there.
+    let mut ui = showing(facts());
+    ui.keys("h");
+    ui.keys("R");
+    answer(&mut ui, Ok(longer));
+    assert_shows(&ui, &["Yesterday"]);
+    assert!(!ui.shows("of work"), "{}", ui.text());
+}
+
+#[test]
+fn the_filter_stays_from_day_to_day() {
+    let mut ui = showing(facts());
+    ui.keys("/moved");
+    ui.key(ENTER);
+    assert!(!ui.shows("Merged"), "{}", ui.text());
+    ui.keys("hh");
+    assert_shows(&ui, &["Moved to In Review"]);
+    assert!(!ui.shows("Logged"), "{}", ui.text());
+}
+
+#[test]
+fn a_long_problem_leaves_room_for_the_list() {
+    let mut ui = showing(facts());
+    ui.keys("R");
+    answer(&mut ui, Err(&"Jira is down. ".repeat(200)));
+    assert_shows(&ui, &["Today", "Jira is down.", "Merged"]);
+}
+
+#[test]
+fn a_small_window_keeps_what_matters_most() {
+    let mut ui = Ui::real();
+    ui.command(":report 2025-12-30 2026-02-28");
+    let mut data = facts();
+    data.hours[0].minutes = 60_000;
+    data.hours[0].day = Day::On(date("2026-01-02"));
+    let period = days("2025-12-30", "2026-02-28");
+    let long = Report {
+        period,
+        facts: data,
+    };
+    answer(&mut ui, Ok(long));
+    ui.keys("R");
+    assert!(asked(&mut ui).is_some());
+    let title = "All 61 days  30 December 2025 to 28 February 2026";
+    assert_shows(&ui, &[title, "reading it again..."]);
+
+    let mut data = facts();
+    data.stories[0].title = Some("A very long title ".repeat(12));
+    let ui = showing(data);
+    let line = &ui.lines()[line_of(&ui, "PAY-142")];
+    assert!(line.ends_with("1h 30m of work"), "{line}");
+}
+
+#[test]
+fn days_of_two_years_name_both() {
+    let mut ui = Ui::real();
+    ui.command(":report 2025-12-30 2026-01-02");
+    let empty = Report {
+        period: days("2025-12-30", "2026-01-02"),
+        facts: Facts::default(),
+    };
+    answer(&mut ui, Ok(empty));
+    let title = "30 December 2025 to 2 January 2026";
+    assert_shows(&ui, &["All 4 days", title, "Nothing was found."]);
+}
+
+#[test]
+fn the_cursor_passes_rows_that_look_the_same() {
+    let answered = |minutes: i64| Item {
+        at: Some(at("2026-03-10T10:00:00Z") + SignedDuration::from_secs(minutes)),
+        ..item(
+            "2026-03-10T10:00:00Z",
+            Some("PAY-142"),
+            Done::Answered(Place::Story),
+            &format!("{JIRA}/PAY-142?focusedCommentId={minutes}"),
+        )
+    };
+    let mut last = answered(3);
+    last.done = Done::Moved(To::Status("Done".into()));
+    let ui = &mut showing(Facts {
+        items: vec![answered(1), answered(2), last],
+        ..Facts::default()
+    });
+    ui.keys("jj");
+    assert!(cursor_row(ui).contains("Moved to Done"), "{}", ui.text());
+}
+
+#[test]
+fn it_says_who_did_it_and_what_isnt_known() {
+    let mut data = facts();
+    data.items[3].who = Who::With("codex".into());
+    data.items[4].at = None;
+    data.hours.push(Hours {
+        story: story_key("OLD-7"),
+        day: Day::On(date("2026-03-10")),
+        minutes: 20,
+        source: HoursSource::Typed,
+    });
+    // Nothing else is known about this one.
+    data.agent_time[0].story = story_key("PAY-151");
+    data.stories.push(line("PAY-151", "Add rate limit"));
+    let mut ui = showing(data);
+    assert_shows(&ui, &["with codex", "20m of work, not logged in Jira"]);
+    assert_shows(&ui, &["PAY-151"]);
+    ui.key(TAB);
+    assert_shows(&ui, &["no day"]);
+
+    ui.command(":report client");
+    assert!(!ui.shows("PAY-151") && !ui.shows("codex"), "{}", ui.text());
+}
+
+#[test]
+fn enter_says_what_isnt_on_the_board() {
+    let merged = Done::Merged {
+        pr: pr(93),
+        title: "Tidy up".into(),
+    };
+    let when = "2026-03-10T10:00:00Z";
+    let without_link = |mut item: Item| {
+        item.link = None;
+        item
+    };
+    let moved = Done::Moved(To::Status("Done".into()));
+    let mut ui = showing(Facts {
+        items: vec![
+            item(when, None, merged, &format!("{GITHUB}/pull/93")),
+            without_link(item(when, Some("OLD-9"), moved, "")),
+        ],
+        ..Facts::default()
+    });
+    go_to(&mut ui, "Merged");
+    ui.key(ENTER);
+    let why = "shop/billing-api#93 isn't on the board. Press o for its page.";
+    assert_shows(&ui, &[why]);
+    go_to(&mut ui, "Moved");
+    ui.key(ENTER);
+    assert_shows(&ui, &["There is nothing to open here."]);
+}
+
+#[test]
+fn a_story_on_top_isnt_the_report() {
+    let mut ui = in_folder(showing(facts()));
+    go_to(&mut ui, "Merged");
+    ui.key(ENTER);
+    assert_eq!(ui.command(":report save week.md"), []);
+    assert_shows(&ui, &["Open the report first, with :report."]);
+}
+
+#[test]
+fn a_long_folder_shows_its_end() {
+    let long = format!("/home/alex/{}/invoices/2026", "very-long-name".repeat(3));
+    let mut ui = showing(facts());
+    ui.app = ui.app.with_folder(PathBuf::from(long));
+    ui.command(":report save");
+    assert_shows(&ui, &["Save in .../invoices/2026", "report-2026-03-10.md"]);
+}
+
+/// The answer for the old login can come late.
+#[test]
+fn an_answer_for_another_login_is_dropped() {
+    let mut ui = open(":report", real_snapshot());
+    let (ask, old) = ui.looks_for(now()).expect("a question");
+    let mut other = real_snapshot();
+    let me = other.github_me.as_mut().expect("a login");
+    me.id = "U_somebody".into();
+    other.sprints[0].id = 7;
+    receive(&mut ui, other);
+
+    let content = Content::Report(Box::new(report(facts())));
+    let late = ToUi::Look {
+        ask,
+        at: old,
+        answer: Ok(Box::new(content)),
+    };
+    ui.app.on_message(late);
+    assert!(!ui.shows("Merged"), "{}", ui.text());
+    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(7)));
 }
 
 #[test]
@@ -638,6 +872,7 @@ fn another_kind_of_file_is_refused() {
         ":report save week.txt",
         ":report save .md",
         ":report save folder/",
+        ":report save week.md/",
     ] {
         let mut ui = in_folder(showing(facts()));
         assert_eq!(ui.command(typed), [], "{typed}");
@@ -770,11 +1005,13 @@ fn what_others_wrote_is_only_text() {
     let evil = "\u{1b}[31mred\u{202e}\nnext";
     let mut data = with_gaps();
     data.stories[0].title = Some(evil.into());
+    data.stories[1].key = story_key(evil);
+    data.items[4].story = Some(story_key(evil));
     data.unread[0].why = evil.into();
     data.unread[0].place = Some(evil.into());
     data.agent_time[0].agent = evil.into();
     for item in &mut data.items {
-        item.who = Who::With(evil.into());
+        item.who = Who::Agent(evil.into());
         if let Done::Merged { title, .. } = &mut item.done {
             *title = evil.into();
         }

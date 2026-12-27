@@ -91,8 +91,8 @@ impl Seen {
     fn index(&self, chosen: Chosen) -> usize {
         let newest = 1.min(self.pages.len().saturating_sub(1));
         match chosen {
-            Chosen::All if self.has_several_days() => 0,
-            Chosen::All | Chosen::Newest => newest,
+            Chosen::All => 0,
+            Chosen::Newest => newest,
             Chosen::Day(day) => {
                 let mut pages = self.pages.iter();
                 let place = pages.position(|page| page.span == Span::Day(day));
@@ -259,10 +259,11 @@ impl ReportScreen {
     /// Why `Enter` did nothing.
     fn why_closed(&self) -> Option<String> {
         let row = self.at_cursor()?;
-        let key = clean(&row.story?.0);
         row.link?;
+        let name = row.story.map(|key| key.0);
+        let name = name.or_else(|| Some(row.pr?.to_string()))?;
         Some(format!(
-            "{key} isn't on the board. Press {{browser}} for its page."
+            "{name} isn't on the board. Press {{browser}} for its page."
         ))
     }
 

@@ -174,7 +174,7 @@ impl Question {
 
     /// A file with this name is there already.
     pub fn replace(file: NewFile) -> Self {
-        let path = clean(&file.path.to_string_lossy());
+        let path = file.path.to_string_lossy();
         let paragraphs = vec![format!("{path} is there already."), "Replace it?".into()];
         let yes = Answer::Replace(Box::new(NewFile {
             replaces: true,

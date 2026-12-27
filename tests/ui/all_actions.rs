@@ -1378,6 +1378,16 @@ fn your_own_keys_are_shown() {
 }
 
 #[test]
+fn a_report_that_isnt_here_yet_is_no_first_day() {
+    let all = listed(at(":report", data()));
+    for keys in [":report save", "y", "h", "l", "Tab"] {
+        let entry = all.iter().find(|entry| entry.keys == keys);
+        let why = entry.expect("an entry").why.as_deref();
+        assert_eq!(why, Some("the report isn't here yet"), "{keys}");
+    }
+}
+
+#[test]
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
     for text in ["Change status", "Take over"] {

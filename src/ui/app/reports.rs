@@ -127,10 +127,6 @@ impl App {
     /// The report that the user looks at has to be about something, also before the first
     /// data and after another login.
     pub(super) fn settle_report(&mut self) {
-        let is_open = |page: &super::Page| page.id == ScreenId::Report;
-        if !self.pages.get(self.open).is_some_and(is_open) {
-            return;
-        }
         let usual = self.usual_report();
         if let Some(screen) = self.report_screen()
             && screen.of().is_none()
@@ -266,7 +262,7 @@ impl App {
         self.saving = self.saving.saturating_sub(1);
         match saved {
             Ok(Saved::Done) => {
-                let path = clean(&file.path.to_string_lossy());
+                let path = file.path.to_string_lossy();
                 self.messages.inform(&format!("Saved {path}"));
             }
             Ok(Saved::IsThere) => self.dialogs.push_back(Question::replace(file).into()),
