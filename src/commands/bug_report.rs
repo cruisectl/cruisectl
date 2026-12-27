@@ -19,8 +19,8 @@ use signal_hook::flag::register_conditional_default;
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
+use crate::blocking::within;
 use crate::cli::Service;
-use crate::engine::blocking::within;
 use crate::paths::{Paths, Profile};
 use crate::problem::{Sources, Started, hide_crashes, report};
 use crate::secrets::from_env;

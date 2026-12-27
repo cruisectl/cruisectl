@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio::sync::Mutex;
 
-use super::blocking::NoAnswer;
 use super::settings_file::{Look, SettingsFile, too_slow};
+use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};

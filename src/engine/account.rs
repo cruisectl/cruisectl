@@ -11,8 +11,8 @@ use jiff::Timestamp;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use super::blocking::NoAnswer;
 use super::settings_file::{Look, SettingsFile, too_slow};
+use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::domain::report::Facts;

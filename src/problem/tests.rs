@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use uuid::Uuid;
 
 use super::*;
-use crate::engine::blocking::tests::hang;
+use crate::blocking::tests::hang;
 use crate::paths::Folders;
 
 /// Sources of a computer without any files.

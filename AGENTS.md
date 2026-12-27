@@ -40,7 +40,8 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/demo` | The made-up sprint of `--demo` |
 | `src/secrets.rs`, `src/clean.rs` | Tokens. Text from outside, made safe for the terminal |
 | `src/cli.rs`, `src/paths.rs`, `src/files.rs` | Arguments. Profiles and their folders. Files that only the user can read |
-| `src/family.rs`, `src/clock.rs`, `src/columns.rs` | Processes that a program started. Time that passed. The width of a text |
+| `src/family.rs`, `src/blocking.rs` | Processes that a program started. Calls that may hang |
+| `src/clock.rs`, `src/columns.rs` | Time that passed. The width of a text |
 
 ## Rules
 

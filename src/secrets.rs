@@ -21,8 +21,8 @@ use tokio::time::{Instant, timeout_at};
 use zbus_secret_service_keyring_store::Store;
 use zeroize::Zeroizing;
 
+use crate::blocking;
 use crate::cli::Service;
-use crate::engine::blocking;
 use ending::{Ended, unless_it_ends};
 pub use hidden::Hidden;
 

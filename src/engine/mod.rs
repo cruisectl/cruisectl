@@ -3,7 +3,6 @@
 pub(crate) mod account;
 mod action_log;
 mod answer;
-pub(crate) mod blocking;
 mod board;
 mod call;
 #[cfg(test)]

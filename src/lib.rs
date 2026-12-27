@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod ai;
+mod blocking;
 pub mod clean;
 pub mod cli;
 mod clock;
