@@ -151,9 +151,6 @@ impl State {
         if let Some(key) = linked.story {
             return Some(StoryOfPr::Known(key));
         }
-        if linked.link == Link::Manual {
-            return Some(StoryOfPr::None);
-        }
         let is_like_one = |key: &StoryKey| {
             let project = key.project();
             stories.iter().any(|story| story.key.project() == project)

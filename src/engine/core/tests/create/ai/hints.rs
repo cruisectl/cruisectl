@@ -487,7 +487,8 @@ async fn nobody_pays_for_changes_without_a_line() {
 
 #[tokio::test(start_paused = true)]
 async fn hints_go_with_the_closed_pull_request() {
-    let at = crate::domain::samples::at(5);
+    // The list keeps those of the last days.
+    let at = jiff::Timestamp::now();
     for state in [PrState::Merged(at), PrState::Closed(at)] {
         let a = reviewer().await;
         a.ai.say(Ok(answer()));
@@ -590,19 +591,47 @@ async fn what_an_ai_says_after_a_logout_is_gone() {
     }
 }
 
+/// Nobody told the engine about a new login, but it found other settings.
+#[tokio::test(start_paused = true)]
+async fn what_an_ai_says_about_the_story_of_another_account_is_gone() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.ai.take(60);
+    let task = a.start(a.hints()).await;
+    let engine = &a.w.t.engine;
+    engine.change(|state| state.change_account(Some(another_account()), false));
+    let why = failed(task.await.expect("no panic"));
+    assert!(why.starts_with("The login changed meanwhile"), "{why}");
+    assert_eq!(a.known().await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_end_of_the_engine_ends_a_look() {
+    let a = reviewer().await;
+    a.ai.take(60);
+    let task = a.start(a.hints()).await;
+    a.w.t.engine.lock().new_stories.end_ai();
+    let why = failed(task.await.expect("no panic"));
+    assert_eq!(why, "cruisectl ended while the AI was at work.");
+    assert_eq!(a.known().await, None);
+}
+
+fn another_account() -> JiraAccount {
+    JiraAccount {
+        site: "other.example".into(),
+        email: "x@example.com".into(),
+        board: 1,
+    }
+}
+
 /// The same for another account on the same computer.
 #[tokio::test(start_paused = true)]
 async fn another_account_gets_no_hints_of_the_first() {
     let a = reviewer().await;
     a.ai.say(Ok(answer()));
     a.asks().await;
-    let other = JiraAccount {
-        site: "other.example".into(),
-        email: "x@example.com".into(),
-        board: 1,
-    };
     let engine = &a.w.t.engine;
-    engine.change(|state| state.change_account(Some(other), false));
+    engine.change(|state| state.change_account(Some(another_account()), false));
     assert_eq!(a.known().await, None);
 }
 
@@ -671,6 +700,8 @@ async fn another_person_on_github_gets_no_hints_of_the_first() {
     tell(&a.w.t, data);
     a.w.t.engine.sync().await;
     assert_eq!(a.known().await, None);
+    a.w.t.engine.saved().await;
+    assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
 }
 
 /// The engine ended before the old rows were gone, so the disk still has them.
@@ -724,8 +755,9 @@ async fn whoever_has_to_say_yes_does_not_wait() {
     a.agree();
     a.ai.take(60);
     let other = a.start(write(NOTE)).await;
+    let start = tokio::time::Instant::now();
     consent(a.asks().await);
-    assert!(!other.is_finished());
+    assert!(start.elapsed() < Duration::from_secs(1));
     other.await.expect("no panic");
 }
 
@@ -749,4 +781,46 @@ async fn a_story_beside_the_board_is_read_too() {
     a.ai.say(Ok(answer()));
     assert_eq!(a.asks().await, done(LOOKED));
     assert_ne!(a.sent()[0]["story"], Value::Null);
+}
+
+/// The order in the database is another one.
+#[tokio::test(start_paused = true)]
+async fn after_a_restart_the_oldest_hints_still_go_first() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let first = a.w.t.engine.lock().hints.of(&pr()).cloned().expect("hints");
+    let keep = |a: &Author, number: u32| {
+        let mut hints = first.clone();
+        hints.told.pr.number = number;
+        hints.told.at = first.told.at + Duration::from_secs(number.into());
+        a.w.t.engine.change(|state| state.keep_hints(hints));
+    };
+    for number in (1..=100).filter(|number| *number != NUMBER) {
+        keep(&a, number);
+    }
+    a.w.t.engine.saved().await;
+    let a = a.restarted().await;
+    assert!(a.known().await.is_some());
+
+    keep(&a, 101);
+
+    assert_eq!(a.known().await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_saved_is_not_written_again() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    a.w.t.engine.saved().await;
+    let mut store = open_store(&a.w.t.dir);
+    let mut other = store.hints().expect("hints").items.remove(0);
+    store.forget_all_hints().expect("forget");
+    other.told.pr.number = 1;
+
+    a.w.t.engine.change(|state| state.keep_hints(other.clone()));
+
+    a.w.t.engine.saved().await;
+    assert_eq!(store.hints().expect("hints").items, [other]);
 }
