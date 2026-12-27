@@ -102,7 +102,7 @@ Before an AI program gets texts from your Jira account for `:ai`, `:improve` or 
 
 The login of `gh` stays, and so does a login that Copilot has put into your keyring. cruisectl doesn't touch either.
 
-A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the files that you opened in your editor. An older copy of the database, which an upgrade left, can still have pull requests and runs. Everything else stays, such as drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
+A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the read-only copies of files for your editor. An older copy of the database, which an upgrade left, can still have pull requests and runs. Everything else stays, such as drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 
 What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready` in its own folder, usually `~/.local/share/opencode`.
 
