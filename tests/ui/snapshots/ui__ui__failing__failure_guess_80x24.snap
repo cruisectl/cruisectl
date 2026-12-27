@@ -13,6 +13,9 @@ expression: ui.text()
      Timed out waiting for #pay-button
        after 30s, checkout.spec.ts:88
 
+   The same tests in the 2 other failed runs that cruisectl has read
+     checkout.spec.ts › pays by card also failed on main, 1d ago
+
    The log around it
      Run npx playwright test
      npx playwright test
@@ -20,8 +23,5 @@ expression: ui.text()
        ok  1 cart.spec.ts:12 adds an item (2.1s)
        ok  2 cart.spec.ts:31 removes an item (1.8s)
      Warning: Retry 1 of 2 for checkout.spec.ts
-   > Timed out waiting for #pay-button
-       after 30s, checkout.spec.ts:88
-       ok  4 login.spec.ts:9 keeps the session (3.0s)
-                                                                     1-15 of 17
+                                                                     1-15 of 20
  Enter Whole log   / Search   Esc Close

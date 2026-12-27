@@ -140,8 +140,7 @@ impl Store {
         } else {
             tracing::warn!("{} is damaged", file.display());
             // Without all of the notes, the list has to stay.
-            let noted = timeout_at(end, self.note_all_stories()).await;
-            noted.map_err(|_| GitError::TimedOut)?;
+            self.note_all_stories(end).await?;
             &[]
         };
         let work = self.still_removed(&all, &refs, before, now);

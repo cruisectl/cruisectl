@@ -4,10 +4,11 @@
 //! that is empty after a file has left is deleted, as Git does it.
 
 use std::ffi::OsStr;
+use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path};
 
-use rustix::fs::{AtFlags, Mode, linkat, mkdirat, renameat, unlinkat};
+use rustix::fs::{AtFlags, Mode, OFlags, linkat, mkdirat, openat, renameat, unlinkat};
 use rustix::io::Errno;
 
 use super::walk::Place;
@@ -27,6 +28,14 @@ impl Place {
             }
         }
         Ok(place)
+    }
+
+    /// A new file at this path. Fails with `AlreadyExists` if there is anything.
+    pub fn create(&self, path: &Path) -> io::Result<File> {
+        let (folder, name) = split(path)?;
+        let flags = OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
+        let file = openat(&self.make(folder)?.0, name, flags, Mode::RUSR | Mode::WUSR)?;
+        Ok(File::from(file))
     }
 
     /// Moves a file from here to the same path in another place.

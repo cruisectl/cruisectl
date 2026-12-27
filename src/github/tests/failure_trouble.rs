@@ -10,6 +10,7 @@ use super::*;
 use crate::domain::{Failure, NoJobs, NoLog, Source};
 use crate::github::fake::STORAGE;
 use crate::github::fake::failures::*;
+use crate::github::test_history::TestHistory;
 
 const JOBS: &str = "/repos/shop/pay/actions/runs/5/attempts/2/jobs";
 const STEP_LOG: &str = "/repos/shop/pay/actions/jobs/51/steps/3/logs";
@@ -185,14 +186,45 @@ async fn too_many_jobs_are_not_read_again_and_again() {
     assert!(read.is_final());
 }
 
+/// One of the jobs that didn't come can have failed too.
 #[tokio::test(start_paused = true)]
-async fn an_empty_list_without_an_end_is_no_broken_workflow() {
-    let (fake, client) = start(alex().attempt(FAILED, &[])).await;
-    first_page(&fake, &[], too_late());
+async fn without_all_jobs_not_all_failed_tests_are_known() {
+    let jobs = [failed_job(51, "unit tests", 3)];
+    let (fake, client) = start(alex().attempt(FAILED, &jobs)).await;
+    first_page(&fake, &jobs, too_late());
+    let log = format!("{TIME} test cart::adds ... FAILED\n");
+    put_log(&fake, 51, Some(3), ok(log));
+    let history = TestHistory::default();
 
-    let read = failure(&client).await;
+    let read = failure_with(&client, &history).await.expect("the job");
 
-    assert!(matches!(read, Err(Failed::NoAnswer(_))), "{read:?}");
+    assert_eq!(read.missing, Some(NoJobs::Failed));
+    assert_eq!(told_of(&history, "cart::other"), (1, 1, 0));
+}
+
+/// Nothing failed, so what is there is worth more than an error.
+#[tokio::test(start_paused = true)]
+async fn a_run_that_passed_shows_the_jobs_that_came() {
+    let jobs = [job(51, "build", PASSED, 3, &[])];
+    let (fake, client) = start(alex().attempt(PASSED, &jobs)).await;
+    first_page(&fake, &jobs, too_late());
+
+    let read = failure(&client).await.expect("the jobs");
+
+    assert_eq!((read.rest.len(), read.missing), (1, Some(NoJobs::Failed)));
+    assert!(!read.is_final());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_list_without_an_end_proves_nothing() {
+    for state in [FAILED, PASSED] {
+        let (fake, client) = start(alex().attempt(state, &[])).await;
+        first_page(&fake, &[], too_late());
+
+        let read = failure(&client).await;
+
+        assert!(matches!(read, Err(Failed::NoAnswer(_))), "{read:?}");
+    }
 }
 
 /// They come first, so nobody knows yet whether the log has the reason.
@@ -266,7 +298,7 @@ async fn a_run_that_waits_for_an_approval_is_not_over() {
 
     let read = failure(&client).await.expect("a failure");
 
-    assert!(read.is_running && !read.is_final());
+    assert!(read.is_running() && !read.is_final());
 }
 
 #[tokio::test(start_paused = true)]

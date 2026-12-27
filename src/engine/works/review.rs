@@ -27,7 +27,8 @@ use crate::domain::review::{
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
-use crate::domain::{PrId, RemarkId, Sha};
+use crate::domain::{PrId, RemarkId, Sha, Thread};
+use crate::engine::log::Hidden;
 use crate::store::{NoteKind, SavedWork};
 
 /// In bytes, of the changes of one file and of all together, as the agent gets them. An agent hardly keeps more in
@@ -246,15 +247,7 @@ impl Words {
                 remarks.find(|one| one.id == *id).map(|one| (thread, one))
             });
             let words = found.and_then(|(_, one)| Said::of(&self.hidden.redact(&one.text)));
-            let place = found.and_then(|(thread, _)| {
-                let place = thread.place.as_ref()?;
-                Some(Place {
-                    path: self.hidden.redact(&clean(&place.path)),
-                    // The lines have changed since.
-                    line: place.line.filter(|_| !thread.is_outdated),
-                    found: FoundPlace::Unread,
-                })
-            });
+            let place = found.and_then(|(thread, _)| place_of(thread, &self.hidden));
             let id = id.clone();
             let seen = found.map(|(_, one)| one.as_seen());
             Comment {
@@ -266,6 +259,17 @@ impl Words {
         });
         Ok(comments.collect())
     }
+}
+
+/// Where a comment on the lines of a file is.
+pub(super) fn place_of(thread: &Thread, hidden: &Hidden) -> Option<Place> {
+    let place = thread.place.as_ref()?;
+    Some(Place {
+        path: hidden.redact(&clean(&place.path)),
+        // The lines have changed since.
+        line: place.line.filter(|_| !thread.is_outdated),
+        found: FoundPlace::Unread,
+    })
 }
 
 /// What the review says. One that isn't whole is none, and is asked for once more.

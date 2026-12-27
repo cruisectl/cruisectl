@@ -1,5 +1,5 @@
-//! What the text after `/` finds here: words of any column, in any order, and
-//! people.
+//! What the text after `/` finds here: words of any column, in any order, people, and
+//! what became of a run.
 
 use super::Row;
 use crate::ui::text::clean;
@@ -7,18 +7,26 @@ use crate::ui::text::clean;
 /// Before the name of a person, or before `me`.
 const PERSON: char = '@';
 const ME: &str = "me";
+/// Before what became of the run.
+const STATUS: &str = "is:";
 
-/// Whether the run has every word and belongs to one of the people, if any are
-/// named. `wanted` is in lowercase.
+/// Whether the run has every word, belongs to one of the people and has one of the
+/// states, if any are named. `wanted` is in lowercase.
 pub fn matches(row: &Row, texts: &[&str], wanted: &str) -> bool {
     let words = wanted.split_whitespace();
+    let (states, words): (Vec<&str>, Vec<&str>) = words.partition(|word| word.starts_with(STATUS));
+    let states = states.iter().filter_map(|word| word.strip_prefix(STATUS));
+    let states: Vec<&str> = states.filter(|state| !state.is_empty()).collect();
+    let words = words.into_iter();
     let (people, words): (Vec<&str>, Vec<&str>) = words.partition(|word| word.starts_with(PERSON));
     let people = people.iter().filter_map(|word| word.strip_prefix(PERSON));
     // Behind a lone sign, the name is not typed yet.
     let people: Vec<&str> = people.filter(|name| !name.is_empty()).collect();
     let texts: Vec<String> = texts.iter().map(|text| lowercase(text)).collect();
     let has = |word: &&str| texts.iter().any(|text| text.contains(word));
-    words.iter().all(has) && (people.is_empty() || people.iter().any(|name| is_of(row, name)))
+    words.iter().all(has)
+        && (people.is_empty() || people.iter().any(|name| is_of(row, name)))
+        && (states.is_empty() || states.iter().any(|state| row.status.starts_with(state)))
 }
 
 /// A run belongs to the author of its pull request. Those of a branch belong to

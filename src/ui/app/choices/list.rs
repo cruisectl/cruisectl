@@ -100,8 +100,12 @@ impl List {
     /// Makes the entries clickable that were drawn in these rows.
     pub fn place(&self, hits: &Hits, rows: impl Iterator<Item = Rect>) {
         let shown = self.options.iter().skip(self.top.get());
-        for (option, row) in shown.zip(rows) {
+        let cursor = self.cursor.and_then(|at| at.checked_sub(self.top.get()));
+        for (index, (option, row)) in shown.zip(rows).enumerate() {
             hits.add(row, Target::Choice(option.via.clone()));
+            if cursor == Some(index) {
+                hits.choose(row);
+            }
         }
     }
 

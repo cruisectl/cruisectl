@@ -17,8 +17,10 @@ mod skipped;
 mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
-pub use deployments::{Deployment, Deployments};
-pub use failure::{FailedJob, FailedStep, Failure, Log, NoJobs, NoLog};
+pub use deployments::{Deployment, Deployments, NewCommit, NewThere, Shipped, Unsure};
+pub use failure::{
+    FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, Log, NoJobs, NoLog,
+};
 pub use plan::{MergeMethod, MergePlan, MergeWay, NewPr};
 pub use since::Since;
 pub use skipped::Skipped;

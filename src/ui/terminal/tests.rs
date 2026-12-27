@@ -14,7 +14,8 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use super::lifecycle::*;
 use super::*;
-use crate::domain::fixtures::snapshot;
+use crate::domain::Snapshot;
+use crate::domain::fixtures::{snapshot, story};
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::ui::forms::probe::Probe;
 use crate::ui::inbox::channel;
@@ -479,11 +480,12 @@ fn no_color_turns_colors_off() {
 #[test]
 fn a_new_screen_leaves_nothing_of_the_last_one() {
     let mut app = App::new(KeyMap::default());
-    let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("test terminal");
+    let backend = Parked::new(TestBackend::new(80, 24));
+    let mut terminal = Terminal::new(backend).expect("test terminal");
     let mut drawn = None;
     let leftover = Cell::new("\u{1f1e8}");
-    let has_leftover = |terminal: &Terminal<TestBackend>| {
-        let buffer = terminal.backend().buffer();
+    let has_leftover = |terminal: &mut Terminal<Parked<TestBackend>>| {
+        let buffer = terminal.backend_mut().inner().buffer();
         buffer.content.contains(&leftover)
     };
     let enter = KeyCode::Enter;
@@ -510,7 +512,7 @@ fn a_new_screen_leaves_nothing_of_the_last_one() {
             app.on_key(KeyEvent::from(*code), jiff::Timestamp::UNIX_EPOCH);
         }
         draw(&mut terminal, &app, &mut drawn).expect("draw");
-        assert_eq!(has_leftover(&terminal), !is_new, "{keys:?}");
+        assert_eq!(has_leftover(&mut terminal), !is_new, "{keys:?}");
     }
 
     app.on_key(
@@ -518,7 +520,40 @@ fn a_new_screen_leaves_nothing_of_the_last_one() {
         jiff::Timestamp::UNIX_EPOCH,
     );
     draw(&mut terminal, &app, &mut drawn).expect("draw");
-    assert!(!has_leftover(&terminal), "Ctrl+l draws everything anew");
+    assert!(!has_leftover(&mut terminal), "Ctrl+l draws everything anew");
+}
+
+/// Screen readers read the line with it, although it is hidden.
+#[test]
+fn the_hidden_cursor_follows_the_chosen_row() {
+    let mut app = App::new(KeyMap::default());
+    let stories = vec![story("PAY-1"), story("PAY-2")];
+    let snapshot = Snapshot {
+        stories,
+        ..snapshot()
+    };
+    app.on_message(ToUi::Snapshot(Box::new(snapshot)));
+    for c in ":backlog\r".chars() {
+        let code = if c == '\r' {
+            KeyCode::Enter
+        } else {
+            KeyCode::Char(c)
+        };
+        app.on_key(code.into(), Timestamp::now());
+    }
+    let backend = Parked::new(TestBackend::new(80, 24));
+    let mut terminal = Terminal::new(backend).expect("test terminal");
+    let mut drawn = None;
+    let mut place = |app: &App| {
+        draw(&mut terminal, app, &mut drawn).expect("draw");
+        terminal.get_cursor_position().expect("a place")
+    };
+    let first = place(&app);
+    app.on_key(KeyCode::Down.into(), Timestamp::now());
+    let second = place(&app);
+    assert!(second.y > first.y, "{first} {second}");
+    app.on_key(KeyCode::Up.into(), Timestamp::now());
+    assert_eq!(place(&app), first);
 }
 
 /// What was typed there was for the editor, and the next keys are for us again.

@@ -8,8 +8,8 @@ use std::{fs, io};
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 
-use super::{AgentEnd, AgentPlace, StepJob, StepRunner};
-use crate::domain::work::{StepEnd, WorkId, Yield};
+use super::{AgentEnd, AgentPlace, PriceOf, StepJob, StepRunner};
+use crate::domain::work::{Spent, StepEnd, WorkId, Yield};
 
 /// What the agent does in one step.
 #[derive(Clone)]
@@ -27,7 +27,11 @@ impl Act {
     pub fn ending(end: StepEnd) -> Self {
         Self {
             files: Vec::new(),
-            end: AgentEnd::only(end),
+            end: AgentEnd {
+                spent: Spent::default(),
+                price_of: PriceOf::Conversation,
+                ..AgentEnd::only(end)
+            },
             is_endless: false,
         }
     }
