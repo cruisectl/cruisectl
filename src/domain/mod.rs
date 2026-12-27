@@ -71,7 +71,7 @@ pub use attention::{
     Call, Caller, CallsNow, ItemRef, Pipeline, Reason, WorkItem, WorkList, calls, is_done,
     is_mergeable, is_unstarted, newest_sessions, work_list,
 };
-pub use checks::{Check, CheckState, Need, Required, Sha, newest};
+pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
     RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,

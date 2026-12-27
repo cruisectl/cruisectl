@@ -63,13 +63,15 @@ pub(super) fn pipelines(s: &Index) -> Vec<Pipeline> {
     all
 }
 
-/// `None` as long as nothing is known to run for it.
+/// `None` as long as nobody knows how it stands: nothing runs for it yet, or some of its
+/// checks weren't read and the others don't fail.
 fn of_newest_commit(s: &Index, pr: &Pr) -> Option<Pipeline> {
     let all = s.run_index.newest_check_states(pr);
     let failed = all.iter().filter(|(state, _)| state.has_failed());
     let since = failed.clone().filter_map(|(_, at)| *at).max();
     let has_failed = failed.count() > 0;
-    (!all.is_empty()).then(|| Pipeline {
+    let is_known = has_failed || !all.is_empty() && !pr.clean.lacks_checks();
+    is_known.then(|| Pipeline {
         from: Caller::Pr(pr.id.clone()),
         about: name(pr),
         what: pr.head.0.clone(),
