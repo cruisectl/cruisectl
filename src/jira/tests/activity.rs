@@ -799,3 +799,132 @@ async fn a_slow_jira_gives_what_it_has() {
     ];
     assert_eq!(facts.unread, missing);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_list_that_lacks_entries_is_not_taken_for_all() {
+    let mut data = Data::scrum();
+    let work = vec![logged(1, ME, "2026-12-23T08:00:00.000+0000", 600)];
+    let list = json!({"worklogs": work.clone(), "total": 2});
+    data.issue(1).fields["worklog"] = list;
+    let late = logged(2, ME, "2026-12-23T08:30:00.000+0000", 1200);
+    data.posts
+        .work
+        .insert(10_001, work.into_iter().chain([late]).collect());
+
+    let (_reader, facts) = read(data).await;
+
+    let all = [
+        hours(1, "2026-12-23T08:00:00Z", 10),
+        hours(1, "2026-12-23T08:30:00Z", 20),
+    ];
+    assert_eq!(facts.hours, all);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_total_that_is_too_high_ends_with_an_empty_page() {
+    let mut data = Data::scrum();
+    data.posts.work.insert(10_001, many_logged(ME));
+    let long = long_thread(said(1, LENA, "2026-12-23T07:00:00.000+0000"));
+    data.comment(1, long);
+    let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 600);
+    let comment = said(2, ME, "2026-12-23T07:39:00.000+0000");
+    let work = json!({"worklogs": [entry], "total": 9});
+    let thread = json!({"comments": [comment], "total": 99});
+    data.once(&work_path(1), Reply::json(200, &work));
+    data.once(
+        &work_path(1),
+        Reply::json(200, &json!({"worklogs": [], "total": 9})),
+    );
+    data.once(&thread_path(1), Reply::json(200, &thread));
+    data.once(
+        &thread_path(1),
+        Reply::json(200, &json!({"comments": [], "total": 99})),
+    );
+
+    let (reader, facts) = read(data).await;
+
+    assert_eq!((facts.hours.len(), facts.unread), (1, vec![]));
+    assert_eq!(asked(&reader, &work_path(1)), 2);
+    assert_eq!(asked(&reader, &thread_path(1)), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_on_two_pages_counts_once() {
+    let mut data = Data::scrum();
+    data.comment(
+        1,
+        long_thread(said(1, LENA, "2026-12-01T07:00:00.000+0000")),
+    );
+    let mine = || said(39, ME, "2026-12-23T07:39:00.000+0000");
+    let hers = said(1, LENA, "2026-12-01T07:00:00.000+0000");
+    for comments in [vec![mine()], vec![mine(), hers]] {
+        let page = json!({"comments": comments, "total": 3});
+        data.once(&thread_path(1), Reply::json(200, &page));
+    }
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!(answers(&facts), ["39"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_odd_id_of_a_comment_makes_no_address() {
+    let mut data = Data::scrum();
+    let mut mine = said(2, ME, "2026-12-23T07:00:00.000+0000");
+    mine["id"] = json!("2&next=https://example.com");
+    data.comment(1, vec![said(1, LENA, "2026-12-01T07:00:00.000+0000"), mine]);
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!((facts.items.len(), &facts.items[0].link), (1, &None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_odd_key_adds_nothing_to_the_search() {
+    let mut data = Data::scrum();
+    data.projects.push("X\") OR (project = \"OPS");
+    data.issue(2).key = "X\") OR (project = \"OPS-1".into();
+    let (reader, _) = Reader::once(data).await;
+
+    reader.jira.activity(day()).await.expect("facts");
+
+    let query = searches(&reader)[0]["jql"].clone();
+    let query = query.as_str().expect("a query");
+    assert!(
+        query.starts_with("project in (\"PAY\") AND updated"),
+        "{query}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_login_that_stops_working_between_two_pages_is_an_error() {
+    let mut data = Data::scrum();
+    data.page = 1;
+    let issue = json!({"id": "10001", "key": "PAY-1", "fields": {}});
+    let page = json!({"issues": [issue], "nextPageToken": "1"});
+    data.once(SEARCH, Reply::json(200, &page));
+    data.once(SEARCH, Reply::error(401, "Unauthorized"));
+    let reader = Reader::new(data);
+
+    let read = reader.jira.activity(day()).await;
+
+    assert!(matches!(read, Err(PortError::Login { .. })), "{read:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn once_the_time_is_over_nothing_else_is_asked() {
+    let mut data = busy(9);
+    for number in 1..=9 {
+        // The first three take all the time there is, and so do the next three.
+        data.slow.insert(work_path(number), Duration::from_secs(16));
+    }
+
+    let (reader, facts) = read(data).await;
+
+    let asked = (1..=9).map(|number| asked(&reader, &work_path(number)));
+    assert_eq!(asked.sum::<usize>(), 6);
+    assert_eq!(facts.hours.len(), 3 * 25);
+    let place = "PAY-4, PAY-5, PAY-6 and 3 more";
+    let why = "Jira didn't answer in time.";
+    assert_eq!(facts.unread, [unread(Missing::Hours, Some(place), why)]);
+}
