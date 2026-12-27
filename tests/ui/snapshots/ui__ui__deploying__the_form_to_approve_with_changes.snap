@@ -1,0 +1,27 @@
+---
+source: tests/ui/deploying.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ Approve "Deploy production" in shop/billing-api on "v2.14.0"
+ This is run 3, attempt 1. Commit 2a95cf7, "Release 2.14.0". Started by lena.
+ One of its reviewers is enough: alex, jonas.
+
+ Comment >
+
+ ▌ production  waits for you
+   staging     waits for you
+
+ New in "production": 12 commits. It has 1d2c3b4 now, deployed 2d ago.
+ ! 2 commits that are there now would be gone.
+   0000012  Change 12  lena
+   0000011  Change 11  lena
+   0000010  Change 10  lena
+   0000009  Change 9  lena
+   0000008  Change 8  lena
+   0000007  Change 7  lena
+
+ Enter Approve   PgDn Read on   ↓ Down   ↑ Up   Esc Cancel

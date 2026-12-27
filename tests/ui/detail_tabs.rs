@@ -356,7 +356,7 @@ fn the_review_groups_comments() {
     let text = ui.text();
 
     let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}\n{text}"));
-    assert!(ui.shows("● Jonas   waiting   50m"), "{text}");
+    assert!(ui.shows("○ Jonas   waiting   50m"), "{text}");
     assert!(at("Open  1") < at("▾ src/export.rs:52"));
     assert!(at("Finance imports the old name.") < at("Resolved  1"));
     assert!(at("Resolved  1") < at("▸ tests/export.rs:12   Lena   5m"));

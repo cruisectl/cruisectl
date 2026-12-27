@@ -160,11 +160,12 @@ impl Runner {
                     .ok_or_else(|| unusable(&LiveError::NoModel(choice.program)))?;
                 let service = Service::of(model).map_err(LiveError::Model);
                 let service = service.map_err(|error| unusable(&error))?;
-                let opened = self.open_code_in_terminal(&work, place, *conversation, service);
+                let opened = self.open_code_in_terminal(&work, place, *conversation, &service);
                 let opened = opened.await;
                 opened.map(|(home, step)| (home, Care::Key(step)))
             }
             Program::Copilot => Err(unusable(&LiveError::UnknownRights(choice.program))),
+            Program::Codex => Err(unusable(&LiveError::NotYet(choice.program.name().into()))),
         }
     }
 
@@ -186,6 +187,7 @@ impl Runner {
             place,
             &home.folder,
             &self.version_for(&job, place).await,
+            care,
         )?;
         add_variables(&mut home, environment)?;
         if let Care::Key(_) = care {
@@ -228,13 +230,18 @@ fn describe(
     place: &AgentPlace,
     home: &Path,
     version: &str,
+    care: &Care,
 ) -> Result<LiveStart, Refusal> {
     let places = Places {
         folder: place.folder.clone(),
         home: home.into(),
         temp: place.temp.clone(),
     };
-    live_start(job, &places, version).map_err(|error| unusable(&error))
+    let local = match care {
+        Care::Login(_) => None,
+        Care::Key(step) => step.local(),
+    };
+    live_start(job, &places, version, local).map_err(|error| unusable(&error))
 }
 
 fn unusable(error: &LiveError) -> Refusal {

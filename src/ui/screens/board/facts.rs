@@ -96,12 +96,12 @@ impl<'a> Facts<'a> {
         let reasons = reasons.into_iter().filter(|text| !is_said(text));
         let reasons = reasons.map(|text| fact(text, theme.warning(), true));
         let half_undone = self.snapshot.putting_back.contains(key);
-        let half_undone = half_undone.then(|| fact(PUTTING_BACK.into(), theme.active(), true));
+        let half_undone = half_undone.then(|| fact(PUTTING_BACK.into(), Style::new(), true));
         let edit = edit_mark(story, self.snapshot);
         let edit = edit.map(|text| fact(text.into(), theme.warning(), true));
         let answer = answer.as_ref().map(|(text, clean)| {
             let style = match clean {
-                Cleanliness::Clean(_) => theme.good(),
+                Cleanliness::Clean(_) => Style::new(),
                 Cleanliness::NotClean { .. } => theme.danger(),
                 Cleanliness::Unknown(_) => theme.dim(),
             };
@@ -126,7 +126,7 @@ impl<'a> Facts<'a> {
             .chain(failed.map(|text| fact(text, theme.danger(), true)))
             .chain(
                 self.working_agent(key)
-                    .map(|text| fact(text, theme.active(), false)),
+                    .map(|text| fact(text, Style::new(), false)),
             )
             .chain(waiting.map(|text| fact(text, theme.dim(), false)))
             .collect()

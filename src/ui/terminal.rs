@@ -2,6 +2,7 @@
 //! however it ends.
 
 mod editing;
+mod kind;
 mod late;
 mod lifecycle;
 mod outer;
@@ -9,7 +10,6 @@ mod pace;
 mod parked;
 mod write;
 
-use std::ffi::OsStr;
 use std::io::{self, BufWriter, stdout};
 use std::mem::ManuallyDrop;
 use std::ops::RangeInclusive;
@@ -27,7 +27,6 @@ use ratatui::backend::{Backend, CrosstermBackend};
 use super::app::{App, Effect, Scene};
 use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
-use super::theme::Theme;
 use crate::protocol::ToUi;
 use editing::Gate;
 use late::Late;
@@ -35,6 +34,7 @@ use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
 pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
 use pace::{Pace, next};
 use parked::Parked;
+pub(crate) use write::copy;
 
 /// The age of the data changes even if nothing else does.
 const REDRAW: Duration = Duration::from_secs(1);
@@ -89,7 +89,6 @@ pub fn run(
     mut on_effect: impl FnMut(Effect),
 ) -> io::Result<()> {
     let app = app
-        .with_theme(theme(env::var_os("NO_COLOR").as_deref()))
         .with_time_zone(TimeZone::system())
         // Zellij sets it to 0.
         .in_zellij(env::var_os("ZELLIJ").is_some());
@@ -112,7 +111,9 @@ pub fn run(
         mouse,
         exact_keys: answers.outer.has_exact_keys,
     };
-    let mut app = app.with_outer(answers.outer);
+    let variable = |name: &str| Some(env::var_os(name)?.to_string_lossy().into_owned());
+    let theme = kind::theme(variable, &answers.outer.colors);
+    let mut app = app.with_theme(theme).with_outer(answers.outer);
     let mut drawn = None;
     let mut shape = None;
     let draw = |app: &App| {
@@ -155,11 +156,6 @@ fn draw<B: Backend>(
         place.set(app.chosen_place());
     })?;
     Ok(())
-}
-
-/// See <https://no-color.org>: an empty value does not count.
-fn theme(no_color: Option<&OsStr>) -> Theme {
-    Theme::new(no_color.is_none_or(OsStr::is_empty))
 }
 
 /// Draws after every change and once a second.

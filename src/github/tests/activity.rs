@@ -1271,6 +1271,18 @@ async fn approvals_that_an_organization_hides_are_named() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn what_was_opened_that_day_comes_before_older_ones_that_changed() {
+    let mut all: Vec<Value> = (100..205).map(|x| pr(x, me())).collect();
+    all.push(with(pr(7, me()), "createdAt", json!(NOON)));
+
+    let facts = read_one(mine(all)).await;
+
+    assert_eq!(words(&facts), ["opened shop/pay#7"]);
+    let whys: Vec<_> = facts.unread.iter().map(|x| x.why.as_str()).collect();
+    assert_eq!(whys, [CUT.replace("{all}", "106")]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_older_day_is_read_although_much_was_opened_since() {
     let since = (100..205).map(|x| {
         let minutes = jiff::SignedDuration::from_mins(x.into());

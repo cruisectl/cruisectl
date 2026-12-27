@@ -1,6 +1,7 @@
 //! What GitHub says about the open points of a pull request, right before an agent is told
 //! of them.
 
+use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::outside::{Failure, NoJob};
 use super::people::{Below, People, Withheld, without_strangers};
@@ -143,10 +144,10 @@ impl Words {
             &comments,
             People::default(),
         );
-        let people = people.await.map_err(|error| no_job(&error))?;
+        let people = people.await.map_err(NotKnown::into_no_job)?;
         // A colleague can have written something since the last look.
         let findings = self.findings(work).await?;
-        let asked = below.asked(&comments, findings.heard(), &people);
+        let asked = below.asked(&comments, &findings.heard(), &people);
         let (talk, withheld) = without_strangers(talk, &comments, &people);
         found.later.extend(asked.into_iter().map(Open::Remark));
         found.talk = Some(talk);
@@ -336,7 +337,7 @@ mod tests {
     use super::*;
     use crate::domain::fixtures::{at, key};
     use crate::domain::work::{Reruns, WorkId};
-    use crate::domain::{FailedJob, FailedStep, Need};
+    use crate::domain::{FailedJob, FailedStep, FailedTests, Need};
 
     fn point(run: u64, job: Option<u64>) -> Open {
         Open::Check {
@@ -430,7 +431,9 @@ mod tests {
         let why = |jobs: &[u64]| WhyFailed {
             jobs: jobs.iter().copied().map(job).collect(),
             is_workflow_broken: false,
-            is_running: false,
+            state: crate::domain::RunState::Failed,
+            rest: Vec::new(),
+            tests: FailedTests::default(),
             missing: None,
         };
         let open = |point: Open| (point.clone(), vec![point]);

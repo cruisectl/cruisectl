@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::report::{Report, ReportOf};
 use super::work::{WorkId, WorkPage};
 use super::{Input, PrId, Sha, StoryKey, ToReview};
@@ -18,8 +19,10 @@ mod skipped;
 mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
-pub use deployments::{Deployment, Deployments};
-pub use failure::{FailedJob, FailedStep, Failure, Log, NoJobs, NoLog};
+pub use deployments::{Deployment, Deployments, NewCommit, NewThere, Shipped, Unsure};
+pub use failure::{
+    FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, Log, NoJobs, NoLog,
+};
 pub use plan::{MergeMethod, MergePlan, MergeWay, NewPr};
 pub use since::Since;
 pub use skipped::Skipped;
@@ -65,8 +68,12 @@ pub enum Subject {
         repo: String,
         run: u64,
     },
-    /// The engine itself has it.
+    /// This isn't on GitHub: the engine itself has it.
     Work(WorkId),
+    /// What shows that each criterion of its story is met. The engine has this too.
+    Proofs(WorkId),
+    /// The file with one of these proofs.
+    Proof(WorkId, CriterionId),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -91,6 +98,8 @@ pub enum Content {
     Inputs(Inputs),
     Deployments(Deployments),
     Work(Box<WorkPage>),
+    Proofs(ProofPage),
+    Proof(ProofFile),
     ToReview(ToReview),
     Report(Box<Report>),
 }

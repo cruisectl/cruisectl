@@ -250,3 +250,24 @@ async fn a_command_to_type_is_apart_from_what_follows_it() {
          Copilot CLI isn't logged in. Run \"copilot login\" in a terminal. It's a draft in :backlog."
     );
 }
+
+/// It may be there for something else, and the user has never named it.
+#[tokio::test(start_paused = true)]
+async fn codex_gets_no_text_unless_the_settings_name_it() {
+    let a = author_with("").await;
+    for program in [Program::Claude, Program::Copilot, Program::OpenCode] {
+        a.ai.is(crate::ai::Status {
+            login: Login::No,
+            ..ready(program)
+        });
+    }
+    let why = ended(a.ask(write(NOTE)).await).text;
+    assert!(why.contains("OpenCode isn't logged in"), "{why}");
+
+    let file = a.w.t.dir.path().join("settings.toml");
+    std::fs::write(file, "[ai]\nprograms = [\"codex\"]\n").expect("write");
+    let (question, asked) = consent(a.ask(write("Something else")).await);
+    assert_eq!(asked, target(Program::Codex));
+    assert!(question.contains("They go to: OpenAI"), "{question}");
+    assert!(a.ai.runs().is_empty());
+}

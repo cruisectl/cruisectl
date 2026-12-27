@@ -77,10 +77,10 @@ agents = [\"claude\", \"opencode\"]
 async fn open_code_starts_with_the_model_of_the_settings() {
     let stage = Stage::new().await;
     let with = |model: &str| of_repo("").replace("claude", &format!("opencode: {model}"));
-    *stage.settings.lock().expect("no panic") = with("ollama/qwen3:8b");
+    *stage.settings.lock().expect("no panic") = with("lmstudio/qwen3:8b");
     let offer = stage.look().await;
     let why = offer.repos[0].why_not().expect("its service is not known");
-    assert!(why.contains("can't use ollama for agents"), "{why}");
+    assert!(why.contains("can't use lmstudio for agents"), "{why}");
     assert_eq!(stage.fake.did(), [""; 0]);
 
     *stage.settings.lock().expect("no panic") = with("anthropic/claude-x");
@@ -395,6 +395,65 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
     }
 }
 
+/// It would have it until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_what_is_taken_out_meanwhile() {
+    for index in 0..3 {
+        let stage = Stage::new().await;
+        let line = stage.give_all()[index];
+        let start = stage.seen().await;
+        stage.take_out_meanwhile(line);
+
+        let why = failed(stage.begin_with(start).await);
+
+        assert!(why.starts_with("Your settings changed, so"), "{line}{why}");
+        let did = stage.fake.did();
+        assert_eq!(did[1..], ["login", "login back", "leave"]);
+        // Without it, one can start.
+        match index {
+            0 => {}
+            1 => stage.fake.now().servers.clear(),
+            _ => stage.fake.now().tools.clear(),
+        }
+        stage.start().await;
+    }
+}
+
+#[tokio::test]
+async fn the_same_servers_written_in_another_way_stop_no_agent() {
+    let of = |servers: &str| of_repo(&format!("package_servers = [{servers}]\n"));
+    for later in [
+        "\"pypi.org\", \"registry.npmjs.org\"",
+        "\"registry.npmjs.org\", \"pypi.org\", \"pypi.org\"",
+    ] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of("\"registry.npmjs.org\", \"pypi.org\"");
+        stage.fake.now().servers = vec!["registry.npmjs.org".into(), "pypi.org".into()];
+        let (settings, later) = (stage.settings.clone(), of(later));
+        stage.fake.now().meanwhile = Some(Box::new(move || {
+            *settings.lock().expect("no panic") = later;
+        }));
+        stage.start().await;
+    }
+}
+
+/// The user has to know which one it is.
+#[tokio::test]
+async fn a_folder_with_programs_that_goes_away_meanwhile_is_named() {
+    let stage = Stage::new().await;
+    stage.give_all();
+    let start = stage.seen().await;
+    let tools = stage.dir.path().join("tools");
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        std::fs::remove_dir(tools).expect("it is there");
+    }));
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.contains("/tools is missing. Install its"), "{why}");
+    assert!(why.ends_with("in your settings."), "{why}");
+}
+
 #[tokio::test]
 async fn an_offer_says_who_can_work_by_itself_and_how_far() {
     let stage = Stage::new().await;
@@ -479,6 +538,28 @@ reviewer = \"gemini\"
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
 }
 
+#[tokio::test]
+async fn codex_is_offered_last_with_the_reason_why_it_can_not_start() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"codex\", \"claude\"]
+"
+    .into();
+    let offer = stage.look().await;
+    let [claude, codex] = &offer.repos[0].agents[..] else {
+        panic!("two agents");
+    };
+    assert_eq!((&*claude.id, &*codex.name), ("claude", "Codex"));
+    let why = codex.why_not.as_deref();
+    let expected = "Codex can't work in a terminal of cruisectl yet. Choose another AI program.";
+    assert_eq!(why, Some(expected));
+    let why = codex.by_itself.clone().expect_err("it can't");
+    assert!(why.contains("can't work on a story by itself yet"), "{why}");
+}
+
 /// Nobody should see a choice that can't be made.
 #[tokio::test]
 async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
@@ -532,6 +613,17 @@ async fn what_the_form_offers_for_a_repo_with_two_folders_can_be_handed_over() {
         ActionOutcome::Done("PAY-155 is handed to claude.".into())
     );
     stage.stop().await;
+}
+
+/// What the first folder gives is not for this story.
+#[tokio::test]
+async fn what_an_agent_gets_comes_from_the_folder_for_its_story() {
+    let stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") =
+        format!("{}package_servers = [\"pypi.org\"]\n", two_folders());
+    stage.fake.now().servers = vec!["pypi.org".into()];
+    stage.start().await;
 }
 
 /// Under another name, it would be linked a second time.

@@ -5,11 +5,13 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run, Since, Subject,
-    Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
+    Since, Subject, Talk,
 };
+use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -43,8 +45,8 @@ impl Look {
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
             Some(Content::Log(log)) => log.is_final(),
-            // Two commits never change.
-            Some(Content::Since(_)) => true,
+            // Commits never change.
+            Some(Content::Proof(_) | Content::Since(_)) => true,
             _ => false,
         };
         let waited = now.duration_since(self.asked);
@@ -63,17 +65,32 @@ pub struct Looks {
 
 impl Looks {
     /// What to ask for now. There is one question at a time, because the engine
-    /// answers only the last one for sure.
-    pub fn due(&self, wanted: Vec<Subject>, now: Timestamp) -> Option<Subject> {
-        let is_coming = |at: &Subject| matches!(&self.open, Some((_, open)) if open == at);
-        if wanted.iter().any(is_coming) {
-            return None;
-        }
-        let is_due = |at: &Subject| self.find(at).is_none_or(|look| look.is_due(now));
-        wanted.into_iter().find(is_due)
+    /// answers only the last one for sure. What has waited longest comes first.
+    pub fn due(&self, wanted: &[Subject], now: Timestamp) -> Option<Subject> {
+        let is_due = |at: &&Subject| self.find(at).is_none_or(|look| look.is_due(now));
+        let next = wanted.iter().filter(is_due);
+        let next = next.min_by_key(|at| self.asked_at(at))?;
+        self.lets_in(wanted, self.asked_at(next))
+            .then(|| next.clone())
     }
 
-    pub fn ask(&mut self, number: u64, at: Subject, now: Timestamp) {
+    /// Whether a question about something else may end the one on its way. `asked` is when
+    /// that was asked for last. An answer that somebody waits for is only given up for what
+    /// nobody has asked for yet, and only if the page still shows the old one.
+    pub fn lets_in(&self, wanted: &[Subject], asked: Option<Timestamp>) -> bool {
+        let open = self.awaited().filter(|open| wanted.contains(open));
+        open.is_none_or(|open| asked.is_none() && self.read_at(open).is_some())
+    }
+
+    /// When somebody last asked about it.
+    pub fn asked_at(&self, at: &Subject) -> Option<Timestamp> {
+        self.find(at).map(|look| look.asked)
+    }
+
+    /// `wanted` is all that the page shows.
+    pub fn ask(&mut self, number: u64, at: Subject, wanted: &[Subject], now: Timestamp) {
+        // The engine answers only the last one.
+        self.forget_question();
         let old = self.known.iter().position(|look| look.at == at);
         let old = old.map(|index| self.known.remove(index));
         let look = Look {
@@ -86,10 +103,19 @@ impl Looks {
             asked: now,
             ..old.unwrap_or(look)
         });
-        let extra = self.known.len().saturating_sub(KEPT);
-        self.known.drain(..extra);
+        self.drop_old(wanted);
         self.drop_logs();
         self.open = Some((number, at));
+    }
+
+    /// Only the newest stay, and what the page shows: it would be asked for again at once.
+    fn drop_old(&mut self, wanted: &[Subject]) {
+        let mut extra = self.known.len().saturating_sub(KEPT);
+        self.known.retain(|look| {
+            let goes = extra > 0 && !wanted.contains(&look.at);
+            extra -= usize::from(goes);
+            !goes
+        });
     }
 
     /// Only the newest logs stay.
@@ -206,6 +232,17 @@ impl Looks {
         }
     }
 
+    /// What the run waits for, unless GitHub has another attempt of it by now.
+    pub fn deployments(&self, run: &Run) -> Option<&Deployments> {
+        match self.content(&deployments_of(run))? {
+            Content::Deployments(found) => {
+                let is_same = (found.attempt, &found.head) == (run.attempt, &run.head);
+                is_same.then_some(found)
+            }
+            _ => None,
+        }
+    }
+
     pub fn log(&self, at: &Subject) -> Option<&Log> {
         match self.content(at)? {
             Content::Log(log) => Some(log),
@@ -216,6 +253,20 @@ impl Looks {
     pub fn work(&self, work: WorkId) -> Option<&WorkPage> {
         match self.content(&Subject::Work(work))? {
             Content::Work(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn proofs(&self, work: WorkId) -> Option<&ProofPage> {
+        match self.content(&Subject::Proofs(work))? {
+            Content::Proofs(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn proof(&self, at: &Subject) -> Option<&ProofFile> {
+        match self.content(at)? {
+            Content::Proof(file) => Some(file),
             _ => None,
         }
     }
@@ -234,13 +285,13 @@ impl Looks {
         match (content, problem) {
             (Some(_), None) => None,
             (None, None) => Some((LOADING.into(), theme.dim())),
-            (None, Some(why)) => Some((format!("! {why}"), theme.warning())),
+            (None, Some(why)) => Some((format!("{LOOK} {why}"), theme.warning())),
             (Some((_, from)), Some(why)) => {
                 let age = match age(now, *from).as_str() {
                     "now" => "just now".into(),
                     age => format!("{age} ago"),
                 };
-                Some((format!("! This is from {age}. {why}"), theme.warning()))
+                Some((format!("{LOOK} This is from {age}. {why}"), theme.warning()))
             }
         }
     }
@@ -251,6 +302,13 @@ pub fn failure_of(run: &Run) -> Subject {
         repo: run.repo.clone(),
         run: run.id,
         attempt: run.attempt,
+    }
+}
+
+pub fn deployments_of(run: &Run) -> Subject {
+    Subject::Deployments {
+        repo: run.repo.clone(),
+        run: run.id,
     }
 }
 
@@ -281,7 +339,7 @@ pub fn reasons(failure: &Failure) -> Vec<Reason> {
     if failure.is_workflow_broken {
         return vec![alone(BROKEN)];
     }
-    if failure.jobs.is_empty() && !failure.is_running {
+    if failure.jobs.is_empty() && !failure.is_running() {
         return vec![alone(NO_FAILED_JOB)];
     }
     failure.jobs.iter().filter_map(reason).collect()

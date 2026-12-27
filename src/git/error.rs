@@ -4,6 +4,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::branch::NameError;
+use super::not_given::NotGiven;
 use super::push::DroppedBranch;
 use super::refused::Refused;
 use super::repo::Commit;
@@ -69,6 +70,8 @@ pub enum GitError {
     NotLinked(String),
     #[error("Another command is working on this story. Try again when it is done.")]
     AlreadyWorking,
+    #[error("Other stories are getting their ports right now. Try again in a moment.")]
+    PortsBusy,
     #[error("{0:?} is not a repo name like owner/name.")]
     RepoName(String),
     #[error(transparent)]
@@ -145,6 +148,8 @@ pub enum GitError {
     TooBig(#[from] TooBig),
     #[error(transparent)]
     Refused(#[from] Refused),
+    #[error(transparent)]
+    NotGiven(#[from] NotGiven),
     #[error("{} is a link now, but a submodule belongs there. Remove it first.", .0.display())]
     Link(PathBuf),
     #[error("This needs bubblewrap, which is missing or doesn't work here.")]

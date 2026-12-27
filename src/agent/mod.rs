@@ -7,6 +7,7 @@
 mod about;
 mod account;
 mod claude;
+mod codex;
 mod company;
 mod copy;
 mod disks;
@@ -47,6 +48,7 @@ pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
+pub use passed::{Ran, names_of_passed, tests_in};
 pub use program::Sign;
 pub use run::Runner;
 pub use runner::{AgentPlace, StepRunner};

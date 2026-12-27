@@ -120,7 +120,8 @@ pub use rules::{
     TRIES,
 };
 pub use settle::{
-    Answerer, AskedChange, AskedPoint, Dispute, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled,
+    Answerer, AskedChange, AskedPoint, Dispute, Echo, PersonsAnswer, PersonsAnswers, ToSettle,
+    Unsettled,
 };
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{

@@ -6,6 +6,7 @@ use super::index::Index;
 use super::{WorkItem, item_of_pr, work_item};
 use crate::domain::{Check, CheckState, ItemRef, Run, RunState};
 
+/// As long as nobody knows what it is for.
 const DEPLOYMENT: &str = "deployment waits";
 
 /// How the default branch is mostly called, as long as nobody knows its name.
@@ -36,13 +37,22 @@ pub(super) fn check_reasons(s: &Index) -> impl Iterator<Item = WorkItem> {
 
 fn run_reason(s: &Index, run: &Run) -> Option<WorkItem> {
     let reason = match run.state {
-        RunState::WaitingForApproval => DEPLOYMENT.to_string(),
+        RunState::WaitingForApproval => deployment(run),
         state if state.has_failed() && is_on_default_branch(s, run) && !agent_works_on(s, run) => {
             format!("{} failed on {}", run.workflow, run.branch)
         }
         _ => return None,
     };
     Some(work_item(ItemRef::Run(run.id), reason, run.at))
+}
+
+/// Short, because the title of the row needs the room.
+fn deployment(run: &Run) -> String {
+    match run.waits_for.as_deref().unwrap_or_default() {
+        [] => DEPLOYMENT.into(),
+        [name] => format!("deploy to {name} waits"),
+        [first, others @ ..] => format!("deploy to {first} and {} more waits", others.len()),
+    }
 }
 
 fn is_on_default_branch(s: &Index, run: &Run) -> bool {

@@ -12,7 +12,8 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::agent::AgentPlace;
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
-use crate::domain::weakened::WeakChange;
+use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
@@ -112,6 +113,34 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         let (work, commit) = (work.clone(), commit.clone());
         self.run(|inner| async move { inner.changed(&work, &commit).await })
+            .await
+    }
+
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure> {
+        let (work, commit, proposals) = (work.clone(), commit.clone(), proposals.to_vec());
+        self.run(|inner| async move { inner.tests_at(&work, &commit, &proposals).await })
+            .await
+    }
+
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure> {
+        let (work, commit, path) = (work.clone(), commit.clone(), path.to_owned());
+        self.run(|inner| async move { inner.text_at(&work, &commit, &path).await })
+            .await
+    }
+
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        let (work, old, new) = (work.clone(), old.clone(), new.clone());
+        self.run(|inner| async move { inner.is_before(&work, &old, &new).await })
             .await
     }
 

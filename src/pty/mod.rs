@@ -72,9 +72,9 @@ pub use child::{Running, WriteError, stop_all};
 pub(crate) use helper::watch_exit;
 pub use home::{AgentHome, HomeLock};
 pub use leftovers::clear_leftovers;
-pub use network::{FIRST_LOCAL_PORT, Network, PROXY_PORT, is_host, open_network};
+pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
-pub(crate) use network::{Internet, LocalModel, tests as network_tests};
+pub(crate) use network::{Internet, tests as network_tests};
 #[cfg(test)]
 pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
@@ -92,6 +92,9 @@ pub struct Launch {
     /// Variables of the user. The program only gets those that are on our list,
     /// so all of them may be handed over.
     pub env: Vec<(String, String)>,
+    /// Ours for this program, such as a port of its own. All of them reach it, but none
+    /// takes the place of a variable that it has anyway.
+    pub more: Vec<(String, String)>,
     /// Without a terminal it has no meaning.
     pub size: Size,
     pub limits: Limits,

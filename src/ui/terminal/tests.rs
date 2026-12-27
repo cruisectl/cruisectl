@@ -9,7 +9,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Cell;
-use ratatui::style::Style;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use super::lifecycle::*;
@@ -464,15 +463,6 @@ fn a_panic_is_reported_without_its_message() {
     );
     assert!(text.ends_with("Please report it: https://github.com/cruisectl/cruisectl/issues"));
     assert!(!text.contains("made up"), "{text}");
-}
-
-#[test]
-fn no_color_turns_colors_off() {
-    let plain = |value: Option<&str>| theme(value.map(OsStr::new)).good() == Style::new();
-
-    assert!(plain(Some("1")));
-    assert!(!plain(None));
-    assert!(!plain(Some("")), "an empty value counts as not set");
 }
 
 /// Terminals disagree about the width of some emojis, so half of one can stay

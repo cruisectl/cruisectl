@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::error::GitError;
 use super::forget::StillOpen;
+use super::kept_out::{KeptOut, ways_out};
 use super::markers::MarkedFile;
 use super::missing::MissingChange;
 use super::repo::Commit;
@@ -30,6 +31,13 @@ pub enum Refused {
     /// Hand in the paths to take these files all the same.
     #[error("Look at these before they are committed: {}.{}", listed(.0.iter().map(|doubt| doubt.path.as_path())), without_filter(.0))]
     Doubts(Vec<Doubt>),
+    /// Copies of files that Git ignores, see [`WorkFolders::give`](super::WorkFolders::give).
+    /// Nobody can agree to them.
+    #[error(
+        "Files that Git ignores can hold secrets, so nothing was committed or pushed.{}",
+        ways_out(.0)
+    )]
+    Given(Vec<KeptOut>),
     /// The user can say that these are examples, see [`MarkedFile::as_examples`].
     #[error("There are still marks of a conflict in {}. Solve it first.", listed(.0.iter().map(|file| file.path.as_path())))]
     Markers(Vec<MarkedFile>),
@@ -119,16 +127,21 @@ pub enum Doubtful {
 
 const LONGEST_NAME: usize = 100;
 
-/// The first ones. Names of files come from an agent and can be very long.
-fn listed<'a>(paths: impl ExactSizeIterator<Item = &'a Path>) -> String {
+/// Names of files come from an agent and can be very long.
+pub(super) fn readable(path: &Path) -> String {
+    let name = path.display().to_string();
+    let name = name.chars().filter(|c| !c.is_control());
+    name.take(LONGEST_NAME).collect()
+}
+
+pub(super) fn listed<'a>(paths: impl ExactSizeIterator<Item = &'a Path>) -> String {
+    first_ones(paths.map(readable).collect())
+}
+
+pub(super) fn first_ones(mut names: Vec<String>) -> String {
     const SHOWN: usize = 3;
-    let readable = |path: &Path| {
-        let name = path.display().to_string();
-        let name = name.chars().filter(|c| !c.is_control());
-        name.take(LONGEST_NAME).collect::<String>()
-    };
-    let more = paths.len().saturating_sub(SHOWN);
-    let names: Vec<String> = paths.take(SHOWN).map(readable).collect();
+    let more = names.len().saturating_sub(SHOWN);
+    names.truncate(SHOWN);
     let end = if more > 0 {
         format!(" and {more} more")
     } else {

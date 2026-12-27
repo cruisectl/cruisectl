@@ -27,6 +27,7 @@ use super::watch::{Limit, Watch};
 use super::words::Words;
 use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
 use crate::ai;
+use crate::ai::local::OLLAMA_PORT;
 use crate::domain::work::{LimitKind, StepEnd, WorkId};
 use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
 
@@ -36,10 +37,10 @@ type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + S
 /// Runs agents, and the tests of a repo. There is no way to do it without the
 /// sandbox. At most one step of a conversation may run at a time.
 ///
-/// What it runs reaches only its service and what the settings of the user name for
-/// this repo. Each step has a copy of the login. If the program renews it, only the
-/// part comes back of which the service says that it belongs to the same account, so
-/// the user has to log in again some hours later.
+/// What it runs reaches only its service, or one model of Ollama on this computer, and
+/// what the settings of the user name for this repo. Each step has a copy of the login.
+/// If the program renews it, only the part comes back of which the service says that it
+/// belongs to the same account, so the user has to log in again some hours later.
 ///
 /// **Call [`Runner::settle_logins`] when the engine starts.** If an engine ends while a
 /// step runs, the copy of its login stays until then. Show what it says.
@@ -65,6 +66,10 @@ pub struct Runner {
     pub(super) room: Room,
     /// Where a company has the folders with its settings.
     pub(super) company: PathBuf,
+    /// The port of Ollama on this computer.
+    pub(super) ollama: u16,
+    /// How long a step waits for an Ollama that doesn't answer.
+    pub(super) ollama_wait: Duration,
 }
 
 impl Runner {
@@ -81,6 +86,8 @@ impl Runner {
             about_left: Arc::default(),
             room,
             company: company::PLACE.into(),
+            ollama: OLLAMA_PORT,
+            ollama_wait: Duration::from_secs(30),
         }
     }
 
@@ -89,8 +96,12 @@ impl Runner {
     /// anything that an agent made is shown, committed or sent.
     ///
     /// It is an error if something can't be read, also the login itself. Then
-    /// nobody knows, so treat it like a yes. The answer says nothing else on
-    /// purpose: don't tell where it was found together with the text there.
+    /// nobody knows, so treat it like a yes. The answer says nothing else on purpose: don't
+    /// tell where it was found together with the text there.
+    ///
+    /// With `only_local`, there may be no login at all. Say so only if every step of the work
+    /// had a model on this computer. Otherwise a key can be in a result that the user has
+    /// taken away since, and nobody knows it any more.
     ///
     /// It knows the login of now, those with which steps of this runner began, and
     /// those that they renewed, so it helps an agent nothing to replace it. What an
@@ -103,11 +114,17 @@ impl Runner {
     pub fn holds_login(
         &self,
         program: ai::Program,
+        only_local: bool,
         work: &WorkId,
         texts: &[&str],
         files: &[PathBuf],
     ) -> io::Result<bool> {
-        let now = leak::in_use(&self.data_dir, program)?;
+        let now = match leak::in_use(&self.data_dir, program) {
+            Err(error) if only_local && error.kind() == io::ErrorKind::NotFound => {
+                leak::Values::default()
+            }
+            now => now?,
+        };
         let now = now.and(leak::waiting(&self.data_dir, program)?);
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let values = seen.of(work).and(now);
@@ -127,6 +144,7 @@ impl Runner {
             args,
             folder: place.folder.clone(),
             env: place.env(&self.env),
+            more: place.variables.clone(),
             size: Size {
                 rows: 1,
                 columns: 1,
@@ -362,7 +380,9 @@ fn agent_for(job: &StepJob) -> Result<Agent, String> {
     match choice.program {
         ai::Program::Claude => Ok(Agent::Claude(Box::new(Claude::new(job)))),
         ai::Program::OpenCode => Ok(Agent::OpenCode(Box::new(OpenCode::new(job)?))),
-        ai::Program::Copilot => Err(format!("{name} can't work on a story by itself yet")),
+        ai::Program::Copilot | ai::Program::Codex => {
+            Err(format!("{name} can't work on a story by itself yet"))
+        }
     }
 }
 

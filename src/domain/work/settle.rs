@@ -62,6 +62,25 @@ pub struct AskedPoint {
     /// The user has decided about it, but nobody can read any more what.
     pub is_answer_lost: bool,
     pub answers: PersonsAnswers,
+    pub echo: Echo,
+}
+
+/// Why the comment of an AI can hold the words of a stranger. Everybody can get a bot to
+/// answer in a public repo, so elsewhere this is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Echo {
+    /// Its author, if that is a bot that the settings don't name, or a person that they name
+    /// and who isn't known to be allowed to change the repo. Only a bot has `[bot]` at the end.
+    pub bot: Option<String>,
+    /// The first one whose words it can have read in its thread, or in another one where it has
+    /// said the same, and who isn't known to be allowed to change the repo.
+    pub stranger: Option<String>,
+}
+
+impl Echo {
+    pub fn is_possible(&self) -> bool {
+        self.bot.is_some() || self.stranger.is_some()
+    }
 }
 
 /// What people have written below the comment of an AI, and below those in which it has said
