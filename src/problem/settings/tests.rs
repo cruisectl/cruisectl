@@ -104,6 +104,7 @@ fn nothing_set_is_said_too() {
 }
 
 /// Every setting has to be in this one, so that none is forgotten or shown wrong.
+/// The numbers differ, since two that are the same could be mixed up.
 #[test]
 fn every_setting_is_in_the_report() {
     let lines = lines(
@@ -153,6 +154,7 @@ path = "~/secret-two"
 ai_stories = "create"
 [[repos]]
 path = "~/secret-gone"
+ai_stories = "draft"
 "#,
     );
     assert_eq!(
@@ -161,7 +163,7 @@ path = "~/secret-gone"
             "Jira: set up, without a board",
             "GitHub: another host, without a user, own login",
             "AI for texts: copilot, claude with a model, 1 variable",
-            "Stories that AI writes: drafts in 1, created at once in 1, not set in 1 of the repos",
+            "Stories that AI writes: drafts in 2, created at once in 1, not set in 0 of the repos",
             "Limits for agents: 11 at once, 12 waiting pull requests, 13 minutes, 14 turns, \
              15 hours, 16 dollars",
             "Mouse: no",
