@@ -101,19 +101,22 @@ impl LocalModel {
         let enough = grouped(ENOUGH_TOKENS);
         Some(match self.weakness()? {
             Weakness::NoTools => no_tools(name),
-            Weakness::Forgets { .. }
-                if let Some(most) = self.most_tokens.filter(|most| is_too_few(*most)) =>
-            {
-                format!(
-                    "{name} can keep at most {} tokens in mind, and agents need about {enough}. \
-                     Better choose another model.",
-                    grouped(most)
-                )
+            Weakness::Forgets { tokens } => {
+                if let Some(most) = self.most_tokens.filter(|most| is_too_few(*most)) {
+                    // Then no setting helps.
+                    format!(
+                        "{name} can keep at most {} tokens in mind, and agents need about \
+                         {enough}. Better choose another model.",
+                        grouped(most)
+                    )
+                } else {
+                    format!(
+                        "{name} keeps only {} tokens in mind, and agents need about {enough}. \
+                         {FIX}.",
+                        grouped(tokens)
+                    )
+                }
             }
-            Weakness::Forgets { tokens } => format!(
-                "{name} keeps only {} tokens in mind, and agents need about {enough}. {FIX}.",
-                grouped(tokens)
-            ),
             Weakness::Unknown => format!(
                 "Ollama can't say how many tokens {name} will keep in mind, and agents need \
                  about {enough}. {FIX} to be sure."
