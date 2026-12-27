@@ -23,6 +23,7 @@ mod model;
 mod outside;
 mod places;
 mod proxy;
+mod question;
 mod request;
 mod way_out;
 

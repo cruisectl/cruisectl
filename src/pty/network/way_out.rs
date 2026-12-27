@@ -99,6 +99,7 @@ impl WayOut {
             outside,
             refusals,
             patience: proxy::PATIENCE,
+            quiet: proxy::QUIET,
             shared: places::shared(),
         };
         let way = Self {

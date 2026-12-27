@@ -11,57 +11,34 @@ use std::str;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Map, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy, sink};
 use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
-use super::proxy::{Last, Rules, one_way, read_head, refuse};
+use super::proxy::{Last, NoHead, Rules, one_way, read_head, refuse};
+use super::question::{self, No};
 use super::request::{Refusal, is_plain};
 use super::{LocalModel, Refusals};
 
 const PATH: &str = "/v1/chat/completions";
 /// In bytes. A conversation of 256,000 tokens takes one or two million.
 const MOST_BODY: usize = 8 * 1024 * 1024;
-/// A short text can have a million objects, and each takes a lot of memory once it is
-/// read.
-const MOST_OBJECTS: usize = 20_000;
 /// How many questions of one step are read at once. Each can be as long as allowed.
 const MOST_READ: usize = 2;
 /// Why a question is refused, or its answer cut off.
 const MORE: &str = "something came after it";
+const SLOW: &str = "it took too long to arrive";
 /// How long the rest of a refused question is still taken. If the connection was closed
 /// at once, the program could lose the reason.
 const LINGER: Duration = Duration::from_secs(1);
-/// What a question can have in it. The server ignores most of what it doesn't know, but a
-/// newer one could know more.
-const KNOWN: [&str; 18] = [
-    "frequency_penalty",
-    "max_completion_tokens",
-    "max_tokens",
-    "messages",
-    "model",
-    "parallel_tool_calls",
-    "presence_penalty",
-    "reasoning",
-    "reasoning_effort",
-    "response_format",
-    "seed",
-    "stop",
-    "stream",
-    "stream_options",
-    "temperature",
-    "tool_choice",
-    "tools",
-    "top_p",
-];
 
 /// What the connections of one step to its model share.
 pub(super) struct WayToModel {
     model: LocalModel,
     refusals: Refusals,
     patience: Duration,
+    quiet: Duration,
     reading: Semaphore,
 }
 
@@ -71,6 +48,7 @@ impl WayToModel {
             model,
             refusals: rules.refusals.clone(),
             patience: rules.patience,
+            quiet: rules.quiet,
             reading: Semaphore::new(MOST_READ),
         }
     }
@@ -79,7 +57,7 @@ impl WayToModel {
     pub async fn answer(self: Arc<Self>, mut here: TcpStream) {
         match self.ask(&mut here).await {
             Ok(Some(mut there)) => {
-                let sent_more = hand_back(&mut here, &mut there).await;
+                let sent_more = hand_back(&mut here, &mut there, self.quiet).await;
                 if sent_more {
                     self.refusals.add(&self.refused(MORE).to_string());
                 }
@@ -94,10 +72,13 @@ impl WayToModel {
     }
 
     /// The server, once it has the question. `None` if the program ends without a whole
-    /// one or takes too long.
+    /// one.
     async fn ask(&self, here: &mut TcpStream) -> Result<Option<TcpStream>, Refusal> {
-        let Some((head, mut body)) = read_head(here, self.patience).await else {
-            return Ok(None);
+        let (head, mut body) = match read_head(here, self.patience).await {
+            Ok(read) => read,
+            Err(NoHead::Nothing) => return Ok(None),
+            Err(NoHead::TooLong) => return Err(self.refused("its head was too long")),
+            Err(NoHead::TooSlow) => return Err(self.refused(SLOW)),
         };
         let length = self.length(&head)?;
         let Ok(_reading) = self.reading.acquire().await else {
@@ -106,7 +87,8 @@ impl WayToModel {
         if let Some(missing) = length.checked_sub(body.len()) {
             let mut rest = here.take(missing as u64);
             let read = timeout(self.patience, rest.read_to_end(&mut body)).await;
-            if !read.is_ok_and(|read| read.is_ok()) || body.len() < length {
+            let read = read.map_err(|_| self.refused(SLOW))?;
+            if read.is_err() || body.len() < length {
                 return Ok(None);
             }
         } else {
@@ -186,44 +168,13 @@ impl WayToModel {
 
     /// The same question in our own writing, if it is one for this model.
     fn checked(&self, body: &[u8]) -> Result<Vec<u8>, Refusal> {
-        if objects(body) > MOST_OBJECTS {
-            return Err(self.refused("it had too many parts"));
-        }
-        let Ok(Value::Object(question)) = serde_json::from_slice(body) else {
-            return Err(self.refused("it isn't valid JSON"));
-        };
-        // Also another spelling of a name that is known. Servers can take both for the
-        // same.
-        if let Some(name) = question.keys().find(|name| !KNOWN.contains(&name.as_str())) {
-            let name = if is_plain(name) {
-                name
-            } else {
-                "a strange name"
-            };
-            return Err(self.refused(&format!("it had {name} in it")));
-        }
-        let model = question.get("model").and_then(Value::as_str);
-        let model = model.ok_or_else(|| self.refused("it named no model"))?;
-        if model != self.model.name {
-            return Err(Refusal::OtherModel {
-                other: is_plain(model).then(|| model.into()),
+        question::rewrite(body, &self.model.name).map_err(|no| match no {
+            No::OtherModel(other) => Refusal::OtherModel {
+                other: is_plain(&other).then_some(other),
                 model: self.model.name.clone(),
-            });
-        }
-        let messages = question.get("messages").and_then(Value::as_array);
-        if !messages.is_some_and(|all| all.iter().all(is_message)) {
-            // A server could load a picture from an address.
-            return Err(self.refused("its messages weren't only text"));
-        }
-        let is_right = match question.get("tools") {
-            None | Some(Value::Null) => true,
-            Some(Value::Array(tools)) => tools.iter().all(is_tool),
-            Some(_) => false,
-        };
-        if !is_right {
-            return Err(self.refused("it had a tool that the agent doesn't run itself"));
-        }
-        Ok(Value::Object(question).to_string().into_bytes())
+            },
+            No::Because(why) => self.refused(&why),
+        })
     }
 
     fn refused(&self, why: &str) -> Refusal {
@@ -234,47 +185,12 @@ impl WayToModel {
     }
 }
 
-/// How many objects are in this JSON. Reading it stops at the first mistake, so what is
-/// counted after that doesn't matter.
-fn objects(json: &[u8]) -> usize {
-    let (mut count, mut is_in_text, mut is_escaped) = (0, false, false);
-    for byte in json {
-        match byte {
-            _ if is_escaped => is_escaped = false,
-            b'\\' => is_escaped = is_in_text,
-            b'"' => is_in_text = !is_in_text,
-            b'{' if !is_in_text => count += 1,
-            _ => {}
-        }
-    }
-    count
-}
-
-/// One whose names nobody can take for others. In Go, `Type` and `type` are the same.
-fn object(value: &Value) -> Option<&Map<String, Value>> {
-    let is_clear = |name: &String| name.bytes().all(|c| c.is_ascii_lowercase() || c == b'_');
-    let object = value.as_object()?;
-    object.keys().all(is_clear).then_some(object)
-}
-
-fn is_message(message: &Value) -> bool {
-    let is_text =
-        |part: &Value| object(part).is_some_and(|part| part.get("type") == Some(&"text".into()));
-    object(message).is_some_and(|message| match message.get("content") {
-        None | Some(Value::Null | Value::String(_)) => true,
-        Some(Value::Array(parts)) => parts.iter().all(is_text),
-        Some(_) => false,
-    })
-}
-
-/// Whether it is one that the program runs itself, in the sandbox.
-fn is_tool(tool: &Value) -> bool {
-    object(tool).is_some_and(|tool| tool.get("type") == Some(&"function".into()))
-}
-
 /// Until the server has said everything, says nothing for long, or the program goes away.
 /// If the program sends something more, that is the end as well, and `true`.
-async fn hand_back(here: &mut TcpStream, there: &mut TcpStream) -> bool {
+///
+/// A program that only closes its sending side counts as gone, though HTTP allows that.
+/// Ollama takes it the same way, and else a model could go on for nobody.
+async fn hand_back(here: &mut TcpStream, there: &mut TcpStream, quiet: Duration) -> bool {
     let _ = here.set_nodelay(true);
     let last = Last::new();
     let (mut from_here, mut to_here) = here.split();
@@ -282,6 +198,6 @@ async fn hand_back(here: &mut TcpStream, there: &mut TcpStream) -> bool {
     tokio::select! {
         () = one_way(there, &mut to_here, &last) => false,
         read = from_here.read(&mut more) => read.is_ok_and(|count| count > 0),
-        () = last.quiet() => false,
+        () = last.quiet(quiet) => false,
     }
 }

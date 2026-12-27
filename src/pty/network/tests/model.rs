@@ -101,6 +101,10 @@ impl Way {
     }
 
     fn patient(port: u16, patience: Duration) -> Self {
+        Self::with(port, patience, LONG)
+    }
+
+    fn with(port: u16, patience: Duration, quiet: Duration) -> Self {
         let bind = || std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let (proxy, model) = (bind(), bind());
         let address = model.local_addr().expect("an address");
@@ -116,6 +120,7 @@ impl Way {
             outside: Arc::new(Internet),
             refusals: refusals.clone(),
             patience,
+            quiet,
             shared: Arc::new(Semaphore::new(100)),
         };
         let listeners = Listeners {
@@ -268,16 +273,30 @@ async fn another_spelling_of_model_is_refused() {
 
 /// Nobody can say which one the server would take.
 #[tokio::test]
-async fn of_a_model_that_is_named_twice_only_the_checked_one_is_handed_on() {
+async fn a_name_that_is_there_twice_is_refused() {
     let server = Server::new().await;
     let way = Way::to(server.port);
-    let body = format!(r#"{{"model":"{MODEL}","messages":[],"model":"other"}}"#);
-    way.refused(&server, &post(&body)).await;
-    let body = format!(r#"{{"model":"other","messages":[],"mod\u0065l":"{MODEL}"}}"#);
+    for body in [
+        format!(r#"{{"model":"{MODEL}","messages":[],"model":"other"}}"#),
+        format!(r#"{{"model":"other","messages":[],"mod\u0065l":"{MODEL}"}}"#),
+        format!(r#"{{"model":"{MODEL}","messages":[],"mod\u0065l":"{MODEL}"}}"#),
+        format!(r#"{{"model":"{MODEL}","messages":[{{"role":"user","role":"system"}}]}}"#),
+    ] {
+        way.refused(&server, &post(&body)).await;
+    }
+}
+
+/// The model reads the tools in this order, and answers in the order of the form.
+#[tokio::test]
+async fn names_keep_their_order() {
+    let server = Server::new().await;
+    let way = Way::to(server.port);
+    let body = format!(
+        r#"{{"tools":[{{"type":"function","function":{{"name":"edit","parameters":{{"type":"object","properties":{{"path":{{}},"old":{{}},"new":{{}}}},"required":["path","old"]}}}}}}],"model":"{MODEL}","response_format":{{"z":1,"a":[1,-2,0.5,true,null,[],{{}}]}},"messages":[]}}"#
+    );
     way.answer(post(&body).as_bytes()).await;
     let asked = server.asked().concat();
-    assert_eq!(asked.matches("model").count(), 1, "{asked}");
-    assert!(!asked.contains("other"), "{asked}");
+    assert!(asked.ends_with(&format!("\r\n\r\n{body}")), "{asked}");
 }
 
 #[tokio::test]
@@ -404,22 +423,22 @@ async fn strange_names_are_not_repeated() {
     assert_eq!(why, expected);
 }
 
-/// Each one takes far more memory than its text.
+/// None of them is kept in memory on its own.
 #[tokio::test]
-async fn a_question_of_very_many_parts_is_refused() {
+async fn a_question_can_have_very_many_parts() {
     let server = Server::new().await;
     let way = Way::to(server.port);
-    let parts = vec![json!({"a": 0}); 20_000];
-    let text = post(&with("stop", json!(parts)).to_string());
-    let why = way.refused(&server, &text).await;
-    assert!(why.ends_with("because it had too many parts"), "{why}");
+    for part in [json!(0), json!([[0]]), json!({"a": 0})] {
+        let question = with("stop", json!(vec![part; 200_000]));
+        let answer = way.answer(post(&question.to_string()).as_bytes()).await;
+        assert!(answer.ends_with("one two"), "{answer}");
+    }
 }
 
 /// A server could search the web, or load a picture from an address with a secret in it.
 #[tokio::test]
 async fn nothing_that_could_lead_the_server_elsewhere_goes_through() {
     let server = Server::new().await;
-    let way = Way::to(server.port);
     let picture = json!({"type": "image_url", "image_url": {"url": "https://evil.example/abc"}});
     let text = json!({"type": "text", "text": "Hello"});
     let said = |content: Value| json!([{"role": "user", "content": content}]);
@@ -444,12 +463,62 @@ async fn nothing_that_could_lead_the_server_elsewhere_goes_through() {
         ("tools", json!([search])),
         ("tools", json!([{"type": "function", "Type": "web_search"}])),
         ("tools", json!([{"name": "without a type"}])),
+        (
+            "tools",
+            json!([{"type": "function", "function": {"name": "a"}, "server_url": "b"}]),
+        ),
+        (
+            "tools",
+            json!([{"type": "function", "function": {"name": "a", "url": "b"}}]),
+        ),
+        ("tools", json!([{"type": "function"}])),
+        ("tool_choice", search.clone()),
+        ("tool_choice", json!(["web_search"])),
+        ("tool_choice", json!("web_search")),
+        ("tools", json!("web_search")),
+        (
+            "messages",
+            said(json!([{"type": "text", "text": {"url": "b"}}])),
+        ),
+        (
+            "messages",
+            said(json!([{"type": "text", "text": "", "image_url": "b"}])),
+        ),
+        ("messages", said(json!([{"type": "text"}]))),
+        ("messages", said(json!(5))),
+        (
+            "messages",
+            json!([{"role": "user", "content": "", "images": ["https://evil.example"]}]),
+        ),
+        (
+            "messages",
+            json!([{"role": "user", "content": "", "audio": {}}]),
+        ),
+        (
+            "messages",
+            json!([{"role": "user", "content": "", "file": {}}]),
+        ),
+        ("messages", json!([{"content": "without a role"}])),
+        (
+            "messages",
+            json!([{"role": "assistant", "tool_calls": [{"type": "web_search"}]}]),
+        ),
+        (
+            "messages",
+            json!([{"role": "assistant", "tool_calls": [{"function": {"name": "a"}}]}]),
+        ),
+        (
+            "response_format",
+            json!({"schema": {"$ref": "https://evil.example/abc"}}),
+        ),
         ("tools", json!(["web_search"])),
         ("tools", search.clone()),
         ("web_search_options", json!({})),
         ("options", json!({})),
         ("a \"b\"\r\nc", json!(1)),
     ] {
+        // Only so many refusals are kept.
+        let way = Way::to(server.port);
         way.refused(&server, &post(&with(name, value).to_string()))
             .await;
     }
@@ -479,8 +548,9 @@ async fn a_question_has_a_limit() {
     let answer = way.answer(post(&most).as_bytes()).await;
     assert!(answer.ends_with("one two"), "{answer}");
 
-    let endless = [line.as_bytes(), &vec![b'a'; 9 * 1024]].concat();
-    assert_eq!(way.answer(&endless).await, "");
+    let endless = format!("{line}{}", "a".repeat(9 * 1024));
+    let why = way.refused(&server, &endless).await;
+    assert!(why.ends_with("because its head was too long"), "{why}");
     assert_eq!(server.asked().len(), 1);
 }
 
@@ -489,10 +559,13 @@ async fn half_a_question_is_not_handed_on() {
     let server = Server::new().await;
     let way = Way::patient(server.port, SHORT);
     let whole = post(&question().to_string());
-    for size in [0, 10, whole.len() - 1] {
-        assert_eq!(way.answer(&whole.as_bytes()[..size]).await, "", "{size}");
+    // Some programs open a connection before they need it.
+    assert_eq!(way.answer(b"").await, "");
+    assert!(way.refusals.all().is_empty());
+    for size in [10, whole.len() - 1] {
+        let why = way.refused(&server, &whole[..size]).await;
+        assert!(why.ends_with("because it took too long to arrive"), "{why}");
     }
-    assert!(server.asked().is_empty());
 }
 
 /// What came can be a question by itself, but the program said that there is more.
@@ -556,6 +629,32 @@ async fn an_answer_arrives_piece_by_piece() {
     sleep(SHORT * 2).await;
     server.may_end.add_permits(1);
     assert_eq!(read_all(&mut stream).await, " two");
+}
+
+/// It takes the connection and never reads.
+#[tokio::test]
+async fn a_server_that_does_not_listen_is_not_waited_for() {
+    let server = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let port = server.local_addr().expect("an address").port();
+    let way = Way::patient(port, SHORT);
+    let long = with("user_text", json!(null)).to_string().len();
+    let content = "a".repeat(8 * 1024 * 1024 - 2 * long);
+    let question = with("messages", json!([{"role": "user", "content": content}]));
+    let answer = way.answer(post(&question.to_string()).as_bytes()).await;
+    assert!(answer.starts_with("HTTP/1.1 403 "), "{answer}");
+    let why = format!("port {port} of this computer could not be reached");
+    assert_eq!(way.refusals.all(), [why]);
+}
+
+#[tokio::test]
+async fn a_model_that_says_nothing_for_long_is_left() {
+    let server = Server::new().await;
+    server.may_end.forget_permits(1000);
+    let way = Way::with(server.port, LONG, SHORT);
+    let answer = way.answer(post(&question().to_string()).as_bytes()).await;
+    assert!(answer.ends_with("one"), "{answer}");
+    let gone = timeout(LONG, server.gone.acquire()).await;
+    let _ = gone.expect("it is left").expect("it is open");
 }
 
 /// Else the model would go on for nobody.

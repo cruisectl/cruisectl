@@ -39,6 +39,7 @@ impl Proxy {
             outside,
             refusals: refusals.clone(),
             patience,
+            quiet: LONG,
             shared: Arc::clone(shared),
         };
         let listeners = Listeners {
