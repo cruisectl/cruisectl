@@ -3,6 +3,7 @@
 
 mod draw;
 mod reader;
+mod told;
 
 use std::cell::Cell;
 
@@ -10,8 +11,9 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub(in crate::ui) use self::draw::draw_waiting;
 use self::reader::Reader;
+pub(in crate::ui) use self::told::Told;
 use super::post::Area;
-use crate::domain::work::HandOver;
+use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
@@ -28,7 +30,7 @@ pub(in crate::ui) enum AgentWish {
     Start,
     /// The same, after a yes to a fresh Git folder for this reason.
     StartFresh(String),
-    /// Writes the instructions in the user's editor.
+    /// Writes what the agent is told in the user's editor.
     Edit,
     /// Puts the command for the login into the clipboard.
     Copy(String),
@@ -71,7 +73,7 @@ pub(in crate::ui) struct AgentSheet {
     is_moved: bool,
     /// Its column, if somebody else has moved it while the form was open.
     moved_to: Option<String>,
-    told: Area,
+    told: Told,
     task: Reader,
     focus: Row,
     /// Why the last thing didn't work.
@@ -110,8 +112,10 @@ impl WayToWork {
 
 impl AgentSheet {
     /// `told` is what the user wrote before, if they did.
-    pub fn new(offer: AgentOffer, way: Option<WayToWork>, told: Option<String>) -> Self {
-        let told = told.unwrap_or_else(|| offer.instructions.clone());
+    pub fn new(offer: AgentOffer, way: Option<WayToWork>, told: Option<Told>) -> Self {
+        let mut told = told.unwrap_or_else(|| Told::new(offer.instructions.clone()));
+        // They can have written it for an agent that works by itself, and would miss it here.
+        told.go_to(false);
         let mut sheet = Self {
             repo: 0,
             agent: 0,
@@ -120,7 +124,7 @@ impl AgentSheet {
             is_moved: way.is_some(),
             moved_to: None,
             way,
-            told: Area::new(told),
+            told,
             task: Reader::new(offer.task.clone()),
             focus: Row::Told,
             problem: None,
@@ -184,18 +188,19 @@ impl AgentSheet {
         }
     }
 
+    /// The text for the agent as it works now.
     pub fn told(&self) -> &str {
-        self.told.text()
+        self.told.area(self.is_alone).text()
     }
 
-    /// Whether the user has written something of their own.
-    pub fn has_own_words(&self) -> bool {
-        self.told.text() != self.offer.instructions
+    /// All that the user has written, for the next time.
+    pub fn into_told(self) -> Told {
+        self.told
     }
 
     /// The text from the editor.
     pub fn edited(&mut self, text: String) {
-        self.told = Area::new(text);
+        *self.told.area_mut(self.is_alone) = Area::new(text);
         self.focus = Row::Told;
         self.settle();
     }
@@ -245,7 +250,7 @@ impl AgentSheet {
         }
         self.moved_to = column.filter(|_| self.way.is_none()).map(Into::into);
         if !self.rows().contains(&self.focus) {
-            self.focus = if self.is_alone { Row::How } else { Row::Told };
+            self.focus = Row::Told;
         }
     }
 
@@ -285,7 +290,7 @@ impl AgentSheet {
             agent: agent.id.clone(),
             model: agent.model.clone(),
             branch: repo.branch.clone()?,
-            instructions: self.told.text().into(),
+            instructions: self.told().into(),
             task: self.offer.task.clone(),
             fresh,
         })
@@ -299,6 +304,7 @@ impl AgentSheet {
         let both = self.repo().zip(self.agent());
         let (repo, agent) = both.ok_or("There is nothing to start.")?;
         let alone = agent.by_itself.clone()?;
+        let words = OwnWords::of(self.told())?;
         Ok(HandOver {
             story: self.offer.story.clone(),
             account: None,
@@ -308,6 +314,7 @@ impl AgentSheet {
             model: alone.model,
             branch: repo.branch.clone()?,
             reviewer: alone.reviewer,
+            words,
             asks_copilot: repo.asks_copilot,
         })
     }
@@ -355,7 +362,7 @@ impl AgentSheet {
             (self.agents() > 1, Row::Agent),
             (self.offer.by_itself.is_some(), Row::How),
             (has_way, Row::Move),
-            (!self.is_alone, Row::Told),
+            (true, Row::Told),
             (!self.is_alone, Row::Task),
         ];
         let all = all.into_iter().filter(|(is_there, _)| *is_there);
@@ -384,7 +391,6 @@ impl AgentSheet {
                     let command = problem.and_then(|problem| problem.command.clone());
                     return command.map_or(AgentWish::Nothing, AgentWish::Copy);
                 }
-                KeyCode::Char('e') if self.is_alone => return AgentWish::Nothing,
                 KeyCode::Char('e') => return AgentWish::Edit,
                 _ => {}
             }
@@ -393,12 +399,14 @@ impl AgentSheet {
             (KeyCode::Esc, _) => return AgentWish::Close,
             (KeyCode::Tab, _) => self.go(true),
             (KeyCode::BackTab, _) => self.go(false),
-            (KeyCode::Up, Row::Told) if self.told.place().row == 0 => self.go_up(),
+            (KeyCode::Up, Row::Told) if self.told.area(self.is_alone).place().row == 0 => {
+                self.go_up();
+            }
             (KeyCode::Up, Row::Task) if self.task.is_at_top() => self.go(false),
             (_, Row::Told) => {
-                let before = self.told.text().len();
-                self.told.on_key(event);
-                if self.told.text().len() != before {
+                let before = self.told().len();
+                self.told.area_mut(self.is_alone).on_key(event);
+                if self.told().len() != before {
                     self.settle();
                 }
             }
@@ -430,7 +438,10 @@ impl AgentSheet {
                 self.agent = 0;
             }
             Row::Agent => self.agent = next(self.agent, self.agents()),
-            Row::How => self.is_alone = !self.is_alone,
+            Row::How => {
+                self.is_alone = !self.is_alone;
+                self.told.go_to(self.is_alone);
+            }
             Row::Move => self.is_moved = !self.is_moved,
             Row::Told | Row::Task => return,
         }
@@ -439,7 +450,7 @@ impl AgentSheet {
 
     pub fn on_paste(&mut self, text: &str) {
         if self.focus == Row::Told {
-            self.told.insert(text);
+            self.told.area_mut(self.is_alone).insert(text);
             self.settle();
         }
     }
@@ -460,7 +471,7 @@ impl AgentSheet {
         match draw::of_field(row) {
             Some(row) => {
                 self.focus = Row::Told;
-                self.told.point(row, column);
+                self.told.area_mut(self.is_alone).point(row, column);
             }
             None => self.focus = Row::Task,
         }

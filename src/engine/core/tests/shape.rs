@@ -317,6 +317,7 @@ async fn the_chosen_way_and_the_answers_reach_jira() {
         to: status("Released").id,
         via: Some("31".into()),
         fields: vec![answer.clone()],
+        exactly: None,
     };
 
     assert_eq!(t.act(action).await, done("Moved PAY-148 to Done."));

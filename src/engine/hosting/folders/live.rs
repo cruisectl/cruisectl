@@ -11,8 +11,8 @@ use super::failure::without_work;
 use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, tools_of};
 use crate::agent::AgentPlace;
 use crate::clean::clean;
-use crate::domain::Sha;
 use crate::domain::work::WorkPlace;
+use crate::domain::{OpenWork, Sha};
 use crate::engine::works::{Failure, Folders};
 use crate::git::{
     AgentGit, Created, GitError, Imported, LostCommit, Trashed, WorkFolder, WorkFolders,
@@ -94,6 +94,9 @@ pub trait LiveFolders: Send + Sync {
     /// checked out. To be called every few seconds.
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure>;
 
+    /// What the agent in the folder has not saved yet. It can go on meanwhile.
+    async fn open_work(&self, work: &WorkPlace) -> Result<OpenWork, Failure>;
+
     /// Takes over the commits of an agent that has ended. Says what became of them.
     async fn take_over(&self, work: &WorkPlace) -> Result<Option<String>, Failure>;
 
@@ -152,6 +155,17 @@ impl LiveFolders for GitFolders {
         })
     }
 
+    async fn open_work(&self, work: &WorkPlace) -> Result<OpenWork, Failure> {
+        let (folders, folder) = GitFolders::open(self, work).await?;
+        let found = folders.open_work(&folder).await.map_err(failed)?;
+        Ok(OpenWork {
+            files: found.files,
+            commits: found.commits,
+            has_more: found.has_more,
+            has_repos: found.has_repos,
+        })
+    }
+
     async fn take_over(&self, work: &WorkPlace) -> Result<Option<String>, Failure> {
         let (folders, folder) = GitFolders::open(self, work).await?;
         if !is_folder_quiet(&folder).await? {
@@ -200,7 +214,7 @@ impl GitFolders {
         aside: &mut Option<PathBuf>,
     ) -> Result<Opening, NotOpen> {
         // Before anything is made for it.
-        let (_, repo) = self.linked.settings_of(&work.repo).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
         let tools = tools_of(&repo).await?;
         let folders = self.linked.folders(&work.repo).await?;
         let found = folders.find(&work.branch).await.map_err(failed)?;
@@ -458,6 +472,13 @@ impl LiveFolders for Beside<GitFolders> {
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.look(&work).await })
+            .await
+            .map_err(without_work)
+    }
+
+    async fn open_work(&self, work: &WorkPlace) -> Result<OpenWork, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { LiveFolders::open_work(&*inner, &work).await })
             .await
             .map_err(without_work)
     }

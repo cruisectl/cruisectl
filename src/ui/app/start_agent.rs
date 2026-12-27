@@ -13,13 +13,13 @@ use super::dialogs::Dialog;
 use super::shown::Shown;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
-use crate::domain::work::HandOver;
+use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
     Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot, StoryKey,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::hits::Hits;
-use crate::ui::screens::start_agent::{AgentSheet, AgentWish, WayToWork, draw_waiting};
+use crate::ui::screens::start_agent::{AgentSheet, AgentWish, Told, WayToWork, draw_waiting};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -63,18 +63,20 @@ enum Question {
 #[derive(Debug, Default)]
 pub(super) struct Agents {
     /// What the engine hasn't answered.
-    asked: Vec<Asked>,
+    pub asked: Vec<Asked>,
     /// What the user wrote for a story before they closed its form.
-    told: HashMap<(Option<JiraAccount>, StoryKey), String>,
+    told: HashMap<(Option<JiraAccount>, StoryKey), Told>,
     /// What follows a start.
     to_move: Vec<Action>,
 }
 
 #[derive(Debug)]
-struct Asked {
+pub(super) struct Asked {
     ask: u64,
     account: Option<JiraAccount>,
-    story: StoryKey,
+    pub story: StoryKey,
+    /// The ended session that goes on.
+    pub resumes: Option<Uuid>,
     /// Whether an agent starts. Otherwise it only looks.
     starts: bool,
     /// Where the story goes then.
@@ -140,29 +142,36 @@ impl App {
         vec![effect]
     }
 
-    fn ask_agent(
+    pub(super) fn ask_agent(
         &mut self,
         story: StoryKey,
         request: AgentRequest,
         way: Option<WayToWork>,
     ) -> Effect {
-        let told = match &request {
-            AgentRequest::Start(start) => Some(start.instructions.clone()),
-            AgentRequest::Look(_) => None,
+        let (told, resumes) = match &request {
+            AgentRequest::Start(start) => (Some(start.instructions.clone()), None),
+            AgentRequest::Resume(session) => (None, Some(*session)),
+            AgentRequest::Look(_) | AgentRequest::OpenWork(_) => (None, None),
         };
-        self.last_ask += 1;
-        let (ask, account) = (self.last_ask, self.account());
+        let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {
-            ask,
-            account: account.clone(),
+            ask: self.last_ask,
+            account: self.account(),
             story,
-            starts: told.is_some(),
+            starts: told.is_some() || resumes.is_some(),
+            resumes,
             way,
             told,
         });
+        effect
+    }
+
+    /// The answer comes with the number of `last_ask`.
+    pub(super) fn send_to_agents(&mut self, request: AgentRequest) -> Effect {
+        self.last_ask += 1;
         Effect::Send(ToEngine::Agent {
-            ask,
-            account,
+            ask: self.last_ask,
+            account: self.account(),
             request: Box::new(request),
             size: self.panes.size(),
         })
@@ -198,16 +207,25 @@ impl App {
             ..
         } = *starting;
         let of = (account, story);
-        match sheet {
-            Some(sheet) if sheet.has_own_words() => {
-                self.agents.told.insert(of, sheet.told().into());
-                true
+        let Some(told) = sheet.map(AgentSheet::into_told) else {
+            return false;
+        };
+        let has_own = told.has_own();
+        if has_own {
+            self.agents.told.insert(of, told);
+        } else {
+            self.agents.told.remove(&of);
+        }
+        has_own
+    }
+
+    /// An agent has got these words. Later ones for the same story aren't used yet.
+    fn forget_words(&mut self, of: &(Option<JiraAccount>, StoryKey), is_alone: bool, sent: &str) {
+        if let Some(told) = self.agents.told.get_mut(of) {
+            told.forget(is_alone, sent);
+            if !told.has_own() {
+                self.agents.told.remove(of);
             }
-            Some(_) => {
-                self.agents.told.remove(&of);
-                false
-            }
-            None => false,
         }
     }
 
@@ -319,6 +337,9 @@ impl App {
                 if is_awaited {
                     self.close_agent_form();
                 }
+                let words = order.words.as_ref().map_or("", OwnWords::as_str);
+                let of = (order.account.clone(), order.story.clone());
+                self.forget_words(&of, true, words);
                 self.messages.inform(&format!("{text} {IN_QUEUE}"));
                 self.move_after(HANDED_OVER, &order.story, order.account.as_ref(), way);
             }
@@ -375,6 +396,9 @@ impl App {
     }
 
     pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
+        if self.on_open_work(ask, &answer) {
+            return;
+        }
         let mut asked = self.agents.asked.iter();
         let Some(place) = asked.position(|asked| asked.ask == ask) else {
             return;
@@ -416,7 +440,15 @@ impl App {
                     }
                 }
             }
-            AgentAnswer::Started(session) => self.on_agent_started(session, asked, is_awaited),
+            AgentAnswer::NeedsLogin {
+                why,
+                command,
+                notes,
+            } if asked.resumes.is_some() => self.on_no_login(&why, command, &notes),
+            AgentAnswer::Started(session) => match asked.resumes {
+                Some(old) => self.on_gone_on(old, session, &asked),
+                None => self.on_agent_started(session, asked, is_awaited),
+            },
             // The user has closed the form, so only what became of a start matters.
             AgentAnswer::Changed(_) if asked.starts => self.messages.fail(&format!(
                 "No agent has started for {}: something changed meanwhile. Start it again to see \
@@ -442,7 +474,8 @@ impl App {
             | AgentAnswer::Changed(_)
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
-            | AgentAnswer::Failed(_) => {}
+            | AgentAnswer::Failed(_)
+            | AgentAnswer::OpenWork(_) => {}
         }
     }
 
@@ -488,11 +521,8 @@ impl App {
             let text = format!("An agent works on {} now. It's in :agents.", asked.story);
             self.messages.inform(&text);
         }
-        // They are used. Later ones for the same story aren't.
         let of = (asked.account.clone(), asked.story.clone());
-        if self.agents.told.get(&of) == asked.told.as_ref() {
-            self.agents.told.remove(&of);
-        }
+        self.forget_words(&of, false, asked.told.as_deref().unwrap_or_default());
         self.move_after(STARTED, &asked.story, asked.account.as_ref(), asked.way);
     }
 
