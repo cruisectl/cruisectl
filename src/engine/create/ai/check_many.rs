@@ -17,8 +17,12 @@ use crate::engine::create::desk::Entries;
 const AT_WORK: &str = "Several stories are being checked already. :ready stop ends that.";
 const NONE: &str = "No story is being checked.";
 const NOT_BEGUN: &str = "You stopped it, so nothing was checked.";
+const ENDED_BEFORE: &str = "cruisectl ended, so nothing was checked.";
 const SEVERAL_AIS: &str = "Your settings name different AI programs for the projects of these \
                            stories. Check the stories of one project at a time.";
+const NOT_SAVED: &str = "The answers can't be saved, so each check would have to be paid for again. \
+                         Is the disk full?";
+const AGAIN: &str = "The same command again goes on with the rest.";
 const OTHER_SETTINGS: &str = "Your settings have changed since you said yes.";
 
 /// What has become of some stories.
@@ -38,6 +42,8 @@ struct Tally {
 /// Why the rest isn't checked.
 enum End {
     Stopped,
+    /// With the engine.
+    Closing,
     Trouble(String),
 }
 
@@ -69,7 +75,10 @@ impl Engine {
                     .await
             }
             None => match self.count_checks(account, &stories, &cancel).await {
-                Err(_) if cancel.is_cancelled() => Ok(StoryAnswer::Done(NOT_BEGUN.into())),
+                Err(_) if cancel.is_cancelled() => match self.who_stopped() {
+                    End::Closing => Err(ENDED_BEFORE.into()),
+                    _ => Ok(StoryAnswer::Done(NOT_BEGUN.into())),
+                },
                 counted => counted,
             },
         };
@@ -109,6 +118,9 @@ impl Engine {
         }
         if open.is_empty() {
             return known.without_checks();
+        }
+        if known.unsaved > 0 {
+            return Err(format!("Nothing was checked. {NOT_SAVED}"));
         }
         let choose = self.choose_for_all(account, &open);
         let (question, target) = unless_stopped(cancel, choose).await?;
@@ -152,7 +164,11 @@ impl Engine {
         for (at, key) in stories.iter().enumerate() {
             self.note_progress(id, at);
             if cancel.is_cancelled() {
-                end = Some(End::Stopped);
+                end = Some(self.who_stopped());
+                break;
+            }
+            if tally.unsaved > 0 {
+                end = Some(End::Trouble(NOT_SAVED.into()));
                 break;
             }
             let checked = self.check_in_turn(account, key, Some(agreed), cancel);
@@ -168,7 +184,7 @@ impl Engine {
                 }
                 Ok(Checked::NeedsYes(_)) => Trouble::from(OTHER_SETTINGS),
                 Err(_) if cancel.is_cancelled() => {
-                    end = Some(End::Stopped);
+                    end = Some(self.who_stopped());
                     break;
                 }
                 Err(trouble) => trouble,
@@ -183,6 +199,15 @@ impl Engine {
             has_just_failed |= is_useless;
         }
         tally.after_checks(stories.len(), end)
+    }
+
+    /// For checks that were cancelled.
+    fn who_stopped(&self) -> End {
+        if self.lock().new_stories.is_closing {
+            End::Closing
+        } else {
+            End::Stopped
+        }
     }
 
     fn note_progress(&self, id: Uuid, done: usize) {
@@ -271,7 +296,8 @@ impl Tally {
             )
         };
         text.push_str(
-            " towards your usage. cruisectl can't see how much of that is left.\n\
+            " towards your usage. If an answer can't be used, the AI is asked once more. \
+             cruisectl can't see how much of your usage is left.\n\
              :ready stop ends ",
         );
         text.push_str(if checks == 1 { "it." } else { "them all." });
@@ -314,23 +340,28 @@ impl Tally {
             told if told == all => format!("{told} {stories} {is} checked: {}", self.words()),
             told => format!("{told} of {all} {stories} {is} checked: {}", self.words()),
         };
-        let (parts, is_fine) = match end {
-            None => {
-                let again = " The same command again checks what has changed.";
-                let again = if self.changed > 0 { again } else { "" };
-                let failures = self.failures("isn't", "aren't");
-                let parts = [format!("{result}.{again}")].into_iter().chain(failures);
-                (parts.collect(), true)
-            }
-            Some(End::Stopped) => (vec![format!("You stopped the checks. {result}.")], true),
-            Some(End::Trouble(why)) if self.told == 0 => (vec![format!("{result}: {why}")], false),
-            Some(End::Trouble(why)) => {
-                let rest =
-                    format!("The rest isn't: {why} The same command again goes on with the rest.");
-                (vec![format!("Only {result}. {rest}")], false)
-            }
+        let failures = match end {
+            None => self.failures("isn't", "aren't"),
+            Some(_) => self.failures("failed before", "failed before"),
         };
-        self.answer(parts, is_fine)
+        let (text, is_fine) = match end {
+            None if self.changed > 0 => {
+                let again = "The same command again checks what has changed.";
+                (format!("{result}. {again}"), true)
+            }
+            None => (format!("{result}."), true),
+            Some(End::Stopped) => (format!("You stopped the checks. {result}."), true),
+            Some(End::Closing) => {
+                let text = format!("cruisectl ended during the checks. {result}. {AGAIN}");
+                (text, false)
+            }
+            Some(End::Trouble(why)) if self.told == 0 => (format!("{result}: {why}"), false),
+            Some(End::Trouble(why)) => (
+                format!("Only {result}. The rest isn't: {why} {AGAIN}"),
+                false,
+            ),
+        };
+        self.answer([text].into_iter().chain(failures).collect(), is_fine)
     }
 
     /// Whatever went wrong is told as a failure.
@@ -463,7 +494,13 @@ mod tests {
         };
         let lost = "Some of this couldn't be saved, so it's lost when the engine ends.";
 
-        for end in [None, Some(End::Stopped), Some(End::Trouble("No.".into()))] {
+        let ends = [
+            None,
+            Some(End::Stopped),
+            Some(End::Closing),
+            Some(End::Trouble("No.".into())),
+        ];
+        for end in ends {
             let told = tally.after_checks(2, end);
             assert!(
                 told.as_ref().is_err_and(|text| text.ends_with(lost)),

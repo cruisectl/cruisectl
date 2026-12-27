@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::consent::{AskFirst, Chosen, Purpose};
 use super::suggest::{LookKind, unless_stopped};
-use super::{Account, AiDesk, Engine, STOPPED};
+use super::{Account, AiDesk, Engine};
 use crate::ai::{AiError, Answer, Choice};
 use crate::clean::clean;
 use crate::domain::{
@@ -164,7 +164,7 @@ impl Engine {
         // What was paid for stays, also if the stop came a moment later.
         checked.map_err(|trouble| {
             if cancel.is_cancelled() {
-                STOPPED.into()
+                self.lock().new_stories.why_stopped().into()
             } else {
                 trouble.why
             }

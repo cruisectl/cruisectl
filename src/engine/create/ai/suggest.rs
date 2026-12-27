@@ -68,7 +68,7 @@ impl Engine {
         let found = self.look_for(account, epic, agreed, &cancel).await;
         self.lock().new_stories.looks.retain(|look| look.id != id);
         if cancel.is_cancelled() {
-            return Err(STOPPED.into());
+            return Err(self.lock().new_stories.why_stopped().into());
         }
         found
     }

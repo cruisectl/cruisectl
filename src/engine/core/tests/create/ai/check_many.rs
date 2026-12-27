@@ -6,6 +6,7 @@ use serde_json::json;
 use super::check::{answer, checker, done, failed};
 use super::*;
 use crate::domain::{ChecksUnderWay, MOST_CHECKS, Readiness, StoryKey};
+use crate::engine::core::tests::noted::run_sql;
 use crate::ports::PortError;
 
 const CHECKS: Uuid = Uuid::from_u128(19);
@@ -60,7 +61,8 @@ async fn the_question_names_the_number_of_checks_and_nothing_starts_before_it() 
         question,
         "Check 2 stories with Claude Code?\n\
          That starts 2 checks, one after the other. Each one takes 3 minutes at most and counts \
-         towards your usage. cruisectl can't see how much of that is left.\n\
+         towards your usage. If an answer can't be used, the AI is asked once more. cruisectl \
+         can't see how much of your usage is left.\n\
          :ready stop ends them all.\n\
          1 more needs no check: 1 unclear."
     );
@@ -470,4 +472,98 @@ async fn an_odd_answer_from_jira_is_about_one_story() {
     let why = failed(a.ask(many(&[FIRST, SECOND])).await);
 
     assert!(why.starts_with("2 can't be checked"), "{why}");
+}
+
+const FULL_DISK: &str = "\
+    CREATE TRIGGER no_new BEFORE INSERT ON ready BEGIN SELECT RAISE(ABORT, 'full'); END; \
+    CREATE TRIGGER no_other BEFORE UPDATE ON ready BEGIN SELECT RAISE(ABORT, 'full'); END;";
+
+/// Otherwise each of them would be paid for again.
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_can_not_be_saved_ends_the_rest() {
+    let a = checker().await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+    run_sql(&a.w.t, FULL_DISK);
+
+    let why = failed(a.ask(agreed(&[FIRST, SECOND, THIRD])).await);
+
+    assert_eq!(
+        why,
+        "Only 1 of 3 stories is checked: 1 ready. The rest isn't: The answers can't be saved, so \
+         each check would have to be paid for again. Is the disk full? The same command again \
+         goes on with the rest. Some of this couldn't be saved, so it's lost when the engine ends."
+    );
+    assert_eq!(a.ai.runs().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nobody_is_asked_to_pay_for_answers_that_can_not_be_saved() {
+    let a = checker().await;
+    run_sql(&a.w.t, FULL_DISK);
+
+    let why = failed(a.ask(many(&[BARE, FIRST])).await);
+
+    assert!(why.starts_with("Nothing was checked. "), "{why}");
+}
+
+/// The user has paid for it too.
+#[tokio::test(start_paused = true)]
+async fn an_end_names_what_failed_before_it() {
+    let useless = || Err(AiError::Unusable(Program::Claude));
+    let before = "PAY-155 failed before: Claude Code gave no usable answer.";
+    let a = checker().await;
+    a.ai.say(useless());
+    a.ai.say(Ok(answer("ready", "", &[])));
+    a.ai.say(Err(AiError::Failed {
+        program: Program::Claude,
+        code: Some(1),
+    }));
+    let why = failed(a.ask(agreed(&[FIRST, SECOND, THIRD])).await);
+    assert!(why.starts_with("Only 1 of 3 stories is checked"), "{why}");
+    assert!(why.contains(before), "{why}");
+
+    let a = checker().await;
+    a.ai.say(useless());
+    a.ai.take(60);
+    let checking = a.start(agreed(&[FIRST, SECOND, THIRD])).await;
+    wait_ms(61_000).await;
+    done(a.ask(AiRequest::StopChecks).await);
+    let why = failed(checking.await.expect("no panic"));
+    assert!(why.starts_with("You stopped the checks."), "{why}");
+    assert!(why.contains(before), "{why}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_engine_that_ends_does_not_blame_the_user() {
+    let a = checker().await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+    a.ai.take(60);
+    let checking = a.start(agreed(&[FIRST, SECOND])).await;
+    wait_ms(61_000).await;
+    a.w.t.engine.give_up_waiting();
+    assert_eq!(
+        failed(checking.await.expect("no panic")),
+        "cruisectl ended during the checks. 1 of 2 stories is checked: 1 ready. The same command \
+         again goes on with the rest."
+    );
+
+    let a = checker().await;
+    a.w.t.fake.on_story(after(30));
+    let reading = a.begin(many(&[FIRST, SECOND]));
+    wait_ms(10).await;
+    a.w.t.engine.give_up_waiting();
+    let why = failed(reading.await.expect("no panic"));
+    assert_eq!(why, "cruisectl ended, so nothing was checked.");
+
+    let a = checker().await;
+    a.ai.take(60);
+    let one = AiRequest::Check {
+        id: Uuid::from_u128(9),
+        story: StoryKey(FIRST.into()),
+        agreed: None,
+    };
+    let checking = a.start(one).await;
+    a.w.t.engine.give_up_waiting();
+    let why = failed(checking.await.expect("no panic"));
+    assert_eq!(why, "cruisectl ended while the AI was at work.");
 }

@@ -41,6 +41,7 @@ pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop 
 const NO_AI: &str = "No AI can write stories here.";
 const TOO_LATE: &str = "The AI is done with this story already, so it can't be stopped.";
 const STOPPED: &str = "You stopped the AI.";
+const ENDED_AT_WORK: &str = "cruisectl ended while the AI was at work.";
 const ENGINE_ENDED: &str = "cruisectl ended while the AI was writing, so nothing was created.";
 
 /// What is needed to ask an AI.
@@ -144,6 +145,15 @@ async fn in_background<T: Send + 'static>(
 }
 
 impl Entries {
+    /// For what was cancelled.
+    fn why_stopped(&self) -> &'static str {
+        if self.is_closing {
+            ENDED_AT_WORK
+        } else {
+            STOPPED
+        }
+    }
+
     /// Stops every AI, and lets none start any more.
     pub fn end_ai(&mut self) {
         self.is_closing = true;
