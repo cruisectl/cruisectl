@@ -2,11 +2,11 @@
 
 use std::fmt;
 
-use super::{StuckAgent, StuckBy, StuckUnread};
+use super::{StuckAgent, StuckBy, StuckReason, StuckTurn, StuckUnread};
 use crate::clean::{clean, cut_to};
 use crate::domain::checks::quoted;
 use crate::domain::numbers::StopKind;
-use crate::domain::{How, Need, RunState, Wants};
+use crate::domain::{How, MergeBlock, Need, RunState, Wants};
 
 /// So many characters of a name of a person, a program or a project.
 const LONGEST_NAME: usize = 40;
@@ -24,13 +24,14 @@ impl StuckBy {
                 waits_for,
             } => {
                 let of = workflow.as_ref().filter(|workflow| *workflow != name);
+                let of = of.filter(|workflow| !clean(workflow).trim().is_empty());
                 let of = of.map(|workflow| format!(" of {}", quoted(workflow)));
                 let need = match need {
                     Need::Optional => ", not required",
                     Need::Required | Need::Unknown => "",
                 };
                 let (of, stands) = (of.unwrap_or_default(), check(*state, waits_for));
-                format!("{}{of} {stands}{need}", quoted(name))
+                format!("{}{of} {stands}{need}", named("a check", name))
             }
             Self::ChangesWanted(who) => format!("{} wants changes", person(who)),
             Self::ReviewOf(who) | Self::AiReviewOf(who) => {
@@ -42,6 +43,8 @@ impl StuckBy {
             Self::AiComments(count) => format!("{count} comments of an AI are open"),
             Self::UnreadThreads(1) => "1 open thread".into(),
             Self::UnreadThreads(count) => format!("{count} open threads"),
+            Self::Weakened(1) => "a check was weakened".into(),
+            Self::Weakened(count) => format!("{count} checks were weakened"),
             Self::Merge(block) => block.short(),
             Self::ClosedUnmerged => "closed without a merge".into(),
             Self::NoMoveRight(project) => {
@@ -50,6 +53,32 @@ impl StuckBy {
         }
     }
 
+    /// What it is, as a sentence without its end.
+    fn sentence(&self) -> String {
+        if let Self::Merge(block) = self {
+            // Its next step comes after the first full stop, and no name is in there.
+            let text = block.to_string();
+            let end = text.find(". ").unwrap_or(text.len());
+            return text[..end].into();
+        }
+        let short = self.short();
+        // The names of agents and people stay as they are.
+        if matches!(
+            self,
+            Self::Agent { name: Some(_), .. } | Self::ChangesWanted(_)
+        ) {
+            return short;
+        }
+        let mut rest = short.chars();
+        let first: String = rest
+            .next()
+            .into_iter()
+            .flat_map(char::to_uppercase)
+            .collect();
+        first + rest.as_str()
+    }
+
+    /// What the user can do about it if it is their turn.
     fn next(&self) -> &'static str {
         match self {
             Self::Agent { stands, .. } => stands.next(),
@@ -62,11 +91,12 @@ impl StuckBy {
                 Some(_) => "Open it to see why.",
             },
             Self::ChangesWanted(_) => "Make them and ask again.",
-            Self::ReviewOf(_) => "Give it if it's yours, or remind them.",
+            Self::ReviewOf(_) => "Give it.",
             Self::AiReviewOf(_) => "Wait for it.",
             Self::Comments { .. } | Self::UnreadThreads(_) => "Read and answer.",
             Self::AiComments(_) => "Fix what they name, or reject it with a reason.",
             Self::ClosedUnmerged => "Open it again, or begin a new one.",
+            Self::Weakened(_) => "Say why that is fine, or have it undone.",
             Self::NoMoveRight(_) => "Ask somebody who may.",
             // It has a sentence of its own.
             Self::Merge(_) => "",
@@ -74,25 +104,29 @@ impl StuckBy {
     }
 }
 
-impl fmt::Display for StuckBy {
+impl fmt::Display for StuckReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Self::Merge(block) = self {
-            return block.fmt(f);
-        }
-        let short = self.short();
-        let mut rest = short.chars();
-        // The names of agents and people stay as they are.
-        let first: String = match self {
-            Self::Agent { name: Some(_), .. } | Self::ChangesWanted(_) => {
-                rest.next().into_iter().collect()
-            }
-            _ => rest
-                .next()
-                .into_iter()
-                .flat_map(char::to_uppercase)
-                .collect(),
+        let what = self.why.sentence();
+        let is_review = matches!(self.why, StuckBy::ReviewOf(_));
+        let next = match &self.turn {
+            StuckTurn::You => match &self.why {
+                StuckBy::Merge(block) => return block.fmt(f),
+                why => why.next().into(),
+            },
+            StuckTurn::Person(_) if is_review => "Remind them.".into(),
+            StuckTurn::Person(name) => format!("It's up to {}.", person(name)),
+            StuckTurn::Somebody => match &self.why {
+                StuckBy::ReviewOf(_) => "Give it if you are in that team, or remind them.".into(),
+                StuckBy::NoMoveRight(_) | StuckBy::Merge(MergeBlock::NoRight) => {
+                    "Ask somebody who may.".into()
+                }
+                _ => "Remind whoever was asked.".into(),
+            },
+            StuckTurn::Agent(None) => "An agent is at it.".into(),
+            StuckTurn::Agent(name) => format!("{} is at it.", agent(name.as_deref())),
+            StuckTurn::Nobody => "Wait for it.".into(),
         };
-        write!(f, "{first}{}. {}", rest.as_str(), self.next())
+        write!(f, "{what}. {next}")
     }
 }
 
@@ -190,9 +224,9 @@ fn check(state: Option<RunState>, waits_for: &[String]) -> String {
         Some(RunState::ActionRequired) => "needs somebody on GitHub",
         Some(RunState::WaitingForApproval) => match waits_for {
             [] => "waits for an approval",
-            [one] => return format!("waits for an approval for {}", quoted(one)),
+            [one] => return format!("waits for an approval for {}", named("an environment", one)),
             [first, others @ ..] => {
-                let first = quoted(first);
+                let first = named("an environment", first);
                 return format!(
                     "waits for an approval for {first} and {} more",
                     others.len()
@@ -233,10 +267,24 @@ impl fmt::Display for StuckUnread {
                     "{service} wants a pause, so this can be old. Wait for the next sync."
                 )
             }
+            Self::Trouble => f.write_str(
+                "Something doesn't work right now, so this can be old or incomplete. \
+                 Read the message about it.",
+            ),
             Self::Cut => f.write_str(
                 "Some data is too large to show, so a reason can be missing. Look on GitHub.",
             ),
         }
+    }
+}
+
+/// The name of a check or an environment, which GitHub can leave empty.
+fn named(what: &str, name: &str) -> String {
+    let name = quoted(name);
+    if name.starts_with('"') {
+        name
+    } else {
+        format!("{what} {name}")
     }
 }
 

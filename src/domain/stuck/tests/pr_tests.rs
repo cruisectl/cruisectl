@@ -1,6 +1,7 @@
 //! What stops a pull request, apart from its checks.
 
 use super::*;
+use crate::domain::work::Phase;
 use crate::domain::{
     Flaw, Person, RemarkHead, Review, SessionState, ThreadHead, ThreadId, Verdict,
 };
@@ -229,11 +230,12 @@ fn comments_of_an_ai_are_counted_apart_and_after_the_others() {
         flaws: vec![flaw(&one), flaw(&two)],
         gaps: Vec::new(),
     };
+    let settled = of_ai(1);
     let first = one.id.clone();
     let pr = Pr {
         clean,
         draft: true,
-        remarks: Some(vec![one, two]),
+        remarks: Some(vec![settled, one, two]),
         ..fine()
     };
     let why = of_pr(pr);
@@ -370,4 +372,93 @@ fn a_gap_is_named_if_it_can_hide_a_reason() {
     ] {
         assert_eq!(unread(vec![gap.clone()], Vec::new()), [], "{gap:?}");
     }
+}
+
+fn in_thread(remark: RemarkHead) -> RemarkHead {
+    let id = ThreadId("a".into());
+    let is_resolved = false;
+    RemarkHead {
+        thread: Some(ThreadHead {
+            id,
+            is_resolved,
+            unread: 0,
+        }),
+        ..remark
+    }
+}
+
+#[test]
+fn nobody_has_to_answer_what_the_author_wrote() {
+    for author in [alex(), lena()] {
+        let its_own = in_thread(remark(author.clone(), 5));
+        let pr = Pr {
+            author,
+            remarks: Some(vec![its_own]),
+            ..fine()
+        };
+        assert!(of_pr(pr.clone()).is_free());
+        // GitHub still wants its thread to be resolved.
+        let merge = blocked(vec![MergeBlock::OpenThreads(1)]);
+        assert_eq!(texts(&of_pr(Pr { merge, ..pr })), ["1 open thread"]);
+    }
+}
+
+#[test]
+fn a_fix_that_nobody_can_confirm_is_named_and_hides_no_thread() {
+    let of_ai = |second| RemarkHead {
+        from_ai: true,
+        ..in_thread(remark(jonas(), second))
+    };
+    let remarks = vec![of_ai(4), of_ai(5)];
+    let gaps = remarks.iter().map(|x| Gap::FixUnconfirmed(x.id.clone()));
+    let why = of_pr(Pr {
+        clean: Cleanliness::Unknown(gaps.collect()),
+        merge: blocked(vec![MergeBlock::OpenThreads(1)]),
+        remarks: Some(remarks),
+        ..fine()
+    });
+    assert_eq!(texts(&why), ["1 open thread"]);
+    assert_eq!(why.unread.len(), 1, "the same words only once");
+}
+
+#[test]
+fn a_weakened_check_is_a_reason_until_its_agent_asks_about_it() {
+    use crate::domain::weakened::WeakId;
+    let flaw = |id: &str| Flaw::Weakened(WeakId(id.into()));
+    let with = |flaws| Pr {
+        clean: Cleanliness::NotClean {
+            flaws,
+            gaps: Vec::new(),
+        },
+        ..fine()
+    };
+    let one = of_pr(with(vec![flaw("a")]));
+    let reason = only(&one);
+    assert_eq!(reason.why.short(), "a check was weakened");
+    assert_eq!(
+        (&reason.turn, &reason.opens),
+        (&StuckTurn::You, &StuckPlace::Pr)
+    );
+
+    let mut s = with_pr(with(vec![flaw("a"), flaw("b"), Flaw::Conflict]));
+    let work = WorkView {
+        pr: Some(pr_id(1)),
+        ..work("PAY-1", Phase::WithTeam, 5)
+    };
+    let id = work.id;
+    s.works = Some(vec![work]);
+    let known = why(&s);
+    assert_eq!(texts(&known), ["2 checks were weakened", "conflicts"]);
+    assert_eq!(known.reasons[0].opens, StuckPlace::Work(id));
+
+    let holds = crate::domain::samples::holds();
+    let mut asks = holds.into_iter();
+    let asks = asks.find(|hold| StopKind::of(hold) == StopKind::WeakenedChecks);
+    let work = &mut s.works.as_mut().expect("works")[0];
+    (work.phase, work.hold) = (Phase::Checking, asks);
+    let asked = ["claude asks about weakened checks", "conflicts"];
+    assert_eq!(texts(&why(&s)), asked);
+    // It asks about those of another pull request.
+    s.works.as_mut().expect("works")[0].pr = Some(pr_id(2));
+    assert_eq!(why(&s).reasons.len(), 3);
 }

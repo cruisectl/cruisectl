@@ -4,13 +4,15 @@ use std::collections::HashSet;
 
 use jiff::Timestamp;
 
-use super::{About, StuckBy, StuckPlace, StuckReason, StuckTurn, StuckUnread};
+use super::{About, StuckBy, StuckPlace, StuckReason, StuckTurn, StuckUnread, is_work_of};
+use crate::domain::numbers::StopKind;
 use crate::domain::{Flaw, Gap, MergeBlock, MergeState, Pr, RemarkHead, Review, RunState, Verdict};
 
 impl About<'_> {
     pub(super) fn of_pr(&self, pr: &Pr) -> Vec<StuckReason> {
         [
             self.of_checks(pr),
+            self.of_weakened(pr).into_iter().collect(),
             self.of_blocks(pr),
             self.of_reviewers(pr),
             self.of_comments(pr),
@@ -34,6 +36,20 @@ impl About<'_> {
         let all = by.iter().cloned().chain(others);
         let all = all.filter(|block| self.is_unexplained(pr, block));
         all.map(|block| self.of_block(pr, block)).collect()
+    }
+
+    fn of_weakened(&self, pr: &Pr) -> Option<StuckReason> {
+        let flaws = pr.clean.flaws().iter();
+        let count = flaws
+            .filter(|flaw| matches!(flaw, Flaw::Weakened(_)))
+            .count();
+        let work = self.works.iter().find(|work| is_work_of(work, pr));
+        // Then the agent asks about it, which is a reason already.
+        let hold = work.and_then(|work| work.hold.as_ref());
+        let is_asked = hold.is_some_and(|hold| StopKind::of(hold) == StopKind::WeakenedChecks);
+        let opens = work.map_or(StuckPlace::Pr, |work| StuckPlace::Work(work.id));
+        let why = StuckBy::Weakened(count);
+        (count > 0 && !is_asked).then(|| about(pr, why, StuckTurn::You, None, opens))
     }
 
     /// Whether nothing else here says the same with more details.
@@ -121,7 +137,7 @@ impl About<'_> {
             StuckTurn::Person(pr.author.name.clone())
         };
         let mut by_person: Vec<Vec<&RemarkHead>> = Vec::new();
-        for remark in open_remarks(pr).filter(|remark| !remark.from_ai) {
+        for remark in waiting_remarks(pr).filter(|remark| !remark.from_ai) {
             let is_same = |known: &&mut Vec<&RemarkHead>| known[0].author.id == remark.author.id;
             match by_person.iter_mut().find(is_same) {
                 Some(known) => known.push(remark),
@@ -143,7 +159,9 @@ impl About<'_> {
         let of_ai = of_ai.filter(|flaw| matches!(flaw, Flaw::OpenAiRemark(_)));
         let of_ai = Some(of_ai.count()).filter(|count| *count > 0);
         let of_ai = of_ai.map(|count| {
-            let known: Vec<_> = open_remarks(pr).filter(|remark| remark.from_ai).collect();
+            let known: Vec<_> = waiting_remarks(pr)
+                .filter(|remark| remark.from_ai)
+                .collect();
             reason(StuckBy::AiComments(count), &known)
         });
         let unread = pr.unread_threads();
@@ -152,14 +170,12 @@ impl About<'_> {
     }
 
     pub(super) fn unread_of(&self, pr: &Pr) -> Vec<StuckUnread> {
-        let of_merge = match &pr.merge {
-            MergeState::Blocked { gaps, .. } | MergeState::Unknown(gaps) => &gaps[..],
-            MergeState::Ready => &[],
-        };
         let mut all: Vec<Gap> = Vec::new();
-        for gap in of_merge.iter().chain(pr.clean.gaps()) {
+        for gap in gaps_of_merge(pr).iter().chain(pr.clean.gaps()) {
             let is_ours = *gap != Gap::RightUnknown || self.snapshot.is_me(&pr.author);
-            if is_ours && hides_reasons(gap) && !all.contains(gap) {
+            // Two comments can have the same gap.
+            let is_told = all.iter().any(|known| known.to_string() == gap.to_string());
+            if is_ours && self.hides_reasons(pr, gap) && !is_told {
                 all.push(gap.clone());
             }
         }
@@ -176,6 +192,37 @@ impl About<'_> {
         all.sort();
         let of_pr = |gap| StuckUnread::OfPr(pr.id.clone(), gap);
         all.into_iter().map(of_pr).collect()
+    }
+
+    /// Whether something can stop the pull request that nobody sees because of this gap. The
+    /// others are reasons already, or only matter for "clean".
+    fn hides_reasons(&self, pr: &Pr, gap: &Gap) -> bool {
+        match gap {
+            Gap::NotReadYet
+            | Gap::ChecksNotReadable
+            | Gap::SourceFailed(_)
+            | Gap::MoreThanWeRead(_)
+            | Gap::MaybeReplaced(_)
+            | Gap::RequiredUnknown
+            | Gap::RequiredAppUnknown(_)
+            | Gap::CheckUnclear(_)
+            | Gap::FixUnconfirmed(_)
+            | Gap::RightUnknown
+            | Gap::QueueUnknown
+            | Gap::MergeStateUnclear
+            | Gap::MergeStatePending => true,
+            // They may still be to come, but not in a repo without any.
+            Gap::NoCheckRan => self.snapshot.runs.iter().any(|run| run.repo == pr.id.repo),
+            Gap::RequiredMissing(_)
+            | Gap::CheckStale(_)
+            | Gap::StillRunning(_)
+            | Gap::ApprovalPending(_)
+            | Gap::CancelledThenSkipped { .. }
+            | Gap::AiReviewPending(_)
+            | Gap::ChecksChanged(_)
+            | Gap::AiReviewUnclear { .. }
+            | Gap::AiReviewOutdated(_) => false,
+        }
     }
 }
 
@@ -201,43 +248,33 @@ fn is_ai(pr: &Pr, review: &Review) -> bool {
     !review.is_team && pr.clean.gaps().iter().any(is_its)
 }
 
-fn open_remarks(pr: &Pr) -> impl Iterator<Item = &RemarkHead> {
-    pr.remarks.iter().flatten().filter(|remark| remark.open)
+pub(super) fn gaps_of_merge(pr: &Pr) -> &[Gap] {
+    match &pr.merge {
+        MergeState::Blocked { gaps, .. } | MergeState::Unknown(gaps) => gaps,
+        MergeState::Ready => &[],
+    }
+}
+
+/// Those that become a reason. Nobody has to answer what the author wrote, and of an AI only
+/// counts what the state of the pull request names.
+fn waiting_remarks(pr: &Pr) -> impl Iterator<Item = &RemarkHead> {
+    let is_flaw = |remark: &RemarkHead| {
+        let mut flaws = pr.clean.flaws().iter();
+        flaws.any(|flaw| matches!(flaw, Flaw::OpenAiRemark(id) if *id == remark.id))
+    };
+    let waits = move |remark: &&RemarkHead| {
+        if remark.from_ai {
+            is_flaw(remark)
+        } else {
+            remark.open && remark.author.id != pr.author.id
+        }
+    };
+    pr.remarks.iter().flatten().filter(waits)
 }
 
 /// In how many unresolved threads there is a comment that still waits.
 fn commented_threads(pr: &Pr) -> usize {
-    let threads = open_remarks(pr).filter_map(|remark| remark.thread.as_ref());
+    let threads = waiting_remarks(pr).filter_map(|remark| remark.thread.as_ref());
     let open = threads.filter(|thread| !thread.is_resolved);
     open.map(|thread| &thread.id).collect::<HashSet<_>>().len()
-}
-
-/// Whether something can stop the pull request that nobody sees because of this gap. The
-/// others are reasons already, or only matter for "clean".
-fn hides_reasons(gap: &Gap) -> bool {
-    match gap {
-        Gap::NotReadYet
-        | Gap::ChecksNotReadable
-        | Gap::SourceFailed(_)
-        | Gap::MoreThanWeRead(_)
-        | Gap::MaybeReplaced(_)
-        | Gap::RequiredUnknown
-        | Gap::RequiredAppUnknown(_)
-        | Gap::CheckUnclear(_)
-        | Gap::RightUnknown
-        | Gap::QueueUnknown
-        | Gap::MergeStateUnclear
-        | Gap::MergeStatePending => true,
-        Gap::RequiredMissing(_)
-        | Gap::CheckStale(_)
-        | Gap::StillRunning(_)
-        | Gap::ApprovalPending(_)
-        | Gap::CancelledThenSkipped { .. }
-        | Gap::AiReviewPending(_)
-        | Gap::ChecksChanged(_)
-        | Gap::NoCheckRan
-        | Gap::FixUnconfirmed(_)
-        | Gap::AiReviewUnclear { .. }
-        | Gap::AiReviewOutdated(_) => false,
-    }
 }

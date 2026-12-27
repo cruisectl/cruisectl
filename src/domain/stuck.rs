@@ -11,7 +11,7 @@ use super::numbers::StopKind;
 use super::work::{Waiting, WorkId, WorkView};
 use super::{
     Gap, How, MergeBlock, Need, Pause, Pr, PrId, PrState, RemarkId, Right, RunIndex, RunState,
-    Session, Snapshot, StoryKey, Wants, is_done, newest_sessions,
+    Session, Snapshot, StoryKey, Wants, is_done,
 };
 
 mod agents;
@@ -77,6 +77,8 @@ pub enum StuckBy {
     AiComments(usize),
     /// So many open threads that nobody has read here.
     UnreadThreads(u32),
+    /// So many checks that an agent weakened, and nobody has said why that is fine.
+    Weakened(usize),
     /// Anything else that stops a merge.
     Merge(MergeBlock),
     ClosedUnmerged,
@@ -154,6 +156,8 @@ pub enum StuckUnread {
     Works,
     /// Nobody asks this service right now, so its data is old.
     Paused(Pause),
+    /// Something doesn't work, such as the network. It can be about something else.
+    Trouble,
     /// The snapshot was too long, and a part is left out.
     Cut,
 }
@@ -171,9 +175,10 @@ impl WhyStuck {
         unread.extend(story.is_none().then_some(StuckUnread::Story));
         unread.extend((!knows_all_prs(s)).then_some(StuckUnread::PrsOfStory));
 
+        let is_over = story.is_some_and(|story| is_done(s, story));
         let is_mine = |person| s.is_me(person);
-        let moves = story
-            .filter(|story| story.assignee.as_ref().is_some_and(is_mine) && !is_done(s, story));
+        let moves = story.filter(|story| story.assignee.as_ref().is_some_and(is_mine));
+        let moves = moves.filter(|_| !is_over);
         let denied = moves.and_then(|story| s.denies(Right::Move, &story.key));
         let denied = denied.map(|project| StuckReason {
             why: StuckBy::NoMoveRight(project.into()),
@@ -182,20 +187,34 @@ impl WhyStuck {
             pr: None,
             opens: StuckPlace::Story,
         });
-        let mut about = About::new(s, Some(key), prs, works);
-        about.is_done = story.is_some_and(|story| is_done(s, story));
+        let about = About {
+            story: Some(key),
+            session: newest_session(s, key, None).filter(|_| !is_over),
+            needs_no_other: is_over,
+            prs,
+            works,
+            ..About::nothing(s)
+        };
         about.why(denied, unread)
     }
 
     pub fn of_pr(id: &PrId, s: &Snapshot) -> Self {
         let Some(pr) = s.prs.iter().find(|pr| pr.id == *id) else {
             let unread = vec![StuckUnread::Pr(id.clone())];
-            return About::new(s, None, Vec::new(), Vec::new()).why(None, unread);
+            return About::nothing(s).why(None, unread);
         };
         let key = pr.story.as_ref();
-        let is_its = |work: &&WorkView| work.pr.as_ref() == Some(id) || Some(&work.story) == key;
-        let works = open_works(s).filter(is_its).collect();
-        About::new(s, key, vec![pr], works).why(None, Vec::new())
+        let mut stories = s.stories.iter();
+        let is_over = stories.any(|story| Some(&story.key) == key && is_done(s, story));
+        let session = key.filter(|_| pr.is_open() && !is_over);
+        let about = About {
+            story: key,
+            session: session.and_then(|key| newest_session(s, key, Some(&id.repo))),
+            prs: vec![pr],
+            works: open_works(s).filter(|work| is_work_of(work, pr)).collect(),
+            ..About::nothing(s)
+        };
+        about.why(None, Vec::new())
     }
 
     /// Whether everything was read and nothing speaks against going on.
@@ -208,36 +227,25 @@ impl WhyStuck {
 struct About<'a> {
     snapshot: &'a Snapshot,
     runs: RunIndex<'a>,
+    story: Option<&'a StoryKey>,
     prs: Vec<&'a Pr>,
     works: Vec<&'a WorkView>,
-    /// The only session whose state counts.
+    /// The only session whose state counts. `None` also once nobody waits for it any more.
     session: Option<&'a Session>,
-    /// The turn of an agent, if one gets on with it right now.
-    at_it: Option<StuckTurn>,
-    /// Whether the story is in the last column.
-    is_done: bool,
+    /// Whether a pull request that was closed without a merge needs no other one.
+    needs_no_other: bool,
 }
 
 impl<'a> About<'a> {
-    fn new(
-        snapshot: &'a Snapshot,
-        key: Option<&StoryKey>,
-        prs: Vec<&'a Pr>,
-        works: Vec<&'a WorkView>,
-    ) -> Self {
-        let session = newest_sessions(snapshot).find(|session| Some(&session.story) == key);
-        let in_terminal = session.filter(|session| session.state.is_under_way());
-        let in_terminal = in_terminal.map(|session| Some(session.agent.clone()));
-        let by_itself = works.iter().find(|work| work.is_under_way());
-        let by_itself = by_itself.map(|work| work.agent.clone());
+    fn nothing(snapshot: &'a Snapshot) -> Self {
         Self {
             snapshot,
             runs: RunIndex::new(snapshot),
-            prs,
-            works,
-            session,
-            at_it: in_terminal.or(by_itself).map(StuckTurn::Agent),
-            is_done: false,
+            story: None,
+            prs: Vec::new(),
+            works: Vec::new(),
+            session: None,
+            needs_no_other: false,
         }
     }
 
@@ -254,6 +262,7 @@ impl<'a> About<'a> {
         let lacks_works = s.works.is_none() && !s.demo;
         unread.extend(lacks_works.then_some(StuckUnread::Works));
         unread.extend(s.pauses.iter().cloned().map(StuckUnread::Paused));
+        unread.extend((!s.problems.is_empty()).then_some(StuckUnread::Trouble));
         unread.extend(s.is_cut.then_some(StuckUnread::Cut));
         WhyStuck { reasons, unread }
     }
@@ -263,7 +272,7 @@ impl<'a> About<'a> {
     fn closed(&self) -> Option<StuckReason> {
         let is_closed = |pr: &&Pr| matches!(pr.state, PrState::Closed(_));
         let newest = self.prs.iter().max_by_key(|pr| pr.state.ended())?;
-        let is_all = !self.is_done && self.prs.iter().all(is_closed);
+        let is_all = !self.needs_no_other && self.prs.iter().all(is_closed);
         is_all.then(|| StuckReason {
             why: StuckBy::ClosedUnmerged,
             turn: self.turn_of_author(newest),
@@ -278,7 +287,22 @@ impl<'a> About<'a> {
         if !self.snapshot.is_me(&pr.author) {
             return StuckTurn::Person(pr.author.name.clone());
         }
-        self.at_it.clone().unwrap_or(StuckTurn::You)
+        self.turn_of_agent(pr).unwrap_or(StuckTurn::You)
+    }
+
+    /// If an agent gets on with this pull request right now.
+    /// One that works in another repo never touches it.
+    fn turn_of_agent(&self, pr: &Pr) -> Option<StuckTurn> {
+        let s = self.snapshot;
+        let session = self
+            .story
+            .and_then(|key| newest_session(s, key, Some(&pr.id.repo)));
+        let session = session.filter(|session| session.state.is_under_way());
+        let mut works = self.works.iter().filter(|work| is_work_of(work, pr));
+        let work = works.find(|work| work.is_under_way());
+        let of_session = session.map(|session| Some(session.agent.clone()));
+        let name = of_session.or_else(|| work.map(|work| work.agent.clone()));
+        name.map(StuckTurn::Agent)
     }
 }
 
@@ -286,6 +310,24 @@ impl<'a> About<'a> {
 fn open_works(s: &Snapshot) -> impl Iterator<Item = &WorkView> {
     let works = s.works.iter().flatten();
     works.filter(|work| !work.phase.is_over() && s.is_same_site(work.account.as_ref()))
+}
+
+/// Before it has a pull request, only the story and the repo tell where it belongs.
+fn is_work_of(work: &WorkView, pr: &Pr) -> bool {
+    let is_there = || {
+        let is_same_repo = work.repo.eq_ignore_ascii_case(&pr.id.repo);
+        is_same_repo && pr.story.as_ref() == Some(&work.story)
+    };
+    work.pr.as_ref().map_or_else(is_there, |id| *id == pr.id)
+}
+
+/// The one whose state is the most recent, of all repos or of this one. Of two with the same
+/// time the later one in the snapshot wins, as in My work.
+fn newest_session<'a>(s: &'a Snapshot, key: &StoryKey, repo: Option<&str>) -> Option<&'a Session> {
+    let is_in = |session: &Session| repo.is_none_or(|x| session.repo.eq_ignore_ascii_case(x));
+    let all = s.sessions.iter().filter(|session| s.is_of_site(session));
+    let its = all.filter(|session| session.story == *key && is_in(session));
+    its.max_by_key(|session| session.since)
 }
 
 /// Without a repo, only the login tells an answer of GitHub from none.

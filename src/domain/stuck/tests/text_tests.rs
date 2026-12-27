@@ -64,6 +64,9 @@ fn all(name: &str) -> Vec<StuckBy> {
     let blocks = [
         MergeBlock::Conflict,
         MergeBlock::Draft,
+        MergeBlock::NoRight,
+        MergeBlock::OpenThreads(2),
+        MergeBlock::CodeOwnerMissing,
         MergeBlock::UnknownReason,
     ];
     let (by, count) = (name(), 2);
@@ -75,6 +78,7 @@ fn all(name: &str) -> Vec<StuckBy> {
         StuckBy::Comments { by, count },
         StuckBy::AiComments(2),
         StuckBy::UnreadThreads(2),
+        StuckBy::Weakened(2),
         StuckBy::ClosedUnmerged,
         StuckBy::NoMoveRight(name()),
     ];
@@ -87,6 +91,31 @@ fn all(name: &str) -> Vec<StuckBy> {
         .collect()
 }
 
+/// The sentence, if it is this one's turn.
+fn sentence(why: StuckBy, turn: StuckTurn) -> String {
+    let (since, pr) = (None, None);
+    let opens = StuckPlace::Pr;
+    StuckReason {
+        why,
+        turn,
+        since,
+        pr,
+        opens,
+    }
+    .to_string()
+}
+
+fn turns(name: &str) -> [StuckTurn; 6] {
+    [
+        StuckTurn::You,
+        StuckTurn::Person(name.into()),
+        StuckTurn::Somebody,
+        StuckTurn::Agent(Some(name.into())),
+        StuckTurn::Agent(None),
+        StuckTurn::Nobody,
+    ]
+}
+
 fn is_safe(text: &str) -> bool {
     let is_bad = |c: char| c.is_control() || c == '\u{202e}';
     !text.contains(is_bad)
@@ -95,7 +124,9 @@ fn is_safe(text: &str) -> bool {
 #[test]
 fn a_name_from_outside_can_not_harm_the_terminal() {
     for why in all(HOSTILE) {
-        for text in [why.short(), why.to_string()] {
+        assert!(is_safe(&why.short()), "{why:?}");
+        for turn in turns(HOSTILE) {
+            let text = sentence(why.clone(), turn);
             assert!(is_safe(&text), "{text:?}");
         }
     }
@@ -118,11 +149,14 @@ fn a_name_from_outside_can_not_harm_the_terminal() {
 #[test]
 fn every_reason_says_what_it_is_and_what_to_do_next() {
     for why in all("test") {
-        let (short, long) = (why.short(), why.to_string());
+        let short = why.short();
         assert!(!short.ends_with('.') && !short.is_empty(), "{short}");
-        assert!(long.ends_with('.'), "{long}");
-        assert!(long.matches(". ").count() >= 1, "no next step: {long}");
-        assert!(!long.contains("  "), "{long}");
+        for turn in turns("Lena") {
+            let long = sentence(why.clone(), turn);
+            assert!(long.ends_with('.'), "{long}");
+            assert!(long.matches(". ").count() >= 1, "no next step: {long}");
+            assert!(!long.contains("  "), "{long}");
+        }
     }
 }
 
@@ -137,7 +171,8 @@ fn a_long_or_an_empty_name_leaves_room_for_the_rest() {
         name: None,
         stands: StuckAgent::Failed,
     };
-    assert_eq!(nobody.to_string(), "An agent failed. Open it to see why.");
+    let text = "An agent failed. Open it to see why.";
+    assert_eq!(sentence(nobody, StuckTurn::You), text);
 }
 
 #[test]
@@ -150,13 +185,13 @@ fn sentences_begin_as_sentences_do() {
         waits_for: Vec::new(),
     };
     let text = "\"test\" hasn't started. Find out what it waits for.";
-    assert_eq!(check.to_string(), text);
+    assert_eq!(sentence(check, StuckTurn::You), text);
     let review = StuckBy::ReviewOf("lena".into());
-    let text = "The review by lena is missing. Give it if it's yours, or remind them.";
-    assert_eq!(review.to_string(), text);
+    let text = "The review by lena is missing. Give it.";
+    assert_eq!(sentence(review, StuckTurn::You), text);
     let wants = StuckBy::ChangesWanted("lena".into());
     let text = "lena wants changes. Make them and ask again.";
-    assert_eq!(wants.to_string(), text);
+    assert_eq!(sentence(wants, StuckTurn::You), text);
 }
 
 #[test]
@@ -171,6 +206,7 @@ fn nothing_that_was_not_read_is_silent_about_what_to_do() {
         StuckUnread::Paused(until),
         StuckUnread::Paused(samples::pause(None)),
         StuckUnread::Cut,
+        StuckUnread::Trouble,
     ];
     let texts = unread.map(|unread| unread.to_string());
     for text in &texts {
@@ -180,4 +216,76 @@ fn nothing_that_was_not_read_is_silent_about_what_to_do() {
     assert_eq!(texts[6], jira);
     let of_pr = "#1: Not read from GitHub yet. Wait for the next sync.";
     assert_eq!(texts[3], of_pr);
+}
+
+#[test]
+fn only_whose_turn_it_is_is_told_to_act() {
+    let conflict = || StuckBy::Merge(MergeBlock::Conflict);
+    let owner = || StuckBy::Merge(MergeBlock::CodeOwnerMissing);
+    let review = || StuckBy::ReviewOf("Lena".into());
+    let lena = || StuckTurn::Person("Lena".into());
+    let claude = StuckTurn::Agent(Some("claude".into()));
+    let somebody = || StuckTurn::Somebody;
+    let what = "The branch has conflicts with its target.";
+    for (why, turn, text) in [
+        (conflict(), StuckTurn::You, format!("{what} Resolve them.")),
+        (conflict(), lena(), format!("{what} It's up to Lena.")),
+        (conflict(), claude, format!("{what} claude is at it.")),
+        (
+            conflict(),
+            StuckTurn::Agent(None),
+            format!("{what} An agent is at it."),
+        ),
+        (
+            review(),
+            lena(),
+            "The review by Lena is missing. Remind them.".into(),
+        ),
+        (
+            review(),
+            somebody(),
+            "The review by Lena is missing. Give it if you are in that team, or remind them."
+                .into(),
+        ),
+        (
+            StuckBy::Merge(MergeBlock::NoRight),
+            somebody(),
+            "You may not merge here. Ask somebody who may.".into(),
+        ),
+        (
+            StuckBy::NoMoveRight("PAY".into()),
+            somebody(),
+            "You may not move stories of PAY. Ask somebody who may.".into(),
+        ),
+        (
+            owner(),
+            somebody(),
+            "A code owner hasn't approved this. Remind whoever was asked.".into(),
+        ),
+        (
+            StuckBy::Merge(MergeBlock::InQueue),
+            StuckTurn::Nobody,
+            "This is in the merge queue already. Wait for it.".into(),
+        ),
+    ] {
+        assert_eq!(sentence(why, turn), text);
+    }
+}
+
+#[test]
+fn what_has_no_name_is_still_called_something() {
+    let of = |name: &str, workflow: &str, waits_for: &[&str]| {
+        StuckBy::Check {
+            name: name.into(),
+            workflow: Some(workflow.into()),
+            state: Some(RunState::WaitingForApproval),
+            need: Need::Required,
+            waits_for: waits_for.iter().map(ToString::to_string).collect(),
+        }
+        .short()
+    };
+    let nameless = "a check without a name waits for an approval";
+    assert_eq!(of("", " ", &[]), nameless);
+    let place = "\"test\" of \"ci\" waits for an approval for an environment without a name";
+    assert_eq!(of("test", "ci", &[""]), place);
 }

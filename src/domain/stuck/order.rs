@@ -31,6 +31,8 @@ fn weight(why: &StuckBy) -> u8 {
         StuckBy::Agent { .. } => 0,
         StuckBy::ClosedUnmerged | StuckBy::NoMoveRight(_) => 1,
         StuckBy::Merge(block) => of_block(block),
+        // Whatever passes may only pass because of it.
+        StuckBy::Weakened(_) => 2,
         StuckBy::Check { state, need, .. } => match state {
             Some(state) if state.has_failed() && *need == Need::Optional => 12,
             Some(state) if state.has_failed() => 3,
@@ -62,9 +64,14 @@ fn of_block(block: &MergeBlock) -> u8 {
     }
 }
 
-fn need(why: &StuckBy) -> Option<Need> {
+/// A merge may need a check of which nobody knows that.
+fn need(why: &StuckBy) -> u8 {
     match why {
-        StuckBy::Check { need, .. } => Some(*need),
-        _ => None,
+        StuckBy::Check { need, .. } => match need {
+            Need::Required => 0,
+            Need::Unknown => 1,
+            Need::Optional => 2,
+        },
+        _ => 0,
     }
 }

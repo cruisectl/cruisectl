@@ -116,6 +116,13 @@ fn what_was_not_read_is_never_fine() {
         ..known()
     };
     assert_eq!(unread(&s), [StuckUnread::Paused(pause)]);
+    // Without a pause, only this tells that a service can't be reached.
+    let problems = vec!["You are offline.".into()];
+    let s = Snapshot {
+        problems,
+        ..known()
+    };
+    assert_eq!(unread(&s), [StuckUnread::Trouble]);
 
     let gone = WhyStuck::of_pr(&pr_id(9), &known());
     assert_eq!(gone.unread, [StuckUnread::Pr(pr_id(9))]);

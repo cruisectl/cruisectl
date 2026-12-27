@@ -3,7 +3,7 @@
 use super::*;
 use crate::domain::samples;
 use crate::domain::work::{Hold, Need as Question, Phase, Step, Why as Cause};
-use crate::domain::{Limit, SessionState, Why};
+use crate::domain::{Limit, PrId, SessionState, Why};
 
 const SECRET: &str = "Secret of the shop";
 
@@ -80,7 +80,7 @@ fn an_agent_that_waits_or_has_stopped_is_a_reason_without_its_own_words() {
         assert_eq!((&reason.turn, &*reason.why.short()), (&turn, text));
         assert_eq!(reason.since, Some(at(5)));
         assert_eq!(reason.opens, StuckPlace::Session(s.sessions[0].id));
-        assert!(!reason.why.to_string().contains(SECRET), "{state:?}");
+        assert!(!reason.to_string().contains(SECRET), "{state:?}");
     }
 }
 
@@ -232,6 +232,7 @@ fn a_pull_request_has_the_work_that_made_it_and_that_of_its_story() {
     assert_eq!(with(None, Some(pr_id(1))), 1);
     assert_eq!(with(Some(key("PAY-1")), None), 1);
     assert_eq!(with(None, Some(pr_id(2))), 0);
+    assert_eq!(with(Some(key("PAY-1")), Some(pr_id(2))), 0);
     assert_eq!(with(Some(key("PAY-2")), None), 0);
 }
 
@@ -255,4 +256,83 @@ fn an_agent_that_is_at_it_has_the_turn_of_the_author() {
     // Nobody lets an agent change the pull request of somebody else.
     s.prs[0].author = lena();
     assert_eq!(turn(&s), StuckTurn::Person("Lena".into()));
+}
+
+#[test]
+fn nobody_waits_for_a_session_once_the_story_or_the_pull_request_is_over() {
+    for state in [
+        SessionState::Finished,
+        SessionState::Stalled,
+        SessionState::Ended(How::EngineLost),
+    ] {
+        let mut s = with_session(state);
+        s.prs = vec![Pr {
+            state: PrState::Merged(at(9)),
+            ..fine()
+        }];
+        assert!(WhyStuck::of_pr(&pr_id(1), &s).is_free());
+        // The story isn't done yet, so there can be more to do.
+        assert_eq!(why(&s).reasons.len(), 1);
+        s.stories[0].status = samples::status("Done");
+        assert!(why(&s).is_free());
+        s.prs[0].state = PrState::Open;
+        assert!(WhyStuck::of_pr(&pr_id(1), &s).is_free());
+        // Another story that is done changes nothing.
+        s.stories[0].key = key("PAY-2");
+        assert_eq!(WhyStuck::of_pr(&pr_id(1), &s).reasons.len(), 1);
+    }
+}
+
+/// One story can have pull requests in several repos.
+#[test]
+fn an_agent_counts_only_for_the_pull_request_that_it_works_on() {
+    let web = PrId {
+        repo: "shop/web".into(),
+        number: 4,
+    };
+    let conflicted = |id: &PrId| Pr {
+        id: id.clone(),
+        merge: blocked(vec![MergeBlock::Conflict]),
+        ..fine()
+    };
+    let with = |s: Snapshot| Snapshot {
+        prs: vec![conflicted(&pr_id(1)), conflicted(&web)],
+        ..s
+    };
+    let turn = |s: &Snapshot, id: &PrId| {
+        let of_pr = only(&WhyStuck::of_pr(id, s)).turn.clone();
+        let of_story = why(s).reasons;
+        let mut of_story = of_story.iter().filter(|x| x.pr.as_ref() == Some(id));
+        assert_eq!(of_story.next().map(|x| &x.turn), Some(&of_pr));
+        of_pr
+    };
+    let agent = StuckTurn::Agent(Some("claude".into()));
+    let fixing = |pr, repo: &str| WorkView {
+        pr,
+        repo: repo.into(),
+        ..work("PAY-1", Phase::Doing(Step::Fix), 5)
+    };
+    for s in [
+        with(with_session(SessionState::Working)),
+        with(with_work(fixing(Some(pr_id(1)), "shop/pay"))),
+        with(with_work(fixing(None, "Shop/Pay"))),
+    ] {
+        assert_eq!(turn(&s, &pr_id(1)), agent);
+        assert_eq!(turn(&s, &web), StuckTurn::You);
+    }
+
+    // The newest one is elsewhere, and this one still waits.
+    let mut s = with(with_session(SessionState::Stalled));
+    s.sessions.push(Session {
+        repo: "Shop/Web".into(),
+        ..session("PAY-1", SessionState::Working, 9)
+    });
+    assert_eq!(WhyStuck::of_pr(&pr_id(1), &s).reasons.len(), 2);
+    assert_eq!(turn(&s, &web), agent);
+    s.sessions[1].since = at(5);
+    assert_eq!(
+        turn(&s, &web),
+        agent,
+        "the later one of two at the same time"
+    );
 }

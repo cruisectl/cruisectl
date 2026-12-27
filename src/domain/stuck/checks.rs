@@ -1,5 +1,6 @@
 //! The checks that didn't pass, or not yet.
 
+use super::prs::gaps_of_merge;
 use super::{About, StuckBy, StuckPlace, StuckReason, StuckTurn};
 use crate::domain::{CountedCheck, Flaw, Gap, MergeBlock, MergeState, Need, Pr, RunState};
 
@@ -75,7 +76,8 @@ impl About<'_> {
         };
         let of_blocks = blocks.iter().filter_map(of_block);
         let of_flaws = pr.clean.flaws().iter().filter_map(of_flaw);
-        let of_gaps = pr.clean.gaps().iter().filter_map(of_gap);
+        let gaps = gaps_of_merge(pr).iter().chain(pr.clean.gaps());
+        let of_gaps = gaps.filter_map(of_gap);
         let mut all: Vec<_> = of_blocks.chain(of_flaws).chain(of_gaps).collect();
         for named in &mut all {
             named.run = named.run.filter(|run| self.has_run(*run));
@@ -119,8 +121,24 @@ fn is_about(reason: &StuckReason, named: &NamedCheck) -> bool {
         StuckPlace::Run { run: its, .. } => its == run,
         _ => false,
     };
-    matches!(&reason.why, StuckBy::Check { name, .. } if name == named.name)
-        && named.run.is_none_or(is_its_run)
+    let StuckBy::Check {
+        name,
+        workflow,
+        state,
+        ..
+    } = &reason.why
+    else {
+        return false;
+    };
+    // GitHub calls a run as its workflow. While one of its jobs stands the same, the run
+    // says nothing new.
+    let is_whole = || workflow.as_deref() == Some(named.name) && stand_alike(*state, named.state);
+    (name == named.name || is_whole()) && named.run.is_none_or(is_its_run)
+}
+
+fn stand_alike(one: Option<RunState>, other: Option<RunState>) -> bool {
+    let is_unfinished = |x| matches!(x, Some(RunState::Queued | RunState::Running));
+    one == other || (is_unfinished(one) && is_unfinished(other))
 }
 
 fn of_block(block: &MergeBlock) -> Option<NamedCheck<'_>> {
