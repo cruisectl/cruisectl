@@ -89,6 +89,7 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 
 - `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code also works without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
+- `copy_files` is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, [as far as it can recognize them](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues.
 - `notifications = false` at the top turns off notifications.
 
