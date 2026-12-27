@@ -25,6 +25,9 @@ impl GitHub for World {
                 let checks = truth.plan.checks.clone();
                 pr.checks = checks.unwrap_or_else(|| truth.checks(&known.branch));
             }
+            if truth.plan.has_other_base {
+                pr.base = "release".into();
+            }
             let copilot = truth.copilot_review(Some(&known), &pr.head);
             show_copilot(&mut pr, &copilot);
             pr
@@ -41,8 +44,8 @@ impl GitHub for World {
         if plan.hides_repo {
             return Err(PortError::Refused("Not found.".into()));
         }
-        if plan.loses_repo {
-            return Err(PortError::Offline);
+        if let Some(error) = &plan.bad_repo {
+            return Err(error.clone());
         }
         let me = plan.me.as_deref().unwrap_or(ME);
         Ok(AboutRepo {

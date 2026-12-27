@@ -156,6 +156,11 @@ fn a_gap_says_what_is_missing_and_what_to_do_about_it() {
 fn a_flaw_says_what_to_fix() {
     let cases = [
         (
+            Flaw::Weakened(WeakId("w1".into())),
+            "An agent has weakened a check, and nobody has said why that is fine. \
+             Look at it on the Agent tab of the story.",
+        ),
+        (
             Flaw::Conflict,
             "The branch has conflicts with its target. Resolve them.",
         ),

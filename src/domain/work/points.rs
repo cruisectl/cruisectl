@@ -31,7 +31,7 @@ pub(super) fn all_points(work: &Work, facts: &Facts) -> Vec<Open> {
             Flaw::FailedInRun { check, run, .. } => {
                 places(e, &check, |place| is_bad(place) && place.run == Some(run))
             }
-            Flaw::Conflict | Flaw::OpenAiRemark(_) => Vec::new(),
+            Flaw::Weakened(_) | Flaw::Conflict | Flaw::OpenAiRemark(_) => Vec::new(),
         })
         .collect::<Vec<_>>();
     let checks = checks.iter().map(as_point);

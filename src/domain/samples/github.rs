@@ -3,6 +3,7 @@
 use uuid::Uuid;
 
 use super::{alex, at, key, pr_id};
+use crate::domain::weakened::WeakId;
 use crate::domain::*;
 
 const BUILD: &str = "build";
@@ -304,6 +305,21 @@ pub fn prs() -> Vec<Pr> {
             ..pr
         }),
     ]
+}
+
+/// One with what only the engine knows. It is shown, but never saved.
+pub fn judged_pr() -> Pr {
+    Pr {
+        id: PrId {
+            number: 19,
+            ..pr_id()
+        },
+        clean: Cleanliness::NotClean {
+            flaws: vec![Flaw::Weakened(WeakId("w1".into()))],
+            gaps: Vec::new(),
+        },
+        ..pr()
+    }
 }
 
 pub fn review_draft() -> ReviewDraft {
