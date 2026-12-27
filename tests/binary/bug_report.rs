@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::SystemTime;
@@ -110,15 +109,17 @@ fn write_marked_data(home: &Home) -> String {
 fn write_marked_programs(home: &Home, saw: &Path) -> String {
     let programs = home.path().join("zqx-programs");
     fs::create_dir(&programs).expect("create");
-    for name in ["git", "gh", "claude", "copilot", "opencode"] {
-        let file = programs.join(name);
-        let script = format!(
-            "#!/bin/sh\n/usr/bin/env >>'{}'\necho zqx-output 1.2.3 zqx; echo zqx >&2\n",
-            saw.display()
-        );
-        fs::write(&file, script).expect("write");
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).expect("change");
-    }
+    // Another program writes them: else a test that starts one right then could keep them
+    // open, and nobody could run them.
+    let write = r#"cd "$1" && for name in git gh claude copilot opencode; do
+        printf '%s\n' '#!/bin/sh' "/usr/bin/env >>'$2'" \
+            'echo zqx-output 1.2.3 zqx; echo zqx >&2' >"$name" && chmod 700 "$name" || exit
+    done"#;
+    let done = Command::new("/bin/sh")
+        .args(["-c", write, "sh"])
+        .args([&programs, saw])
+        .status();
+    assert!(done.expect("should run").success());
     programs.display().to_string()
 }
 
