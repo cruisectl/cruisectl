@@ -5,13 +5,15 @@
 
 use std::collections::HashSet;
 
+use super::create::START;
 use super::error::GitError;
 use super::repo::Commit;
 use super::stand_in::StandIn;
 
 /// Whether the branch of the work folder has had any commit of `theirs` before, although `ours`,
-/// where it is now, has it no more. Only the reflog knows that: once Git has forgotten its older
-/// entries, after 30 days at the earliest, nobody can tell.
+/// where it is now, has it no more. Only the reflog and the start of the clone know that: once
+/// Git has forgotten the older entries, after 30 days at the earliest, or somebody has deleted
+/// the branch and made it anew, nobody can tell.
 pub(super) async fn were_taken_out(
     own: &StandIn<'_>,
     branch: &str,
@@ -20,7 +22,10 @@ pub(super) async fn were_taken_out(
 ) -> Result<bool, GitError> {
     let name = format!("refs/heads/{branch}");
     let entries = own.call(["log", "--walk-reflogs", "--format=%H", &name, "--"]);
-    let before = own.ask(&entries).await?;
+    let mut before = own.ask(&entries).await?;
+    // The clone was made with this one, and the reflog begins with the first change after that.
+    let start = own.call(["for-each-ref", "--format=%(objectname)", START]);
+    before.extend(own.ask(&start).await?);
     let gone = commits(
         own,
         &(String::from_utf8_lossy(&before) + &*format!("^{ours}\n")),

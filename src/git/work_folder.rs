@@ -97,7 +97,8 @@ impl WorkFolders {
     }
 
     /// Where the work folder of a branch is or would be.
-    pub(super) fn folder_of(&self, branch: &str) -> WorkFolder {
+    /// Where the work folder of a branch is, or would be.
+    pub fn folder_of(&self, branch: &str) -> WorkFolder {
         WorkFolder {
             branch: branch.to_string(),
             path: self.place("work").join(name_of(branch)),

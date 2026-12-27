@@ -229,7 +229,12 @@ fn commands_in(told: &str) -> Vec<&str> {
 fn do_as_told(site: &Site, place: &AgentPlace, told: &str) {
     let commands = commands_in(told);
     assert_eq!(commands.len(), 4, "{told}");
+    assert!(told.contains("If Git finds nothing to commit, go on"));
     for command in commands {
+        let has_nothing = site.user_git(place, &["status", "--porcelain"]).is_empty();
+        if command.starts_with("commit") && has_nothing {
+            continue;
+        }
         site.user_git(place, &command.split(' ').collect::<Vec<_>>());
     }
 }
@@ -282,43 +287,122 @@ async fn after_commits_of_both_the_user_can_merge_them_or_begin_afresh() {
     }
 }
 
-/// A plain reset is enough, since the agent has a Git folder of its own.
+/// Whether their files are still there or not, and whether the agent went on or not.
 #[tokio::test]
 async fn commits_that_the_user_took_out_only_come_back_if_they_want_them() {
-    for wants_them in [true, false] {
+    for (reset, goes_on, wants_them) in [
+        ("--hard", false, true),
+        ("--mixed", false, true),
+        ("--hard", true, true),
+        ("--mixed", true, true),
+        ("--mixed", false, false),
+    ] {
         let site = Site::new().await;
         if !has_sandbox(&site.world.git) {
             return;
         }
         let opening = site.open().await;
-        site.world.agent_work(&git_of(&opening.place), "agent.rs");
+        let agent = git_of(&opening.place);
+        site.world.agent_work(&agent, "agent.rs");
         site.folders.take_over(&place()).await.expect("takes over");
         let git = |words: &[&str]| site.user_git(&opening.place, words);
-        git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+        git(&["reset", "--quiet", reset, "HEAD~1"]);
+        if goes_on {
+            site.world.agent_work(&agent, "later.rs");
+        }
 
         let (why, instead) = asked(&site, None).await;
 
-        assert!(why.contains("were taken out of the branch"), "{why}");
-        assert!(why.contains("1 commit: "), "{why}");
+        let case = format!("{reset} {goes_on} {wants_them}: {why}");
+        assert!(why.contains("were taken out of the branch"), "{case}");
+        let count = if goes_on { "2 commits: " } else { "1 commit: " };
+        assert!(why.contains(count), "{case}");
         let next = if wants_them {
-            let command = between(&instead, "run \"git ", "\" in");
-            git(&command.split(' ').collect::<Vec<_>>());
+            do_as_told(&site, &opening.place, &instead);
             site.open().await
         } else {
             site.open_afresh(&why).await
         };
         assert_eq!(site.head(&opening.place), next.commit);
         let log = git(&["log", "--format=%s"]);
-        assert_eq!(log.contains("agent.rs"), wants_them);
+        assert_eq!(log.contains("agent.rs"), wants_them, "{case}");
+        assert_eq!(log.contains("later.rs"), goes_on, "{case}");
         if !wants_them {
             let [note] = &next.notes[..] else {
                 panic!("{:?}", next.notes);
             };
-            let old = note.strip_prefix("All that the agent before had is in ");
-            let old = old.and_then(|old| old.strip_suffix('.')).expect("a place");
-            git(&["fetch", "--quiet", old, BRANCH]);
+            let old = note.strip_suffix('.').and_then(place_of_old);
+            git(&["fetch", "--quiet", old.expect("a place"), BRANCH]);
             let title = git(&["log", "-1", "--format=%s", "FETCH_HEAD"]);
             assert_eq!(title, "agent.rs");
+        }
+    }
+}
+
+/// Where a text says that the Git folder of the agent before is.
+fn place_of_old(told: &str) -> Option<&str> {
+    let (_, place) = told.split_once("All that the agent before had is in ")?;
+    Some(place)
+}
+
+/// The next start finds nothing any more that it could tell.
+#[tokio::test]
+async fn a_start_that_fails_after_the_yes_says_where_the_old_git_folder_is() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let opening = site.open().await;
+    site.world.agent_work(&git_of(&opening.place), "agent.rs");
+    site.folders.take_over(&place()).await.expect("takes over");
+    site.user_git(&opening.place, &["reset", "--quiet", "--hard", "HEAD~1"]);
+    let (why, _) = asked(&site, None).await;
+    // Where the temporary folders belong.
+    let temps = site.folders.temps.root();
+    fs::remove_dir_all(temps).expect("delete");
+    fs::write(temps, "").expect("write");
+
+    let failed = LiveFolders::open(&site.folders, &place(), Some(&why)).await;
+
+    let Err(NotOpen::Failed(failure)) = failed else {
+        panic!("{failed:?}");
+    };
+    let old = place_of_old(&failure.why).expect("a place");
+    assert!(Path::new(old).join("HEAD").exists(), "{old}");
+}
+
+/// The commits are only in the Git folder of the agent then, which is somewhere else.
+#[tokio::test]
+async fn without_the_work_folder_the_user_is_asked_too() {
+    for moves_it_back in [true, false] {
+        let site = Site::new().await;
+        if !has_sandbox(&site.world.git) {
+            return;
+        }
+        let opening = site.open().await;
+        site.world.agent_work(&git_of(&opening.place), "agent.rs");
+        let (folder, away) = (&opening.place.folder, site.world.path("away"));
+        fs::rename(folder, &away).expect("move");
+
+        let (why, instead) = asked(&site, None).await;
+
+        assert!(why.contains("was moved or deleted"), "{why}");
+        assert!(why.contains("The remote lacks 1 commit: "), "{why}");
+        assert!(why.contains("\"agent.rs\""), "{why}");
+        assert_eq!(asked(&site, Some("Another one.")).await.0, why);
+        assert!(!folder.exists());
+        if moves_it_back {
+            let to = instead.split_once("move it back to ").expect("a place").1;
+            fs::rename(&away, to.trim_end_matches('.')).expect("move");
+            site.open().await;
+            let log = site.user_git(&opening.place, &["log", "--format=%s"]);
+            assert!(log.contains("agent.rs"), "{log}");
+        } else {
+            let next = site.open_afresh(&why).await;
+            let mut notes = next.notes.iter();
+            let old = notes.find_map(|note| place_of_old(note)).expect("a note");
+            assert!(Path::new(old.trim_end_matches('.')).join("HEAD").exists());
+            assert_eq!(site.head(&next.place), next.commit);
         }
     }
 }
@@ -367,6 +451,25 @@ async fn what_git_can_not_read_goes_out_of_the_way_too() {
     site.open_afresh(&why).await;
 }
 
+/// It would be too big the next time as well.
+#[tokio::test]
+async fn what_is_too_big_goes_out_of_the_way_too() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let opening = site.open().await;
+    let agent = git_of(&opening.place);
+    let commit = "(echo title; echo; yes more | head -c 6000000) > .git/text \
+        && git commit --quiet --allow-empty --cleanup=verbatim -F .git/text";
+    assert!(site.world.agent_runs(&agent, commit));
+
+    let (why, _) = asked(&site, None).await;
+
+    assert!(why.contains("more than 5 MB"), "{why}");
+    site.open_afresh(&why).await;
+}
+
 #[test]
 fn the_question_names_what_the_branch_lacks() {
     let commit = |number: usize, title: &str| LostCommit {
@@ -391,7 +494,16 @@ fn the_question_names_what_the_branch_lacks() {
         "x".repeat(60)
     );
     assert_eq!(why, all);
-    assert_eq!(commands_in(&instead), ["merge refs/agent/head"]);
+    assert_eq!(
+        instead,
+        format!("If you want them back, go to /work. {MERGE}")
+    );
+
+    let (why, instead) = ask(Found::NoWorkFolder, Some(&four[2..3]));
+    assert!(why.ends_with("The remote lacks 1 commit: 33333333 \"Three\"."));
+    assert!(instead.ends_with("move it back to /work."), "{instead}");
+    let (why, _) = ask(Found::NoWorkFolder, None);
+    assert!(why.ends_with("which commits the remote lacks."), "{why}");
 
     let (why, instead) = ask(Found::Both, Some(&four[2..3]));
     assert!(

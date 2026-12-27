@@ -5,6 +5,8 @@
 //! the story and not in the store: a commit in the store was at the remote, and
 //! others rely on that before they delete anything.
 
+use tokio::time::{Instant, timeout_at};
+
 use super::error::GitError;
 use super::import::{drop_ref, set_ref};
 use super::repo::Commit;
@@ -77,14 +79,20 @@ impl StandIn<'_> {
 impl Store {
     /// If nobody knows what the remote has removed, it could be anything that a
     /// story has. Fails if a story that could still be pushed didn't get its notes: Git hung
-    /// there, or something was in the way.
-    pub(super) async fn note_all_stories(&self) -> Result<(), GitError> {
+    /// there or needed longer than until `end`, or something was in the way.
+    pub(super) async fn note_all_stories(&self, end: Instant) -> Result<(), GitError> {
         for folder in self.clones() {
-            let own = StandIn::of_folder(self, &folder).await?;
-            let noted = own.note_branches().await;
-            noted.inspect_err(|error| {
-                tracing::warn!("{} has no notes yet: {error}", folder.display());
-            })?;
+            let noted = async {
+                let own = StandIn::of_folder(self, &folder).await?;
+                own.note_branches().await
+            };
+            let noted = timeout_at(end, noted).await;
+            noted
+                .unwrap_or(Err(GitError::TimedOut))
+                .map_err(|why| GitError::NoNotes {
+                    folder,
+                    why: Box::new(why),
+                })?;
         }
         Ok(())
     }

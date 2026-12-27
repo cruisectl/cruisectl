@@ -26,7 +26,7 @@ use super::repo::{Commit, RepoSettings};
 use super::scratch::Temp;
 use super::staged::LeftBehind;
 use super::stand_in::StandIn;
-use super::state::{check_idle, on_branch, own_tip};
+use super::state::{check_idle, leads_to, on_branch, own_tip};
 use super::submodules::index;
 use super::transfer::{pack, unpack};
 use super::walk::Place;
@@ -169,24 +169,40 @@ impl WorkFolders {
         self.renew_agent(folder, &own, false).await
     }
 
-    /// The commits of the last agent that are neither on the branch nor at the remote.
-    pub async fn only_agent_has(&self, folder: &WorkFolder) -> Result<Vec<LostCommit>, GitError> {
-        let git = self.agent_of(&folder.branch);
+    /// What the last agent has and the branch lacks: all commits of its own branch, and of
+    /// others those that the remote doesn't have either. If the work folder is gone, only what
+    /// the remote doesn't have, because nobody knows then where the branch was.
+    pub async fn only_agent_has(&self, branch: &str) -> Result<Vec<LostCommit>, GitError> {
+        let git = self.agent_of(branch);
         if !git.exists() {
             return Ok(Vec::new());
         }
         let known = self.store.without_known().await?;
-        let theirs = StandIn::of_agent(&self.store, &git).await?;
-        let mut lost = lost_commits(&theirs, &["--all"], &known, None).await?;
+        let agent = StandIn::of_agent(&self.store, &git).await?;
+        let mut lost = lost_commits(&agent, &["--all"], &known, None).await?;
+        let folder = self.folder_of(branch);
+        if !self.is_there(&folder).await? {
+            return Ok(lost);
+        }
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
-        if let Some(tip) = own_tip(&own, &folder.branch).await? {
-            let list = own.list(format!("{tip}\n{known}").as_bytes())?;
-            let call = own.call(["rev-list", "--stdin"]).long().input(list);
-            let ours = own.ask(&call).await?;
-            let ours = String::from_utf8_lossy(&ours);
-            let ours: HashSet<&str> = ours.lines().collect();
-            // Git of the agent can't leave them out, since it doesn't have the newer ones.
-            lost.retain(|commit| !ours.contains(commit.id.as_str()));
+        let Some(ours) = own_tip(&own, branch).await? else {
+            return Ok(lost);
+        };
+        let list = own.list(format!("{ours}\n{known}").as_bytes())?;
+        let call = own.call(["rev-list", "--stdin"]).long().input(list);
+        let here = own.ask(&call).await?;
+        let here = String::from_utf8_lossy(&here);
+        let here: HashSet<&str> = here.lines().collect();
+        // Git of the agent can't leave them out, since it doesn't have the newer ones.
+        lost.retain(|commit| !here.contains(commit.id.as_str()));
+        if let Some(theirs) = own_tip(&agent, branch).await?
+            && leads_to(&own, &theirs, &theirs).await?
+        {
+            let list = format!("{theirs}\n^{ours}\n");
+            let all = lost_commits(&own, &[], &list, None).await?;
+            let new = all.into_iter().filter(|commit| !lost.contains(commit));
+            let new: Vec<_> = new.collect();
+            lost.extend(new);
         }
         Ok(lost)
     }
@@ -195,7 +211,8 @@ impl WorkFolders {
     /// the user said so. It is one of [`WorkFolders::old_agents`] then, and is
     /// deleted after two weeks if it has nothing of its own. The files in
     /// the work folder stay as they are, and it may even be gone.
-    pub async fn put_agent_aside(&self, branch: &str) -> Result<(), GitError> {
+    /// Returns where it is now.
+    pub async fn put_agent_aside(&self, branch: &str) -> Result<Option<PathBuf>, GitError> {
         self.check_name(branch)?;
         let folder = self.folder_of(branch);
         let _lock = match self.enter(&folder).await {
@@ -207,7 +224,7 @@ impl WorkFolders {
                 lock
             }
         };
-        self.set_aside(branch).await.map(drop)
+        self.set_aside(branch).await
     }
 
     /// Leaves the commits of an agent that nobody watched where nobody looks for new ones.

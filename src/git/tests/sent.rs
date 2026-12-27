@@ -53,6 +53,15 @@ async fn a_damaged_list_does_not_make_a_commit_a_pushed_one() {
     is_never_removed(&world, &folder).await;
 }
 
+/// Why a fetch has failed, which has to name this folder.
+#[track_caller]
+pub(super) fn in_the_way(fetched: Result<(), GitError>, of: &WorkFolder) -> GitError {
+    match fetched {
+        Err(GitError::NoNotes { folder, why }) if folder == of.path() => *why,
+        other => panic!("{other:?}"),
+    }
+}
+
 /// Another Git command, a full disk or missing rights can be in the way of the note.
 #[tokio::test]
 async fn a_damaged_list_stays_if_a_story_does_not_get_its_note() {
@@ -68,13 +77,15 @@ async fn a_damaged_list_stays_if_a_story_does_not_get_its_note() {
 
     let fetched = world.folders.store().fetch().await;
 
-    assert!(matches!(fetched, Err(GitError::InUse(_))), "{fetched:?}");
+    let why = in_the_way(fetched, &folder);
+    assert!(matches!(why, GitError::InUse(_)), "{why:?}");
     assert!(list.exists(), "locked");
     fs::remove_dir_all(&notes).expect("delete");
     // Where a folder belongs.
     fs::write(&notes, "").expect("write");
     let fetched = world.folders.store().fetch().await;
-    assert!(matches!(fetched, Err(GitError::Failed(_))), "{fetched:?}");
+    let why = in_the_way(fetched, &folder);
+    assert!(matches!(why, GitError::Failed(_)), "{why:?}");
     assert!(list.exists(), "in the way");
 
     fs::remove_file(&notes).expect("delete");

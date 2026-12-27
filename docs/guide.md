@@ -195,7 +195,9 @@ The agent works in a sandbox, in a folder and on a branch of its own. A new bran
 
 The first time, the agent needs a login of its own. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
 
-An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has commits that aren't on the branch, for example because you took them out with `git reset`, no agent starts. The form names these commits and says how you get them back. `Ctrl+f` starts the agent with a fresh Git folder instead. The old one is never deleted while it has commits that are nowhere else, and the agent's entry in `:agents` says where it is. `git fetch <that folder> <branch>` gets its commits.
+An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has something that isn't on the branch, for example commits that you took out with `git reset`, no agent starts. The form names these commits and says how you get them back. `Ctrl+f` starts the agent with a fresh Git folder instead. Two cases can't be told from new work of the agent, so there the commits come back: if you delete the branch and make it again, and once Git has forgotten that they were on the branch, after 30 days at the earliest.
+
+The old Git folder goes to `git/old` in your [data folder](reference.md#files). It isn't deleted while it has commits, a stash or staged files that are nowhere else. cruisectl tells you once where it is: in the entry of the agent in `:agents`, or in the form if no agent could start. To get something from it, go to the work folder of the story. `git ls-remote <old folder>` lists what is there, `git fetch <old folder> <branch>` gets a branch as `FETCH_HEAD`, and `git fetch <old folder> refs/stash` gets the stash, for `git stash apply FETCH_HEAD`. Run no Git command inside of the old folder: the agent could write its settings, and Git starts programs that they name.
 
 While it works:
 

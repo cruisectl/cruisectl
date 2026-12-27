@@ -2,11 +2,17 @@
 //! still has them.
 
 use std::fs;
+use std::time::Duration;
+
+use tokio::time::timeout;
 
 use super::world::{BRANCH, World, has_sandbox};
 use crate::git::stand_in::StandIn;
 use crate::git::taken_out::were_taken_out;
 use crate::git::{Commit, GitError, Imported, WorkFolder};
+
+/// Longer than a fresh folder takes, and shorter than anyone waits for a lock.
+const MOMENT: Duration = Duration::from_secs(5);
 
 fn titles(world: &World, folder: &WorkFolder) -> Vec<String> {
     let log = world.git_in(folder.path(), &["log", "--format=%s"]);
@@ -52,6 +58,54 @@ async fn what_the_branch_had_before_was_taken_out() {
     git(&["merge", "--quiet", "-m", "both", second.as_str()]);
     assert!(!are_taken_out(&world, &folder, &second).await, "back");
     assert!(!are_taken_out(&world, &folder, &other).await, "still there");
+}
+
+/// A story whose branch the remote had already, with a commit for each file.
+async fn adopted(world: &World, files: &[&str]) -> WorkFolder {
+    world.git_in("repo", &["checkout", "--quiet", "-b", BRANCH]);
+    for file in files {
+        world.write(&format!("repo/{file}"), file);
+        world.git_in("repo", &["add", "."]);
+        world.git_in("repo", &["commit", "--quiet", "-m", file]);
+    }
+    world.git_in("repo", &["push", "--quiet", "origin", BRANCH]);
+    world.folders.store().fetch().await.expect("fetch");
+    let created = world.folders.adopt(BRANCH).await.expect("adopt");
+    created.folder
+}
+
+/// The reflog only names what came after that.
+#[tokio::test]
+async fn what_the_branch_began_with_can_be_taken_out_too() {
+    let world = World::new().await;
+    let folder = adopted(&world, &["round.rs", "tax.rs"]).await;
+    let last = world.commit_of(folder.path(), BRANCH);
+
+    world.git_in(folder.path(), &["reset", "--quiet", "--hard", "HEAD~1"]);
+
+    assert!(are_taken_out(&world, &folder, &last).await);
+}
+
+#[tokio::test]
+async fn commits_that_the_remote_has_do_not_come_back_either_and_are_named() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = adopted(&world, &["round.rs", "tax.rs"]).await;
+    let theirs = world.commit_of(folder.path(), BRANCH);
+    world.prepare(&folder).await;
+    world.git_in(folder.path(), &["reset", "--quiet", "--hard", "HEAD~2"]);
+
+    let imported = world.folders.import(&folder).await;
+
+    assert_eq!(imported, Ok(Imported::TakenOut { theirs }));
+    let refused = world.folders.prepare_agent(&folder).await;
+    assert_eq!(refused, Err(GitError::AgentWork));
+    assert_eq!(titles(&world, &folder), ["start"]);
+    let named = world.folders.only_agent_has(BRANCH).await.expect("a list");
+    let named: Vec<_> = named.into_iter().map(|one| one.title).collect();
+    assert_eq!(named, ["tax.rs", "round.rs"]);
 }
 
 /// Git doesn't write one for everybody, and forgets.
@@ -228,6 +282,31 @@ async fn without_a_new_folder_the_old_one_stays_in_place() {
     assert!(agent.git.exists());
 }
 
+#[tokio::test]
+async fn nobody_gets_a_fresh_folder_while_somebody_works_on_the_story() {
+    let mut world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    let agent = world.prepare(&folder).await;
+    fs::write(agent.git.join("note"), "x").expect("write");
+    let lock = world.folders.lock(BRANCH).await.expect("a lock");
+
+    let fresh = timeout(MOMENT, world.folders.prepare_fresh(&folder)).await;
+
+    let is_refused = matches!(fresh, Err(_) | Ok(Err(GitError::AlreadyWorking)));
+    assert!(is_refused, "{fresh:?}");
+    assert!(agent.git.join("note").exists());
+    drop(lock);
+
+    world.git = world.git.clone().without_sandbox();
+    world.start_again().await;
+    let fresh = world.folders.prepare_fresh(&folder).await;
+    assert_eq!(fresh, Err(GitError::NoSandbox));
+    assert!(agent.git.join("note").exists());
+}
+
 /// So that nobody agrees to something that they haven't seen.
 #[tokio::test]
 async fn the_commits_that_only_the_agent_has_are_named() {
@@ -237,7 +316,7 @@ async fn the_commits_that_only_the_agent_has_are_named() {
     }
     let folder = world.create().await;
     let named = async || {
-        let found = world.folders.only_agent_has(&folder).await;
+        let found = world.folders.only_agent_has(BRANCH).await;
         let found = found.expect("a list");
         found.into_iter().map(|one| one.title).collect::<Vec<_>>()
     };
