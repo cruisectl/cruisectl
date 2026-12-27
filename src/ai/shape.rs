@@ -79,8 +79,7 @@ impl Shape {
                 Ok(())
             }
             (Self::OneOf(words), Value::String(text)) if words.contains(&text.as_str()) => Ok(()),
-            (Self::Flag, Value::Bool(_)) => Ok(()),
-            (Self::Number, Value::Number(_)) => Ok(()),
+            (Self::Flag, Value::Bool(_)) | (Self::Number, Value::Number(_)) => Ok(()),
             (Self::List { most, .. }, Value::Array(items)) if items.len() > *most => {
                 problem(&format!("has more than {most} entries"))
             }
