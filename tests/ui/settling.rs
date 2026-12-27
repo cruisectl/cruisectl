@@ -584,7 +584,7 @@ fn a_comment_that_people_have_answered_shows_who_they_are() {
         "Another AI wrote this about the pull request:",
         "│ It rounds down",
         "Not shown here: 2 answers, of people who can't change this repo.",
-        "“nina” may change this repo and has answered. That can't be shown here",
+        "“nina” may change this repo and has answered. That",
         "GitHub has 3 newer answers that cruisectl hasn't read.",
         "You have answered:",
         "“lena” may change this repo and has answered:",

@@ -214,14 +214,13 @@ fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
                 "{name} has answered, and GitHub doesn't tell whether they may change this repo"
             ),
         };
-        let words = quoted(&answer.text);
         texts.push(Text::Gap);
-        if words.is_empty() {
+        if clean(&answer.text).trim().is_empty() {
             let text = format!("{start}. That can't be shown here, so read it on GitHub.");
             texts.push(ours(text));
         } else {
             texts.push(ours(format!("{start}:")));
-            texts.extend(words);
+            texts.extend(quoted(&answer.text));
         }
     }
     if answers.unread > 0 {
