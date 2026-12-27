@@ -140,7 +140,7 @@ mod tests {
         };
         let commands = groups
             .filter(fits)
-            .flat_map(|group| group["hooks"].as_array());
+            .filter_map(|group| group["hooks"].as_array());
         let commands = commands.flatten().map(|hook| &hook["command"]);
         commands
             .flat_map(|command| {
