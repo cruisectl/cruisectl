@@ -42,10 +42,55 @@ fn a_command_does_the_same() {
     assert_eq!(ui.command(":mute"), mutes(false));
 }
 
+fn receive(ui: &mut Ui, is_muted: bool) {
+    let next = Box::new(with_mute(is_muted));
+    ui.app.on_message(ToUi::Snapshot(next));
+}
+
 #[test]
-fn a_click_on_the_word_at_the_top_ends_it() {
+fn a_click_on_the_word_at_the_top_ends_it_also_behind_the_help() {
+    let mut ui = Ui::showing(with_mute(true));
+    ui.keys("?");
+    assert_eq!(ui.click("muted"), mutes(false));
+    assert!(!ui.bottom().contains("Close the help"), "{}", ui.bottom());
+
     let mut ui = Ui::showing(with_mute(true));
     assert_eq!(ui.click("muted"), mutes(false));
+}
+
+#[test]
+fn a_click_on_the_message_can_only_end_it() {
+    let mut ui = Ui::showing(with_mute(false));
+    ui.keys("Q");
+    // The engine hasn't answered yet, and then this snapshot is from before.
+    receive(&mut ui, false);
+    assert_eq!(ui.click("Notifications are muted"), mutes(false));
+
+    // Another window may end it between the last look and the click.
+    let mut ui = Ui::showing(with_mute(false));
+    ui.keys("Q");
+    receive(&mut ui, true);
+    let place = ui.place_of("Notifications are muted");
+    receive(&mut ui, false);
+    assert_eq!(ui.blind_mouse(LEFT, place, 1000), mutes(false));
+}
+
+#[test]
+fn the_message_goes_when_another_window_changes_it() {
+    let mut ui = Ui::showing(with_mute(false));
+    ui.keys("Q");
+    receive(&mut ui, true);
+    assert!(ui.shows("Notifications are muted until"));
+    receive(&mut ui, false);
+    assert!(!ui.shows("Notifications are muted until"), "{}", ui.text());
+
+    receive(&mut ui, true);
+    ui.keys("Q");
+    receive(&mut ui, true);
+    receive(&mut ui, false);
+    assert!(ui.shows("aren't muted any more"));
+    receive(&mut ui, true);
+    assert!(!ui.shows("aren't muted any more"), "{}", ui.text());
 }
 
 #[test]

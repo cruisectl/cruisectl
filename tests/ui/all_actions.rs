@@ -1912,6 +1912,17 @@ fn an_entry_says_what_it_does_now() {
             &[("r", "Go on")],
         ),
         ("the log", settled, &[("a", "Settled")]),
+        (
+            "without notifications",
+            || {
+                let muted = Snapshot {
+                    is_muted: true,
+                    ..data()
+                };
+                at(":board", muted)
+            },
+            &[("Q", "Unmute notifications")],
+        ),
         ("no engine", without_engine, &[("r", "Restart the engine")]),
         (
             "a story that an AI made",
@@ -2017,6 +2028,29 @@ fn a_story_that_an_ai_made_is_taken_back_by_name() {
         request,
         StoryRequest::Ai(AiRequest::TakeBack { id, confirmed })
     );
+}
+
+/// The same key begins it and ends it.
+#[test]
+fn muting_is_never_turned_around_by_another_window() {
+    for (is_muted, name) in [
+        (false, "Mute notifications"),
+        (true, "Unmute notifications"),
+    ] {
+        let with = |is_muted| Snapshot { is_muted, ..data() };
+        for (is_changed, sent) in [(false, 1), (true, 0)] {
+            let mut ui = at(":backlog", with(is_muted));
+            go_to(&mut ui, "PAY-151");
+            ui.key(SPACE);
+            ui.keys("notifications");
+            assert_eq!(chosen(&ui).as_deref(), Some(name));
+            let mut next = with(is_muted != is_changed);
+            // It isn't about that story.
+            next.stories.retain(|story| story.key.0 != "PAY-151");
+            show(&mut ui, next);
+            assert_eq!(ui.blind_key(ENTER).len(), sent, "{name} {is_changed}");
+        }
+    }
 }
 
 /// They are about no item, so nothing about them has changed.

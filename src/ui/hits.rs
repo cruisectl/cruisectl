@@ -31,6 +31,8 @@ pub enum Target {
     Typed(&'static str),
     /// Undoes this change, if it is still the latest one.
     Undo(UndoOffer),
+    /// Ends the muting of notifications, also if the key would begin it by now.
+    Unmute,
     /// Restarts a stopped engine, whatever its key is.
     Restart,
     /// The list of everything that can be done now.

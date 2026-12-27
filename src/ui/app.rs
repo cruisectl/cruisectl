@@ -429,6 +429,7 @@ impl App {
             ToUi::Snapshot(mut snapshot) => {
                 snapshot.problems.extend(self.warnings.iter().cloned());
                 let before = self.snapshot.as_ref();
+                let was_muted = before.map(|before| before.is_muted);
                 if before.is_some_and(|before| snapshot.has_other_owner(before)) {
                     self.put_story_back();
                     self.forget_account();
@@ -439,6 +440,7 @@ impl App {
                 self.snapshot = Some(snapshot);
                 self.snapshots += 1;
                 self.busy = None;
+                self.follow_muting(was_muted);
                 self.leave_missing_item();
                 self.follow_unsaved();
                 self.follow_agent_story();

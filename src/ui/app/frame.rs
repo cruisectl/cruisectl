@@ -296,8 +296,7 @@ impl App {
                 width: u16::try_from(MUTED.len()).unwrap_or_default(),
                 ..top
             };
-            self.hits
-                .add(area.intersection(top), Target::Cmd(Cmd::Mute));
+            self.hits.add(area.intersection(top), Target::Unmute);
         }
         frame.render_widget(right.right_aligned(), top);
         // A styled line would dim the names of the screens as well.

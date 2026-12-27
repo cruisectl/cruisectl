@@ -341,6 +341,7 @@ impl App {
                 Vec::new()
             }
             Target::Typed(text) => self.run_or_fill_in(text),
+            Target::Unmute => self.unmute(),
             Target::Restart if self.can_restart() => self.on_restart_key(),
             Target::Menu if self.is_same_place() => {
                 self.open_menu();
