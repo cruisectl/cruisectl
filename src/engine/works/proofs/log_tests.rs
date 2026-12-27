@@ -195,8 +195,12 @@ fn a_name_counts_only_from_a_runner_of_its_file() {
             &["✓ test_pays", "test_pays PASSED", "test test_pays ... ok"],
         ),
     ] {
-        own.iter().for_each(|line| holds(path, name, line));
-        others.iter().for_each(|line| is_open(path, name, line));
+        for line in own {
+            holds(path, name, line);
+        }
+        for line in others {
+            is_open(path, name, line);
+        }
     }
 }
 
@@ -222,45 +226,33 @@ fn a_part_in_go_has_parts_too() {
 #[test]
 fn failures_are_read_in_all_words_that_are_known() {
     let cargo = "test pay::pays ... ok";
+    for line in [
+        "  TRY 2 TMT [   1.005s] (3/5) shop pay::pays",
+        "  TRY 2 SEGV [   0.019s] (───) shop pay::pays",
+        "  TRY 1 ABRT [   0.019s] (───) shop pay::pays",
+        "  TRY 1 FAIL [   0.019s] (───) shop pays",
+        "     XFAIL [   0.019s] (3/5) shop pay::pays",
+        "      NEW1 [   0.019s] (3/5) shop pay::pays",
+        "test pay::pays ... FAILED <0.012s>",
+        "test pay::pays ... half a lineFAILED",
+    ] {
+        let log = format!("{cargo}\n{line}");
+        assert_eq!(judged(RUST, "pays", &log), failed(), "{line}");
+    }
+    for line in [
+        "  TRY 2 PASS [   0.010s] (3/5) shop pay::pays",
+        "      LEAK [   0.010s] (3/5) shop pay::pays",
+        "      SLOW [> 60.000s] (───) shop pay::pays",
+        "  TRY 1 SLOW [> 60.000s] (───) shop pay::pays",
+        "      INFO [   0.019s] shop pays",
+    ] {
+        holds(RUST, "pays", &format!("{cargo}\n{line}"));
+    }
+}
+
+#[test]
+fn failures_are_read_in_the_words_of_each_program() {
     for (path, name, passed, line) in [
-        (
-            RUST,
-            "pays",
-            cargo,
-            "  TRY 2 TMT [   1.005s] (3/5) shop pay::pays",
-        ),
-        (
-            RUST,
-            "pays",
-            cargo,
-            "  TRY 2 SEGV [   0.019s] (───) shop pay::pays",
-        ),
-        (
-            RUST,
-            "pays",
-            cargo,
-            "  TRY 1 ABRT [   0.019s] (───) shop pay::pays",
-        ),
-        (
-            RUST,
-            "pays",
-            cargo,
-            "  TRY 1 FAIL [   0.019s] (───) shop pays",
-        ),
-        (
-            RUST,
-            "pays",
-            cargo,
-            "     XFAIL [   0.019s] (3/5) shop pay::pays",
-        ),
-        (
-            RUST,
-            "pays",
-            cargo,
-            "      NEW1 [   0.019s] (3/5) shop pay::pays",
-        ),
-        (RUST, "pays", cargo, "test pay::pays ... FAILED <0.012s>"),
-        (RUST, "pays", cargo, "test pay::pays ... half a lineFAILED"),
         (
             GO,
             "TestPay",
@@ -313,15 +305,6 @@ fn failures_are_read_in_all_words_that_are_known() {
             failed(),
             "{line}"
         );
-    }
-    for line in [
-        "  TRY 2 PASS [   0.010s] (3/5) shop pay::pays",
-        "      LEAK [   0.010s] (3/5) shop pay::pays",
-        "      SLOW [> 60.000s] (───) shop pay::pays",
-        "  TRY 1 SLOW [> 60.000s] (───) shop pay::pays",
-        "      INFO [   0.019s] shop pays",
-    ] {
-        holds(RUST, "pays", &format!("{cargo}\n{line}"));
     }
 }
 
