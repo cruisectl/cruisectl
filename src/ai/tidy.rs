@@ -6,20 +6,32 @@ use std::ops::Range;
 
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 
+use super::kept::{Kept, MARKS};
+
 /// Without a picture, something else can turn into a link.
 const PASSES: usize = 5;
 
-struct Change {
-    range: Range<usize>,
+pub(super) struct Change {
+    pub range: Range<usize>,
     text: String,
 }
 
 pub(super) fn tidy(markdown: &str) -> String {
+    tidy_beside(markdown, &Kept::default())
+}
+
+/// The same, but what the text had before may stay.
+pub(super) fn tidy_beside(markdown: &str, kept: &Kept) -> String {
     let mut text = markdown.to_string();
     for _ in 0..PASSES {
         let before = text.clone();
-        text = without_placeholders(&without_hints(&text));
-        text = changed(&text, changes(&text));
+        if !kept.has_marks_of(&text) {
+            text = without_hints(&text);
+        }
+        text = without_placeholders(&text, kept);
+        let mut changes = changes(&text);
+        changes.retain(|change| !kept.has(&text, &change.range));
+        text = changed(&text, changes);
         if text == before {
             return text;
         }
@@ -34,7 +46,7 @@ fn without_hints(text: &str) -> String {
     for sign in text.chars() {
         out.push(sign);
         // What is left can be the start of another mark.
-        for mark in ["<!--", "-->"] {
+        for mark in MARKS {
             if out.ends_with(mark) {
                 out.truncate(out.len() - mark.len());
             }
@@ -44,14 +56,20 @@ fn without_hints(text: &str) -> String {
 }
 
 /// Those that cruisectl writes for parts of a story, such as
-/// `{{mention 1: @Anna}}`. An AI gets none, so it can't have one to give back.
+/// `{{mention 1: @Anna}}`. An AI may only give back those that it got.
 /// Others, such as `{{name}}`, are part of the text.
-fn without_placeholders(text: &str) -> String {
+fn without_placeholders(text: &str, kept: &Kept) -> String {
     let mut out = String::with_capacity(text.len());
+    let mut placeholders = kept.placeholders();
     let mut rest = text;
     while let Some(start) = rest.find("{{") {
         let (before, from) = rest.split_at(start);
         out.push_str(before);
+        if let Some((whole, length)) = placeholders.take(from, out.ends_with('\\')) {
+            out.push_str(whole);
+            rest = &from[length..];
+            continue;
+        }
         let inside = from.trim_start_matches('{');
         if is_placeholder(inside) {
             let end = inside.find(['}', '\n']).unwrap_or(inside.len());
@@ -73,7 +91,7 @@ fn is_placeholder(inside: &str) -> bool {
     number.is_some_and(|number| number.starts_with(|c: char| c.is_ascii_digit()))
 }
 
-fn changes(text: &str) -> Vec<Change> {
+pub(super) fn changes(text: &str) -> Vec<Change> {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut changes = Vec::new();

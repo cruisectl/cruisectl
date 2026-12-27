@@ -25,6 +25,9 @@ impl App {
             self.help = None;
             return self.ask_ai(command);
         }
+        if let Some(note) = command::improve(text) {
+            return self.improve_story(note);
+        }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
             Ok(cmd) => self.run(cmd),
@@ -63,6 +66,7 @@ impl App {
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
+            Cmd::Improve => return self.ask_what_to_improve(),
             Cmd::Shell => return self.open_shell(),
             Cmd::LeaveTyping => {
                 if let Some(pane) = self.panes.open_mut() {

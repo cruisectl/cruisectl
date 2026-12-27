@@ -22,6 +22,10 @@ const NOTE_IS_THERE: &str = "Nothing was sent. Your note is a draft in :backlog.
 const NOTES_ARE_THERE: &str = "Nothing was sent. Your notes are drafts in :backlog.";
 const LOOKS: &str = "The AI looks for stories that are missing. Type :ai again to stop it.";
 const CHECKS: &str = "The story is being checked. Type :ready on it again to stop that.";
+const IMPROVES: &str = "The AI rewrites the story. You see the change before Jira gets it. Type \
+                        :improve on it again to stop.";
+const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
+                             ask again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
 const LOST: &str = "The engine stopped while an AI was writing. Your note is a draft in :backlog, \
@@ -55,9 +59,13 @@ pub(super) struct Request {
 }
 
 impl Request {
-    /// Nothing of the user's is in it, so nothing gets lost without an answer.
-    pub fn is_check(&self) -> bool {
-        matches!(self.wanted, AiRequest::Check { .. })
+    /// Whether it is about one story of Jira. Nothing of it is a draft, so nothing on this
+    /// computer gets lost without an answer.
+    pub fn is_about_story(&self) -> bool {
+        matches!(
+            self.wanted,
+            AiRequest::Check { .. } | AiRequest::Improve { .. }
+        )
     }
 }
 
@@ -93,6 +101,7 @@ impl App {
         self.messages.inform(match request {
             AiRequest::Suggest { .. } => LOOKS,
             AiRequest::Check { .. } => CHECKS,
+            AiRequest::Improve { .. } => IMPROVES,
             _ => STARTS,
         });
         let story = StoryRequest::Ai(request.clone());
@@ -130,12 +139,20 @@ impl App {
 
     /// The check of this story that has no answer yet.
     pub(in crate::ui::app) fn check_under_way(&self, key: &StoryKey) -> Option<Uuid> {
-        let account = self.account();
-        let mut mine = self.ai.asked.iter().filter(|one| one.account == account);
-        mine.find_map(|one| match &one.wanted {
+        self.request_under_way(|wanted| match wanted {
             AiRequest::Check { id, story, .. } if story == key => Some(*id),
             _ => None,
         })
+    }
+
+    /// The first request of this account that `find` knows and that has no answer yet.
+    pub(super) fn request_under_way(
+        &self,
+        find: impl Fn(&AiRequest) -> Option<Uuid>,
+    ) -> Option<Uuid> {
+        let account = self.account();
+        let mut mine = self.ai.asked.iter().filter(|one| one.account == account);
+        mine.find_map(|one| find(&one.wanted))
     }
 
     /// The epic of the story that the user looks at.
@@ -158,6 +175,10 @@ impl App {
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Check { .. })) {
             return Some("Checking a story");
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Improve { .. })) {
+            return Some("AI rewrites a story");
         }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
@@ -385,6 +406,8 @@ impl App {
         let is_saved = unsaved.any(|story| story.is_on_disk && ids.contains(&story.id));
         if matches!(request, AiRequest::Check { .. }) {
             LOST_CHECK
+        } else if matches!(request, AiRequest::Improve { .. }) {
+            LOST_IMPROVED
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {
@@ -443,6 +466,14 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         AiRequest::Check { id, story, .. } => AiRequest::Check {
             id,
             story,
+            agreed: Some(target),
+        },
+        AiRequest::Improve {
+            id, story, note, ..
+        } => AiRequest::Improve {
+            id,
+            story,
+            note,
             agreed: Some(target),
         },
         other => other,

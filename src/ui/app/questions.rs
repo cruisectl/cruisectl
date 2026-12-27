@@ -218,6 +218,11 @@ impl Question {
         }
     }
 
+    /// Whether it shows a change that an AI has written. The engine keeps that on disk.
+    pub fn is_about_improved(&self) -> bool {
+        matches!(self.yes, Answer::Story(Yes::SaveImproved(..)))
+    }
+
     /// The comment that stays after a no.
     pub fn kept_post(&self) -> Option<Uuid> {
         match &self.yes {

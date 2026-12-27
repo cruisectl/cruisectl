@@ -119,6 +119,8 @@ pub enum Cmd {
     NewStory,
     /// Let an AI write a story. The note comes with [`ai`].
     AskAi,
+    /// Let an AI rewrite a story. The note comes with [`improve`].
+    Improve,
     Redraw,
     Show(ScreenId),
     Sync,
@@ -229,6 +231,7 @@ const COMMANDS: &[(&str, Cmd)] = &[
     ("board", Cmd::Show(ScreenId::Board)),
     ("demo", Cmd::NotReady("demo")),
     ("help", Cmd::Help),
+    ("improve", Cmd::Improve),
     ("link", Cmd::Link),
     ("log", Cmd::Show(ScreenId::Log)),
     ("log-time", Cmd::LogTime),
@@ -277,18 +280,33 @@ pub struct AiCommand {
 
 /// Reads `:ai`. `None` if this is another command.
 pub fn ai(input: &str) -> Option<AiCommand> {
-    let input = input.trim();
-    let input = input.strip_prefix(':').unwrap_or(input).trim_start();
-    let rest = input.strip_prefix("ai")?;
+    let rest = after("ai", input)?;
     let (rest, is_other_way) = match rest.strip_prefix('!') {
         Some(rest) => (rest, true),
         None => (rest, false),
     };
-    let is_it = rest.is_empty() || rest.starts_with(char::is_whitespace);
-    is_it.then(|| AiCommand {
-        note: rest.trim().into(),
+    Some(AiCommand {
+        note: note_in(rest)?,
         is_other_way,
     })
+}
+
+/// Reads `:improve` with what should be different, which is empty without a note. `None`
+/// if this is another command.
+pub fn improve(input: &str) -> Option<String> {
+    note_in(after("improve", input)?)
+}
+
+fn after<'a>(name: &str, input: &'a str) -> Option<&'a str> {
+    let input = input.trim();
+    let input = input.strip_prefix(':').unwrap_or(input).trim_start();
+    input.strip_prefix(name)
+}
+
+/// As typed. `None` if the command goes on, so it is another one.
+fn note_in(rest: &str) -> Option<String> {
+    let is_note = rest.is_empty() || rest.starts_with(char::is_whitespace);
+    is_note.then(|| rest.trim().into())
 }
 
 /// Reads a typed command. The error is the message to show.
@@ -345,6 +363,7 @@ mod tests {
             (":sprint start", Cmd::Sprint(SprintCmd::Start)),
             (":sprint close", Cmd::Sprint(SprintCmd::Close)),
             (":ai", Cmd::AskAi),
+            (":improve", Cmd::Improve),
             (":ready", Cmd::Ready(ReadyCmd::Check)),
             (":ready ask", Cmd::Ready(ReadyCmd::Ask)),
             (":ready no", Cmd::Ready(ReadyCmd::No)),
@@ -382,6 +401,16 @@ mod tests {
         assert_eq!(ai(":ai!"), command("", true));
         for other in [":aid", ":a", ":air pay", ":new ai", ":"] {
             assert_eq!(ai(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_note_belongs_to_improve() {
+        let note = |text: &str| Some(text.to_string());
+        assert_eq!(improve(":improve"), note(""));
+        assert_eq!(improve(" : improve  add  refunds "), note("add  refunds"));
+        for other in [":improved", ":improve! x", ":imp", ":ai improve"] {
+            assert_eq!(improve(other), None, "{other}");
         }
     }
 
@@ -430,6 +459,7 @@ mod tests {
                 "backlog",
                 "board",
                 "help",
+                "improve",
                 "link",
                 "log",
                 "log-time",

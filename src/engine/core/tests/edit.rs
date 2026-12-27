@@ -4,7 +4,7 @@ mod answers;
 mod losses;
 mod others;
 mod real;
-mod support;
+pub mod support;
 mod sure;
 mod two_people;
 mod undoing;

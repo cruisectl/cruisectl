@@ -5,7 +5,9 @@
 //! became of the change. Only the user gets here: no agent has a way to it.
 
 mod again;
+mod compare;
 mod desk;
+mod improved;
 mod keep;
 mod notice;
 mod open;
@@ -21,14 +23,15 @@ use uuid::Uuid;
 
 pub use self::desk::Edits;
 use self::desk::{EditEntry, Words, note_of, rebased};
+pub(super) use self::improved::ByAi;
 pub(super) use self::undo::Latest;
 use self::words::field_name;
 use super::Engine;
-use super::create::{Account, Left, NO_DRAFTS, Typed, on_disk};
+use super::create::{Account, Left, NO_DRAFTS, Typed, Wanted, on_disk};
 use super::text::SLOW_DISK;
 use super::trouble::Source;
 use crate::domain::{
-    EditPart, KnownText, Notice, StoryAnswer, StoryForm, StoryPage, StoryRequest, TEXT,
+    AiRequest, EditPart, KnownText, Notice, StoryAnswer, StoryForm, StoryPage, StoryRequest, TEXT,
 };
 use crate::story_draft::{EditState, EditedText, StoryEdit};
 
@@ -100,6 +103,20 @@ impl Engine {
                 let typed = Typed { input, typing };
                 let sent = self.send_edit(client, account, *id, typed, *confirmed);
                 Ok(Box::pin(sent).await)
+            }
+            StoryRequest::Ai(AiRequest::Improve {
+                id,
+                story,
+                note,
+                agreed,
+            }) => {
+                let wanted = Wanted {
+                    id: *id,
+                    key: story,
+                    note: note.as_deref(),
+                    agreed: agreed.as_ref(),
+                };
+                Box::pin(self.improve_story(client, account, wanted)).await
             }
             StoryRequest::Shown { notice } => self.was_shown(account, *notice).await,
             StoryRequest::Drop {

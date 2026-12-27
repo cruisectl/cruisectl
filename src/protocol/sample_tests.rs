@@ -35,15 +35,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryRequest::Drop { .. }
             | StoryRequest::Shown { .. }
             | StoryRequest::SayReady { .. }
-            | StoryRequest::Ai(
-                AiRequest::Write { .. }
-                | AiRequest::Check { .. }
-                | AiRequest::Suggest { .. }
-                | AiRequest::Reject { .. }
-                | AiRequest::Restore { .. }
-                | AiRequest::Stop { .. }
-                | AiRequest::TakeBack { .. },
-            ) => {}
+            | StoryRequest::Ai(_) => {}
         }
         match answer {
             StoryAnswer::Partly { .. }
@@ -57,6 +49,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
+            | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
             | StoryAnswer::Replaced(_)
@@ -120,6 +113,19 @@ fn check_that_the_sample_has_all_variants() {
             | ActionOutcome::NeedsFields(_)
             | ActionOutcome::Busy(_) => {}
         }
+    };
+}
+
+fn check_that_the_sample_has_all_ai_requests() {
+    let _ = |request: AiRequest| match request {
+        AiRequest::Write { .. }
+        | AiRequest::Check { .. }
+        | AiRequest::Improve { .. }
+        | AiRequest::Suggest { .. }
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. } => {}
     };
 }
 
@@ -261,7 +267,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 7] {
+fn ai_requests() -> [AiRequest; 8] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -281,6 +287,12 @@ fn ai_requests() -> [AiRequest; 7] {
         AiRequest::Check {
             id,
             story: key(),
+            agreed: Some(target()),
+        },
+        AiRequest::Improve {
+            id,
+            story: key(),
+            note: Some("Shorter".into()),
             agreed: Some(target()),
         },
         AiRequest::Reject {
@@ -373,7 +385,7 @@ fn ideas() -> AiIdeas {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 15] {
+fn story_answers() -> [StoryAnswer; 16] {
     let id = Uuid::from_u128(1);
     let options = || {
         vec![Choice {
@@ -432,6 +444,10 @@ fn story_answers() -> [StoryAnswer; 15] {
         StoryAnswer::Partly {
             page: Box::new(page.clone()),
             replaced: Some(notice()),
+        },
+        StoryAnswer::Improved {
+            question: "Save this in Jira?".into(),
+            page: Box::new(page.clone()),
         },
         StoryAnswer::Page(Box::new(page)),
         StoryAnswer::Kept {
@@ -628,6 +644,7 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
 #[test]
 fn a_changed_format_needs_a_new_sample() {
     check_that_the_sample_has_all_variants();
+    check_that_the_sample_has_all_ai_requests();
     check_that_the_sample_has_all_drafts();
     let acts = actions().map(|action| ToEngine::Act {
         id: 1,
