@@ -12,6 +12,14 @@ use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
 
+/// Which answers the program of an agent lets through.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Any,
+    /// Only those in the form of the job, as real programs do.
+    OfJob,
+}
+
 /// What an agent does in one step.
 #[derive(Clone)]
 pub struct Turn {
@@ -30,8 +38,7 @@ pub struct Turn {
     pub is_unpriced: bool,
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
-    /// Its program refuses an answer in another form than the one of the job.
-    pub has_checked_form: bool,
+    pub form: Form,
 }
 
 impl Turn {
@@ -45,7 +52,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
-            has_checked_form: false,
+            form: Form::Any,
         }
     }
 
@@ -67,14 +74,14 @@ impl Turn {
 
     pub fn with_checked_form(self) -> Self {
         Self {
-            has_checked_form: true,
+            form: Form::OfJob,
             ..self
         }
     }
 
     /// What is left of it if the answer doesn't have the form of this job.
     fn for_job(mut self, job: &StepJob) -> Self {
-        let shape = job.shape.as_ref().filter(|_| self.has_checked_form);
+        let shape = job.shape.as_ref().filter(|_| self.form == Form::OfJob);
         if let (Some(shape), Some(answer)) = (shape, &self.answer) {
             self.answer = find(answer, shape);
             if self.answer.is_none() {
@@ -123,7 +130,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
-            has_checked_form: false,
+            form: Form::Any,
         }
     }
 }
