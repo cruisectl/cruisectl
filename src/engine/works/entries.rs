@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::carry_out::TextNow;
 use super::drive::{Mail, Outcome, Said};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{
@@ -44,6 +45,22 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
         });
     }
     beside
+}
+
+/// With what the text of its pull request is about.
+pub(super) fn with_text(work: Work, outcome: Option<&Outcome>) -> Work {
+    match outcome.and_then(|outcome| outcome.text.as_ref()) {
+        Some(TextNow::About(criteria)) => Work {
+            described_criteria: criteria.clone(),
+            ..work
+        },
+        Some(TextNow::NotSent) => Work {
+            described: None,
+            described_criteria: None,
+            ..work
+        },
+        None => work,
+    }
 }
 
 /// Whether GitHub has said what became of a request to Copilot, or it surely never got one.
