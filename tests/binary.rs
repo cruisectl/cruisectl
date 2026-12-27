@@ -8,6 +8,8 @@ mod closing;
 mod comments;
 #[path = "binary/crash.rs"]
 mod crash;
+#[path = "binary/data.rs"]
+mod data;
 #[path = "binary/demo.rs"]
 mod demo;
 #[path = "binary/editor.rs"]

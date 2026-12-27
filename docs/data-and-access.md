@@ -1,0 +1,110 @@
+# Data and access
+
+What cruisectl stores, what coding agents can reach, and what is sent to whom. cruisectl runs on your computer. It has no server of its own and sends no usage data.
+
+Agents that work by themselves aren't available yet. This page is about the agents that you start in a terminal, and about the AI programs that write and check issues.
+
+## What is stored, and where
+
+| What | Where |
+|---|---|
+| Your settings, with your Jira site and email but without tokens | `~/.config/cruisectl/<profile>.toml` |
+| Your Jira token, and your GitHub token if you gave cruisectl one | The keyring of your system |
+| Everything else | `~/.local/share/cruisectl/<profile>/` |
+| The socket of the engine | `$XDG_RUNTIME_DIR/cruisectl/<profile>/` |
+
+The data folder is open only to your user, but nothing in it is encrypted. It contains:
+
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, and a log of every change you made. An upgrade can leave an older copy beside it.
+- `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
+- `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
+- `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks.
+- `agent-homes`: the logins of agents and their conversations. **These logins are plain files, not entries in the keyring.** The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them.
+- `read-only`: copies of files of pull requests that you opened in your editor. While the engine runs, it deletes them after about a day. All of them go when you run `cruisectl logout github`.
+- `agent-temp` and `ai`: temporary files. If you use Copilot to write issues, its login can be in `ai/copilot`.
+- `panes.json`, `ai-consents.json`, `ai-rejected.json`, `jira-not-now`, `engine.lock` and `run`: your panes, which AI may get your texts, titles from an AI that you didn't want, and small files that cruisectl needs to work.
+
+## What agents can read, change and reach
+
+An agent in a terminal runs in a sandbox, which needs Linux and bubblewrap. Without a working sandbox, no agent starts.
+
+| | |
+|---|---|
+| **Reads** | The issue, but not the text of its comments. All files in its work folder, also those that Git ignores. The whole history of the repo with all branches. The programs of your system, some files in `/etc`, and the folders you name under `tools` |
+| **Changes** | Its work folder, a Git folder of its own and its temporary files |
+| **Reaches** | The service of its AI, and the servers you name under `package_servers` |
+| **Doesn't see** | The rest of your home folder, your SSH keys, your keyring, your Jira and GitHub tokens, your other programs and your local network |
+
+An agent can read its own login, because it needs it to work. cruisectl keeps its file tools away from it, but a command that the agent runs can still read it.
+
+Agents ask before they change files or run commands, with [some exceptions](guide.md#an-agent-for-a-story). These questions help you to follow along. The limit is the sandbox.
+
+cruisectl doesn't push the commits of these agents.
+
+The programs that write and check issues (`:ai`, `:improve` and `:ready`) don't run in the sandbox. They are started without tools and in an empty folder, and don't get your code. They use the login that you already have for them, except Copilot, which gets one of its own.
+
+A shell that you open with `:shell` is your normal shell. It can do what you can do.
+
+## What is sent to whom
+
+| To | What | When |
+|---|---|---|
+| Your Jira site at `atlassian.net`, or `api.atlassian.com` | Your email and token, what cruisectl asks for, and your changes | While the engine runs |
+| `api.github.com`, or the API of your company's `ghe.com` address | The token of `gh` or your own, what cruisectl asks for, and your changes | While the engine runs, if a repo is on GitHub |
+| The storage that GitHub names for a log | The request for the log, without a login | When a log is read |
+| The remote of your repo | What Git needs to fetch, with the login that your Git has | When cruisectl makes a folder for an agent |
+| The service of the AI, through its own program | For `:ai`, your note, your template, and titles and texts of issues. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments and the names of its files and linked issues. For an agent, whatever it reads | When you use them |
+| `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
+| Your desktop, on the same computer | A notification such as "PAY-1: claude asks you". Your desktop can show it on the lock screen or keep it | When an agent needs you, unless you turn that off |
+
+The request to `api.anthropic.com` is a check by cruisectl itself. Claude Code can renew its login while it works. Before cruisectl keeps the new one, it asks Anthropic which account it belongs to, so that an agent can't swap your login for another one. The address it asks, `/api/oauth/profile`, isn't in Anthropic's public documentation.
+
+These are the services that agents reach:
+
+- Claude Code: `api.anthropic.com` and `platform.claude.com`
+- OpenCode: one of `api.anthropic.com`, `api.openai.com`, `opencode.ai` and `openrouter.ai`, depending on the model you choose
+
+cruisectl adds a hidden mark with a random number to the issues, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost.
+
+`cruisectl bug-report` prints a [report about a problem](reference.md#report-a-problem) and sends nothing.
+
+## What each login can do
+
+- **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
+- **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, runs and logs, and for what you do there, such as a review, a merge or a rerun.
+- **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
+- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode an API key. Work done with it counts towards your usage there.
+
+[Setup](setup.md) names the scopes for tokens.
+
+## How to limit agents
+
+In your [settings](reference.md#what-agents-and-tests-can-reach):
+
+- `agents` names the programs that may see the code of a repo. A repo without this entry gets no agent.
+- `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
+- `programs = []` under `[ai]` turns off the programs that write and check issues.
+- `notifications = false` at the top turns off notifications.
+
+Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If the first program in your settings doesn't work, it asks again each time before it uses another one.
+
+## How to delete everything
+
+1. Save the work of agents that you want to keep. Commits that you haven't pushed may exist only in the data folder.
+2. Run `cruisectl logout jira` and `cruisectl logout github`. This removes your tokens from the keyring. Deleting the folders alone doesn't.
+3. Run `cruisectl stop`.
+4. Delete the settings, the data folder and the folder of the socket. If you use several profiles, do all of this for each one.
+5. Delete the tokens and API keys where you made them. `logout` only removes them from this computer.
+
+A logout alone keeps the log of your changes, your drafts and the logins of agents. What you sent to Jira and GitHub stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready` in its own folder, usually `~/.local/share/opencode`.
+
+## Known limits
+
+- What an agent reads can go to the service of its AI. cruisectl can't take it back, and the rules of that service apply.
+- Every server that an agent can reach can receive data, also in somebody else's account there. This includes your code and the agent's own login. cruisectl limits the servers, but can't see what is sent to them.
+- If a repo has a `.claude/settings.json`, it can allow Claude Code to do things without asking.
+- Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
+- Agents that see your code can't use a local model yet. `:ai`, `:improve` and `:ready` can, through OpenCode.
+- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login yet.
+
+If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).

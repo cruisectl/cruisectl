@@ -264,4 +264,4 @@ The report has the versions of cruisectl, your system and the programs that crui
 | Data, logs and your panes | `~/.local/share/cruisectl/<profile>/` |
 | Socket of the engine | `$XDG_RUNTIME_DIR/cruisectl/<profile>/` |
 
-The profile is `default` unless you choose one with `--profile`; the demo uses `demo`. To remove everything, stop the engine and delete these folders.
+The profile is `default` unless you choose one with `--profile`; the demo uses `demo`. What is in these files, and how to remove everything, is in [Data and access](data-and-access.md#how-to-delete-everything). Deleting the folders alone leaves your tokens in the keyring.
