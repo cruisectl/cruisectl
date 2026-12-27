@@ -6,16 +6,17 @@ use super::*;
 use crate::domain::fixtures::pr;
 use crate::domain::work::{Need, Open, Step};
 use crate::domain::{
-    AboutWork, Cleanliness, Consent, Content, Deed, Errand, Flaw, Made, Pr, Repo, RepoRight, Sha, Subject,
-    ToTeam,
+    AboutWork, Cleanliness, Consent, Content, Deed, Errand, Flaw, Made, Pr, Repo, RepoRight, Sha,
+    Subject, ToTeam,
 };
 use crate::engine::works::Book as _;
-use crate::ports::{GitHubData, GitHubFetched, PortError, Ports};
+use crate::ports::{Found, GitHubData, GitHubFetched, PortError, Ports};
 use ActionOutcome::{NeedsConfirmation, NeedsTyped};
 
 /// A work whose draft is in the list, and hands that send nothing for real.
 async fn office(plan: Plan, clean: impl Fn(&Sha) -> Cleanliness) -> (Office, Arc<Hands>, Pr) {
-    office_when(plan, clean, |work| work.phase == Phase::Clean).await
+    let is_clean = |work: &WorkView| work.phase == Phase::Clean;
+    Box::pin(office_when(plan, clean, is_clean)).await
 }
 
 /// The same with a work that has come this far.
@@ -311,7 +312,10 @@ async fn without_an_answer_the_next_push_is_a_question() {
     let (office, hands, pr) = office_when(to_fix(), unclean, before_a_push).await;
     hands.answer(Err(PortError::NoAnswer("Gone.".into())));
     let outcome = overrides(&office, &hands, &errand(&pr)).await;
-    assert!(!matches!(outcome, ActionOutcome::Made { .. }), "{outcome:?}");
+    assert!(
+        !matches!(outcome, ActionOutcome::Made { .. }),
+        "{outcome:?}"
+    );
     let held = office.until_held().await;
     assert!(
         matches!(held.hold, Some(Hold::Needs(Need::NotFinished { .. }))),
@@ -342,6 +346,8 @@ async fn a_push_that_runs_comes_first() {
     };
     assert!(why.contains(says), "{why}");
     assert!(hands.deeds().is_empty());
+    let again = order(&office, &errand, Consent::None).await;
+    assert!(matches!(again, NeedsTyped { .. }), "{again:?}");
     let work = office.until_phase(Phase::Clean).await;
     assert_ne!(on_github(&office, &work), pr.head, "it wasn't stopped");
 }
@@ -385,4 +391,87 @@ async fn nobody_sends_what_an_agent_left_without_a_word_about_it() {
     };
     let unknown = "Nobody has looked yet which criteria lack a proof";
     assert!(question.contains(unknown), "{question}");
+}
+
+/// Otherwise it would stand still until the next start of the engine.
+#[tokio::test(start_paused = true)]
+async fn a_work_hears_it_later_if_the_disk_is_full() {
+    let (office, hands, pr) = office(Plan::default(), clean).await;
+    let errand = errand(&pr);
+    order(&office, &errand, Consent::None).await;
+    hands.take_seconds(30);
+    let disk = async {
+        while hands.deeds().is_empty() {
+            sleep(Duration::from_secs(1)).await;
+        }
+        let other = rusqlite::Connection::open(database(&office.t.dir)).expect("open");
+        let full = "CREATE TRIGGER full BEFORE UPDATE ON works
+            BEGIN SELECT RAISE(ABORT, 'no'); END";
+        other.execute_batch(full).expect("damage");
+        other
+    };
+    let (made, disk) = tokio::join!(order(&office, &errand, Consent::Yes), disk);
+    assert!(matches!(made, ActionOutcome::Made { .. }), "{made:?}");
+    sleep(MINUTE).await;
+    assert_eq!(office.works()[0].phase, Phase::Clean);
+    disk.execute_batch("DROP TRIGGER full").expect("repair");
+    office.until_phase(Phase::WithTeam).await;
+}
+
+/// It waited for another change of the same pull request, and is asked about once more.
+#[tokio::test(start_paused = true)]
+async fn a_work_goes_on_if_the_question_has_changed() {
+    let (office, hands, pr) = office(Plan::default(), clean).await;
+    let errand = errand(&pr);
+    order(&office, &errand, Consent::None).await;
+    let first = Errand::from(Deed::AskReviewers {
+        pr: pr.id.clone(),
+        head: pr.head.clone(),
+        people: vec!["lena".into()],
+    });
+    let me = office.t.now().github_me.clone().expect("a login").id;
+    let engine = &office.t.engine;
+    let ask = |consent| {
+        let first = first.clone();
+        let me = me.clone();
+        async move {
+            engine
+                .do_deed(office.t.me, 2, Some(&me), first, &consent)
+                .await
+        }
+    };
+    ask(Consent::None).await;
+    hands.take_seconds(30);
+    let work = office.works()[0].id;
+    let pause = async {
+        sleep(Duration::from_secs(5)).await;
+        office.tell(work, UserWish::Pause).await
+    };
+    let send = async {
+        sleep(Duration::from_secs(1)).await;
+        order(&office, &errand, Consent::Yes).await
+    };
+    let (_, asked, _) = tokio::join!(ask(Consent::Yes), send, pause);
+    assert!(matches!(asked, NeedsTyped { .. }), "{asked:?}");
+    assert_eq!(hands.deeds().len(), 1);
+    let gone_on = office.tell(work, UserWish::Go).await;
+    assert!(matches!(gone_on, ActionOutcome::Done(_)), "{gone_on:?}");
+}
+
+/// Somebody looks for it on GitHub before the user is asked about another try.
+#[tokio::test(start_paused = true)]
+async fn the_work_hears_it_if_it_is_found_later() {
+    let (office, hands, pr) = office(Plan::default(), clean).await;
+    let errand = errand(&pr);
+    order(&office, &errand, Consent::None).await;
+    hands.answer(Err(PortError::NoAnswer("Gone.".into())));
+    order(&office, &errand, Consent::Yes).await;
+    assert_eq!(office.works()[0].phase, Phase::Clean);
+    for _ in 0..5 {
+        hands.find(Ok(Found::Made(Made::Done)));
+    }
+    let found = order(&office, &errand, Consent::None).await;
+    assert!(matches!(found, ActionOutcome::Made { .. }), "{found:?}");
+    office.until_phase(Phase::WithTeam).await;
+    assert_eq!(hands.deeds().len(), 1);
 }

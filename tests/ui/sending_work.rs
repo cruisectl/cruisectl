@@ -219,6 +219,18 @@ fn what_people_can_read_can_be_a_draft_again_wherever_the_work_is() {
     );
 }
 
+/// The story is somewhere else on the board than its work, but not because of the agent.
+#[test]
+fn a_story_stays_if_people_could_not_read_the_work_before() {
+    let draft: fn(&mut Pr) = |pr| pr.draft = true;
+    let merged: fn(&mut Pr) = |pr| pr.state = PrState::Merged(now());
+    for change in [draft, merged] {
+        let mut s = working(IN_REVIEW, READY, |work| work.phase = Phase::Checking);
+        change(pr_in(&mut s, READY));
+        offers_nothing(&mut sent_back(s, 133));
+    }
+}
+
 /// The new one may not even see it.
 #[test]
 fn another_login_at_github_is_not_asked_about_a_draft() {

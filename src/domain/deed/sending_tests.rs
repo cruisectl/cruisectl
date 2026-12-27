@@ -5,7 +5,8 @@ use super::*;
 use crate::domain::fixtures::work;
 use crate::domain::samples::{pr_id, to_team};
 use crate::domain::work::{
-    Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, Told, WeakId, WorkView,
+    Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, Told, WeakId,
+    WorkView,
 };
 use crate::domain::{AboutWork, Cleanliness, Flaw, Gap, Pr, RemarkId, Sha, Snapshot, ToTeam};
 
@@ -212,7 +213,10 @@ fn a_push_that_runs_does_not_stop() {
         ..a_work(Phase::Doing(Step::Push))
     };
     let (text, _) = asks(&errand(), &with(clean(), Some(pushing)));
-    assert!(text.contains("cruisectl is pushing to it right now."), "{text}");
+    assert!(
+        text.contains("cruisectl is pushing to it right now."),
+        "{text}"
+    );
     assert!(!text.contains("That stops then."), "{text}");
 }
 

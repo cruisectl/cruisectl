@@ -2,13 +2,16 @@
 
 use super::question::{Ask, find, point};
 use super::{Deed, Errand};
-use crate::domain::work::{Hold, Open, Phase, Step, Told, WorkId, WorkView, each_once, is_about_copilot};
+use crate::domain::work::{
+    Hold, Open, Phase, Step, Told, WorkId, WorkView, each_once, is_about_copilot,
+};
 use crate::domain::{AboutWork, Cleanliness, Flaw, PrId, Sha, Snapshot, quoted};
 
 /// The user types it, so that no single key sends what isn't clean.
 const OVERRIDE: &str = "override";
 /// Also why it can't go out now.
-pub const PUSHES: &str = "cruisectl is pushing to it right now. Look at it again once that is done.";
+pub const PUSHES: &str =
+    "cruisectl is pushing to it right now. Look at it again once that is done.";
 const NOT_READ: &str = "Nobody has looked yet which criteria lack a proof, and what was accepted or \
     rejected. Look at it again in a moment.";
 

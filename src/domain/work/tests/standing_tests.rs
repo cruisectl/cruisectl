@@ -68,13 +68,28 @@ fn nobody_sends_it_while_a_push_runs() {
     assert_eq!((&next.work, next.order), (&pushing, None));
 }
 
+#[test]
+fn without_a_pull_request_there_is_nothing_to_send() {
+    let work = until(queued(), Step::Build);
+    for wanted in [Wish::StandStill, sent(Told::default())] {
+        let next = wish(&work, wanted);
+        assert_eq!((next.work, next.order), (work.clone(), None));
+    }
+}
+
 /// If it is sent all the same, the user hears of the commit that nobody has seen.
 #[test]
 fn a_push_that_runs_is_never_left_without_a_word() {
     let work = until(fixing(), Step::Push);
     let work = send(&work, &finds(&work, Found::NotDone)).work;
     let left = work.left_over();
-    let next = wish(&work, sent(Told { left, points: vec![] }));
+    let next = wish(
+        &work,
+        sent(Told {
+            left,
+            points: vec![],
+        }),
+    );
     let after = send(&next.work, &well(&next.work)).work;
     assert_ne!(after.pushed, work.pushed);
     assert!(matches!(need(&after), Need::NotFinished { .. }));
@@ -94,6 +109,30 @@ fn a_question_is_still_there_if_github_refuses() {
     assert_eq!(freed.order, None);
 }
 
+#[test]
+fn a_question_that_comes_up_meanwhile_stays() {
+    let standing = stands(&fixing());
+    let gave_up = StepEnd::GaveUp("No card to test with".into());
+    let asked = send(&standing, &ends(&standing, gave_up)).work;
+    let freed = wish(&asked, Wish::NotSent);
+    assert!(matches!(need(&freed.work), Need::GaveUp(_)));
+    assert_eq!(freed.order, None);
+}
+
+/// A step that still runs is only looked at, and what waited waits on.
+#[test]
+fn nothing_begins_twice_when_it_goes_on() {
+    let freed = wish(&stands(&fixing()), Wish::NotSent);
+    assert_eq!(looks(&freed), Step::Fix);
+
+    let until = Some(minutes(60));
+    let fixing = fixing();
+    let limited = send(&fixing, &ends(&fixing, StepEnd::UsageLimit { until })).work;
+    assert!(limited.wait.is_some_and(|wait| wait.until == until));
+    let freed = wish(&stands(&limited), Wish::NotSent);
+    assert_eq!((freed.work, freed.order), (limited, None));
+}
+
 /// Nobody can tell the user to wait for GitHub before they get their folder back.
 #[test]
 fn the_user_can_still_stop_it() {
@@ -105,9 +144,12 @@ fn the_user_can_still_stop_it() {
         let next = wish(&standing, wanted);
         assert_eq!(next.order, Some(Order::Stop));
         assert_eq!(next.work.hold, Some(hold));
-        // The user has it, also after the team has it.
-        assert!(is_free(&wish(&next.work, sent(Told::default())).work));
     }
+    // The user keeps it, also once the team has the pull request.
+    let taken = wish(&standing, Wish::TakeOver).work;
+    let there = send_knowingly(&taken).work;
+    assert_eq!(there.hold, Some(Hold::TakenOver));
+    assert!(is_free(&there));
     let dropped = wish(&standing, Wish::Drop).work;
     assert_eq!(dropped.phase, Phase::Dropped);
     assert!(is_free(&dropped));
@@ -123,6 +165,18 @@ fn if_nobody_knows_whether_it_was_sent_no_push_comes_without_a_word() {
     assert!(is_free(&unclear.work));
     let asked = go_until_held(unclear.work);
     assert!(matches!(need(&asked), Need::NotFinished { left, .. } if left.commit.is_some()));
+
+    // Also if the user wanted the rest when the team had it before.
+    let is_finishing = true;
+    let finishing = stands(&Work {
+        is_finishing,
+        ..fixing()
+    });
+    let unclear = wish(&finishing, Wish::MaybeSent).work;
+    assert!(matches!(
+        need(&go_until_held(unclear)),
+        Need::NotFinished { .. }
+    ));
 
     // GitHub says that it's still a draft, so nothing has happened.
     let clean = until_clean(&checking(queued()));

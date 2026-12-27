@@ -401,7 +401,8 @@ impl Life {
                     self.now = t;
                     Event::Time
                 }
-                None => Event::Time,
+                // The engine ended before the next step had begun.
+                None if matches!(work.phase, Phase::Doing(_)) => Event::Time,
                 _ => Event::Start,
             },
         }

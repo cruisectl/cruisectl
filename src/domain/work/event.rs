@@ -32,8 +32,8 @@ pub enum Event {
     /// What GitHub and our reviewer say now.
     Facts(Box<Facts>),
     User(Wish),
-    /// Some time has passed. Once a minute is enough. It never leads to a
-    /// question, only to a new look.
+    /// Some time has passed. Once a minute is enough. It leads to a new look and never to a
+    /// question, unless the engine ended between two steps and the next one asks it.
     Time,
 }
 

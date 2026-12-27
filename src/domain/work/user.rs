@@ -23,7 +23,6 @@ impl Turn<'_> {
             Wish::CheckAgain if readiness::is_asked(&work) => {
                 self.go_to(start_afresh(work), Step::Readiness)
             }
-            Wish::GoAs { .. } | Wish::CheckAgain => Next::rest(work),
             Wish::TakeOver => self.take_over(work),
             Wish::HandBack(tree) => self.take_back(work, tree),
             Wish::Accept(ids) => self.accept(work, ids),
@@ -37,7 +36,9 @@ impl Turn<'_> {
             Wish::StandStill => Self::stand_still(work),
             Wish::NotSent if work.is_sending => self.not_sent(work),
             Wish::MaybeSent if work.is_sending => self.maybe_sent(work),
-            Wish::NotSent | Wish::MaybeSent => Next::rest(work),
+            Wish::GoAs { .. } | Wish::CheckAgain | Wish::NotSent | Wish::MaybeSent => {
+                Next::rest(work)
+            }
             Wish::Drop => self.finish(work, Phase::Dropped),
         }
     }

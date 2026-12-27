@@ -14,6 +14,10 @@ use crate::domain::{PrId, Sha, StoryKey};
 /// A work and how far it is. [`Work::read`] reads what any version has saved,
 /// so a new field needs a default there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, each saved under its own name"
+)]
 pub struct Work {
     pub id: WorkId,
     pub story: StoryKey,
