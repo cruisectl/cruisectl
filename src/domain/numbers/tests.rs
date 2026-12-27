@@ -2,7 +2,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::samples;
-use crate::domain::work::{Hold, LimitKind, Need, Step, Why};
+use crate::domain::work::{Hold, Need, Step, Why};
 
 const DAY: i64 = 24 * 60 * 60;
 
@@ -600,6 +600,11 @@ fn only_a_try_of_the_same_story_before_it_belongs_to_a_work() {
     assert_eq!(tried(dropped(merged(1, 8))), 1);
     // It was tried again after the merge.
     assert_eq!(tried(dropped(merged(1, 20))), 0);
+    let later_as_far_as_known = WorkRecord {
+        began: None,
+        ..dropped(merged(1, 20))
+    };
+    assert_eq!(tried(later_as_far_as_known), 0);
     assert_eq!(tried(under_way(merged(1, 8))), 0);
     assert_eq!(tried(merged(1, 8)), 0);
     let other_site = WorkRecord {
