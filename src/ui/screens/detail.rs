@@ -621,7 +621,7 @@ impl Detail {
             }
             (_, None) => match subject.run {
                 Some(run) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
-                None => doc.note("No pull request yet."),
+                None => doc.prose_note(&subject.no_prs()),
             },
         }
         doc.trim_end();

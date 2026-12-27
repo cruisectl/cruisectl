@@ -1,4 +1,5 @@
-//! The short text of a story, which is there before the whole one.
+//! The short text of a story, which is there before the whole one. The board of Jira gives only
+//! the title, so nothing here says that a part is empty.
 
 use jiff::Timestamp;
 use ratatui::style::Style;
@@ -6,7 +7,7 @@ use ratatui::text::Span;
 
 use super::doc::Doc;
 use super::shorten::name;
-use super::words::age;
+use super::words::{NOT_READ, age};
 use super::{Context, readiness};
 use crate::domain::{Story, StoryDetails};
 
@@ -28,18 +29,19 @@ pub fn draw(doc: &mut Doc, story: &Story, context: &Context) {
     doc.part("description");
     doc.heading("Description", "");
     if story.description.trim().is_empty() {
-        doc.note("None written yet.");
+        doc.note(NOT_READ);
     }
     doc.prose(0, &story.description);
     doc.gap();
 
     let is_empty = story.criteria.is_empty();
-    let note = if is_empty { NO_CRITERIA } else { "" };
+    let note = if is_empty { NOT_READ } else { "" };
     draw_criteria(doc, &story.criteria, note);
 
     doc.part("comments");
     if story.comments.is_empty() {
-        doc.note("No comments.");
+        doc.heading("Comments", "");
+        doc.note(NOT_READ);
         return;
     }
     doc.heading("Comments", &story.comments.len().to_string());
