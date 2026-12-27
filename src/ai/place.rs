@@ -138,6 +138,14 @@ impl Form {
         }
     }
 
+    /// The program part that asks an Ollama, with the field for it.
+    pub fn package(self) -> (&'static str, &'static str) {
+        match self {
+            Self::One => ("npm", "@ai-sdk/openai-compatible"),
+            Self::Two => ("package", "@opencode/ai/providers/openai-compatible"),
+        }
+    }
+
     /// Where a provider has its address and its limits.
     pub fn field(self) -> &'static str {
         match self {

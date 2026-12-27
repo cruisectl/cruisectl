@@ -345,21 +345,33 @@ async fn a_second_try_gets_no_time_of_its_own() {
 /// What `OpenCode` gets for its provider in both forms, after the text was sent.
 async fn given(fake: &Fake) -> [Value; 2] {
     let (choice, _) = agreed_to(fake).await;
-    send(fake, &choice).await.expect("should answer");
+    given_for(fake, &choice).await
+}
+
+async fn given_for(fake: &Fake, choice: &Choice) -> [Value; 2] {
+    send(fake, choice).await.expect("should answer");
     let settings = variable(fake, "env-1", "OPENCODE_CONFIG_CONTENT").expect("settings");
     let settings: Value = serde_json::from_str(&settings).expect("JSON");
     FORMS.map(|form| settings[form.place()]["ollama"].clone())
 }
 
+/// All that `OpenCode` needs for a model of Ollama, in each form.
+fn described(limits: &Value) -> [Value; 2] {
+    let models = json!({"qwen3:8b": {}});
+    [
+        json!({"npm": "@ai-sdk/openai-compatible", "options": limits, "models": models}),
+        json!({
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": limits,
+            "models": models,
+        }),
+    ]
+}
+
 /// Longer than `OpenCode` would by itself.
 #[tokio::test]
 async fn a_model_on_this_computer_may_think_for_long_before_its_first_word() {
-    let own = |name: &str, limits: Value| json!({(name): limits, "models": {"qwen3:8b": {}}});
-    let long = json!({"headerTimeout": 1_800_000});
     for kind in KINDS {
-        let fake = Fake::new(kind);
-        assert_eq!(given(&fake).await, [json!({"options": long}), json!(null)]);
-
         for (theirs, ours) in [
             (json!({}), 1_800_000.into()),
             (json!({"headerTimeout": 5}), 1_800_000.into()),
@@ -367,45 +379,82 @@ async fn a_model_on_this_computer_may_think_for_long_before_its_first_word() {
             (json!({"headerTimeout": false}), json!(false)),
         ] {
             let fake = Fake::new(kind);
-            put_settings(&fake, &own("options", theirs));
-            let ours = own("options", json!({"headerTimeout": ours}));
-            assert_eq!(given(&fake).await, [ours, json!(null)]);
+            put_settings(&fake, &json!({"options": theirs}));
+            let [old, new] = given(&fake).await;
+            assert_eq!(old["options"]["headerTimeout"], ours);
+            assert_eq!(new, json!(null));
         }
 
         let fake = Fake::new(kind);
-        let address = "http://192.168.1.5:11434/v1";
-        let elsewhere = own("options", json!({"baseURL": address}));
+        let elsewhere = json!({"options": {"baseURL": "http://192.168.1.5:11434/v1"}});
         put_settings(&fake, &elsewhere);
         assert_eq!(given(&fake).await, [elsewhere, json!(null)]);
+    }
+}
+
+/// Version 2 doesn't wait until Ollama has said which models it has.
+#[tokio::test]
+async fn a_model_of_ollama_is_found_without_the_list_of_ollama() {
+    let usual = json!({"baseURL": "http://127.0.0.1:11434/v1", "headerTimeout": 1_800_000});
+    for kind in KINDS {
+        let fake = Fake::new(kind);
+        let [old, _] = described(&usual);
+        assert_eq!(given(&fake).await, [old.clone(), json!(null)]);
+
+        // A variant is no part of the name.
+        let mut choice = fake.choice();
+        choice.model = Some("ollama/qwen3:8b#high".into());
+        assert_eq!(
+            given_for(&Fake::new(kind), &choice).await,
+            [old, json!(null)]
+        );
+
+        // What the user has set stays.
+        for package in ["npm", "package", "canonical"] {
+            let fake = Fake::new(kind);
+            let own = json!({
+                (package): "other",
+                "options": {"baseURL": "http://localhost:5555/v1", "headerTimeout": false},
+                "models": {"qwen3:8b": {"name": "Mine"}},
+            });
+            put_settings(&fake, &own);
+            assert_eq!(given(&fake).await, [own, json!(null)]);
+        }
     }
 }
 
 /// Beside the new form, version 2 forgets the models that the old one names.
 #[tokio::test]
 async fn the_settings_of_the_user_and_the_organization_keep_their_form() {
-    let own = |name: &str, limits: Value| json!({(name): limits, "models": {"qwen3:8b": {}}});
-    let long = json!({"headerTimeout": 1_800_000});
-    let (old, new) = (own("options", json!({})), own("settings", json!({})));
-    let (old_long, new_long) = (own("options", long.clone()), own("settings", long.clone()));
-
+    let usual = json!({"baseURL": "http://127.0.0.1:11434/v1", "headerTimeout": 1_800_000});
+    let [old, new] = described(&usual);
     let put = |fake: &Fake, settings: Value| {
         fake.put(".config/opencode/opencode.json", &settings.to_string());
     };
     let fake = Fake::new(Kind::OpenCode2);
-    put(&fake, json!({"providers": {"ollama": new}}));
-    assert_eq!(given(&fake).await, [json!(null), new_long.clone()]);
+    put(&fake, json!({"providers": {"ollama": {}}}));
+    assert_eq!(given(&fake).await, [json!(null), new.clone()]);
 
     let fake = Fake::new(Kind::OpenCode2);
     put(
         &fake,
-        json!({"provider": {"ollama": old}, "providers": {"ollama": new}}),
+        json!({"provider": {"ollama": {}}, "providers": {"ollama": {}}}),
     );
-    assert_eq!(given(&fake).await, [old_long, new_long]);
+    assert_eq!(given(&fake).await, [old, new.clone()]);
 
     let fake = Fake::new(Kind::OpenCode2);
-    let organization = json!({"providers": {"ollama": new}});
+    let own = json!({"options": {"baseURL": "http://localhost:5555/v1"}});
+    put(
+        &fake,
+        json!({"provider": {"ollama": own}, "providers": {"ollama": {}}}),
+    );
+    let [_, other] = given(&fake).await;
+    assert_eq!(other["settings"]["baseURL"], "http://127.0.0.1:5555/v1");
+
+    let fake = Fake::new(Kind::OpenCode2);
+    let organization = json!({"providers": {"ollama": {"name": "Ours"}}});
     fake.reply("debug-config", &sources(&organization));
-    assert_eq!(given(&fake).await, [json!(null), json!({"settings": long})]);
+    assert_eq!(given(&fake).await, [json!(null), new]);
 }
 
 #[tokio::test]

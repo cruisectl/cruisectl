@@ -38,13 +38,11 @@ pub(super) struct Provider {
 }
 
 impl Provider {
-    /// `OpenCode` gives up after 5 minutes without a first word and asks again. An Ollama that
-    /// is busy puts that question at the end of its queue, so it might never be answered. With
-    /// more patience, only our own limit counts.
+    /// Adds what the settings for a model of the Ollama at this port don't say themselves.
     ///
     /// The user's settings keep their form. Beside one of the new form, version 2 forgets the
     /// models that the old one names. `other` is for a provider that they don't name.
-    pub fn wait_for_first_word(&mut self, provider: &str, other: Form) {
+    pub fn describe_ollama(&mut self, (provider, model): (&str, &str), port: u16, other: Form) {
         let has = |form: &Form| {
             let place = self.settings.get(form.place());
             place.is_some_and(|place| place.get(provider).is_some())
@@ -56,13 +54,37 @@ impl Provider {
         for form in forms {
             let place = self.settings.entry(form.place());
             let one = child(place.or_insert_with(|| json!({})), provider);
-            let limits = one.and_then(|one| child(one, form.field()));
-            if let Some(limits) = limits.and_then(Value::as_object_mut)
-                && !limits.get("headerTimeout").is_some_and(is_longer)
-            {
-                limits.insert("headerTimeout".into(), UNTIL_FIRST_WORD.into());
+            if let Some(one) = one {
+                describe(one, model, port, form);
             }
         }
+    }
+}
+
+/// Version 2 asks Ollama for its models, but doesn't wait for the list. Without it, a model is
+/// only found if its name, the package and the address are all in the settings.
+fn describe(one: &mut Value, model: &str, port: u16, form: Form) {
+    if let Some(models) = child(one, "models") {
+        child(models, model);
+    }
+    let packages = ["npm", "package", "canonical"];
+    let has_package = packages.iter().any(|name| one.get(name).is_some());
+    let (name, package) = form.package();
+    if let Some(fields) = one.as_object_mut()
+        && !has_package
+    {
+        fields.insert(name.into(), package.into());
+    }
+    let Some(limits) = child(one, form.field()).and_then(Value::as_object_mut) else {
+        return;
+    };
+    let address = || format!("http://127.0.0.1:{port}/v1").into();
+    limits.entry("baseURL").or_insert_with(address);
+    // `OpenCode` gives up after 5 minutes without a first word and asks again. An Ollama that
+    // is busy puts that question at the end of its queue, so it might never be answered. With
+    // more patience, only our own limit counts.
+    if !limits.get("headerTimeout").is_some_and(is_longer) {
+        limits.insert("headerTimeout".into(), UNTIL_FIRST_WORD.into());
     }
 }
 
