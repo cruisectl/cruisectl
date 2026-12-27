@@ -471,7 +471,10 @@ impl App {
             keys: binding.map_or(Vec::new(), |binding| binding.keys.clone()),
             why: self.why_not(entry.cmd, offers),
             target: match entry.cmd {
-                Cmd::Undo if let Some(offer) = self.undo_behind() => Target::Undo(offer.clone()),
+                Cmd::Undo => match self.undo_behind() {
+                    Some(offer) => Target::Undo(offer.clone()),
+                    None => Target::Cmd(Cmd::Undo),
+                },
                 // They come with what the user types behind them, or have to be confirmed.
                 Cmd::AskAi => Target::Typed(":ai"),
                 Cmd::Shutdown => Target::Typed(":shutdown"),
