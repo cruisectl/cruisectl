@@ -5,7 +5,7 @@ use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
-    AskedChange, AskedPoint, Dispute, Hold, Need, Open, ToSettle, Unsettled, WeakId,
+    AskedChange, AskedPoint, Dispute, Hold, Need, Open, PersonsAnswer, ToSettle, Unsettled, WeakId,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -85,6 +85,7 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         finding: asked.finding.and_then(safe_finding),
         criterion: asked.criterion.as_deref().map(clean_lines),
         reason: asked.reason.as_deref().map(clean),
+        answers: asked.answers.into_iter().map(safe_answer).collect(),
         ..asked
     });
     Dispute {
@@ -92,6 +93,14 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         points: points.collect(),
         checked: dispute.checked.iter().map(|text| clean(text)).collect(),
         ..dispute
+    }
+}
+
+fn safe_answer(answer: PersonsAnswer) -> PersonsAnswer {
+    PersonsAnswer {
+        name: clean(&answer.name),
+        text: clean_lines(&answer.text),
+        ..answer
     }
 }
 

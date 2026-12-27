@@ -61,6 +61,32 @@ pub struct AskedPoint {
     pub reason: Option<String>,
     /// The user has decided about it, but nobody can read any more what.
     pub is_answer_lost: bool,
+    /// What people have written below the comment of an AI, the oldest first.
+    pub answers: Vec<PersonsAnswer>,
+    /// The answers before those.
+    pub more_answers: usize,
+}
+
+/// What a person has written below the comment of an AI.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonsAnswer {
+    pub name: String,
+    pub who: Answerer,
+    pub text: String,
+}
+
+/// Who a person is for the repo of a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answerer {
+    /// The one whose login the work acts with.
+    User,
+    /// May change the repo.
+    Writer,
+    /// May only read it. In a public repo that is everybody.
+    Reader,
+    /// GitHub doesn't tell.
+    Unknown,
 }
 
 /// Its texts must not get into a log.

@@ -11,14 +11,18 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
 
-use super::findings::{Findings, Standing, answers_note};
+use super::deeds::github_failed;
+use super::findings::{Findings, Standing, answers_note, questions_note};
 use super::outside::{AnswerChange, Failure};
+use super::people::Below;
 use super::words::{Words, unread};
 use crate::domain::work::{Open, Work};
 use crate::domain::{
-    Answered, Evidence, OwnAnswer, Pr, PrId, RemarkId, Repeat, SeenRemark, Sha, Talk, settles,
+    AiRemark, Answered, Evidence, OwnAnswer, Pr, PrId, RemarkId, Repeat, SeenRemark, Sha, Talk,
+    settles,
 };
-use crate::store::{Loaded, Note, NoteKind};
+use crate::ports::GitHub;
+use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
 /// When the text of each comment of an AI was changed the last time, as GitHub shows it now.
 pub(super) type Texts = HashMap<RemarkId, Option<Timestamp>>;
@@ -211,13 +215,14 @@ impl Words {
     /// pushed since.
     pub(super) async fn with_answers(
         &self,
-        work: &Work,
+        github: &dyn GitHub,
+        saved: &SavedWork,
         notes: &Loaded<Note>,
-        pr: &Pr,
-        evidence: Evidence,
+        shown: (&Pr, Evidence),
         ours: &[Sha],
         pushed: &Sha,
     ) -> Result<(Evidence, Standing), Failure> {
+        let (work, (pr, evidence)) = (&saved.work, shown);
         if evidence.ai_remarks.is_empty() {
             return Ok((evidence, Findings::of(notes, work).standing(pushed)));
         }
@@ -225,7 +230,25 @@ impl Words {
         let of_ai = remarks.iter().filter(|remark| remark.from_ai);
         let texts: Texts = of_ai.map(|one| (one.id.clone(), one.edited)).collect();
         let findings = Findings::with_texts(notes, work, &texts);
+        // The review of the last commit has looked for the older fixes. If it had seen one, the
+        // answer would name that commit.
+        let is_there = |own: &&OwnAnswer| agents_fix(own).is_none_or(|commit| commit == pushed);
+        let with = |own: &HashMap<RemarkId, OwnAnswer>| {
+            let answers = Answers::new(own.clone(), &pr.repeats);
+            let evidence = evidence.clone();
+            evidence.with_answers(remarks, ours, |remark| answers.to(remark).filter(is_there))
+        };
         let own = self.answers.of(&pr.id).await?;
+
+        let below = Below {
+            heads: remarks,
+            me: saved.beside.me.as_deref(),
+        };
+        let open = open_in(&with(&own));
+        let people = self.people(github, &work.repo, &below, &open).await;
+        let people = people.map_err(|error| github_failed(&error))?;
+        let asked = below.asked(&open, findings.heard(), &people);
+
         let now = Now {
             own: &own,
             texts: &texts,
@@ -233,11 +256,16 @@ impl Words {
             is_ours: evidence.head == *pushed,
             at: self.clock.now(),
         };
-        let plan = now.plan(findings.settled(), findings.written());
+        // Nobody has read the answer of the colleague when the agents have agreed on that.
+        let is_too_early = |one: &&Settlement| {
+            let is_rejected = matches!(one.answer, Some(Answered::Rejected(_)));
+            one.by_agent && is_rejected && asked.contains(&one.remark)
+        };
+        let settled = findings.settled().iter().filter(|one| !is_too_early(one));
+        let settled: Vec<Settlement> = settled.cloned().collect();
+        let plan = now.plan(&settled, findings.written());
         if let Some(written) = &plan.written {
-            let note = answers_note(written);
-            let kept = self.book.keep(work.id, NoteKind::Finding, note).await;
-            kept.map_err(|error| unread(&error))?;
+            self.keep_finding(work, answers_note(written)).await?;
         }
         let own = if plan.changes.is_empty() {
             own
@@ -246,31 +274,57 @@ impl Words {
             // The user can have said something at the same moment.
             self.answers.of(&pr.id).await?
         };
-        let answers = Answers::new(own, &pr.repeats);
-        // The review of the last commit has looked for the older fixes. If it had seen one, the
-        // answer would name that commit.
-        let is_there = |own: &&OwnAnswer| agents_fix(own).is_none_or(|commit| commit == pushed);
-        let evidence =
-            evidence.with_answers(remarks, ours, |remark| answers.to(remark).filter(is_there));
-        let (settled, open): (Vec<_>, Vec<_>) = evidence.ai_remarks.iter().partition(|remark| {
-            let answer = remark.answer.as_ref();
-            answer.is_some_and(|answer| settles(remark.kind, answer))
-        });
-        let settled: HashSet<&RemarkId> = settled.into_iter().map(|remark| &remark.id).collect();
-        let mut standing = findings.without(&settled).standing(pushed);
-        // Nobody else would ever ask about these: the agent isn't told of them again, and the
-        // reviewer has said all that it can.
-        let open = open
-            .into_iter()
-            .map(|remark| Open::Remark(remark.id.clone()));
-        let rejected = open.filter(|point| work.rejected.iter().any(|old| old.point == *point));
-        for point in rejected {
-            if !standing.unjudged.contains(&point) && !standing.disputes.contains(&point) {
-                standing.disputes.push(point);
-            }
+        let evidence = with(&own);
+        let open = open_in(&evidence);
+        let asked: Vec<RemarkId> = asked.into_iter().filter(|id| open.contains(id)).collect();
+        let old = findings.questions();
+        let questions = self.questions(work, old, &asked, &below, &people).await?;
+        if questions != *old {
+            self.keep_finding(work, questions_note(&questions)).await?;
         }
+        let standing = standing(findings, work, &evidence, &open, &asked, pushed);
         Ok((evidence, standing))
     }
+
+    async fn keep_finding(&self, work: &Work, note: Note) -> Result<(), Failure> {
+        let kept = self.book.keep(work.id, NoteKind::Finding, note).await;
+        kept.map_err(|error| unread(&error))
+    }
+}
+
+/// The comments of AIs that nothing has settled.
+fn open_in(evidence: &Evidence) -> Vec<RemarkId> {
+    let is_settled = |remark: &&AiRemark| {
+        let answer = remark.answer.as_ref();
+        answer.is_some_and(|answer| settles(remark.kind, answer))
+    };
+    let open = evidence.ai_remarks.iter().filter(|one| !is_settled(one));
+    open.map(|remark| remark.id.clone()).collect()
+}
+
+/// With the comments that only the user can settle: those in `asked`, and those that nobody
+/// else would ever ask about.
+fn standing(
+    findings: Findings,
+    work: &Work,
+    evidence: &Evidence,
+    open: &[RemarkId],
+    asked: &[RemarkId],
+    pushed: &Sha,
+) -> Standing {
+    let all = evidence.ai_remarks.iter().map(|remark| &remark.id);
+    let settled: HashSet<&RemarkId> = all.filter(|id| !open.contains(id)).collect();
+    let mut standing = findings.without(&settled).standing(pushed);
+    for id in open {
+        let point = Open::Remark(id.clone());
+        // The agent isn't told of it again, and the reviewer has said all that it can.
+        let is_rejected = work.rejected.iter().any(|old| old.point == point);
+        let is_known = standing.unjudged.contains(&point) || standing.disputes.contains(&point);
+        if (is_rejected || asked.contains(id)) && !is_known {
+            standing.disputes.push(point);
+        }
+    }
+    standing
 }
 
 #[cfg(test)]

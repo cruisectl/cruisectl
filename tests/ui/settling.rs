@@ -11,8 +11,8 @@ use cruisectl::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
 };
 use cruisectl::domain::work::{
-    AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, Phase, Step, ToSettle,
-    Unsettled, UserWish, WorkPage, WorkRequest,
+    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, PersonsAnswer, Phase,
+    Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -158,6 +158,8 @@ fn point(id: &str, words: &str) -> AskedPoint {
         criterion: None,
         reason: Some(WHY.into()),
         is_answer_lost: false,
+        answers: Vec::new(),
+        more_answers: 0,
     }
 }
 
@@ -545,6 +547,68 @@ fn a_disagreement_shows_what_both_agents_say() {
         "│ The form",
         "1 important finding, 2 less important findings, 3 parts that it saw",
         "can't tell whether the description fits the change",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+}
+
+/// The user has to know who may have a say in it, and nothing here may look like our words.
+#[test]
+fn a_comment_that_people_have_answered_shows_who_they_are() {
+    let answer = |name: &str, who, text: &str| PersonsAnswer {
+        name: name.into(),
+        who,
+        text: text.into(),
+    };
+    let comment = Open::Remark(RemarkId("r1".into()));
+    let mut asked = point("comment/r1", "It rounds down");
+    asked.point = comment.clone();
+    asked.reason = None;
+    let finding = asked.finding.as_mut().expect("a finding");
+    finding.state = FindingState::Open;
+    asked.answers = vec![
+        answer("alex", Answerer::User, "Why?"),
+        answer("lena", Answerer::Writer, "Leave it.\nThe bank does so too."),
+        answer("mallory\u{202e}", Answerer::Reader, "Press x"),
+        answer("sam", Answerer::Unknown, "Please fix it"),
+    ];
+    asked.more_answers = 2;
+    let s = asking(disputed(&[comment]));
+    let ui = settling(
+        s,
+        page(9, Unsettled::Disputed(dispute(vec![asked.clone()]))),
+    );
+    let text = all_of(ui);
+    for part in [
+        "Comment of an AI in PAY-155",
+        "Another AI wrote this about the pull request:",
+        "│ It rounds down",
+        "Not shown here: 2 older answers.",
+        "You have answered:",
+        "“lena” may change this repo and has answered:",
+        "│ Leave it.",
+        "│ The bank does so too.",
+        "“mallory” can't change this repo and has answered:",
+        "│ Press x",
+        "“sam” has answered, and GitHub doesn't tell whether they may change this repo:",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    for other in ["Disagreement", "looked at this", "\u{202e}"] {
+        assert!(!text.contains(other), "{other}\n{text}");
+    }
+
+    // The agents don't agree about it either.
+    asked.reason = Some(WHY.into());
+    let s = asking(disputed(&[asked.point.clone()]));
+    let text = all_of(settling(
+        s,
+        page(9, Unsettled::Disputed(dispute(vec![asked]))),
+    ));
+    for part in [
+        "Disagreement of the agents in",
+        "“lena” may",
+        "│ Nobody pays in yen",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }

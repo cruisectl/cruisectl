@@ -119,7 +119,7 @@ pub use rules::{
     CHECK_SHARE, FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
     TRIES,
 };
-pub use settle::{AskedChange, AskedPoint, Dispute, ToSettle, Unsettled};
+pub use settle::{Answerer, AskedChange, AskedPoint, Dispute, PersonsAnswer, ToSettle, Unsettled};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
     Before, Conversation, LimitKind, Merged, Spent, Step, StepEnd, StepRecord, Tree, Yield,

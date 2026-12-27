@@ -94,6 +94,12 @@ impl GitHub for World {
         {
             return Err(error);
         }
+        if matches!(at, Subject::Talk(_))
+            && let Some(late) = truth.plan.late.take()
+        {
+            let talk = truth.plan.talk.as_mut().expect("a talk");
+            talk.threads[0].remarks.push(late);
+        }
         let plan = &truth.plan;
         let known = match at {
             Subject::Talk(_) => {
@@ -110,6 +116,19 @@ impl GitHub for World {
             other => panic!("{other:?} is nothing for a work"),
         };
         known.ok_or_else(|| PortError::Refused("GitHub doesn't show it.".into()))
+    }
+
+    async fn may_write(&self, _: &str, person: &Person) -> Result<bool, PortError> {
+        self.connected().await?;
+        let mut truth = self.truth();
+        truth.rights.push(person.id.clone());
+        if let Some(error) = truth.plan.bad_rights.pop() {
+            return Err(error);
+        }
+        if truth.plan.unknown.contains(&person.id) {
+            return Err(PortError::Refused("GitHub doesn't show it.".into()));
+        }
+        Ok(!truth.plan.strangers.contains(&person.id))
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {

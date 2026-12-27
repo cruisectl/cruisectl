@@ -18,7 +18,7 @@ fn saved(stage: &Stage) -> Option<OwnAnswer> {
 }
 
 /// What it says, and whether it is from an agent.
-fn said(stage: &Stage) -> Option<(Answered, bool)> {
+pub fn said(stage: &Stage) -> Option<(Answered, bool)> {
     saved(stage).map(|own| (own.answer, own.by_agent))
 }
 
@@ -59,7 +59,7 @@ fn edit(stage: &Stage, text: &str, at: i64) {
     remark.edited = Some(fixtures::at(at));
 }
 
-async fn until_asked(stage: &Stage, id: WorkId) {
+pub async fn until_asked(stage: &Stage, id: WorkId) {
     let hold = stage.until_held(id).await;
     assert_eq!(hold, Hold::Needs(Need::Disputed(vec![comment()])));
 }

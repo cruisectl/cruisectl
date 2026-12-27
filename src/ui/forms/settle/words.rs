@@ -4,12 +4,12 @@
 //! has one, or it could pass for a sentence of ours that asks for a yes.
 
 use crate::clean::clean_code;
-use crate::domain::BAR;
 use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
-use crate::domain::work::{AskedPoint, Dispute, Open};
+use crate::domain::work::{Answerer, AskedPoint, Dispute, Open};
+use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
 use crate::ui::text::{chop, clean, wrap};
 
@@ -186,6 +186,33 @@ pub fn last_words(writer: &str, words: &str) -> Vec<Text> {
         .collect()
 }
 
+/// Whether the user only has to decide because of what people have written.
+pub fn is_answered(asked: &AskedPoint) -> bool {
+    asked.reason.is_none() && !asked.answers.is_empty()
+}
+
+fn of_persons(asked: &AskedPoint) -> Vec<Text> {
+    let mut texts = Vec::new();
+    if asked.more_answers > 0 {
+        let more = count(asked.more_answers, "older answer", "older answers");
+        texts.extend([Text::Gap, ours(format!("Not shown here: {more}."))]);
+    }
+    for answer in &asked.answers {
+        let name = named_person(&clean(&answer.name));
+        let start = match answer.who {
+            Answerer::User => "You have answered:".into(),
+            Answerer::Writer => format!("{name} may change this repo and has answered:"),
+            Answerer::Reader => format!("{name} can't change this repo and has answered:"),
+            Answerer::Unknown => format!(
+                "{name} has answered, and GitHub doesn't tell whether they may change this repo:"
+            ),
+        };
+        texts.extend([Text::Gap, ours(start)]);
+        texts.extend(quoted(&answer.text));
+    }
+    texts
+}
+
 pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = match &asked.finding {
         Some(finding) => of_finding(asked, finding, agents),
@@ -197,6 +224,7 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
             }
         })],
     };
+    texts.extend(of_persons(asked));
     if let Some(reason) = &asked.reason {
         let start = format!("{} says why this is wrong:", agents.writer());
         texts.extend([Text::Gap, ours(start)]);
@@ -206,7 +234,10 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
         texts.extend(of_reply(finding, agents));
     }
     texts.extend(of_answer(asked));
-    texts.extend(of_review(dispute, agents));
+    // It says nothing about a comment that it wasn't given.
+    if !is_answered(asked) {
+        texts.extend(of_review(dispute, agents));
+    }
     texts
 }
 

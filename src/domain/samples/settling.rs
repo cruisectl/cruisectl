@@ -9,7 +9,9 @@ use crate::domain::review::{
 use crate::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
-use crate::domain::work::{AskedChange, AskedPoint, Dispute, FindingId, Open, Unsettled, WeakId};
+use crate::domain::work::{
+    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Open, PersonsAnswer, Unsettled, WeakId,
+};
 
 /// With each kind of change, and each thing that a reviewer can say about a point.
 pub fn to_settle() -> Vec<Unsettled> {
@@ -130,7 +132,20 @@ fn asked_points() -> Vec<AskedPoint> {
             criterion: Some("Yen are fine".into()),
             reason: Some("Nobody pays in yen".into()),
             is_answer_lost: false,
+            answers: Vec::new(),
+            more_answers: 0,
         }
+    });
+    let all = [
+        Answerer::User,
+        Answerer::Writer,
+        Answerer::Reader,
+        Answerer::Unknown,
+    ];
+    let answers = all.into_iter().map(|who| PersonsAnswer {
+        name: "lena".into(),
+        who,
+        text: "Leave it".into(),
     });
     let lost = AskedPoint {
         point: Open::Remark(RemarkId("IC_1".into())),
@@ -138,6 +153,8 @@ fn asked_points() -> Vec<AskedPoint> {
         criterion: None,
         reason: None,
         is_answer_lost: true,
+        answers: answers.collect(),
+        more_answers: 2,
     };
     points.chain([lost]).collect()
 }
