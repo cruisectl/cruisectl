@@ -1,0 +1,252 @@
+//! Reads what the agents say about the list.
+//!
+//! Each answer is a list with one entry for each point that the agent was asked about, by its
+//! number. Give the numbers of [`Agreed::waiting_for`] to the agent.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use super::{Agreed, Left, NoWay, Point, State, Way};
+use crate::domain::proof::CriterionId;
+use crate::domain::review::Said;
+
+/// What an agent has said about the points that it was asked about. It only counts for those
+/// that are still as they were then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answers(pub(super) Vec<Answer>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Answer {
+    pub criterion: CriterionId,
+    pub was: State,
+    pub now: State,
+}
+
+/// Why an answer is none. Ask once more, and then the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NoAnswer {
+    #[error("the agent gave no answer in the form that it was asked for")]
+    Form,
+    #[error("the agent left out a criterion")]
+    LeftOut,
+    #[error("the agent named a criterion that it wasn't asked about")]
+    NotAsked,
+    #[error("the agent answered twice about the same criterion")]
+    Twice,
+    #[error("the agent didn't say how to check a criterion")]
+    NoWords,
+    #[error("the agent said in too many words how to check a criterion")]
+    TooLong,
+    #[error("the agent didn't say where a test will be")]
+    NoPlace,
+    #[error("the agent disagrees, but doesn't say why")]
+    NoReason,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawProposal {
+    number: u64,
+    check: RawCheck,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawJudgment {
+    number: u64,
+    /// Without this, an answer that leaves it out would be a yes.
+    #[serde(deserialize_with = "Option::deserialize")]
+    objection: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawReply {
+    number: u64,
+    check: Option<RawCheck>,
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCheck {
+    kind: RawKind,
+    what: String,
+    path: Option<String>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RawKind {
+    Test,
+    Run,
+    Look,
+}
+
+/// The form of the answer with a check for each open point, as a JSON Schema. What the parts
+/// mean, the order to the agent has to say.
+///
+/// - `kind`: a test, the run of a pipeline, or something to look at in the app.
+/// - `what`: what the test shows, the name of the run, or what to look at.
+/// - `path`: the file that the test will be in, else `null`.
+pub fn checks_shape() -> Value {
+    entries_shape(&json!({ "number": number(), "check": check_shape() }))
+}
+
+/// The form of the answer of the reviewer. `objection` says why the check doesn't show that
+/// the criterion is met, and is `null` if it does.
+pub fn objections_shape() -> Value {
+    entries_shape(&json!({ "number": number(), "objection": maybe_text() }))
+}
+
+/// The form of the answer to the objections: another `check`, or `null` and the `reason` why
+/// the old one is right.
+pub fn replies_shape() -> Value {
+    let mut check = check_shape();
+    check["type"] = json!(["object", "null"]);
+    let parts = json!({ "number": number(), "check": check, "reason": maybe_text() });
+    entries_shape(&parts)
+}
+
+fn number() -> Value {
+    json!({ "type": "integer" })
+}
+
+fn maybe_text() -> Value {
+    json!({ "type": ["string", "null"] })
+}
+
+fn check_shape() -> Value {
+    object(&json!({
+        "kind": { "type": "string", "enum": ["test", "run", "look"] },
+        "what": { "type": "string" },
+        "path": maybe_text(),
+    }))
+}
+
+fn entries_shape(parts: &Value) -> Value {
+    json!({ "type": "array", "items": object(parts) })
+}
+
+/// One that has all of these parts and nothing else.
+fn object(parts: &Value) -> Value {
+    let names = parts.as_object().into_iter().flat_map(|parts| parts.keys());
+    json!({
+        "type": "object",
+        "properties": parts,
+        "required": names.collect::<Vec<_>>(),
+        "additionalProperties": false,
+    })
+}
+
+/// The checks that the agent that plans proposes.
+pub fn read_checks(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
+    let entries: Vec<RawProposal> = entries(answer)?;
+    let entries = entries.into_iter().map(|raw| (raw.number, raw.check));
+    read(entries, list, Left::Check, |_, check| {
+        Ok(State::Proposed(way(&check)?))
+    })
+}
+
+/// What the reviewer says about them.
+pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
+    let entries: Vec<RawJudgment> = entries(answer)?;
+    let entries = entries.into_iter().map(|raw| (raw.number, raw.objection));
+    read(entries, list, Left::Reading, |state, objection| {
+        let State::Proposed(way) = state else {
+            return Err(NoAnswer::NotAsked);
+        };
+        let way = way.clone();
+        Ok(match objection {
+            None => State::Settled { way, instead: None },
+            Some(objection) => {
+                let objection = Said::of(&objection).ok_or(NoAnswer::NoReason)?;
+                State::Objected { way, objection }
+            }
+        })
+    })
+}
+
+/// What the agent that plans says to the objections.
+pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
+    let entries: Vec<RawReply> = entries(answer)?;
+    let entries = entries.into_iter().map(|raw| (raw.number, raw));
+    read(entries, list, Left::Reply, |state, raw| {
+        let State::Objected {
+            way: old,
+            objection,
+        } = state
+        else {
+            return Err(NoAnswer::NotAsked);
+        };
+        let objection = objection.clone();
+        let new = raw.check.as_ref().map(way).transpose()?;
+        if let Some(way) = new.filter(|new| new != old) {
+            let instead = Some(objection);
+            return Ok(State::Settled { way, instead });
+        }
+        let reason = raw.reason.as_deref().and_then(Said::of);
+        Ok(State::Disputed {
+            way: old.clone(),
+            objection,
+            reason: Some(reason.ok_or(NoAnswer::NoReason)?),
+        })
+    })
+}
+
+/// The entries, if there is an object wherever one belongs. A list would be read as its parts
+/// in their order.
+fn entries<T: DeserializeOwned>(answer: &Value) -> Result<Vec<T>, NoAnswer> {
+    let is_object = |entry: &Value| {
+        let check = entry.get("check");
+        entry.is_object() && check.is_none_or(|check| check.is_object() || check.is_null())
+    };
+    let entries = answer.as_array().ok_or(NoAnswer::Form)?;
+    if !entries.iter().all(is_object) {
+        return Err(NoAnswer::Form);
+    }
+    Vec::deserialize(answer).map_err(|_| NoAnswer::Form)
+}
+
+/// Finds the point of each entry. There has to be exactly one for each that this is left for.
+fn read<T>(
+    entries: impl Iterator<Item = (u64, T)>,
+    list: &Agreed,
+    left: Left,
+    next: impl Fn(&State, T) -> Result<State, NoAnswer>,
+) -> Result<Answers, NoAnswer> {
+    let asked: BTreeMap<u64, &Point> = list.waiting_for(left).into_iter().collect();
+    let mut answers = BTreeMap::new();
+    for (number, entry) in entries {
+        let point = asked.get(&number).ok_or(NoAnswer::NotAsked)?;
+        let answer = Answer {
+            criterion: point.id(),
+            was: point.state.clone(),
+            now: next(&point.state, entry)?,
+        };
+        if answers.insert(number, answer).is_some() {
+            return Err(NoAnswer::Twice);
+        }
+    }
+    if answers.len() < asked.len() {
+        return Err(NoAnswer::LeftOut);
+    }
+    Ok(Answers(answers.into_values().collect()))
+}
+
+fn way(raw: &RawCheck) -> Result<Way, NoAnswer> {
+    let way = match raw.kind {
+        RawKind::Test => Way::test(&raw.what, raw.path.as_deref()),
+        RawKind::Run => Way::run(&raw.what),
+        RawKind::Look => Way::look(&raw.what),
+    };
+    match way {
+        Ok(Way::Test { path: None, .. }) => Err(NoAnswer::NoPlace),
+        Ok(way) => Ok(way),
+        Err(NoWay::NoWords) => Err(NoAnswer::NoWords),
+        Err(NoWay::TooLong) => Err(NoAnswer::TooLong),
+    }
+}

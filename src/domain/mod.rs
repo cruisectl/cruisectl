@@ -8,6 +8,7 @@
 
 mod account;
 mod action;
+pub mod agreed;
 mod ai_story;
 mod attention;
 mod checks;

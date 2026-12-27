@@ -1,0 +1,109 @@
+{
+  "points": [
+    {
+      "criterion": "Criterion 1",
+      "state": "Open"
+    },
+    {
+      "criterion": "Criterion 2",
+      "state": {
+        "Proposed": {
+          "Test": {
+            "shows": "pays with a Visa card",
+            "path": "tests/pay.rs"
+          }
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 3",
+      "state": {
+        "Objected": {
+          "way": {
+            "Run": {
+              "name": "Secrets"
+            }
+          },
+          "objection": "It never reads a log."
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 4",
+      "state": {
+        "Disputed": {
+          "way": {
+            "Run": {
+              "name": "Secrets"
+            }
+          },
+          "objection": "It never reads a log.",
+          "reason": "It does."
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 5",
+      "state": {
+        "Disputed": {
+          "way": {
+            "Run": {
+              "name": "Secrets"
+            }
+          },
+          "objection": "It never reads a log.",
+          "reason": null
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 6",
+      "state": {
+        "Settled": {
+          "way": {
+            "Test": {
+              "shows": "pays",
+              "path": null
+            }
+          },
+          "instead": null
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 7",
+      "state": {
+        "Settled": {
+          "way": {
+            "Look": {
+              "at": "the log"
+            }
+          },
+          "instead": "It never reads a log."
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 8",
+      "state": {
+        "ByUser": {
+          "Look": {
+            "at": "the button to pay"
+          }
+        }
+      }
+    }
+  ],
+  "gone": [
+    {
+      "criterion": "The button is blue",
+      "state": {
+        "ByUser": {
+          "Look": {
+            "at": "the button"
+          }
+        }
+      }
+    }
+  ]
+}
