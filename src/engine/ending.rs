@@ -184,6 +184,7 @@ impl State {
         // An answered sync says more than an earlier offline error.
         self.offline |= !checked && matches!(failure, Failure::Port(PortError::Offline));
         let worked = self.worked(change, failure, checked);
+        let is_there = self.is_there(change, failure, checked);
         let checked = checked && !self.is_in_doubt(change);
         let step = change.steps.front();
         let unclear = failure.is_unclear();
@@ -203,9 +204,7 @@ impl State {
             }
             return outcome_of(change);
         }
-        if self.is_there(change, failure, checked)
-            && let Some(Step::Move { key, to, .. }) = step
-        {
+        if is_there && let Some(Step::Move { key, to, .. }) = step {
             return ActionOutcome::Done(text::there_already(key, &to.name));
         }
         let why = step.map_or_else(String::new, |step| {

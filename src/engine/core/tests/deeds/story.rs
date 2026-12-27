@@ -1,6 +1,6 @@
 //! The story of a pull request that goes to the team.
 
-use super::super::fake::{Reply, after, failing, reading_after};
+use super::super::fake::{Reply, after, failing, missing, reading_after};
 use super::*;
 use crate::domain::{Choice, Column, Person, ReviewTrip, StatusId, Subject, ToReview};
 use crate::domain::{Content, FieldAsk};
@@ -608,9 +608,10 @@ async fn a_move_after_ours_replaces_it_and_we_say_so() {
     wait_ms(1_000).await;
     let newer = w.t.start(move_to(STORY, "To Do")).await;
 
-    let (text, _) = read(doing.await.expect("no panic"));
+    let (text, is_whole) = read(doing.await.expect("no panic"));
 
-    let end = "PAY-142 wasn't moved, because another change of it came in between.";
+    assert!(!is_whole);
+    let end = "PAY-142 wasn't moved, because of another change of it.";
     assert!(text.ends_with(end), "{text}");
     assert!(matches!(first.await.expect("act"), Done(_)));
     assert!(matches!(newer.await.expect("act"), Done(_)));
@@ -705,6 +706,16 @@ async fn the_log_says_that_a_story_stayed() {
     w.agree_to(1, &errand).await;
     let why = told(&w).expect("a line");
     assert!(why.starts_with("PAY-142 stays where it is."), "{why}");
+
+    // With another login to GitHub, there is not even a question about a lost answer.
+    let w = World::new().await;
+    w.hands.answer(Err(lost()));
+    let doing = sending(&w).await;
+    let other = Some("mia".into());
+    w.t.engine.change(|state| state.github.me_now = other);
+    let end = text(doing.await.expect("no panic"));
+    assert!(end.ends_with("PAY-142 wasn't moved."), "{end}");
+    assert_eq!(told(&w).expect("a line"), "PAY-142 wasn't moved.");
 }
 
 /// The user goes on with the story, while a rule in Jira has done our move.
@@ -752,4 +763,44 @@ async fn the_log_also_says_that_a_story_was_busy() {
     );
     first.await.expect("act");
     undo.await.expect("act");
+}
+
+/// The other change says why, and nobody made one in between.
+#[tokio::test(start_paused = true)]
+async fn a_stop_while_our_move_waits_is_no_success() {
+    let w = World::new().await;
+    let doing = sending(&w).await;
+    w.t.fake.on_change(after(30));
+    let _first = w.t.start(rank(STORY, None)).await;
+    let newer = w.t.start(move_to(STORY, "To Do")).await;
+    wait_ms(2_000).await;
+
+    w.t.engine.give_up_waiting();
+
+    let (text, is_whole) = read(doing.await.expect("no panic"));
+    assert!(!is_whole);
+    let end = "PAY-142 wasn't moved, because of another change of it.";
+    assert!(text.ends_with(end), "{text}");
+    assert!(matches!(newer.await.expect("act"), Failed(_)));
+    w.t.engine.give_up_running();
+}
+
+/// The board can be older than what Jira has just said.
+#[tokio::test(start_paused = true)]
+async fn only_a_fresh_look_tells_that_a_story_got_there() {
+    let no_answer = failing(PortError::NoAnswer("Jira didn't answer.".into()));
+    for sync in [no_answer, missing(&[Some(42)])] {
+        let w = World::new().await;
+        let doing = sending(&w).await;
+        w.t.moved_elsewhere(STORY, "In Progress", "In Review").await;
+        w.t.engine.sync().await;
+        w.t.moved_elsewhere(STORY, "In Review", "Done").await;
+        w.t.fake.on_fetch(sync);
+
+        let (text, is_whole) = read(doing.await.expect("no panic"));
+
+        assert_eq!(w.t.status(STORY), "In Review");
+        assert!(!is_whole);
+        assert!(text.contains("is now in Done"), "{text}");
+    }
 }

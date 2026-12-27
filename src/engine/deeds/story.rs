@@ -88,9 +88,9 @@ impl Engine {
         let account = trip.account.as_ref();
         let moving = self.act_for(account, client, request, trip.action(), is_same);
         match moving.await {
-            // The user did something else with the story, or has read why it wasn't sent.
-            ActionOutcome::Done(text) if text.is_empty() => Ok(format!(
-                "{key} wasn't moved, because another change of it came in between."
+            // Another change took its place, or was not sent and has told why.
+            ActionOutcome::Done(text) if text.is_empty() => Err(format!(
+                "{key} wasn't moved, because of another change of it."
             )),
             ActionOutcome::Done(text) => Ok(text),
             ActionOutcome::Choose { .. } | ActionOutcome::NeedsFields(_) => Err(format!(
