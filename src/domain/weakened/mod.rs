@@ -128,6 +128,7 @@ mod moved;
 mod named;
 mod names;
 mod numbers;
+mod old_tests;
 mod other_tests;
 mod prints;
 mod python;
@@ -167,12 +168,14 @@ pub use change::{
     ChangedLine, ControlFile, Controls, FilePair, Judged, LinePart, Note, NoteKind, Text, WeakId,
     WeakKind, Weakened,
 };
+pub(crate) use controls::{controls_checks, is_manifest};
+pub(crate) use generated::is_generated;
+pub(crate) use old_tests::changes_old_tests;
 pub(crate) use search::{Budget, can_have_tests, tests_named};
 pub use seen::{Agreed, SeenChange, WeakChange};
 pub use used::{NotRead, UsedByChecks, WantedTexts};
 
 use code::Code;
-use generated::is_generated;
 use other_tests::OtherTests;
 use snapshots::Snapshots;
 

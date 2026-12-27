@@ -21,6 +21,17 @@ pub fn added_lines(head: &Sha, files: &[FilePair], paths: &[&str]) -> Changes {
     }
 }
 
+/// How many lines come and go. `None` if nobody can tell.
+pub(crate) fn lines_changed(file: &FilePair) -> Option<u32> {
+    let texts = [&file.was, &file.now];
+    if !texts.into_iter().flatten().all(Text::is_whole) {
+        return None;
+    }
+    let change = change(file, LONGEST);
+    let is_known = matches!(change.body, ChangeBody::Rows(_));
+    is_known.then(|| change.added.saturating_add(change.removed))
+}
+
 pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
     let kind = match (&file.was, &file.now) {
         (None, _) => ChangeKind::Added,

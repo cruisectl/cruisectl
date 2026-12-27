@@ -67,7 +67,7 @@ pub(super) fn has_commands(path: &str) -> bool {
         || !controls_checks(path) && !is_settings(name)
 }
 
-pub(super) fn is_manifest(path: &str) -> bool {
+pub(crate) fn is_manifest(path: &str) -> bool {
     has(MANIFESTS, &file_name(path).to_ascii_lowercase())
 }
 
@@ -81,7 +81,7 @@ fn is_settings(name: &str) -> bool {
     has("cfg ini json neon toml xml yaml yml", extension(name))
 }
 
-pub(super) fn controls_checks(path: &str) -> bool {
+pub(crate) fn controls_checks(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let name = file_name(&lower);
     let end = extension(name);
