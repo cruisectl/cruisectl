@@ -38,6 +38,7 @@ clap = { version = "4.6", features = ["derive"] }
 crossterm = { version = "0.29", features = ["use-dev-tty"] }
 directories = "6"
 fastrand = "2"
+futures-util = { version = "0.3", default-features = false }
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 jiff = { version = "1.1", features = ["serde"] }
 keyring-core = "1.1"
@@ -67,6 +68,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 unicode-segmentation = "1.12"
 unicode-width = "0.2"
 uuid = { version = "1.29", features = ["v4", "serde"] }
+# Older ones have a security hole: RUSTSEC-2026-0724.
+zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
 zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] }
 zeroize = "1"
 
@@ -76,6 +79,7 @@ insta = { version = "1.49.0", default-features = false }
 portable-pty = "0.9"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 vt100 = "0.18"
+zbus = { version = "6.9", default-features = false, features = ["p2p", "service"] }
 
 # Tests spend most of their time in these, above all in the layout of screens.
 # They are built once, so this costs nothing afterwards. Their checks stay on.
