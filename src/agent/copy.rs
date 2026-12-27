@@ -16,8 +16,8 @@ use super::about::{self, About};
 use super::account::{self, Account};
 use super::had;
 use super::home::{ACCOUNT, Folders, HomeError, LOGIN, take_new_login};
-use super::leak::{self, LoginValues};
-use super::login::renewed;
+use super::leak::LoginValues;
+use super::login::{renewed, tokens_in};
 use super::plain;
 use crate::domain::work::WorkId;
 use crate::files;
@@ -127,9 +127,8 @@ impl StepCopy {
         let work = work.and_then(|work| Uuid::parse_str(&work).ok());
         // The step can have renewed its login right before the end, and nobody saw it.
         let last = plain::read(&folder.join(HOME).join(LOGIN));
-        let last = last.and_then(|login| leak::in_use_of(&login));
         if let (Some(work), Ok(last)) = (work, last) {
-            had::note(folders, &WorkId(work), &last)?;
+            had::note(folders, &WorkId(work), &tokens_in(&last))?;
         }
         let began = if_there(fs::read_to_string(folder.join(BEGAN)))?;
         let renewed = if_there(fs::read_to_string(folder.join(RENEWED)))?;

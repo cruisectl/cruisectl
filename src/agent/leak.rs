@@ -42,6 +42,10 @@ impl LoginValues {
         Self(self.0.into_iter().chain(others.0).collect())
     }
 
+    pub(super) fn are_all_among(&self, known: &Self) -> bool {
+        self.0.is_subset(&known.0)
+    }
+
     /// Whether one of them is in this text.
     pub fn are_in(&self, text: &[u8]) -> bool {
         self.places(text).next().is_some()

@@ -2,6 +2,7 @@
 
 use super::super::home::{open as open_home, prepare};
 use super::super::keeper::Keeper;
+use super::super::verdict::Verdict;
 use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
 use crate::ai::Program;
@@ -154,6 +155,124 @@ async fn a_renewed_login_that_can_not_be_noted_is_noted_later() {
     fs::remove_dir(&notes).expect("remove");
     write(&notes, &before);
     new_runner(&stage).settle_logins(Program::Claude).await;
+    for value in [a_token("renewed"), refresh_token("renewed")] {
+        assert!(knows(&new_runner(&stage), &value), "{value}");
+    }
+}
+
+/// A step in its home, and the file with its login.
+fn step(stage: &Stage) -> (Keeper, PathBuf) {
+    let folders = prepare(&stage.data, Program::Claude).expect("folders");
+    let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
+    let file = copy.home().join(".credentials.json");
+    let (people, seen) = (Arc::clone(&stage.people), Arc::clone(&stage.runner.seen));
+    (Keeper::new(copy, people, seen, Duration::ZERO), file)
+}
+
+/// A login without its second token.
+fn half(name: &str) -> String {
+    let token = a_token(name);
+    format!(r#"{{"claudeAiOauth":{{"accessToken":"{token}"}}}}"#)
+}
+
+/// The agent had it all the same.
+#[tokio::test]
+async fn a_login_counts_also_if_nobody_asks_whose_it_is() {
+    let junk: Vec<_> = (0..20)
+        .map(|number| a_login(&format!("junk {number}")))
+        .collect();
+    for (before, last, verdict) in [
+        (junk, a_login("renewed"), Verdict::Restless),
+        (
+            vec![a_login("strange")],
+            a_login("renewed"),
+            Verdict::Foreign,
+        ),
+        (Vec::new(), half("renewed"), Verdict::Broken),
+    ] {
+        let stage = Stage::new();
+        stage.people.belongs("renewed", "sam");
+        stage.people.belongs("strange", "mallory");
+        let (mut keeper, file) = step(&stage);
+        for login in before {
+            write(&file, &login);
+            keeper.look(false).await;
+        }
+        write(&file, &last);
+
+        assert_eq!(keeper.finish().await.verdict, verdict);
+
+        let value = a_token("renewed");
+        assert!(knows(&stage.runner, &value), "{verdict:?}");
+        assert!(knows(&new_runner(&stage), &value), "{verdict:?}");
+        assert!(
+            !stage
+                .runner
+                .logins_of(&OTHER)
+                .expect("read")
+                .are_in(value.as_bytes())
+        );
+    }
+}
+
+/// Each of them is noted, so the notes would grow without end.
+#[tokio::test]
+async fn an_agent_can_not_leave_half_logins_all_the_time() {
+    let stage = Stage::new();
+    let (mut keeper, file) = step(&stage);
+    for number in 0..25 {
+        write(&file, &half(&number.to_string()));
+        let verdict = if number < 20 {
+            Verdict::Broken
+        } else {
+            Verdict::Restless
+        };
+        for _ in 0..2 {
+            assert_eq!(keeper.look(false).await, verdict, "{number}");
+        }
+    }
+}
+
+/// It has to stop the step, and the copy has to stay until the login is noted.
+#[tokio::test]
+async fn a_strange_login_that_can_not_be_noted_is_still_strange() {
+    let stage = Stage::new();
+    stage.people.belongs("strange", "mallory");
+    let (mut keeper, file) = step(&stage);
+    write(&file, &a_login("strange"));
+    assert_eq!(keeper.look(false).await, Verdict::Foreign);
+    write(&file, &a_login("renewed"));
+    let folders = prepare(&stage.data, Program::Claude).expect("folders");
+    let notes = folders.of_work(&WORK).join("had-logins");
+    let before = read(&notes);
+    fs::remove_file(&notes).expect("remove");
+    fs::create_dir(&notes).expect("create");
+
+    let finished = keeper.finish().await;
+
+    assert_eq!(
+        (finished.verdict, finished.is_left),
+        (Verdict::Foreign, true)
+    );
+    fs::remove_dir(&notes).expect("remove");
+    write(&notes, &before);
+    new_runner(&stage).settle_logins(Program::Claude).await;
+    assert!(knows(&new_runner(&stage), &a_token("renewed")));
+}
+
+/// As if the engine had crashed right after that.
+#[tokio::test]
+async fn many_more_values_hide_no_login_of_a_step_that_was_cut_off() {
+    let stage = Stage::new();
+    let (keeper, file) = step(&stage);
+    let more: Vec<_> = (0..25).map(|number| a_token(&number.to_string())).collect();
+    let more = format!(r#"{{"tokens":["{}"],"#, more.join(r#"",""#));
+    write(&file, &a_login("renewed").replacen('{', &more, 1));
+    drop(keeper);
+    write(&stage.login(), &a_login("another"));
+
+    new_runner(&stage).settle_logins(Program::Claude).await;
+
     for value in [a_token("renewed"), refresh_token("renewed")] {
         assert!(knows(&new_runner(&stage), &value), "{value}");
     }

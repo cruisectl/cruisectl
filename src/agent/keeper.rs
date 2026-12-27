@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use super::about::About;
 use super::copy::{StepCopy, Taken};
 use super::leak::{self, LoginValues, Seen};
-use super::login::Tokens;
+use super::login::{Tokens, tokens_in};
 use super::owner::{Owner, Registry};
 use super::verdict::Verdict;
 
@@ -34,6 +34,10 @@ pub(super) struct Keeper {
     /// The last new one, what came of it, and when.
     last: Option<(Tokens, Verdict, Instant)>,
     changes: usize,
+    /// All that the step had, as far as we saw it.
+    had: LoginValues,
+    /// Whether a later engine would know them too.
+    is_noted: bool,
     is_renewed: bool,
     is_foreign: bool,
 }
@@ -60,6 +64,8 @@ impl Keeper {
     ) -> Self {
         Self {
             is_renewed: copy.is_renewed,
+            had: tokens_in(&copy.login),
+            is_noted: true,
             copy,
             registry,
             seen,
@@ -94,7 +100,7 @@ impl Keeper {
             Verdict::Ours if self.is_renewed => Verdict::Renewed,
             verdict => verdict,
         };
-        let copy = self.copy;
+        let (copy, is_noted) = (self.copy, self.is_noted);
         let about = about(verdict, self.is_renewed);
         let finishing = spawn_blocking(move || {
             let is_outdated = copy.is_outdated();
@@ -103,8 +109,8 @@ impl Keeper {
             if let Err(error) = &noted {
                 tracing::warn!("could not note what became of a login: {}", error.kind());
             }
-            // The next look can ask again.
-            let is_left = verdict == Verdict::NoAnswer || noted.is_err();
+            // The next look can ask again, and note what the step had.
+            let is_left = verdict == Verdict::NoAnswer || !is_noted || noted.is_err();
             if !is_left {
                 copy.delete();
             }
@@ -122,6 +128,14 @@ impl Keeper {
     }
 
     pub(super) async fn look(&mut self, is_last: bool) -> Verdict {
+        let copy = self.copy.clone();
+        let read = spawn_blocking(move || copy.now()).await;
+        let now = read.ok().and_then(Result::ok);
+        // First, since the agent had it, whatever else is known about it.
+        let is_new = match &now {
+            Some(now) => self.note(tokens_in(now)).await,
+            None => false,
+        };
         // The agent can put the old one back before it ends.
         if self.is_foreign {
             return Verdict::Foreign;
@@ -129,16 +143,21 @@ impl Keeper {
         if self.changes > MOST_CHANGES {
             return Verdict::Restless;
         }
-        let copy = self.copy.clone();
-        let read = spawn_blocking(move || copy.now()).await;
-        let Some(now) = read.ok().and_then(Result::ok) else {
+        let Some(now) = now else {
             return Verdict::Broken;
         };
         if now == self.copy.login {
             return Verdict::Ours;
         }
         let (Some(new), Some(old)) = (Tokens::read(&now), Tokens::read(&self.copy.login)) else {
-            return Verdict::Broken;
+            self.changes += usize::from(is_new);
+            return if self.changes > MOST_CHANGES {
+                Verdict::Restless
+            } else if self.is_noted {
+                Verdict::Broken
+            } else {
+                Verdict::NoAnswer
+            };
         };
         if let Some((last, verdict, at)) = &self.last
             && *last == new
@@ -155,28 +174,41 @@ impl Keeper {
                 return Verdict::Restless;
             }
         }
-        let verdict = self.judge(&new, &old, now).await;
+        let verdict = if self.is_noted {
+            self.judge(&new, &old, now).await
+        } else {
+            // It may not count before that.
+            Verdict::NoAnswer
+        };
         self.last = Some((new, verdict, Instant::now()));
         verdict
     }
 
-    async fn judge(&mut self, new: &Tokens, old: &Tokens, file: Vec<u8>) -> Verdict {
+    /// Notes what the step has now, for the search in what it makes. Says whether any of it
+    /// is new.
+    async fn note(&mut self, now: LoginValues) -> bool {
+        let is_new = !now.are_all_among(&self.had);
+        if !is_new && self.is_noted {
+            return false;
+        }
+        self.had = std::mem::take(&mut self.had).and(now);
         // An agent could plant a harmless word, and then no result would be shown any
         // more. So what nobody has confirmed only counts for this work.
-        let work = self.copy.work;
-        let (access, refresh) = (leak::one(&new.access), leak::one(&new.refresh));
-        let own = [&access, &refresh].into_iter().flatten().cloned();
-        let own = own.fold(LoginValues::default(), LoginValues::and);
-        self.remember(|seen| seen.add_for(work, own.clone()));
+        let (work, had) = (self.copy.work, self.had.clone());
+        self.remember(|seen| seen.add_for(work, had.clone()));
         let copy = self.copy.clone();
-        let noting = spawn_blocking(move || copy.had(&own)).await;
-        if let Err(error) = noting.map_err(io::Error::other).flatten() {
+        let noting = spawn_blocking(move || copy.had(&had)).await;
+        let noted = noting.map_err(io::Error::other).flatten();
+        if let Err(error) = &noted {
             tracing::warn!("could not note a renewed login: {}", error.kind());
-            // The copy stays, so a later look can do it.
-            return Verdict::NoAnswer;
         }
+        self.is_noted = noted.is_ok();
+        is_new
+    }
+
+    async fn judge(&mut self, new: &Tokens, old: &Tokens, file: Vec<u8>) -> Verdict {
         // Nobody could find it in a result later, or it would be in every one.
-        let (Some(access), Some(_)) = (access, refresh) else {
+        let (Some(access), Some(_)) = (leak::one(&new.access), leak::one(&new.refresh)) else {
             return Verdict::Broken;
         };
         if new.is_half_of(old) {
