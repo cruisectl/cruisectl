@@ -282,6 +282,7 @@ async fn red_tests_are_never_committed() {
             job.data["failed_tests"],
             json!({
                 "command": "just test",
+                "is_setup": false,
                 "how": "It ended with the code 101",
                 "output": "the form is missing",
                 "blocked": ["It wanted to reach example.com"],
@@ -903,6 +904,7 @@ fn a_test_run_that_an_older_version_has_saved_can_be_read() {
 
     let expected = json!({
         "command": "just test",
+        "is_setup": false,
         "how": "It ended with the code 101",
         "output": "the form is missing",
         "blocked": ["example.com"],

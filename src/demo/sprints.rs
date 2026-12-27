@@ -56,6 +56,7 @@ impl Sprints {
             state,
             starts: times.map(|(starts, _)| starts),
             ends: times.map(|(_, ends)| ends),
+            closed: None,
         }
     }
 
@@ -125,6 +126,7 @@ impl Sprints {
         }
         self.closed.push(SprintFacts {
             state: SprintState::Closed,
+            closed: Some(Timestamp::now()),
             ..now
         });
         board.sprints.retain(|x| x.id != sprint.id);

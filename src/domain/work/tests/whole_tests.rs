@@ -63,6 +63,28 @@ fn the_whole_command_to_log_in_is_there_for_both_agents() {
     }
 }
 
+/// The question has the page of the first one only, and counts the others.
+#[test]
+fn every_failed_check_that_is_no_run_is_named() {
+    let hold = |name: &str, more: &[&str]| {
+        Hold::Needs(Need::CheckElsewhere {
+            name: name.into(),
+            page: None,
+            more: more.iter().map(|name| (*name).into()).collect(),
+        })
+    };
+    let two = hold("sonar", &["vercel"]);
+    assert_eq!(
+        two.details(),
+        ["the check \"sonar\"", "the check \"vercel\""]
+    );
+    let one = hold("sonar", &[]);
+    assert_eq!((one.details(), one.unsaid()), (Vec::new(), Vec::new()));
+    // It ends in what sets it apart from others.
+    let long = format!("{}end", "sonar ".repeat(40));
+    assert_eq!(hold(&long, &[]).unsaid(), [long]);
+}
+
 #[test]
 fn every_reason_why_nobody_can_prove_it_is_named() {
     let gaps = vec![

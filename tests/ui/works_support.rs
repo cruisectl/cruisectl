@@ -91,6 +91,7 @@ pub fn red_page() -> WorkPage {
         }),
         tests: Some(SeenTests {
             command: Some("just test".into()),
+            is_setup: false,
             how: TestsEnd::Code(101),
             output: "test refund ... FAILED\nerror: no route to host".into(),
             blocked: vec!["It wanted to reach db.example.com".into()],

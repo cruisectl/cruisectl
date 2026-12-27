@@ -12,7 +12,7 @@ use super::entries::ACCEPTED;
 use super::outside::{Book, Page};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
-use crate::domain::{ReadyBy, ReadyRecord, StoryKey};
+use crate::domain::{LogEntry, ReadyBy, ReadyRecord, StoryKey};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, Store, StoreError,
 };
@@ -112,7 +112,8 @@ impl StoreBook {
         .await
     }
 
-    async fn call<T: Send + 'static>(
+    /// Uses the store for this, away from the thread of the engine.
+    pub(in crate::engine) async fn call<T: Send + 'static>(
         &self,
         call: impl Fn(&mut Store) -> Result<T, StoreError> + Send + Sync + 'static,
     ) -> Result<T, StoreError> {
@@ -202,8 +203,9 @@ impl Book for StoreBook {
             .await
     }
 
-    async fn forget(&self, work: WorkId) -> Result<(), StoreError> {
-        self.call(move |store| store.forget_work(work)).await
+    async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError> {
+        self.call(move |store| store.forget_work(work, &lines))
+            .await
     }
 
     async fn save_queue(&self, queue: Vec<WorkId>) -> Result<(), StoreError> {
