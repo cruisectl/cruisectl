@@ -370,8 +370,9 @@ pub enum NoJob {
     OtherAgent,
     /// The story isn't the one any more that was checked.
     Outdated,
-    /// No agent has to say anything about the checks for the criteria. The step is done, and
-    /// the list says what comes next.
+    /// The step has no job, because of the checks for the criteria: nothing is left for it to
+    /// say about them, or something else has to happen before the story is built. The list says
+    /// what comes next.
     Checks(AboutChecks),
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
     /// anything.

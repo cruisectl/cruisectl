@@ -1,9 +1,10 @@
 //! The checks for the criteria of a story, which the agent that plans names before anybody
 //! builds. They are a note of their own, saved together with the end of the plan.
 //!
-//! Without a note, nobody was asked for any: the story is small, or an older version of
-//! cruisectl has planned it. One that is there but can't be read is something else, since it
-//! can hold what the user has decided. So nothing writes over it, and the user hears of it.
+//! Without a note, nobody was asked for any: the story was small, or an older version of
+//! cruisectl has planned it. A story that isn't small is planned once more then, before anybody
+//! builds it. A note that is there but can't be read is something else, since it can hold what
+//! the user has decided. So nothing writes over it, and the user hears of it.
 //!
 //! Agents work for minutes, and the user can decide something meanwhile. So an answer only
 //! gets into the list where the end of the step is saved, see [`settled`]. All that changes a
@@ -14,7 +15,7 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
-use super::outside::{Book, Failure, Reading};
+use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
 use crate::domain::agreed::{
@@ -36,14 +37,16 @@ const FEWEST: usize = 2;
 pub(super) const TRIES: u8 = 2;
 
 const CRITERIA: &str = "- `criteria`: the criteria of the story that need a check, each with its \
-    `number`. If one has a `check_before`, the user has read it, maybe with the `objection` of \
-    another agent, and says in `orders` what they want instead. Then the check has to be what they \
-    want.\n";
+    `number`. If one has a `check_before`, the user has read that check, maybe with the `objection` \
+    of another agent, and has answered in `orders`. If they say there how they want to check this \
+    criterion, name that. If they say nothing about it, name the `check_before` again, exactly as \
+    it is, also if there is an `objection`.\n";
 const AGREED: &str = "- `agreed`: how each criterion will be checked once the story is built. That \
     was settled before, partly by the user. Build the story so that these checks can be made, and \
     write each `test` that shows its `what`, in the file at `path` if there is one. A `run` is a run \
-    of a pipeline on the pull request, and at a `look` a person looks in the app. If the user says \
-    something else in `orders` or `first_orders`, that counts more.\n";
+    of a pipeline on the pull request, and at a `look` a person looks in the app. If `check` is \
+    `null`, nothing is settled for this criterion. If the user says something else in `orders` or \
+    `first_orders`, that counts more.\n";
 
 pub(super) enum Kept {
     Nothing,
@@ -221,29 +224,34 @@ fn without_check((number, point): (u64, &Point)) -> Value {
 }
 
 impl Words {
-    /// Tells an agent that writes what was settled. Before that, it could still change.
+    /// Tells an agent that writes what was settled. Before one builds for the first time,
+    /// nothing may be left to do about the checks: the story can have changed while the work
+    /// waited for the user or for its turn.
     async fn add_agreed(
         &self,
         briefing: &mut Briefing,
         work: WorkId,
         criteria: &[String],
-    ) -> Result<(), Failure> {
-        let list = match self.kept_checks(work).await? {
-            Kept::Nothing => return Ok(()),
-            Kept::List(list) => list.for_story(criteria),
-            Kept::Unread => {
-                let what = "how the criteria will be checked, which can't be read any more";
-                briefing.left_out.push(what.into());
-                return Ok(());
-            }
+        is_first: bool,
+    ) -> Result<(), NoJob> {
+        let Some(list) = self.kept_checks(work).await?.list() else {
+            let what = "how the criteria will be checked, which can't be read any more";
+            briefing.left_out.push(what.into());
+            return Ok(());
         };
-        let settled = list.points().iter().filter_map(|point| {
-            let check = told_way(point.way()?);
-            Some(json!({ "criterion": point.criterion(), "check": check }))
-        });
-        let settled: Vec<Value> = settled.collect();
-        if !settled.is_empty() {
-            briefing.explain("agreed", settled.into(), AGREED);
+        let list = list.for_story(criteria);
+        if is_first && !is_small(&list) && list.left() != Left::Nothing {
+            return Err(NoJob::Checks(AboutChecks::nothing(&list)));
+        }
+        let settled = |point: &Point| {
+            let way = point.way().filter(|_| point.left() == Left::Nothing);
+            way.map(told_way)
+        };
+        if list.points().iter().any(|point| settled(point).is_some()) {
+            let points = list.points().iter();
+            let points = points
+                .map(|point| json!({ "criterion": point.criterion(), "check": settled(point) }));
+            briefing.explain("agreed", points.collect(), AGREED);
         }
         Ok(())
     }
@@ -257,10 +265,13 @@ impl Words {
         saved: &SavedWork,
         record: &StepRecord,
         criteria: &[String],
-    ) -> Result<(Checks, Option<Agreed>), Failure> {
+        has_begun: bool,
+    ) -> Result<(Checks, Option<Agreed>), NoJob> {
         let nothing = (Checks::NotAsked, None);
         if record.step != Step::Plan {
-            self.add_agreed(briefing, saved.work.id, criteria).await?;
+            let is_first = record.step == Step::Build && !has_begun;
+            self.add_agreed(briefing, saved.work.id, criteria, is_first)
+                .await?;
             return Ok(nothing);
         }
         let Some(list) = self.kept_checks(saved.work.id).await?.list() else {

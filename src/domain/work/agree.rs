@@ -40,6 +40,8 @@ impl ChecksLeft {
         match step {
             Step::Agree => *self != Self::Reading,
             Step::Reply => *self != Self::Reply,
+            // It only didn't begin because something is left.
+            Step::Build => *self != Self::Nothing,
             _ => false,
         }
     }
@@ -74,9 +76,15 @@ pub(super) fn question(list: &Agreed) -> String {
     } else {
         "Go on without a check"
     };
+    // Whoever answers about one of them has seen the others too.
+    let others = if has_check && open.len() > 1 {
+        " The checks that you don't mention stay."
+    } else {
+        ""
+    };
     format!(
         "Before the story is built: it's open how to check {criteria}. {go_on}, or tell it what \
-         you want instead. Also go on if it doesn't have to build that part."
+         you want instead.{others} Also go on if it doesn't have to build that part."
     )
 }
 

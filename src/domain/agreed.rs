@@ -77,6 +77,8 @@ pub enum State {
     Settled(Way),
     /// The user wants it this way.
     ByUser(Way),
+    /// The user has gone on without a check, so nobody asks again.
+    Without,
     /// The user has said in their own words what they want, and the agent that plans has to put
     /// that into a check. This is what there was before.
     Told {
@@ -126,7 +128,12 @@ impl Agreed {
             }
         }
         let mut gone: Vec<Point> = known.into_values().collect();
-        gone.retain(|point| matches!(point.state, State::ByUser(_)));
+        gone.retain(|point| {
+            matches!(
+                point.state,
+                State::ByUser(_) | State::AsTold(_) | State::Without
+            )
+        });
         Self { points, gone }
     }
 
@@ -187,7 +194,7 @@ impl Point {
     /// `None` if there is none that counts.
     pub fn way(&self) -> Option<&Way> {
         match &self.state {
-            State::Open | State::NotProposed | State::Told { .. } => None,
+            State::Open | State::NotProposed | State::Without | State::Told { .. } => None,
             State::Proposed(way)
             | State::NotRead(way)
             | State::Objected { way, .. }
@@ -205,9 +212,11 @@ impl Point {
             State::Proposed(_) => Left::Reading,
             State::Objected { .. } => Left::Reply,
             State::NotProposed | State::NotRead(_) | State::Disputed { .. } => Left::Decision,
-            State::Changed { .. } | State::Settled(_) | State::ByUser(_) | State::AsTold(_) => {
-                Left::Nothing
-            }
+            State::Changed { .. }
+            | State::Settled(_)
+            | State::ByUser(_)
+            | State::Without
+            | State::AsTold(_) => Left::Nothing,
         }
     }
 }

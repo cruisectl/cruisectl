@@ -489,7 +489,7 @@ impl Words {
             )
             .await?;
         let (checks, to_check) = self
-            .add_criteria(&mut briefing, saved, record, &story.criteria)
+            .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
         let (mut task, shape) = match &fix {
             _ if step == Step::Plan => plan::order(checks),

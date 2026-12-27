@@ -128,7 +128,11 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             copilot: work.copilot.was_refused(record, why, *refusal),
             ..work
         },
-        (Step::Agree | Step::Reply, Yield::Checks(left)) if left.can_follow(record.step) => work,
+        (Step::Agree | Step::Reply | Step::Build, Yield::Checks(left))
+            if left.can_follow(record.step) =>
+        {
+            work
+        }
         (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
         | (Step::Plan, Yield::Plan(_) | Yield::PlanWithChecks(_) | Yield::Outdated)
         | (Step::Fix, Yield::OnlyWords { .. })

@@ -25,10 +25,14 @@ fn a_question_about_an_unknown_price_says_so() {
     assert_eq!(question(Step::Build, false), text);
     let limited = text.replace("to try again", "when you can use it again");
     assert_eq!(question(Step::Build, true), limited);
-    assert!(
-        question(Step::Review, false)
-            .ends_with("another \"reviewer\" for this repo in your settings.")
-    );
+    for (step, is_named) in [
+        (Step::Review, true),
+        (Step::Agree, true),
+        (Step::Reply, false),
+    ] {
+        let other = "another \"reviewer\" for this repo in your settings.";
+        assert_eq!(question(step, false).ends_with(other), is_named);
+    }
 }
 
 fn questions() -> Vec<(Need, &'static str)> {
@@ -69,6 +73,13 @@ fn questions() -> Vec<(Need, &'static str)> {
                 why: "OpenCode: It isn't installed".into(),
             },
             "The review by a second agent failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
+        ),
+        (
+            Need::StepFailed {
+                step: Step::Agree,
+                why: "OpenCode: It isn't installed".into(),
+            },
+            "Judging how the story will be checked failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
         ),
         (
             Need::Login("claude login".into()),

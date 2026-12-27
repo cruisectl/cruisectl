@@ -201,8 +201,13 @@ impl Turn<'_> {
             ..start_afresh(work)
         };
         match work.step.clone() {
-            // First it has to be clear what this step did.
-            Some(record) if !record.is_left && work.phase == Phase::Doing(record.step) => {
+            // First it has to be clear what this step did. Another plan comes in place of those
+            // two, whatever they did.
+            Some(record)
+                if !record.is_left
+                    && work.phase == Phase::Doing(record.step)
+                    && !matches!(record.step, Step::Agree | Step::Reply) =>
+            {
                 // The fix that goes on is the first of the new rounds.
                 let round = u8::from(record.step == Step::Fix);
                 Self::look(Work { round, ..work }, record)

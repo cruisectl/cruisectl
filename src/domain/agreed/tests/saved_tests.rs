@@ -48,6 +48,7 @@ fn sample() -> Agreed {
             objection: None,
         },
         State::AsTold(look("the log")),
+        State::Without,
     ];
     let points = states.into_iter().zip(1..).map(|(state, number)| Point {
         criterion: format!("Criterion {number}"),

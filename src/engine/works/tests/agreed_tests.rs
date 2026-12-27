@@ -160,24 +160,6 @@ async fn the_plan_names_a_check_for_each_criterion() {
     );
 }
 
-/// It got no list to read an answer with.
-#[tokio::test(start_paused = true)]
-async fn an_agent_that_builds_is_asked_for_no_checks() {
-    let checks = json!([look(1, "The form"), look(2, "The list")]);
-    let turns = [Turn::plans_with(checks), Turn::builds("+form")];
-    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
-    stage.until_step(id, Step::Agree).await;
-    // The one who reviews has read the story by then.
-    sleep(SHORT).await;
-    team.change_story(|story| story.criteria = texts(&[YEN, VISA, AMEX]));
-    until_built(&stage, id).await;
-
-    let jobs = team.jobs();
-    assert_eq!(jobs[1].data["story"]["criteria"][0], YEN);
-    assert_eq!(jobs[1].data["agreed"].as_array().map(Vec::len), Some(2));
-    assert!(!is_asked(&jobs[1]));
-}
-
 /// The text of a story comes from others, so it is only in the data.
 #[tokio::test(start_paused = true)]
 async fn a_criterion_is_never_an_instruction() {
@@ -241,10 +223,7 @@ async fn after_the_second_bad_answer_the_plan_counts_without_its_checks() {
         assert!(plan.contains("Add a form"), "{plan}");
         assert_eq!(
             list(&stage, id),
-            [
-                (VISA.into(), State::NotProposed),
-                (AMEX.into(), State::NotProposed)
-            ]
+            [(VISA.into(), State::Without), (AMEX.into(), State::Without)]
         );
     }
 }
@@ -254,19 +233,19 @@ async fn after_the_second_bad_answer_the_plan_counts_without_its_checks() {
 async fn checks_in_a_wrong_form_cost_one_more_try_at_most() {
     let without_path =
         |number: u64| json!({ "number": number, "check": { "kind": "look", "what": "The form" } });
-    let not_proposed = [State::NotProposed, State::NotProposed];
+    let without = [State::Without, State::Without];
     for (bad, states) in [
         (
             json!([without_path(1), without_path(2)]),
             [settled("The form"), settled("The form")],
         ),
-        (json!("I look at it"), not_proposed.clone()),
-        (json!([{ "criterion": 1 }]), not_proposed),
+        (json!("I look at it"), without.clone()),
+        (json!([{ "criterion": 1 }]), without),
     ] {
         let turn = || Turn::plans_with(bad.clone()).with_checked_form();
         let turns = [turn(), turn(), Turn::builds("+form")];
         let (stage, team, id) = office(&[VISA, AMEX], turns).await;
-        if states.contains(&State::NotProposed) {
+        if states.contains(&State::Without) {
             go_on_without(&stage, id, is_open).await;
         }
         until_built(&stage, id).await;
@@ -299,10 +278,7 @@ async fn a_third_try_is_only_about_the_plan() {
     assert!(is_asked(&jobs[1]) && !is_asked(&jobs[2]));
     assert_eq!(
         list(&stage, id),
-        [
-            (VISA.into(), State::NotProposed),
-            (AMEX.into(), State::NotProposed)
-        ]
+        [(VISA.into(), State::Without), (AMEX.into(), State::Without)]
     );
 }
 

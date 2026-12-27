@@ -222,11 +222,12 @@ fn disputed(way: Way, objection: Said) -> State {
     }
 }
 
-/// The user has read this list and goes on with the checks of the agent that plans. Where it
-/// has none, there still is none.
+/// The user has read this list and goes on with the checks of the agent that plans, and
+/// without one where it has none.
 pub fn accepted(list: &Agreed) -> Answers {
     each(list, Left::Decision, |state| match state {
         State::NotRead(way) | State::Disputed { way, .. } => Some(State::ByUser(way)),
+        State::NotProposed => Some(State::Without),
         _ => None,
     })
 }

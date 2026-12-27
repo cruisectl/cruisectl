@@ -350,9 +350,14 @@ fn going_on_takes_the_checks_of_the_agent_that_plans() {
     let list = list.clone().with(&accepted(&list));
     assert_eq!(state(&list, LOG), State::ByUser(run("Secrets")));
 
-    // There is nothing to take.
+    // There is nothing to take, and that is a decision too.
     let list = given_up(self::list(), Left::Check);
-    assert_eq!(list.clone().with(&accepted(&list)), list);
+    let list = list.clone().with(&accepted(&list));
+    assert_eq!(state(&list, LOG), State::Without);
+    assert_eq!(list.left(), Left::Nothing);
+    let all = criteria(&[VISA, LOG]);
+    let back = list.for_story(&criteria(&[VISA])).for_story(&all);
+    assert_eq!(state(&back, LOG), State::Without);
 }
 
 #[test]

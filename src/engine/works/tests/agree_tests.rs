@@ -316,6 +316,234 @@ async fn a_new_criterion_gets_a_check_before_the_story_is_built() {
     );
 }
 
+/// A plan for a new criterion, with what comes after it.
+fn yen_turns() -> [Turn; 2] {
+    let yen = Turn::plans_with(json!([look(3, "The yen")]));
+    [yen, Turn::builds("+form")]
+}
+
+/// The question can wait for a night, and somebody changes the story just then.
+#[tokio::test(start_paused = true)]
+async fn a_criterion_from_the_time_of_the_question_gets_a_check_too() {
+    let (stage, team, id) = disputed(yen_turns()).await;
+    team.change_story(|story| story.criteria = texts(&[VISA, AMEX, YEN]));
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 4);
+    let expected = json!([{ "number": 3, "text": YEN }]);
+    assert_eq!(jobs[2].data["criteria"], expected);
+    let states = list(&stage, id).into_iter().map(|(_, state)| state);
+    let expected = [
+        State::Settled(way("The form")),
+        by_user("The list"),
+        State::Settled(way("The yen")),
+    ];
+    assert_eq!(states.collect::<Vec<_>>(), expected);
+    assert_eq!(jobs[3].data["agreed"].as_array().map(Vec::len), Some(3));
+}
+
+/// The one who reviews has read the story by then, and the build is what comes next.
+#[tokio::test(start_paused = true)]
+async fn a_criterion_from_the_wait_for_the_build_gets_a_check_too() {
+    let turns = [plans()].into_iter().chain(yen_turns());
+    let (stage, team, id) = office_with([], turns).await;
+    stage.until_step(id, Step::Agree).await;
+    sleep(SHORT).await;
+    team.change_story(|story| story.criteria = texts(&[VISA, AMEX, YEN]));
+    until_built(&stage, id).await;
+
+    assert_eq!(team.jobs().len(), 3);
+    assert_eq!(team.judge_jobs().len(), 2);
+    assert_eq!(list(&stage, id)[2].1, State::Settled(way("The yen")));
+}
+
+/// Nobody was asked for a check while the story was small.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_grows_before_the_build_gets_its_checks() {
+    let turns = [Turn::plans(), plans(), Turn::builds("+form")];
+    let (stage, team, id) = office(&[VISA], turns).await;
+    stage.until_step(id, Step::Plan).await;
+    sleep(SHORT).await;
+    team.change_story(|story| story.criteria = texts(&[VISA, AMEX]));
+    until_built(&stage, id).await;
+
+    assert_eq!(team.jobs().len(), 3);
+    assert_eq!(team.judge_jobs().len(), 1);
+}
+
+/// The answer was a decision, and asking again would go round in a circle.
+#[tokio::test(start_paused = true)]
+async fn whoever_goes_on_without_a_check_is_not_asked_again() {
+    let bad = || Turn::plans_with(json!([]));
+    let yen = Turn::plans_with(json!([look(3, "The yen")]));
+    let turns = [bad(), bad(), yen, Turn::builds("+form")];
+    let (stage, team, id) = office_with([], turns).await;
+    stage.until_held(id).await;
+    team.change_story(|story| story.criteria = texts(&[VISA, AMEX, YEN]));
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+
+    let states = list(&stage, id).into_iter().map(|(_, state)| state);
+    let yen = State::Settled(way("The yen"));
+    let expected = [State::Without, State::Without, yen];
+    assert_eq!(states.collect::<Vec<_>>(), expected);
+    let build = team.jobs().pop().expect("a build");
+    assert_eq!(
+        build.data["agreed"][0],
+        json!({ "criterion": VISA, "check": null })
+    );
+}
+
+/// Once something is there, a plan would begin anew each time that the story changes.
+#[tokio::test(start_paused = true)]
+async fn a_criterion_that_is_new_after_the_build_leads_to_no_plan() {
+    let turns = [plans(), Turn::builds("+form"), Turn::builds("+fix")];
+    let (stage, team, id) = office_with([], turns).await;
+    stage.world.truth().plan.tests_want = Some("+fix".into());
+    stage.until_step(id, Step::Build).await;
+    sleep(SHORT).await;
+    team.change_story(|story| story.criteria = texts(&[AMEX, YEN]));
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 3);
+    // Visa isn't a part of the story any more.
+    let check = json!({ "kind": "look", "what": "The list", "path": null });
+    let agreed = json!([
+        { "criterion": AMEX, "check": check },
+        { "criterion": YEN, "check": null },
+    ]);
+    assert_eq!(jobs[2].data["agreed"], agreed);
+}
+
+/// Nobody has answered the question then.
+#[tokio::test(start_paused = true)]
+async fn a_work_that_was_taken_over_at_the_question_tells_no_open_check_as_settled() {
+    let (stage, team, id) = disputed([Turn::builds("+form")]).await;
+    stage.world.truth().plan.tests_want = Some("+form".into());
+    stage.wish(id, Wish::TakeOver).await;
+    sleep(LONG).await;
+    stage.works.hand_back(id).await.expect("back");
+    let is_open = |state: &WorkState| {
+        matches!(
+            state.saved.work.hold,
+            Some(Hold::Needs(Need::ChecksOpen(_)))
+        )
+    };
+    stage.until(id, "asked again", is_open).await;
+    assert_eq!(team.jobs().len(), 2);
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+
+    let build = team.jobs().pop().expect("a build");
+    assert_eq!(list(&stage, id)[1].1, by_user("The list"));
+    assert_eq!(build.data["agreed"][1]["check"]["what"], "The list");
+}
+
+/// The version before this one has saved such lists, and has gone on with the build.
+#[tokio::test(start_paused = true)]
+async fn checks_that_nobody_has_read_are_read_before_the_build() {
+    let (stage, team, id) = disputed([Turn::builds("+form")]).await;
+    let all = Agreed::of(&texts(&[VISA, AMEX]));
+    let checks = json!([look(1, "The form"), look(2, "The list")]);
+    let answers = crate::domain::agreed::read_checks(&checks, &all).expect("checks");
+    save(&stage, id, note_of(&all.with(&answers)));
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+
+    assert_eq!(team.judge_jobs().len(), 2);
+    assert_eq!(list(&stage, id)[1].1, State::Settled(way("The list")));
+}
+
+/// The user talks about one of two, so the agent has to know what to do with the other.
+#[tokio::test(start_paused = true)]
+async fn an_answer_about_one_check_leaves_the_others() {
+    let kept = json!([keeps(1, "It is right."), keeps(2, "It is long.")]);
+    let again = Turn::plans_with(json!([look(1, "The form"), look(2, "The receipt")]));
+    let turns = [plans(), replies(&kept), again, Turn::builds("+form")];
+    let judge = judges(&[Some("Too wide."), Some("Too short.")]);
+    let (stage, team, id) = office_with([judge], turns).await;
+    let question = stage.until_held(id).await.to_string();
+    let stays = "The checks that you don't mention stay.";
+    assert!(question.contains(stays), "{question}");
+    stage
+        .wish(id, Wish::SendBack("For Amex look at the receipt".into()))
+        .await;
+    until_built(&stage, id).await;
+
+    let plan = &team.jobs()[2];
+    assert_eq!(plan.data["criteria"][0]["check_before"]["what"], "The form");
+    let order = "If they say nothing about it, name the `check_before` again, exactly as it is";
+    assert!(plan.instructions.contains(order));
+    assert_eq!(list(&stage, id)[0].1, State::AsTold(way("The form")));
+}
+
+/// The plan has to follow the words, and only the one that plans gets them.
+#[tokio::test(start_paused = true)]
+async fn words_during_a_pause_lead_to_another_plan() {
+    let stops = || Turn::ends(StepEnd::Stopped);
+    for step in [Step::Agree, Step::Reply] {
+        let objects = || judges(&[None, Some("Too short.")]);
+        let new = || replies(&json!([changes(2, "The receipt")]));
+        let (judges, turns) = if step == Step::Agree {
+            let turns = vec![plans(), Turn::plans(), Turn::builds("+form")];
+            (vec![stops()], turns)
+        } else {
+            let turns = vec![
+                plans(),
+                stops(),
+                Turn::plans(),
+                new(),
+                Turn::builds("+form"),
+            ];
+            (vec![objects()], turns)
+        };
+        let (stage, team, id) = office_with(judges, turns).await;
+        stage.until_step(id, step).await;
+        sleep(SHORT).await;
+        stage.wish(id, Wish::Pause).await;
+        sleep(LONG * 2).await;
+        stage.wish(id, Wish::SendBack("Only Amex".into())).await;
+        until_built(&stage, id).await;
+
+        let orders = team.jobs().into_iter();
+        let mut orders = orders.filter(|job| job.data.get("orders").is_some());
+        let first = orders.next().expect("one gets the words");
+        assert!(first.instructions.contains("Make a plan"), "{step:?}");
+        assert_eq!(count(&stage, id, Step::Plan), 2);
+    }
+}
+
+/// Else it would judge the checks as if there had never been a plan.
+#[tokio::test(start_paused = true)]
+async fn the_reader_hears_of_a_plan_that_nobody_can_read() {
+    let (stage, _, id) = disputed([]).await;
+    let all = Agreed::of(&texts(&[VISA, AMEX]));
+    let checks = json!([look(1, "The form"), look(2, "The list")]);
+    let answers = crate::domain::agreed::read_checks(&checks, &all).expect("checks");
+    save(&stage, id, note_of(&all.with(&answers)));
+    let mut begun = stage
+        .steps(id)
+        .into_iter()
+        .filter_map(|line| match line.part {
+            StepPart::Began(record) => Some(record),
+            StepPart::Ended { .. } => None,
+        });
+    let record = begun
+        .find(|record| record.step == Step::Agree)
+        .expect("a step");
+    stage.damage("DROP TRIGGER work_steps_no_update; UPDATE work_steps SET json = '1'");
+
+    let told = stage.words().job(&stage.saved(id), &record).await;
+
+    let data = told.expect("a job").job.data;
+    assert!(data.get("plan").is_none());
+    let left_out = json!(["the plan, which can't be read any more"]);
+    assert_eq!(data["left_out"], left_out);
+}
+
 /// Else a plan would follow the other, since nobody is asked for the only check.
 #[tokio::test(start_paused = true)]
 async fn a_story_that_shrinks_to_one_new_criterion_is_built() {

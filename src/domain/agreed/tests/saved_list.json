@@ -150,6 +150,10 @@
           }
         }
       }
+    },
+    {
+      "criterion": "Criterion 15",
+      "state": "Without"
     }
   ],
   "gone": [
