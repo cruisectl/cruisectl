@@ -448,6 +448,7 @@ async fn no_story_can_be_handed_over_yet() {
             model: None,
         },
         words: None,
+        asks_copilot: false,
     });
     let request = Box::new(request);
     client

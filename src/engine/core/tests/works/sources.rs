@@ -1,5 +1,6 @@
 //! What a step gets to know about its story and the settings, each time anew.
 
+use crate::domain::Effort;
 use tokio::time::timeout;
 
 use super::super::fake::{Reply, after, failing};
@@ -227,6 +228,37 @@ async fn the_settings_of_now_say_what_an_agent_may_use() {
     assert_eq!(means.test.as_deref(), Some("just test"));
 }
 
+/// Each review can cost money, so the most careful folder of a repo counts.
+#[tokio::test(start_paused = true)]
+async fn copilot_reviews_only_what_all_folders_of_the_repo_allow() {
+    let work = saved(None);
+    let of =
+        async |settings: &str| in_settings(settings, true, async |now| now.pr(&work).await).await;
+    let first = of_repo("copilot_review = \"balanced\"");
+    let second = first.replace("~/billing", "~/billing-2");
+    let lite = second.replace("balanced", "lite");
+    let off = second.replace("balanced", "off");
+    let away = first.replace("~/billing", "~/away");
+    let balanced = Some(Effort::Balanced);
+    for (settings, expected) in [
+        (of_repo(""), None),
+        (first.clone(), balanced),
+        (format!("{first}{second}"), balanced),
+        (format!("{first}{lite}"), Some(Effort::Lite)),
+        (format!("{lite}{first}"), Some(Effort::Lite)),
+        (format!("{first}{off}"), None),
+        (format!("{first}{away}"), None),
+    ] {
+        let means = of(&settings).await.expect("settings");
+        assert_eq!(means.copilot, expected, "{settings}");
+        let means = in_settings(&settings, true, async |now| {
+            now.means(&work, Step::Plan).await
+        });
+        let rules = means.await.expect("settings").rules;
+        assert_eq!(rules.copilot, expected.is_some(), "{settings}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
     let work = saved(None);
@@ -238,6 +270,7 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
         pattern: Some("{key} {title}".into()),
         template: Some("docs/pr.md".into()),
         public_story: true,
+        copilot: None,
         model: Some("opus".into()),
     };
     assert_eq!(of(&repo).await, Ok(expected));

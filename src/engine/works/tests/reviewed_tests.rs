@@ -125,7 +125,7 @@ async fn in_public_the_places_stay_without_the_words_of_the_writer() {
             is_public: true,
             ..with_message("Change by an agent")
         };
-        let team = Team::with_pr(turns);
+        let team = Team::new(turns);
         team.hidden.add(vec![Secret::new("Hunter22")]);
         team.change_story(|story| story.title = title.into());
         let stage = Stage::with_team(plan, settings(), Some(team));

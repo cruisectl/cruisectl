@@ -2,6 +2,7 @@
 //! wants of them. What a work does is tested where it is driven.
 
 mod handing_over;
+mod judged;
 mod sources;
 mod start_and_end;
 mod wishes;
@@ -225,6 +226,7 @@ impl Office {
                 model: None,
             },
             words: None,
+            asks_copilot: false,
         }
     }
 

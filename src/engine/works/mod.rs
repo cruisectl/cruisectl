@@ -14,12 +14,14 @@ mod entries;
 mod facts;
 mod findings;
 mod fix;
+mod judged;
 mod look_up;
 mod old;
 mod open_points;
 mod outside;
 mod page;
 mod plan;
+mod readiness;
 mod review;
 mod saying;
 mod sent;
@@ -40,13 +42,15 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-pub use self::book::StoreBook;
+pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 use self::findings::{Findings, decision_note};
 pub use self::outside::{
     Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide, Newest, Outside, Page,
     Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
+use self::readiness::Anyway;
+pub use self::readiness::{Asked, FirstLook, Judge};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub(super) use self::texts::NO_KIND;
@@ -54,7 +58,7 @@ pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::review::Decision;
-use crate::domain::work::{Event, Hold, LeftOver, Open, WeakId, Wish, Work, WorkId};
+use crate::domain::work::{Event, Hold, LeftOver, LoopRules, Open, WeakId, Wish, Work, WorkId};
 use crate::domain::{JiraAccount, StoryKey};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
@@ -239,7 +243,12 @@ impl Works {
     /// Tells a work what the user wants. It counts once this returns without an
     /// error, which is for the user.
     pub async fn wish(&self, id: WorkId, wish: Wish) -> Result<(), String> {
-        self.send(id, wish, Said::Nothing).await
+        let anyway = Anyway::of(&self.hub, id, &wish);
+        self.send(id, wish, Said::Nothing).await?;
+        if let Some(anyway) = anyway {
+            anyway.remember(&self.hub).await;
+        }
+        Ok(())
     }
 
     /// Lets these weakened checks pass. The reason is saved with them, and others read it
@@ -364,6 +373,11 @@ impl Works {
     /// Gives a sign whenever something about a work is new.
     pub fn changed(&self) -> watch::Receiver<u64> {
         self.hub.changed.subscribe()
+    }
+
+    /// What the settings say about this repo now.
+    pub fn rules_of(&self, repo: &str) -> LoopRules {
+        self.hub.rules_of(repo)
     }
 
     pub fn set_settings(&self, settings: Settings) {

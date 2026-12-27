@@ -6,6 +6,7 @@ use crate::domain::{
 };
 use crate::ports::GitHubItem;
 
+mod judged;
 mod names;
 mod plans;
 mod runs;

@@ -293,6 +293,7 @@ impl AgentSheet {
             branch: repo.branch.clone()?,
             reviewer: alone.reviewer,
             words,
+            asks_copilot: repo.asks_copilot,
         })
     }
 

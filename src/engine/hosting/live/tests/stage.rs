@@ -406,6 +406,7 @@ impl Stage {
                 model: None,
             },
             words: None,
+            asks_copilot: false,
         }
     }
 

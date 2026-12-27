@@ -1,12 +1,15 @@
 //! What the state of a pull request means for its work.
 
+use super::copilot::is_about_copilot;
 use super::points::{checks_to_fix, fixable_points, places, startup_failures};
 use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
 use super::{
     Facts, FirstError, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title,
 };
-use crate::domain::{CheckState, Cleanliness, Evidence, Flaw, Gap, NextStep, cleanliness};
+use crate::domain::{
+    CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, cleanliness,
+};
 
 /// What to do next for a commit that was pushed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +19,8 @@ pub enum Verdict {
     Weakened(Vec<WeakId>),
     /// Our reviewer hasn't read this commit, or has to read it once more.
     Review,
+    /// The review by Copilot that the work was to get isn't there.
+    AskCopilot,
     /// Starts a run again that has got as far as this attempt.
     Rerun {
         run: u64,
@@ -30,7 +35,8 @@ pub enum Verdict {
     Ask(Need),
 }
 
-/// Never answers `Clean` unless [`cleanliness`] does.
+/// Never answers `Clean` unless [`cleanliness`] does, or unless all that it misses is a review
+/// by Copilot that this work does without.
 pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     let e = &facts.evidence;
     if work.pushed.as_ref() != Some(&e.head) {
@@ -55,6 +61,8 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         Cleanliness::NotClean { flaws, gaps } => (flaws, gaps),
         Cleanliness::Unknown(gaps) => (Vec::new(), gaps),
     };
+    let is_missed = |gap: &Gap| !work.copilot.ignores(gap, work.pushed.as_ref());
+    let gaps: Vec<Gap> = gaps.into_iter().filter(is_missed).collect();
     if let Some(why) = gaps.iter().find_map(|gap| passes(gap, facts)) {
         return Verdict::Wait(why);
     }
@@ -85,9 +93,32 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
         Some(verdict) => verdict,
         None if facts.wants_review => Verdict::Review,
         None => match disputes(work, facts) {
-            disputes if disputes.is_empty() => without_points(work, e, &flaws, gaps),
+            disputes if disputes.is_empty() => {
+                let copilot = copilot(work, facts, &gaps);
+                copilot.unwrap_or_else(|| without_points(work, e, &flaws, gaps))
+            }
             disputes => Verdict::Ask(Need::Disputed(disputes)),
         },
+    }
+}
+
+/// What the review by Copilot still needs, if this commit was to get one. It is only looked at
+/// when nothing else is open, since a fix makes a new commit.
+fn copilot(work: &Work, facts: &Facts, gaps: &[Gap]) -> Option<Verdict> {
+    if !work.copilot.is_expected(work.pushed.as_ref()) {
+        return None;
+    }
+    match facts.copilot {
+        CopilotReview::Finished => None,
+        CopilotReview::Waiting => Some(Verdict::Wait(Why::CopilotReview)),
+        // Waiting doesn't help if there is more than cruisectl reads. The gap says so.
+        CopilotReview::NotRead if gaps.iter().any(is_for_person) => None,
+        CopilotReview::NotRead => Some(Verdict::Wait(Why::Unreachable)),
+        CopilotReview::None
+        | CopilotReview::Old
+        | CopilotReview::Refused(_)
+        | CopilotReview::BrokeOff(_)
+        | CopilotReview::Unclear(_) => Some(Verdict::AskCopilot),
     }
 }
 
@@ -106,6 +137,7 @@ fn passes(gap: &Gap, facts: &Facts) -> Option<Why> {
     let is_new = facts.since_push < TIME_TO_START;
     match gap {
         Gap::StillRunning(_) => Some(Why::ChecksRunning),
+        Gap::AiReviewPending(_) if is_about_copilot(gap) => Some(Why::CopilotReview),
         Gap::AiReviewPending(_) => Some(Why::AiReview),
         Gap::SourceFailed(_) => Some(Why::Unreachable),
         Gap::RequiredMissing(_) | Gap::NoCheckRan if is_new => Some(Why::ChecksStarting),
@@ -125,7 +157,9 @@ fn rerun(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: &[Gap]) -> Option<Verd
     let of_flaws = flaws.iter().flat_map(|flaw| match flaw {
         Flaw::CheckCancelled(name) => with_name(name, named(name, CheckState::Cancelled)),
         Flaw::FailedInRun { check, run, .. } => with_name(check, vec![Some(*run)]),
-        Flaw::Conflict | Flaw::CheckFailed(_) | Flaw::OpenAiRemark(_) => Vec::new(),
+        Flaw::Weakened(_) | Flaw::Conflict | Flaw::CheckFailed(_) | Flaw::OpenAiRemark(_) => {
+            Vec::new()
+        }
     });
     let of_gaps = gaps.iter().flat_map(|gap| match gap {
         Gap::CancelledThenSkipped { check, run } => with_name(check, vec![Some(*run)]),
@@ -196,7 +230,6 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
     };
     let waits_for_answers = !flaws.is_empty() && flaws.iter().all(has_reason);
     let has_failed = matches!(cleanliness(e), Cleanliness::NotClean { .. });
-    let is_for_person = |gap: &Gap| gap.next_step() == NextStep::AskPerson;
     if let Some(name) = failed {
         Verdict::Ask(Need::CheckNeedsYou(name))
     } else if gaps.iter().any(is_for_person) {
@@ -208,6 +241,10 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
     } else {
         Verdict::Clean
     }
+}
+
+fn is_for_person(gap: &Gap) -> bool {
+    gap.next_step() == NextStep::AskPerson
 }
 
 /// The first errors of the checks that an agent can fix.

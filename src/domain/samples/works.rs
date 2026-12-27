@@ -2,7 +2,7 @@
 
 use super::{account, at, key, pr_id, sha};
 use crate::domain::work::*;
-use crate::domain::{Gap, RemarkId, Reviewer, StoryKey};
+use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey};
 use uuid::Uuid;
 
 /// Fails to compile when a variant is added. Then add it to [`work_requests`].
@@ -13,6 +13,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
     match wish {
         UserWish::Pause
         | UserWish::Go
+        | UserWish::CheckAgain
         | UserWish::GoAs(_)
         | UserWish::Forget { .. }
         | UserWish::TakeOver
@@ -20,6 +21,8 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
         | UserWish::Undo
+        | UserWish::AskCopilot
+        | UserWish::WithoutCopilot
         | UserWish::SendBack(_)
         | UserWish::Drop => {}
     }
@@ -123,6 +126,12 @@ pub fn holds() -> Vec<Hold> {
         Need::WaitedTooLong(Why::AiReview),
         Need::NotReadable(vec!["phase".into()]),
         Need::ReviewerLogin("opencode auth login".into()),
+        Need::NotReady(ReadyAnswer {
+            readiness: Readiness::Unclear("Nobody says who pays.".into()),
+            questions: vec!["Who pays?".into()],
+        }),
+        Need::NotChecked("The answer could not be read".into()),
+        Need::WaitedTooLong(Why::CopilotReview),
     ];
     let others = [
         Hold::Paused,
@@ -167,6 +176,12 @@ pub fn work_views() -> Vec<WorkView> {
         since: at(1),
         round: 2,
         pr: Some(pr_id()),
+        copilot: Some(CopilotView {
+            part: CopilotPart::Asks,
+            is_question: true,
+            can_ask: false,
+            can_skip: true,
+        }),
         spent: spent(),
         place: Some(0),
         trouble: Some("The disk is full.".into()),
@@ -188,6 +203,23 @@ pub fn work_views() -> Vec<WorkView> {
         .into_iter()
         .map(|hold| (Phase::Checking, Some(hold)));
     let rest = phases.into_iter().chain(held).zip(2..);
+    let copilot = |part, can_ask, can_skip| {
+        Some(CopilotView {
+            part,
+            is_question: false,
+            can_ask,
+            can_skip,
+        })
+    };
+    let mut copilots = [
+        copilot(CopilotPart::AsksAgain("It is busy.".into()), false, true),
+        copilot(CopilotPart::LeftOut("It never came.".into()), true, true),
+        copilot(CopilotPart::Off("No reviews are left.".into()), true, false),
+        copilot(CopilotPart::OffByUser, true, false),
+        None,
+    ]
+    .into_iter()
+    .cycle();
     let rest = rest.map(|((phase, hold), number)| WorkView {
         id: WorkId(Uuid::from_u128(number)),
         account: None,
@@ -198,6 +230,7 @@ pub fn work_views() -> Vec<WorkView> {
         hold,
         wait: None,
         pr: None,
+        copilot: copilots.next().flatten(),
         spent: Spent::default(),
         place: None,
         trouble: None,
@@ -232,6 +265,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
                 model: is_known.then(|| "openai/gpt-5".into()),
             },
             words: is_known.then(own_words),
+            asks_copilot: is_known,
         })
     };
     let wishes = [
@@ -256,8 +290,11 @@ pub fn work_requests() -> Vec<WorkRequest> {
             leave: None,
         },
         UserWish::Undo,
+        UserWish::AskCopilot,
+        UserWish::WithoutCopilot,
         UserWish::SendBack("Also for Visa".into()),
         UserWish::Drop,
+        UserWish::CheckAgain,
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {
         work,

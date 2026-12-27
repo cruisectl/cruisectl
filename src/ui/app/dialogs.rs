@@ -31,7 +31,7 @@ pub(super) const STILL_FIRST: &str =
     "Nothing was changed. The next undo asks this again, and u there skips it.";
 /// Leaves out the undo that a question is about.
 pub(super) const SKIP: char = 'u';
-const NOT_FOR_THIS_ACCOUNT: &str = "The Jira account changed, so nothing was changed.";
+pub(super) const NOT_FOR_THIS_ACCOUNT: &str = "The Jira account changed, so nothing was changed.";
 const NO_CHOICE: &str = "Jira needs an answer, but didn't say which. Move the story in Jira.";
 
 /// A box over the screen. Only its keys work until it is answered.

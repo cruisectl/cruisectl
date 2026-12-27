@@ -91,34 +91,26 @@ const TELLING: usize = 4;
 /// The sentences that an agent reads in [`story_data`], but not the title of the story.
 pub fn story_texts(story: &StoryDetails) -> Vec<String> {
     let description = plain(&story.description);
-    let sentences = telling(&description);
     let criteria = story.criteria.iter().flat_map(|text| text.lines());
     let beside = story.subtasks.iter().chain(&story.links);
     let beside = beside.map(|other| other.title.as_str());
     // Such as "Unit tests", which many teams have in each story.
     let beside = beside.filter(|title| !is_two_short_words(title));
-    once_each(sentences.chain(criteria).chain(beside))
-}
-
-/// The sentences of a text that the user has written for an agent.
-pub fn texts_of_user(text: &str) -> Vec<String> {
-    once_each(telling(text))
-}
-
-fn telling(text: &str) -> impl Iterator<Item = &str> {
-    let is_telling = |text: &&str| text.split_whitespace().count() >= TELLING || has_parts(text);
-    text.lines().flat_map(sentences).filter(is_telling)
-}
-
-fn once_each<'a>(all: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let others = criteria.chain(beside).map(without_sign);
     let mut texts: Vec<String> = Vec::new();
-    for text in all {
-        let text = without_sign(text);
+    for text in telling_sentences(&description).chain(others) {
         if !text.is_empty() && !texts.iter().any(|other| other == text) {
             texts.push(text.into());
         }
     }
     texts
+}
+
+/// The sentences of a text that say something.
+pub fn telling_sentences(text: &str) -> impl Iterator<Item = &str> {
+    let is_telling = |text: &&str| text.split_whitespace().count() >= TELLING || has_parts(text);
+    let sentences = text.lines().flat_map(sentences);
+    sentences.filter(is_telling).map(without_sign)
 }
 
 /// Without the signs of an item, such as `- [x]` or `1.`, so that its words are found alone.

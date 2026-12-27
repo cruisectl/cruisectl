@@ -200,6 +200,13 @@ async fn nothing_begins_if_something_is_in_the_way() {
             },
             OTHER_OFFER,
         ),
+        (
+            HandOver {
+                asks_copilot: true,
+                ..right.clone()
+            },
+            OTHER_OFFER,
+        ),
     ];
     for (wrong, text) in cases {
         let outcome = office.t.engine.work(WorkRequest::Start(wrong)).await;

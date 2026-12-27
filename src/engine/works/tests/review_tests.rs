@@ -81,7 +81,7 @@ pub async fn office(turns: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
 pub async fn office_in(plan: Plan, turns: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
     let first = [Turn::plans(), Turn::builds("+form")];
     let turns = first.into_iter().chain(turns);
-    let stage = Stage::with_team(plan, settings(), Some(Team::with_pr(turns)));
+    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
     stage.start().await;
     let id = stage.works.add(new_work(1)).await.expect("add");
     (stage, id)
@@ -571,7 +571,7 @@ async fn a_review_that_waits_for_github_keeps_no_place() {
         bad_texts,
         ..plan()
     };
-    let stage = Stage::with_team(plan, settings, Some(Team::with_pr(turns)));
+    let stage = Stage::with_team(plan, settings, Some(Team::new(turns)));
     stage.start().await;
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_step(id, Step::Review).await;

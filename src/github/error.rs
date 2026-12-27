@@ -57,6 +57,12 @@ pub enum Failed {
     /// A person changed what this would replace, and wants to keep that.
     Theirs(String),
     Refused(String),
+    /// GitHub took no request for a review by Copilot.
+    NoCopilot {
+        why: String,
+        /// Until somebody changes the plan, the rights or the settings on GitHub.
+        is_lasting: bool,
+    },
     /// The answer makes no sense or is too large.
     Unreadable(String),
 }
@@ -87,6 +93,7 @@ impl fmt::Display for Failed {
             | Self::Conflict(text)
             | Self::Theirs(text)
             | Self::Refused(text)
+            | Self::NoCopilot { why: text, .. }
             | Self::Unreadable(text) => f.write_str(text),
         }
     }

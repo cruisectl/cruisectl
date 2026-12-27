@@ -31,6 +31,7 @@ const BY_ITSELF: &str = "by itself, and asks you when it needs you";
 const NO_TESTS: &str =
     "Your settings name no test command for this repo, so nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
+const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const BACK: &str = "back";
 const NEXT: &str = "next";
 const ROWS: [(Row, &str); 4] = [
@@ -260,8 +261,13 @@ impl AgentSheet {
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
             let reviewer = named(&alone.reviewer.name, alone.reviewer.model.as_deref());
+            let copilot = if self.repo().is_some_and(|repo| repo.asks_copilot) {
+                COPILOT
+            } else {
+                ""
+            };
             texts.push(format!(
-                "After the push, a second agent reviews it: {reviewer}."
+                "After the push, a second agent reviews it: {reviewer}.{copilot}"
             ));
         }
         if let Some(me) = &self.me {

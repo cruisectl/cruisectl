@@ -10,6 +10,9 @@ const MOST_SAID: usize = 6_000;
 /// How much of a commit is shown, as on GitHub.
 const SHORT: usize = 7;
 
+/// Why is only for the user, since it can be about their plan or their rights.
+const NO_COPILOT: &str = "Copilot was meant to review it too. This goes on without its review.";
+
 /// Only what was seen at `commit`.
 #[derive(Clone, Copy)]
 pub struct SummaryFacts<'a> {
@@ -18,6 +21,8 @@ pub struct SummaryFacts<'a> {
     pub review: SecondReview,
     /// The text of [`reviewed`](super::reviewed).
     pub reviewed: Option<&'a str>,
+    /// Whether the settings ask Copilot too, and the work goes on without its review.
+    pub lacks_copilot: bool,
     /// Whether nothing is left to do, as [`judge`](crate::domain::work::judge) means it.
     pub is_clean: bool,
     /// The agent's own words.
@@ -68,6 +73,9 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
         TestsRun::Unknown => "cruisectl doesn't know whether the tests passed.",
     };
     let mut points = vec![tests.into(), reviewed(facts.review)];
+    if facts.lacks_copilot {
+        points.push(NO_COPILOT.into());
+    }
     // Small points don't hold it up, so they can be open in a clean one.
     if facts.is_clean && open(facts.review) == 0 {
         points.push("cruisectl found nothing that is left to do.".into());
@@ -166,6 +174,7 @@ mod tests {
             tests: TestsRun::Passed,
             review: SecondReview::NotYet,
             reviewed: None,
+            lacks_copilot: false,
             is_clean: false,
             said: None,
             is_withheld: false,
@@ -255,6 +264,14 @@ Cards are checked by `@anna`.
     }
 
     #[test]
+    fn a_review_by_copilot_that_never_came_is_told() {
+        let missing = "\n* Copilot was meant to review it too. This goes on without its review.\n";
+        assert!(!with(|_| {}).contains("Copilot"));
+        let text = with(|facts| facts.lacks_copilot = true);
+        assert!(text.contains(missing), "{text}");
+    }
+
+    #[test]
     fn what_nobody_knows_is_said() {
         let text = with(|facts| {
             facts.tests = TestsRun::Unknown;
@@ -334,6 +351,7 @@ Cards are checked by `@anna`.
             tests: TestsRun::Passed,
             review: SecondReview::NotYet,
             reviewed: None,
+            lacks_copilot: false,
             is_clean: false,
             said: None,
             is_withheld: false,

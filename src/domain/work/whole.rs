@@ -1,8 +1,10 @@
 //! All that belongs to a question. Its words have room for the start only, and the user has
 //! to know the rest before they answer.
 
+use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, Need, Open, Standstill};
 use crate::domain::quote::without_quotes;
+use crate::domain::{Readiness, ReadyAnswer};
 
 impl Hold {
     /// The texts from outside that are a part of this question and that its words lack, or
@@ -21,6 +23,8 @@ impl Hold {
             return Vec::new();
         };
         let all = match need {
+            // The question says it in better words.
+            Need::Unproven(gaps) if unclear_review(gaps).is_some() => Vec::new(),
             Need::Unproven(gaps) => gaps.iter().map(ToString::to_string).collect(),
             Need::NotFinished { left, points } => details(left, points),
             Need::RoundsUsed(open) | Need::NotCleanWithTeam(open) | Need::Disputed(open) => {
@@ -73,7 +77,9 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Login(text)
         | Need::ReviewerLogin(text)
         | Need::GaveUp(text)
+        | Need::NotChecked(text)
         | Need::CheckNeedsYou(text) => vec![text.clone()],
+        Need::NotReady(answer) => about_story(answer),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)
         | Need::NoProgress { open, .. }
@@ -96,6 +102,15 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Unproven(_)
         | Need::WaitedTooLong(_) => Vec::new(),
     }
+}
+
+/// Why the story isn't ready, and then the questions.
+fn about_story(answer: &ReadyAnswer) -> Vec<String> {
+    let why = match &answer.readiness {
+        Readiness::Unclear(why) | Readiness::TooBig(why) => Some(why),
+        Readiness::Unknown | Readiness::Ready => None,
+    };
+    why.into_iter().chain(&answer.questions).cloned().collect()
 }
 
 /// What the user wants of these points, in their words.

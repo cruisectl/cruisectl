@@ -15,17 +15,20 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::carry_out::{Task, carry_out};
-use super::entries::{accepted, agreed, learned, lines, with_login};
+use super::entries::{accepted, agreed, learned, lines, with_login, with_word, without_request};
 use super::look_up::look_up;
 use super::outside::Page;
 use super::shelf::Hub;
 use crate::agent::PriceBefore;
+use crate::domain::Fingerprint;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Step, StepRecord, Work, WorkId,
+    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Work, WorkId,
     after_restart, inspect_anew, next,
 };
-use crate::store::{Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, ToldStory};
+use crate::store::{
+    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
+};
 
 /// How long a deed waits for the time of GitHub. Without it, one whose answer
 /// gets lost can be harder to find.
@@ -63,6 +66,8 @@ pub(super) struct Outcome {
     pub story: Option<ToldStory>,
     /// What an inspection has found.
     pub weakened: Option<Vec<SeenChange>>,
+    /// The story as it was looked at to find out whether it is ready.
+    pub checked: Option<Fingerprint>,
     pub notes: Vec<(NoteKind, Note)>,
 }
 
@@ -74,6 +79,7 @@ impl From<Event> for Outcome {
             run: None,
             story: None,
             weakened: None,
+            checked: None,
             notes: Vec::new(),
         }
     }
@@ -256,8 +262,10 @@ impl Driver {
             // It ends even if this can't be saved: that does no harm.
             self.stop_step();
         }
-        let beside = learned(&before.beside, outcome);
-        let mut beside = with_login(beside, &before.work, event);
+        let beside = learned(&before.beside, &before.work, outcome);
+        let beside = without_request(beside, &before.work, event, &work);
+        let beside = with_login(beside, &before.work, event);
+        let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
         let mut work = work;
         if let Some(Order::Do(record)) = &order {
@@ -266,7 +274,10 @@ impl Driver {
                 // failed try.
                 work.step = work.step.map(stopped);
             }
-            price = prepare(&self.hub, &mut beside, record).await;
+            // Nothing begins any more, so there is nothing to look for later either.
+            if !self.is_closing {
+                price = prepare(&self.hub, &mut beside, record, work.spent).await;
+            }
         }
         let notes = match news {
             News::Outcome(outcome) => outcome.notes.clone(),
@@ -413,11 +424,19 @@ impl Driver {
 
 /// Notes what a step needs to be found or counted later. Returns what its
 /// conversation had cost before.
-async fn prepare(hub: &Hub, beside: &mut Beside, record: &StepRecord) -> PriceBefore {
+async fn prepare(hub: &Hub, beside: &mut Beside, record: &StepRecord, spent: Spent) -> PriceBefore {
     if record.step.needs_agent() {
         let Some(conversation) = record.before.conversation else {
             return PriceBefore::Unknown;
         };
+        if record.step == Step::Readiness {
+            // Another try of the same check goes on with what the first one had.
+            let before = beside.check.take().and_then(|check| check.before);
+            beside.check = Some(StoryCheck {
+                before: before.or(Some(spent)),
+                ..StoryCheck::default()
+            });
+        }
         let price = beside.price_before(&conversation);
         beside.set_price(conversation.id, PriceBefore::Unknown);
         return price;
