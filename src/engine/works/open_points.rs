@@ -1,6 +1,7 @@
 //! What GitHub says about the open points of a pull request, right before an agent is told
 //! of them.
 
+use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::outside::{Failure, NoJob};
 use super::people::{Below, People, Withheld, without_strangers};
@@ -143,7 +144,7 @@ impl Words {
             &comments,
             People::default(),
         );
-        let people = people.await.map_err(|error| no_job(&error))?;
+        let people = people.await.map_err(NotKnown::into_no_job)?;
         // A colleague can have written something since the last look.
         let findings = self.findings(work).await?;
         let asked = below.asked(&comments, findings.heard(), &people);

@@ -11,7 +11,7 @@ use cruisectl::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
 };
 use cruisectl::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, PersonsAnswer,
+    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
     PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
@@ -129,6 +129,41 @@ fn said(text: &str) -> Said {
     Said::of(text).expect("words")
 }
 
+/// Why somebody has to look at a comment that nobody has answered.
+#[test]
+fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
+    let shown = |bot: Option<&str>, stranger: Option<&str>| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.point = Open::Remark(RemarkId("r1".into()));
+        asked.reason = None;
+        asked.echo = Echo {
+            bot: bot.map(Into::into),
+            stranger: stranger.map(Into::into),
+        };
+        all_of(settling(
+            asking(disputed(&[asked.point.clone()])),
+            page(9, Unsettled::Disputed(dispute(vec![asked]))),
+        ))
+    };
+    let of_bot = [
+        "repeat their words, and “helper[bot]”",
+        "to ai_reviewers there, and you",
+    ];
+    let of_stranger = ["“mallory” has written in the same thread before"];
+    let text = shown(Some("helper[bot]"), Some("mallory\u{202e}"));
+    let title = ["Comment of an AI in PAY-155", "│ It rounds down"];
+    for part in title.iter().chain(&of_bot).chain(&of_stranger) {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    for other in ["Disagreement", "looked at this", "\u{202e}"] {
+        assert!(!text.contains(other), "{other}\n{text}");
+    }
+    let one = shown(Some("helper[bot]"), None);
+    assert!(!one.contains(of_stranger[0]), "{one}");
+    let other = shown(None, Some("mallory"));
+    assert!(!other.contains(of_bot[1]), "{other}");
+}
+
 fn finding(id: &str) -> Open {
     Open::Finding(FindingId(id.into()))
 }
@@ -159,6 +194,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
         reason: Some(WHY.into()),
         is_answer_lost: false,
         answers: PersonsAnswers::default(),
+        echo: Echo::default(),
     }
 }
 

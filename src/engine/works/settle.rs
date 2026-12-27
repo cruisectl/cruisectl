@@ -5,8 +5,8 @@ use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
-    AskedChange, AskedPoint, Dispute, Hold, Need, Open, PersonsAnswer, PersonsAnswers, ToSettle,
-    Unsettled, WeakId,
+    AskedChange, AskedPoint, Dispute, Echo, Hold, Need, Open, PersonsAnswer, PersonsAnswers,
+    ToSettle, Unsettled, WeakId,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -89,6 +89,10 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         answers: PersonsAnswers {
             shown: asked.answers.shown.iter().map(safe_answer).collect(),
             ..asked.answers
+        },
+        echo: Echo {
+            bot: asked.echo.bot.as_deref().map(clean),
+            stranger: asked.echo.stranger.as_deref().map(clean),
         },
         ..asked
     });

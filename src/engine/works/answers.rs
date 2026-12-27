@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
 
-use super::deeds::github_failed;
+use super::bots::NotKnown;
 use super::findings::{Findings, Standing, answers_note, questions_note};
 use super::outside::{AnswerChange, Failure};
 use super::people::{Below, People};
@@ -247,8 +247,7 @@ impl Words {
         };
         let open = open_in(&with(&own));
         let people = self.people(github, &work.repo, &below, &open, People::default());
-        let people = people.await;
-        let people = people.map_err(|error| github_failed(&error))?;
+        let people = people.await.map_err(NotKnown::into_failure)?;
         let asked = below.asked(&open, findings.heard(), &people);
 
         let now = Now {

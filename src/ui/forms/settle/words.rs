@@ -8,7 +8,7 @@ use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
-use crate::domain::work::{Answerer, AskedPoint, Dispute, Open, PersonsAnswers};
+use crate::domain::work::{Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswers};
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
 use crate::ui::text::{chop, clean, wrap};
@@ -186,10 +186,35 @@ pub fn last_words(writer: &str, words: &str) -> Vec<Text> {
         .collect()
 }
 
-/// Whether the user only has to decide because of what people have written.
+/// Whether the user only has to decide because of what people have written, there or in the
+/// comment itself.
 pub fn is_answered(asked: &AskedPoint) -> bool {
     let answers = &asked.answers;
-    asked.reason.is_none() && !(answers.shown.is_empty() && answers.unread == 0)
+    let has_answers = !answers.shown.is_empty() || answers.unread > 0;
+    asked.reason.is_none() && (has_answers || asked.echo.is_possible())
+}
+
+fn of_echo(echo: &Echo) -> Vec<Text> {
+    let named = |name: &String| named_person(&clean(name));
+    let mut texts = Vec::new();
+    if let Some(bot) = &echo.bot {
+        texts.push(format!(
+            "In a public repo, everybody can get a bot to repeat their words, and {} isn't in \
+             your settings. Look whether an agent should do what it says. If you trust this bot, \
+             add its name to ai_reviewers there, and you aren't asked about each of its comments.",
+            named(bot)
+        ));
+    }
+    if let Some(stranger) = &echo.stranger {
+        texts.push(format!(
+            "{} has written in the same thread before, and GitHub doesn't confirm that they may \
+             change this repo. The AI can have repeated their words. Look whether an agent should \
+             do what it says.",
+            named(stranger)
+        ));
+    }
+    let texts = texts.into_iter().map(ours);
+    texts.flat_map(|text| [Text::Gap, text]).collect()
 }
 
 fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
@@ -246,6 +271,7 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
             }
         })],
     };
+    texts.extend(of_echo(&asked.echo));
     texts.extend(of_persons(&asked.answers));
     if let Some(reason) = &asked.reason {
         let start = format!("{} says why this is wrong:", agents.writer());

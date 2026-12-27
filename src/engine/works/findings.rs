@@ -24,7 +24,7 @@ use crate::domain::review::{
     About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
 };
 use crate::domain::work::{
-    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
+    Answer, AskedPoint, Dispute, Echo, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
     Rejection, Settled, Work, settle_findings,
 };
 use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
@@ -195,7 +195,10 @@ impl Findings {
             match (&decided.decision, point_of(id)) {
                 (Decision::Rejects(_), _) => found.left.push(id.clone()),
                 (Decision::Wants, Open::Remark(remark)) => {
-                    let heard = decided.heard.clone();
+                    let heard = Heard {
+                        comment: decided.seen.clone(),
+                        ..decided.heard.clone()
+                    };
                     found.heard.insert(remark.clone(), heard);
                     found.wanted.push(remark);
                 }
@@ -661,6 +664,7 @@ impl Findings {
                 reason: rejection.map(|old| old.reason.clone()),
                 is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
                 answers: PersonsAnswers::default(),
+                echo: Echo::default(),
             };
             if let (Open::Remark(remark), Some(id)) = (point, id)
                 && let Some(question) = self.questions.get(remark)
