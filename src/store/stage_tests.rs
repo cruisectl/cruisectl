@@ -31,6 +31,18 @@ fn a_late_result_does_not_come_before_newer_actions() {
     assert_eq!(all[5], part(1, Stage::Finished));
 }
 
+#[test]
+fn an_action_that_began_twice_is_there_once() {
+    let (_dir, mut store) = temp_store();
+    for stage in [Stage::Sent, Stage::Sent, Stage::Finished] {
+        store.append_log(&part(1, stage)).expect("append");
+    }
+
+    let log = store.recent_log(9).expect("log").items;
+
+    assert_eq!(log, [part(1, Stage::Finished)]);
+}
+
 fn result(id: u128, result: &str) -> LogEntry {
     LogEntry {
         result: result.into(),

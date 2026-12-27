@@ -1,6 +1,10 @@
 //! Whether two titles may mean the same story.
 
+mod many;
+
 use strsim::normalized_damerau_levenshtein;
+
+pub(super) use many::OneOfMany;
 
 /// A shorter title says too little.
 const LEAST_CHARACTERS: usize = 5;
@@ -69,7 +73,8 @@ impl Likeness {
     }
 }
 
-fn tidy(title: &str) -> String {
+/// What [`OneOfMany`] wants.
+pub(super) fn tidy(title: &str) -> String {
     let title: String = title.trim().chars().take(MOST_CHARACTERS).collect();
     title.to_lowercase()
 }

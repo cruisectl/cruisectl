@@ -9,12 +9,12 @@ use super::support::*;
 
 /// The row or the cards with the cursor.
 fn current(ui: &Ui) -> String {
-    let edges = ui.places_of("┃");
+    let edges = ui.places_of("▌");
     let Some(first) = edges.first() else {
         return cursor_row(ui);
     };
     let row = ui.lines().swap_remove(usize::from(first.1));
-    row.split('┃').nth(1).expect("a card").trim().into()
+    row.split('▌').nth(1).expect("a card").trim().into()
 }
 
 /// A text that only one row or card has, on every screen with a list.
@@ -248,7 +248,7 @@ fn a_click_below_the_cards_goes_to_the_column() {
     ui.size = (160, 45);
     let (x, y) = ui.place_of("Archive");
     ui.mouse(LEFT, (x, y + 20));
-    assert!(!ui.shows("┃"), "an empty column has no card\n{}", ui.text());
+    assert!(!ui.shows("▌"), "an empty column has no card\n{}", ui.text());
 }
 
 fn many_columns() -> Snapshot {

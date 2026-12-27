@@ -20,7 +20,7 @@ use crate::domain::{Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
-use crate::git::branch_name;
+use crate::git::{branch_name, up_to_key};
 use crate::protocol::ActionOutcome;
 use crate::store::Beside;
 
@@ -93,6 +93,9 @@ impl Engine {
         if let Some(why) = found.not_alone {
             return Err(why);
         }
+        let start = up_to_key(&repo.branch);
+        // A branch that is there already needs no setting, so a mistake in that stops nothing.
+        let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
         let is_as_seen = branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
@@ -104,6 +107,7 @@ impl Engine {
             story: story.key,
             repo: name,
             branch,
+            up_to_key,
             beside: Beside {
                 account: order.account,
                 agent: Some(agent.clone()),
@@ -157,8 +161,13 @@ impl Engine {
 }
 
 /// The key is no secret, and without it nobody would find the story again.
-pub(super) fn branch_of(pattern: &str, story: &Story, hides_title: bool) -> Result<String, String> {
-    let name = |pattern, title| branch_name(pattern, &story.key, title, &story.kind);
+pub(super) fn branch_of(
+    repo: &str,
+    pattern: &str,
+    story: &Story,
+    hides_title: bool,
+) -> Result<String, String> {
+    let name = |pattern, title| branch_name(repo, pattern, &story.key, title, &story.kind);
     let branch = if hides_title {
         // The pattern can have nothing but the title.
         name(pattern, "").or_else(|_| name(DEFAULT_BRANCH, ""))
