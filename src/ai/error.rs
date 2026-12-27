@@ -50,6 +50,12 @@ pub enum AiError {
         program: Program,
         services: Vec<Service>,
     },
+    /// Something changed after the user has agreed.
+    #[error(
+        "{model} may hand on your text to another place than the one you agreed to, so nothing \
+         was sent. Try again: cruisectl then says where it goes, and asks you."
+    )]
+    Moved { model: String },
     #[error(
         "It isn't clear where {} would send your text, because of {setting}. Nothing was sent. \
          Write addresses there in full, such as https://ai.example.com, and names of accounts and \

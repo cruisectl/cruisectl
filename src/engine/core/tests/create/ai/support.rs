@@ -72,6 +72,7 @@ pub fn ready(program: Program) -> Status {
         login_command: program.login_command().into(),
         problem: None,
         notes: Vec::new(),
+        place: None,
     }
 }
 

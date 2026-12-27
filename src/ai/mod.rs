@@ -15,6 +15,7 @@ pub mod local;
 mod local_answer;
 mod open_code;
 mod open_code_settings;
+mod place;
 mod process;
 mod programs;
 mod prompt;
@@ -35,6 +36,7 @@ pub(crate) mod tests;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -43,6 +45,7 @@ pub use environment::Environment;
 pub use error::AiError;
 pub(crate) use events::objects_in;
 pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
+pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{quote, with_texts};
 pub(crate) use run::is_model;
@@ -54,6 +57,8 @@ pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
 pub(crate) use version::Version;
+
+use place::Wanted;
 
 /// An AI program that cruisectl can ask, the default first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +135,8 @@ pub struct Host {
     /// its own in it, and the login for Copilot stays there.
     pub folder: PathBuf,
     pub limits: Limits,
+    /// Says where a model of Ollama runs.
+    pub models: Arc<dyn Models>,
 }
 
 /// The most time that one answer takes, with everything before it.
@@ -253,6 +260,12 @@ trait Writer: Send + Sync {
     /// Other services in files of the user that are known before any question.
     fn services(&self) -> Result<Vec<Service>, AiError> {
         Ok(Vec::new())
+    }
+
+    /// The model that gets the text, if only Ollama knows where it runs.
+    fn wanted(&self, answers: &[Output]) -> Result<Option<Wanted>, AiError> {
+        let _ = answers;
+        Ok(None)
     }
 
     /// `problem` says what was wrong with the answer before.

@@ -1,14 +1,18 @@
 //! A folder with a fake program in it, and what the program wrote down.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use rustix::process::{Pid, test_kill_process};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+use super::super::local::{LocalError, LocalModel};
 use super::super::*;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ai/tests/fake.sh");
@@ -49,6 +53,45 @@ pub struct Fake {
     _folder: Option<TempDir>,
     variables: Vec<(String, String)>,
     pub limits: Limits,
+    pub ollama: Arc<FakeOllama>,
+}
+
+/// An Ollama that has every model on this computer, unless it says something else.
+#[derive(Default)]
+pub struct FakeOllama {
+    /// The answers in their order. The last one stays.
+    pub says: Mutex<VecDeque<Result<(), LocalError>>>,
+    pub asked: Mutex<Vec<(u16, String)>>,
+}
+
+impl FakeOllama {
+    pub fn say(&self, answers: &[Result<(), LocalError>]) {
+        *self.says.lock().expect("lock") = answers.iter().cloned().collect();
+    }
+
+    pub fn asked(&self) -> Vec<(u16, String)> {
+        self.asked.lock().expect("lock").clone()
+    }
+}
+
+#[async_trait]
+impl Models for FakeOllama {
+    async fn look_at(&self, port: u16, name: &str) -> Result<LocalModel, LocalError> {
+        self.asked.lock().expect("lock").push((port, name.into()));
+        let mut says = self.says.lock().expect("lock");
+        let answer = if says.len() > 1 {
+            says.pop_front()
+        } else {
+            says.front().cloned()
+        };
+        answer.unwrap_or(Ok(())).map(|()| LocalModel {
+            name: name.into(),
+            has_tools: false,
+            most_tokens: None,
+            tokens: None,
+            tokens_now: None,
+        })
+    }
 }
 
 impl Fake {
@@ -80,6 +123,7 @@ impl Fake {
                 interrupt: Duration::from_millis(200),
                 terminate: Duration::from_millis(200),
             },
+            ollama: Arc::default(),
         }
     }
 
@@ -149,6 +193,7 @@ impl Fake {
                 .collect(),
             folder: self.path("runs"),
             limits: self.limits,
+            models: self.ollama.clone(),
         }
     }
 

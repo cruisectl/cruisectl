@@ -209,7 +209,7 @@ async fn an_answer_without_the_expected_parts_is_not_clear() {
 async fn a_missing_model_says_how_to_get_it() {
     let gone = json!({"error": "model 'qwen3:8b' not found"});
     let error = ask(&server(Reply::json(404, &gone)), NAME).await;
-    let expected = "Ollama doesn't have the model qwen3:8b. Get it with: ollama pull qwen3:8b";
+    let expected = "Ollama doesn't have the model qwen3:8b. Get it with \"ollama pull qwen3:8b\".";
     assert_eq!(error.expect_err("missing").to_string(), expected);
 }
 
@@ -220,7 +220,10 @@ async fn an_error_of_ollama_says_where_to_look() {
     for status in [400, 403, 500] {
         let error = ask(&server(Reply::json(status, &error)), NAME).await;
         let error = error.expect_err("it failed").to_string();
-        assert!(error.ends_with("ollama show qwen3:8b"), "{error}");
+        assert!(
+            error.ends_with("run \"ollama show qwen3:8b\" in a terminal."),
+            "{error}"
+        );
         assert!(!error.contains("file"), "{error}");
     }
 }
@@ -231,7 +234,7 @@ async fn a_server_that_is_off_says_how_to_start_it() {
     fake.disappear();
     let error = ask(&fake, NAME).await.expect_err("nobody is there");
     let expected =
-        "Ollama doesn't answer at port 11434 of this computer. Start it with: ollama serve";
+        "Ollama doesn't answer at port 11434 of this computer. Start it with \"ollama serve\".";
     assert_eq!(error.to_string(), expected);
 }
 

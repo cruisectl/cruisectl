@@ -7,8 +7,10 @@ use serde_json::Value;
 use super::error::explain;
 use super::events::{candidate, events};
 use super::open_code_settings::{AGENT, of_version_1, of_version_2};
+use super::place::{Server, Wanted, wanted};
 use super::prompt::prompt;
-use super::user_settings::Provider;
+use super::services::Service;
+use super::user_settings::{Provider, with_one_model};
 use super::version::Version;
 use super::{
     AiError, Candidate, Choice, Environment, Host, Job, Launch, Login, Output, Program, RunFile,
@@ -79,27 +81,45 @@ impl OpenCode {
         })
     }
 
+    /// What the user, and for version 1 an organization, has set for the provider.
+    fn found(&self, answers: &[Output]) -> Result<Found, AiError> {
+        let version = answers.first().ok_or(AiError::Unusable(PROGRAM))?;
+        let release = release(version)?;
+        let chosen = (self.provider.as_str(), self.model_name());
+        let provider = user_settings::provider(&self.environment, chosen, release)?;
+        let resolved = match release {
+            Release::One => Some(resolved(answers.get(1))?),
+            Release::Two => None,
+        };
+        Ok(Found {
+            release,
+            provider,
+            resolved,
+        })
+    }
+
+    fn model_name(&self) -> &str {
+        self.model.split_once('/').map_or("", |(_, model)| model)
+    }
+
     /// The settings for a run. Those of the user are not seen by `OpenCode`, so
     /// it gets the chosen provider from us. Nothing of it is in an argument.
     /// Fails if the user hasn't agreed to an address in it.
     fn settings(&self, answers: &[Output]) -> Result<(Release, Provider), AiError> {
-        let version = answers.first().ok_or(AiError::Unusable(PROGRAM))?;
-        let release = release(version)?;
-        let model = self.model.split_once('/').map_or("", |(_, model)| model);
-        let chosen = (self.provider.as_str(), model);
-        let mut provider = user_settings::provider(&self.environment, chosen, release)?;
-        let mut all = vec![provider.settings.clone().into()];
-        let ours = match release {
-            Release::One => {
-                // What an organization adds comes from here.
-                let resolved = resolved(answers.get(1))?;
-                let ours = of_version_1(&self.model, &self.provider, &servers(&resolved));
-                all.push(resolved);
-                ours
-            }
-            Release::Two => of_version_2(&self.provider),
+        let found = self.found(answers)?;
+        services::check(
+            &self.addresses(&found.settings(&self.provider))?,
+            &self.choice,
+        )?;
+        let ours = match &found.resolved {
+            Some(resolved) => of_version_1(&self.model, &self.provider, &servers(resolved)),
+            None => of_version_2(&self.provider),
         };
-        self.check_addresses(&all)?;
+        let Found {
+            release,
+            mut provider,
+            ..
+        } = found;
         if let Value::Object(ours) = ours {
             provider.settings.extend(ours);
         }
@@ -118,17 +138,14 @@ impl OpenCode {
         }
     }
 
-    fn check_addresses(&self, all: &[Value]) -> Result<(), AiError> {
+    fn addresses(&self, all: &[&Value]) -> Result<Vec<Service>, AiError> {
         let place = format!("provider.{}", self.provider);
         let mut found = Vec::new();
-        for settings in all {
-            for name in ["provider", "providers"] {
-                let provider = &settings[name][&self.provider];
-                found.extend(services::in_settings(PROGRAM, &place, provider)?);
-            }
+        for provider in all {
+            found.extend(services::in_settings(PROGRAM, &place, provider)?);
         }
         found.dedup();
-        services::check(&found, &self.choice)
+        Ok(found)
     }
 
     fn arguments(&self, release: Release) -> Vec<String> {
@@ -147,6 +164,24 @@ impl OpenCode {
             format!("--agent={AGENT}"),
             format!("--model={}", self.model),
         ]
+    }
+}
+
+struct Found {
+    release: Release,
+    provider: Provider,
+    /// What version 1 says itself. What an organization adds comes from here.
+    resolved: Option<Value>,
+}
+
+impl Found {
+    /// All settings of the provider, each from another place.
+    fn settings(&self, provider: &str) -> Vec<&Value> {
+        let names = ["provider", "providers"];
+        let ours = names.map(|name| self.provider.settings.get(name)?.get(provider));
+        let resolved = self.resolved.as_ref();
+        let more = names.map(|name| resolved?.get(name)?.get(provider));
+        ours.into_iter().chain(more).flatten().collect()
     }
 }
 
@@ -189,12 +224,29 @@ impl Writer for OpenCode {
         problem: Option<&str>,
     ) -> Result<Launch, AiError> {
         let (release, provider) = self.settings(answers)?;
-        Ok(Launch {
+        let mut launch = Launch {
             arguments: self.arguments(release),
             input: prompt(job, true, problem),
             keys: provider.keys,
             ..launch(release, &provider.settings.into())
-        })
+        };
+        let wanted = self.wanted(answers)?;
+        if wanted.is_some_and(|wanted| matches!(wanted.server, Server::Here(_))) {
+            launch.variables.extend(self.environment.no_proxy_here());
+        }
+        Ok(launch)
+    }
+
+    fn wanted(&self, answers: &[Output]) -> Result<Option<Wanted>, AiError> {
+        let found = self.found(answers)?;
+        let model = self.model_name();
+        let settings = found.settings(&self.provider).into_iter();
+        // The other models don't get the text.
+        let settings: Vec<_> = settings.map(|one| with_one_model(one, model)).collect();
+        let settings: Vec<_> = settings.iter().collect();
+        let addresses = self.addresses(&settings)?.into_iter();
+        let addresses: Vec<_> = addresses.filter_map(|one| one.address).collect();
+        Ok(wanted((&self.provider, model), &settings, &addresses))
     }
 
     fn read(&self, output: &Output) -> Result<Candidate, AiError> {

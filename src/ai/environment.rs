@@ -164,6 +164,18 @@ impl Environment {
         values.collect()
     }
 
+    /// So that no proxy gets what goes to an address of this computer.
+    pub(super) fn no_proxy_here(&self) -> Vec<(&'static str, OsString)> {
+        // A program looks at one of them, and nobody knows at which one.
+        let known = ["no_proxy", "NO_PROXY"].map(|name| self.get(name).unwrap_or_default());
+        let mut all: OsString = "127.0.0.1,localhost".into();
+        for value in known.into_iter().filter(|value| !value.is_empty()) {
+            all.push(",");
+            all.push(value);
+        }
+        vec![("no_proxy", all.clone()), ("NO_PROXY", all)]
+    }
+
     /// What is set and would change the login or the safeguards of the program.
     pub(super) fn left_out(&self, program: Program, passed: &[String]) -> Vec<&'static str> {
         let is_set = |name: &str| self.get(name).is_some_and(|value| !value.is_empty());

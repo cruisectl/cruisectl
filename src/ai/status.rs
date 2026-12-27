@@ -4,8 +4,9 @@ use std::ffi::OsString;
 
 use tokio_util::sync::CancellationToken;
 
+use super::place::Place;
 use super::run::writer;
-use super::talk::{Talk, agreed};
+use super::talk::{Talk, agreed, agreed_place, place};
 use super::version::Version;
 use super::{AiError, Choice, Environment, Host, Launch, Program, claude, copilot, open_code};
 
@@ -29,6 +30,8 @@ pub struct Status {
     /// What the user should know before a text goes to this program: what
     /// stays on the computer, and which settings are not used.
     pub notes: Vec<String>,
+    /// Where the model runs, if it is one of Ollama.
+    pub place: Option<Place>,
 }
 
 /// Asks the program itself, in the same way as for an answer, and reads no
@@ -45,6 +48,7 @@ pub async fn status(host: &Host, choice: &Choice) -> Status {
         },
         problem: None,
         notes: Vec::new(),
+        place: None,
     };
     if let Err(problem) = ask(host, choice, &mut status).await {
         status.problem = Some(problem);
@@ -106,5 +110,7 @@ async fn ask(host: &Host, choice: &Choice, status: &mut Status) -> Result<(), Ai
         status.login = writer.read_login(&talk.ask(&question).await?);
     }
     // Finds everything that would stop an answer, but sends nothing.
-    writer.check(&answers)
+    writer.check(&answers)?;
+    status.place = place(&talk, writer.as_ref(), &answers).await?;
+    agreed_place(status.place.as_ref(), choice)
 }
