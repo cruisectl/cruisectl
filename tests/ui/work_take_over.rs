@@ -301,3 +301,112 @@ fn how_a_work_with_the_user_looks() {
     ui.keys("t");
     insta::assert_snapshot!("take_over_80x24", ui.text());
 }
+
+/// One that an agent builds, and one below it in another repo that the user has.
+fn two_works() -> Ui {
+    let mut s = work(|_| {});
+    let mut other = works_in(&mut s)[0].clone();
+    other.id = id(2);
+    other.repo = "shop/web".into();
+    works_in(&mut s).push(other);
+    let mut ui = opened(s);
+    tell_page(&mut ui, Ok(red_page()));
+    ui.size = (200, 90);
+    ui
+}
+
+/// The cursor can be on another one by then, which nobody has seen yet.
+#[test]
+fn a_click_is_for_the_work_that_the_user_saw() {
+    for offer in ["P Pause", "t Take over"] {
+        let mut ui = two_works();
+        let place = ui.place_of(offer);
+        ui.buffer();
+        ui.blind_key(KeyCode::Char('G'));
+        assert_eq!(asked_for(&ui.blind_mouse(LEFT, place, 5_000)), []);
+        assert!(!ui.shows("Please confirm"), "{}", ui.text());
+
+        let mut effects = ui.click(offer);
+        effects.extend(ui.keys("y"));
+        let (_, request) = asked_once(&effects);
+        let WorkRequest::Tell { work, .. } = request else {
+            panic!("{request:?}");
+        };
+        assert_eq!(work, id(2));
+    }
+}
+
+#[test]
+fn a_right_click_offers_the_same() {
+    let mut ui = listed(work(|_| {}));
+    ui.right_click("PAY-155");
+    assert!(ui.shows("Pause"), "{}", ui.text());
+    ui.click("Take over");
+    let (_, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(UserWish::TakeOver));
+}
+
+#[test]
+fn without_an_engine_nothing_is_sent() {
+    let sent = |s: Snapshot, keys: [&str; 2]| {
+        let mut ui = opened(s);
+        ui.app.on_disconnect();
+        let mut effects = Vec::new();
+        for key in keys {
+            effects.extend(ui.keys(key));
+        }
+        assert!(ui.bottom().contains("engine"), "{keys:?}\n{}", ui.text());
+        (asked_for(&effects).len(), shell_in(&effects))
+    };
+    assert_eq!(sent(work(|_| {}), ["P", ""]), (0, None));
+    assert_eq!(sent(work(|_| {}), ["t", "y"]), (0, None));
+    assert_eq!(sent(held(Hold::TakenOver), ["t", "y"]), (0, None));
+    assert_eq!(sent(held(Hold::TakenOver), ["S", ""]), (0, None));
+
+    let mut ui = opened(held(Hold::TakenOver));
+    ui.app.on_disconnect();
+    ui.keys("S");
+    assert!(ui.shows(FOLDER), "the page stays\n{}", ui.text());
+}
+
+/// It doesn't know where the folder is, and says so only where that helps.
+#[test]
+fn in_the_list_the_key_for_a_shell_means_any_shell() {
+    let mut ui = listed(held(Hold::TakenOver));
+    assert!(!hints(&ui).contains("S Shell"), "{}", hints(&ui));
+    let folder = shell_in(&ui.keys("S"));
+    assert!(folder.is_some(), "{}", ui.text());
+    assert_ne!(folder, Some(FOLDER.into()));
+}
+
+#[test]
+fn a_shell_needs_a_folder_that_somebody_has_seen() {
+    let unread = WorkPage {
+        is_folder_unread: true,
+        ..WorkPage::default()
+    };
+    for (page, why) in [
+        (unread, "Nobody could look for its work folder."),
+        (WorkPage::default(), "It has no work folder."),
+    ] {
+        let mut ui = open_work(held(Hold::TakenOver), page);
+        assert_eq!(shell_in(&ui.keys("S")), None);
+        assert!(ui.bottom().contains(why), "{why}\n{}", ui.text());
+    }
+    let mut ui = detail(held(Hold::TakenOver), story(155));
+    ui.keys("3");
+    assert_eq!(shell_in(&ui.keys("S")), None);
+    assert!(ui.bottom().contains("isn't there yet"), "{}", ui.text());
+}
+
+#[test]
+fn where_no_work_is_the_keys_say_so() {
+    let mut s = work(|_| {});
+    works_in(&mut s).clear();
+    for key in ["P", "t"] {
+        let mut ui = listed(s.clone());
+        assert_eq!(asked_for(&ui.keys(key)), []);
+        let why = "Nothing is here that you could pause or take over.";
+        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+    }
+}

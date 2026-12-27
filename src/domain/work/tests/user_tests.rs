@@ -301,9 +301,13 @@ fn the_window_offers_a_pause_and_a_way_there_and_back_only_where_they_are_possib
             ..work.clone()
         })
     });
-    let over = [Phase::Merged, Phase::Dropped].map(|phase| Work {
-        phase,
-        ..checking.clone()
+    let over = [Phase::Merged, Phase::Dropped].into_iter();
+    let over = over.flat_map(|phase| {
+        [None, Some(Hold::TakenOver)].map(|hold| Work {
+            phase,
+            hold,
+            ..checking.clone()
+        })
     });
     let all = [queued(), folder].into_iter().chain(held).chain(over);
     for work in all.chain(begun.map(Clone::clone)) {

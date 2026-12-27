@@ -44,6 +44,7 @@ const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
     agent reads it, which costs something.";
+const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
@@ -317,7 +318,11 @@ impl App {
             return None;
         }
         let works = self.snapshot.as_ref()?.works.as_ref();
-        Some(works.map_or(UNKNOWN, |_| NOTHING_HERE))
+        let nothing = match cmd {
+            Cmd::Pause | Cmd::TakeOver => NOTHING_TO_TAKE,
+            _ => NOTHING_HERE,
+        };
+        Some(works.map_or(UNKNOWN, |_| nothing))
     }
 
     /// Without an engine nothing is sent, and the user hears why.
