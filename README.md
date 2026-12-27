@@ -66,7 +66,7 @@ nix run github:cruisectl/cruisectl -- --demo
 |---|---|---|
 | Issues | Jira Cloud | GitHub Issues, GitLab Issues, Linear |
 | Pull requests and pipelines | GitHub, [in part](docs/guide.md#pull-requests-and-their-stories) | GitLab |
-| Coding agents | Claude Code and OpenCode, [new](docs/reference.md#agents-that-work-by-themselves) | GitHub Copilot CLI, Codex, Gemini, local models |
+| Coding agents | Claude Code, [new](docs/reference.md#agents-that-work-by-themselves), and OpenCode, not tried with a real login yet | GitHub Copilot CLI, Codex, Gemini, local models |
 | Systems | Linux | macOS |
 
 ## Contributing

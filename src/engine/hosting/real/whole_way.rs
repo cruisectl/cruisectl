@@ -12,14 +12,14 @@ use tokio::time::{advance, pause, resume, timeout};
 use super::*;
 use crate::agent::tests::with_login;
 use crate::domain::fixtures::key;
-use crate::domain::work::{HandOver, OwnWords, Phase, WorkRequest, WorkView};
+use crate::domain::work::{HandOver, OwnWords, Phase, Step, WorkId, WorkRequest, WorkView};
 use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, Snapshot};
 use crate::engine::hosting::folders::tests::Site;
 use crate::git::tests::world::{environment as made_up, git_in, has_sandbox};
 use crate::github::tests::Living;
 use crate::ports::Ports;
 use crate::protocol::ActionOutcome;
-use crate::store::Store;
+use crate::store::{StepPart, Store};
 use crate::terminal::{Colors, Size};
 
 const STORY: &str = "PAY-155";
@@ -60,6 +60,7 @@ case "$*" in
     *'"pull_request"'*)
         case "$task" in *'Use sixty seconds'*) ;; *) exit 3 ;; esac
         case "$task" in *'Cache customer lookup'*) ;; *) exit 4 ;; esac
+        case "$task" in *'Add the cache'*) ;; *) exit 9 ;; esac
         tools='"Bash", "Read", "Edit", "Write", "Glob", "Grep", "StructuredOutput"'
         mkdir -p src && echo 'sixty' >src/cache.txt || exit 5
         answer='{"pull_request": {"title": "Cache the customer lookup",
@@ -76,6 +77,28 @@ cat <<END
 {"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "total_cost_usd": 0.01, "permission_denials": [], "result": "", "structured_output": $answer}
 END
 "#;
+
+/// All that has to happen, with one finding that is fixed.
+const STEPS: &[Step] = &[
+    Step::Folder,
+    Step::Readiness,
+    Step::Plan,
+    Step::Build,
+    Step::Test,
+    Step::Commit,
+    Step::Inspect,
+    Step::Push,
+    Step::Open,
+    Step::Review,
+    Step::Describe,
+    Step::Fix,
+    Step::Test,
+    Step::Commit,
+    Step::Inspect,
+    Step::Push,
+    Step::Review,
+    Step::Describe,
+];
 
 /// The clock of the computer, but so many seconds ahead.
 #[derive(Default)]
@@ -180,6 +203,20 @@ impl Whole {
         }
     }
 
+    /// What the work has begun so far, as it was saved. Some steps look first and so begin
+    /// twice, and the folder is read again whenever somebody could have changed it.
+    fn steps(&self, id: WorkId) -> Vec<Step> {
+        let store = Store::open(&self.site.world.path("data.db")).expect("store");
+        let lines = store.work_steps(id).expect("steps").items.into_iter();
+        let begun = lines.filter_map(|line| match line.part {
+            StepPart::Began(record) => Some(record.step),
+            StepPart::Ended { .. } => None,
+        });
+        let mut steps: Vec<_> = begun.filter(|step| *step != Step::ReadFolder).collect();
+        steps.dedup();
+        steps
+    }
+
     fn work(&self) -> WorkView {
         let now = self.now();
         let only = now.works.iter().flatten().next();
@@ -243,6 +280,7 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
     assert_eq!(outcome, ActionOutcome::Done(done));
     let work = whole.until(Phase::Clean).await;
 
+    assert_eq!(whole.steps(work.id), STEPS);
     let world = &whole.site.world;
     let shown = whole.github.shown();
     let [draft] = &shown[..] else {
