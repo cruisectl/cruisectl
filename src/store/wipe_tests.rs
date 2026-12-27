@@ -532,10 +532,10 @@ fn hints_about_pull_requests_go_with_either_logout() {
         hints.told.hints.summary = TITLE.into();
         hints
     };
-    let logouts: [fn(&mut Store) -> Result<(), StoreError>; 3] = [
-        |store| store.forget_board(Copies::Delete),
-        |store| store.forget_board(Copies::KeepLog),
-        Store::forget_github,
+    let logouts: [fn(&mut Store); 3] = [
+        |store| store.forget_board(Copies::Delete).expect("log out"),
+        |store| store.forget_board(Copies::KeepLog).expect("log out"),
+        |store| store.forget_github().expect("log out"),
     ];
     for logout in logouts {
         let dir = tempfile::tempdir().expect("temp dir");
@@ -548,7 +548,7 @@ fn hints_about_pull_requests_go_with_either_logout() {
         assert_eq!(store.hints().expect("load").items, [hints()]);
         assert!(copy_of(&path).exists());
 
-        logout(&mut store).expect("log out");
+        logout(&mut store);
 
         assert_eq!(store.hints().expect("load").items, []);
         assert!(!files_hold(dir.path(), TITLE), "while the store is open");

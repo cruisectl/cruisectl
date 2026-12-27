@@ -832,8 +832,7 @@ async fn a_story_that_was_promised_to_no_ai_service_goes_to_none() {
     let other_repo = "shop/other";
     let branch = "PAY-129-token-refresh";
     let (story, other_story) = (STORY, "PAY-1");
-    type Of = (&'static str, &'static str, &'static str, Option<PrId>);
-    let ways: [Of; 3] = [
+    let ways = [
         (story, other_repo, "x", None),
         (other_story, "Shop/billing-api", branch, None),
         (other_story, other_repo, "x", Some(pr())),
@@ -871,14 +870,13 @@ async fn a_promise_about_something_else_stops_nobody() {
         saved.work.branch = "x".into();
         saved.work.pr = None;
     };
-    type Change = fn(&mut SavedWork);
-    let changes: [(&str, Change); 4] = [
+    let changes: [(&str, fn(&mut SavedWork)); 4] = [
         // It is about the same story, but nobody promised anything.
         (STORY, |saved| saved.beside.only_here = false),
         ("PAY-1", |_| {}),
         // The same branch in another repo, and another branch in the same one.
         ("PAY-1", |saved| {
-            saved.work.branch = "PAY-129-token-refresh".into()
+            saved.work.branch = "PAY-129-token-refresh".into();
         }),
         ("PAY-1", |saved| saved.work.repo = REPO.into()),
     ];

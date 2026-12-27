@@ -19,15 +19,15 @@ impl State {
         if old.is_some() {
             self.finish_github_logout();
         }
-        if old != Some(OldGitHub::All) {
+        if old == Some(OldGitHub::All) {
+            self.empty_hints();
+        } else {
             self.github = Hub::of_saved(GitHubData {
                 me: self.loaded(Source::SavedPrs, self.store.load()).pop(),
                 repos: self.loaded_repos(),
                 prs: self.loaded(Source::SavedPrs, self.store.load()),
                 runs: self.loaded(Source::SavedPrs, self.store.load()),
             });
-        } else {
-            self.empty_hints();
         }
         let answers = self.loaded(Source::SavedAnswers, self.store.answers());
         let own = |saved: RemarkAnswer| {
