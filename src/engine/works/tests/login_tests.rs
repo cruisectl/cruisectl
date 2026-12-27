@@ -115,7 +115,7 @@ async fn a_login_that_ends_before_the_pr_is_read_is_a_question() {
 /// Lets the user log in as somebody else.
 pub fn log_in_as(stage: &Stage, me: &str) {
     let mut truth = stage.world.truth();
-    truth.plan.me = Some(me.into());
+    truth.plan.people.me = Some(me.into());
     truth.plan.has_other_login = false;
 }
 

@@ -177,7 +177,7 @@ fn question(need: &Need) -> String {
         Need::Disputed(open) => {
             let points = count(open.len(), "point", "points");
             format!(
-                "The agents can't settle {points} by themselves. Decide each one: have it \
+                "Only you can settle {points}. Decide each one: have it \
                  fixed, or leave it for a reason. You can also drop the work."
             )
         }

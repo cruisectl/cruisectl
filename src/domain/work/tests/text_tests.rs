@@ -91,7 +91,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::Disputed(open()),
-            "The agents can't settle 2 points by themselves. Decide each one: have it fixed, or leave it for a reason. You can also drop the work.",
+            "Only you can settle 2 points. Decide each one: have it fixed, or leave it for a reason. You can also drop the work.",
         ),
         (
             Need::RoundsUsed(Vec::new()),

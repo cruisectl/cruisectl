@@ -99,6 +99,26 @@ fn what_is_open_is_fixed_before_anybody_is_asked() {
     assert_eq!(next.open, [finding("new")]);
 }
 
+/// A colleague has answered the first one, and the agent hasn't said anything yet.
+#[test]
+fn no_agent_hears_of_a_comment_before_the_user_has_decided() {
+    let work = checking(queued());
+    let mut facts = disputing(&work, &[comment("r")]);
+    facts.evidence.ai_remarks = vec![remark("r"), remark("other")];
+    let next = told(&work, facts.clone()).work;
+    assert_eq!(next.phase, Phase::Doing(Step::Fix));
+    assert_eq!(next.open, [comment("other")]);
+
+    facts.evidence.ai_remarks = vec![remark("r")];
+    let asked = told(&work, facts.clone()).work;
+    assert_eq!(need(&asked), &Need::Disputed(vec![comment("r")]));
+
+    let wanted = decide(&asked, comment("r"), true);
+    facts.disputes = Vec::new();
+    let next = told(&wanted, facts).work;
+    assert_eq!(next.open, [comment("r")]);
+}
+
 /// The reasons on GitHub can only come once it is known what counts.
 #[test]
 fn a_dispute_is_asked_before_the_reasons_are_waited_for() {

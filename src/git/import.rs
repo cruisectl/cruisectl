@@ -11,6 +11,7 @@ use super::stand_in::StandIn;
 use super::state::{check_idle, leads_to, on_branch, own_tip};
 use super::submodules::changed_submodules;
 use super::switch::{check_staged, switch};
+use super::taken_out::were_taken_out;
 use super::transfer::{pack, receive};
 use super::work_folder::{WorkFolder, WorkFolders};
 
@@ -29,6 +30,12 @@ pub enum Imported {
     /// `theirs` is there as `refs/agent/head` for a merge by the user.
     Diverged {
         ours: Commit,
+        theirs: Commit,
+    },
+    /// The branch had some of these commits before, and somebody has taken them out of it
+    /// since, for example with a reset, a rebase or an amend. Nothing changed, or they would
+    /// be back. `theirs` is there as `refs/agent/head`, for a user who wants them.
+    TakenOut {
         theirs: Commit,
     },
     /// The commits add submodules or change which commit those have. Nothing
@@ -107,6 +114,10 @@ impl WorkFolders {
             &known,
         )
         .await?;
+        if were_taken_out(&own, &folder.branch, &theirs, &ours).await? {
+            set_ref(&own, WAITING, &theirs).await?;
+            return Ok(Imported::TakenOut { theirs });
+        }
         if !leads_to(&own, &ours, &theirs).await? {
             set_ref(&own, WAITING, &theirs).await?;
             return Ok(Imported::Diverged { ours, theirs });

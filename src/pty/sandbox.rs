@@ -63,7 +63,7 @@ pub(super) struct Sandbox {
     shown: Vec<PathBuf>,
 }
 
-pub(super) fn find() -> Option<PathBuf> {
+pub(crate) fn find() -> Option<PathBuf> {
     let is_linux = cfg!(target_os = "linux");
     let mut paths = BWRAP.iter().map(PathBuf::from).filter(|_| is_linux);
     paths.find(|path| path.is_file())

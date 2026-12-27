@@ -2860,6 +2860,7 @@
             "Start": {
               "agent": "claude",
               "branch": "feat/PAY-1-pay-by-card",
+              "fresh": "The agent before has a commit.",
               "instructions": "Build it.",
               "model": "opus",
               "repo": "shop/pay",
@@ -5985,7 +5986,8 @@
                 },
                 "thread": {
                   "id": "PRRT_1",
-                  "is_resolved": true
+                  "is_resolved": true,
+                  "unread": 0
                 }
               }
             ],
@@ -10415,7 +10417,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   },
                   {
                     "about": [
@@ -10555,7 +10558,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   },
                   {
                     "about": [
@@ -10695,7 +10699,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   }
                 ]
               }
@@ -11599,6 +11604,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11623,6 +11634,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11651,6 +11668,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11680,6 +11703,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11709,6 +11738,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11740,6 +11775,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11768,6 +11809,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -11823,6 +11891,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11847,6 +11921,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11875,6 +11955,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11904,6 +11990,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11933,6 +12025,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11964,6 +12062,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11992,6 +12096,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -12047,6 +12178,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12071,6 +12208,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12099,6 +12242,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12128,6 +12277,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12157,6 +12312,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12188,6 +12349,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12216,6 +12383,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -12271,6 +12465,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12295,6 +12495,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12323,6 +12529,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12352,6 +12564,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12381,6 +12599,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12412,6 +12636,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12440,6 +12670,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -12495,6 +12752,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12519,6 +12782,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12547,6 +12816,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12576,6 +12851,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12605,6 +12886,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12636,6 +12923,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12664,6 +12957,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -14084,6 +14404,17 @@
                 "The branch was there already."
               ],
               "why": "There is no login."
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "NeedsFresh": {
+              "instead": "Merge it.",
+              "why": "The agent before has a commit."
             }
           },
           "ask": 1
