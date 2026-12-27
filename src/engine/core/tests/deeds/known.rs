@@ -21,6 +21,14 @@ pub(super) async fn unclear(w: &World, request: u64, deed: &Deed) -> String {
     }
 }
 
+/// The words for the time have a test of their own. Here the real clock counts, and
+/// some seconds can pass on a busy computer.
+pub(super) fn was_just_posted(question: &str) -> bool {
+    let rest = question.strip_prefix("The same comment was posted ");
+    let when = rest.and_then(|rest| rest.split_once(" ago. Post it again?\n"));
+    when.is_some_and(|(when, _)| when == "a moment" || when.ends_with(" seconds"))
+}
+
 /// An engine that crashed while GitHub had the comment.
 async fn crashed() -> (World, Deed) {
     let w = World::new().await;
@@ -200,8 +208,7 @@ async fn the_same_deed_again_says_that_it_was_just_done() {
     let NeedsConfirmation(question) = outcome else {
         panic!("{outcome:?}");
     };
-    let start = "The same comment was posted a moment ago. Post it again?";
-    assert!(question.starts_with(start), "{question}");
+    assert!(was_just_posted(&question), "{question}");
     assert_eq!(w.hands.deeds().len(), 1);
 
     w.t.engine.saved().await;

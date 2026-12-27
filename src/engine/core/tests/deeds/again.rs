@@ -2,7 +2,7 @@
 //! became of the new one.
 
 use super::follow::{delete_branch, merge_and_delete, merged};
-use super::known::{UNSURE, unclear};
+use super::known::{UNSURE, unclear, was_just_posted};
 use super::*;
 use crate::domain::fixtures::lena;
 
@@ -203,8 +203,7 @@ async fn a_try_that_github_answered_is_not_mixed_up_with_an_older_one() {
 
     let question = w.ask(3, &deed).await;
 
-    let start = "The same comment was posted a moment ago.";
-    assert!(question.starts_with(start), "{question}");
+    assert!(was_just_posted(&question), "{question}");
 }
 
 #[tokio::test(start_paused = true)]
