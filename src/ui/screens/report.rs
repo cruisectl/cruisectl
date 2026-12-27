@@ -28,7 +28,7 @@ use crate::ui::command::ReportCmd;
 use crate::ui::hits::{Pane, RowId, Spot};
 use crate::ui::saving::Format;
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, fit, width, wrap};
+use crate::ui::text::{fit, width, wrap};
 use rows::Row;
 
 const COMING: &str = "Putting the report together. This can take half a minute.";

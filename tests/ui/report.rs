@@ -583,26 +583,29 @@ fn a_long_folder_shows_its_end() {
     assert_shows(&ui, &["Save in .../invoices/2026", "report-2026-03-10.md"]);
 }
 
-/// The answer for the old login can come late.
+/// The answer for the old login can come late. Another site can have a sprint with the same
+/// number.
 #[test]
 fn an_answer_for_another_login_is_dropped() {
-    let mut ui = open(":report", real_snapshot());
-    let (ask, old) = ui.looks_for(now()).expect("a question");
-    let mut other = real_snapshot();
-    let me = other.github_me.as_mut().expect("a login");
-    me.id = "U_somebody".into();
-    other.sprints[0].id = 7;
-    receive(&mut ui, other);
+    for sprint in [42, 7] {
+        let mut ui = open(":report", real_snapshot());
+        let (ask, old) = ui.looks_for(now()).expect("a question");
+        let mut other = real_snapshot();
+        let me = other.github_me.as_mut().expect("a login");
+        me.id = "U_somebody".into();
+        other.sprints[0].id = sprint;
+        receive(&mut ui, other);
+        assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(sprint)));
 
-    let content = Content::Report(Box::new(report(facts())));
-    let late = ToUi::Look {
-        ask,
-        at: old,
-        answer: Ok(Box::new(content)),
-    };
-    ui.app.on_message(late);
-    assert!(!ui.shows("Merged"), "{}", ui.text());
-    assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(7)));
+        let content = Content::Report(Box::new(report(facts())));
+        let late = ToUi::Look {
+            ask,
+            at: old,
+            answer: Ok(Box::new(content)),
+        };
+        ui.app.on_message(late);
+        assert!(!ui.shows("Merged"), "{}", ui.text());
+    }
 }
 
 #[test]
