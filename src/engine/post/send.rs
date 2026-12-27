@@ -10,7 +10,7 @@ use super::notice::{end_of, notice};
 use super::{Account, Engine, GONE, STILL_UNCLEAR, check};
 use crate::domain::{PostAnswer, PostForm, PostInput, PostKind, TypedPost};
 use crate::engine::failure::Failure;
-use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE, STOPPING, not_logged, one_line, try_again};
+use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE_IN_FORM, STOPPING, not_logged, one_line};
 use crate::ports::{NewPost, NotPosted, OpenedComment, PortError, Posted};
 use crate::story_draft::{PostDraft, PostState, PostTry};
 
@@ -86,7 +86,7 @@ impl Engine {
         match () {
             () if state.whose.account != *account => Some(ACCOUNT_CHANGED),
             () if state.stop.is_on => Some(STOPPING),
-            () if state.offline => Some(OFFLINE),
+            () if state.offline => Some(OFFLINE_IN_FORM),
             () => None,
         }
     }
@@ -165,7 +165,6 @@ impl Engine {
         let id = draft.id;
         let on_its_way = with_try(draft, ready.started());
         if let Err(why) = self.save_post(&on_its_way).await {
-            let why = try_again(why);
             return PostAnswer::NotSent { id, why };
         }
         let log = {

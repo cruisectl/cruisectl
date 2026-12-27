@@ -6,6 +6,9 @@ use crate::protocol::ActionOutcome;
 
 pub const OFFLINE: &str = "You're offline. Nothing was changed. Check your connection and \
     sync, then try again.";
+/// The same in a form, where no key syncs.
+pub const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check your connection. \
+    cruisectl looks for Jira by itself, so try again in a moment.";
 pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 pub const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you \
     still want that, change it back yourself.";
@@ -41,8 +44,9 @@ pub fn who(keys: &[StoryKey]) -> String {
     keys.join(", ")
 }
 
+/// The engine has the newest board already, so another sync doesn't bring the story back.
 pub fn missing(key: &StoryKey) -> String {
-    format!("Can't find {key} on your board. Sync, then try again.")
+    format!("Can't find {key} on your board. Look for it in Jira.")
 }
 
 /// The same for an undo, which is gone after that.
@@ -54,6 +58,15 @@ pub fn missing_for_undo(key: &StoryKey) -> String {
 
 pub fn busy(key: &StoryKey) -> String {
     format!("{key} is still being changed. Try again in a moment.")
+}
+
+/// For an undo that waited for the change before it.
+pub fn undo_not_sent_after(keys: &[StoryKey]) -> String {
+    format!(
+        "{}: the undo wasn't sent, because the change before it wasn't confirmed. Look at the \
+         board.",
+        all_names(keys)
+    )
 }
 
 /// For a change that waited. The one before it was refused or is unclear, or
@@ -82,6 +95,21 @@ pub fn not_sent_in_silence(keys: &[StoryKey]) -> String {
         format!("The changes of {names} weren't")
     };
     format!("{what} sent, because Jira didn't answer. Try again later.")
+}
+
+/// The same for an undo.
+pub fn undo_not_sent_in_silence(keys: &[StoryKey]) -> String {
+    let names = all_names(keys);
+    format!("The undo of {names} wasn't sent, because Jira didn't answer. Look at the board later.")
+}
+
+/// For an undo that still waited at a stop.
+pub fn undo_not_sent(keys: &[StoryKey]) -> String {
+    format!(
+        "{}: the undo wasn't sent to Jira. {}",
+        all_names(keys),
+        change_back(keys)
+    )
 }
 
 /// For a change that still waited at a stop.
@@ -133,12 +161,18 @@ pub fn newer_change(what: &str) -> String {
 
 /// For a yes to a question about an undo.
 pub fn too_late_to_undo(keys: &[StoryKey]) -> String {
-    let them = if keys.len() == 1 { "it" } else { "them" };
     let who = who(keys);
     format!(
-        "The change of {who} can't be undone any more. If you still want that, change {them} back \
-         yourself."
+        "The change of {who} can't be undone any more. {}",
+        change_back(keys)
     )
+}
+
+/// What to do if cruisectl doesn't know the change any more that the user wants to undo,
+/// for example after a stop.
+pub fn change_back(keys: &[StoryKey]) -> String {
+    let them = if keys.len() == 1 { "it" } else { "them" };
+    format!("If you still want that, change {them} back yourself.")
 }
 
 /// Adds what to do about a story that isn't where the user has seen it.
@@ -272,13 +306,24 @@ pub fn refused(stories: &[Refusal]) -> String {
     let lines = reasons.iter().map(|(why, keys)| match keys.as_slice() {
         [key] if why.split(' ').next() == Some(key) => (*why).to_string(),
         [key] => format!("{key}: {why}"),
-        // Each of them has the words for one.
-        keys => {
-            let why = why.replace(crate::ports::LOOK_AT_STORY, "Look at the stories in Jira.");
-            format!("{}: {why}", keys.join(", "))
-        }
+        keys => format!("{}: {}", keys.join(", "), for_several(why)),
     });
     lines.collect::<Vec<_>>().join(" ")
+}
+
+/// For stories that were refused with one request, and so for one reason.
+pub fn refused_together(keys: &[StoryKey], why: &str) -> String {
+    let why = if keys.len() == 1 {
+        why.into()
+    } else {
+        for_several(why)
+    };
+    format!("{}: {why}", who(keys))
+}
+
+/// A refusal has the words for one story.
+fn for_several(why: &str) -> String {
+    why.replace(crate::ports::LOOK_AT_STORY, "Look at the stories in Jira.")
 }
 
 pub fn which_way(key: &StoryKey, place: &str) -> String {
@@ -379,6 +424,17 @@ mod tests {
         let text = one_line(&"ü".repeat(400));
 
         assert_eq!(text, format!("{}…", "ü".repeat(300)));
+    }
+
+    #[test]
+    fn a_step_after_a_refusal_fits_the_number_of_stories() {
+        let keys: Vec<StoryKey> = (1..=4).map(|n| StoryKey(format!("WEB-{n}"))).collect();
+        let why = "No. Look at the story in Jira.";
+        let told = |count: usize| refused_together(&keys[..count], why);
+
+        assert_eq!(told(1), "WEB-1: No. Look at the story in Jira.");
+        assert_eq!(told(2), "WEB-1, WEB-2: No. Look at the stories in Jira.");
+        assert_eq!(told(4), "4 stories: No. Look at the stories in Jira.");
     }
 
     #[test]

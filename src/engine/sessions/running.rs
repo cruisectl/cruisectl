@@ -93,7 +93,7 @@ impl Engine {
                 && !state.own.claim(old)
             {
                 return Err(
-                    "This session can't be resumed. Look at :agents: it may run already.".into(),
+                    "This session can't be resumed. It may run already. Look at :agents.".into(),
                 );
             }
             // The conversation goes on about the story of its own account.

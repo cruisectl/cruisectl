@@ -1,6 +1,6 @@
 //! Whatever goes wrong, the text stays.
 
-use super::super::OFFLINE;
+use super::super::OFFLINE_IN_FORM;
 use super::super::fake::{Reply, failing};
 use super::*;
 use crate::ports::PortError;
@@ -148,7 +148,7 @@ async fn offline_and_at_the_end_the_text_stays() {
     w.t.fake.on_fetch(failing(PortError::Offline));
     w.t.engine.sync().await;
     let reason = why(w.send(&mut window, None).await);
-    assert_eq!(reason, OFFLINE);
+    assert_eq!(reason, OFFLINE_IN_FORM);
 
     w.t.fake.on_fetch(Reply::default());
     w.t.engine.sync().await;

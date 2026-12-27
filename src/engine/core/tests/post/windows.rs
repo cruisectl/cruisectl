@@ -203,3 +203,28 @@ async fn a_comment_that_a_late_removal_takes_does_not_count_as_saved() {
     assert!(is_on_disk());
     assert_eq!(w.texts(), ["One"]);
 }
+
+/// The next save of what the user types comes by itself, but not the next try to send it.
+#[tokio::test(start_paused = true)]
+async fn only_who_sends_a_comment_hears_to_try_again_after_a_slow_disk() {
+    for (is_sending, text) in [
+        (false, "The disk took too long."),
+        (true, "The disk took too long. Try again."),
+    ] {
+        let w = writer().await;
+        let mut window = w.start(STORY, PostKind::Comment).await.typed("One");
+        let store = w.t.engine.desk().expect("a desk").posts.clone();
+        let hang = store.hang();
+        let too_late = store.until_too_late();
+        let answer = async {
+            if is_sending {
+                w.send(&mut window, None).await
+            } else {
+                w.keep(&mut window).await
+            }
+        };
+        let (answer, ()) = tokio::join!(answer, too_late);
+        assert_eq!(why(answer), text);
+        drop(hang);
+    }
+}

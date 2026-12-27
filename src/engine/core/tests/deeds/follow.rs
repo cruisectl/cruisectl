@@ -374,3 +374,23 @@ async fn the_default_branch_is_never_deleted() {
         assert!(refused.contains(why), "{refused}");
     }
 }
+
+/// cruisectl offers this only once, right after the merge.
+#[tokio::test(start_paused = true)]
+async fn a_branch_that_was_not_deleted_leads_to_github() {
+    let w = World::new().await;
+    let errand = merge_and_delete(&w.pr());
+    w.hands.answer(Ok(merged()));
+    w.hands.answer(Err(lost()));
+    for _ in 0..3 {
+        w.hands.find(Ok(Found::NotMade(None)));
+    }
+
+    let (text, is_whole) = of_made(w.agree_to(1, &errand).await);
+
+    assert!(!is_whole);
+    assert!(
+        text.ends_with("GitHub didn't get this. Delete it on GitHub."),
+        "{text}"
+    );
+}

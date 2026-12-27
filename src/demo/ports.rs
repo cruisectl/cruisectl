@@ -247,7 +247,8 @@ impl Jira for Demo {
         let now = find(&data, key)?;
         if !is_ours || !fresh.contains(now) {
             let why = format!(
-                "Somebody has changed {key} since it was created, so it stays. Look at it first."
+                "Somebody has changed {key} since it was created, so it stays. You can \
+                 delete it in your browser."
             );
             return Err(PortError::Refused(why));
         }
@@ -420,7 +421,7 @@ fn move_story(data: &mut JiraData, change: &StatusMove) -> Result<Status, PortEr
 fn may_be_done(change: &StatusMove) -> Result<(), PortError> {
     let key = &change.key;
     if key.0 == NEEDS_APPROVAL {
-        let why = format!("{key} needs one more approval first. Ask Lena to review #83.");
+        let why = format!("{key} needs one more approval first. #83 waits for Lena's review.");
         return Err(PortError::Refused(why));
     }
     match key.0.as_str() {

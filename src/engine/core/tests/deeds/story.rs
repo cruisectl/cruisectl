@@ -230,6 +230,26 @@ async fn what_went_wrong_in_jira_is_not_said_about_the_pull_request() {
     assert!(!text.contains("Nothing was changed"), "{text}");
 }
 
+/// Neither the board nor another try can move it then.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_left_the_board_is_not_to_be_moved_there() {
+    let w = World::new().await;
+    let errand = ready(&w.draft());
+    w.order(1, &errand, &Consent::None).await;
+    w.hands.take_seconds(5);
+    let (engine, client, me) = (w.t.engine.clone(), w.t.me, w.login());
+    let doing =
+        tokio::spawn(async move { engine.do_deed(client, 1, Some(&me), errand, &YES).await });
+    wait_ms(1_000).await;
+    w.t.engine.change(|state| state.board.stories.clear());
+
+    let (text, is_whole) = read(doing.await.expect("no panic"));
+
+    assert!(!is_whole);
+    let end = "Can't find PAY-142 on your board. Look for it in Jira.";
+    assert!(text.ends_with(end), "{text}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_question_names_the_owner_and_a_yes_counts_only_for_them() {
     let w = World::new().await;

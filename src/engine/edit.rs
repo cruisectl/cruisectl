@@ -27,8 +27,8 @@ pub(super) use self::improved::ByAi;
 pub(super) use self::undo::Latest;
 use self::words::field_name;
 use super::Engine;
-use super::create::{Account, Left, NO_DRAFTS, Typed, Wanted, on_disk};
-use super::text::{SLOW_DISK, try_again};
+use super::create::{Account, Left, NO_DRAFTS, Typed, Wanted, after_step, is_step, on_disk};
+use super::text::SLOW_DISK;
 use super::trouble::Source;
 use crate::domain::{
     AiRequest, EditPart, KnownText, Notice, StoryAnswer, StoryForm, StoryPage, StoryRequest, TEXT,
@@ -126,7 +126,12 @@ impl Engine {
             }
             _ => return None,
         };
-        Some(result.unwrap_or_else(StoryAnswer::Failed))
+        let answer = result.unwrap_or_else(StoryAnswer::Failed);
+        Some(if is_step(request) {
+            after_step(answer)
+        } else {
+            answer
+        })
     }
 
     /// The new one is safe before the old one goes.
@@ -193,7 +198,7 @@ impl Engine {
         if let Some(notice) = &edit.to_show {
             return self.keep_notice(edit, notice).await;
         }
-        self.remove_edit(edit).await.map_err(try_again)?;
+        self.remove_edit(edit).await?;
         let text = if edit.may_arrive { MAY_ARRIVE } else { "" };
         Ok(StoryAnswer::Done(text.into()))
     }

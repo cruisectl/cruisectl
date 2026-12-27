@@ -73,6 +73,8 @@ impl Engine {
         if self.desk().is_none() {
             return PostAnswer::Failed(NO_DRAFTS.into());
         }
+        // What the user types is saved again by itself.
+        let is_step = !matches!(request, PostRequest::Keep(_) | PostRequest::Shown { .. });
         let result = match request {
             PostRequest::Start { key, kind } => self.start_post(&account, &key, &kind).await,
             PostRequest::Open { id } => self.open_post(&account, id).await,
@@ -89,7 +91,14 @@ impl Engine {
             }
             PostRequest::Shown { id } => self.was_read(&account, id).await,
         };
-        result.unwrap_or_else(PostAnswer::Failed)
+        match result.unwrap_or_else(PostAnswer::Failed) {
+            PostAnswer::NotSent { id, why } if is_step => PostAnswer::NotSent {
+                id,
+                why: try_again(why),
+            },
+            PostAnswer::Failed(why) if is_step => PostAnswer::Failed(try_again(why)),
+            answer => answer,
+        }
     }
 
     async fn start_post(
@@ -255,7 +264,7 @@ impl Engine {
         };
         let removed = self.remove_post(id).await;
         end_aside(self.post_files(), aside, removed.is_ok()).await;
-        removed.map_err(try_again)?;
+        removed?;
         Ok(PostAnswer::Done(String::new()))
     }
 

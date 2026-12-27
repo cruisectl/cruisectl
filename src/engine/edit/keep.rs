@@ -7,7 +7,6 @@ use super::desk::{EditEntry, Words};
 use super::{Account, Engine, GONE, Typed};
 use crate::domain::StoryAnswer;
 use crate::engine::state::State;
-use crate::engine::text::try_again;
 use crate::story_draft::{EditState, StoryEdit};
 
 const MOVED: &str = "This story was changed in another window too, so what you typed is a change of \
@@ -64,7 +63,7 @@ impl Engine {
                 self.publish_news(&mut state);
             }
         }
-        saved.map_err(|why| (edit.id, try_again(why)))?;
+        saved.map_err(|why| (edit.id, why))?;
         self.remove_texts(&typed.typing.edited).await;
         Ok(Kept {
             edit,

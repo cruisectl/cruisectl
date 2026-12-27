@@ -13,14 +13,15 @@ use crate::domain::{AiNote, FormKind, LONGEST_NOTE, MOST_AI_STORIES, StoryForm, 
 use crate::engine::create::desk::{AiRun, Entry};
 use crate::engine::create::naming_fields;
 use crate::engine::state::State;
-use crate::engine::text::{STOPPING, one_line};
+use crate::engine::text::{STOPPING, one_line, try_again};
 use crate::story_draft::{Draft, DraftStage, EPIC, Template};
 
 /// The most characters of the note in the title of a draft.
 const NOTE_IN_TITLE: usize = 80;
 /// Why a draft has only the note while the user is asked.
 const WAITS: &str = "You haven't agreed yet that an AI program gets this note.";
-const IS_STORY: &str = "This note is a story already. Look for it on the board.";
+const IS_STORY: &str = "This note is a story already. It's in :backlog, or on the board in its \
+    sprint.";
 const USED_AGAIN: &str = "This note was used again meanwhile.";
 const CHANGED: &str = "Somebody has changed this draft, so no AI writes over it.";
 
@@ -78,7 +79,7 @@ impl Engine {
         if let Err((_, why)) = self.save_draft(account, id, Draft::clone).await {
             // The window still shows the note.
             self.forget_run(account, id, &why);
-            return Err(Untaken::lost(Outcome::Waits(why)));
+            return Err(Untaken::lost(Outcome::Waits(try_again(why))));
         }
         let older = self.older_tries(account, id, false).await;
         self.drop_tries(older).await;

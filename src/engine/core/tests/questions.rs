@@ -172,7 +172,7 @@ async fn an_answer_about_a_story_that_is_gone_says_so() {
 
     assert_eq!(
         outcome,
-        failed("Can't find PAY-142 on your board. Sync, then try again.")
+        failed("Can't find PAY-142 on your board. Look for it in Jira.")
     );
 }
 

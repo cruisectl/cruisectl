@@ -116,7 +116,7 @@ async fn if_the_stories_of_other_boards_stay_the_user_hears_where_theirs_are() {
 
         let why = failure(complete(&t, before, None).await);
 
-        assert!(why.starts_with("Sprint 42 stays open. "), "{why}");
+        assert!(why.starts_with("Sprint 42 stays open. WEB-12: "), "{why}");
         let gone = format!("These stories are already gone from it: {open} to the backlog.");
         assert!(why.ends_with(&gone), "{why}");
         assert_eq!(changes(&t).len(), 2, "nothing was closed");

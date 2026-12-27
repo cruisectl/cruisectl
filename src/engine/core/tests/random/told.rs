@@ -7,6 +7,12 @@ use super::watcher::Running;
 use crate::ports::PortError;
 
 /// How often each kind of ending was seen.
+/// Nothing is left to undo after a stop.
+const CHANGE_BACK: [&str; 2] = [
+    " If you still want that, change it back yourself.",
+    " If you still want that, change them back yourself.",
+];
+
 #[derive(Debug, Default)]
 pub struct Endings {
     pub done: usize,
@@ -29,10 +35,11 @@ pub struct Facts<'a> {
     is_refused: bool,
     /// Surely not made.
     left: Vec<&'a str>,
+    is_undo: bool,
 }
 
 impl<'a> Facts<'a> {
-    pub fn new(plan: &'a [String], got: &'a [(String, Answer)]) -> Self {
+    pub fn new(plan: &'a [String], got: &'a [(String, Answer)], is_undo: bool) -> Self {
         // The same change may have been asked for again.
         let ours = got.iter().filter(|(call, _)| plan.contains(call));
         let ours = ours.take(plan.len());
@@ -63,6 +70,7 @@ impl<'a> Facts<'a> {
             open,
             is_refused,
             left,
+            is_undo,
         }
     }
 
@@ -102,7 +110,11 @@ impl<'a> Facts<'a> {
                 " If you still want that, move it yourself.",
             ]
         } else if self.open.is_none() && self.made.is_empty() {
-            &[" Try again after the next start."]
+            if self.is_undo {
+                &CHANGE_BACK
+            } else {
+                &[" Try again after the next start."]
+            }
         } else {
             return text;
         };
@@ -137,9 +149,14 @@ impl<'a> Facts<'a> {
 impl Endings {
     /// `got` is what Jira had at the stop.
     pub async fn check(&mut self, running: Running, got: &[(String, Answer)], when: &str) {
+        let is_undo = running.is_undo();
         let outcome = running.task.await.expect("act");
         if running.plan.is_empty() {
             let is_told = match &outcome {
+                Failed(text) if is_undo => {
+                    text.ends_with("sent, because Jira didn't answer. Look at the board later.")
+                        || CHANGE_BACK.iter().any(|end| text.ends_with(end))
+                }
                 Failed(text) => [
                     "sent to Jira. Try again after the next start.",
                     "sent, because Jira didn't answer. Try again later.",
@@ -152,7 +169,7 @@ impl Endings {
             self.waiting += 1;
             return;
         }
-        let facts = Facts::new(&running.plan, &got[running.calls_before..]);
+        let facts = Facts::new(&running.plan, &got[running.calls_before..], is_undo);
         if !facts.refused.is_empty() {
             let Failed(text) = &outcome else {
                 panic!("{when}: {outcome:?} But refused: {:?}", facts.refused)

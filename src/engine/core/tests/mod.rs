@@ -75,6 +75,9 @@ use crate::protocol::UndoOffer;
 use crate::store::Store;
 
 const LISTS: [Option<u64>; 3] = [None, Some(42), Some(43)];
+/// In a form, where no key syncs.
+const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check your connection. \
+    cruisectl looks for Jira by itself, so try again in a moment.";
 const OFFLINE: &str = "You're offline. Nothing was changed. Check your connection and sync, \
     then try again.";
 const NOTHING_TO_UNDO: &str = "Nothing to undo.";

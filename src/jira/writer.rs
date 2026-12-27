@@ -22,6 +22,10 @@ const FRESH: Duration = Duration::from_secs(1);
 /// How often the stories are read again if they got too old.
 const MOST_ROUNDS: usize = 3;
 
+/// The engine puts the names of the stories before a reason, and cuts a line after 300
+/// characters. A step without its end helps nobody.
+const LONGEST_WITH_ADVICE: usize = 250;
+
 /// Counts how often the stories were read for the same request.
 #[derive(Default)]
 pub(super) struct Rounds(usize);
@@ -160,13 +164,35 @@ impl NotDone {
     }
 }
 
-/// Jira's words can end without a full stop.
+/// Adds what to do to Jira's words, which can end without a full stop.
 fn advised(why: &str) -> String {
     let is_whole = why.ends_with(['.', '!', '?', '…']);
     let stop = if is_whole { "" } else { "." };
-    format!("{why}{stop} {LOOK_AT_STORY}")
+    let text = format!("{why}{stop} {LOOK_AT_STORY}");
+    if text.chars().count() > LONGEST_WITH_ADVICE {
+        return why.into();
+    }
+    text
 }
 
 fn issue_id_of(entry: &Value) -> Option<IssueId> {
     issue_id(&serde_json::json!({ "id": entry["issueId"] }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The engine cuts a long line at its end, where the step is.
+    #[test]
+    fn a_step_that_would_be_cut_is_left_out() {
+        let short = "a".repeat(200);
+        assert_eq!(
+            advised(&short),
+            format!("{short}. Look at the story in Jira.")
+        );
+        for long in ["a".repeat(285), format!("{}…", "a".repeat(299))] {
+            assert_eq!(advised(&long), long);
+        }
+    }
 }

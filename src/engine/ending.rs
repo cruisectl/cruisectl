@@ -266,7 +266,12 @@ impl State {
     ) -> String {
         let error = match failure {
             Failure::NotSent if change.done.is_empty() => {
-                return format!("{} {}", text::unchanged(text::NOT_SENT), text::NEXT_START);
+                let next = if change.undoes.is_some() {
+                    text::change_back(&change.keys)
+                } else {
+                    text::NEXT_START.into()
+                };
+                return format!("{} {next}", text::unchanged(text::NOT_SENT));
             }
             Failure::NotSent => return self.with_rest("", change, 0),
             Failure::Overtaken => {

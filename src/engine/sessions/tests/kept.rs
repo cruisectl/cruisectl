@@ -197,7 +197,7 @@ async fn sessions_end_with_the_engine_and_can_be_resumed_once() {
         (Ok(new), Err(why)) | (Err(why), Ok(new)) => {
             assert_eq!(
                 why,
-                "This session can't be resumed. Look at :agents: it may run already."
+                "This session can't be resumed. It may run already. Look at :agents."
             );
             new
         }
@@ -211,11 +211,7 @@ async fn sessions_end_with_the_engine_and_can_be_resumed_once() {
     let again = engine.start_session(resume()).await;
     assert_eq!(
         again,
-        Err(
-            "This session can't be resumed. Look at :agents: it may run \
-        already."
-                .into()
-        )
+        Err("This session can't be resumed. It may run already. Look at :agents.".into())
     );
     close(&engine).await;
 }

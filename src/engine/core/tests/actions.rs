@@ -28,7 +28,7 @@ async fn refused_move_goes_back() {
 
     assert_eq!(
         outcome,
-        failed("PAY-133 needs one more approval first. Ask Lena to review #83.")
+        failed("PAY-133 needs one more approval first. #83 waits for Lena's review.")
     );
     assert_eq!(t.column("PAY-133"), "In Review");
     assert!(t.pending().is_empty());
@@ -150,12 +150,12 @@ async fn an_impossible_change_is_not_sent() {
 
     assert_eq!(
         unknown,
-        failed("Can't find PAY-999 on your board. Sync, then try again.")
+        failed("Can't find PAY-999 on your board. Look for it in Jira.")
     );
     assert_eq!(empty, failed("No story was chosen. Choose one first."));
     assert_eq!(
         neighbor,
-        failed("Can't find PAY-998 on your board. Sync, then try again.")
+        failed("Can't find PAY-998 on your board. Look for it in Jira.")
     );
     assert_eq!(
         elsewhere,

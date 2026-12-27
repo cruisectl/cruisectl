@@ -182,7 +182,7 @@ async fn nothing_begins_if_something_is_in_the_way() {
                 story: key("PAY-1"),
                 ..right.clone()
             },
-            "Can't find PAY-1 on your board. Sync, then try again.",
+            "Can't find PAY-1 on your board. Look for it in Jira.",
         ),
         (
             HandOver {

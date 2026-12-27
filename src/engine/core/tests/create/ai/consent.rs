@@ -74,7 +74,7 @@ async fn the_same_request_twice_makes_one_draft_and_one_story() {
 
     assert_eq!(
         again.text,
-        "This note is a story already. Look for it on the board."
+        "This note is a story already. It's in :backlog, or on the board in its sprint."
     );
     assert_eq!((a.w.count("create"), a.ai.runs().len()), (1, 1));
 }

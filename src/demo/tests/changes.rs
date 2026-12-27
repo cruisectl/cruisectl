@@ -129,7 +129,7 @@ async fn pay_133_cannot_go_to_done() {
 
     assert_eq!(
         moved,
-        refused("PAY-133 needs one more approval first. Ask Lena to review #83.")
+        refused("PAY-133 needs one more approval first. #83 waits for Lena's review.")
     );
     assert_eq!(status_of(&ports, "PAY-133").await, "In Review");
 }

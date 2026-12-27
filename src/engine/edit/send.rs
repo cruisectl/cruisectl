@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::super::text::{Label, OFFLINE, STOPPING, not_logged, one_line, try_again};
+use super::super::text::{Label, OFFLINE_IN_FORM, STOPPING, not_logged, one_line, try_again};
 use super::desk::{Agreed, Sender};
 use super::improved::unseen_change;
 use super::undo::EditUndo;
@@ -106,7 +106,7 @@ impl Engine {
         let state = self.lock();
         match (state.stop.is_on, state.offline) {
             (true, _) => Some(STOPPING.into()),
-            (_, true) => Some(OFFLINE.into()),
+            (_, true) => Some(OFFLINE_IN_FORM.into()),
             _ => None,
         }
     }

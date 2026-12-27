@@ -47,8 +47,8 @@ async fn a_changed_story_is_not_taken_back() {
 
     for confirmed in [false, true] {
         let answer = a.ask(back(id, confirmed)).await;
-        let why =
-            "Somebody has changed PAY-201 since it was created, so it stays. Look at it first.";
+        let why = "Somebody has changed PAY-201 since it was created, so it stays. You can \
+             delete it in your browser.";
         assert_eq!(answer, StoryAnswer::Stays(why.into()));
     }
     assert!(has_story(&a));

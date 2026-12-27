@@ -272,3 +272,37 @@ async fn what_waits_at_a_stop_after_its_client_left_is_logged() {
     assert_eq!(stories, [Some("PAY-158"), Some("PAY-155")]);
     assert_eq!(log.len(), 3);
 }
+
+/// The list of undos is gone after a stop.
+#[tokio::test(start_paused = true)]
+async fn an_undo_that_waited_at_a_stop_does_not_say_to_try_again() {
+    let t = slow_engine().await;
+    let moving = t.start(move_to("PAY-155", "In Progress")).await;
+    let undo = t.start(t.latest_undo()).await;
+
+    t.engine.give_up_running();
+
+    let outcomes = all(vec![moving, undo]).await;
+    let text = "PAY-155: the undo wasn't sent to Jira. If you still want that, change it back \
+                yourself.";
+    assert_eq!(outcomes[1], failed(text));
+}
+
+/// Another try would undo an older change.
+#[tokio::test(start_paused = true)]
+async fn an_undo_of_a_change_that_was_refused_does_not_say_to_try_again() {
+    let t = synced_engine().await;
+    t.fake.on_change(Reply {
+        error: Some(PortError::Refused("No.".into())),
+        ..slow()
+    });
+    let moving = t.start(move_to("PAY-155", "In Progress")).await;
+    let undo = t.start(t.latest_undo()).await;
+
+    let outcomes = all(vec![moving, undo]).await;
+
+    assert_eq!(outcomes[0], failed("No."));
+    let text = "PAY-155: the undo wasn't sent, because the change before it wasn't confirmed. \
+                Look at the board.";
+    assert_eq!(outcomes[1], failed(text));
+}

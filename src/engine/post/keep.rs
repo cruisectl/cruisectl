@@ -9,7 +9,6 @@ use super::{Account, Engine, GONE};
 use crate::domain::{PostAnswer, TypedPost};
 use crate::engine::create::remove_texts;
 use crate::engine::state::State;
-use crate::engine::text::try_again;
 use crate::story_draft::{PostDraft, PostState};
 
 const MOVED: &str = "This was changed in another window too, so what you typed is kept on its own \
@@ -68,7 +67,7 @@ impl Engine {
                 entry.is_on_disk = saved.is_ok();
             }
         });
-        saved.map_err(|why| (draft.id, try_again(why)))?;
+        saved.map_err(|why| (draft.id, why))?;
         remove_texts(self.post_files(), &typed.typing.edited).await;
         Ok(Kept {
             draft,

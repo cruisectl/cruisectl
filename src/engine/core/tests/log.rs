@@ -36,13 +36,13 @@ async fn every_action_writes_one_entry() {
             (
                 "move to Done",
                 Some("PAY-133"),
-                "PAY-133 needs one more approval first. Ask Lena to review #83."
+                "PAY-133 needs one more approval first. #83 waits for Lena's review."
             ),
             ("move to Sprint 43", Some("PAY-160, PAY-161"), "ok"),
             (
                 "move before PAY-142",
                 Some("PAY-999"),
-                "Can't find PAY-999 on your board. Sync, then try again."
+                "Can't find PAY-999 on your board. Look for it in Jira."
             ),
             ("move to the end", Some("PAY-142"), OFFLINE),
             ("move to the end", Some("PAY-142"), OFFLINE),
