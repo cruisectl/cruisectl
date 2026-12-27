@@ -27,6 +27,22 @@ pub(super) enum Refusal {
     /// Inside of the connection, another host is meant, or nobody can tell.
     OtherName(String),
     NoLocalPort(u16),
+    /// The server with the local model was asked for something else than an answer.
+    NoQuestion {
+        /// If it is safe to show.
+        path: Option<String>,
+        model: String,
+    },
+    OtherModel {
+        /// If it is safe to show.
+        other: Option<String>,
+        model: String,
+    },
+    /// A question to the local model that isn't clear, or could do more than ask.
+    Question {
+        model: String,
+        why: String,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -59,6 +75,26 @@ impl fmt::Display for Refusal {
             }
             Self::NoLocalPort(port) => {
                 write!(f, "port {port} of this computer could not be reached")
+            }
+            Self::NoQuestion { path, model } => {
+                let path = path.as_deref().unwrap_or("a request");
+                write!(
+                    f,
+                    "{path} was refused, because only questions to the model {model} are allowed"
+                )
+            }
+            Self::OtherModel { other, model } => {
+                match other {
+                    Some(other) => write!(f, "the model {other}")?,
+                    None => f.write_str("another model")?,
+                }
+                write!(f, " was refused, only {model} is allowed")
+            }
+            Self::Question { model, why } => {
+                write!(
+                    f,
+                    "a question to the model {model} was refused, because {why}"
+                )
             }
         }
     }
@@ -98,6 +134,12 @@ pub(super) fn target(head: &[u8], hosts: &[String]) -> Result<String, Refusal> {
         return Err(Refusal::OtherPort(host, port));
     }
     Ok(host)
+}
+
+/// Whether this is safe to show, as the name of a model or a path is.
+pub(super) fn is_plain(name: &str) -> bool {
+    let is_safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_' | '/');
+    (1..=MOST_NAME).contains(&name.len()) && name.chars().all(is_safe)
 }
 
 /// The host in lowercase, if it is safe to show and not too long.

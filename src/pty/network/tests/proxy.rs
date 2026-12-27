@@ -34,15 +34,18 @@ impl Proxy {
             network: Network {
                 hosts: vec![HOST.into()],
                 local_port: None,
+                model: None,
             },
             outside,
             refusals: refusals.clone(),
             patience,
+            quiet: LONG,
             shared: Arc::clone(shared),
         };
         let listeners = Listeners {
             proxy: listener,
             local: None,
+            model: None,
         };
         let (end, ended) = oneshot::channel();
         start(listeners, rules, ended).expect("a thread");
