@@ -23,7 +23,8 @@ pub struct ReviewHints {
 pub struct CriterionHint {
     pub criterion: String,
     pub is_there: IsThere,
-    /// The file that does it, as in the changes. There is always one with `Yes`.
+    /// The file that the AI looked at for it, as in the changes. There is always one with
+    /// `Yes`, and it does what the criterion asks for.
     pub path: Option<String>,
     /// What does it, or what is missing. There are always some with `Yes`.
     pub words: Option<String>,

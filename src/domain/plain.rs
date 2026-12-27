@@ -21,7 +21,7 @@ fn text(blocks: &[Block], beside: &Beside) -> String {
 /// The same, but nobody who is mentioned has a name.
 pub fn plain_without_names(blocks: &[Block]) -> String {
     let change = Change {
-        name: "@somebody",
+        name: "[somebody]",
         has_ticks: true,
     };
     plain(&change.all(blocks))
@@ -242,7 +242,7 @@ mod tests {
                 },
             ],
         };
-        assert_eq!(plain_without_names(&[done]), "[x] @somebody pays");
+        assert_eq!(plain_without_names(&[done]), "[x] [somebody] pays");
     }
 
     #[test]

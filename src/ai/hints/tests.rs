@@ -184,7 +184,7 @@ fn nobody_is_named_and_no_comment_is_sent() {
         .push(Block::Quote(vec![Block::Paragraph(vec![mention])]));
     let whole = data(&about(&changes(vec![card()]), Some(&story))).to_string();
     assert!(
-        whole.contains("> @somebody") && !whole.contains("Lena"),
+        whole.contains("> [somebody]") && !whole.contains("Lena"),
         "{whole}"
     );
     for comment in &story.comments {
@@ -587,6 +587,56 @@ fn many_short_criteria_take_no_more_room() {
     let criteria = data(&about(&all, Some(&story)))["story"]["criteria"].clone();
     let length = quote(&criteria, clean_lines).chars().count();
     assert!((9_000..10_100).contains(&length), "{length}");
+}
+
+#[test]
+fn a_yes_that_can_mean_two_files_is_unsure() {
+    let story = story(&["Visa"]);
+    let other = format!("ghp_{}", "c3D4".repeat(10));
+    let files = [token(), other].map(|token| long(&format!("{token}/a.rs"), 1, "pay();"));
+    let all = changes(files.to_vec());
+    let said = json!({
+        "number": "1",
+        "is_there": "yes",
+        "path": "(hidden)/a.rs",
+        "words": "In `pay`.",
+    });
+
+    let hints = read_hints(&answer(&[said], &[]), &about(&all, Some(&story)));
+
+    assert_eq!(hints.expect("hints").criteria[0].is_there, IsThere::Unsure);
+}
+
+/// Another path would be another program, and the AI would find faults in it.
+#[test]
+fn code_is_sent_with_its_paths() {
+    let line = format!("COPY {} /home/node/app", token());
+    let mut docker = long("Dockerfile", 1, &line);
+    if let ChangeBody::Rows(hunks) = &mut docker.body {
+        hunks[0].header = "@@ -1 +1 @@ WORKDIR /root/app".into();
+    }
+    let all = changes(vec![docker]);
+    let about = ToReviewWithHints {
+        text: "See /home/anna/notes",
+        ..about(&all, None)
+    };
+
+    let data = data(&about);
+
+    let wanted = [
+        "@@ -1 +1 @@ WORKDIR /root/app",
+        "1 +COPY (hidden) /home/node/app",
+    ];
+    assert_eq!(data["files"][0]["lines"], json!(wanted));
+    assert_eq!(data["text"], "See ~/notes");
+}
+
+/// Some programs would read the file that is named after it.
+#[test]
+fn our_instructions_name_no_file() {
+    let job = hints_job(&about(&changes(vec![card()]), None)).expect("a job");
+    let mut names = job.instructions.split('@').skip(1);
+    assert!(!names.any(|name| name.starts_with(char::is_alphanumeric)));
 }
 
 /// Nobody could check it, and nothing here is closer to a verdict.

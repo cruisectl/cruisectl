@@ -27,11 +27,13 @@ files. Each entry of `lines` begins with the name of the line, then a sign and t
 new, `-12 -` is gone, and `12  ` didn't change. An entry with `@@` starts another part of the file. \
 What lies between the parts isn't there, so you can't know it. Where a text ends with \
 `[cut here]`, the rest was too long. `left_out` names what you didn't get. `(hidden)` stands for \
-something that looks like a secret, such as a token or a password. In the story, text between `~~` \
-is struck out and no longer counts, `@somebody` stands for a person, and `[image]`, `[file]`, \
-`[link]`, `[extension]`, `[synced block]` and `[unknown content]` stand for something you can't \
-see. A comment of the story can have changed what it asks for: if `left_out` names them, say \
-`unsure` where that could be the reason.
+something that looks like a secret, such as a token or a password. In an address it can also be a \
+variable, so say only that somebody should look at it. In texts, but not in code, `~/` can stand \
+for the home folder of any user. In the story, text between `~~` is struck out and no longer \
+counts, `[somebody]` stands for a person, and `[image]`, `[file]`, `[link]`, `[extension]`, \
+`[synced block]` and `[unknown content]` stand for something you can't see. A comment of the story \
+can have changed what it asks for: if `left_out` names them, say `unsure` where that could be the \
+reason.
 
 `summary`: what changes for users or for other code, and how, in two to four short sentences. If \
 the title or the text of the pull request says something else than the lines, say so.
@@ -241,7 +243,7 @@ fn criteria(
         let said = said.filter(|_| material.has_criterion(at));
         let words = said.and_then(|said| line(&said.words, WORDS));
         let file = said.and_then(|said| file(&material.files, &said.path));
-        let can_be_checked = words.is_some() && file.is_some();
+        let can_be_checked = words.is_some() && file.is_some_and(|(_, is_sure)| is_sure);
         let is_there = match said.map(|said| said.is_there.as_str()) {
             Some(YES) if can_be_checked => IsThere::Yes,
             Some(NO) => IsThere::No,
