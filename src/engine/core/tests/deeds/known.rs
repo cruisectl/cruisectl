@@ -21,12 +21,16 @@ pub(super) async fn unclear(w: &World, request: u64, deed: &Deed) -> String {
     }
 }
 
-/// The words for the time have a test of their own. Here the real clock counts, and
-/// some seconds can pass on a busy computer.
-pub(super) fn was_just_posted(question: &str) -> bool {
+/// The words for the time have a test of their own. Here the real clock counts, so on a
+/// busy computer it can be as many seconds ago as have passed since the start.
+pub(super) fn was_just_posted(question: &str, start: Timestamp) -> bool {
+    let passed = Timestamp::now().duration_since(start).as_secs();
     let rest = question.strip_prefix("The same comment was posted ");
     let when = rest.and_then(|rest| rest.split_once(" ago. Post it again?\n"));
-    when.is_some_and(|(when, _)| when == "a moment" || when.ends_with(" seconds"))
+    when.is_some_and(|(when, _)| {
+        let seconds = when.strip_suffix(" seconds").map(str::parse::<i64>);
+        when == "a moment" || seconds.is_some_and(|it| it.is_ok_and(|it| it <= passed))
+    })
 }
 
 /// An engine that crashed while GitHub had the comment.
@@ -200,6 +204,7 @@ async fn the_same_deed_again_says_that_it_was_just_done() {
     let w = World::new().await;
     let deed = comment(&w.pr().id);
     w.ask(2, &deed).await;
+    let start = Timestamp::now();
     w.agree(1, &deed).await;
 
     // The question from before doesn't count any more.
@@ -208,7 +213,7 @@ async fn the_same_deed_again_says_that_it_was_just_done() {
     let NeedsConfirmation(question) = outcome else {
         panic!("{outcome:?}");
     };
-    assert!(was_just_posted(&question), "{question}");
+    assert!(was_just_posted(&question, start), "{question}");
     assert_eq!(w.hands.deeds().len(), 1);
 
     w.t.engine.saved().await;

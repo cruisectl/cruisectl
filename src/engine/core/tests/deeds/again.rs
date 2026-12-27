@@ -198,12 +198,13 @@ async fn after_two_lost_answers_the_oldest_try_is_no_answer_either() {
 #[tokio::test(start_paused = true)]
 async fn a_try_that_github_answered_is_not_mixed_up_with_an_older_one() {
     let (w, deed) = unclear_since(3 * DAYS).await;
+    let start = Timestamp::now();
     let sent = w.agree(2, &deed).await;
     assert!(matches!(sent, ActionOutcome::Made { .. }), "{sent:?}");
 
     let question = w.ask(3, &deed).await;
 
-    assert!(was_just_posted(&question), "{question}");
+    assert!(was_just_posted(&question, start), "{question}");
 }
 
 #[tokio::test(start_paused = true)]
