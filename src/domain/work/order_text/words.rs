@@ -59,14 +59,17 @@ pub(super) const FIX_WORDS: &str = "All comments are about the title or the desc
     since the branch began. If it is right, write `summary` in `pull_request` anew, true and \
     complete, and call the comment `fixed`. The title stays as it is, because only the user can \
     change it now: if the title is what is wrong, say in `summary` what is true instead. If a \
-    comment is wrong, reject it. A rejection doesn't count for one with `user_wants`.";
+    comment is wrong, reject it. A rejection doesn't count for one with `user_wants`. If you \
+    reject all of them, leave `summary` empty: your description stays as it is then.";
 pub(super) const FIX_PICKED: &str = "Look into each of the `picked_comments` too. If it is right and \
     has to do with the story, change the code so that it is settled. If it is wrong, change \
     nothing for it, settle the others all the same, and say in `cannot` which one it is and why, \
     so that the user can decide. What the user says about it in `orders` counts more.";
-pub(super) const ANSWERS: &str = "`answers` has one entry for each comment or file with a `number` that you \
-    have settled: its `number`, and in `how` either `fixed` or `rejected`. A rejection needs a `reason` in one or \
-    two sentences for the user; otherwise `reason` is `null`. Leave out what you \
-    haven't settled, and never call something fixed that isn't: your change is checked again.";
+pub(super) const ANSWERS: &str = "`answers` has one entry for each comment or file with a `number` \
+    that you have settled: its `number`, and in `how` either `fixed` or `rejected`. A rejection \
+    needs a `reason` in one or two sentences for the user, who can show it to everybody that \
+    reads the pull request. So write it like a comment there: about the code, without folders of \
+    this computer, logins or quotes from the story. Otherwise `reason` is `null`. Leave out what \
+    you haven't settled, and never call something fixed that isn't: your change is checked again.";
 /// If an agent has to answer in the form of a fix, but was told of no comments.
 pub const NO_ANSWERS: &str = "There are no comments this time, so `answers` is an empty list.";

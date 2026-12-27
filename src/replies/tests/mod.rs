@@ -29,6 +29,7 @@ fn remark(id: &str, who: &str, text: &str) -> Remark {
         is_bot: false,
         kind: RemarkKind::Thread,
         at: Timestamp::UNIX_EPOCH,
+        sent: None,
         edited: None,
         edited_by: None,
         text: text.into(),
@@ -96,6 +97,7 @@ fn talk(threads: Vec<Thread>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 

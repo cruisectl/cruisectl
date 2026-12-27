@@ -11,8 +11,8 @@ use super::rules::{RED_TESTS, TRIES, WaitKind};
 use super::turn::{Turn, tried};
 use super::waiting::forget;
 use super::{
-    Counts, Found, Hold, Merged, Need, Next, Open, Phase, Spent, Standstill, Step, StepEnd,
-    StepRecord, Why, Work, Yield,
+    Answer, Counts, Found, Hold, Merged, Need, Next, Open, Phase, Settled, Spent, Standstill, Step,
+    StepEnd, StepRecord, Why, Work, Yield,
 };
 
 /// Short enough to be read as a whole in the question.
@@ -269,8 +269,10 @@ impl Turn<'_> {
             // Nobody expects a change: there was no agent, or it only had to put the files in
             // order that a try before has left.
             (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
-            (_, Yield::OnlyWords { points, .. }) => self.ask_for_words(work, points),
-            (_, Yield::Reworded { .. }) => self.reworded(work),
+            (_, Yield::OnlyWords { points, says, .. }) => {
+                self.ask_for_words(work, points, says.as_deref())
+            }
+            (_, Yield::Reworded { answers, .. }) => self.reworded(work, answers),
             (Step::Build | Step::Fix, _) => self.built(work, seen, &later),
             _ if seen == Seen::Old => self.stands_still(work, Standstill::OldTree, &later),
             _ if seen == Seen::MaybeOld => {
@@ -303,22 +305,30 @@ impl Turn<'_> {
 
     /// The next thing to do is a look at GitHub and not a fix, since there is nothing to fix
     /// here. See [`Work::asks_for_words`].
-    fn ask_for_words(self, work: Work, points: &[Open]) -> Next {
+    fn ask_for_words(self, work: Work, points: &[Open], says: Option<&str>) -> Next {
         let orders = work.open.iter().filter(|open| open.order().is_some());
         let open = orders.chain(points).cloned().collect();
         let work = self.enter(Work { open, ..work }, Phase::Checking);
-        let (step, why) = (Step::Fix, WRONG_WORDS.into());
+        let why = match says {
+            Some(says) => format!("{WRONG_WORDS}. The agent says: {says}"),
+            None => WRONG_WORDS.into(),
+        };
+        let step = Step::Fix;
         self.ask(work, Need::StepFailed { step, why })
     }
 
     /// Sends the new words. The commit is the same, so only another review can tell whether they
-    /// are right now, or whether the agent has rejected a finding with good reason.
-    fn reworded(self, work: Work) -> Next {
+    /// are right now, or whether the agent has rejected a finding with good reason. Words that
+    /// never arrive aren't worth one.
+    fn reworded(self, work: Work, answers: &[Answer]) -> Next {
+        let is_rejected = |one: &Answer| matches!(one.how, Settled::Rejected(_));
+        let has_reasons = answers.iter().any(is_rejected);
         let orders = work.open.iter().filter(|open| open.order().is_some());
         let open = orders.cloned().collect();
         let work = Work {
             open,
-            reviewed: None,
+            reviewed: work.reviewed.filter(|_| !has_reasons),
+            has_new_words: !has_reasons,
             ..work
         };
         self.go_to(work, Step::Describe)

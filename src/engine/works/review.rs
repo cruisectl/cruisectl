@@ -105,14 +105,17 @@ pub struct Given {
     fixed_before: Vec<RemarkId>,
 }
 
-/// The title and the description of a pull request for an agent. Says what is left out.
-pub(super) fn shown_texts(texts: &PrTexts, briefing: &mut Briefing) -> Value {
-    let body = start_of(&texts.body, MOST_OF_DESCRIPTION);
-    if body.len() < texts.body.len() {
+/// The title and the description of a pull request for an agent, without the logins that we
+/// know. Says what is left out.
+pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Briefing) -> Value {
+    // A cut must not leave half of a secret.
+    let whole = hidden.redact(&texts.body);
+    let body = start_of(&whole, MOST_OF_DESCRIPTION);
+    if body.len() < whole.len() {
         let what = "the end of the description of the pull request, which is too long";
         briefing.left_out.push(what.into());
     }
-    json!({ "title": texts.title, "description": body })
+    json!({ "title": hidden.redact(&texts.title), "description": body })
 }
 
 impl Words {
@@ -171,7 +174,7 @@ impl Words {
             numbered(&given.criteria, |text| json!({ "text": text })),
         );
         briefing.add_guide(guide);
-        let texts = shown_texts(&texts, &mut briefing);
+        let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", texts);
         let (given, changes) = in_background(move || {
             let changes = changes_of(&given.changes);
@@ -320,7 +323,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
     }
 }
 
-async fn in_background<T: Send + 'static>(
+pub(super) async fn in_background<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Failure> {
     spawn_blocking(work).await.map_err(|_| Failure {
@@ -372,12 +375,12 @@ fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
 }
 
 #[derive(Default)]
-struct Changes {
-    shown: Vec<Value>,
-    left_out: Vec<String>,
+pub(super) struct Changes {
+    pub shown: Vec<Value>,
+    pub left_out: Vec<String>,
 }
 
-fn changes_of(files: &[FilePair]) -> Changes {
+pub(super) fn changes_of(files: &[FilePair]) -> Changes {
     let mut changes = Changes::default();
     let (mut size, mut more) = (0, 0);
     let end = Instant::now() + COMPARING;

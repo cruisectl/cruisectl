@@ -330,7 +330,7 @@ impl Task {
                 let note = kept.and_then(|kept| kept.after(&Answered::NotSent));
                 extra.notes.extend(note.map(|note| (NoteKind::Proof, note)));
                 extra.text = Some(TextNow::NotSent);
-                return Ending::Is(StepEnd::Done(Yield::Nothing));
+                return Ending::Is(StepEnd::Done(Yield::NotDescribed(None)));
             }
             Err(error) => Err(error),
         };
@@ -348,7 +348,10 @@ impl Task {
             extra.text = Some(TextNow::About(asked.criteria));
         }
         match answer {
-            Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
+            Answered::Theirs(why) => Ending::Is(StepEnd::Done(match record.step {
+                Step::Describe => Yield::NotDescribed(Some(why)),
+                _ => Yield::Noted(why),
+            })),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
             Answered::Failed(failure) => Ending::Is(failed(failure)),
             // Without a trace on GitHub, a look couldn't tell this from a lost answer.
@@ -438,7 +441,8 @@ async fn let_agent(task: &Task) -> Outcome {
             }));
         }
         Err(NoJob::OnlyWords { tree, points }) => {
-            return unspent(StepEnd::Done(Yield::OnlyWords { tree, points }));
+            let says = None;
+            return unspent(StepEnd::Done(Yield::OnlyWords { tree, points, says }));
         }
     };
     let Told { story, given } = told;
@@ -577,21 +581,30 @@ impl Task {
             other => return (other.clone(), nothing),
         }
         let outside = &self.hub.outside;
-        let done = |result| (StepEnd::Done(result), Vec::new());
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
-            Reading::Plan(text) => done(Yield::Plan(text)),
-            Reading::Reworded(built) => match outside.folders.tree(place).await {
+            Reading::Plan { text, checks } => {
+                let notes = checks.into_iter().map(|note| (NoteKind::Proof, note));
+                (StepEnd::Done(Yield::Plan(text)), notes.collect())
+            }
+            Reading::Reworded(built, words) => match outside.folders.tree(place).await {
                 Ok(tree) => {
-                    let answers = built.answers;
+                    let result = Yield::Reworded {
+                        tree,
+                        answers: built.answers,
+                        has_words: words.is_some(),
+                    };
                     let mut notes = about_findings(built.notes);
-                    notes.extend(script.notes(&self.record, end));
-                    (StepEnd::Done(Yield::Reworded { tree, answers }), notes)
+                    notes.extend(words.map(|note| (NoteKind::Proof, note)));
+                    (StepEnd::Done(result), notes)
                 }
                 Err(failure) => (failed(failure), nothing),
             },
-            Reading::NoWords(points) => match outside.folders.tree(place).await {
-                Ok(tree) => done(Yield::OnlyWords { tree, points }),
+            Reading::NoWords(points, says) => match outside.folders.tree(place).await {
+                Ok(tree) => {
+                    let result = Yield::OnlyWords { tree, points, says };
+                    (StepEnd::Done(result), nothing)
+                }
                 Err(failure) => (failed(failure), nothing),
             },
             Reading::Built(built) => match outside.folders.tree(place).await {

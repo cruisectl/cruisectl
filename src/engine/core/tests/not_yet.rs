@@ -107,7 +107,8 @@ async fn an_engine_that_stops_before_another_try_says_what_jira_answered() {
 
     let text = "Only partly undone. PAY-155 was in Sprint 42 (at the end) and is now in the \
                 backlog. Someone else moved it. Done: PAY-155 to Sprint 42. \
-                Not done: PAY-155 before PAY-157.";
+                Not done: PAY-155 before PAY-157. \
+                Look at it before you move it again.";
     assert_eq!(task.await.expect("act"), failed(text));
 }
 

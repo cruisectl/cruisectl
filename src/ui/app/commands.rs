@@ -46,6 +46,7 @@ impl App {
                 prompt.story = self.story_to_comment();
                 self.prompt = Some(prompt);
             }
+            Cmd::Menu => self.open_all_actions(),
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {
                 self.say_when_it_syncs();

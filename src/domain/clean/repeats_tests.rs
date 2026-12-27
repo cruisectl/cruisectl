@@ -25,6 +25,7 @@ fn thread(name: &str, second: i64) -> Thread {
         edited_by: None,
         kind: RemarkKind::Thread,
         at: at(second),
+        sent: None,
         edited: None,
         text: WORDS.into(),
         is_cut: false,
@@ -59,6 +60,7 @@ fn repeats(threads: Vec<Thread>) -> Vec<(String, Vec<String>)> {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     };
     let name = |remark: SeenRemark| remark.id.0;
     let names = |repeat: Repeat| {
@@ -216,6 +218,7 @@ fn an_answer_to_one_of_them_is_one_to_all_that_say_the_same() {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     };
     for (name, same, answers, unread) in [
         ("A", "BC", ["early", "late"].as_slice(), 3),

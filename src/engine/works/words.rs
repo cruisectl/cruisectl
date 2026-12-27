@@ -18,7 +18,7 @@ use super::outside::{
 };
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
-use super::texts::PrMeans;
+use super::texts::{PrMeans, ReasonTurn};
 use super::{fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
@@ -88,6 +88,7 @@ pub struct Words {
     pub clock: Arc<dyn Clock>,
     /// The logins that cruisectl knows.
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
 }
 
 /// The part of each answer that lets an agent say no.
@@ -231,6 +232,17 @@ impl Briefing {
     pub(super) fn add_order(&mut self, order: &FixOrder) {
         self.data.extend(order.data.clone());
         self.words.push_str(&order.explains);
+    }
+
+    /// What the user has told with the story.
+    fn add_first_orders(&mut self, saved: &SavedWork) {
+        if let Some(words) = &saved.beside.words {
+            self.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
+        }
+        if saved.beside.are_words_lost {
+            let what = "what the user told you with the story, which can't be read any more";
+            self.left_out.push(what.into());
+        }
     }
 
     pub(super) fn add_guide(&mut self, guide: Guide) {
@@ -479,26 +491,23 @@ impl Script for Words {
                 briefing.explain("template_headings", headings.into(), HEADINGS);
             }
         }
-        if let Some(words) = &saved.beside.words {
-            briefing.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
-        }
-        if saved.beside.are_words_lost {
-            let what = "what the user told you with the story, which can't be read any more";
-            briefing.left_out.push(what.into());
-        }
+        briefing.add_first_orders(saved);
         let has_begun = self
             .add_course(&mut briefing, saved, record, &wanted, told.changed)
             .await?;
+        let (checks, to_check) = self
+            .add_criteria(&mut briefing, saved, record, &story.criteria)
+            .await?;
         let (mut task, shape) = match &fix {
-            _ if step == Step::Plan => (plan::task(), plan::shape()),
+            _ if step == Step::Plan => plan::order(checks),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
-                fix.add_to(&mut briefing);
+                fix.add_to(&mut briefing, &self.hidden);
                 (fix::task(fix, &wanted.undo), fix::shape())
             }
         };
         // That task says it already.
-        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.texts.is_some());
+        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some());
         if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX
@@ -526,7 +535,9 @@ impl Script for Words {
                 limits,
             },
             story: Some(told),
-            given: fix.map(|fix| Given::Fix(fix.given)),
+            given: fix
+                .map(|fix| Given::Fix(fix.given))
+                .or(to_check.map(Given::Plan)),
         })
     }
 
@@ -569,7 +580,14 @@ impl Script for Words {
             return no_answer("the agent gave no answer");
         };
         match record.step {
-            Step::Plan => plan::read(answer),
+            Step::Plan => {
+                let asked = match given {
+                    Some(Given::Plan(asked)) => Some(asked),
+                    _ => None,
+                };
+                let work = saved.work.id;
+                self.read_plan(work, record.attempt, asked, answer).await
+            }
             Step::Build => build::read(answer),
             Step::Fix => {
                 let given = match given {
@@ -628,6 +646,10 @@ impl Script for Words {
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
         self.sources.criteria(saved).await
+    }
+
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        self.reasons(saved, reasons).await
     }
 
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {

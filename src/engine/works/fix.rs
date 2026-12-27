@@ -7,6 +7,7 @@ use super::build::{self, RULES, Undo};
 use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
+use super::reword::{ForWords, is_worth_a_review};
 use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
 use crate::clean::clean;
@@ -15,7 +16,6 @@ use crate::domain::work::{
     answers_shape, fix_order, read_answers, words_order,
 };
 use crate::domain::{StoryDetails, in_quotes};
-use crate::ports::PrTexts;
 
 /// If nothing is open but what the user wants, or tests that fail.
 const TASK: &str = "Your change is in a pull request. Go on with it now: do what `orders`, `undo` \
@@ -80,8 +80,8 @@ pub(super) struct Order {
     pub given: Given,
     /// It is only about files that a try before has left half done.
     pub is_left_over: bool,
-    /// Those of the pull request, if nothing else is wrong.
-    pub texts: Option<PrTexts>,
+    /// What an agent needs that only looks for other words. `None` if it does something else.
+    pub words: Option<ForWords>,
 }
 
 impl Words {
@@ -146,7 +146,8 @@ impl Words {
                     tree,
                     points: points.clone(),
                 };
-                let order = self.order_for_words(work, record, words, points).await?;
+                let order = self.order_for_words(work, record, words, points, &findings);
+                let order = order.await?;
                 return order.ok_or(nothing);
             }
             if !self.can_be_ours(work, record).await? {
@@ -171,7 +172,7 @@ impl Words {
             text: order,
             given,
             is_left_over: !has_task,
-            texts: None,
+            words: None,
         })
     }
 
@@ -197,7 +198,11 @@ impl Words {
             return no_answer("nobody knows what the agent was asked");
         };
         if let Some(why) = cannot(answer) {
-            return Reading::GaveUp(why);
+            return if given.is_about_words() {
+                Reading::NoWords(given.words.clone(), Some(why))
+            } else {
+                Reading::GaveUp(why)
+            };
         }
         if answer.get("cannot").is_none() {
             return no_answer("the agent gave no answer");
@@ -229,23 +234,30 @@ impl Words {
         let head = work.pushed.as_ref();
         let note = head.and_then(|head| known.claims_note(head, &given.asked, &built.answers));
         built.notes.extend(note);
-        if given.is_about_words() {
-            match self.has_words(work, &given.words, &built, answer).await {
-                Ok(true) => {}
-                Ok(false) => return Reading::NoWords(given.words.clone()),
+        let new_words = if given.is_about_words() {
+            match self.new_words(work, answer).await {
+                Ok(new) if is_worth_a_review(&given.words, &built, new.is_some()) => Some(new),
+                Ok(_) => {
+                    let reasons = read.against_user.into_iter().map(|one| one.reason);
+                    let reasons = reasons.collect::<Vec<_>>().join(" ");
+                    let says = Some(reasons).filter(|reasons| !reasons.is_empty());
+                    return Reading::NoWords(given.words.clone(), says);
+                }
                 Err(failure) => return Reading::Failed(failure),
             }
-        }
+        } else {
+            None
+        };
         // They stay open, but the user can read why.
         let against = read.against_user.into_iter().map(|one| Answer {
             point: one.point,
             how: Settled::Rejected(one.reason),
         });
         built.answers.extend(against);
-        if given.is_about_words() {
-            return Reading::Reworded(built);
+        match new_words {
+            Some(new) => Reading::Reworded(built, new),
+            None => Reading::Built(built),
         }
-        Reading::Built(built)
     }
 
     /// The newest answers that the writer hasn't got below the comments that it was asked about.

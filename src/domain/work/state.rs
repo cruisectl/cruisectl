@@ -16,6 +16,10 @@ use crate::domain::{PrId, Sha, StoryKey};
 /// A work and how far it is. [`Work::read`] reads what any version has saved,
 /// so a new field needs a default there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, each saved under its own name"
+)]
 pub struct Work {
     pub id: WorkId,
     pub story: StoryKey,
@@ -44,6 +48,9 @@ pub struct Work {
     pub is_ready: bool,
     /// The user knows that it is ready and still wants the rest to be finished.
     pub is_finishing: bool,
+    /// The pull request goes to the team at this moment, so nothing may begin.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_sending: bool,
     /// What is left to do, as far as we know.
     pub open: Vec<Open>,
     /// Orders that an agent has carried out in the folder. GitHub doesn't have
@@ -72,6 +79,10 @@ pub struct Work {
     pub described: Option<Sha>,
     /// The criteria that the story had then, if somebody knew them.
     pub described_criteria: Option<Vec<CriterionId>>,
+    /// An agent has written other words for the description because of a review, and GitHub
+    /// doesn't have them yet. Only once it has them, another review can find something else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_new_words: bool,
     /// What it waits for, if that passes without the user.
     pub wait: Option<Waiting>,
     /// How long it has waited for this commit, once per kind of wait.
@@ -226,6 +237,7 @@ impl Work {
             pr: None,
             is_ready: false,
             is_finishing: false,
+            is_sending: false,
             open: Vec::new(),
             carried_out: Vec::new(),
             begun: Vec::new(),
@@ -240,6 +252,7 @@ impl Work {
             files: Files::default(),
             described: None,
             described_criteria: None,
+            has_new_words: false,
             wait: None,
             waited: Vec::new(),
             counts: Counts::default(),
@@ -269,6 +282,12 @@ impl Work {
     /// Whether it is known which story and which branch it is about.
     pub(super) fn has_place(&self) -> bool {
         ![&self.story.0, &self.repo, &self.branch].contains(&&String::new())
+    }
+
+    /// Whether a push has begun that nobody has seen the end of.
+    pub fn is_pushing(&self) -> bool {
+        let is_push = |record: &StepRecord| record.step == Step::Push && record.attempt > 0;
+        self.step.as_ref().is_some_and(is_push)
     }
 
     /// Whether an agent runs for it or may still run, also while the user is

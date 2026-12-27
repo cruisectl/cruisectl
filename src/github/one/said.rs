@@ -1,8 +1,6 @@
 //! What people and AIs said about a pull request, and what each of them still
 //! waits for.
 
-use std::collections::HashMap;
-
 use jiff::Timestamp;
 use serde::Deserialize;
 
@@ -240,10 +238,6 @@ impl Said {
         let approvals: Vec<_> = approvals.map(|x| (x.author(), x.at())).collect();
         let given = who_only_commented(&reviews, around);
         let texts = texts_of(&reviews, doubts.is_empty(), around);
-        let sent = threads.iter().flat_map(|thread| &thread.comments.nodes);
-        let sent = sent.flatten();
-        let sent = sent.filter_map(|x| Some((x.id.clone(), x.published_at?)));
-        let sent: HashMap<String, Timestamp> = sent.collect();
         let threads = threads.into_iter().filter_map(|x| of_lines(x, around));
         let comments = comments.into_iter().map(|x| below(x, around));
         let mut threads: Vec<_> = threads.chain(comments).chain(texts).collect();
@@ -253,14 +247,11 @@ impl Said {
             has_pending_review,
             is_cut: is_cut || has_long_thread,
             is_refused: false,
+            for_others: Vec::new(),
         };
         let talk = talk.with_open(&around.author, &approvals);
-        let mut heads = talk.heads();
-        for head in &mut heads {
-            head.sent = sent.get(&head.id.0).copied();
-        }
         Self {
-            heads,
+            heads: talk.heads(),
             repeats: talk.repeats(),
             ai_remarks: talk.ai_remarks(),
             talk,
@@ -374,6 +365,7 @@ fn texts_of(
                 is_bot: is_copilot || review.author.as_ref().is_some_and(Account::is_bot),
                 kind,
                 at: review.at(),
+                sent: None,
                 edited: review.last_edited_at,
                 edited_by,
                 text,
@@ -406,6 +398,7 @@ fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
         is_bot: comment.is_copilot_code_review || author.is_some_and(Account::is_bot),
         kind: RemarkKind::Thread,
         at: comment.created_at,
+        sent: comment.published_at,
         edited,
         edited_by: other_editor(edited, comment.editor.as_ref(), &person(author)),
         text,

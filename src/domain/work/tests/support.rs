@@ -254,3 +254,12 @@ pub fn looks(next: &Next) -> Step {
         other => panic!("nothing to look up but {other:?} in {:?}", next.work),
     }
 }
+
+/// The user has sent it to the team and knew its question and all that GitHub doesn't have.
+pub fn send_knowingly(work: &Work) -> Next {
+    let told = Told {
+        left: work.left_over(),
+        points: work.hold.iter().flat_map(Hold::points).collect(),
+    };
+    wish(work, Wish::Sent(told))
+}

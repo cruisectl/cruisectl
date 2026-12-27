@@ -296,6 +296,27 @@ fn an_order_for_other_words_has_only_what_is_about_them() {
     assert!(nothing.asked.is_empty() && nothing.data.is_empty());
 }
 
+/// What is left out stays open, and what the user wants comes first.
+#[test]
+fn an_order_about_the_words_has_an_end() {
+    let long = "refunds are missing ".repeat(100);
+    let words = |number: usize| AiFinding {
+        about: About::NotDescribed,
+        more: Some(said(&long)),
+        ..finding(&format!("f{number}"), &long)
+    };
+    let mut findings: Vec<AiFinding> = (0..45).map(words).collect();
+    findings[44].decision = Some(Decision::Wants);
+
+    let order = Case::with_findings(findings).words_order();
+
+    assert_eq!(order.asked[0], finding_point("f44"));
+    assert!((2..45).contains(&order.asked.len()));
+    let comments = order.data["comments"].as_array().expect("comments");
+    assert_eq!(comments.len(), order.asked.len());
+    assert!(order.data["comments"].to_string().len() < 70 * 1024);
+}
+
 #[test]
 fn what_the_reviewer_adds_belongs_to_the_order() {
     let again = AiFinding {

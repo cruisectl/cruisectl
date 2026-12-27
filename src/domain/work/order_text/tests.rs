@@ -238,6 +238,7 @@ fn talk(threads: Vec<Thread>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
@@ -277,6 +278,7 @@ fn remark(id: &str, text: &str) -> Remark {
         edited_by: None,
         kind: RemarkKind::Thread,
         at: at(1),
+        sent: None,
         edited: None,
         text: text.into(),
         is_cut: false,

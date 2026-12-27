@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
+use crate::domain::agreed;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
@@ -332,13 +333,17 @@ pub trait Folders: Send + Sync {
 /// What an agent has said, as far as its step needs it.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Reading {
-    /// The text of the plan.
-    Plan(String),
+    Plan {
+        text: String,
+        /// The checks that it names, which are saved together with the end of the step.
+        checks: Option<Note>,
+    },
     Built(Built),
-    /// The writer has only changed the words of the pull request.
-    Reworded(Built),
-    /// It has found no other words for these.
-    NoWords(Vec<Open>),
+    /// The writer was only asked about the words of the pull request. With the new ones, if it
+    /// has any.
+    Reworded(Built, Option<Note>),
+    /// It has found no other words for these, and may say why.
+    NoWords(Vec<Open>, Option<String>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -380,7 +385,7 @@ pub enum NoJob {
         not_told: Vec<Open>,
     },
     /// The same, but these points are about the title or the description of the pull request,
-    /// and an agent has already tried to find other words.
+    /// and an agent has already tried to find other words, or they could never arrive.
     OnlyWords {
         tree: Tree,
         points: Vec<Open>,
@@ -405,6 +410,8 @@ pub struct Assignment {
 /// What an agent was given, if its answer can only be read with it.
 #[derive(Clone)]
 pub enum Given {
+    /// The criteria that need a check.
+    Plan(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
 }
@@ -452,6 +459,10 @@ pub trait Script: Judge {
 
     /// The criteria that the story has now. An error is for the user.
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String>;
+
+    /// What others may read of these reasons of the writer, or `None` for each that has to stay
+    /// here. Everybody can read the pull request if nobody knows better.
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>>;
 
     /// Whether the settings of now ask Copilot for a review of this work.
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;

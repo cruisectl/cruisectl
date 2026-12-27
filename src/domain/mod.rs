@@ -15,6 +15,7 @@ mod checks;
 mod clean;
 mod closing;
 mod code_file;
+pub mod code_owners;
 mod copilot_review;
 mod criteria;
 mod deed;
@@ -53,6 +54,7 @@ mod sprints;
 mod story;
 mod subject;
 mod to_review;
+mod to_team;
 mod unsaved;
 mod waiting;
 pub mod work;
@@ -89,7 +91,8 @@ pub use copilot_review::{
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
-    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, question, question_about,
+    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, push_first, question,
+    question_about, told_to,
 };
 pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
 pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
@@ -149,6 +152,7 @@ pub use subject::{
     Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
+pub use to_team::{AboutWork, Left, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,

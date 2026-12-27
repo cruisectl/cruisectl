@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::agreed_tests::look;
 use super::story_tests::failed_check;
 use super::world::weak_change;
 use super::*;
@@ -41,8 +42,12 @@ pub(super) fn usual() -> Value {
 
 /// The pull request that a work opens after this turn of its agent.
 pub(super) async fn opened(plan: Plan, turn: Turn, change: impl FnOnce(&Team)) -> FakePr {
-    let team = Team::new([Turn::plans(), turn]);
+    let team = Team::new([]);
     change(&team);
+    let story = team.story.lock().expect("a story").clone();
+    let criteria = story.map_or(0, |story| story.criteria.len());
+    let checks = (1..=criteria).map(|number| look(number, "The form"));
+    team.add_turns([Turn::plans_with(checks.collect()), turn]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
     let mut new = new_work(1);
@@ -413,7 +418,7 @@ pub(super) fn told_by(stage: &Stage, id: WorkId, kind: Step) -> Vec<Yield> {
 }
 
 pub(super) fn is_noted(done: &Yield, part: &str) -> bool {
-    matches!(done, Yield::Noted(words) if words.contains(part))
+    matches!(done, Yield::Noted(words) | Yield::NotDescribed(Some(words)) if words.contains(part))
 }
 
 /// GitHub can't refuse it, so the user has to hear that a change can be gone.

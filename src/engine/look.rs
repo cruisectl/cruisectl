@@ -6,7 +6,7 @@ use super::trouble::Source;
 use crate::domain::{Content, Subject};
 use crate::ports::{LOOK_LIMIT, PortError};
 
-const LOGIN_CHANGED: &str = "The login changed meanwhile.";
+pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
     /// Works are here, and what a proof needs is in their folder and in the logs of GitHub.
@@ -34,6 +34,10 @@ impl Engine {
             let to = self.story_to_review(story, repo).await?;
             return Ok(Box::new(Content::ToReview(to)));
         }
+        if let Subject::ToTeam(pr) = at {
+            let team = self.notes_for_team(pr).await?;
+            return Ok(Box::new(Content::ToTeam(Box::new(team))));
+        }
         if let Subject::Report(of) = at {
             let report = self.report_of(of).await?;
             return Ok(Box::new(Content::Report(Box::new(report))));
@@ -44,14 +48,22 @@ impl Engine {
         let since = self.lock().github.begins_look();
         let ask = async move { github.look(&asked).await };
         let content = self.ask_github_for_user(login, ask).await?;
-        let mut state = self.lock();
-        let is_same_login = *self.github_logins().borrow() == login;
-        if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
-            && is_same_login
-        {
-            state.github.keep_plan(id, plan, since);
-        }
-        Ok(Box::new(state.github.with_answers(&at, content)))
+        let content = {
+            let mut state = self.lock();
+            let is_same_login = *self.github_logins().borrow() == login;
+            if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
+                && is_same_login
+            {
+                state.github.keep_plan(id, plan, since);
+            }
+            state.github.with_answers(&at, content)
+        };
+        Ok(Box::new(match (&at, content) {
+            (Subject::Talk(pr), Content::Talk(talk)) => {
+                Content::Talk(self.with_reasons(pr, talk).await)
+            }
+            (_, content) => content,
+        }))
     }
 
     /// Asks something that somebody waits for, with this login. The error is for the user.

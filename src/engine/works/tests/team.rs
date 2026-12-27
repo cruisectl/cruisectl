@@ -5,11 +5,20 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 
 use super::folders::COPY;
+use super::form_tests::find;
 use super::*;
 use crate::agent::PriceOf;
 use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
+
+/// Which answers the program of an agent lets through.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Any,
+    /// Only those in the form of the job, as real programs do.
+    OfJob,
+}
 
 /// What an agent does in one step.
 #[derive(Clone)]
@@ -29,6 +38,7 @@ pub struct Turn {
     pub is_unpriced: bool,
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
+    pub form: Form,
 }
 
 impl Turn {
@@ -42,6 +52,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            form: Form::Any,
         }
     }
 
@@ -52,6 +63,35 @@ impl Turn {
             "risks": ["The service can be slow"],
             "cannot": null,
         }))
+    }
+
+    /// The same, with these checks for the criteria that it was asked about.
+    pub fn plans_with(checks: Value) -> Self {
+        let mut turn = Self::plans();
+        turn.answer.as_mut().expect("an answer")["checks"] = checks;
+        turn
+    }
+
+    pub fn with_checked_form(self) -> Self {
+        Self {
+            form: Form::OfJob,
+            ..self
+        }
+    }
+
+    /// What is left of it if the answer doesn't have the form of this job.
+    fn for_job(mut self, job: &StepJob) -> Self {
+        let shape = job.shape.as_ref().filter(|_| self.form == Form::OfJob);
+        if let (Some(shape), Some(answer)) = (shape, &self.answer) {
+            self.answer = find(answer, shape);
+            if self.answer.is_none() {
+                self.end = StepEnd::Failed {
+                    why: "The agent gave no answer in the form that it was asked for".into(),
+                    again: true,
+                };
+            }
+        }
+        self
     }
 
     /// Whether the story is ready.
@@ -90,6 +130,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            form: Form::Any,
         }
     }
 }
@@ -142,6 +183,7 @@ pub struct Team {
     /// How long Jira takes for its answer.
     pub story_takes: Mutex<Duration>,
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
     /// The criteria that were read before and still count while Jira is silent.
@@ -177,6 +219,7 @@ impl Team {
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
+            reasons: ReasonTurn::default(),
             is_silent: AtomicBool::new(false),
             known: Mutex::default(),
             jira: Mutex::default(),
@@ -235,6 +278,7 @@ impl Team {
             answers: world.clone(),
             clock: outside.clock.clone(),
             hidden: self.hidden.clone(),
+            reasons: self.reasons.clone(),
         };
         Outside {
             runner: Arc::new(crew),
@@ -337,6 +381,7 @@ impl StepRunner for Crew {
             let turn = team.turns.lock().expect("turns").pop_front();
             turn.expect("nobody should ask an agent any more")
         };
+        let turn = turn.for_job(&job);
         let is_reading = turn.adds.is_empty() && turn.removes.is_empty();
         assert!(is_reading || job.rights == Rights::Write);
         let jobs = if is_check {

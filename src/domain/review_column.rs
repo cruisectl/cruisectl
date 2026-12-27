@@ -429,6 +429,11 @@ fn last_column(columns: &[Column]) -> Option<usize> {
         .rposition(|column| !column.statuses.is_empty())
 }
 
+/// Whether the name has to do with a review, perhaps with another one than the team's.
+pub(super) fn is_about_review(name: &str) -> bool {
+    !matches!(meaning(name), Meaning::Other)
+}
+
 enum Meaning {
     Review,
     Perhaps,
