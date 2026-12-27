@@ -481,6 +481,114 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "CountChecks": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "of": {
+                  "Selected": [
+                    "PAY-1"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "CountChecks": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "of": {
+                  "Sprint": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "CheckMany": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "stories": [
+                  "PAY-1"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": "StopChecks"
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "Improve": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "note": "Shorter",
+                "story": "PAY-1"
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -692,6 +800,21 @@
             "Changes": {
               "number": 12,
               "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Since": {
+              "from": "0ld",
+              "pr": {
+                "number": 12,
+                "repo": "shop/pay"
+              },
+              "to": "a1b2c3"
             }
           }
         }
@@ -2324,6 +2447,32 @@
     ],
     [
       {
+        "Seen": {
+          "head": "a1b2c3",
+          "pr": {
+            "number": 12,
+            "repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "OpenFile": {
+          "ask": 1,
+          "wish": {
+            "head": "a1b2c3",
+            "line": 45,
+            "path": "src/tax.rs",
+            "pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            },
+            "text": "let tax = net * rate;"
+          }
+        }
+      }
+    ],
+    [
+      {
         "OnScreen": {
           "Pr": {
             "number": 12,
@@ -2711,6 +2860,7 @@
             "Start": {
               "agent": "claude",
               "branch": "feat/PAY-1-pay-by-card",
+              "fresh": "The agent before has a commit.",
               "instructions": "Build it.",
               "model": "opus",
               "repo": "shop/pay",
@@ -2777,6 +2927,10 @@
             "run": 7
           }
         ],
+        "checks": {
+          "all": 3,
+          "done": 1
+        },
         "columns": [
           {
             "limits": {
@@ -2874,6 +3028,22 @@
           "name": "Alex"
         },
         "is_cut": true,
+        "last_looks": [
+          {
+            "before": {
+              "at": "1970-01-01T00:00:04Z",
+              "commit": "0ld"
+            },
+            "newest": {
+              "at": "1970-01-01T00:00:06Z",
+              "commit": "a1b2c3"
+            },
+            "pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        ],
         "log": [
           {
             "actor": "Me",
@@ -5816,7 +5986,8 @@
                 },
                 "thread": {
                   "id": "PRRT_1",
-                  "is_resolved": true
+                  "is_resolved": true,
+                  "unread": 0
                 }
               }
             ],
@@ -6948,6 +7119,75 @@
               "Ended": "EngineLost"
             },
             "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Limited": {
+                "goes_on": true,
+                "text": "It resets at 3 pm."
+              }
+            },
+            "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Limited": {
+                "goes_on": false,
+                "text": "It resets at 3 pm."
+              }
+            },
+            "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": 7,
+              "email": "alex@example.com",
+              "site": "example.atlassian.net"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": {
+              "Waiting": {
+                "text": "Press Enter.",
+                "wants": "GoOn"
+              }
+            },
+            "story": "PAY-1"
           }
         ],
         "shells": [
@@ -8032,9 +8272,10 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "StepLimit": {
-                  "kind": "Turns",
-                  "step": "Build"
+                "PriceUnknown": {
+                  "is_limited": true,
+                  "step": "Fix",
+                  "why": "it stopped"
                 }
               }
             },
@@ -8073,7 +8314,12 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "UsageLimit"
+              "Needs": {
+                "StepLimit": {
+                  "kind": "Turns",
+                  "step": "Build"
+                }
+              }
             },
             "id": "00000000-0000-0000-0000-00000000000f",
             "last_run": null,
@@ -8105,9 +8351,7 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "Login": "claude /login"
-              }
+              "Needs": "UsageLimit"
             },
             "id": "00000000-0000-0000-0000-000000000010",
             "last_run": null,
@@ -8147,7 +8391,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "GaveUp": "I can't"
+                "Login": "claude /login"
               }
             },
             "id": "00000000-0000-0000-0000-000000000011",
@@ -8188,7 +8432,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "StepUnclear": "Open"
+                "GaveUp": "I can't"
               }
             },
             "id": "00000000-0000-0000-0000-000000000012",
@@ -8228,7 +8472,9 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "TestsRed"
+              "Needs": {
+                "StepUnclear": "Open"
+              }
             },
             "id": "00000000-0000-0000-0000-000000000013",
             "last_run": null,
@@ -8265,7 +8511,7 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "NoChange"
+              "Needs": "TestsRed"
             },
             "id": "00000000-0000-0000-0000-000000000014",
             "last_run": null,
@@ -8297,9 +8543,7 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "WorkLimit": "Price"
-              }
+              "Needs": "NoChange"
             },
             "id": "00000000-0000-0000-0000-000000000015",
             "last_run": null,
@@ -8334,6 +8578,47 @@
               "is_question": false,
               "part": {
                 "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WorkLimit": "Price"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000016",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
               }
             },
             "has_begun": true,
@@ -8376,7 +8661,7 @@
                 ]
               }
             },
-            "id": "00000000-0000-0000-0000-000000000016",
+            "id": "00000000-0000-0000-0000-000000000017",
             "last_run": null,
             "left": null,
             "me": null,
@@ -8405,10 +8690,10 @@
             "branch": "feat/pay-1",
             "copilot": {
               "can_ask": true,
-              "can_skip": true,
+              "can_skip": false,
               "is_question": false,
               "part": {
-                "LeftOut": "It never came."
+                "Off": "No reviews are left."
               }
             },
             "has_begun": true,
@@ -8454,49 +8739,6 @@
                 }
               }
             },
-            "id": "00000000-0000-0000-0000-000000000017",
-            "last_run": null,
-            "left": null,
-            "me": null,
-            "phase": "Checking",
-            "place": null,
-            "pr": null,
-            "repo": "shop/pay",
-            "round": 2,
-            "since": "1970-01-01T00:00:01Z",
-            "spent": {
-              "is_price_complete": true,
-              "micro_dollars": null,
-              "seconds": 0,
-              "tokens": null,
-              "turns": null
-            },
-            "step": null,
-            "story": "PAY-1",
-            "trouble": null,
-            "wait": null,
-            "wrong_words": []
-          },
-          {
-            "account": null,
-            "agent": null,
-            "branch": "feat/pay-1",
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": {
-                "Off": "No reviews are left."
-              }
-            },
-            "has_begun": true,
-            "hold": {
-              "Needs": {
-                "RerunsUsed": {
-                  "run": 5
-                }
-              }
-            },
             "id": "00000000-0000-0000-0000-000000000018",
             "last_run": null,
             "left": null,
@@ -8532,7 +8774,11 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "MergesUsed"
+              "Needs": {
+                "RerunsUsed": {
+                  "run": 5
+                }
+              }
             },
             "id": "00000000-0000-0000-0000-000000000019",
             "last_run": null,
@@ -8564,7 +8810,7 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": "ReviewsUsed"
+              "Needs": "MergesUsed"
             },
             "id": "00000000-0000-0000-0000-00000000001a",
             "last_run": null,
@@ -8599,6 +8845,45 @@
               "is_question": false,
               "part": {
                 "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "ReviewsUsed"
+            },
+            "id": "00000000-0000-0000-0000-00000000001b",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
               }
             },
             "has_begun": true,
@@ -8641,7 +8926,7 @@
                 ]
               }
             },
-            "id": "00000000-0000-0000-0000-00000000001b",
+            "id": "00000000-0000-0000-0000-00000000001c",
             "last_run": null,
             "left": null,
             "me": null,
@@ -8670,10 +8955,10 @@
             "branch": "feat/pay-1",
             "copilot": {
               "can_ask": true,
-              "can_skip": true,
+              "can_skip": false,
               "is_question": false,
               "part": {
-                "LeftOut": "It never came."
+                "Off": "No reviews are left."
               }
             },
             "has_begun": true,
@@ -8765,45 +9050,6 @@
                 }
               }
             },
-            "id": "00000000-0000-0000-0000-00000000001c",
-            "last_run": null,
-            "left": null,
-            "me": null,
-            "phase": "Checking",
-            "place": null,
-            "pr": null,
-            "repo": "shop/pay",
-            "round": 2,
-            "since": "1970-01-01T00:00:01Z",
-            "spent": {
-              "is_price_complete": true,
-              "micro_dollars": null,
-              "seconds": 0,
-              "tokens": null,
-              "turns": null
-            },
-            "step": null,
-            "story": "PAY-1",
-            "trouble": null,
-            "wait": null,
-            "wrong_words": []
-          },
-          {
-            "account": null,
-            "agent": null,
-            "branch": "feat/pay-1",
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": {
-                "Off": "No reviews are left."
-              }
-            },
-            "has_begun": true,
-            "hold": {
-              "Needs": "ForeignCommit"
-            },
             "id": "00000000-0000-0000-0000-00000000001d",
             "last_run": null,
             "left": null,
@@ -8839,12 +9085,7 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "PrClosed": {
-                  "number": 12,
-                  "repo": "shop/pay"
-                }
-              }
+              "Needs": "ForeignCommit"
             },
             "id": "00000000-0000-0000-0000-00000000001e",
             "last_run": null,
@@ -8876,7 +9117,12 @@
             "copilot": null,
             "has_begun": true,
             "hold": {
-              "Needs": "ConflictUnclear"
+              "Needs": {
+                "PrClosed": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
             },
             "id": "00000000-0000-0000-0000-00000000001f",
             "last_run": null,
@@ -8915,9 +9161,7 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": {
-                "CheckNeedsYou": "deploy"
-              }
+              "Needs": "ConflictUnclear"
             },
             "id": "00000000-0000-0000-0000-000000000020",
             "last_run": null,
@@ -8957,11 +9201,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "Unproven": [
-                  {
-                    "ChecksChanged": "a.yml"
-                  }
-                ]
+                "CheckNeedsYou": "deploy"
               }
             },
             "id": "00000000-0000-0000-0000-000000000021",
@@ -8998,6 +9238,49 @@
               "part": {
                 "Off": "No reviews are left."
               }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "Unproven": [
+                  {
+                    "ChecksChanged": "a.yml"
+                  }
+                ]
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000022",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
             },
             "has_begun": true,
             "hold": {
@@ -9039,45 +9322,6 @@
                 ]
               }
             },
-            "id": "00000000-0000-0000-0000-000000000022",
-            "last_run": null,
-            "left": null,
-            "me": null,
-            "phase": "Checking",
-            "place": null,
-            "pr": null,
-            "repo": "shop/pay",
-            "round": 2,
-            "since": "1970-01-01T00:00:01Z",
-            "spent": {
-              "is_price_complete": true,
-              "micro_dollars": null,
-              "seconds": 0,
-              "tokens": null,
-              "turns": null
-            },
-            "step": null,
-            "story": "PAY-1",
-            "trouble": null,
-            "wait": null,
-            "wrong_words": []
-          },
-          {
-            "account": null,
-            "agent": null,
-            "branch": "feat/pay-1",
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": "OffByUser"
-            },
-            "has_begun": true,
-            "hold": {
-              "Needs": {
-                "WaitedTooLong": "AiReview"
-              }
-            },
             "id": "00000000-0000-0000-0000-000000000023",
             "last_run": null,
             "left": null,
@@ -9109,9 +9353,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "NotReadable": [
-                  "phase"
-                ]
+                "WaitedTooLong": "AiReview"
               }
             },
             "id": "00000000-0000-0000-0000-000000000024",
@@ -9152,7 +9394,9 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "ReviewerLogin": "opencode auth login"
+                "NotReadable": [
+                  "phase"
+                ]
               }
             },
             "id": "00000000-0000-0000-0000-000000000025",
@@ -9193,14 +9437,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "NotReady": {
-                  "questions": [
-                    "Who pays?"
-                  ],
-                  "readiness": {
-                    "Unclear": "Nobody says who pays."
-                  }
-                }
+                "ReviewerLogin": "opencode auth login"
               }
             },
             "id": "00000000-0000-0000-0000-000000000026",
@@ -9241,7 +9478,14 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "NotChecked": "The answer could not be read"
+                "NotReady": {
+                  "questions": [
+                    "Who pays?"
+                  ],
+                  "readiness": {
+                    "Unclear": "Nobody says who pays."
+                  }
+                }
               }
             },
             "id": "00000000-0000-0000-0000-000000000027",
@@ -9280,10 +9524,44 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "WaitedTooLong": "CopilotReview"
+                "NotChecked": "The answer could not be read"
               }
             },
             "id": "00000000-0000-0000-0000-000000000028",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "CopilotReview"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000029",
             "last_run": null,
             "left": null,
             "me": null,
@@ -9779,6 +10057,7 @@
                         }
                       ]
                     },
+                    "has_odd_path": false,
                     "kind": "Modified",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9787,6 +10066,7 @@
                   {
                     "added": 1,
                     "body": "OnlyRenamed",
+                    "has_odd_path": false,
                     "kind": "Renamed",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9795,6 +10075,7 @@
                   {
                     "added": 1,
                     "body": "TooLarge",
+                    "has_odd_path": false,
                     "kind": "Added",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9803,6 +10084,7 @@
                   {
                     "added": 1,
                     "body": "Binary",
+                    "has_odd_path": false,
                     "kind": "Removed",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9811,6 +10093,7 @@
                   {
                     "added": 1,
                     "body": "NoPatch",
+                    "has_odd_path": false,
                     "kind": "Copied",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9819,6 +10102,7 @@
                   {
                     "added": 1,
                     "body": "Unreadable",
+                    "has_odd_path": false,
                     "kind": "Other",
                     "old_path": "src/form.rs",
                     "path": "src/card.rs",
@@ -9828,6 +10112,153 @@
                 "head": "a1b2c3",
                 "is_cut": true
               }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Since": {
+                "Added": {
+                  "files": [
+                    {
+                      "added": 1,
+                      "body": {
+                        "Rows": [
+                          {
+                            "header": "@@ -2,3 +3,3 @@",
+                            "lines": [
+                              {
+                                "kind": "Same",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Added",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Removed",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "NoNewline",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Cut",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "has_odd_path": false,
+                      "kind": "Modified",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "OnlyRenamed",
+                      "has_odd_path": false,
+                      "kind": "Renamed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "TooLarge",
+                      "has_odd_path": false,
+                      "kind": "Added",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Binary",
+                      "has_odd_path": false,
+                      "kind": "Removed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "NoPatch",
+                      "has_odd_path": false,
+                      "kind": "Copied",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Unreadable",
+                      "has_odd_path": false,
+                      "kind": "Other",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    }
+                  ],
+                  "head": "a1b2c3",
+                  "is_cut": true
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Since": "Rewritten"
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Since": "Gone"
             }
           },
           "ask": 1,
@@ -9986,7 +10417,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   },
                   {
                     "about": [
@@ -10126,7 +10558,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   },
                   {
                     "about": [
@@ -10266,7 +10699,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   }
                 ]
               }
@@ -11170,6 +11604,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11194,6 +11634,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11222,6 +11668,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11251,6 +11703,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11280,6 +11738,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11311,6 +11775,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11339,6 +11809,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -11394,6 +11891,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11418,6 +11921,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11446,6 +11955,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11475,6 +11990,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11504,6 +12025,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11535,6 +12062,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11563,6 +12096,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -11618,6 +12178,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11642,6 +12208,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11670,6 +12242,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11699,6 +12277,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11728,6 +12312,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11759,6 +12349,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11787,6 +12383,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -11842,6 +12465,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11866,6 +12495,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11894,6 +12529,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11923,6 +12564,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11952,6 +12599,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11983,6 +12636,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12011,6 +12670,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -12066,6 +12752,12 @@
                       },
                       "points": [
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12090,6 +12782,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12118,6 +12816,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12147,6 +12851,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12176,6 +12886,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12207,6 +12923,12 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12235,6 +12957,33 @@
                           "reason": "Nobody pays in yen"
                         },
                         {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
@@ -12419,6 +13168,28 @@
         "Draft": {
           "answer": {
             "Err": "The disk is full."
+          },
+          "ask": 1
+        }
+      }
+    ],
+    [
+      {
+        "File": {
+          "answer": {
+            "Ok": {
+              "copy": "This is a copy.",
+              "line": 45,
+              "path": "/work/src/tax.rs"
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "File": {
+          "answer": {
+            "Err": "You're offline."
           },
           "ask": 1
         }
@@ -12725,6 +13496,142 @@
       {
         "NewStory": {
           "answer": {
+            "Improved": {
+              "page": {
+                "edit": {
+                  "held_back": [
+                    "summary"
+                  ],
+                  "is_changed": true,
+                  "key": "PAY-1",
+                  "locked": {
+                    "summary": "No."
+                  },
+                  "may_arrive": true,
+                  "url": "https://example.com/browse/PAY-1"
+                },
+                "form": {
+                  "cannot": [
+                    "Region"
+                  ],
+                  "fields": [
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Text",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "LongText",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Number",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Date",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": {
+                        "One": [
+                          {
+                            "label": "Cards",
+                            "via": "1"
+                          }
+                        ]
+                      },
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": {
+                        "Many": [
+                          {
+                            "label": "Cards",
+                            "via": "1"
+                          }
+                        ]
+                      },
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": {
+                        "Person": [
+                          {
+                            "label": "Cards",
+                            "via": "1"
+                          }
+                        ]
+                      },
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Labels",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
+                      "kind": "Parent",
+                      "name": "Team"
+                    }
+                  ],
+                  "has_estimate": true,
+                  "kind": "Story",
+                  "kinds": [
+                    "Story"
+                  ],
+                  "project": "PAY",
+                  "text": "## Why"
+                },
+                "found": {
+                  "field": "customfield_1",
+                  "file": "00000000-0000-0000-0000-000000000004",
+                  "text": "Found"
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "input": {
+                  "estimate": 2.5,
+                  "fields": {
+                    "labels": [
+                      "cards"
+                    ]
+                  },
+                  "kind": "Story",
+                  "project": "PAY",
+                  "sprint": 1,
+                  "text": "## Why",
+                  "title": "Pay by card"
+                },
+                "notes": [
+                  "A note."
+                ],
+                "version": "00000000-0000-0000-0000-000000000002"
+              },
+              "question": "Save this in Jira?"
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
             "Page": {
               "edit": {
                 "held_back": [
@@ -12970,6 +13877,26 @@
               "unsaved": [
                 "00000000-0000-0000-0000-000000000001"
               ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "NeedsChecks": {
+              "question": "Check 1 story?",
+              "stories": [
+                "PAY-1"
+              ],
+              "target": {
+                "program": "opencode",
+                "provider": "ollama",
+                "services": [
+                  "https://ai.example.com (from baseURL)"
+                ]
+              }
             }
           },
           "ask": 1
@@ -13477,6 +14404,17 @@
                 "The branch was there already."
               ],
               "why": "There is no login."
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "NeedsFresh": {
+              "instead": "Merge it.",
+              "why": "The agent before has a commit."
             }
           },
           "ask": 1

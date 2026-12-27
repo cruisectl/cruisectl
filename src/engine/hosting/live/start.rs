@@ -10,7 +10,7 @@ use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::Opening;
+use crate::engine::hosting::folders::{NotOpen, Opening};
 use crate::engine::sessions::NewSession;
 use crate::engine::works::Book;
 use crate::store::Program as Runs;
@@ -20,6 +20,9 @@ const OTHER_SETTINGS: &str =
     "Your settings changed, so no agent has started. Look at the story again first.";
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
+
+const ASK_IN_FORM: &str =
+    "Start an agent for the story instead: the form shows what you can do about it.";
 
 const NO_WORKS: &str = "The database can't be read, so nobody knows whether another agent works \
      there. No agent has started. Try again in a moment.";
@@ -33,6 +36,8 @@ pub(super) struct Ready {
     pub claim: Claim,
     /// The ended session whose conversation goes on.
     pub resumes: Option<Uuid>,
+    /// Why the user wants a fresh Git folder for it.
+    pub fresh: Option<String>,
 }
 
 /// An agent that runs, and what the engine needs to look after it.
@@ -77,6 +82,7 @@ impl Engine {
             repo: start.repo,
             branch: start.branch,
         };
+        let (config, _) = host.settings.read(false).await?;
         let claim = self.claim_for(host, live, &work).await?;
         let job = LiveJob {
             choice: Choice {
@@ -88,6 +94,7 @@ impl Engine {
             },
             conversation,
             brief: Some(Brief::new(start.instructions, &offer.story)),
+            continues_after_limit: config.continue_after_limit,
         };
         // Before anything is made for it.
         if let Some(brief) = &job.brief {
@@ -99,6 +106,7 @@ impl Engine {
             job,
             claim,
             resumes: None,
+            fresh: start.fresh,
         };
         let answer = self.launch(host, live, account, ready, screen).await;
         drop(token);
@@ -120,10 +128,20 @@ impl Engine {
             job,
             claim,
             resumes,
+            fresh,
         } = ready;
         let conversation = job.conversation.id;
-        let opening = live.folders.open(&work).await;
-        let opening = opening.map_err(|failure| format!("{}.", failure.why))?;
+        let opening = match live.folders.open(&work, fresh.as_deref()).await {
+            Ok(opening) => opening,
+            // Only the form can ask.
+            Err(NotOpen::NeedsFresh { why, .. }) if resumes.is_some() => {
+                return Err(format!("{why} {ASK_IN_FORM}"));
+            }
+            Err(NotOpen::NeedsFresh { why, instead }) => {
+                return Ok(AgentAnswer::NeedsFresh { why, instead });
+            }
+            Err(NotOpen::Failed(failure)) => return Err(format!("{}.", failure.why)),
+        };
         let runs = Runs::Agent {
             agent: agent.id.clone(),
             story: work.story.clone(),
@@ -193,10 +211,13 @@ impl Engine {
         changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
-        if agent_now(&config, repo, &agent.id).as_ref() != Some(agent) {
-            return Err(changed.into());
+        // How it works by itself doesn't matter in a terminal, and can depend on the story.
+        let is_same = |now: AgentKind| now.model == agent.model && now.why_not == agent.why_not;
+        if agent_now(&config, repo, &agent.id).is_some_and(is_same) {
+            Ok(())
+        } else {
+            Err(changed.into())
         }
-        Ok(())
     }
 
     /// Keeps all others away from the branch and the story, or says why that can't be.

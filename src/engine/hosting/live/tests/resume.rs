@@ -10,6 +10,7 @@ use crate::agent::live::NotOpened;
 use crate::domain::{
     Actor, AgentAnswer, AgentRequest, How, JiraAccount, OpenWork, Session, SessionState,
 };
+use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
 use crate::store::{Program, SavedSession};
 
@@ -80,6 +81,24 @@ impl Stage {
     }
 }
 
+/// What the settings say now counts, not what they said at its first start.
+#[tokio::test]
+async fn after_a_limit_it_goes_on_by_itself_only_if_the_settings_say_so() {
+    let stage = Stage::new().await;
+    let before = stage.settings.lock().expect("no panic").clone();
+    let mut id = stage.ended().await;
+    for (line, expected) in [("continue_after_limit = true\n", true), ("", false)] {
+        *stage.settings.lock().expect("no panic") = format!("{line}{before}");
+
+        id = started(stage.resume(id).await);
+
+        assert_eq!(stage.fake.job().continues_after_limit, expected);
+        stage.engine.terminals().stop(id).expect("runs");
+        stage.until_put_away(id).await;
+        stage.fake.now().before = Ok(Some(BRANCH.into()));
+    }
+}
+
 #[tokio::test]
 async fn an_agent_goes_on_with_its_conversation_in_the_same_folder() {
     let stage = Stage::new().await;
@@ -119,6 +138,24 @@ async fn an_agent_goes_on_with_its_conversation_in_the_same_folder() {
     started(stage.resume(second).await);
     let again = stage.fake.job().conversation;
     assert_eq!(again.id, before.conversation.id);
+}
+
+/// The form asks, and nothing asks here.
+#[tokio::test]
+async fn an_agent_whose_commits_were_taken_out_does_not_go_on_and_the_user_hears_where_to_ask() {
+    let stage = Stage::new().await;
+    let first = stage.ended().await;
+    let (why, instead) = ("It has a commit.".into(), "Merge it.".into());
+    stage.fake.now().opens = Err(NotOpen::NeedsFresh { why, instead });
+    let done = stage.fake.did().len();
+
+    let why = failed(stage.resume(first).await);
+
+    assert!(why.starts_with("It has a commit. Start an agent"), "{why}");
+    let looked = format!("branch of {REPO}");
+    let opened = format!("open {REPO} {BRANCH}");
+    assert_eq!(stage.fake.did()[done..], [looked, opened]);
+    assert!(stage.session(first).can_resume);
 }
 
 #[tokio::test]
@@ -290,7 +327,7 @@ async fn an_agent_that_can_not_go_on_leaves_nothing_and_can_be_tried_again() {
     let id = stage.ended().await;
     let sessions = stage.snapshot().sessions.len();
 
-    stage.fake.now().opens = Err(failure("The disk is full"));
+    stage.fake.now().opens = Err(failure("The disk is full").into());
     assert_eq!(failed(stage.resume(id).await), "The disk is full.");
     stage.fake.now().opens = Ok(());
 

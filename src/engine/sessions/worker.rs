@@ -148,14 +148,15 @@ impl Worker {
             let start = Instant::now();
             let timer = self.timer();
             tokio::select! {
-                // What the user does comes first, and output last.
                 biased;
-                Ok(()) = self.viewers.changed() => self.adapt(),
-                Some(command) = self.commands.recv() => self.obey(command),
+                // First, or a session keeps more than its share while someone reads it.
                 Ok(()) = self.budget.changed() => {
                     let budget = *self.budget.borrow_and_update();
                     self.screen.set_history_budget(budget);
                 }
+                // Then what the user does, and output last.
+                Ok(()) = self.viewers.changed() => self.adapt(),
+                Some(command) = self.commands.recv() => self.obey(command),
                 () = sleep_until(timer.unwrap_or(start)), if timer.is_some() => self.look(),
                 () = self.watch.searched() => self.tell(),
                 () = ready(()), if self.output.has_more() => self.work(),
@@ -262,6 +263,8 @@ impl Worker {
                 Effect::Bell => self.signals.add(Signal::Bell),
                 Effect::Attention(text) => self.signals.add(Signal::Attention(text)),
                 Effect::Report(report) => self.watch.reported(report),
+                Effect::AgentNews(news) if !self.is_shell => self.watch.agent_news(&news),
+                Effect::AgentNews(_) => {}
                 Effect::CopyRequest(text) => self.signals.add(Signal::Copy(text)),
                 Effect::CopyTooLong => self.signals.add(Signal::CopyTooLong),
                 Effect::Broken => is_broken = true,

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use super::*;
 use crate::jira::wait::{Next, next};
@@ -27,13 +27,14 @@ fn pauses(fake: &Fake) -> Vec<f64> {
     seen.windows(2).map(pause).collect()
 }
 
-/// In how many seconds Jira may be asked again.
-fn busy_seconds(error: &PortError) -> i64 {
+/// Whether Jira may be asked again so many seconds after an answer that came between
+/// the start of the test and now. That can take seconds on a busy computer.
+fn is_busy_for(error: &PortError, seconds: i64, start: Timestamp) -> bool {
     let PortError::Busy { until } = error else {
         panic!("{error:?}");
     };
-    // The clock went on since the answer came.
-    (until.as_second() - Timestamp::now().as_second()) + 1
+    let after = |time, seconds| time + SignedDuration::from_secs(seconds);
+    (after(start, seconds - 1)..=after(Timestamp::now(), seconds)).contains(until)
 }
 
 #[tokio::test(start_paused = true)]
@@ -57,33 +58,33 @@ async fn waiting_follows_retry_after() {
 
 #[tokio::test(start_paused = true)]
 async fn a_long_pause_is_not_waited_for() {
+    let start = Timestamp::now();
     let (result, fake) = read(STORY, vec![busy(429).header("Retry-After", "90")]).await;
 
-    let seconds = busy_seconds(&result.expect_err("should fail"));
-    assert!((89..=91).contains(&seconds), "{seconds}");
+    let error = result.expect_err("should fail");
+    assert!(is_busy_for(&error, 90, start), "{error:?}");
     assert_eq!(fake.seen().len(), 1);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_nonsensical_pause_does_not_stop_us_for_good() {
+    let start = Timestamp::now();
     let reply = busy(429).header("Retry-After", &u64::MAX.to_string());
 
     let (result, _fake) = read(STORY, vec![reply]).await;
 
-    let seconds = busy_seconds(&result.expect_err("should fail"));
-    assert!(seconds <= 5 * 60 + 1, "{seconds}");
+    let error = result.expect_err("should fail");
+    assert!(is_busy_for(&error, 5 * 60, start), "{error:?}");
 }
 
 #[tokio::test(start_paused = true)]
 async fn every_way_to_ask_for_a_pause_is_understood() {
     let long_ago = "Wed, 21 Oct 2015 07:28:00 GMT";
-    // The date has whole seconds and may be up to one shorter.
     for (asked, shortest, longest) in [
         ("1.5", 1.5, 2.6),
         ("0", 1.0, 2.1),
         ("0.2", 1.0, 2.1),
         (long_ago, 1.0, 2.1),
-        (&in_seconds(8), 6.0, 9.1),
     ] {
         let (result, fake) = read(STORY, vec![asking_for(asked), named("Alex")]).await;
 
@@ -91,6 +92,16 @@ async fn every_way_to_ask_for_a_pause_is_understood() {
         let pause = pauses(&fake)[0];
         assert!((shortest..longest).contains(&pause), "{asked}: {pause}");
     }
+
+    let start = Timestamp::now();
+    let asked = in_seconds(8);
+    let (result, fake) = read(STORY, vec![asking_for(&asked), named("Alex")]).await;
+
+    assert_eq!(result.expect("should read").name, "Alex");
+    let pause = pauses(&fake)[0];
+    // The date has whole seconds, so it may be up to one shorter.
+    let shortest = 7.0 - Timestamp::now().duration_since(start).as_secs_f64();
+    assert!((shortest..9.1).contains(&pause), "{asked}: {pause}");
 
     let digits = "9".repeat(40);
     for (asked, seconds) in [
@@ -101,14 +112,15 @@ async fn every_way_to_ask_for_a_pause_is_understood() {
     ] {
         let (result, _fake) = read(STORY, vec![asking_for(asked)]).await;
 
-        let found = busy_seconds(&result.expect_err("should fail"));
-        assert!((found - seconds).abs() <= 2, "{asked}: {found}");
+        let error = result.expect_err("should fail");
+        assert!(is_busy_for(&error, seconds, start), "{asked}: {error:?}");
     }
 }
 
 /// The clock of this computer can be wrong, but not both of Jira's times.
 #[tokio::test(start_paused = true)]
 async fn a_time_counts_from_the_time_of_the_answer() {
+    let start = Timestamp::now();
     let reply = |until: &str| asking_for(until).header("Date", "Wed, 21 Oct 2015 07:28:00 GMT");
     let short = reply("Wed, 21 Oct 2015 07:28:07 GMT");
     let long = reply("Wed, 21 Oct 2015 07:29:00 GMT");
@@ -117,8 +129,8 @@ async fn a_time_counts_from_the_time_of_the_answer() {
 
     let pause = pauses(&fake)[0];
     assert!((7.0..8.01).contains(&pause), "{pause}");
-    let seconds = busy_seconds(&result.expect_err("should fail"));
-    assert!((59..=61).contains(&seconds), "{seconds}");
+    let error = result.expect_err("should fail");
+    assert!(is_busy_for(&error, 60, start), "{error:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -256,6 +268,7 @@ async fn a_pause_counts_for_all_requests() {
 /// Waiting for it would look like a hanging program.
 #[tokio::test(start_paused = true)]
 async fn during_a_long_pause_nothing_is_sent() {
+    let start = Timestamp::now();
     let fake = Fake::start();
     fake.on("GET", SITE, BOARD, asking_for("90"));
     let client = client(&fake);
@@ -265,7 +278,7 @@ async fn during_a_long_pause_nothing_is_sent() {
     let written = client.send(Method::PUT, STORY, &json!({})).await;
 
     for error in [first, read, written.expect_err("busy")] {
-        assert!((88..=91).contains(&busy_seconds(&error)), "{error:?}");
+        assert!(is_busy_for(&error, 90, start), "{error:?}");
     }
     assert_eq!(fake.seen().len(), 1);
 }
@@ -288,10 +301,11 @@ async fn the_limit_of_one_story_stops_no_other() {
 
 #[tokio::test(start_paused = true)]
 async fn without_advice_the_pauses_double_until_the_fourth_try() {
+    let start = Timestamp::now();
     let (result, fake) = read(STORY, vec![busy(429)]).await;
 
-    let seconds = busy_seconds(&result.expect_err("should fail"));
-    assert!((15..=17).contains(&seconds), "{seconds}");
+    let error = result.expect_err("should fail");
+    assert!(is_busy_for(&error, 16, start), "{error:?}");
     let pauses = pauses(&fake);
     assert_eq!(pauses.len(), 3, "{pauses:?}");
     for (pause, planned) in pauses.iter().zip([2.0, 4.0, 8.0]) {

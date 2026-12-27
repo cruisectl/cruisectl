@@ -74,6 +74,7 @@ fn unless_said(all: Vec<String>, said: &str) -> Vec<String> {
 fn texts(need: &Need) -> Vec<String> {
     match need {
         Need::StepFailed { why: text, .. }
+        | Need::PriceUnknown { why: text, .. }
         | Need::Login(text)
         | Need::ReviewerLogin(text)
         | Need::GaveUp(text)

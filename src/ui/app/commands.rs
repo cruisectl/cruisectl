@@ -42,7 +42,9 @@ impl App {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
             Cmd::CommandPrompt => {
-                self.prompt = Some(Prompt::new(Kind::Command, &self.typed_commands));
+                let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
+                prompt.story = self.story_to_comment();
+                self.prompt = Some(prompt);
             }
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {
@@ -63,6 +65,7 @@ impl App {
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
+            Cmd::Improve => return self.ask_what_to_improve(),
             Cmd::Shell => return self.open_shell(),
             Cmd::LeaveTyping => {
                 if let Some(pane) = self.panes.open_mut() {
@@ -140,8 +143,9 @@ impl App {
     /// What is not kept yet, and the end.
     pub(super) fn quit(&mut self) -> Vec<Effect> {
         self.end_drag();
-        self.keep_panes()
-            .into_iter()
+        let panes = self.keep_panes().into_iter();
+        panes
+            .chain(self.tell_seen())
             .chain([Effect::Quit])
             .collect()
     }
@@ -203,7 +207,7 @@ impl App {
             return self.undo_latest();
         }
         if cmd == Cmd::Edit {
-            return self.edit_here();
+            return self.edit_at_cursor();
         }
         let (effects, notice) = match &mut self.detail {
             Some(detail) if cmd == Cmd::Back => {

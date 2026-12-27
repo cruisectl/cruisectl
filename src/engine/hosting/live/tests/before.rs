@@ -8,6 +8,7 @@ use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
 };
+use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
 use crate::terminal::Colors;
 
@@ -88,6 +89,16 @@ async fn open_code_starts_with_the_model_of_the_settings() {
     let choice = stage.fake.job().choice;
     assert_eq!(choice.program, Program::OpenCode);
     assert_eq!(choice.model.as_deref(), Some("anthropic/claude-x"));
+}
+
+#[tokio::test]
+async fn an_agent_goes_on_after_a_limit_only_if_the_settings_say_so() {
+    for (line, expected) in [("", false), ("continue_after_limit = true\n", true)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = format!("{line}{}", of_repo(""));
+        stage.start().await;
+        assert_eq!(stage.fake.job().continues_after_limit, expected);
+    }
 }
 
 #[tokio::test]
@@ -279,7 +290,7 @@ async fn what_fails_on_the_way_leaves_nothing_behind() {
     let start = stage.seen().await;
     let opened = format!("open {REPO} {}", start.branch);
 
-    stage.fake.now().opens = Err(failure("The disk is full"));
+    stage.fake.now().opens = Err(failure("The disk is full").into());
     let why = failed(stage.begin_with(start.clone()).await);
     assert_eq!(why, "The disk is full.");
     assert_eq!(stage.fake.did(), [&*opened]);
@@ -300,6 +311,30 @@ async fn what_fails_on_the_way_leaves_nothing_behind() {
     stage.fake.now().program = "/bin/sh".into();
     let answer = stage.begin_with(start).await;
     assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+}
+
+/// Only the user can say that what the agent before has left may go out of the way.
+#[tokio::test]
+async fn the_user_is_asked_before_an_agent_gets_a_fresh_git_folder() {
+    let stage = Stage::new().await;
+    let start = stage.seen().await;
+    let opened = format!("open {REPO} {}", start.branch);
+    let (why, instead) = ("It has a commit.".to_string(), "Merge it.".to_string());
+    let (told, by_hand) = (why.clone(), instead.clone());
+    stage.fake.now().opens = Err(NotOpen::NeedsFresh { why, instead });
+
+    let answer = stage.begin_with(start.clone()).await;
+
+    let (why, instead) = (told.clone(), by_hand);
+    assert_eq!(answer, AgentAnswer::NeedsFresh { why, instead });
+    assert_eq!(stage.fake.did(), [&*opened]);
+
+    stage.fake.now().opens = Ok(());
+    let fresh = Some(told);
+    let answer = stage.begin_with(AgentStart { fresh, ..start }).await;
+    assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+    let did = stage.fake.did();
+    assert_eq!(did[1], format!("{opened} afresh: It has a commit."));
 }
 
 /// The next start finds the folder and has nothing to say about it.
@@ -339,6 +374,8 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
     for later in [
         kept.replace("\"claude\"", ""),
         kept.replace("claude", "claude: opus"),
+        // Not every folder of the repo allows it any more.
+        of_repo("\n[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n"),
         String::new(),
         "repos = 1".into(),
     ] {

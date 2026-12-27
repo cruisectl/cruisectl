@@ -252,7 +252,7 @@ async fn all(client: &Client, path: &str, names: &[&str]) -> Result<Vec<Value>, 
     Err(unexpected())
 }
 
-fn is_key(project: &str) -> bool {
+pub(super) fn is_key(project: &str) -> bool {
     let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
     !project.is_empty() && project.chars().all(is_part)
 }

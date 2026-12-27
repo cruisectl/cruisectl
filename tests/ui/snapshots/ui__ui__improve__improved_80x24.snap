@@ -1,0 +1,27 @@
+---
+source: tests/ui/improve.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            5 need you   0 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ Sprint 42┌ Please confirm ──────────────────────────────────────────┐
+   PAY-155│ Claude Code has rewritten PAY-142. This would change in  │
+   PAY-157│ Jira:                                                    │
+   PAY-158│                                                          │
+   PAY-142│ “Title”                                                  │
+   PAY-151│ ┃ - Retry webhooks                                       │
+   PAY-148│ ┃ + Retry failed webhooks                                │
+   PAY-139│                                                          │
+   PAY-133│ “Description”                                            │
+   PAY-129│ 4 lines stay as they are.                                │
+   PAY-130│ ┃   - [ ] It works                                       │
+          │ ┃ + - [ ] A shop sees within a minute that a webhook     │
+ Sprint 43│ ┃ + failed, and which one it was                         │
+   PAY-163│ 3 lines stay as they are.                                │
+   PAY-164│                                                          │
+          │ Save this in Jira?                                       │
+ Backlog  │                                                          │
+   PAY-160│ y Yes   n No                                             │
+   PAY-161└──────────────────────────────────────────────────────────┘

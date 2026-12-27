@@ -4,18 +4,20 @@
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::consent::{Chosen, Purpose};
-use super::suggest::unless_stopped;
-use super::{Account, AiDesk, Engine, STOPPED};
-use crate::ai::{Answer, Choice};
+use super::consent::{AskFirst, Chosen, Purpose};
+use super::suggest::{LookKind, unless_stopped};
+use super::{Account, AiDesk, Engine};
+use crate::ai::{AiError, Answer, Choice};
 use crate::clean::clean;
 use crate::domain::{
     AiTarget, Fingerprint, Readiness, ReadyBy, ReadyRecord, StoryAnswer, StoryDetails, StoryKey,
     StoryRequest, quoted,
 };
 use crate::engine::works::number_of_save;
+use crate::ports::PortError;
 use crate::ready::{left_out, read_answer, ready_job, rules};
 use crate::store::SavedReady;
 
@@ -24,7 +26,7 @@ const NOBODY_KNOWS: &str = "Jira hasn't said yet whose stories these are. Try ag
 const BAD_ANSWER: &str = "The AI didn't answer as asked, so the story isn't checked. Try again.";
 
 /// A story as it was just read.
-struct Story {
+pub(super) struct Story {
     site: String,
     key: StoryKey,
     details: StoryDetails,
@@ -34,9 +36,100 @@ struct Story {
 }
 
 /// What can be told without an AI.
-enum First {
-    Known(StoryAnswer),
+pub(super) enum First {
+    Known(Told),
     Ask(Box<Story>),
+}
+
+/// What is known about a story now.
+pub(super) struct Told {
+    /// Unknown if somebody has changed the story during its check.
+    pub readiness: Readiness,
+    pub is_saved: bool,
+    text: String,
+}
+
+impl Told {
+    fn into_answer(self) -> StoryAnswer {
+        StoryAnswer::Done(with_warning(self.text, self.is_saved))
+    }
+}
+
+/// How one check went.
+pub(super) enum Checked {
+    /// No AI had to look at it any more.
+    Known(Told),
+    Judged(Told),
+    /// The AI got nothing, because the user has to say yes to this first.
+    NeedsYes(AskFirst),
+}
+
+/// Why a story isn't checked.
+pub(super) struct Trouble {
+    pub why: String,
+    pub kind: TroubleKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TroubleKind {
+    /// Another story would have the same.
+    All,
+    /// Only this story can't be read or judged, and no AI got it.
+    Story,
+    /// An AI got the story, and its answer is of no use.
+    Answer,
+}
+
+impl From<String> for Trouble {
+    fn from(why: String) -> Self {
+        Self {
+            why,
+            kind: TroubleKind::All,
+        }
+    }
+}
+
+impl From<&'static str> for Trouble {
+    fn from(why: &'static str) -> Self {
+        String::from(why).into()
+    }
+}
+
+impl From<PortError> for Trouble {
+    fn from(error: PortError) -> Self {
+        let kind = match error {
+            PortError::Refused(_) | PortError::Other(_) => TroubleKind::Story,
+            _ => TroubleKind::All,
+        };
+        Self {
+            why: error.to_string(),
+            kind,
+        }
+    }
+}
+
+impl From<AiError> for Trouble {
+    fn from(error: AiError) -> Self {
+        let kind = match error {
+            AiError::TooSlow(_) | AiError::TooLarge(_) | AiError::Unusable(_) => {
+                TroubleKind::Answer
+            }
+            _ => TroubleKind::All,
+        };
+        Self {
+            why: error.to_string(),
+            kind,
+        }
+    }
+}
+
+impl Trouble {
+    fn bad_answer() -> Self {
+        Self {
+            why: BAD_ANSWER.into(),
+            kind: TroubleKind::Answer,
+        }
+    }
 }
 
 impl Engine {
@@ -48,49 +141,76 @@ impl Engine {
         key: &StoryKey,
         agreed: Option<&AiTarget>,
     ) -> Result<StoryAnswer, String> {
-        let cancel = self.begin_look(id)?;
+        let cancel = self.begin_look(id, LookKind::Check)?;
         let work = async {
             let first = unless_stopped(&cancel, self.look_first(account, key)).await?;
-            if let First::Known(answer) = first {
-                return Ok(answer);
+            if let First::Known(told) = first {
+                return Ok(told.into_answer());
             }
-            let desk = self.desk().ok_or(NO_AI)?;
-            let ai = desk.ai.as_ref().ok_or(NO_AI)?;
             let project = key.project().unwrap_or_default();
-            let choose = async || {
-                let rules = desk.rules(project).await?;
-                ai.choose(account, (project, Purpose::Check), &rules, agreed)
-                    .await
-            };
             // Whoever has to say yes first doesn't wait for the checks before this one.
-            if let Chosen::Ask(question, target) = unless_stopped(&cancel, choose()).await? {
-                return Ok(needs_yes(question, target));
+            let choose = self.choose_checker(account, (project, project), agreed);
+            if let Chosen::Ask(first) = unless_stopped(&cancel, choose).await? {
+                return Ok(needs_yes(first));
             }
-            let turn = async { Ok(ai.turn.lock().await) };
-            let _turn = unless_stopped(&cancel, turn).await?;
-            // It can have waited for long, and somebody else may have asked the same.
-            let story = match unless_stopped(&cancel, self.look_first(account, key)).await? {
-                First::Known(answer) => return Ok(answer),
-                First::Ask(story) => story,
-            };
-            // The settings can have changed meanwhile too.
-            let choice = match unless_stopped(&cancel, choose()).await? {
-                Chosen::Go(choice) => choice,
-                Chosen::Ask(question, target) => return Ok(needs_yes(question, target)),
-            };
-            let record = self.judge(ai, &choice, &story, &cancel).await?;
-            self.tell_judged(*story, record).await
+            let checked = self.check_in_turn(account, key, agreed, &cancel).await?;
+            Ok(match checked {
+                Checked::Known(told) | Checked::Judged(told) => told.into_answer(),
+                Checked::NeedsYes(first) => needs_yes(first),
+            })
         };
-        let checked = work.await;
+        let checked: Result<_, Trouble> = work.await;
         self.lock().new_stories.looks.retain(|look| look.id != id);
         // What was paid for stays, also if the stop came a moment later.
-        checked.map_err(|why| {
+        checked.map_err(|trouble| {
             if cancel.is_cancelled() {
-                STOPPED.into()
+                self.lock().new_stories.why_stopped().into()
             } else {
-                why
+                trouble.why
             }
         })
+    }
+
+    /// Which AI checks a story of this project. `named` is what the question calls it.
+    pub(super) async fn choose_checker(
+        &self,
+        account: &Account,
+        (project, named): (&str, &str),
+        agreed: Option<&AiTarget>,
+    ) -> Result<Chosen, String> {
+        let desk = self.desk().ok_or(NO_AI)?;
+        let ai = desk.ai.as_ref().ok_or(NO_AI)?;
+        let rules = desk.rules(project).await?;
+        ai.choose(account, (named, Purpose::Check), &rules, agreed)
+            .await
+    }
+
+    /// Waits until no other AI writes or checks.
+    pub(super) async fn check_in_turn(
+        &self,
+        account: &Account,
+        key: &StoryKey,
+        agreed: Option<&AiTarget>,
+        cancel: &CancellationToken,
+    ) -> Result<Checked, Trouble> {
+        let desk = self.desk().ok_or(NO_AI)?;
+        let ai = desk.ai.as_ref().ok_or(NO_AI)?;
+        let turn = async { Ok::<_, Trouble>(ai.turn.lock().await) };
+        let _turn = unless_stopped(cancel, turn).await?;
+        // It can have waited for long, and somebody else may have asked the same.
+        let story = match unless_stopped(cancel, self.look_first(account, key)).await? {
+            First::Known(told) => return Ok(Checked::Known(told)),
+            First::Ask(story) => story,
+        };
+        let project = key.project().unwrap_or_default();
+        // The settings can have changed meanwhile too.
+        let choose = self.choose_checker(account, (project, project), agreed);
+        let choice = match unless_stopped(cancel, choose).await? {
+            Chosen::Go(choice) => choice,
+            Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
+        };
+        let record = self.judge(ai, &choice, &story, cancel).await?;
+        Ok(Checked::Judged(self.tell_judged(*story, record).await))
     }
 
     /// The user's own word, which counts more than any other, or takes it back.
@@ -101,7 +221,8 @@ impl Engine {
         is_ready: bool,
         seen: Option<Timestamp>,
     ) -> Result<StoryAnswer, String> {
-        let story = self.read_to_check(account, key).await?;
+        let story = self.read_to_check(account, key).await;
+        let story = story.map_err(|trouble| trouble.why)?;
         if is_ready {
             let Some(updated) = story.details.updated else {
                 return Err(format!(
@@ -147,7 +268,7 @@ impl Engine {
         Ok(StoryAnswer::Done(with_warning(text, is_saved)))
     }
 
-    async fn read_to_check(&self, account: &Account, key: &StoryKey) -> Result<Story, String> {
+    async fn read_to_check(&self, account: &Account, key: &StoryKey) -> Result<Story, Trouble> {
         let site = match account {
             Some(account) => account.site.clone(),
             None if self.lock().demo => String::new(),
@@ -155,7 +276,7 @@ impl Engine {
         };
         let asked = key.clone();
         let details = self.ask_jira(account, async move |jira| jira.details(&asked, None).await);
-        let details = details.await.map_err(|error| error.to_string())?;
+        let details = details.await?;
         self.compare_and_save(account, &details).await;
         let known = self.book().ready_of(&site, &details.key).await;
         Ok(Story {
@@ -163,11 +284,15 @@ impl Engine {
             key: details.key.clone(),
             print: Fingerprint::of_details(&details),
             details,
-            known: known.map_err(|error| error.to_string())?,
+            known: known.map_err(|error| Trouble::from(error.to_string()))?,
         })
     }
 
-    async fn look_first(&self, account: &Account, key: &StoryKey) -> Result<First, String> {
+    pub(super) async fn look_first(
+        &self,
+        account: &Account,
+        key: &StoryKey,
+    ) -> Result<First, Trouble> {
         let story = self.read_to_check(account, key).await?;
         let kept = story.known.as_ref().filter(|kept| {
             kept.is_about(&story.print) && kept.answer.readiness != Readiness::Unknown
@@ -178,18 +303,24 @@ impl Engine {
         match rules(&story.details) {
             Some(Readiness::Unknown) => {
                 let why = story.details.comments_problem.unwrap_or_default();
-                Err(format!(
-                    "The comments of {} couldn't be read, so nobody can tell whether it's \
-                     ready: {why}",
-                    story.key
-                ))
+                Err(Trouble {
+                    why: format!(
+                        "The comments of {} couldn't be read, so nobody can tell whether it's \
+                         ready: {why}",
+                        story.key
+                    ),
+                    kind: TroubleKind::Story,
+                })
             }
             Some(readiness) => {
                 let now = Timestamp::now();
                 let found = ReadyRecord::by_rules(story.print.clone(), readiness, now);
                 let (record, is_saved) = self.keep_answer(&story, found).await;
-                let text = with_warning(told(&story.key, &record), is_saved);
-                Ok(First::Known(StoryAnswer::Done(text)))
+                Ok(First::Known(Told {
+                    text: told(&story.key, &record),
+                    readiness: record.answer.readiness,
+                    is_saved,
+                }))
             }
             None => match kept.filter(|kept| kept.by != ReadyBy::Rules) {
                 Some(kept) => Ok(First::Known(self.tell_again(&story, kept.clone()).await)),
@@ -199,7 +330,7 @@ impl Engine {
     }
 
     /// Nothing has changed since this answer, so it holds again.
-    async fn tell_again(&self, story: &Story, kept: ReadyRecord) -> StoryAnswer {
+    async fn tell_again(&self, story: &Story, kept: ReadyRecord) -> Told {
         let since = match kept.asked {
             Some(_) => "you asked in Jira",
             None => "the last check",
@@ -208,8 +339,12 @@ impl Engine {
             "Nothing has changed since {since}: {}",
             told(&story.key, &kept)
         );
-        let (_, is_saved) = self.keep_answer(story, kept).await;
-        StoryAnswer::Done(with_warning(text, is_saved))
+        let (record, is_saved) = self.keep_answer(story, kept).await;
+        Told {
+            readiness: record.answer.readiness,
+            is_saved,
+            text,
+        }
     }
 
     async fn judge(
@@ -217,17 +352,16 @@ impl Engine {
         ai: &AiDesk,
         choice: &Choice,
         story: &Story,
-        cancel: &tokio_util::sync::CancellationToken,
-    ) -> Result<ReadyRecord, String> {
+        cancel: &CancellationToken,
+    ) -> Result<ReadyRecord, Trouble> {
         let job = ready_job(&story.details, None);
-        let reply = ai.programs.run(choice, &job, cancel).await;
-        let reply = reply.map_err(|error| error.to_string())?;
+        let reply = ai.programs.run(choice, &job, cancel).await?;
         let Answer::Checked(value) = reply.answer else {
-            return Err(BAD_ANSWER.into());
+            return Err(Trouble::bad_answer());
         };
-        let answer = read_answer(&value).map_err(|_| BAD_ANSWER)?;
+        let answer = read_answer(&value).map_err(|_| Trouble::bad_answer())?;
         if answer.readiness == Readiness::Unknown {
-            return Err(BAD_ANSWER.into());
+            return Err(Trouble::bad_answer());
         }
         Ok(ReadyRecord::by_agent(
             story.print.clone(),
@@ -238,9 +372,13 @@ impl Engine {
         ))
     }
 
-    async fn tell_judged(&self, story: Story, found: ReadyRecord) -> Result<StoryAnswer, String> {
+    async fn tell_judged(&self, story: Story, found: ReadyRecord) -> Told {
         let (record, is_saved) = self.keep_answer(&story, found).await;
-        let mut text = told(&story.key, &record);
+        let mut told = Told {
+            text: told(&story.key, &record),
+            readiness: record.answer.readiness.clone(),
+            is_saved,
+        };
         // Whoever reads it also tells the board whether the answer still holds.
         let now = self.details(story.key.clone(), None).await;
         let is_other = |now: &StoryDetails| {
@@ -248,9 +386,11 @@ impl Engine {
         };
         // Without its comments, nobody knows whether it's another one.
         if now.is_ok_and(|now| is_other(&now)) {
-            text.push_str(" But somebody has changed it meanwhile. Check it again.");
+            let but = " But somebody has changed it meanwhile. Check it again.";
+            told.text.push_str(but);
+            told.readiness = Readiness::Unknown;
         }
-        Ok(StoryAnswer::Done(with_warning(text, is_saved)))
+        told
     }
 
     /// Returns the answer that counts, since the user can have said something else
@@ -293,10 +433,10 @@ fn ask_about_newer(key: &StoryKey, now: &StoryDetails) -> StoryAnswer {
     }
 }
 
-fn needs_yes(question: String, target: AiTarget) -> StoryAnswer {
+pub(super) fn needs_yes(first: AskFirst) -> StoryAnswer {
     StoryAnswer::NeedsAiConsent {
-        question,
-        target: Box::new(target),
+        question: first.text(),
+        target: Box::new(first.target),
         unsaved: Vec::new(),
     }
 }
