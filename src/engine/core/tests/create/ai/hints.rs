@@ -8,8 +8,8 @@ use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
 use crate::domain::{
-    Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId, PrState,
-    ReviewHints, Sha, StoryKey, Subject,
+    BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
+    PrState, ReviewHints, Sha, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
@@ -903,7 +903,7 @@ fn another_account() -> JiraAccount {
     JiraAccount {
         site: "other.example".into(),
         email: "x@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     }
 }
 
@@ -1374,10 +1374,10 @@ async fn a_promise_stays_with_another_board_of_the_same_site() {
     let ours = JiraAccount {
         site: "shop.example".into(),
         email: "x@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     };
     let changes: [fn(&mut JiraAccount); 3] = [
-        |account| account.board = 2,
+        |account| account.board = BoardId::Jira(2),
         |account| account.site = "Shop.example".into(),
         |account| account.email = "y@example.com".into(),
     ];

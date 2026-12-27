@@ -148,7 +148,8 @@ impl Life {
         assert_eq!(restarted.work.hold, self.work.hold);
         assert_eq!(restarted.work.phase, self.work.phase);
         assert!(!matches!(restarted.order, Some(Order::Do(_))));
-        assert!(restarted.order.is_none() || self.work.hold.is_none());
+        let is_for_user = restarted.work.may_be_in_folder();
+        assert!(restarted.order.is_none() || self.work.hold.is_none() || is_for_user);
         self.work = restarted.work;
         self.order = restarted.order;
     }
@@ -178,6 +179,7 @@ impl Life {
                     why: "no login".into(),
                     again: self.random.bool(),
                 },
+                3 if record.step == Step::Push && self.work.pr.is_some() => Found::ReadyPr,
                 _ => self.world.look_up(&self.work, &record),
             };
             let step = record.id;
