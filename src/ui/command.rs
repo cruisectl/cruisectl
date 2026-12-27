@@ -73,6 +73,8 @@ pub enum Cmd {
     HalfUp,
     Open,
     Back,
+    /// Lists everything that the user can do, to search in.
+    Menu,
     CommandPrompt,
     Filter,
     NextMatch,
@@ -186,6 +188,7 @@ impl Cmd {
                 | Cmd::HalfUp
                 | Cmd::Open
                 | Cmd::Back
+                | Cmd::Menu
                 | Cmd::CommandPrompt
                 | Cmd::Filter
                 | Cmd::NextMatch
@@ -255,7 +258,8 @@ const fn command(cmd: Cmd, names: &'static [&'static str], description: &'static
 /// is only another way to run `:ai`, which [`ai`] reads with its note.
 #[rustfmt::skip]
 pub(super) const COMMANDS: &[Command] = &[
-    command(Cmd::Help, &["help"], "All keys"),
+    command(Cmd::Help, &["help"], "Show all keys"),
+    command(Cmd::Menu, &["menu"], "Menu to search in"),
     command(Cmd::Quit, &["q", "quit"], "Close, engine keeps running"),
     command(Cmd::Show(ScreenId::Work), &["work"], "Open My work"),
     command(Cmd::Show(ScreenId::Board), &["board"], "Open the board"),
@@ -271,15 +275,15 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Log), &["log"], "Open the log"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
-    command(Cmd::Unsent, &["unsent"], "Not in Jira yet, or to check"),
-    command(Cmd::AskAi, &["ai"], "Let an AI write or suggest"),
+    command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
+    command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
-    command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask its open questions"),
-    command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call it ready"),
-    command(Cmd::Ready(ReadyCmd::No), &["ready no"], "Don't call it ready any more"),
-    command(Cmd::Ready(ReadyCmd::Sprint), &["ready sprint"], "Check the whole sprint"),
-    command(Cmd::Ready(ReadyCmd::Stop), &["ready stop"], "Stop all checks"),
+    command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
+    command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
+    command(Cmd::Ready(ReadyCmd::No), &["ready no"], "Don't call a story ready"),
+    command(Cmd::Ready(ReadyCmd::Sprint), &["ready sprint"], "Check a sprint's stories"),
+    command(Cmd::Ready(ReadyCmd::Stop), &["ready stop"], "Stop all checks of stories"),
     command(Cmd::Sprints, &["sprint"], "What you can do with sprints"),
     command(Cmd::Sprint(SprintCmd::Create), &["sprint create"], "Create a sprint"),
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
@@ -391,6 +395,7 @@ mod tests {
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),
+            (":menu", Cmd::Menu),
             (":sync", Cmd::Sync),
             (":new", Cmd::NewStory),
             (":log-time", Cmd::LogTime),
@@ -511,6 +516,7 @@ mod tests {
                 "link",
                 "log",
                 "log-time",
+                "menu",
                 "merge",
                 "mute",
                 "new",

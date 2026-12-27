@@ -72,6 +72,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("half_up", "pgup", Cmd::HalfUp),
     ("open", "enter", Cmd::Open),
     ("back", "esc", Cmd::Back),
+    ("menu", "space", Cmd::Menu),
     ("command", ":", Cmd::CommandPrompt),
     ("filter", "/", Cmd::Filter),
     ("next_match", "n", Cmd::NextMatch),

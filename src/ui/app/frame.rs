@@ -21,7 +21,7 @@ use crate::ui::screens::detail::Tab;
 use crate::ui::screens::{AGENTS, GITHUB, is_about_connection, misses};
 use crate::ui::screens::{Page, View};
 use crate::ui::text::{clean, fit, width, wrap};
-use crate::ui::{Cmd, ScreenId};
+use crate::ui::{Cmd, ScreenId, below};
 
 const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
@@ -134,7 +134,7 @@ impl App {
     /// Where the row or the card with the cursor was drawn. The hidden cursor of the
     /// terminal belongs there, for screen readers.
     pub fn chosen_place(&self) -> Option<Position> {
-        self.hits.chosen()
+        self.hits.chosen().map(Rect::as_position)
     }
 
     pub fn draw(&self, frame: &mut Frame, now: Timestamp) {
@@ -229,6 +229,14 @@ impl App {
             let waiting = behind.filter(|dialog| !dialog.is_sprint_form()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
+            let body = match dialog {
+                Dialog::All(_) => {
+                    let area = below::area(window, body, bottom);
+                    self.make_room(frame, body, area);
+                    area
+                }
+                _ => body,
+            };
             self.hits.forget_chosen();
             match (dialog, view.as_ref()) {
                 (Dialog::Form(form), Some(view)) => form.draw(frame, body, view),
@@ -240,6 +248,36 @@ impl App {
             }
         }
         self.remember_frame();
+    }
+
+    /// Moves what the cursor is on above the `area` that will cover it, and takes the sign
+    /// of the cursor away, because there is another one now. The screen itself doesn't
+    /// scroll, so it is as it was afterwards.
+    fn make_room(&self, frame: &mut Frame, body: Rect, area: Rect) {
+        let Some(chosen) = self.hits.chosen() else {
+            return;
+        };
+        let buffer = frame.buffer_mut();
+        if let Some(cell) = buffer.cell_mut(chosen.as_position())
+            && cell.symbol() == signs::CURSOR
+        {
+            cell.set_symbol(" ");
+        }
+        // The panes beside it would move too.
+        if self.has_panes_in_view() && self.panes.count() > 1 {
+            return;
+        }
+        let hidden = chosen.bottom().saturating_sub(area.y);
+        let most = chosen.y.saturating_sub(body.y);
+        let by = hidden.min(most);
+        if by == 0 {
+            return;
+        }
+        for y in body.y..area.y {
+            for x in across(body).columns().map(|column| column.x) {
+                buffer[(x, y)] = buffer[(x, y + by)].clone();
+            }
+        }
     }
 
     /// The sprint with the counters, and the names of the screens with the age

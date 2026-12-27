@@ -163,7 +163,9 @@ impl<E: Entry> Table<'_, E> {
             .chain(at_cursor.skip(first.saturating_sub(cursor)))
             .chain(below.flat_map(one));
         view.hits.add(area, Target::Pane(Pane::List));
-        let place = area.rows().nth(cursor.saturating_sub(first));
+        let from = cursor.saturating_sub(first);
+        let end = (cursor + extra + 1).saturating_sub(first);
+        let place = area.rows().take(end).skip(from).reduce(Rect::union);
         if let Some(place) = place.filter(|_| look.current.is_some()) {
             view.hits.choose(place);
         }

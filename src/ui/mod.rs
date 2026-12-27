@@ -2,6 +2,7 @@
 
 mod actions;
 pub mod app;
+pub mod below;
 pub(crate) mod browser;
 pub mod client;
 pub mod command;
