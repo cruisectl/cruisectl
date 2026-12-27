@@ -419,6 +419,24 @@ async fn an_agent_does_not_start_with_what_is_taken_out_meanwhile() {
     }
 }
 
+#[tokio::test]
+async fn the_same_servers_written_in_another_way_stop_no_agent() {
+    let of = |servers: &str| of_repo(&format!("package_servers = [{servers}]\n"));
+    for later in [
+        "\"pypi.org\", \"registry.npmjs.org\"",
+        "\"registry.npmjs.org\", \"pypi.org\", \"pypi.org\"",
+    ] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of("\"registry.npmjs.org\", \"pypi.org\"");
+        stage.fake.now().servers = vec!["registry.npmjs.org".into(), "pypi.org".into()];
+        let (settings, later) = (stage.settings.clone(), of(later));
+        stage.fake.now().meanwhile = Some(Box::new(move || {
+            *settings.lock().expect("no panic") = later;
+        }));
+        stage.start().await;
+    }
+}
+
 /// The user has to know which one it is.
 #[tokio::test]
 async fn a_folder_with_programs_that_goes_away_meanwhile_is_named() {

@@ -1,5 +1,7 @@
 //! Starts an agent for a story, after the user has seen all that it is told.
 
+use std::collections::BTreeSet;
+
 use uuid::Uuid;
 
 use super::offer::{agent_now, program};
@@ -14,6 +16,7 @@ use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::{NotOpen, Opening, repo_in, tools_of};
 use crate::engine::sessions::NewSession;
 use crate::engine::works::{Book, Failure};
+use crate::pty::Network;
 use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
@@ -224,7 +227,7 @@ impl Engine {
         let in_words = |failure: Failure| format!("{}.", failure.why);
         let repo = repo_in(&config, &work.repo, &work.story).map_err(in_words)?;
         let gives_the_same = config.continue_after_limit == continues
-            && repo.network.hosts == place.network.hosts
+            && servers(&repo.network) == servers(&place.network)
             && tools_of(repo).await.map_err(in_words)? == place.tools;
         if gives_the_same {
             Ok(())
@@ -262,6 +265,11 @@ impl Engine {
         let mut works = works.items.iter().map(|saved| &saved.work);
         Ok(works.any(|work| is_in_the_way(work, place)))
     }
+}
+
+/// Neither their order nor a double one matters.
+fn servers(network: &Network) -> BTreeSet<&str> {
+    network.hosts.iter().map(String::as_str).collect()
 }
 
 fn with(first: String, more: impl IntoIterator<Item = String>) -> String {
