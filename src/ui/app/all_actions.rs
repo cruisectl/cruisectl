@@ -491,14 +491,16 @@ impl App {
             target,
             subject,
         } = chosen;
-        if is_for_no_item(cmd) {
+        // Such as an AI that has ended by itself: to stop it would start it again.
+        let is_other = self.offers().name_here(cmd) != name_here.as_deref();
+        // A shell can be for the folder of a work, and has another name then.
+        let is_any_shell = cmd == Cmd::Shell && !is_other && !self.is_for_work(cmd);
+        if is_for_no_item(cmd) || is_any_shell {
             return match target {
                 Target::Typed(text) => self.run_or_fill_in(text),
                 _ => self.run(cmd),
             };
         }
-        // Such as an AI that has ended by itself: to stop it would start it again.
-        let is_other = self.offers().name_here(cmd) != name_here.as_deref();
         if is_other || matches!(target, Target::Cmd(cmd) if !self.is_still_meant(cmd)) {
             self.say_changed();
             return Vec::new();

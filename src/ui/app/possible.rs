@@ -55,7 +55,7 @@ impl Offers {
 pub(super) fn is_general(cmd: Cmd) -> bool {
     let is_wide = matches!(
         cmd,
-        Cmd::Back | Cmd::AskAi | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
+        Cmd::Back | Cmd::AskAi | Cmd::Shell | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
     );
     is_wide || is_for_no_item(cmd)
 }
@@ -73,7 +73,6 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Sync
             | Cmd::NewStory
             | Cmd::Unsent
-            | Cmd::Shell
             | Cmd::Shutdown
             | Cmd::Sprints
             | Cmd::Sprint(_)
@@ -191,6 +190,8 @@ impl App {
         let own = own.chain(in_terminal.iter().copied());
         let look = self.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
+        let is_there = self.is_for_work(Cmd::Shell);
+        let own = own.chain(is_there.then_some((Cmd::Shell, "Open a shell in the work folder")));
         let own = own.map(|(cmd, name)| (cmd, name.to_string()));
         let undo = self.name_of_undo().map(|name| (Cmd::Undo, name));
         let comment = self.name_of_comment().map(|name| (Cmd::Comment, name));
@@ -400,7 +401,7 @@ impl App {
             Cmd::Stop | Cmd::Rerun if !self.has_pr_here() && !is_in_pane => {
                 "go to an agent or run first"
             }
-            Cmd::WithoutCopilot if !self.is_on_work() => "only for the work of agents",
+            Cmd::WithoutCopilot | Cmd::Pause | Cmd::TakeOver => self.no_work_for(cmd),
             Cmd::Copy | Cmd::SelectLines if !is_open => NO_TERMINAL,
             Cmd::Story if self.is_on(ScreenId::Agents) => "it belongs to no story",
             Cmd::Story => ON_AGENTS,
@@ -432,6 +433,20 @@ impl App {
             Cmd::Browser => "this row has no page",
             _ => return None,
         })
+    }
+
+    /// Why a command for the work of an agent isn't possible.
+    fn no_work_for(&self, cmd: Cmd) -> &'static str {
+        let Some((work, _)) = self.work_at_cursor() else {
+            return "only for the work of agents";
+        };
+        match cmd {
+            Cmd::Pause | Cmd::TakeOver if work.phase.is_over() => "this work is over",
+            Cmd::Pause if work.hold.is_some() => "it waits already",
+            Cmd::Pause => "nothing runs that could wait",
+            Cmd::TakeOver => "no work folder is there yet",
+            _ => NOT_THIS,
+        }
     }
 
     /// Why a command for panes isn't possible.
