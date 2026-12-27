@@ -1,6 +1,8 @@
 mod github;
 mod login;
 mod logout;
+mod script;
+mod skip;
 mod steps;
 mod token;
 
