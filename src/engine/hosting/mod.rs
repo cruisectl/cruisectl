@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod criteria;
 mod folders;
 mod live;
 mod logins;
