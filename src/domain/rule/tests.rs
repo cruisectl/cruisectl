@@ -14,17 +14,17 @@ fn said(text: &str) -> Said {
     Said::of(text).expect("words")
 }
 
-fn source(pr: u32, id: &str) -> Source {
-    Source {
+fn source(pr: u32, id: &str) -> CommentSource {
+    CommentSource {
         pr: pr_id(pr),
-        id: SourceId::Remark(RemarkId(id.into())),
+        id: CommentSourceId::Remark(RemarkId(id.into())),
     }
 }
 
-fn comment(pr: u32, id: &str, second: i64) -> Comment {
-    Comment {
+fn comment(pr: u32, id: &str, second: i64) -> RuleComment {
+    RuleComment {
         from: source(pr, id),
-        speaker: Speaker::Colleague,
+        speaker: CommentSpeaker::Colleague,
         words: said("Don't read the clock here."),
         place: None,
         at: at(second),
@@ -34,7 +34,7 @@ fn comment(pr: u32, id: &str, second: i64) -> Comment {
 }
 
 /// Four comments in two pull requests.
-fn comments() -> Vec<Comment> {
+fn comments() -> Vec<RuleComment> {
     vec![
         comment(1, "a", 1),
         comment(1, "b", 2),
@@ -71,38 +71,42 @@ fn answer(rules: &[Value], removals: &[Value]) -> Value {
 }
 
 /// What holds of an answer about these comments.
-fn read_with(answer: &Value, comments: &[Comment], declined: &[Suggestion]) -> Suggestions {
+fn read_with(
+    answer: &Value,
+    comments: &[RuleComment],
+    declined: &[RuleSuggestion],
+) -> RuleSuggestions {
     let guide = guide();
-    let asked = Asked::new(comments, &guide, declined);
+    let asked = RuleQuestion::new(comments, &guide, declined);
     read_suggestions(answer, &asked).expect("the right form")
 }
 
-fn rules(rules: &[Value]) -> Suggestions {
+fn rules(rules: &[Value]) -> RuleSuggestions {
     read_with(&answer(rules, &[]), &comments(), &[])
 }
 
-fn removals(removals: &[Value]) -> Suggestions {
+fn removals(removals: &[Value]) -> RuleSuggestions {
     read_with(&answer(&[], removals), &comments(), &[])
 }
 
-fn sentence(words: &str, comments: &[(u32, &str)]) -> Suggestion {
+fn sentence(words: &str, comments: &[(u32, &str)]) -> RuleSuggestion {
     let comments = comments.iter().map(|(pr, id)| source(*pr, id));
-    Suggestion::Rule(Rule {
-        way: Way::Sentence { why: said(WHY) },
+    RuleSuggestion::Rule(SuggestedRule {
+        way: RuleWay::Sentence { why: said(WHY) },
         words: said(words),
         comments: comments.collect(),
     })
 }
 
-fn only(good: Suggestion) -> Suggestions {
-    Suggestions {
+fn only(good: RuleSuggestion) -> RuleSuggestions {
+    RuleSuggestions {
         good: vec![good],
         dropped: BTreeMap::new(),
     }
 }
 
-fn dropped(why: WhyDropped) -> Suggestions {
-    Suggestions {
+fn dropped(why: WhyRuleDropped) -> RuleSuggestions {
+    RuleSuggestions {
         good: Vec::new(),
         dropped: BTreeMap::from([(why, 1)]),
     }
@@ -111,7 +115,7 @@ fn dropped(why: WhyDropped) -> Suggestions {
 mod asking {
     use super::*;
 
-    fn ids(asked: &Asked<'_>) -> Vec<(usize, Source)> {
+    fn ids(asked: &RuleQuestion<'_>) -> Vec<(usize, CommentSource)> {
         let comments = asked.comments();
         comments.map(|(nth, it)| (nth, it.from.clone())).collect()
     }
@@ -119,9 +123,9 @@ mod asking {
     #[test]
     fn a_stranger_never_makes_a_rule() {
         let mut comments = comments();
-        comments[1].speaker = Speaker::Stranger;
-        comments[2].speaker = Speaker::Reviewer;
-        let asked = Asked::new(&comments, &[], &[]);
+        comments[1].speaker = CommentSpeaker::Stranger;
+        comments[2].speaker = CommentSpeaker::Reviewer;
+        let asked = RuleQuestion::new(&comments, &[], &[]);
 
         let expected = [
             (1, source(1, "a")),
@@ -137,7 +141,7 @@ mod asking {
     fn a_rejected_comment_makes_no_rule() {
         let mut comments = comments();
         comments[0].is_rejected = true;
-        assert_eq!(Asked::new(&comments, &[], &[]).comments().count(), 3);
+        assert_eq!(RuleQuestion::new(&comments, &[], &[]).comments().count(), 3);
         assert_eq!(how_many_new(&comments, None), 3);
     }
 
@@ -145,10 +149,10 @@ mod asking {
     fn the_newest_comments_are_asked_about_and_the_others_counted() {
         let most = i64::try_from(MOST_COMMENTS).expect("small");
         let newest_first = (1..=most + 2).rev();
-        let comments: Vec<Comment> = newest_first
+        let comments: Vec<RuleComment> = newest_first
             .map(|second| comment(1, &second.to_string(), second))
             .collect();
-        let asked = Asked::new(&comments, &[], &[]);
+        let asked = RuleQuestion::new(&comments, &[], &[]);
 
         let ids = ids(&asked);
         assert_eq!(ids.len(), MOST_COMMENTS);
@@ -160,7 +164,7 @@ mod asking {
     fn the_same_comment_is_only_asked_about_once() {
         let mut comments = comments();
         comments.push(comment(2, "d", 9));
-        assert_eq!(Asked::new(&comments, &[], &[]).comments().count(), 4);
+        assert_eq!(RuleQuestion::new(&comments, &[], &[]).comments().count(), 4);
         assert_eq!(how_many_new(&comments, None), 4);
     }
 
@@ -176,7 +180,8 @@ mod asking {
     #[test]
     fn nobody_pays_for_a_question_that_can_have_no_answer() {
         let all = comments();
-        let has_enough = |comments: &[Comment]| Asked::new(comments, &[], &[]).has_enough();
+        let has_enough =
+            |comments: &[RuleComment]| RuleQuestion::new(comments, &[], &[]).has_enough();
         assert!(has_enough(&all[1..]));
         assert!(!has_enough(&all[2..]), "two comments");
         assert!(!has_enough(&all[..3]), "one pull request");
@@ -195,11 +200,11 @@ mod rules_from_comments {
 
     #[test]
     fn a_linter_and_a_test_need_no_reason() {
-        for (name, way) in [("linter", Way::Linter), ("test", Way::Test)] {
+        for (name, way) in [("linter", RuleWay::Linter), ("test", RuleWay::Test)] {
             let mut raw = rule(name, RULE, &[1, 2, 4]);
             raw["why"] = Value::Null;
             let found = rules(&[raw]);
-            let [Suggestion::Rule(rule)] = &found.good[..] else {
+            let [RuleSuggestion::Rule(rule)] = &found.good[..] else {
                 panic!("one rule for {name}, but got {found:?}");
             };
             assert_eq!(rule.way, way);
@@ -211,7 +216,7 @@ mod rules_from_comments {
         for why in [Value::Null, json!(" - ")] {
             let mut raw = rule("sentence", RULE, &[1, 2, 4]);
             raw["why"] = why;
-            assert_eq!(rules(&[raw]), dropped(WhyDropped::Unclear));
+            assert_eq!(rules(&[raw]), dropped(WhyRuleDropped::Unclear));
         }
     }
 
@@ -219,20 +224,20 @@ mod rules_from_comments {
     fn a_rule_with_a_made_up_comment_is_dropped() {
         for made_up in [0, 5, u64::MAX] {
             let found = rules(&[rule("linter", RULE, &[1, 2, 4, made_up])]);
-            assert_eq!(found, dropped(WhyDropped::MadeUp), "{made_up}");
+            assert_eq!(found, dropped(WhyRuleDropped::MadeUp), "{made_up}");
         }
     }
 
     #[test]
     fn three_comments_of_one_pull_request_are_no_pattern() {
         let found = rules(&[rule("linter", RULE, &[1, 2, 3])]);
-        assert_eq!(found, dropped(WhyDropped::TooFew));
+        assert_eq!(found, dropped(WhyRuleDropped::TooFew));
     }
 
     #[test]
     fn a_comment_that_is_named_twice_counts_once() {
         let found = rules(&[rule("linter", RULE, &[1, 4, 4])]);
-        assert_eq!(found, dropped(WhyDropped::TooFew));
+        assert_eq!(found, dropped(WhyRuleDropped::TooFew));
     }
 
     #[test]
@@ -241,7 +246,7 @@ mod rules_from_comments {
         let is_good = |way: &str, words: &str| {
             let found = rules(&[rule(way, words, &[1, 2, 4])]);
             if found.good.is_empty() {
-                assert_eq!(found, dropped(WhyDropped::Unclear));
+                assert_eq!(found, dropped(WhyRuleDropped::Unclear));
             }
             !found.good.is_empty()
         };
@@ -259,7 +264,7 @@ mod rules_from_comments {
             "Use\n\u{1b}[31mno\u{202e} clock",
             &[1, 2, 4],
         )]);
-        let [Suggestion::Rule(rule)] = &found.good[..] else {
+        let [RuleSuggestion::Rule(rule)] = &found.good[..] else {
             panic!("one rule, but got {found:?}");
         };
         let words = rule.words.as_str();
@@ -271,7 +276,7 @@ mod rules_from_comments {
         let wrapped = "Never call unwrap in the engine, since it ends everything";
         for words in ["Write the test first", "Keep README short.", wrapped] {
             let found = rules(&[rule("sentence", words, &[1, 2, 4])]);
-            assert_eq!(found, dropped(WhyDropped::InGuide), "{words}");
+            assert_eq!(found, dropped(WhyRuleDropped::InGuide), "{words}");
         }
         // An empty line ends a passage.
         let guide = [GuideFile {
@@ -279,10 +284,10 @@ mod rules_from_comments {
             text: "Keep it short.\n\nWrite the test first.".into(),
         }];
         let comments = comments();
-        let asked = Asked::new(&comments, &guide, &[]);
+        let asked = RuleQuestion::new(&comments, &guide, &[]);
         let raw = answer(&[rule("sentence", "Write the test first", &[1, 2, 4])], &[]);
         let found = read_suggestions(&raw, &asked).expect("the right form");
-        assert_eq!(found, dropped(WhyDropped::InGuide));
+        assert_eq!(found, dropped(WhyRuleDropped::InGuide));
         // A linter that watches over a rule of the guide is what we want.
         let found = rules(&[rule("linter", "Keep the README short", &[1, 2, 4])]);
         assert_eq!(found.good.len(), 1);
@@ -294,7 +299,7 @@ mod rules_from_comments {
         let other = rule("test", "Every key has a line in the docs", &[1, 2, 4]);
         let found = rules(&[rule("sentence", RULE, &[1, 2, 4]), same, other]);
         assert_eq!(found.good.len(), 2);
-        assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::Twice, 1)]));
+        assert_eq!(found.dropped, BTreeMap::from([(WhyRuleDropped::Twice, 1)]));
     }
 
     #[test]
@@ -305,14 +310,17 @@ mod rules_from_comments {
         let all = names.map(|name| rule("linter", &format!("{name} {name}{name}"), &[1, 2, 4]));
         let found = rules(&all);
         assert_eq!(found.good.len(), MOST_SUGGESTIONS);
-        assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::TooMany, 2)]));
+        assert_eq!(
+            found.dropped,
+            BTreeMap::from([(WhyRuleDropped::TooMany, 2)])
+        );
     }
 }
 
 mod declined {
     use super::*;
 
-    fn again(words: &str, numbers: &[u64], declined: Suggestion) -> Suggestions {
+    fn again(words: &str, numbers: &[u64], declined: RuleSuggestion) -> RuleSuggestions {
         let answer = answer(&[rule("linter", words, numbers)], &[]);
         let mut comments = comments();
         comments.extend([comment(3, "e", 5), comment(3, "f", 6), comment(4, "g", 7)]);
@@ -323,7 +331,7 @@ mod declined {
     fn a_declined_rule_does_not_come_back_in_other_words() {
         let declined = sentence(RULE, &[(8, "x"), (8, "y"), (9, "z")]);
         let found = again("Only the engine reads the time", &[1, 2, 4], declined);
-        assert_eq!(found, dropped(WhyDropped::Declined));
+        assert_eq!(found, dropped(WhyRuleDropped::Declined));
     }
 
     #[test]
@@ -331,7 +339,7 @@ mod declined {
         let old = || sentence(RULE, &[(1, "a"), (1, "b"), (2, "d")]);
         let words = "Pass a timestamp to each function";
         let found = again(words, &[1, 2, 4, 5], old());
-        assert_eq!(found, dropped(WhyDropped::Declined));
+        assert_eq!(found, dropped(WhyRuleDropped::Declined));
 
         let found = again(words, &[1, 2, 5, 6], old());
         assert_eq!(found.good.len(), 1, "half of the comments are new");
@@ -341,17 +349,17 @@ mod declined {
     fn declined_lines_stay_in_the_guide() {
         let raw = || answer(&[], &[removal(6, 6, "- Begin with a test.", Some(3))]);
         let mut found = read_with(&raw(), &comments(), &[]).good;
-        let Some(Suggestion::Removal(mut old)) = found.pop() else {
+        let Some(RuleSuggestion::Removal(mut old)) = found.pop() else {
             panic!("a removal");
         };
         // The lines have moved since, also to the side.
         old.first = 40;
         old.lines[0].insert_str(0, "  ");
-        let found = read_with(&raw(), &comments(), &[Suggestion::Removal(old.clone())]);
-        assert_eq!(found, dropped(WhyDropped::Declined));
+        let found = read_with(&raw(), &comments(), &[RuleSuggestion::Removal(old.clone())]);
+        assert_eq!(found, dropped(WhyRuleDropped::Declined));
 
         old.file = "CLAUDE.md".into();
-        let found = read_with(&raw(), &comments(), &[Suggestion::Removal(old)]);
+        let found = read_with(&raw(), &comments(), &[RuleSuggestion::Removal(old)]);
         assert_eq!(found.good.len(), 1);
     }
 }
@@ -365,20 +373,20 @@ mod removing {
     fn lines_of_the_guide_can_go() {
         let found = removals(&[removal(4, 5, &format!("- {LONG}"), None)]);
         let lines = GUIDE.lines().skip(3).take(2).map(String::from);
-        let expected = Removal {
+        let expected = GuideRemoval {
             file: "AGENTS.md".into(),
             first: 4,
             lines: lines.collect(),
             same_as: None,
             why: said("Line 3 says it."),
         };
-        assert_eq!(found, only(Suggestion::Removal(expected)));
+        assert_eq!(found, only(RuleSuggestion::Removal(expected)));
     }
 
     #[test]
     fn the_line_that_says_the_same_is_shown() {
         let found = removals(&[removal(6, 6, "- Begin with a test.", Some(3))]);
-        let [Suggestion::Removal(removal)] = &found.good[..] else {
+        let [RuleSuggestion::Removal(removal)] = &found.good[..] else {
             panic!("a removal, but got {found:?}");
         };
         let same = (3, String::from("- Write the test first."));
@@ -405,14 +413,14 @@ mod removing {
         ];
         for raw in wrong {
             let found = removals(slice::from_ref(&raw));
-            assert_eq!(found, dropped(WhyDropped::MadeUp), "{raw}");
+            assert_eq!(found, dropped(WhyRuleDropped::MadeUp), "{raw}");
         }
     }
 
     #[test]
     fn a_line_is_no_reason_to_remove_itself() {
         let found = removals(&[removal(6, 6, "- Begin with a test.", Some(6))]);
-        assert_eq!(found, dropped(WhyDropped::Twice));
+        assert_eq!(found, dropped(WhyRuleDropped::Twice));
     }
 
     #[test]
@@ -427,7 +435,7 @@ mod removing {
         ] {
             let found = removals(&both);
             assert_eq!(found.good.len(), 1);
-            assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::Twice, 1)]));
+            assert_eq!(found.dropped, BTreeMap::from([(WhyRuleDropped::Twice, 1)]));
         }
     }
 
@@ -436,7 +444,7 @@ mod removing {
         let part = removal(5, 5, "since it ends everything.", None);
         let found = removals(&[removal(4, 5, &format!("- {LONG}"), None), part]);
         assert_eq!(found.good.len(), 1);
-        assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::Twice, 1)]));
+        assert_eq!(found.dropped, BTreeMap::from([(WhyRuleDropped::Twice, 1)]));
     }
 
     /// Whatever the AI says why each of them can go.
@@ -446,7 +454,7 @@ mod removing {
         let first = removal(3, 3, "- Write the test first.", Some(6));
         let found = removals(&[second, first]);
         assert_eq!(found.good.len(), 1);
-        assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::Twice, 1)]));
+        assert_eq!(found.dropped, BTreeMap::from([(WhyRuleDropped::Twice, 1)]));
     }
 
     #[test]
@@ -471,17 +479,20 @@ mod removing {
             .map(|(nth, name)| removal(nth, nth, name, None))
             .collect();
         let comments = comments();
-        let asked = Asked::new(&comments, &guide, &[]);
+        let asked = RuleQuestion::new(&comments, &guide, &[]);
         let found = read_suggestions(&answer(&[], &all), &asked).expect("the right form");
         assert_eq!(found.good.len(), MOST_SUGGESTIONS);
-        assert_eq!(found.dropped, BTreeMap::from([(WhyDropped::TooMany, 2)]));
+        assert_eq!(
+            found.dropped,
+            BTreeMap::from([(WhyRuleDropped::TooMany, 2)])
+        );
     }
 
     #[test]
     fn it_needs_a_reason() {
         let mut raw = removal(6, 6, "- Begin with a test.", None);
         raw["why"] = json!("?");
-        assert_eq!(removals(&[raw]), dropped(WhyDropped::Unclear));
+        assert_eq!(removals(&[raw]), dropped(WhyRuleDropped::Unclear));
     }
 
     #[test]
@@ -501,7 +512,7 @@ mod forms {
     #[test]
     fn an_answer_in_another_form_is_none() {
         let comments = comments();
-        let asked = Asked::new(&comments, &[], &[]);
+        let asked = RuleQuestion::new(&comments, &[], &[]);
         let wrong = [
             json!(null),
             json!([]),
@@ -514,13 +525,17 @@ mod forms {
             answer(&[rule("wish", RULE, &[1, 2, 4])], &[]),
         ];
         for raw in wrong {
-            assert_eq!(read_suggestions(&raw, &asked), Err(NoSuggestions), "{raw}");
+            assert_eq!(
+                read_suggestions(&raw, &asked),
+                Err(NoRuleSuggestions),
+                "{raw}"
+            );
         }
     }
 
     #[test]
     fn nothing_to_suggest_is_an_answer() {
-        assert_eq!(rules(&[]), Suggestions::default());
+        assert_eq!(rules(&[]), RuleSuggestions::default());
     }
 
     #[test]
@@ -553,7 +568,8 @@ mod forms {
         );
         let found = read_with(&raw, &comments(), &[]);
         let json = serde_json::to_string(&(&found, comments())).expect("JSON");
-        let back: (Suggestions, Vec<Comment>) = serde_json::from_str(&json).expect("the same");
+        let back: (RuleSuggestions, Vec<RuleComment>) =
+            serde_json::from_str(&json).expect("the same");
         assert_eq!(back, (found, comments()));
     }
 

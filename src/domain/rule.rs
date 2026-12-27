@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::review::Said;
 use super::work::FindingId;
 use super::{FilePlace, Likeness, PrId, RemarkId};
-pub use answer::{NoSuggestions, read_suggestions, shape};
+pub use answer::{NoRuleSuggestions, read_suggestions, shape};
 
 /// A pattern has to come from at least so many comments.
 pub const LEAST_COMMENTS: usize = 3;
@@ -39,9 +39,9 @@ pub const LONGEST_WORDS: usize = 500;
 
 /// A comment about code of the repo.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Comment {
-    pub from: Source,
-    pub speaker: Speaker,
+pub struct RuleComment {
+    pub from: CommentSource,
+    pub speaker: CommentSpeaker,
     pub words: Said,
     pub place: Option<FilePlace>,
     /// When it was written.
@@ -54,20 +54,20 @@ pub struct Comment {
 
 /// Which comment it is. A finding belongs to the pull request of its work.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct Source {
+pub struct CommentSource {
     pub pr: PrId,
-    pub id: SourceId,
+    pub id: CommentSourceId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum SourceId {
+pub enum CommentSourceId {
     Remark(RemarkId),
     /// Our own reviewer's.
     Finding(FindingId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Speaker {
+pub enum CommentSpeaker {
     /// Somebody who may change the repo.
     Colleague,
     /// Our own reviewer, or a bot that the user trusts.
@@ -84,33 +84,33 @@ pub struct GuideFile {
 }
 
 /// What an AI is asked about. Its answer only makes sense together with this.
-pub struct Asked<'a> {
-    comments: Vec<&'a Comment>,
+pub struct RuleQuestion<'a> {
+    comments: Vec<&'a RuleComment>,
     /// Those that would have counted too.
     left_out: usize,
     guide: &'a [GuideFile],
-    declined: &'a [Suggestion],
+    declined: &'a [RuleSuggestion],
 }
 
 /// Something for the user to decide about.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Suggestion {
-    Rule(Rule),
-    Removal(Removal),
+pub enum RuleSuggestion {
+    Rule(SuggestedRule),
+    Removal(GuideRemoval),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rule {
-    pub way: Way,
+pub struct SuggestedRule {
+    pub way: RuleWay,
     /// The rule itself, or what the linter or the test should do.
     pub words: Said,
     /// The comments that it comes from, in the order of the question.
-    pub comments: Vec<Source>,
+    pub comments: Vec<CommentSource>,
 }
 
 /// Who watches over a rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Way {
+pub enum RuleWay {
     Linter,
     Test,
     /// A sentence in the guide, for people and agents to read.
@@ -122,7 +122,7 @@ pub enum Way {
 
 /// Lines of the guide that can go.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Removal {
+pub struct GuideRemoval {
     pub file: String,
     /// The number of the first line, from 1. The guide can have changed since, so look for the
     /// lines before you take any out.
@@ -136,15 +136,15 @@ pub struct Removal {
 
 /// What an answer is good for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Suggestions {
+pub struct RuleSuggestions {
     /// In the order of the answer.
-    pub good: Vec<Suggestion>,
+    pub good: Vec<RuleSuggestion>,
     /// How many others there were. Show them, or the user wonders what they have paid for.
-    pub dropped: BTreeMap<WhyDropped, usize>,
+    pub dropped: BTreeMap<WhyRuleDropped, usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum WhyDropped {
+pub enum WhyRuleDropped {
     /// It names a comment or a line that isn't there.
     MadeUp,
     /// It comes from too few comments or pull requests.
@@ -160,34 +160,34 @@ pub enum WhyDropped {
     TooMany,
 }
 
-impl Comment {
+impl RuleComment {
     fn counts(&self) -> bool {
-        self.speaker != Speaker::Stranger && !self.is_rejected
+        self.speaker != CommentSpeaker::Stranger && !self.is_rejected
     }
 }
 
 /// How many comments that count are new since somebody asked last.
-pub fn how_many_new(comments: &[Comment], asked: Option<Timestamp>) -> usize {
-    let is_new = |it: &&Comment| asked.is_none_or(|asked| it.kept > asked);
+pub fn how_many_new(comments: &[RuleComment], asked: Option<Timestamp>) -> usize {
+    let is_new = |it: &&RuleComment| asked.is_none_or(|asked| it.kept > asked);
     let new = that_count(comments).into_iter().filter(is_new);
     new.count()
 }
 
 /// Each of them once, the oldest first.
-fn that_count(comments: &[Comment]) -> Vec<&Comment> {
+fn that_count(comments: &[RuleComment]) -> Vec<&RuleComment> {
     let mut known = BTreeSet::new();
     let counting = comments.iter().filter(|it| it.counts());
-    let mut counting: Vec<&Comment> = counting.filter(|it| known.insert(&it.from)).collect();
+    let mut counting: Vec<&RuleComment> = counting.filter(|it| known.insert(&it.from)).collect();
     counting.sort_by_key(|it| (it.at, &it.from));
     counting
 }
 
-impl<'a> Asked<'a> {
+impl<'a> RuleQuestion<'a> {
     /// `declined` is all that the user didn't want so far.
     pub fn new(
-        comments: &'a [Comment],
+        comments: &'a [RuleComment],
         guide: &'a [GuideFile],
-        declined: &'a [Suggestion],
+        declined: &'a [RuleSuggestion],
     ) -> Self {
         let mut comments = that_count(comments);
         let left_out = comments.len().saturating_sub(MOST_COMMENTS);
@@ -201,7 +201,7 @@ impl<'a> Asked<'a> {
     }
 
     /// With their numbers.
-    pub fn comments(&self) -> impl Iterator<Item = (usize, &'a Comment)> {
+    pub fn comments(&self) -> impl Iterator<Item = (usize, &'a RuleComment)> {
         (1..).zip(self.comments.iter().copied())
     }
 
@@ -222,21 +222,21 @@ impl<'a> Asked<'a> {
 }
 
 /// `comments` has each of them once.
-fn are_enough<'a>(comments: impl Iterator<Item = &'a Source>) -> bool {
+fn are_enough<'a>(comments: impl Iterator<Item = &'a CommentSource>) -> bool {
     let prs: Vec<&PrId> = comments.map(|it| &it.pr).collect();
     let different: BTreeSet<&PrId> = prs.iter().copied().collect();
     prs.len() >= LEAST_COMMENTS && different.len() >= LEAST_PRS
 }
 
-impl Suggestion {
-    fn rule(&self) -> Option<&Rule> {
+impl RuleSuggestion {
+    fn rule(&self) -> Option<&SuggestedRule> {
         match self {
             Self::Rule(rule) => Some(rule),
             Self::Removal(_) => None,
         }
     }
 
-    fn removal(&self) -> Option<&Removal> {
+    fn removal(&self) -> Option<&GuideRemoval> {
         match self {
             Self::Removal(removal) => Some(removal),
             Self::Rule(_) => None,
@@ -244,7 +244,7 @@ impl Suggestion {
     }
 }
 
-impl Rule {
+impl SuggestedRule {
     /// Whether these are the same words, but for small ones, their order and their endings.
     /// Two rules that are only similar can ask for different things.
     fn is_same(&self, words: &str) -> bool {
@@ -253,7 +253,7 @@ impl Rule {
 
     /// Whether it is a sentence that the guide has. A linter for one is welcome.
     fn is_in(&self, guide: &[GuideFile]) -> bool {
-        let is_sentence = matches!(self.way, Way::Sentence { .. });
+        let is_sentence = matches!(self.way, RuleWay::Sentence { .. });
         let mut passages = guide.iter().flat_map(|file| passages(&file.text));
         is_sentence && passages.any(|passage| self.is_same(&passage))
     }
@@ -271,7 +271,7 @@ impl Rule {
     }
 }
 
-impl Removal {
+impl GuideRemoval {
     /// The numbers of its lines.
     fn numbers(&self) -> Range<usize> {
         self.first..self.first + self.lines.len()
@@ -316,9 +316,9 @@ fn passages(text: &str) -> Vec<String> {
 }
 
 /// Leaves out the path, because it can come from an agent.
-impl fmt::Debug for Comment {
+impl fmt::Debug for RuleComment {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Comment")
+        f.debug_struct("RuleComment")
             .field("from", &self.from)
             .field("speaker", &self.speaker)
             .field("is_rejected", &self.is_rejected)
@@ -335,9 +335,9 @@ impl fmt::Debug for GuideFile {
 }
 
 /// Leaves out the lines, which come from the repo.
-impl fmt::Debug for Removal {
+impl fmt::Debug for GuideRemoval {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Removal")
+        f.debug_struct("GuideRemoval")
             .field("file", &self.file)
             .field("first", &self.first)
             .finish_non_exhaustive()
