@@ -208,8 +208,8 @@ impl Engine {
         Ok(config)
     }
 
-    /// What the user wants to be told on the desktop, and with which sounds. `None` if the settings can't be read,
-    /// which the works tell the user.
+    /// What the user wants to be told on the desktop, and with which sounds. `None` if the
+    /// settings can't be read, which the works tell the user.
     pub(super) async fn wanted_notifications(&self) -> Option<(Notifications, Sounds)> {
         let (config, _) = self.host()?.settings.read(false).await.ok()?;
         Some((config.notifications, config.sounds.clone()))

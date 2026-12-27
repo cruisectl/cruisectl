@@ -4,13 +4,13 @@ use std::f64::consts::TAU;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tokio::process::Command;
-use tokio::sync::mpsc::Receiver;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::desktop::{VARIABLES, run};
 use crate::config::{Play, Tone};
@@ -45,6 +45,12 @@ pub struct Speaker {
     has_failed: AtomicBool,
 }
 
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    File(&'a Path),
+    Ours(Tone),
+}
+
 impl Speaker {
     /// `variable` looks up a variable of the environment.
     pub fn of_system(variable: impl Fn(&str) -> Option<OsString>) -> Self {
@@ -58,71 +64,88 @@ impl Speaker {
         }
     }
 
-    /// One after the other, until nobody sends any more.
-    pub async fn play_all(&self, mut sounds: Receiver<Play>) {
-        while let Some(sound) = sounds.recv().await {
+    /// One after the other, until nobody sends any more. What came during a sound is one
+    /// sound afterwards, the most urgent one.
+    pub async fn play_all(&self, mut sounds: UnboundedReceiver<Play>) {
+        while let Some(mut sound) = sounds.recv().await {
+            while let Ok(other) = sounds.try_recv() {
+                if other.tone > sound.tone {
+                    sound = other;
+                }
+            }
             self.play(&sound).await;
         }
     }
 
     /// Without a program or a sound card, nothing happens.
     async fn play(&self, sound: &Play) {
-        let mut result = match &sound.own {
-            Some(file) => self.file(file).await,
-            None => self.ours(sound.tone).await,
-        };
-        let had_failed = self.has_failed.swap(is_failure(&result), Ordering::Relaxed);
-        if let Err(error) = &result
+        let problem = self.problem_with(sound).await;
+        let had_failed = self.has_failed.swap(problem.is_some(), Ordering::Relaxed);
+        if let Some(problem) = problem
             && !had_failed
         {
-            tracing::warn!("could not play a sound: {error}");
-        }
-        if sound.own.is_some() && is_failure(&result) {
-            result = self.ours(sound.tone).await;
-        }
-        if let Err(error) = result {
-            tracing::debug!("a sound didn't end well: {error}");
+            tracing::warn!("could not play a sound: {problem}");
         }
     }
 
-    async fn file(&self, file: &Path) -> io::Result<()> {
-        self.first_that_plays(|| Ok((file.into(), Stdio::null())))
-            .await
-    }
-
-    async fn ours(&self, tone: Tone) -> io::Result<()> {
-        // It has no name, so nothing is left behind. The program opens it anew, so it reads
-        // from the start.
-        let give = || {
-            let mut file: File = tempfile::tempfile()?;
-            file.write_all(&wav(tone))?;
-            Ok((PathBuf::from("/dev/stdin"), file.into()))
+    /// Plays it, or ours if that doesn't work. Returns what went wrong.
+    async fn problem_with(&self, sound: &Play) -> Option<String> {
+        let own = match &sound.own {
+            Some(file) => Some(self.with_a_program(Source::File(file)).await),
+            None => None,
         };
-        self.first_that_plays(give).await
+        if let Some(Ok(())) = own {
+            return None;
+        }
+        let ours = self.with_a_program(Source::Ours(sound.tone)).await.err();
+        let Some(Err(own)) = own else {
+            return ours;
+        };
+        Some(match ours {
+            Some(ours) => format!("{own} for the file in the settings, {ours} for the usual sound"),
+            None => format!("{own} for the file in the settings"),
+        })
     }
 
-    async fn first_that_plays(
-        &self,
-        give: impl Fn() -> io::Result<(PathBuf, Stdio)>,
-    ) -> io::Result<()> {
-        let mut result = Ok(());
+    /// The programs take turns until one can do it. Otherwise says what is wrong with each.
+    async fn with_a_program(&self, source: Source<'_>) -> Result<(), String> {
+        let mut problems = Vec::new();
         for (program, options) in PLAYERS {
-            let (file, stdin) = give()?;
             let mut command = Command::new(program);
-            command.args(options).arg("--").arg(file).stdin(stdin);
-            result = run(command, &self.env, self.patience).await;
-            if !is_failure(&result) {
-                break;
+            command.args(options).arg("--");
+            let Err(error) = self.run(command, source).await else {
+                return Ok(());
+            };
+            match (error.kind(), source) {
+                // It was heard until then.
+                (io::ErrorKind::TimedOut, Source::File(_)) => return Ok(()),
+                // Ours is so short that nobody heard it. Where one program waits forever,
+                // the other one does too.
+                (io::ErrorKind::TimedOut, Source::Ours(_)) => {
+                    problems.push(format!("{program} took too long"));
+                    break;
+                }
+                (io::ErrorKind::NotFound, _) => problems.push(format!("{program} isn't there")),
+                // It names the program.
+                _ => problems.push(error.to_string()),
             }
         }
-        result
+        Err(problems.join(" and "))
     }
-}
 
-/// One that was ended because it took too long was heard until then.
-fn is_failure(result: &io::Result<()>) -> bool {
-    let error = result.as_ref().err();
-    error.is_some_and(|error| error.kind() != io::ErrorKind::TimedOut)
+    async fn run(&self, mut command: Command, source: Source<'_>) -> io::Result<()> {
+        match source {
+            Source::File(file) => command.arg(file).stdin(Stdio::null()),
+            Source::Ours(tone) => {
+                // It has no name, so nothing is left behind. The program opens it anew, so it
+                // reads from the start.
+                let mut file: File = tempfile::tempfile()?;
+                file.write_all(&wav(tone))?;
+                command.arg("/dev/stdin").stdin(file)
+            }
+        };
+        run(command, &self.env, self.patience).await
+    }
 }
 
 /// The notes of each, in hertz.

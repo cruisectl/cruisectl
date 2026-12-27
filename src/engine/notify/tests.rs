@@ -769,13 +769,17 @@ fn what_is_told_together_makes_one_sound() {
     calls.look(&with(&all), start, at(BEGIN + 1));
     let later = start + SETTLES;
 
-    let first = heard(&mut calls, later);
+    let first = calls.take(later, |_| false).expect("a message").kinds;
+    // Something else changes while the first one is shown.
+    calls.look(&with(&all), later, at(BEGIN + 3));
+    let rest = heard(&mut calls, later);
     // The next one is not of the same moment.
     all.push(("PAY-3", Stalled, 1));
     calls.look(&with(&all), later, at(BEGIN + 3));
     let second = heard(&mut calls, later + SETTLES);
 
-    assert_eq!(first, [vec![Kind::Finished, Kind::Failed], vec![]]);
+    assert_eq!(first, [Kind::Finished, Kind::Failed]);
+    assert_eq!(rest, [[]]);
     assert_eq!(second, [[Kind::NeedsMe]]);
 }
 

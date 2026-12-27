@@ -40,12 +40,15 @@ impl Computer {
     }
 
     async fn hears(&self, own: Option<&str>) -> String {
-        let sound = Play {
-            tone: Tone::Failed,
-            own: own.map(PathBuf::from),
-        };
-        self.speaker().play(&sound).await;
+        self.speaker().play(&play(Tone::Failed, own)).await;
         self.read("calls")
+    }
+}
+
+fn play(tone: Tone, own: Option<&str>) -> Play {
+    Play {
+        tone,
+        own: own.map(Into::into),
     }
 }
 
@@ -108,6 +111,7 @@ async fn our_sound_comes_if_the_own_one_cannot_be_played() {
     assert_eq!(calls, expected);
 }
 
+/// Whoever has a long file hears its beginning. Ours are short, so they weren't heard at all.
 #[tokio::test]
 async fn a_sound_that_takes_too_long_ends_and_no_other_one_follows() {
     let computer = Computer::with(&[("paplay", "exec sleep 60"), ("pw-play", "")]);
@@ -115,16 +119,78 @@ async fn a_sound_that_takes_too_long_ends_and_no_other_one_follows() {
         patience: Duration::from_secs(1),
         ..computer.speaker()
     };
-    let sound = Play {
-        tone: Tone::Failed,
-        own: Some("/a.oga".into()),
-    };
-
+    let mut sound = play(Tone::Failed, Some("/a.oga"));
     let start = std::time::Instant::now();
-    speaker.play(&sound).await;
+
+    let own = speaker.problem_with(&sound).await;
+    sound.own = None;
+    let ours = speaker.problem_with(&sound).await;
 
     assert!(start.elapsed() < Duration::from_secs(30));
-    assert_eq!(computer.read("calls"), format!("{PULSE} /a.oga\n"));
+    assert_eq!(own, None);
+    assert_eq!(ours.as_deref(), Some("paplay took too long"));
+    let calls = format!("{PULSE} /a.oga\n{PULSE} /dev/stdin\n");
+    assert_eq!(computer.read("calls"), calls);
+}
+
+/// It is the only trace of a sound that nobody heard.
+#[tokio::test]
+async fn the_log_says_which_program_could_not_play_what() {
+    let no_oga = "case \"$*\" in *oga) exit 1;; esac";
+    let failed = "paplay ended with exit status: 1 and pw-play";
+    for (programs, own, expected) in [
+        (
+            vec![("paplay", no_oga), ("pw-play", no_oga)],
+            Some("/a.oga"),
+            format!("{failed} ended with exit status: 1 for the file in the settings"),
+        ),
+        (
+            vec![("paplay", no_oga)],
+            Some("/a.oga"),
+            format!("{failed} isn't there for the file in the settings"),
+        ),
+        (
+            vec![],
+            None,
+            "paplay isn't there and pw-play isn't there".into(),
+        ),
+        (
+            vec![("paplay", "exit 1")],
+            Some("/a.oga"),
+            format!(
+                "{failed} isn't there for the file in the settings, \
+                 {failed} isn't there for the usual sound"
+            ),
+        ),
+    ] {
+        let speaker = Computer::with(&programs);
+        let speaker = Speaker {
+            env: vec![("PATH", speaker.folder.path().into())],
+            ..speaker.speaker()
+        };
+
+        let problem = speaker.problem_with(&play(Tone::Failed, own)).await;
+
+        assert_eq!(problem, Some(expected));
+    }
+}
+
+#[tokio::test]
+async fn the_most_urgent_sound_of_those_that_waited_is_played() {
+    let computer = Computer::with(&[("paplay", "")]);
+    let (send, sounds) = tokio::sync::mpsc::unbounded_channel();
+    for (tone, file) in [
+        (Tone::Finished, "/finished.oga"),
+        (Tone::Failed, "/failed.oga"),
+        (Tone::NeedsMe, "/needs_me.oga"),
+    ] {
+        send.send(play(tone, Some(file))).expect("a speaker");
+    }
+    drop(send);
+
+    computer.speaker().play_all(sounds).await;
+
+    assert_eq!(computer.read("calls"), format!("{PULSE} /failed.oga\n"));
 }
 
 #[test]
@@ -139,7 +205,11 @@ fn our_sounds_differ_and_are_short_and_not_loud() {
         assert!(samples.len() < 2 * 44_100, "less than a second");
         let samples = samples.chunks(2).map(|x| i16::from_le_bytes([x[0], x[1]]));
         let samples: Vec<i16> = samples.collect();
-        assert_eq!(samples[0], 0, "it would click");
+        let note = usize::try_from(NOTE).expect("short");
+        for note in samples.chunks(note) {
+            let edges = [note[0], *note.last().expect("samples")];
+            assert!(edges.iter().all(|x| x.abs() < 50), "{edges:?} would click");
+        }
         let loudest = samples.iter().map(|x| x.unsigned_abs()).max();
         assert!((7_000..=8_000).contains(&loudest.expect("samples")));
     }

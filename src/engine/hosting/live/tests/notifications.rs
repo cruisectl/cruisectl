@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use tokio::sync::mpsc::{Receiver, channel};
+use tokio::sync::mpsc::{Receiver, UnboundedReceiver, channel, unbounded_channel};
 use tokio::time::timeout;
 use uuid::Uuid;
 
@@ -23,9 +23,9 @@ fn messages(stage: &Stage) -> Receiver<Message> {
     messages_and_sounds(stage).0
 }
 
-fn messages_and_sounds(stage: &Stage) -> (Receiver<Message>, Receiver<Play>) {
+fn messages_and_sounds(stage: &Stage) -> (Receiver<Message>, UnboundedReceiver<Play>) {
     let (send, receive) = channel(1);
-    let (play, sounds) = channel(1);
+    let (play, sounds) = unbounded_channel();
     let engine = stage.engine.clone();
     tokio::spawn(async move { engine.run_notifications(send, play).await });
     (receive, sounds)
@@ -158,7 +158,7 @@ async fn a_sound_is_made_only_for_whoever_wants_it() {
         let message = timeout(Duration::from_secs(60), messages.recv()).await;
 
         let message = message.expect("in time").expect("a message");
-        assert_eq!(message.has_sound, expected.is_some(), "{more}");
+        assert_eq!(message.has_our_sounds, !more.is_empty(), "{more}");
         assert_eq!(sounds.try_recv().ok(), expected, "{more}");
     }
 }
@@ -169,11 +169,11 @@ async fn a_desktop_that_is_slow_gets_no_old_message() {
     let (send, mut messages) = channel(1);
     let before = Message {
         text: "before".into(),
-        has_sound: false,
+        has_our_sounds: false,
     };
     send.send(before).await.expect("room");
     let engine = stage.engine.clone();
-    let (play, _) = channel(1);
+    let (play, _) = unbounded_channel();
     tokio::spawn(async move { engine.run_notifications(send, play).await });
     tokio::task::yield_now().await;
     stage.fake.now().script = "exit 3".into();

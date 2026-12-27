@@ -1,9 +1,10 @@
 //! What the user hears on the desktop about GitHub.
 
-use tokio::sync::mpsc::{Receiver, channel};
+use tokio::sync::mpsc::{Receiver, UnboundedReceiver, channel, unbounded_channel};
 
 use super::super::github::{of_demo, tell};
 use super::*;
+use crate::config::{Play, Tone};
 use crate::domain::fixtures::{at, jonas, pr, remark};
 use crate::domain::{Pr, Repo, Sha};
 use crate::engine::notify::Message;
@@ -27,12 +28,16 @@ async fn commented(office: &Office, number: u32, second: i64) -> GitHubData {
 }
 
 async fn messages(office: &Office) -> Receiver<Message> {
+    messages_and_sounds(office).await.0
+}
+
+async fn messages_and_sounds(office: &Office) -> (Receiver<Message>, UnboundedReceiver<Play>) {
     let (send, messages) = channel(1);
-    let (play, _) = channel(1);
+    let (play, sounds) = unbounded_channel();
     let engine = office.t.engine.clone();
     tokio::spawn(async move { engine.run_notifications(send, play).await });
     tokio::task::yield_now().await;
-    messages
+    (messages, sounds)
 }
 
 async fn others_run() {
@@ -113,6 +118,28 @@ async fn what_waits_for_a_slow_desktop_follows_the_newest_settings() {
     assert!(messages.recv().await.is_some());
     let told = tokio::time::timeout(FOREVER, messages.recv()).await;
     assert!(told.is_err(), "{told:?}");
+}
+
+/// Or the desktop makes its own sound for the second one.
+#[tokio::test(start_paused = true)]
+async fn all_messages_of_one_sound_keep_the_desktop_silent() {
+    let office = Office::open(Plan::default()).await;
+    let (mut messages, mut sounds) = messages_and_sounds(&office).await;
+    let mut data = commented(&office, 9001, later()).await;
+    let second = commented(&office, 9002, later()).await.prs.pop();
+    data.prs.extend(second);
+    office.set(Ok("[notifications]\nsounds = true"));
+    tell(&office.t, data);
+
+    office.t.engine.sync().await;
+
+    for _ in 0..2 {
+        let message = messages.recv().await.expect("a message");
+        assert!(message.has_our_sounds, "{message:?}");
+    }
+    let sound = sounds.try_recv().map(|play| play.tone);
+    assert_eq!(sound, Ok(Tone::NeedsMe));
+    assert!(sounds.try_recv().is_err());
 }
 
 /// They can lie on a slow disk.

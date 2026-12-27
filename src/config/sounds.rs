@@ -56,6 +56,11 @@ impl Sounds {
         }
     }
 
+    /// Whether there is any. Then the ones that are off are meant to be silent.
+    pub fn are_on(&self) -> bool {
+        *self != Self::default()
+    }
+
     pub fn of(&self, tone: Tone) -> &Sound {
         match tone {
             Tone::NeedsMe => &self.needs_me,

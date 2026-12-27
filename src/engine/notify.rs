@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use tokio::sync::mpsc::{Sender, channel};
+use tokio::sync::mpsc::{Sender, UnboundedSender, channel, unbounded_channel};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
@@ -30,12 +30,13 @@ const MOST: usize = 3;
 /// So long, an agent isn't told again for the same reason. One that stalls and works in turn
 /// would never let the user alone.
 const PAUSE: Duration = Duration::from_secs(2 * 60);
-/// What the desktop shows, and what the user hears with it.
+
+/// What the desktop shows.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Message {
     pub text: String,
-    /// Whether cruisectl makes one, so that the desktop doesn't.
-    pub has_sound: bool,
+    /// Whether cruisectl makes the sounds, also if there is none for this one.
+    pub has_our_sounds: bool,
 }
 
 impl Engine {
@@ -44,7 +45,7 @@ impl Engine {
         // While the desktop takes its time, nothing piles up here. Whatever still needs the
         // user afterwards is told then.
         let (send, receive) = channel(1);
-        let (play, sounds) = channel(1);
+        let (play, sounds) = unbounded_channel();
         tokio::join!(
             self.run_notifications(send, play),
             desktop.show_all(receive),
@@ -54,14 +55,18 @@ impl Engine {
 
     /// Sends a message for all that calls the user from now on, until the engine stops.
     /// What was so before is no news.
-    pub(super) async fn run_notifications(&self, messages: Sender<Message>, sounds: Sender<Play>) {
+    pub(super) async fn run_notifications(
+        &self,
+        messages: Sender<Message>,
+        sounds: UnboundedSender<Play>,
+    ) {
         tokio::select! {
             () = self.wait_for_stop() => {}
             () = self.notify(messages, sounds) => {}
         }
     }
 
-    async fn notify(&self, messages: Sender<Message>, sounds: Sender<Play>) {
+    async fn notify(&self, messages: Sender<Message>, sounds: UnboundedSender<Play>) {
         let mut updates = self.subscribe();
         let mut calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
         // Nobody knows before the settings were read once.
@@ -97,13 +102,14 @@ impl Engine {
             }
             let is_no_use = |call: &Call| self.is_seen(call) || !wanted.0.wants(call.why.kind());
             if let Some(Told { text, kinds }) = calls.take(Instant::now(), is_no_use) {
-                let sound = wanted.1.for_all(&kinds);
-                let has_sound = sound.is_some();
-                if let Some(sound) = sound {
-                    // While others are still played, one less is fine. Nothing waits for it.
-                    let _ = sounds.try_send(sound);
+                if let Some(sound) = wanted.1.for_all(&kinds) {
+                    // Without a speaker, the message still counts.
+                    let _ = sounds.send(sound);
                 }
-                room.send(Message { text, has_sound });
+                room.send(Message {
+                    text,
+                    has_our_sounds: wanted.1.are_on(),
+                });
             }
         }
     }

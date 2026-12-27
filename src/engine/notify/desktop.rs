@@ -69,7 +69,7 @@ impl Desktop {
 
     async fn send(&self, message: &Message) -> io::Result<()> {
         let text = &message.text;
-        if message.has_sound {
+        if message.has_our_sounds {
             let result = self.send_with(&[SILENT], text).await;
             // An older program doesn't know this and shows nothing then.
             if result.is_ok() || is_too_late(&result) {
@@ -141,7 +141,7 @@ mod tests {
     fn silent(text: &str) -> Message {
         Message {
             text: text.into(),
-            has_sound: false,
+            has_our_sounds: false,
         }
     }
 
@@ -210,7 +210,7 @@ mod tests {
     #[tokio::test]
     async fn the_desktop_makes_no_sound_of_its_own_beside_ours() {
         let message = Message {
-            has_sound: true,
+            has_our_sounds: true,
             ..silent("PAY-1")
         };
         let hint = "--app-name=cruisectl --hint=boolean:suppress-sound:true -- PAY-1\n";
