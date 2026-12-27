@@ -1,6 +1,10 @@
 //! The Jira account of the user. It's connected when it's first needed, and
 //! again after a new login.
 
+// A method that is forgotten here would get the default answer of the port, such as that
+// stories can't be edited, and Jira would never be asked.
+#![deny(clippy::missing_trait_methods)]
+
 use std::convert::identity;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,8 +22,8 @@ use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
-    Created, IssueId, JiraAccount, NewStory, PostKind, SprintContents, SprintFacts, Status,
-    StoryDetails, StoryForm, StoryKey,
+    Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory, OpenStory,
+    PostKind, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm, StoryKey,
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
@@ -356,6 +360,23 @@ impl Jira for Login {
             .await
     }
 
+    async fn open_story(&self, key: &StoryKey) -> Result<OpenStory, PortError> {
+        self.read(async |jira| jira.open_story(key).await).await
+    }
+
+    async fn edit_story(&self, change: &StoryChange) -> Result<Changed, PortError> {
+        self.change(async |jira| jira.edit_story(change).await)
+            .await
+    }
+
+    async fn history_mark(&self, key: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
+        self.change(async |jira| jira.history_mark(key).await).await
+    }
+
+    async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
+        self.read(async |jira| jira.find_change(change).await).await
+    }
+
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
         self.read(async |jira| jira.open_post(key, kind).await)
             .await
@@ -383,6 +404,10 @@ impl Jira for Login {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.read(async |jira| jira.sprint_contents(id).await).await
+    }
+
+    async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {
+        self.read(async |jira| jira.denied(projects).await).await
     }
 
     async fn activity(&self, time: Range<Timestamp>) -> Result<Facts, PortError> {
@@ -413,6 +438,19 @@ impl Jira for Login {
         self.change(async |jira| jira.close_sprint(sprint).await)
             .await
     }
+
+    fn current(&self) -> Current {
+        Current {
+            account: self.account(),
+            jira: None,
+        }
+    }
+
+    /// Stays what it is. The [`Account`] takes another one.
+    fn login_changed(&self) {}
+
+    /// The same as above.
+    fn try_login_again(&self) {}
 }
 
 #[async_trait]
@@ -470,6 +508,22 @@ impl Jira for Account {
         self.login_now().take_back(key, mark, is_sure).await
     }
 
+    async fn open_story(&self, key: &StoryKey) -> Result<OpenStory, PortError> {
+        self.login_now().open_story(key).await
+    }
+
+    async fn edit_story(&self, change: &StoryChange) -> Result<Changed, PortError> {
+        self.login_now().edit_story(change).await
+    }
+
+    async fn history_mark(&self, key: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
+        self.login_now().history_mark(key).await
+    }
+
+    async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
+        self.login_now().find_change(change).await
+    }
+
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
         self.login_now().open_post(key, kind).await
     }
@@ -492,6 +546,10 @@ impl Jira for Account {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.login_now().sprint_contents(id).await
+    }
+
+    async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {
+        self.login_now().denied(projects).await
     }
 
     async fn activity(&self, time: Range<Timestamp>) -> Result<Facts, PortError> {
