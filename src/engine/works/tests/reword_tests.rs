@@ -1,7 +1,5 @@
 //! An agent writes the description of its pull request anew if nothing else is wrong.
 
-use std::collections::HashSet;
-
 use serde_json::{Value, json};
 
 use super::fix_tests::{WRONG_WORDS, about_words};
@@ -38,13 +36,13 @@ fn body(stage: &Stage) -> String {
     stage.world.truth().prs[0].body.clone()
 }
 
-/// A step that changes something elsewhere is written down twice, once before it does that.
 fn count(stage: &Stage, id: WorkId, step: Step) -> usize {
     let steps = stage.steps(id).into_iter();
-    let is_one =
-        |line: &StepLine| matches!(&line.part, StepPart::Began(record) if record.step == step);
-    let steps = steps.filter(is_one).map(|line| line.step);
-    steps.collect::<HashSet<_>>().len()
+    let is_one = |line: &StepLine| {
+        matches!(&line.part, StepPart::Began(record)
+            if record.step == step && record.attempt == 1)
+    };
+    steps.filter(is_one).count()
 }
 
 #[tokio::test(start_paused = true)]
@@ -123,16 +121,16 @@ async fn an_agent_writes_the_words_of_a_commit_anew_only_once() {
 
 #[tokio::test(start_paused = true)]
 async fn the_words_of_a_later_commit_can_be_written_anew_too() {
-    let gone = json!([{ "number": 1, "now": "gone", "line": null, "words": "Ok" }]);
-    let finds_more = |more: Value| review("met", &json!([more]), &gone);
+    let gone = |number| json!({ "number": number, "now": "gone", "line": null, "words": "Ok" });
+    let finds_more = |more: Value, old| review("met", &json!([more]), &old);
     let turns = [
         finds_wrong_words(),
         rewords(NEW),
-        finds_more(finding("It forgets yen", "high")),
+        finds_more(finding("It forgets yen", "high"), json!([gone(1)])),
         Turn::fixes("+yen"),
-        finds_more(about_words("Yen is missing")),
+        finds_more(about_words("Yen is missing"), json!([gone(1), gone(2)])),
         rewords("Yen works too."),
-        says("gone"),
+        review("met", &json!([]), &json!([gone(1), gone(2), gone(3)])),
     ];
     let (stage, id) = office(turns).await;
     stage.until_phase(id, Phase::Clean).await;
@@ -173,6 +171,28 @@ async fn the_same_words_again_are_not_reviewed() {
     assert_eq!(jobs(&stage).len(), 4);
     let state = &only_finding(&stage, id).state;
     assert_eq!(*state, crate::domain::review::FindingState::Open);
+    // That agent has changed no file either.
+    let steps = stage.steps(id);
+    assert!(!crate::engine::works::build::has_begun(
+        &steps,
+        uuid::Uuid::nil()
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_words_for_a_small_finding_alone_are_not_reviewed() {
+    let mut small = finding("A typo", "low");
+    small["about"] = "not_described".into();
+    let mut only_small = rewords_all(Some(NEW), 2);
+    let answer = only_small.answer.as_mut().expect("an answer");
+    answer["answers"].as_array_mut().expect("answers").remove(0);
+    let turns = [
+        finds(&json!([small, about_words("No refunds")])),
+        only_small,
+    ];
+    let (stage, id) = office(turns).await;
+    assert_eq!(stage.until_held(id).await.to_string(), WRONG_WORDS);
+    assert_eq!(jobs(&stage).len(), 4);
 }
 
 /// They don't start a round by themselves, but this agent is there anyway.
