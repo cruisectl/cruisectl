@@ -112,6 +112,17 @@ impl Action {
         }
     }
 
+    /// Whether it means one status, and only from where the user saw the story.
+    pub fn is_exact(&self) -> bool {
+        matches!(
+            self,
+            Self::MoveStory {
+                exactly: Some(_),
+                ..
+            }
+        )
+    }
+
     /// Whether it is an undo that says how Jira should make it.
     pub fn is_answered_undo(&self) -> bool {
         matches!(self, Self::Undo { via, fields, .. } if via.is_some() || !fields.is_empty())

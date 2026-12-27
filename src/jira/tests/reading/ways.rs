@@ -124,3 +124,18 @@ async fn a_key_that_is_none_is_never_asked_for() {
     assert!(matches!(ways, Err(PortError::Refused(_))), "{ways:?}");
     assert!(reader.fake.seen().is_empty());
 }
+
+/// Jira names it, but the user can't take it now.
+#[tokio::test(start_paused = true)]
+async fn a_way_that_is_closed_now_is_none() {
+    let mut data = Data::scrum();
+    let way = |id: &str, name: &str, is_open: bool| json!({"id": id, "to": {"id": id, "name": name}, "isAvailable": is_open});
+    let ways = [way("2", "In Progress", true), way("3", "In Review", false)];
+    let found = Reply::json(200, &json!({"transitions": ways}));
+    data.broken.insert(WAYS.into(), found);
+
+    let (_, ways) = read(data).await;
+
+    let open = Some(vec![status("2", "In Progress")]);
+    assert_eq!(ways.expect("ways").ways, open);
+}

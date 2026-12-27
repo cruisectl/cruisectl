@@ -5,6 +5,7 @@ use super::*;
 use crate::domain::{Choice, Column, Person, ReviewTrip, StatusId, Subject, ToReview};
 use crate::domain::{Content, FieldAsk};
 use crate::ports::StoryWays;
+use tokio::task::JoinHandle;
 
 const STORY: &str = "PAY-142";
 
@@ -223,7 +224,7 @@ async fn what_went_wrong_in_jira_is_not_said_about_the_pull_request() {
 
     assert!(!is_whole);
     assert!(
-        text.ends_with("You're offline. The story stays where it is."),
+        text.contains("You're offline. The story stays where it is. To move it, send the pull"),
         "{text}"
     );
     assert!(!text.contains("Nothing was changed"), "{text}");
@@ -279,8 +280,18 @@ async fn a_story_of_another_account_is_never_touched() {
     let (text, is_whole) = read(w.agree_to(1, &errand).await);
 
     assert!(!is_whole);
-    assert!(text.contains("the account changed"), "{text}");
+    assert!(text.ends_with("because the account changed."), "{text}");
     assert!(w.t.fake.changes().is_empty());
+
+    // Our log would name a story that this account may not have.
+    let w = World::new().await;
+    w.hands.answer(Ok(Made::Pending(None)));
+    w.agree_to(1, &errand).await;
+    let log = w.t.now().log.clone();
+    assert!(
+        log.iter()
+            .all(|entry| entry.target.as_deref() != Some(STORY))
+    );
 }
 
 /// The user reads what became of both, whenever the engine ends.
@@ -312,6 +323,7 @@ async fn a_stop_leaves_the_story_or_says_that_its_move_is_unclear() {
     assert!(!is_whole);
     assert!(end.contains("problem with the move of PAY-142"), "{end}");
     assert!(end.contains("unclear"), "{end}");
+    assert!(!end.contains("To move it"), "{end}");
 }
 
 /// Nobody has agreed to the move this time.
@@ -510,4 +522,234 @@ async fn what_github_only_took_does_not_move_the_story_yet() {
         more, or move it on the board.";
     assert!(text.ends_with(end), "{text}");
     assert!(w.t.fake.changes().is_empty());
+}
+
+/// Jira can leave out the name of where the story is.
+#[tokio::test(start_paused = true)]
+async fn a_status_without_a_name_gets_it_from_the_list() {
+    let w = World::new().await;
+    *w.t.fake.ways.lock().expect("lock") = |mut ways| {
+        ways.now.name.clear();
+        Ok(ways)
+    };
+
+    let expected = trip("In Progress", "In Review");
+    assert_eq!(w.look().await, Ok(ToReview::Goes(Box::new(expected))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_asks_somebody_again_takes_the_story_along() {
+    let w = World::new().await;
+    let pr = w.pr();
+    let again = Deed::AskReviewers {
+        pr: pr.id.clone(),
+        head: pr.head.clone(),
+        people: vec!["lena".into()],
+    };
+    let errand = Errand {
+        story: ready(&pr).story,
+        ..again.into()
+    };
+
+    let (text, is_whole) = read(w.agree_to(1, &errand).await);
+
+    assert!(is_whole, "{text}");
+    assert_eq!(w.status_in_jira().await, "In Review");
+}
+
+/// Begins to send the draft with its story. GitHub needs another second.
+async fn sending(w: &World) -> JoinHandle<ActionOutcome> {
+    w.hands.take_seconds(5);
+    let errand = ready(&w.draft());
+    w.order(1, &errand, &Consent::None).await;
+    let (engine, client, me) = (w.t.engine.clone(), w.t.me, w.login());
+    let doing =
+        tokio::spawn(async move { engine.do_deed(client, 1, Some(&me), errand, &YES).await });
+    wait_ms(4_000).await;
+    doing
+}
+
+/// The user moves it on the board after the yes, while another change is on its way.
+#[tokio::test(start_paused = true)]
+async fn a_newer_move_of_the_user_is_never_lost() {
+    for (first, last) in [
+        (rank(STORY, None), "To Do"),
+        (move_to(STORY, "To Do"), "Done"),
+    ] {
+        let w = World::new().await;
+        let doing = sending(&w).await;
+        w.t.fake.on_change(after(3));
+        let first = w.t.start(first).await;
+        let newer = w.t.start(move_to(STORY, last)).await;
+
+        let (text, is_whole) = read(doing.await.expect("no panic"));
+
+        assert!(matches!(first.await.expect("act"), Done(_)));
+        let moved = Done(format!("Moved PAY-142 to {last}."));
+        assert_eq!(newer.await.expect("act"), moved);
+        assert_eq!(w.status_in_jira().await, last);
+        assert!(!is_whole);
+        let place = format!("was in In Progress and is now in {last}. To move it, send");
+        assert!(text.contains(&place), "{text}");
+    }
+}
+
+/// The other way round, the newer one counts too.
+#[tokio::test(start_paused = true)]
+async fn a_move_after_ours_replaces_it_and_we_say_so() {
+    let w = World::new().await;
+    w.t.fake.on_change(after(3));
+    let first = w.t.start(rank(STORY, None)).await;
+    let errand = ready(&w.draft());
+    w.order(1, &errand, &Consent::None).await;
+    let (engine, client, me) = (w.t.engine.clone(), w.t.me, w.login());
+    let doing =
+        tokio::spawn(async move { engine.do_deed(client, 1, Some(&me), errand, &YES).await });
+    wait_ms(1_000).await;
+    let newer = w.t.start(move_to(STORY, "To Do")).await;
+
+    let (text, _) = read(doing.await.expect("no panic"));
+
+    let end = "PAY-142 wasn't moved, because another change of it came in between.";
+    assert!(text.ends_with(end), "{text}");
+    assert!(matches!(first.await.expect("act"), Done(_)));
+    assert!(matches!(newer.await.expect("act"), Done(_)));
+    assert_eq!(w.status_in_jira().await, "To Do");
+}
+
+/// Many teams let Jira do this once the pull request is ready.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_got_there_meanwhile_is_no_problem() {
+    for is_known in [false, true] {
+        let w = World::new().await;
+        let doing = sending(&w).await;
+        w.t.moved_elsewhere(STORY, "In Progress", "In Review").await;
+        if is_known {
+            w.t.engine.sync().await;
+        }
+
+        let (text, is_whole) = read(doing.await.expect("no panic"));
+
+        assert!(is_whole, "{text}");
+        let end = " PAY-142 is in In Review already.";
+        assert!(text.ends_with(end), "{text}");
+        assert_eq!(w.t.now().log[0].result, "ok");
+        // It wasn't us, so there is nothing to take back.
+        let undone = w.t.undo().await;
+        assert!(matches!(undone, Failed(_)), "{undone:?}");
+        assert_eq!(w.status_in_jira().await, "In Review");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_of_the_user_meanwhile_is_not_someone_elses() {
+    let w = World::new().await;
+    let doing = sending(&w).await;
+    w.t.act(move_to(STORY, "To Do")).await;
+
+    let (text, _) = read(doing.await.expect("no panic"));
+
+    assert!(text.contains("is now in To Do. To move it, send"), "{text}");
+    assert!(!text.contains("Someone else"), "{text}");
+}
+
+/// Whoever has closed the window reads nothing else.
+#[tokio::test(start_paused = true)]
+async fn the_log_says_that_a_story_stayed() {
+    let told = |w: &World| {
+        let log = w.t.now().log.clone();
+        let its = |entry: &&LogEntry| entry.target.as_deref() == Some(STORY);
+        log.iter().find(its).map(|entry| entry.result.clone())
+    };
+
+    // Another owner, a question of Jira and a move of a colleague.
+    let ways = vec![Choice {
+        via: "51".into(),
+        label: "Approve".into(),
+    }];
+    let w = World::new().await;
+    let doing = sending(&w).await;
+    w.t.engine.forget_client(w.t.me);
+    w.give_to(Some("Mia"));
+    doing.await.expect("no panic");
+    let why = told(&w).expect("a line");
+    assert!(why.starts_with("PAY-142 stays where it is, because it's the story of"));
+
+    let w = World::new().await;
+    let doing = sending(&w).await;
+    w.t.engine.forget_client(w.t.me);
+    w.t.fake.on_change(failing(PortError::Choose(ways)));
+    doing.await.expect("no panic");
+    assert!(told(&w).is_some());
+
+    let w = World::new().await;
+    let doing = sending(&w).await;
+    w.t.engine.forget_client(w.t.me);
+    w.t.moved_elsewhere(STORY, "In Progress", "To Do").await;
+    doing.await.expect("no panic");
+    assert!(told(&w).is_some());
+
+    // An older try that was found, one that GitHub only took, and one that got lost.
+    let w = World::new().await;
+    let errand = ready(&w.draft());
+    w.hands.answer(Err(lost()));
+    w.agree_to(1, &errand).await;
+    assert_eq!(told(&w), None);
+    w.hands.find(Ok(Found::Made(Made::Done)));
+    w.order(2, &errand, &Consent::None).await;
+    let why = told(&w).expect("a line");
+    assert!(why.starts_with("PAY-142 wasn't moved yet."), "{why}");
+
+    let w = World::new().await;
+    w.hands.answer(Ok(Made::Pending(None)));
+    w.agree_to(1, &errand).await;
+    let why = told(&w).expect("a line");
+    assert!(why.starts_with("PAY-142 stays where it is."), "{why}");
+}
+
+/// The user goes on with the story, while a rule in Jira has done our move.
+#[tokio::test(start_paused = true)]
+async fn what_waits_behind_a_story_that_got_there_still_goes() {
+    let w = World::new().await;
+    w.t.fake.on_change(after(3));
+    let errand = ready(&w.draft());
+    w.order(1, &errand, &Consent::None).await;
+    let (engine, client, me) = (w.t.engine.clone(), w.t.me, w.login());
+    let doing =
+        tokio::spawn(async move { engine.do_deed(client, 1, Some(&me), errand, &YES).await });
+    wait_ms(1_000).await;
+    w.t.moved_elsewhere(STORY, "In Progress", "In Review").await;
+    let newer = w.t.start(move_to(STORY, "Done")).await;
+
+    let (text, is_whole) = read(doing.await.expect("no panic"));
+
+    assert!(is_whole, "{text}");
+    assert_eq!(
+        newer.await.expect("act"),
+        Done("Moved PAY-142 to Done.".into())
+    );
+}
+
+/// Nobody can tell yet where an undo that waits leads.
+#[tokio::test(start_paused = true)]
+async fn the_log_also_says_that_a_story_was_busy() {
+    let w = World::new().await;
+    let doing = sending(&w).await;
+    w.t.fake.on_change(after(3));
+    let first = w.t.start(move_to(STORY, "To Do")).await;
+    let undo = w.t.start(w.t.latest_undo()).await;
+
+    let (text, is_whole) = read(doing.await.expect("no panic"));
+
+    assert!(!is_whole);
+    let log = w.t.now().log.clone();
+    let is_told = |entry: &LogEntry| text.contains(&entry.result);
+    let its = log.iter().filter(|entry| entry.what == "move to In Review");
+    assert_eq!(
+        its.filter(|entry| is_told(entry)).count(),
+        1,
+        "{text} {log:#?}"
+    );
+    first.await.expect("act");
+    undo.await.expect("act");
 }

@@ -1,6 +1,6 @@
 //! A pull request goes to the team: no draft any more, and with reviewers.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::*;
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -361,6 +361,11 @@ fn what_is_with_the_team_already_can_move_its_story_alone() {
     let choose = ActionOutcome::Choose { question, options };
     ui.app.on_message(outcome(1, choose));
     assert!(ui.shows("Which way?"), "{}", ui.text());
+    let mut answered = trip.action();
+    if let Action::MoveStory { via, .. } = &mut answered {
+        *via = Some("31".into());
+    }
+    assert_eq!(ui.keys("1"), [act(2, answered, false)]);
 
     let mut ui = form_of(snapshot(), READY, stays);
     assert_eq!(ui.ctrl('s'), []);
@@ -420,9 +425,21 @@ fn another_draft_of_the_story_is_named() {
         other.draft = true;
         other.story.clone_from(&story);
     });
-    let ui = form_of(data, DRAFT, goes);
+    let ui = form_of(data.clone(), DRAFT, goes);
     let text = format!("still a draft: {}.", pr_id(READY));
     assert!(ui.shows(&text), "{}", ui.text());
+
+    // Neither one that is ready nor one that is closed.
+    let no_drafts: [fn(&mut Pr); 2] = [
+        |pr| pr.draft = false,
+        |pr| pr.state = PrState::Closed(now()),
+    ];
+    for change in no_drafts {
+        let mut data = data.clone();
+        change(pr_in(&mut data, READY));
+        let ui = form_of(data, DRAFT, goes);
+        assert!(!ui.shows("still a draft"), "{}", ui.text());
+    }
 }
 
 #[test]
@@ -432,4 +449,30 @@ fn without_an_engine_the_form_stays() {
     assert_eq!(ui.ctrl('s'), []);
     assert!(ui.shows("The engine isn't running."), "{}", ui.text());
     assert!(ui.shows("Move to review"), "{}", ui.text());
+}
+
+/// If only the story moves, no question comes after the key.
+#[test]
+fn a_key_before_the_place_was_on_the_screen_moves_nothing() {
+    let send = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    let later = now() + SignedDuration::from_secs(21);
+    let trip = trip(&snapshot(), READY);
+    let mut ui = detail(snapshot(), pr(READY));
+    ui.keys("p");
+    ui.buffer();
+    tell(&mut ui, now(), goes(trip.clone()));
+    assert_eq!(ui.app.on_key(send, later), []);
+
+    // The next answer names another place.
+    let mut ui = form_of(snapshot(), READY, goes);
+    ui.buffer();
+    let to = status("Done");
+    tell(&mut ui, later, goes(ReviewTrip { to, ..trip.clone() }));
+    assert_eq!(ui.app.on_key(send, later), []);
+
+    // The same one again changes nothing on the screen.
+    let mut ui = form_of(snapshot(), READY, goes);
+    ui.buffer();
+    tell(&mut ui, later, goes(trip.clone()));
+    assert_eq!(ui.app.on_key(send, later), [act(1, trip.action(), false)]);
 }

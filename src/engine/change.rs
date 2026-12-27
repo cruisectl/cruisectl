@@ -49,6 +49,9 @@ pub struct Change {
     pub back: Option<Back>,
     /// The number of the change that this one undoes.
     pub undoes: Option<u64>,
+    /// Whether it means one status, and only from where the user saw the story. They can
+    /// have moved it themselves since then.
+    pub is_exact: bool,
 }
 
 /// How far a step got.
@@ -229,7 +232,9 @@ impl State {
         }
         let stories = &self.board.stories;
         let change = self.prepare(asked, &wish.action, stories)?;
-        if let Some(step) = wish.change.steps.front() {
+        // Jira compares the story with where the user saw it, and what became of that is said.
+        let step = wish.change.steps.front().filter(|_| !change.is_exact);
+        if let Some(step) = step {
             if !matches!(step, Step::Rank { .. }) && step.holds(stories) {
                 return Ok(None);
             }
@@ -290,6 +295,7 @@ impl State {
             waits_for_lists: false,
             turned_down: None,
             undoes: None,
+            is_exact: action.is_exact(),
         })
     }
 

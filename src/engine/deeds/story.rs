@@ -1,11 +1,14 @@
 //! The story of a pull request that went to the team.
 
+use std::slice;
+
 use uuid::Uuid;
 
 use super::Order;
 use super::words::unchanged;
 use crate::domain::{Person, ReviewTrip, StoryKey};
 use crate::engine::Engine;
+use crate::engine::text::{ACCOUNT_CHANGED, Label, one_line};
 use crate::protocol::ActionOutcome;
 
 const ONCE_MORE: &str = "To move it, send the pull request to the team once more, or move it on \
@@ -49,24 +52,27 @@ impl Engine {
                 is_whole,
             } => (text, item, is_whole),
             ActionOutcome::Taken { text, since } => {
-                let text = format!("{text} {key} stays where it is. {ONCE_MORE}");
+                let why = format!("{key} stays where it is. {ONCE_MORE}");
+                let text = format!("{text} {}", self.note_stay(&mover.trip, why));
                 return ActionOutcome::Taken { text, since };
             }
             // Nobody knows whether the team has it.
             ActionOutcome::Failed(text) if !text.starts_with(unchanged("").trim_end()) => {
-                return ActionOutcome::Failed(format!("{text} {key} wasn't moved."));
+                let why = self.note_stay(&mover.trip, format!("{key} wasn't moved."));
+                return ActionOutcome::Failed(format!("{text} {why}"));
             }
             other => return other,
         };
         let moved = if mover.has_agreed {
             self.move_along(&mover).await
         } else {
-            Err(format!("{key} wasn't moved yet. {ONCE_MORE}"))
+            let why = format!("{key} wasn't moved yet. {ONCE_MORE}");
+            Err(self.note_stay(&mover.trip, why))
         };
         let has_moved = moved.is_ok();
         let (Ok(story) | Err(story)) = moved;
         ActionOutcome::Made {
-            text: format!("{text} {story}").trim_end().into(),
+            text: format!("{text} {story}"),
             item,
             is_whole: is_whole && has_moved,
         }
@@ -82,16 +88,27 @@ impl Engine {
         let account = trip.account.as_ref();
         let moving = self.act_for(account, client, request, trip.action(), is_same);
         match moving.await {
+            // The user did something else with the story, or has read why it wasn't sent.
+            ActionOutcome::Done(text) if text.is_empty() => Ok(format!(
+                "{key} wasn't moved, because another change of it came in between."
+            )),
             ActionOutcome::Done(text) => Ok(text),
             ActionOutcome::Choose { .. } | ActionOutcome::NeedsFields(_) => Err(format!(
                 "But {key} stays where it is, because Jira has a question about this move. \
                  {ONCE_MORE}"
             )),
-            ActionOutcome::NeedsConfirmation(_) => Err(format!(
-                "But {key} stays where it is, because it's the story of somebody else by now. \
-                 {ONCE_MORE}"
-            )),
-            ActionOutcome::Failed(why) | ActionOutcome::Busy(why) => Err(problem(key, &why)),
+            ActionOutcome::NeedsConfirmation(_) => {
+                let why = format!(
+                    "{key} stays where it is, because it's the story of somebody else by now. \
+                     {ONCE_MORE}"
+                );
+                Err(format!("But {}", self.note_stay(trip, why)))
+            }
+            ActionOutcome::Busy(why) => {
+                self.note_stay(trip, why.clone());
+                Err(problem(key, &why))
+            }
+            ActionOutcome::Failed(why) => Err(problem(key, &why)),
             // Jira has no such answers about a move.
             ActionOutcome::Made { text, .. }
             | ActionOutcome::Taken { text, .. }
@@ -99,11 +116,30 @@ impl Engine {
             ActionOutcome::Replaced { .. } => Err(problem(key, "")),
         }
     }
+
+    /// Gives the text back. A move that was never tried has no line in the log, and whoever
+    /// has closed the window reads only that.
+    fn note_stay(&self, trip: &ReviewTrip, why: String) -> String {
+        self.change(|state| {
+            // The log of another account knows nothing of this story.
+            if state.whose.account == trip.account {
+                let place = format!("to {}", trip.to.name);
+                let label = Label::new(slice::from_ref(&trip.key), &place);
+                state.log_action(&label, &one_line(&why));
+            }
+        });
+        why
+    }
 }
 
 /// The pull request did go to the team, so a word that nothing was changed is only right
 /// about the story.
 fn problem(key: &StoryKey, why: &str) -> String {
     let why = why.replace("Nothing was changed.", "The story stays where it is.");
-    format!("But there was a problem with the move of {key}: {why}")
+    let text = format!("But there was a problem with the move of {key}: {why}");
+    // It may be there already, or belong to an account that isn't in use.
+    if why.contains("unclear") || why == ACCOUNT_CHANGED {
+        return text;
+    }
+    format!("{text} {ONCE_MORE}")
 }

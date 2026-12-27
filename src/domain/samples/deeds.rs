@@ -70,7 +70,6 @@ pub fn errand() -> Errand {
     }
 }
 
-/// A start with what the user saw before it.
 /// A pull request that goes to the team, with its story.
 pub fn team_errand() -> Errand {
     let ready = Deed::SetDraft {
@@ -106,6 +105,7 @@ pub fn to_review() -> [ToReview; 3] {
     ]
 }
 
+/// A start with what the user saw before it.
 pub fn start_errand() -> Errand {
     let start = Deed::Start {
         repo: "shop/pay".into(),

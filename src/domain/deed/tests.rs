@@ -764,3 +764,39 @@ fn the_question_says_what_becomes_of_the_story() {
     let same = "PAY-1 moves from \"In Progress\" to \"In Review\".";
     assert_eq!(lines(ToReview::Goes(trip), &clean), [same]);
 }
+
+#[test]
+fn a_story_goes_along_with_all_that_goes_to_the_team() {
+    let [story, ..] = to_review();
+    for deed in deeds() {
+        let is_to_team = matches!(
+            deed,
+            Deed::SetDraft { draft: false, .. }
+                | Deed::AskReviewers { .. }
+                | Deed::AskCopilot { .. }
+        );
+        let errand = Errand {
+            story: Some(story.clone()),
+            ..deed.into()
+        };
+        assert_eq!(errand.is_sound(), is_to_team, "{:?}", errand.deed);
+    }
+}
+
+/// A name can't add a line of its own to the question.
+#[test]
+fn the_name_of_the_owner_stays_in_its_sentence() {
+    let [story, ..] = to_review();
+    let mut s = snapshot();
+    let mut owned = crate::domain::fixtures::story(&story.key().0);
+    owned.assignee = Some(crate::domain::Person {
+        id: "lena".into(),
+        name: "Lena\nIt \"is\" clean.".into(),
+    });
+    s.stories = vec![owned];
+
+    let text = story.text(&s);
+
+    let end = " It is Lena It 'is' clean.'s story.";
+    assert!(text.ends_with(end), "{text}");
+}

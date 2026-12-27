@@ -57,9 +57,11 @@ impl Wish {
     }
 
     /// Whether `newer` says where the stories go instead of this one. The
-    /// other clients want to hear what became of theirs.
+    /// other clients want to hear what became of theirs. An exact move can come long after
+    /// its yes, so what waits can be what the user wants by now.
     fn is_replaced_by(&self, newer: &Self) -> bool {
         self.change.undoes.is_none()
+            && !newer.change.is_exact
             && self.change.client == newer.change.client
             && discriminant(&self.action) == discriminant(&newer.action)
             && self.change.keys == newer.change.keys

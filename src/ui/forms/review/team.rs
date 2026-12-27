@@ -1,6 +1,8 @@
 //! Sends a pull request to the team: no draft any more, with reviewers, and with its
 //! story where the team looks for it.
 
+use std::mem;
+
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -89,6 +91,8 @@ struct TeamForm {
     /// Who has to do with the repo, without those who are asked already.
     known: Vec<String>,
     story: Its,
+    /// Whether the last answer about the story says something else than the screen.
+    is_news: bool,
     fields: Fields,
     problem: Option<String>,
 }
@@ -111,6 +115,7 @@ impl TeamForm {
             clean: pr.clean.clone(),
             known: known(pr, s),
             story,
+            is_news: false,
             fields,
             problem: None,
         }
@@ -348,8 +353,15 @@ impl Form for TeamForm {
 
     fn on_look(&mut self, content: &Content) {
         if let Content::ToReview(to) = content {
+            // The same answer comes again and again, and must not hold up a key.
+            self.is_news |= !matches!(&self.story, Its::Known(known) if known == to);
             self.story = Its::Known(to.clone());
         }
+    }
+
+    /// If only the story moves, no question comes after the key.
+    fn asks_anew(&mut self) -> bool {
+        mem::take(&mut self.is_news)
     }
 
     /// Copilot is asked after the others, with a question of its own.
