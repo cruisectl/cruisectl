@@ -50,6 +50,7 @@ fn remark(id: &str, text: &str) -> Remark {
         is_bot: false,
         kind: RemarkKind::Thread,
         at: jiff::Timestamp::UNIX_EPOCH,
+        sent: None,
         edited: None,
         edited_by: None,
         text: text.into(),
