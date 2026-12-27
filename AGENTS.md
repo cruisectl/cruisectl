@@ -27,6 +27,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/story_draft` | Templates, and drafts of new stories, changes of stories, comments and logged time, on disk until Jira has them |
 | `src/ports` | What we need from Jira, GitHub and agents, as traits |
 | `src/jira`, `src/github` | The services behind these traits |
+| `src/adf` | The format of long texts in Jira, from and to Markdown |
 | `src/http` | What the clients of Jira and GitHub share |
 | `src/git` | A branch and a work folder for each story |
 | `src/agent` | Lets a coding agent do one step of a story by itself, in the sandbox |

@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::jira::adf::from_markdown;
+use crate::adf::from_markdown;
 
 const MANY: usize = 2000;
 

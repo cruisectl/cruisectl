@@ -4,11 +4,11 @@ mod data;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::adf;
 use crate::domain::{
     Attachment, Block, Fingerprint, LeftOut, Linked, Missing, Readiness, ReadyAnswer, ReadyRecord,
     RichComment, Span, StoryDetails, fixtures, samples,
 };
-use crate::jira::adf;
 
 fn paragraph(text: &str) -> Block {
     let text = text.into();

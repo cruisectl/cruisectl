@@ -1,7 +1,6 @@
 //! Talks to Jira Cloud over HTTP.
 
 mod activity;
-pub mod adf;
 mod board;
 mod client;
 mod cloud;

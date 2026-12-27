@@ -10,6 +10,7 @@ use tokio::time::Instant;
 use super::list::Named;
 use super::reason;
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
+use crate::adf;
 use crate::clean::clean;
 use crate::domain::{
     Block, Closed, Linked, RepoRight, RichComment, StoryDetails, StoryKey, criteria, is_cut,
@@ -19,7 +20,6 @@ use crate::github::found::Missing;
 use crate::github::prs::{About, Account, Answer, denied, person};
 use crate::github::reader::Reader;
 use crate::http::aside::aside;
-use crate::jira::adf;
 
 const PER_PAGE: usize = 100;
 const MOST_COMMENTS: usize = 1000;

@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::data;
+use crate::adf;
 use crate::domain::{PostForm, PostKind, RichComment, StoryDetails, StoryKey, WorkDay};
-use crate::jira::{adf, opened, post_text};
+use crate::jira::{opened, post_text};
 use crate::ports::{LostPost, NewPost, NotPosted, OpenPost, PortError, Posted};
 
 /// Whose first answer gets lost, although the comment arrives.
