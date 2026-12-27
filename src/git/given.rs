@@ -9,6 +9,7 @@
 //! - A list in the user's Git folder, which no agent sees, tells what was copied. It has only
 //!   the IDs that the contents would have in Git. So a copy that somebody has changed is
 //!   known and stays as it is.
+//! - No commit or push takes one, see `kept_out.rs`.
 //!
 //! An agent may have put links into the work folder. None of them is followed.
 

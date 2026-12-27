@@ -218,21 +218,26 @@ async fn nobody_can_agree_to_it() {
 /// Many copy an example of the repo and change nothing in it.
 #[tokio::test]
 async fn what_the_repo_has_itself_is_no_secret() {
+    let newer = "value = \"from main 4714\"\n";
     let example = [
         ("example.toml", TEXT),
         (".gitignore", "*.log\n.env*\n/local\n"),
     ];
     let story = Story::with_files(&example).await;
     original(&story, FILE, TEXT);
-    give(&story, &[FILE]).await.expect("give");
-    fs::rename(story.path("example.toml"), story.path("sample.toml")).expect("rename");
+    original(&story, "newer.log", newer);
+    give(&story, &[FILE, "newer.log"]).await.expect("give");
+    // Or main would get them too.
+    for name in [FILE, "newer.log"] {
+        fs::remove_file(story.world.path("repo").join(name)).expect("delete");
+    }
+    story.write("sample.toml", TEXT);
     let first = story.commit(&story.start).await;
 
-    // Main has changed it, but its old content is still no secret.
-    story
-        .main_moves(&[("example.toml", "value = 1\n")], &[])
-        .await;
+    // Its old content is still no secret, and the new one isn't either.
+    story.main_moves(&[("example.toml", newer)], &[]).await;
     story.write("more.toml", TEXT);
+    story.write("newer.toml", newer);
 
     story.commit(&first).await;
     assert_eq!(push(&story).await, Ok(()));
@@ -257,6 +262,27 @@ async fn a_file_that_main_has_by_now_can_be_changed() {
     // What the user had there is still a secret.
     story.write(FILE, TEXT);
     assert_eq!(story.try_commit(&merged).await, given(&[FILE]));
+}
+
+/// It lies in the work folder while the conflict of another file is open.
+#[tokio::test]
+async fn a_file_that_comes_with_a_conflict_is_no_copy() {
+    let story = with_copy().await;
+    story.write("total.rs", "ours\n");
+    let ours = story.commit(&story.start).await;
+    let files = [("total.rs", "theirs\n"), (FILE, "for = \"everybody\"\n")];
+    let main = story.main_moves(&files, &[]).await;
+    fs::remove_file(story.path(FILE)).expect("delete");
+    let merged = story.merge(&ours, &main).await;
+    assert!(
+        matches!(merged, Ok(MainMerged::Conflict { .. })),
+        "{merged:?}"
+    );
+    story.write("total.rs", "ours\ntheirs\n");
+
+    story.finish(&ours, &main).await.expect("finish");
+
+    assert_eq!(push(&story).await, Ok(()));
 }
 
 #[tokio::test]
