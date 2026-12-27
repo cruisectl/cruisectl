@@ -63,13 +63,20 @@ pub struct BranchRules {
     pub branch: String,
     /// The names of the checks that have to pass.
     pub required: Vec<String>,
-    /// Whether it waits for something else to run, such as a workflow of another repo. `None`
-    /// if it has a rule that we don't know.
-    pub has_other_checks: Option<bool>,
+    pub others: OtherChecks,
     /// Whether a rule keeps people from pushing to it directly. `None` if GitHub doesn't say.
     pub stops_pushes: Option<bool>,
     /// The same for a push that overwrites its commits.
     pub stops_overwriting: Option<bool>,
+}
+
+/// Whether GitHub waits for something else to run, such as a workflow of another repo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OtherChecks {
+    No,
+    Yes,
+    /// It may, since we don't know this kind of rule.
+    Unknown(String),
 }
 
 /// A run of the setup and the tests on the main branch.
@@ -359,11 +366,10 @@ fn main_run(facts: &RepoFacts) -> RepoPoint {
     let why = "If the tests don't pass in the sandbox before an agent has changed anything, it \
         looks for a mistake that isn't its own.";
     let finding = match (&facts.commands, &facts.main_run) {
-        (Err(why), _) => not_read(why),
         (Ok(commands), _) if !commands.has_test => {
             not_run("Name a command for the tests first.", None)
         }
-        (Ok(_), Err(why)) => not_read(why),
+        (Err(why), _) | (Ok(_), Err(why)) => not_read(why),
         (Ok(_), Ok(None)) if facts.sandbox.is_err() => not_run(
             "Get the sandbox to work first. The tests can only run in it.",
             None,
@@ -444,24 +450,30 @@ fn required_checks(facts: &RepoFacts) -> RepoPoint {
     let why = "GitHub then refuses to merge a pull request before its checks have passed.";
     let finding = match &facts.rules {
         Err(why) => not_read(why),
-        Ok(rules) if rules.has_other_checks == Some(true) || !rules.required.is_empty() => FINE,
-        Ok(rules) if rules.has_other_checks.is_none() => {
-            let why = format!(
-                "GitHub has a rule for {} that cruisectl doesn't know, so it may wait for checks or \
-                    not. Look there yourself.",
-                in_quotes(&rules.branch)
-            );
-            (RepoPointState::NotRead(why), None, Some(RepoWay::RulesPage))
-        }
-        Ok(rules) => gap(
-            format!(
-                "On GitHub, add a rule for {} that requires your checks to pass.",
-                in_quotes(&rules.branch)
-            ),
-            Some(RepoWay::RulesPage),
-        ),
+        Ok(rules) => required_in(rules),
     };
     point(RepoNeed::RequiredChecks, why, finding)
+}
+
+fn required_in(rules: &BranchRules) -> Finding {
+    let branch = in_quotes(&rules.branch);
+    let page = Some(RepoWay::RulesPage);
+    match &rules.others {
+        _ if !rules.required.is_empty() => FINE,
+        OtherChecks::Yes => FINE,
+        OtherChecks::No => gap(
+            format!("On GitHub, add a rule for {branch} that requires your checks to pass."),
+            page,
+        ),
+        OtherChecks::Unknown(kind) => {
+            let why = format!(
+                "GitHub has a rule for {branch} that cruisectl doesn't know, {}. It may wait for \
+                    checks or not, so look there yourself.",
+                in_quotes(kind)
+            );
+            (RepoPointState::NotRead(why), None, page)
+        }
+    }
 }
 
 fn protection(facts: &RepoFacts) -> RepoPoint {

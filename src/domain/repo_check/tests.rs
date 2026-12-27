@@ -51,7 +51,7 @@ fn ready() -> RepoFacts {
         rules: Ok(BranchRules {
             branch: "main".into(),
             required: vec!["build".into()],
-            has_other_checks: Some(false),
+            others: OtherChecks::No,
             stops_pushes: Some(true),
             stops_overwriting: Some(true),
         }),
@@ -72,7 +72,7 @@ fn bare() -> RepoFacts {
         rules: Ok(BranchRules {
             branch: "main".into(),
             required: Vec::new(),
-            has_other_checks: Some(false),
+            others: OtherChecks::No,
             stops_pushes: Some(false),
             stops_overwriting: Some(false),
         }),
@@ -511,7 +511,7 @@ fn a_workflow_of_another_repo_is_a_required_check_too() {
     let facts = with(|facts| {
         let rules = facts.rules.as_mut().expect("rules");
         rules.required.clear();
-        rules.has_other_checks = Some(true);
+        rules.others = OtherChecks::Yes;
     });
     assert_eq!(state(&facts, RepoNeed::RequiredChecks), Fine);
 }
@@ -520,7 +520,7 @@ fn a_workflow_of_another_repo_is_a_required_check_too() {
 fn a_rule_that_we_do_not_know_may_wait_for_checks() {
     let mut facts = with(|facts| {
         let rules = facts.rules.as_mut().expect("rules");
-        rules.has_other_checks = None;
+        rules.others = OtherChecks::Unknown("a \u{202e}\"kind\"".into());
     });
     assert_eq!(state(&facts, RepoNeed::RequiredChecks), Fine);
     facts.rules.as_mut().expect("rules").required.clear();
@@ -529,10 +529,8 @@ fn a_rule_that_we_do_not_know_may_wait_for_checks() {
     let NotRead(why) = point.state else {
         panic!("nobody knows it");
     };
-    assert!(
-        why.contains("a rule for \"main\" that cruisectl doesn't know"),
-        "{why}"
-    );
+    let start = "GitHub has a rule for \"main\" that cruisectl doesn't know, \"a 'kind'\".";
+    assert!(why.starts_with(start), "{why}");
 }
 
 #[test]
