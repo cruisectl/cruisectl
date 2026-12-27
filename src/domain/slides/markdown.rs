@@ -124,7 +124,11 @@ impl Slide {
 /// `None` if no slide shows what is missing. Where and why can name an agent.
 fn gap(unread: &Unread, agents: AgentsOnSlides) -> Option<String> {
     let is_shown = match unread.what {
-        Missing::Stories | Missing::PullRequests | Missing::Something | Missing::WhoDidIt => true,
+        Missing::Stories
+        | Missing::Criteria
+        | Missing::PullRequests
+        | Missing::Something
+        | Missing::WhoDidIt => true,
         Missing::Moves
         | Missing::Commits
         | Missing::Reviews

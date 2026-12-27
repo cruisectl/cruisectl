@@ -124,6 +124,7 @@ fn for_client(what: Missing) -> Option<&'static str> {
         Missing::Answers => "Answered comments",
         Missing::Deployments => "Approved deployments",
         Missing::Hours => "Logged time",
+        Missing::Criteria => "Acceptance criteria",
         Missing::Something => "Some of the work",
         Missing::WhoDidIt | Missing::RunningTime => return None,
     })

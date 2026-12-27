@@ -1,6 +1,6 @@
 //! Sprints that are created, started and completed, and what is still open in one.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -42,11 +42,22 @@ pub struct SprintItem {
     pub is_on_board: bool,
 }
 
+/// What else is known about a story in a sprint. Nobody needs it to end the sprint.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SprintItemFacts {
+    /// The name of its type.
+    pub kind: String,
+    pub points: Option<f32>,
+    /// The title of its epic.
+    pub epic: Option<String>,
+}
+
 /// Everything in a sprint, also what the filter of the board hides.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SprintContents {
     pub sprint: SprintFacts,
     pub items: Vec<SprintItem>,
+    pub facts: HashMap<StoryKey, SprintItemFacts>,
 }
 
 /// What the user has to know before a sprint ends.
@@ -68,7 +79,7 @@ pub struct SprintReport {
 
 impl SprintReport {
     pub fn new(contents: SprintContents) -> Self {
-        let SprintContents { sprint, items } = contents;
+        let SprintContents { sprint, items, .. } = contents;
         let (sub_tasks, stories): (Vec<_>, Vec<_>) = items
             .into_iter()
             .partition(|item| item.sub_task_of.is_some());
@@ -215,6 +226,7 @@ mod tests {
                 // Nobody knows its story, so nobody knows where it would go.
                 item("WEB-4", false, Some("WEB-9"), false),
             ],
+            facts: HashMap::new(),
         });
 
         assert_eq!(report.done, 2);

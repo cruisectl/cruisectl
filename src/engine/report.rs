@@ -32,6 +32,7 @@ mod from_log;
 mod from_works;
 mod past;
 mod same_repo;
+mod slides;
 #[cfg(test)]
 pub mod tests;
 

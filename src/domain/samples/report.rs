@@ -6,6 +6,7 @@ use jiff::tz::TimeZone;
 use super::{at, key, pr_id, sha};
 use crate::domain::Verdict;
 use crate::domain::report::*;
+use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 
 const REPO: &str = "shop/pay";
 
@@ -48,6 +49,7 @@ const _: fn(Who, Done, To, Place, Source, Day, HoursSource, Missing) =
             | Missing::Answers
             | Missing::Deployments
             | Missing::Hours
+            | Missing::Criteria
             | Missing::Something
             | Missing::WhoDidIt
             | Missing::RunningTime => {}
@@ -159,4 +161,41 @@ fn unread() -> Vec<Unread> {
         why: "GitHub didn't answer.".into(),
     });
     unread.into()
+}
+
+/// Fails to compile when a variant is added. Then add it below.
+const _: fn(StoryState) = |state| match state {
+    StoryState::Done | StoryState::Open | StoryState::Unknown => {}
+};
+
+/// A story in every state.
+pub fn demo_material() -> DemoMaterial {
+    let states = [StoryState::Done, StoryState::Open, StoryState::Unknown];
+    let story = |state| DemoStory {
+        story: StoryLine {
+            key: key(),
+            title: Some("Add card form".into()),
+            link: Some("https://shop.atlassian.net/browse/PAY-142".into()),
+        },
+        kind: "Story".into(),
+        points: Some(3.0),
+        criteria: vec!["The form shows the logo of the card".into()],
+        epic: Some("Payments".into()),
+        prs: vec![PrLine {
+            pr: pr_id(),
+            link: Some("https://github.com/shop/pay/pull/88".into()),
+        }],
+        by_agent: true,
+        state,
+    };
+    DemoMaterial {
+        title: "Sprint 42".into(),
+        goal: Some("Pay by card".into()),
+        stories: states.map(story).into(),
+        unread: vec![Unread {
+            what: Missing::Criteria,
+            place: Some("PAY-142".into()),
+            why: "Jira didn't answer in time.".into(),
+        }],
+    }
 }

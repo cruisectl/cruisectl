@@ -993,6 +993,19 @@
         "Look": {
           "ask": 1,
           "at": {
+            "Slides": {
+              "Days": {
+                "from": "1970-01-01T00:00:00Z",
+                "until": "1970-01-03T00:00:00Z"
+              }
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
             "ToTeam": {
               "number": 12,
               "repo": "shop/pay"
@@ -14702,6 +14715,106 @@
                   "from": "1970-01-01T00:00:00Z",
                   "until": "1970-01-03T00:00:00Z"
                 }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Slides": {
+                "goal": "Pay by card",
+                "stories": [
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Done",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  },
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Open",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  },
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Unknown",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  }
+                ],
+                "title": "Sprint 42",
+                "unread": [
+                  {
+                    "place": "PAY-142",
+                    "what": "Criteria",
+                    "why": "Jira didn't answer in time."
+                  }
+                ]
               }
             }
           },

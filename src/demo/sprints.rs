@@ -8,7 +8,8 @@ use jiff::{SignedDuration, Timestamp, civil::Date};
 
 use super::data;
 use crate::domain::{
-    IssueId, Sprint, SprintContents, SprintFacts, SprintItem, SprintState, StoryKey,
+    IssueId, Sprint, SprintContents, SprintFacts, SprintItem, SprintItemFacts, SprintState,
+    StoryKey,
 };
 use crate::ports::{JiraData, NewSprint, PortError, SprintStart};
 
@@ -79,8 +80,17 @@ impl Sprints {
         let done = board.columns.last();
         let mut stories: Vec<_> = board.stories.iter().collect();
         stories.sort_by_key(|story| story.rank);
-        let here = stories.into_iter().filter(|story| story.sprint == Some(id));
-        let items = here.map(|story| SprintItem {
+        stories.retain(|story| story.sprint == Some(id));
+        let facts = stories.iter().map(|story| {
+            let facts = SprintItemFacts {
+                kind: story.kind.clone(),
+                points: story.points,
+                epic: None,
+            };
+            (story.key.clone(), facts)
+        });
+        let facts = facts.collect();
+        let items = stories.into_iter().map(|story| SprintItem {
             id: story.id.clone(),
             key: story.key.clone(),
             title: story.title.clone(),
@@ -92,6 +102,7 @@ impl Sprints {
         Ok(SprintContents {
             sprint: self.find(board, id)?,
             items: items.chain(elsewhere.map(|(_, x)| x.clone())).collect(),
+            facts,
         })
     }
 

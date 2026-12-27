@@ -4,7 +4,7 @@
 //! they are: the search can lag behind. Whatever can't be read is an error here,
 //! because it would be lost from sight with the sprint.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
@@ -12,10 +12,10 @@ use super::board::Board;
 use super::client::Question;
 use super::outline::Outline;
 use super::reading::{BATCH, MOST_NAMED, read_batch};
-use super::stories::story;
+use super::stories::{epic_title, story};
 use super::wire::{issue_id, list, text, unexpected};
 use super::writer::Writer;
-use crate::domain::{IssueId, SprintContents, SprintItem};
+use crate::domain::{IssueId, SprintContents, SprintItem, SprintItemFacts, StoryKey};
 use crate::ports::PortError;
 
 const FIELDS: &str = "summary,issuetype,status,parent";
@@ -42,7 +42,8 @@ impl Writer<'_> {
         let mut ids = on_board.clone();
         ids.retain(|id| !gone.contains(id));
         add(&mut ids, found);
-        let mut items = self.items(&outline, &ids, &on_board).await?;
+        let mut facts = HashMap::new();
+        let mut items = self.items(&outline, &ids, &on_board, &mut facts).await?;
         // A sub-task leaves with its story, but the search can be late with it.
         let is_alone = |item: &SprintItem| {
             let story = item.sub_task_of.as_ref();
@@ -61,14 +62,20 @@ impl Writer<'_> {
             add(&mut children, self.search(&query, &[]).await?);
         }
         children.retain(|id| !ids.contains(id));
-        let children = self.items(&outline, &children, &on_board).await?;
+        let children = self
+            .items(&outline, &children, &on_board, &mut facts)
+            .await?;
         // Whatever else has a parent isn't in the sprint because of it.
         items.extend(
             children
                 .into_iter()
                 .filter(|item| item.sub_task_of.is_some()),
         );
-        Ok(SprintContents { sprint, items })
+        Ok(SprintContents {
+            sprint,
+            items,
+            facts,
+        })
     }
 
     /// The IDs of what is in the sprint, whichever board shows it.
@@ -138,24 +145,34 @@ impl Writer<'_> {
         outline: &Outline,
         ids: &[IssueId],
         on_board: &[IssueId],
+        facts: &mut HashMap<StoryKey, SprintItemFacts>,
     ) -> Result<Vec<SprintItem>, PortError> {
+        let estimate = outline.estimate.as_deref();
+        let fields = estimate.map_or(FIELDS.into(), |field| format!("{FIELDS},{field}"));
         let mut items = Vec::new();
         for some in ids.chunks(BATCH) {
-            let batch = read_batch(self.client, some, FIELDS).await?;
+            let batch = read_batch(self.client, some, &fields).await?;
             for id in some {
                 let issue = batch
                     .items
                     .iter()
                     .find(|x| issue_id(x).as_ref() == Some(id));
-                items.push(item(outline, issue.ok_or_else(unreadable)?, on_board)?);
+                let issue = issue.ok_or_else(unreadable)?;
+                let (item, about) = item(outline, issue, on_board)?;
+                facts.insert(item.key.clone(), about);
+                items.push(item);
             }
         }
         Ok(items)
     }
 }
 
-fn item(outline: &Outline, issue: &Value, on_board: &[IssueId]) -> Result<SprintItem, PortError> {
-    let story = story(issue, None).ok_or_else(unexpected)?;
+fn item(
+    outline: &Outline,
+    issue: &Value,
+    on_board: &[IssueId],
+) -> Result<(SprintItem, SprintItemFacts), PortError> {
+    let story = story(issue, outline.estimate.as_deref()).ok_or_else(unexpected)?;
     let category = text(&issue["fields"]["status"]["statusCategory"]["key"]);
     let is_on_board = on_board.contains(&story.id);
     // This board counts what is in its last column. A status that it doesn't have
@@ -163,14 +180,20 @@ fn item(outline: &Outline, issue: &Value, on_board: &[IssueId]) -> Result<Sprint
     let is_done = outline
         .is_done(&story.status.id)
         .unwrap_or_else(|| !is_on_board && category.as_deref() == Some("done"));
-    Ok(SprintItem {
+    let facts = SprintItemFacts {
+        kind: story.kind,
+        points: story.points,
+        epic: epic_title(issue),
+    };
+    let item = SprintItem {
         id: story.id,
         key: story.key,
         title: story.title,
         is_done,
         sub_task_of: story.sub_task_of,
         is_on_board,
-    })
+    };
+    Ok((item, facts))
 }
 
 /// Adds those that aren't there yet.

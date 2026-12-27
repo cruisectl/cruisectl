@@ -149,6 +149,8 @@ pub enum Missing {
     Answers,
     Deployments,
     Hours,
+    /// What finished stories promise.
+    Criteria,
     /// Something in our log, or in a whole repo. Nobody knows what it was.
     Something,
     /// Whether it was the user or an agent. What was done is there.

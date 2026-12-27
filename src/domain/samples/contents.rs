@@ -1,6 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
-use super::{alex, at, key, place, pr_id, report, settling, sha, spent, to_review, to_team};
+use super::{
+    alex, at, demo_material, key, place, pr_id, report, settling, sha, spent, to_review, to_team,
+};
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
@@ -32,6 +34,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proof(..)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
+        | Subject::Slides(_)
         | Subject::ToTeam(_) => {}
     }
     match content {
@@ -50,6 +53,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proof(_)
         | Content::ToReview(_)
         | Content::Report(_)
+        | Content::Slides(_)
         | Content::ToTeam(_) => {}
     }
     match body {
@@ -162,6 +166,7 @@ pub fn subjects() -> Vec<Subject> {
         },
         Subject::Report(ReportOf::Sprint(42, Zone::of(&TimeZone::UTC))),
         Subject::Report(ReportOf::Days(report().period)),
+        Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
     ]
 }
@@ -212,6 +217,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
+    .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
     .collect()
 }

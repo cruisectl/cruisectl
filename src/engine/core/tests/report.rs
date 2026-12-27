@@ -36,7 +36,7 @@ impl Setup {
         }
     }
 
-    fn save_work(&self, saved: &SavedWork, steps: &[StepLine]) {
+    pub(super) fn save_work(&self, saved: &SavedWork, steps: &[StepLine]) {
         let mut store = open_store(&self.dir);
         store.save_work(saved, steps).expect("save");
     }
