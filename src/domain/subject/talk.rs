@@ -71,6 +71,7 @@ impl Talk {
                 is_bot: remark.is_bot,
                 kind: remark.kind,
                 at: remark.at,
+                sent: None,
                 place: thread.place.clone(),
                 open: remark.open,
                 edited: remark.edited,

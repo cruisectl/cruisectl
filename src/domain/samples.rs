@@ -134,6 +134,7 @@ pub fn stories() -> Vec<Story> {
         readiness,
         updated: None,
         mark: None,
+        on_github: None,
     };
     let marked = |(by, holds): (ReadyBy, Holds)| {
         let answer = ReadyAnswer {
@@ -159,7 +160,18 @@ pub fn stories() -> Vec<Story> {
         (ReadyBy::Agent("Codex".into()), Holds::Touched),
     ];
     let marks = marks.map(marked);
-    readiness.map(story).into_iter().chain(marks).collect()
+    // The rows of a sample never change, so later ones come at the end.
+    let issue = Story {
+        key: StoryKey("shop/pay#12".into()),
+        on_github: Some(Box::new(IssueParts {
+            labels: vec!["good first issue".into()],
+            milestone: Some("Spring".into()),
+            also_assigned: vec![alex()],
+        })),
+        ..story(Readiness::Unknown)
+    };
+    let stories = readiness.map(story).into_iter().chain(marks);
+    stories.chain([issue]).collect()
 }
 
 pub fn sessions() -> Vec<Session> {
@@ -197,9 +209,9 @@ pub fn sessions() -> Vec<Session> {
         SessionState::Failed("No access.".into()),
         SessionState::Stalled,
     ];
-    let session = |state| Session {
+    let session = |(account, state)| Session {
         id: Uuid::from_u128(1),
-        account: Some(account()),
+        account: Some(account),
         story: key(),
         repo: "shop/pay".into(),
         agent: "claude".into(),
@@ -210,9 +222,12 @@ pub fn sessions() -> Vec<Session> {
         can_resume: true,
     };
     let states = others.into_iter().chain(waiting).chain(ends);
-    // The rows of a sample never change, so later ones come at the end.
     let states = states.chain(limited).chain([is_over]);
-    states.map(session).collect()
+    let rows = states.map(|state| (account(), state));
+    // The rows of a sample never change, so later ones come at the end, whatever is new
+    // about them.
+    let rows = rows.chain([(account_on_github(), SessionState::Finished)]);
+    rows.map(session).collect()
 }
 
 /// As they are saved.
@@ -222,19 +237,28 @@ pub fn saved_sessions() -> Vec<SavedSession> {
         story: key(),
         repo: "shop/pay".into(),
     };
-    let states = sessions().into_iter().map(|session| session.state);
-    let programs = [agent, Program::Shell].into_iter().cycle();
-    let session = |(state, program)| SavedSession {
+    // A shell has no account, so it can't show that one of GitHub is saved.
+    let program = |index: usize, of: &Session| {
+        let is_shell = index % 2 == 1 && of.account == Some(account());
+        if is_shell {
+            Program::Shell
+        } else {
+            agent.clone()
+        }
+    };
+    let saved = |(program, session): (Program, Session)| SavedSession {
         id: Uuid::from_u128(3),
-        account: (program != Program::Shell).then(account),
+        account: session.account.filter(|_| program != Program::Shell),
         conversation: (program != Program::Shell).then(|| "a1".into()),
         program,
         folder: "/home/alex/pay".into(),
-        state,
+        state: session.state,
         since: at(5),
         notes: vec!["It got no login.".into()],
     };
-    states.zip(programs).map(session).collect()
+    let rows = sessions().into_iter().enumerate();
+    let rows = rows.map(|(index, session)| (program(index, &session), session));
+    rows.map(saved).collect()
 }
 
 pub fn shell() -> Shell {
@@ -287,7 +311,16 @@ pub fn account() -> JiraAccount {
     JiraAccount {
         site: "example.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 7,
+        board: BoardId::Jira(7),
+    }
+}
+
+/// Of a board with issues of GitHub.
+pub fn account_on_github() -> JiraAccount {
+    JiraAccount {
+        site: "github.com".into(),
+        email: "alex".into(),
+        board: BoardId::of_issues(&["shop/pay".into()], Some("shop/7")),
     }
 }
 

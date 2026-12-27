@@ -4,7 +4,7 @@ expression: ui.text()
 ---
  Sprint 42   4 days left                                                                                                     6 need you   1 working   3 waiting
  My work  Board  Backlog  Pipelines  Agents  Queue  Log                                                                                          synced 20s ago
- a Go on   x Drop   / Filter   Enter Open   : Type a command   ? All keys
+ a Go on   x Drop   / Filter   Enter Open   t Take over   : Type a command   ? All keys
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Needs you  1
    ?    PAY-133    Audit log endpoint       shop/billing-api    asks you           2h
@@ -45,4 +45,4 @@ expression: ui.text()
 
 
 
- The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail, or tell the agent what to try.
+ The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail, tell the agent what to try, or take over.

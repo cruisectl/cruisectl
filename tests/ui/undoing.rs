@@ -211,7 +211,7 @@ fn the_offer_goes_with_the_account() {
     let account = JiraAccount {
         site: "other.example".into(),
         email: "alex@shop.example".into(),
-        board: 7,
+        board: cruisectl::domain::BoardId::Jira(7),
     };
     let data = Snapshot {
         account: Some(account),

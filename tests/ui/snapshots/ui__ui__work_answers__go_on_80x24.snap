@@ -13,8 +13,8 @@ expression: ui.text()
 
  The tests┌ Please confirm ──────────────────────────────────────────┐ore tries
  if they s│ The tests failed 3 times in a row. Go on to run them     │
-          │ again, and for more tries if they still fail, or tell    │
- Last test│ the agent what to try.                                   │
+          │ again, and for more tries if they still fail, tell the   │
+ Last test│ agent what to try, or take over.                         │
  Command  │                                                          │
  Result   │ Go on?                                                   │
  ! It want│                                                          │

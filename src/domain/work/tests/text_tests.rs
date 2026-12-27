@@ -75,7 +75,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::GaveUp("Which form?".into()),
-            "The agent gave up and says: \"Which form?\". Answer it, or go on once it is settled. You can also drop the work.",
+            "The agent gave up and says: \"Which form?\". Answer it, or go on once it is settled. You can also take over or drop the work.",
         ),
         (
             Need::StepUnclear(Step::Review),
@@ -83,11 +83,11 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::ReviewsUsed,
-            "The change was reviewed 8 times without an end. Go on for more reviews, or tell the agent what to try.",
+            "The change was reviewed 8 times without an end. Go on for more reviews, tell the agent what to try, or take over.",
         ),
         (
             Need::MergesUsed,
-            "The main branch was merged 5 times and conflicts again. Go on to merge it once more, or drop the work.",
+            "The main branch was merged 5 times and conflicts again. Go on to merge it once more, or take over.",
         ),
         (
             Need::Disputed(open()),
@@ -95,7 +95,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::RoundsUsed(Vec::new()),
-            "3 rounds are used up and the tests fail. Go on for 3 more, or tell the agent what to try.",
+            "3 rounds are used up and the tests fail. Go on for 3 more, tell the agent what to try, or take over.",
         ),
         (
             stuck(Standstill::Undone),
@@ -103,7 +103,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::TestsRed,
-            "The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail, or tell the agent what to try.",
+            "The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail, tell the agent what to try, or take over.",
         ),
         (
             Need::NoChange,
@@ -115,7 +115,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::RoundsUsed(open()),
-            "3 rounds are used up and 2 points are open. Go on for 3 more, or tell the agent what to try.",
+            "3 rounds are used up and 2 points are open. Go on for 3 more, tell the agent what to try, or take over.",
         ),
         (
             stuck(Standstill::NothingChanged),
@@ -172,7 +172,7 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::ForeignCommit,
-            "The branch on GitHub has a commit that isn't from here. Take it out there and go on, or drop the work and finish the branch by hand.",
+            "The branch on GitHub has a commit that isn't from here. Take it out there and go on, or take over, merge it into the work folder and hand it back.",
         ),
         (
             Need::PrClosed(pr_id(1)),
@@ -257,14 +257,9 @@ fn a_question_offers_only_what_a_key_can_do() {
     holds.extend(samples::holds());
     let about_words = asks_for_words(&[]);
     holds.extend(about_words.hold.clone());
-    // Nothing leads there yet.
-    holds.retain(|hold| *hold != Hold::TakenOver);
     let phase = Phase::Checking;
     for hold in holds {
         let text = hold.to_string().to_lowercase();
-        for none in ["take over", "taken over", "hand it back"] {
-            assert!(!text.contains(none), "{text}");
-        }
         let hold = Some(hold);
         let asked = Work {
             hold: hold.clone(),
@@ -277,6 +272,12 @@ fn a_question_offers_only_what_a_key_can_do() {
             wrong_words: asked.wrong_words(),
             ..samples::work_views().remove(0)
         };
+        if text.contains("take over") {
+            assert!(work.can_be_taken_over(), "{text}");
+        }
+        if text.contains("hand it back") && !text.contains("take over") {
+            assert!(work.can_be_handed_back(), "{text}");
+        }
         if text.contains("go on") {
             assert!(work.can_go_on(), "{text}");
         }
