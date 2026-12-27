@@ -69,9 +69,10 @@ impl List {
             .is_some_and(|path| self.files.contains_key(path))
     }
 
-    /// Of all contents that were ever meant for any path.
-    pub fn ids(&self) -> impl Iterator<Item = &str> {
-        self.files.values().flatten().map(String::as_str)
+    /// The IDs of all contents that were ever meant for each path.
+    pub fn contents(&self) -> impl Iterator<Item = (PathBuf, &str)> {
+        let files = self.files.iter();
+        files.flat_map(|(path, ids)| ids.iter().map(move |id| (path.into(), id.as_str())))
     }
 
     /// After that. `before` is the list without it, for a file that isn't ours and stays.

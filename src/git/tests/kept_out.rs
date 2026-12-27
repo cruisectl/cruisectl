@@ -2,13 +2,12 @@
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::PathBuf;
 
 use super::finish::in_conflict;
 use super::given::{give, original, story};
 use super::story::{Story, agreed_to};
 use super::world::has_sandbox;
-use crate::git::{Commit, GitError, MainMerged, Refused};
+use crate::git::{Commit, CopyOf, GitError, KeptOut, MainMerged, Refused};
 
 const FILE: &str = "local/settings.toml";
 const TEXT: &str = "value = \"made up 4711\"\n";
@@ -21,9 +20,27 @@ async fn with_copy() -> Story {
     story
 }
 
-fn given<T>(files: &[&str]) -> Result<T, GitError> {
-    let files = files.iter().map(PathBuf::from).collect();
-    Err(GitError::Refused(Refused::Given(files)))
+fn kept_out(path: &str, why: CopyOf) -> KeptOut {
+    let path = path.into();
+    KeptOut { path, why }
+}
+
+fn itself(path: &str) -> KeptOut {
+    kept_out(path, CopyOf::Itself)
+}
+
+/// A copy of [`FILE`] as it was given.
+fn copy(path: &str) -> KeptOut {
+    kept_out(path, CopyOf::Given(FILE.into()))
+}
+
+/// The same as [`FILE`] after somebody has changed that.
+fn like(path: &str) -> KeptOut {
+    kept_out(path, CopyOf::Now(FILE.into()))
+}
+
+fn refused<T>(files: impl Into<Vec<KeptOut>>) -> Result<T, GitError> {
+    Err(GitError::Refused(Refused::Given(files.into())))
 }
 
 /// A commit that nobody has looked at, as an agent makes one.
@@ -38,7 +55,7 @@ async fn push(story: &Story) -> Result<(), GitError> {
     folders.push(&story.folder, &story.head(), &[], &[]).await
 }
 
-async fn in_commits(story: &Story) -> Vec<PathBuf> {
+async fn in_commits(story: &Story) -> Vec<KeptOut> {
     let folders = &story.world.folders;
     let found = folders.given_in(&story.folder, &story.head()).await;
     found.expect("should look")
@@ -51,7 +68,7 @@ async fn other_work_is_committed_and_pushed() {
 
     story.commit(&story.start).await;
 
-    assert_eq!(in_commits(&story).await, [""; 0].map(PathBuf::from));
+    assert_eq!(in_commits(&story).await, []);
     assert_eq!(push(&story).await, Ok(()));
     assert!(!story.files_in("HEAD").contains(&FILE.into()));
 }
@@ -61,10 +78,16 @@ async fn a_given_file_is_refused_after_gitignore_changed() {
     let story = with_copy().await;
     story.write(".gitignore", "*.log\n");
 
-    assert_eq!(story.try_commit(&story.start).await, given(&[FILE]));
+    assert_eq!(
+        story.try_commit(&story.start).await,
+        refused([itself(FILE)])
+    );
     // It is about the path: this could be the secret in another form.
     story.write(FILE, "short\n");
-    assert_eq!(story.try_commit(&story.start).await, given(&[FILE]));
+    assert_eq!(
+        story.try_commit(&story.start).await,
+        refused([itself(FILE)])
+    );
 
     assert_eq!(story.head(), story.start);
     story.write(".gitignore", "*.log\n/local\n");
@@ -76,9 +99,9 @@ async fn a_renamed_given_file_is_refused() {
     let story = with_copy().await;
     fs::rename(story.path(FILE), story.path("settings.txt")).expect("rename");
 
-    let refused = story.try_commit(&story.start).await;
+    let asks = story.try_commit(&story.start).await;
 
-    assert_eq!(refused, given(&["settings.txt"]));
+    assert_eq!(asks, refused([copy("settings.txt")]));
     assert_eq!(story.head(), story.start);
 }
 
@@ -89,13 +112,19 @@ async fn every_content_that_was_ever_given_counts() {
     fs::copy(story.path(FILE), story.path("old.txt")).expect("copy");
     original(&story, FILE, "value = \"a newer one 4712\"\n");
     give(&story, &[FILE]).await.expect("give");
-    assert_eq!(story.try_commit(&story.start).await, given(&["old.txt"]));
+    assert_eq!(
+        story.try_commit(&story.start).await,
+        refused([copy("old.txt")])
+    );
 
     // Nobody names it any more, and the copy is gone.
     give(&story, &[]).await.expect("give");
 
     assert_eq!(story.read(FILE), None);
-    assert_eq!(story.try_commit(&story.start).await, given(&["old.txt"]));
+    assert_eq!(
+        story.try_commit(&story.start).await,
+        refused([copy("old.txt")])
+    );
 }
 
 /// The user or an agent has changed the copy.
@@ -107,9 +136,9 @@ async fn the_content_of_a_changed_copy_counts_too() {
     story.write("a.txt", changed);
     story.write("b.txt", changed.replace('\r', ""));
 
-    let refused = story.try_commit(&story.start).await;
+    let asks = story.try_commit(&story.start).await;
 
-    assert_eq!(refused, given(&["a.txt", "b.txt"]));
+    assert_eq!(asks, refused([like("a.txt"), like("b.txt")]));
 }
 
 /// Its content could be anywhere.
@@ -122,10 +151,10 @@ async fn a_copy_that_cannot_be_read_stops_every_commit() {
     story.write("total.rs", "a longer line of code\n");
     fs::set_permissions(story.path(FILE), PermissionsExt::from_mode(0o000)).expect("chmod");
 
-    let refused = story.try_commit(&story.start).await;
+    let asks = story.try_commit(&story.start).await;
 
-    let Err(GitError::File { path, .. }) = refused else {
-        panic!("nobody can read it: {refused:?}");
+    let Err(GitError::File { path, .. }) = asks else {
+        panic!("nobody can read it: {asks:?}");
     };
     assert_eq!(path, story.path(FILE));
 }
@@ -155,9 +184,9 @@ async fn other_ends_of_lines_hide_nothing() {
     story.write(".gitattributes", "*.txt text\n");
     fs::rename(story.path(FILE), story.path("settings.txt")).expect("rename");
 
-    let refused = story.try_commit(&story.start).await;
+    let asks = story.try_commit(&story.start).await;
 
-    assert_eq!(refused, given(&["settings.txt"]));
+    assert_eq!(asks, refused([copy("settings.txt")]));
 }
 
 #[tokio::test]
@@ -173,9 +202,9 @@ async fn a_commit_of_the_agent_with_it_is_refused() {
     let commit = ["commit", "--quiet", "-m", "all"];
     story.world.agent_git(&agent, &commit);
 
-    let refused = story.try_commit(&story.start).await;
+    let asks = story.try_commit(&story.start).await;
 
-    assert_eq!(refused, given(&[FILE]));
+    assert_eq!(asks, refused([itself(FILE)]));
 }
 
 #[tokio::test]
@@ -184,12 +213,12 @@ async fn a_commit_that_somebody_made_is_not_pushed() {
     fs::copy(story.path(FILE), story.path("a.txt")).expect("copy");
     commit_by_hand(&story, &["a.txt", FILE]);
 
-    assert_eq!(push(&story).await, given(&["a.txt", FILE]));
+    assert_eq!(push(&story).await, refused([copy("a.txt"), itself(FILE)]));
 
-    assert_eq!(in_commits(&story).await, ["a.txt", FILE].map(PathBuf::from));
+    assert_eq!(in_commits(&story).await, [copy("a.txt"), itself(FILE)]);
     assert_eq!(
         story.try_commit(&story.start).await,
-        given(&["a.txt", FILE])
+        refused([copy("a.txt"), itself(FILE)])
     );
     assert!(!story.world.has_branch("remote", super::world::BRANCH));
 }
@@ -205,8 +234,8 @@ async fn added_and_removed_again_is_still_refused() {
     // The work goes on from there, but nobody has pushed it.
     let since = story.head();
 
-    assert_eq!(story.try_commit(&since).await, given(&[FILE]));
-    assert_eq!(push(&story).await, given(&[FILE]));
+    assert_eq!(story.try_commit(&since).await, refused([itself(FILE)]));
+    assert_eq!(push(&story).await, refused([itself(FILE)]));
     story.git(&["reset", "--quiet", "--soft", story.start.as_str()]);
     assert_eq!(push(&story).await, Ok(()));
 }
@@ -236,7 +265,10 @@ async fn a_short_file_with_the_same_content_is_fine() {
 
     story.write("b.json", texts[1]);
 
-    assert_eq!(story.try_commit(&story.start).await, given(&["b.json"]));
+    assert_eq!(
+        story.try_commit(&story.start).await,
+        refused([kept_out("b.json", CopyOf::Given("local/b".into()))])
+    );
 }
 
 #[tokio::test]
@@ -245,9 +277,9 @@ async fn nobody_can_agree_to_it() {
     story.write(".gitignore", "*.log\n");
     let agreed = agreed_to(&[FILE]);
 
-    let refused = story.commit_with(&story.start, &agreed).await;
+    let asks = story.commit_with(&story.start, &agreed).await;
 
-    assert_eq!(refused, given(&[FILE]));
+    assert_eq!(asks, refused([itself(FILE)]));
 }
 
 /// Many copy an example of the repo and change nothing in it.
@@ -296,7 +328,7 @@ async fn a_file_that_main_has_by_now_can_be_changed() {
     assert_eq!(push(&story).await, Ok(()));
     // What the user had there is still a secret.
     story.write(FILE, TEXT);
-    assert_eq!(story.try_commit(&merged).await, given(&[FILE]));
+    assert_eq!(story.try_commit(&merged).await, refused([itself(FILE)]));
 }
 
 /// It lies in the work folder while the conflict of another file is open.
@@ -328,15 +360,24 @@ async fn a_merge_of_main_is_looked_at_too() {
     story.write("total.rs", "ours\ntheirs\n");
     fs::copy(story.path("secret.log"), story.path("a.txt")).expect("copy");
 
-    assert_eq!(story.finish(&ours, &main).await, given(&["a.txt"]));
+    assert_eq!(
+        story.finish(&ours, &main).await,
+        refused([kept_out("a.txt", CopyOf::Given("secret.log".into()))])
+    );
 
     // Files that come from main are fine, and somebody else may end the merge.
     fs::remove_file(story.path("a.txt")).expect("delete");
     story.finish(&ours, &main).await.expect("finish");
     fs::copy(story.path("secret.log"), story.path("a.txt")).expect("copy");
     commit_by_hand(&story, &["a.txt"]);
-    assert_eq!(story.finish(&ours, &main).await, given(&["a.txt"]));
-    assert_eq!(story.merge(&ours, &main).await.map(drop), given(&["a.txt"]));
+    assert_eq!(
+        story.finish(&ours, &main).await,
+        refused([kept_out("a.txt", CopyOf::Given("secret.log".into()))])
+    );
+    assert_eq!(
+        story.merge(&ours, &main).await.map(drop),
+        refused([kept_out("a.txt", CopyOf::Given("secret.log".into()))])
+    );
 }
 
 /// Without the list, nobody knows what a copy is.
@@ -354,16 +395,121 @@ async fn a_list_that_cannot_be_read_stops_every_commit() {
     }
 }
 
+/// Main had it once by mistake, and this story began before that was put right.
 #[tokio::test]
-async fn the_message_says_what_to_do_and_nothing_of_the_content() {
-    let refused: Result<(), _> = given(&["a.txt", FILE]);
+async fn a_file_that_main_has_taken_out_is_no_file_of_the_repo() {
+    let files = [(FILE, "for = \"everybody\"\n"), (".gitignore", "*.log\n")];
+    let story = Story::with_files(&files).await;
+    let ignored = (".gitignore", "*.log\n/local\n");
+    story.main_moves(&[ignored], &[FILE]).await;
+    story.write(ignored.0, ignored.1);
+    fs::remove_file(story.path(FILE)).expect("delete");
+    story.commit(&story.start).await;
+    original(&story, FILE, TEXT);
+    give(&story, &[FILE]).await.expect("give");
+    story.write(FILE, format!("{TEXT}more = 1\n"));
+    commit_by_hand(&story, &[FILE]);
 
-    let message = refused.expect_err("refused").to_string();
+    assert_eq!(push(&story).await, refused([itself(FILE)]));
+}
+
+/// Neither side of the merge has it.
+#[tokio::test]
+async fn a_copy_that_only_a_merge_commit_has_is_refused() {
+    let story = with_copy().await;
+    // Or main would get it too.
+    fs::remove_file(story.world.path("repo").join(FILE)).expect("delete");
+    let main = story.main_moves(&[("other.rs", "other\n")], &[]).await;
+    story.write("mine.rs", "mine\n");
+    story.commit(&story.start).await;
+    let remote = story.world.path("remote").display().to_string();
+    story.git(&["fetch", "--quiet", &remote, "main"]);
+    story.git(&["merge", "--quiet", "--no-commit", "--no-ff", main.as_str()]);
+    story.write("deep/er/x", TEXT);
+
+    let merge = commit_by_hand(&story, &["deep/er/x"]);
+
+    assert_eq!(story.parents(&merge).len(), 2);
+    assert_eq!(push(&story).await, refused([copy("deep/er/x")]));
+    story.git(&["rm", "--quiet", "--cached", "--", "deep/er/x"]);
+    story.git(&["commit", "--quiet", "-m", "without it"]);
+    assert_eq!(push(&story).await, refused([copy("deep/er/x")]));
+}
+
+#[tokio::test]
+async fn a_new_start_forgets_no_copy() {
+    let mut story = with_copy().await;
+    fs::rename(story.path(FILE), story.path("a.txt")).expect("rename");
+    commit_by_hand(&story, &["a.txt"]);
+
+    story.world.start_again().await;
+    give(&story, &[]).await.expect("give");
+
+    assert_eq!(push(&story).await, refused([copy("a.txt")]));
+}
+
+/// An agent adds a line to the example of the repo and copies that.
+#[tokio::test]
+async fn a_harmless_file_like_the_given_one_needs_only_another_content() {
+    let example = [
+        ("settings.example", "value = \"none\"\n"),
+        (".gitignore", "*.log\n/local\n"),
+    ];
+    let story = Story::with_files(&example).await;
+    original(&story, FILE, TEXT);
+    give(&story, &[FILE]).await.expect("give");
+    let newer = "value = \"none\"\nmore = 1\n";
+    story.write("settings.example", newer);
+    story.write(FILE, newer);
+    let asks = story.try_commit(&story.start).await;
+    assert_eq!(asks, refused([like("settings.example")]));
+    commit_by_hand(&story, &["settings.example"]);
+    assert_eq!(push(&story).await, refused([like("settings.example")]));
+
+    // As the message says.
+    story.write(FILE, format!("{newer}# mine\n"));
+
+    assert_eq!(push(&story).await, Ok(()));
+}
+
+/// To change the given file would help against one of the two commits only.
+#[tokio::test]
+async fn the_reason_that_is_harder_to_solve_is_named() {
+    let story = with_copy().await;
+    let newer = "value = \"typed here 4715\"\n";
+    for texts in [[TEXT, newer], [newer, TEXT]] {
+        for text in texts {
+            story.write("a.txt", text);
+            commit_by_hand(&story, &["a.txt"]);
+        }
+        story.write(FILE, newer);
+
+        assert_eq!(push(&story).await, refused([copy("a.txt")]), "{texts:?}");
+
+        story.git(&["reset", "--quiet", "--hard", story.start.as_str()]);
+    }
+}
+
+#[tokio::test]
+async fn the_message_says_what_helps_and_nothing_of_the_content() {
+    let message = |files: Vec<KeptOut>| {
+        let refused: Result<(), _> = refused(files);
+        refused.expect_err("refused").to_string()
+    };
 
     assert_eq!(
-        message,
-        "These files may hold secrets, because each is a copy of one that Git ignores: a.txt, \
-         local/settings.toml. So nothing was committed or pushed. Delete them, or let Git ignore \
-         them, and take them out of all commits that aren't pushed yet."
+        message(vec![itself(FILE)]),
+        "Files that Git ignores can hold secrets, so nothing was committed or pushed. These are \
+         such files: local/settings.toml. Let Git ignore them, and take them out of all commits \
+         that aren't pushed yet. They can stay in the work folder."
+    );
+    assert_eq!(
+        message(vec![like("c.txt"), copy("a.txt"), copy("b\u{1b}.txt")]),
+        "Files that Git ignores can hold secrets, so nothing was committed or pushed. These are \
+         copies: a.txt of local/settings.toml, b.txt of local/settings.toml. Delete them or put \
+         something else into them, and take them out of all commits that aren't pushed yet. \
+         These have the same content by now: c.txt like local/settings.toml. If nothing in them \
+         is secret, change a line in the ignored file. Otherwise delete them or put something \
+         else into them, and take them out of all commits that aren't pushed yet."
     );
 }

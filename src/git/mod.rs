@@ -159,6 +159,7 @@ pub use forget::{ForgottenMerge, StillOpen};
 pub use given::{Given, GivenFile, give_copy};
 pub use half_merge::HalfMerge;
 pub use import::Imported;
+pub use kept_out::{CopyOf, KeptOut};
 pub use listing::Entry as MainFile;
 pub use lost::LostCommit;
 pub use markers::{ExampleMarks, MarkedFile};
