@@ -60,7 +60,7 @@ async fn an_undo_belongs_to_the_account_of_its_change() {
     let other = crate::domain::JiraAccount {
         site: "other.example".into(),
         email: "x@example.com".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     };
     e.t.engine
         .change(|state| state.change_account(Some(other), false));

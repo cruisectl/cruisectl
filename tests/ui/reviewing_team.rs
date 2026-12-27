@@ -575,7 +575,7 @@ fn a_story_of_another_account_does_not_move_alone() {
     let other = JiraAccount {
         site: "other.example.com".into(),
         email: "alex@example.com".into(),
-        board: 7,
+        board: cruisectl::domain::BoardId::Jira(7),
     };
     let mut ui = form_of(snapshot(), READY, |trip| {
         goes(ReviewTrip {

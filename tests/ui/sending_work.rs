@@ -320,7 +320,7 @@ fn elsewhere() -> JiraAccount {
     JiraAccount {
         site: "other.example.com".into(),
         email: "alex@example.com".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     }
 }
 
