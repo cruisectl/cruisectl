@@ -1,7 +1,7 @@
 //! What a repo needs before an agent or its tests can start: copies of files that Git ignores,
 //! and a command that installs the rest. Both come from the settings of the user.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
@@ -14,7 +14,7 @@ use crate::config::{Prepare, RepoConfig};
 use crate::domain::work::WorkPlace;
 use crate::engine::works::{Cut, Failure, Prepared, Readied, TestRun};
 use crate::git::{
-    AgentGit, GitError, Given, GivenFile, Had, Setup, SetupFiles, WorkFolder, WorkFolders,
+    AgentGit, GitError, Given, GivenFile, Had, Harmless, Setup, SetupFiles, WorkFolder, WorkFolders,
 };
 
 /// The command of the settings, with its own time limit: to install everything can take longer
@@ -44,7 +44,9 @@ impl GitFolders {
     ) -> Result<Readied, Failure> {
         let (folders, folder) = self.open(work).await?;
         let (_, repo) = self.linked.settings_of(work).await?;
-        let given = give((&folders, &folder), &repo).await?;
+        let nothing = Harmless::Named(Vec::new());
+        let given = give((&folders, &folder), &repo, &nothing).await;
+        let given = given.map_err(failed)?;
         Ok(self.set_up((&folders, &folder), &repo, &given, stop).await)
     }
 
@@ -61,15 +63,12 @@ impl GitFolders {
         if repo.prepare != agreed.prepare {
             return Err(NotReady::OtherSettings);
         }
-        let given = give((&folders, &folder), &repo).await?;
-        let is_news = |file: &&GivenFile| {
-            let is_it = |name: &String| plain(name) == file.path;
-            !file.is_other && file.may_be_secret && agreed.harmless.iter().any(is_it)
+        let given = match give((&folders, &folder), &repo, &agreed.harmless).await {
+            Err(GitError::NewSecret(files)) => {
+                return Err(NotReady::MayBeSecret(names(folder.path(), &files)));
+            }
+            given => given.map_err(failed)?,
         };
-        let secret: Vec<PathBuf> = given.files.iter().filter(is_news).map(of).collect();
-        if !secret.is_empty() {
-            return Err(NotReady::MayBeSecret(names(folder.path(), &secret)));
-        }
         Ok(self.set_up((&folders, &folder), &repo, &given, stop).await)
     }
 
@@ -284,20 +283,15 @@ fn has_changed(files: &SetupFiles, folder: &WorkFolder) -> Failure {
 pub(super) async fn give(
     (folders, folder): (&WorkFolders, &WorkFolder),
     repo: &RepoConfig,
-) -> Result<Given, Failure> {
+    harmless: &Harmless,
+) -> Result<Given, GitError> {
     let Prepare { setup, files, .. } = &repo.prepare;
     let has_any = setup.is_some() || !files.is_empty();
     if has_any && !folders.store().has_sandbox() {
-        return Err(failed(GitError::NoSandbox));
+        return Err(GitError::NoSandbox);
     }
-    let given = folders.give(folder, &repo.path, files);
-    given.await.map_err(failed)
-}
-
-/// As the copies are named.
-fn plain(name: &str) -> PathBuf {
-    let parts = Path::new(name).components();
-    parts.filter(|part| *part != Component::CurDir).collect()
+    let given = folders.give_known(folder, &repo.path, files, harmless);
+    given.await
 }
 
 fn of(file: &GivenFile) -> PathBuf {

@@ -247,6 +247,21 @@ fn a_failed_setup_says_that_the_tests_did_not_run() {
     }
 }
 
+/// A comment would seem to hide the lines after it.
+#[test]
+fn each_line_of_a_command_can_be_told_apart() {
+    let mut page = red_page();
+    let tests = page.tests.as_mut().expect("tests");
+    tests.command = Some("cd web\n# then\nnpm ci\n".into());
+    let ui = open_work(one(|_| {}), page);
+    let text = words(&ui);
+    assert!(
+        text.contains("cd web <U+000A> # then <U+000A> npm ci"),
+        "{}",
+        ui.text()
+    );
+}
+
 #[test]
 fn without_a_command_nobody_has_tested_anything() {
     let mut page = red_page();

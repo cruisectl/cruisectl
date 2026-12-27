@@ -14,9 +14,11 @@ use crate::engine::create::on_disk;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::{AgreedSetup, NotReady};
 use crate::engine::works::{Cut, Prepared, Readied, TestRun, seen_now};
-use crate::git::looks_private;
+use crate::git::{Harmless, looks_private};
 
 const ENDING: &str = "The engine is ending, so no agent has started.";
+
+const LOOK_AGAIN: &str = "Look at the story again first.";
 
 /// Why no agent starts.
 pub(super) enum Refused {
@@ -80,10 +82,13 @@ impl Live {
                 let why = match not {
                     NotReady::Failed(failure) => format!("{}.", failure.why),
                     NotReady::OtherSettings => changed.into(),
-                    NotReady::MayBeSecret(names) => format!(
-                        "No agent has started, because this may hold secrets by now: {names}. Look \
-                         at the story again first."
-                    ),
+                    NotReady::MayBeSecret(names) => {
+                        let (what, next) = match agreed.harmless {
+                            Harmless::Named(_) => ("No agent has started", LOOK_AGAIN),
+                            Harmless::AsCopied => ("The agent can't go on", ASK_IN_FORM),
+                        };
+                        format!("{what}, because this may hold secrets by now: {names}. {next}")
+                    }
                 };
                 return Err(Refused::Else(in_one(None, why, notes)));
             }
@@ -148,7 +153,7 @@ pub(super) async fn preparing(live: &Live, repo: &RepoConfig) -> Preparing {
 pub(super) fn agreed(seen: Preparing) -> AgreedSetup {
     let harmless = seen.files.iter().filter(|file| !file.may_be_secret);
     AgreedSetup {
-        harmless: harmless.map(|file| file.path.clone()).collect(),
+        harmless: Harmless::Named(harmless.map(|file| file.path.clone()).collect()),
         prepare: Prepare {
             setup: seen.setup,
             minutes: seen.minutes,

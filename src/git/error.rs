@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use super::branch::NameError;
 use super::not_given::NotGiven;
 use super::push::DroppedBranch;
-use super::refused::Refused;
+use super::refused::{Refused, listed};
 use super::repo::Commit;
 use super::work_folder::WorkFolder;
 
@@ -150,6 +150,8 @@ pub enum GitError {
     Refused(#[from] Refused),
     #[error(transparent)]
     NotGiven(#[from] NotGiven),
+    #[error("These files may hold secrets by now: {}.", listed(.0.iter().map(PathBuf::as_path)))]
+    NewSecret(Vec<PathBuf>),
     #[error("{} is a link now, but a submodule belongs there. Remove it first.", .0.display())]
     Link(PathBuf),
     #[error("This needs bubblewrap, which is missing or doesn't work here.")]

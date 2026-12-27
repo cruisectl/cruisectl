@@ -18,7 +18,7 @@ use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha};
 use crate::engine::works::{Failure, Folders, Readied};
 use crate::git::{
-    AgentGit, Commit, Created, GitError, Had, Imported, LostCommit, Trashed, WorkFolder,
+    AgentGit, Commit, Created, GitError, Had, Harmless, Imported, LostCommit, Trashed, WorkFolder,
     WorkFolders,
 };
 
@@ -78,8 +78,8 @@ impl From<Failure> for NotOpen {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AgreedSetup {
     pub prepare: Prepare,
-    /// Those of its files that the user was told hold no secrets, by their names.
-    pub harmless: Vec<String>,
+    /// If one of these files may hold a secret by now, nothing is copied.
+    pub harmless: Harmless,
 }
 
 /// Why nothing ran in the folder.
@@ -88,7 +88,7 @@ pub enum NotReady {
     Failed(Failure),
     /// They name something else than the user has agreed to, so nothing was copied either.
     OtherSettings,
-    /// These may hold secrets by now, and the user was told that they don't.
+    /// These may hold secrets by now, and the user doesn't know it, so nothing was copied.
     MayBeSecret(String),
 }
 

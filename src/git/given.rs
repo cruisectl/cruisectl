@@ -56,6 +56,16 @@ pub struct GivenFile {
     pub is_other: bool,
 }
 
+/// Which files hold no secrets as far as the user knows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Harmless {
+    /// They were told so about these names.
+    Named(Vec<String>),
+    /// Those whose copies in the work folder look like that.
+    #[default]
+    AsCopied,
+}
+
 impl WorkFolders {
     /// Copies the files with these names from the user's folder of the repo, `from`, into the
     /// work folder: all of them, or none if that is [`GitError::NotGiven`]. After any other
@@ -69,11 +79,26 @@ impl WorkFolders {
         from: &Path,
         names: &[String],
     ) -> Result<Given, GitError> {
+        let nothing = Harmless::Named(Vec::new());
+        self.give_known(folder, from, names, &nothing).await
+    }
+
+    /// The same, but nothing at all is copied if one of the `harmless` files may hold a secret
+    /// by now. That is [`GitError::NewSecret`].
+    pub async fn give_known(
+        &self,
+        folder: &WorkFolder,
+        from: &Path,
+        names: &[String],
+        harmless: &Harmless,
+    ) -> Result<Given, GitError> {
         let _lock = self.enter(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
         let area = Area::new(folder);
         area.tidy().await?;
-        let given = self.give_into(folder, &own, &area, from, names).await;
+        let given = self
+            .give_into(folder, &own, &area, (from, names), harmless)
+            .await;
         // Also what was moved away by then is put back.
         area.tidy().await?;
         given
@@ -200,8 +225,8 @@ impl WorkFolders {
         folder: &WorkFolder,
         own: &StandIn<'_>,
         area: &Area,
-        from: &Path,
-        names: &[String],
+        (from, names): (&Path, &[String]),
+        harmless: &Harmless,
     ) -> Result<Given, GitError> {
         let before = area.list().await?;
         let mut list = before.clone();
@@ -217,6 +242,15 @@ impl WorkFolders {
         .await?;
         let copies = copy_all(from, &paths, &area.new, not).await?;
         let ids = keep_out(own, area, &mut list, &copies).await?;
+        let mut secrets = Vec::new();
+        for (copy, id) in copies.iter().zip(&ids) {
+            if copy.may_be_secret && is_news(own, area, &before, (copy, id), harmless).await? {
+                secrets.push(copy.path.clone());
+            }
+        }
+        if !secrets.is_empty() {
+            return Err(GitError::NewSecret(secrets));
+        }
         for (copy, id) in copies.iter().zip(&ids) {
             list.announce(&copy.path, id);
         }
@@ -319,6 +353,30 @@ impl WorkFolders {
             .into_iter()
             .partition(|path| on_main.contains(path)))
     }
+}
+
+/// Whether the user would be surprised that this file, which may hold a secret, gets into the
+/// work folder. `list` has the copies that are there.
+async fn is_news(
+    own: &StandIn<'_>,
+    area: &Area,
+    list: &List,
+    (copy, id): (&Copy, &str),
+    harmless: &Harmless,
+) -> Result<bool, GitError> {
+    if !area.has_room(own, list, &copy.path, id).await? {
+        return Ok(false);
+    }
+    if let Harmless::Named(names) = harmless {
+        return Ok(paths_of(names).0.contains(&copy.path));
+    }
+    // The name alone says it, or it was there before.
+    if is_private(&copy.path, b"") || list.is_placed(&copy.path, id) {
+        return Ok(false);
+    }
+    let (root, path) = (area.root.clone(), copy.path.clone());
+    // One that was deleted there tells nothing.
+    on_disk(move || Ok(!open(&root)?.has(&path) || !looks_private(&root, &path))).await
 }
 
 /// Puts these new files, which are still in our own folder, on the list of what may never get

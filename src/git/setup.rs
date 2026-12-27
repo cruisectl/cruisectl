@@ -65,7 +65,8 @@ pub struct SetupFiles {
 pub enum Had {
     /// The command or one of the files is new there.
     NotAll,
-    /// All of them, but the command runs again: a file has changed, or it hasn't worked.
+    /// All of them, but the command runs again: a file has changed, or it hasn't worked the
+    /// last time.
     RunsAgain,
     All,
 }
@@ -120,6 +121,10 @@ struct Wanted {
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Notes {
     version: u32,
+    /// The last command that ran there, whatever came of it.
+    #[serde(default)]
+    last: Option<String>,
+    /// Only if it has worked.
     done: Option<Wanted>,
     /// The one that runs, or that was cut off, and how the files were before it.
     begun: Option<(Wanted, Open)>,
@@ -245,6 +250,7 @@ impl WorkFolders {
             .await?;
         let submodules = covers(folder, index(&own).await?.submodules).await?;
         notes.done = None;
+        notes.last = Some(command.into());
         notes.begun = Some((wanted, now.open));
         // Last, so that it is only there if the command can have run.
         save(folder, &notes, &before).await?;
@@ -323,12 +329,11 @@ impl WorkFolders {
             return Ok(Had::All);
         };
         let notes = load(folder).await?;
-        let last = notes.begun.map(|(wanted, _)| wanted);
-        let is_cut = last.is_some();
-        let Some(last) = last.or(notes.done).filter(|last| last.command == command) else {
+        if notes.last.as_deref() != Some(command) {
             return Ok(Had::NotAll);
-        };
-        let is_done = !is_cut && is_fresh && last == wanted(folder, command).await?;
+        }
+        // While one runs, or if it was cut off, none is done.
+        let is_done = is_fresh && notes.done == Some(wanted(folder, command).await?);
         Ok(if is_done { Had::All } else { Had::RunsAgain })
     }
 }

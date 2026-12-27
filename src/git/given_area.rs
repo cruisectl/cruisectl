@@ -225,6 +225,21 @@ impl Area {
         .await
     }
 
+    /// Whether [`Self::put`] would leave the file with this ID there.
+    pub async fn has_room(
+        &self,
+        own: &StandIn<'_>,
+        list: &List,
+        path: &Path,
+        id: &str,
+    ) -> Result<bool, GitError> {
+        Ok(match self.now(own, &self.root, path).await? {
+            Now::Nothing => true,
+            Now::File(now) => now == id || list.is_placed(path, &now),
+            Now::Other => false,
+        })
+    }
+
     /// The user may have put this file there with the rights of any other one.
     async fn restrict(&self, path: &Path, is_program: bool) -> Result<(), GitError> {
         let (root, path) = (self.root.clone(), path.to_path_buf());

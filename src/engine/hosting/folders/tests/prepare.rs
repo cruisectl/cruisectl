@@ -5,7 +5,7 @@ use super::super::prepare::{give, place as place_for, setup_of};
 use super::*;
 use crate::config::Prepare;
 use crate::engine::works::{Prepared, Readied, TestRun};
-use crate::git::Had;
+use crate::git::{Had, Harmless};
 
 const ENV: &str = ".env.test";
 
@@ -39,7 +39,7 @@ async fn prepare(site: &Site) -> Result<Prepared, Failure> {
 fn agreed(setup: Option<&str>, files: &[&str]) -> AgreedSetup {
     let files: Vec<String> = files.iter().map(ToString::to_string).collect();
     AgreedSetup {
-        harmless: files.clone(),
+        harmless: Harmless::Named(files.clone()),
         prepare: Prepare {
             setup: setup.map(Into::into),
             files,
@@ -267,10 +267,82 @@ async fn no_setup_runs_with_a_file_that_may_hold_a_secret_by_now() {
     let refused = as_agreed(&site, &yes).await;
 
     assert_eq!(refused, Err(NotReady::MayBeSecret("plain.log".into())));
-    assert!(!site.folder().await.join("which.log").exists());
-    yes.harmless.clear();
+    let folder = site.folder().await;
+    assert!(!folder.join("which.log").exists());
+    assert!(!folder.join("plain.log").exists(), "nothing is copied");
+    yes.harmless = Harmless::Named(Vec::new());
     let readied = as_agreed(&site, &yes).await.expect("the user knows it");
     assert!(matches!(readied.how, Ok(Cut::Done(Prepared::Now(_)))));
+}
+
+/// Then nobody is shown a form, so only the copy tells what the user knew.
+#[tokio::test]
+async fn an_agent_that_goes_on_gets_no_new_secret() {
+    let key = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
+    let refused = Err(NotReady::MayBeSecret("plain.log".into()));
+    for setup in [None, Some("true")] {
+        let line = setup.map_or(String::new(), |setup| format!("setup = \"{setup}\"\n"));
+        let more = format!("{line}copy_files = [\"plain.log\", \".env.test\"]");
+        let Some(site) = site(&more).await else {
+            return;
+        };
+        site.world.write("repo/plain.log", "of the user\n");
+        let files = ["plain.log", ENV];
+        let first = agreed(setup, &files);
+        let first = AgreedSetup {
+            harmless: Harmless::Named(vec!["plain.log".into()]),
+            ..first
+        };
+        let readied = as_agreed(&site, &first).await.expect("as on the form");
+        assert!(readied.how.is_ok(), "{readied:?}");
+        let goes_on = AgreedSetup {
+            harmless: Harmless::AsCopied,
+            ..first.clone()
+        };
+
+        // The form has said that these may be secrets, whatever is in them.
+        site.world.write(&format!("repo/{ENV}"), &key);
+        site.world.write("repo/plain.log", "changed\n");
+        let readied = as_agreed(&site, &goes_on).await.expect("nothing new");
+        assert!(readied.how.is_ok(), "{readied:?}");
+        assert_eq!(site.read(ENV).await, key);
+        assert_eq!(site.read("plain.log").await, "changed\n");
+
+        site.world.write("repo/plain.log", &key);
+        site.world.write(&format!("repo/{ENV}"), "not copied\n");
+        // Also after a new agent was refused.
+        for agreed in [&goes_on, &first, &goes_on] {
+            assert_eq!(as_agreed(&site, agreed).await, refused);
+            assert_eq!(site.read("plain.log").await, "changed\n");
+            assert_eq!(site.read(ENV).await, key, "all or nothing");
+        }
+        // Without the copy, nobody can tell what the user knew.
+        let copy = site.folder().await.join("plain.log");
+        fs::remove_file(&copy).expect("delete");
+        assert_eq!(as_agreed(&site, &goes_on).await, refused);
+        assert!(!copy.exists());
+
+        // Once the user knows it, it goes on, also if the agent has deleted it.
+        let knows = AgreedSetup {
+            harmless: Harmless::Named(Vec::new()),
+            ..first
+        };
+        as_agreed(&site, &knows).await.expect("as on the form");
+        assert_eq!(site.read("plain.log").await, key);
+        for more in [&*key, "", "more\n"] {
+            if more == "" {
+                fs::remove_file(&copy).expect("delete");
+            }
+            let text = if more == "more\n" {
+                format!("{key}{more}")
+            } else {
+                key.clone()
+            };
+            site.world.write("repo/plain.log", &text);
+            as_agreed(&site, &goes_on).await.expect("known");
+            assert_eq!(site.read("plain.log").await, text);
+        }
+    }
 }
 
 /// It stays there, so the agent sees nothing of the user in it.
@@ -316,6 +388,23 @@ async fn it_is_known_what_a_folder_has_had() {
     site.world.write(&format!("repo/{ENV}"), "changed\n");
     assert_eq!(had(Some("true"), &[ENV]).await, Had::RunsAgain);
     assert_eq!(site.read(ENV).await, "of the user\n", "it only looks");
+
+    let bad = "grep changed .env.test";
+    set(
+        &site,
+        &format!("setup = \"{bad}\"\ncopy_files = [\".env.test\"]"),
+    );
+    prepare(&site).await.expect("fine");
+    assert_eq!(had(Some(bad), &[ENV]).await, Had::All);
+    site.world.write(&format!("repo/{ENV}"), "bad\n");
+    let failed = prepare(&site).await;
+    assert!(matches!(failed, Ok(Prepared::Failed { .. })), "{failed:?}");
+    assert_eq!(
+        had(Some(bad), &[ENV]).await,
+        Had::RunsAgain,
+        "it has failed"
+    );
+    assert_eq!(had(Some("true"), &[ENV]).await, Had::NotAll);
 
     // Something else in its place stays, so nobody gets to see the one of the user.
     site.world.write("repo/more.log", "of the user\n");
@@ -612,11 +701,12 @@ async fn without_a_sandbox_no_file_is_copied() {
     let folders = WorkFolders::new(store.store().clone().with_git(git));
     let folder = folders.find(BRANCH).await.expect("a look").expect("one");
     let prepare = async || {
-        let (_, repo) = site.folders.linked.settings_of(&place()).await?;
-        give((&folders, &folder), &repo).await
+        let settings = site.folders.linked.settings_of(&place()).await;
+        let (_, repo) = settings.expect("settings");
+        give((&folders, &folder), &repo, &Harmless::AsCopied).await
     };
     let failure = prepare().await.expect_err("no sandbox");
-    assert_eq!(failure, failed(GitError::NoSandbox));
+    assert_eq!(failure, GitError::NoSandbox);
     assert!(!site.folder().await.join(ENV).exists());
     // Who needs neither has nothing to do with it.
     set(&site, "");

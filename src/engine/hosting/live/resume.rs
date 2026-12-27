@@ -17,7 +17,7 @@ use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::{AgreedSetup, repo_in};
 use crate::engine::works::Failure;
-use crate::git::Had;
+use crate::git::{Had, Harmless};
 use crate::store::{Program as Runs, SavedSession};
 use crate::terminal::{Colors, Size};
 
@@ -104,7 +104,8 @@ impl Engine {
             fresh: None,
             agreed: AgreedSetup {
                 prepare,
-                harmless: Vec::new(),
+                // Nobody is told anything about them now.
+                harmless: Harmless::AsCopied,
             },
         };
         self.launch(host, live, account, ready, screen).await

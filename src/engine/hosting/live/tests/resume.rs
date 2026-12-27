@@ -10,9 +10,9 @@ use crate::agent::live::NotOpened;
 use crate::domain::{
     Actor, AgentAnswer, AgentRequest, How, JiraAccount, OpenWork, Session, SessionState,
 };
-use crate::engine::hosting::folders::NotOpen;
+use crate::engine::hosting::folders::{NotOpen, NotReady};
 use crate::engine::works::{Prepared, TestRun};
-use crate::git::Had;
+use crate::git::{Had, Harmless};
 use crate::protocol::ActionOutcome;
 use crate::store::{Program, SavedSession};
 
@@ -641,6 +641,27 @@ async fn an_agent_does_not_go_on_with_a_setup_that_nobody_was_shown() {
     assert_eq!(failed(stage.resume(id).await), "Nobody could look there.");
     // The branch is free again.
     stage.fake.now().had = Ok(Had::All);
+    started(stage.resume(id).await);
+}
+
+/// Nobody sees the files before that, so the copies tell what the user knew.
+#[tokio::test]
+async fn an_agent_does_not_go_on_with_a_new_secret() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    stage.fake.now().not_ready = Some(NotReady::MayBeSecret("plain.toml".into()));
+
+    let why = failed(stage.resume(id).await);
+
+    assert_eq!(
+        why,
+        "The agent can't go on, because this may hold secrets by now: plain.toml. Start an agent \
+         for the story instead: the form shows what you can do about it."
+    );
+    assert!(!stage.fake.has_job());
+    let agreed = stage.fake.agreed.lock().expect("no panic").clone();
+    assert_eq!(agreed.expect("asked").harmless, Harmless::AsCopied);
+    stage.fake.now().not_ready = None;
     started(stage.resume(id).await);
 }
 

@@ -13,6 +13,7 @@ use crate::domain::{AgentAnswer, CopiedFile, Preparing};
 use crate::engine::blocking::Repeated;
 use crate::engine::hosting::folders::{AgreedSetup, Look, NotReady};
 use crate::engine::works::{Prepared, TestRun};
+use crate::git::Harmless;
 
 const REMARK: &str = "There are other Git repos in its folder.";
 const PREPARE: &str = "setup = \"npm ci\"\nsetup_minutes = 7\ncopy_files = [\".env.test\"]\n";
@@ -275,7 +276,7 @@ async fn the_folder_gets_only_what_was_on_the_form() {
             minutes: 7,
             files: vec![".env.test".into(), "plain.toml".into()],
         },
-        harmless: vec!["plain.toml".into()],
+        harmless: Harmless::Named(vec!["plain.toml".into()]),
     };
     let seen = stage.fake.agreed.lock().expect("no panic").clone();
     assert_eq!(seen, Some(agreed));
