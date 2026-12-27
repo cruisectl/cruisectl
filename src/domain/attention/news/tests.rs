@@ -1,0 +1,355 @@
+use super::*;
+use crate::domain::checks::tests::check;
+use crate::domain::fixtures::*;
+use crate::domain::work::{Hold, Phase, WorkView};
+use crate::domain::{
+    AiReview, CheckState, Pr, PrState, RemarkHead, Repo, Review, Run, RunState, SessionState, Sha,
+    Snapshot, StoryKey, Verdict, calls,
+};
+
+fn with_pr(pr: Pr) -> Snapshot {
+    Snapshot {
+        prs: vec![pr],
+        ..snapshot()
+    }
+}
+
+/// An open pull request of Alex for a story.
+fn mine() -> Pr {
+    Pr {
+        story: Some(key("PAY-1")),
+        ..pr(88)
+    }
+}
+
+/// The messages with the second of what they are about.
+fn told(s: &Snapshot) -> Vec<(String, i64)> {
+    let all = calls(s).all.into_iter();
+    all.map(|call| (call.to_string(), call.since.as_second()))
+        .collect()
+}
+
+fn one(text: &str, second: i64) -> Vec<(String, i64)> {
+    vec![(text.into(), second)]
+}
+
+fn given(verdict: Verdict, second: i64) -> Review {
+    Review {
+        verdict,
+        ..review(jonas(), second)
+    }
+}
+
+fn of_ai(verdict: Verdict) -> Review {
+    let ai = AiReview {
+        effort: None,
+        first_line: "Secret".into(),
+    };
+    Review {
+        ai: Some(ai),
+        ..given(verdict, 5)
+    }
+}
+
+#[test]
+fn a_review_that_the_user_has_to_give_calls() {
+    let of_jonas = |reviewers| Pr {
+        author: jonas(),
+        updated: at(9),
+        reviewers,
+        ..mine()
+    };
+    let wanted = "PAY-1: your review is wanted";
+    let known = with_pr(of_jonas(vec![review(alex(), 5)]));
+    assert_eq!(told(&known), one(wanted, 5));
+
+    // GitHub doesn't always say when. It was before the last change at least.
+    let unknown = Review {
+        asked: None,
+        ..review(alex(), 5)
+    };
+    assert_eq!(
+        told(&with_pr(of_jonas(vec![unknown.clone()]))),
+        one(wanted, 9)
+    );
+
+    let team = Review {
+        is_team: true,
+        ..unknown
+    };
+    let done = Review {
+        verdict: Verdict::Approved,
+        ..review(alex(), 5)
+    };
+    for other in [team, done, review(jonas(), 5)] {
+        let s = with_pr(of_jonas(vec![other]));
+        assert!(told(&s).is_empty(), "{s:?}");
+    }
+    let closed = Pr {
+        state: PrState::Closed(at(8)),
+        ..of_jonas(vec![review(alex(), 5)])
+    };
+    assert!(told(&with_pr(closed)).is_empty());
+}
+
+#[test]
+fn what_a_colleague_says_to_a_pull_request_calls_its_author() {
+    let with = |reviewers| Pr {
+        reviewers,
+        ..mine()
+    };
+    let changes = "PAY-1: a colleague wants changes";
+    let approved = "PAY-1: your pull request was approved";
+    let cases = [
+        (vec![given(Verdict::ChangesRequested, 5)], one(changes, 5)),
+        (vec![given(Verdict::Approved, 5)], one(approved, 5)),
+        (
+            vec![given(Verdict::Approved, 5), given(Verdict::Approved, 7)],
+            one(approved, 7),
+        ),
+        // Somebody still has to answer.
+        (
+            vec![given(Verdict::Approved, 5), review(jonas(), 6)],
+            vec![],
+        ),
+        (vec![given(Verdict::Commented, 5)], vec![]),
+        (vec![given(Verdict::Dismissed, 5)], vec![]),
+        (vec![of_ai(Verdict::ChangesRequested)], vec![]),
+        (vec![of_ai(Verdict::Approved)], vec![]),
+    ];
+    for (reviewers, expected) in cases {
+        let of_others = Pr {
+            author: jonas(),
+            ..with(reviewers.clone())
+        };
+        assert_eq!(told(&with_pr(with(reviewers.clone()))), expected);
+        assert!(told(&with_pr(of_others)).is_empty(), "{reviewers:?}");
+    }
+}
+
+#[test]
+fn the_newest_open_comment_of_a_colleague_calls() {
+    let with = |remarks| Pr {
+        remarks: Some(remarks),
+        ..mine()
+    };
+    let commented = |second| one("PAY-1: a colleague commented", second);
+    let both = vec![remark(jonas(), 7), remark(jonas(), 5)];
+    assert_eq!(told(&with_pr(with(both.clone()))), commented(7));
+
+    let settled = RemarkHead {
+        open: false,
+        ..remark(jonas(), 5)
+    };
+    let of_ai = RemarkHead {
+        from_ai: true,
+        ..remark(jonas(), 5)
+    };
+    let of_bot = RemarkHead {
+        is_bot: true,
+        ..remark(jonas(), 5)
+    };
+    for other in [settled, of_ai, of_bot, remark(alex(), 5)] {
+        let s = with_pr(with(vec![other]));
+        assert!(told(&s).is_empty(), "{s:?}");
+    }
+    let of_others = Pr {
+        author: jonas(),
+        ..with(both)
+    };
+    assert!(told(&with_pr(of_others)).is_empty());
+}
+
+/// One person sent both with one press of a key.
+#[test]
+fn the_comments_of_a_review_are_no_call_of_their_own() {
+    let with = |second| {
+        with_pr(Pr {
+            reviewers: vec![given(Verdict::ChangesRequested, 7)],
+            remarks: Some(vec![remark(jonas(), 5), remark(jonas(), second)]),
+            ..mine()
+        })
+    };
+    assert_eq!(told(&with(7)), one("PAY-1: a colleague wants changes", 7));
+    assert_eq!(told(&with(8)).len(), 2);
+}
+
+fn on_pr(id: u64, state: RunState, second: i64) -> Run {
+    Run {
+        pr: Some(pr_id(88)),
+        branch: "feat/card-88".into(),
+        series: id.to_string(),
+        at: at(second),
+        ..run(id, state)
+    }
+}
+
+#[test]
+fn a_failed_pipeline_of_an_own_pull_request_calls_once() {
+    let with = |runs| Snapshot {
+        runs,
+        ..with_pr(mine())
+    };
+    let failed = "PAY-1: a pipeline failed";
+    let two = with(vec![
+        on_pr(1, RunState::Failed, 5),
+        on_pr(2, RunState::TimedOut, 6),
+    ]);
+    assert_eq!(told(&two), one(failed, 6));
+    for state in [RunState::Passed, RunState::Running, RunState::Cancelled] {
+        assert!(told(&with(vec![on_pr(1, state, 5)])).is_empty());
+    }
+    let mut replaced = with(vec![
+        on_pr(1, RunState::Failed, 5),
+        on_pr(2, RunState::Passed, 6),
+    ]);
+    replaced.runs[1].series = "1".into();
+    assert!(told(&replaced).is_empty());
+
+    let mut of_others = two;
+    of_others.prs[0].author = jonas();
+    assert!(told(&of_others).is_empty());
+
+    // Another service than GitHub Actions has no runs.
+    let elsewhere = with_pr(Pr {
+        checks: vec![check("build", CheckState::Failed)],
+        ..mine()
+    });
+    assert_eq!(told(&elsewhere), one(failed, 1));
+}
+
+#[test]
+fn a_failed_pipeline_on_the_default_branch_calls() {
+    let on = |branch: &str, state| Snapshot {
+        runs: vec![Run {
+            branch: branch.into(),
+            at: at(5),
+            ..run(1, state)
+        }],
+        ..snapshot()
+    };
+    let failed = one("pay: a pipeline failed", 5);
+    assert_eq!(told(&on("main", RunState::Failed)), failed);
+    assert!(told(&on("main", RunState::Passed)).is_empty());
+    assert!(told(&on("main", RunState::WaitingForApproval)).is_empty());
+    assert!(told(&on("feat/other", RunState::Failed)).is_empty());
+
+    // Each push is a call, with however many workflows.
+    let mut many = on("main", RunState::Failed);
+    for (id, head, second) in [(2, "c0", 7), (3, "c1", 9)] {
+        many.runs.push(Run {
+            series: id.to_string(),
+            head: Sha(head.into()),
+            at: at(second),
+            ..run(id, RunState::Failed)
+        });
+    }
+    let text = "pay: a pipeline failed";
+    assert_eq!(told(&many), [one(text, 7), one(text, 9)].concat());
+
+    let trunk = Repo {
+        default_branch: Some("trunk".into()),
+        ..crate::domain::samples::repo()
+    };
+    let mut other = on("trunk", RunState::Failed);
+    other.repos = vec![trunk];
+    assert_eq!(told(&other), failed);
+}
+
+#[test]
+fn what_an_agent_takes_care_of_does_not_call() {
+    let s = Snapshot {
+        runs: vec![on_pr(1, RunState::Failed, 5)],
+        ..with_pr(Pr {
+            reviewers: vec![given(Verdict::ChangesRequested, 5)],
+            remarks: Some(vec![remark(jonas(), 6)]),
+            ..mine()
+        })
+    };
+    let is_told = |s: &Snapshot, what: &str| told(s).iter().any(|(text, _)| text.contains(what));
+    let about_pr = |s: &Snapshot| {
+        ["wants changes", "a pipeline failed", "commented"].map(|what| is_told(s, what))
+    };
+    assert_eq!(about_pr(&s), [true; 3]);
+
+    let working = Snapshot {
+        sessions: vec![session("PAY-1", SessionState::Working, 5)],
+        ..s.clone()
+    };
+    // Whoever writes a comment may want an answer of the user.
+    assert_eq!(about_pr(&working), [false, false, true]);
+
+    let with_work = |phase, hold| Snapshot {
+        works: Some(vec![WorkView {
+            hold,
+            ..work("PAY-1", phase, 5)
+        }]),
+        ..s.clone()
+    };
+    let agent = [false, false, true];
+    assert_eq!(about_pr(&with_work(Phase::Checking, None)), agent);
+    // It calls itself, and it stands still until the user has answered.
+    let asks = with_work(Phase::Checking, Some(Hold::AskPush));
+    assert_eq!(about_pr(&asks), agent);
+    assert!(is_told(&asks, "asks you"));
+    let user = [true; 3];
+    for hold in [Hold::Paused, Hold::TakenOver] {
+        assert_eq!(about_pr(&with_work(Phase::Checking, Some(hold))), user);
+    }
+    assert_eq!(about_pr(&with_work(Phase::WithTeam, None)), user);
+}
+
+#[test]
+fn a_pull_request_without_a_story_has_the_name_of_its_repo() {
+    let mut s = with_pr(Pr {
+        remarks: Some(vec![remark(jonas(), 5)]),
+        ..pr(88)
+    });
+    assert_eq!(told(&s), one("pay#88: a colleague commented", 5));
+    s.prs[0].story = Some(StoryKey("PAY-1\u{202e}\u{1b}[31m".into()));
+    s.prs[0].author = alex();
+    let text = told(&s).remove(0).0;
+    assert!(
+        !text.contains(|c: char| c.is_control() || c == '\u{202e}'),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn no_word_of_others_is_in_a_message() {
+    let secret = || "Secret".to_string();
+    let mut person = jonas();
+    person.name = secret();
+    let mut s = with_pr(Pr {
+        title: secret(),
+        branch: secret(),
+        reviewers: vec![Review {
+            person: person.clone(),
+            ..given(Verdict::ChangesRequested, 5)
+        }],
+        remarks: Some(vec![remark(person, 6)]),
+        ..mine()
+    });
+    s.runs = vec![on_pr(1, RunState::Failed, 5), run(2, RunState::Failed)];
+    for run in &mut s.runs {
+        run.workflow = secret();
+    }
+    let all = told(&s);
+    assert_eq!(all.len(), 4, "{all:?}");
+    assert!(!format!("{all:?}").contains("Secret"), "{all:?}");
+}
+
+#[test]
+fn pipelines_that_go_on_are_known() {
+    let mut s = with_pr(mine());
+    s.runs = vec![on_pr(1, RunState::Queued, 5), run(2, RunState::Running)];
+    let both = HashSet::from([
+        Caller::Pr(pr_id(88)),
+        Caller::Commit("shop/pay".into(), Sha("c0".into())),
+    ]);
+    assert_eq!(calls(&s).under_way, both);
+    for run in &mut s.runs {
+        run.state = RunState::Failed;
+    }
+    assert!(calls(&s).under_way.is_empty());
+}

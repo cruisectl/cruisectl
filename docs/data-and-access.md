@@ -59,7 +59,7 @@ A shell that you open with `:shell` is your normal shell. It can do what you can
 | The remote of your repo | What Git needs to fetch, with the login that your Git has | When you start an agent, and when cruisectl looks after its folder |
 | The service of the AI, through its own program | For `:ai`, your note, your template, and titles and texts of issues. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments and the names of its files and linked issues. For an agent, whatever it reads | When you use them |
 | `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
-| Your desktop, on the same computer | A notification such as "PAY-1: claude asks you". Your desktop can show it on the lock screen or keep it | When an agent needs you, unless you turn that off |
+| Your desktop, on the same computer | A notification such as "PAY-1: claude asks you" or "PAY-1: a colleague commented", without names of people or any text of a story. Your desktop can show it on the lock screen or keep it | When an agent or a colleague needs you or a pipeline fails, unless you turn that off |
 
 The request to `api.anthropic.com` is a check by cruisectl itself. Claude Code can renew its login while it works. Before cruisectl keeps the new one, it asks Anthropic which account it belongs to, so that an agent can't swap your login for another one. The address it asks, `/api/oauth/profile`, isn't in Anthropic's public documentation.
 
