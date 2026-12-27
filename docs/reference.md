@@ -309,6 +309,24 @@ Changes count within a minute. If the settings have a mistake or the file is gon
 
 When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
 
+## Tidy up regularly
+
+cruisectl doesn't tidy up by itself yet. This section tells how it will work, and the settings are read already.
+
+An agent can look for something to tidy up in a repo from time to time, without a story. This is off until you set it for the repo:
+
+```toml
+[[repos]]
+path = "~/work/web"
+agents = ["claude"]
+tidy = "weekly" # or "daily" or "monthly", which is every 30 days
+tidy_topics = ["duplicate code", "outdated docs", "broken rules"] # what to look for; these are the usual ones
+```
+
+**With `tidy`, you allow all later runs at once, and each one costs usage**, also one that finds nothing. If you set it now, the runs begin as soon as you have a version that can do them. To stop them, remove the line or write `tidy = "off"`, which keeps your topics.
+
+Write the topics in your own words, each with at most 200 characters. Each run takes the next one of them. Your stories always go first, and in each repo there is only one open pull request of this kind at a time. Runs that were missed, for example because your computer was off, aren't made up for.
+
 ## Prepare a repo
 
 `setup` is a command that installs what the tests need, such as packages. It runs in each copy before the tests, in the same sandbox and with the same programs and servers, so allow the servers that it needs as the next section says. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test. The setup runs again before each run of the tests, and the first line that fails ends it. So it has to work a second time too.

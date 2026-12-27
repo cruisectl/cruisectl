@@ -8,6 +8,7 @@ mod prepare;
 pub(super) mod repo;
 mod sounds;
 mod templates;
+mod tidy;
 pub(super) mod tools;
 mod work_loop;
 
