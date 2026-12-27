@@ -233,6 +233,7 @@ impl App {
                 Cmd::Shell => "New shell",
                 Cmd::Sprints => "Sprints",
                 Cmd::Stop => "Stop",
+                Cmd::Rerun if self.has_list_of_sessions() => "Go on",
                 Cmd::Approve if self.doubt().is_some() => "Settled",
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,

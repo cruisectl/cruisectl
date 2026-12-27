@@ -1,0 +1,34 @@
+---
+source: tests/ui/going_on.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left                                6 need you   0 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                                     synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Needs you  0
+   Nothing waits for you.
+
+ Running  0
+   Nothing is running.
+
+ Ended  1
+   -  claude  PAY-15┌ Please confirm ──────────────────────────────────────────┐
+                    │ The agent can't go on yet. Claude Code has no login for  │
+                    │ agents.                                                  │
+                    │ Some files are missing.                                  │
+                    │                                                          │
+                    │ CLAUDE_CONFIG_DIR=/data/claude claude                    │
+                    │                                                          │
+                    │ Copy this command? Run it in a terminal, then try again  │
+                    │ here.                                                    │
+                    │                                                          │
+                    │ y Yes   n No                                             │
+                    └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+ Going on with it. This can take a moment.
