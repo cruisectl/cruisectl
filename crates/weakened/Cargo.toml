@@ -6,7 +6,8 @@ rust-version = "1.89"
 license = "Apache-2.0"
 description = "Notices changes that make checks pass by weakening them"
 repository = "https://github.com/cruisectl/cruisectl"
-publish = false # Only cruisectl uses it.
+# Only cruisectl uses it. But cruisectl can't be published before this is.
+publish = false
 
 [dependencies]
 jiff.workspace = true

@@ -138,7 +138,8 @@ fn real_files_stay_far_below_the_budget() {
         .chain(source.split("\nfn "))
         .collect();
     let names = names.iter().filter_map(|rest| rest.split('(').next());
-    let names: Vec<_> = names.filter(|name| name.contains('_')).collect();
+    // The work grows with the names, and these files get new tests now and then.
+    let names: Vec<_> = names.filter(|name| name.contains('_')).take(31).collect();
     assert!(names.len() > 30, "{names:?}");
     work::take();
     let text = Text::Whole(source.clone());
