@@ -717,7 +717,7 @@ fn on_disk(upgraded: &Author) -> Vec<SavedHints> {
 }
 
 /// The next version forgets what GitHub told, also who was logged in.
-async fn after_an_upgrade(a: Author) -> Author {
+fn after_an_upgrade(a: Author) -> Author {
     a.w.t.engine.give_up_running();
     let store = open_next(&database(&a.w.t.dir));
     let engine = Engine::new(a.w.t.fake.ports(), store, true);
@@ -737,7 +737,7 @@ async fn an_upgrade_keeps_the_hints_for_the_same_person() {
     let before = a.known().await;
     assert!(before.is_some());
 
-    let a = after_an_upgrade(a).await;
+    let a = after_an_upgrade(a);
 
     assert_eq!(a.known().await, None, "nobody knows yet who is logged in");
     a.w.t.engine.sync().await;
@@ -756,7 +756,7 @@ async fn after_an_upgrade_another_person_gets_no_hints_of_the_first() {
     data.me.as_mut().expect("a person").id = "another".into();
     tell(&a.w.t, data);
 
-    let a = after_an_upgrade(a).await;
+    let a = after_an_upgrade(a);
     a.w.t.engine.sync().await;
 
     assert_eq!(a.known().await, None);
@@ -775,7 +775,7 @@ async fn hints_of_another_person_go_from_the_disk_also_without_a_copy() {
     data.me.as_mut().expect("a person").id = "another".into();
     tell(&a.w.t, data);
 
-    let a = after_an_upgrade(a).await;
+    let a = after_an_upgrade(a);
     let files = std::fs::read_dir(a.w.t.dir.path()).expect("files");
     let mut files = files.map(|file| file.expect("a file").path());
     let copy = files.find(|path| path.to_string_lossy().contains(".before-v"));
@@ -802,7 +802,7 @@ async fn hints_stay_on_the_disk_when_a_copy_of_somebody_else_goes() {
     data.me.as_mut().expect("a person").id = "another".into();
     tell(&a.w.t, data);
 
-    let a = after_an_upgrade(a).await;
+    let a = after_an_upgrade(a);
     a.w.t.engine.sync().await;
     a.w.t.engine.saved().await;
 
