@@ -102,7 +102,9 @@ impl Kept {
             .zip(count)
             .all(|(others, left)| others <= left)
         {
-            lines.iter_mut().for_each(|(_, stays)| *stays = true);
+            for (_, stays) in &mut lines {
+                *stays = true;
+            }
         }
         lines
     }

@@ -93,8 +93,8 @@ pub fn wrap_changed(line: &str, limit: usize) -> Option<Vec<String>> {
         // Not at the spaces that the line starts with.
         let is_end = |at: &usize| !rest[..*at].ends_with(' ') && *at > 0;
         let most = piece.len() + usize::from(rest[piece.len()..].starts_with(' '));
-        let ends = rest[..most].match_indices(' ').map(|(at, _)| at);
-        if let Some(end) = ends.filter(is_end).last() {
+        let mut ends = rest[..most].match_indices(' ').map(|(at, _)| at);
+        if let Some(end) = ends.rfind(is_end) {
             rows.push(rest[..end].to_string());
             rest = &rest[end + 1..];
         } else if piece.is_empty() {

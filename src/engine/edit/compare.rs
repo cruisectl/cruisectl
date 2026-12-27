@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use similar::{ChangeTag, DiffTag, TextDiff};
+use similar::{Algorithm, ChangeTag, DiffTag, TextDiff};
 
 use super::words::field_name;
 use crate::clean::clean_code;
@@ -47,6 +47,8 @@ fn of_text(story: &OpenStory, input: &StoryInput) -> String {
 fn lines(old: &str, new: &str) -> String {
     let (old, new) = (split(old), split(new));
     let diff = TextDiff::configure()
+        // `Myers` gives up early on long texts and then misses lines that are the same.
+        .algorithm(Algorithm::RawMyers)
         .timeout(LONGEST)
         .diff_slices(&old, &new);
     let looks = |tag| -> HashSet<String> {

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use similar::{DiffTag, TextDiff};
+use similar::{Algorithm, DiffTag, TextDiff};
 
 use super::kept::Kept;
 use super::story::{TEMPLATE, one_line, read_beside, shape};
@@ -135,6 +135,8 @@ fn with_lines_of(before: &str, after: &str) -> String {
     let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
     let new: Vec<&str> = after.split('\n').collect();
     let diff = TextDiff::configure()
+        // `Myers` gives up early on long texts and then misses lines that are the same.
+        .algorithm(Algorithm::RawMyers)
         .timeout(LONGEST_LOOK)
         .diff_slices(&seen, &new);
     let mut lines: Vec<String> = Vec::with_capacity(new.len());
