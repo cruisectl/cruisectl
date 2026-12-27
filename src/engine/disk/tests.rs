@@ -69,7 +69,7 @@ fn a_newer_board_takes_the_place_of_an_age_that_waits() {
 #[test]
 fn a_board_makes_up_for_an_age_that_could_not_be_saved() {
     let (_dir, disk) = temp_disk();
-    let fails = |_: &mut Store| Err(StoreError::Newer);
+    let fails = |_: &mut Store| Err(StoreError::Interrupted);
     disk.save(Source::SavedAge, "age", fails);
     disk.save_waiting();
     let _board = add_board(&disk, "board");
@@ -83,7 +83,9 @@ fn a_board_makes_up_for_an_age_that_could_not_be_saved() {
 fn the_disk_lacks_a_board_until_it_is_saved() {
     let (_dir, disk) = temp_disk();
     assert!(!disk.lacks(Source::SavedBoard));
-    disk.save(Source::SavedBoard, "board", |_| Err(StoreError::Newer));
+    disk.save(Source::SavedBoard, "board", |_| {
+        Err(StoreError::Interrupted)
+    });
     assert!(disk.lacks(Source::SavedBoard), "it waits");
     disk.save_waiting();
     assert!(disk.lacks(Source::SavedBoard), "it failed");

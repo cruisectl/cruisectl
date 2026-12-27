@@ -6,6 +6,7 @@
 mod cache;
 mod deeds;
 mod drafts;
+mod go_back;
 mod last_looks;
 mod links;
 mod log;
@@ -15,6 +16,8 @@ mod sessions;
 mod wipe;
 mod works;
 
+#[cfg(test)]
+mod go_back_tests;
 #[cfg(test)]
 mod sample_tests;
 #[cfg(test)]
@@ -38,6 +41,7 @@ use thiserror::Error;
 
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
+pub use go_back::WayBack;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
 pub use sessions::{Program, SavedSession};
@@ -200,8 +204,8 @@ const MIGRATIONS: &[&str] = &[
 
 #[derive(Debug, Error)]
 pub enum StoreError {
-    #[error("This database was made by a newer cruisectl. Please update.")]
-    Newer,
+    #[error("This database was made by a newer cruisectl. Please update.\n{way_back}")]
+    Newer { way_back: WayBack },
     #[error("Could not set up {}: {source}. Check the folder and its permissions.", path.display())]
     File { path: PathBuf, source: io::Error },
     #[error(
@@ -219,7 +223,8 @@ pub enum StoreError {
         source: rusqlite::Error,
     },
     #[error(
-        "Could not update the database {}: {source}. Your data is unchanged. Please report this.",
+        "Could not update the database {}: {source}. Your data is as before, and the version \
+         of cruisectl from before the update still opens it. Please report this.",
         path.display()
     )]
     Migration {
@@ -308,7 +313,8 @@ impl Store {
         let version = stored_version(path)?;
         let latest = i64::try_from(migrations.len()).unwrap_or(i64::MAX);
         if version > latest {
-            return Err(StoreError::Newer);
+            let way_back = WayBack::find(path, latest);
+            return Err(StoreError::Newer { way_back });
         }
         let mut conn = Connection::open(path)?;
         // Version 0 is a new file: there is nothing to keep yet.

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
@@ -128,7 +129,12 @@ fn a_failed_migration_keeps_the_old_database() {
 
     let error = result.expect_err("broken migration");
     assert!(matches!(error, StoreError::Migration { .. }), "{error}");
-    assert!(error.to_string().contains("data.db"), "{error}");
+    let text = error.to_string();
+    let start = format!("Could not update the database {}: ", path.display());
+    assert!(text.starts_with(&start), "{text}");
+    let end = "Your data is as before, and the version of cruisectl from before the update \
+               still opens it. Please report this.";
+    assert!(text.ends_with(end), "{text}");
     let store = open_version_one(&path).expect("still version 1");
     assert_eq!(stories(&store), [story("PAY-1")]);
 }
@@ -143,10 +149,7 @@ fn newer_database_is_refused() {
 
     let error = Store::open(&path).expect_err("too new");
 
-    assert_eq!(
-        error.to_string(),
-        "This database was made by a newer cruisectl. Please update."
-    );
+    assert!(matches!(error, StoreError::Newer { .. }), "{error}");
     assert_eq!(fs::read(&path).expect("read"), before);
 }
 
@@ -273,4 +276,47 @@ fn a_copy_that_cannot_be_renamed_is_removed() {
 
     assert!(matches!(error, StoreError::File { .. }), "{error}");
     assert_no_partial(dir.path());
+}
+
+/// Which database the test below upgrades.
+const FULL: &str = "CRUISECTL_TEST_FULL_DISK";
+
+/// A limit for the size of files does the same as a full disk. It holds for a whole
+/// process, so the upgrade runs in one of its own.
+#[test]
+fn a_full_disk_while_copying_changes_nothing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = open_version_one(&path).expect("open");
+    let many: Vec<_> = (0..2000).map(|id| story(&format!("PAY-{id}"))).collect();
+    store.replace(&many).expect("save");
+    drop(store);
+    let before = fs::read(&path).expect("read");
+    assert!(before.len() > 2 * 128 * 512);
+    let (_, tests) = module_path!().split_once("::").expect("a module");
+
+    let output = Command::new("sh")
+        .args(["-c", r#"trap '' XFSZ; ulimit -f 128; exec "$0" "$@""#])
+        .arg(std::env::current_exe().expect("this program"))
+        .args(["--exact", "--ignored", "--test-threads=1"])
+        .arg(format!("{tests}::upgrades_on_a_full_disk"))
+        .env(FULL, &path)
+        .output()
+        .expect("should run");
+
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains(" 1 passed"), "{said}");
+    assert_eq!(fs::read(&path).expect("read"), before);
+    assert!(!dir.path().join("data.db.before-v2").exists());
+    assert_no_partial(dir.path());
+    let store = open_version_one(&path).expect("still version 1");
+    assert_eq!(stories(&store).len(), many.len());
+}
+
+#[test]
+#[ignore = "another test runs it with a limit"]
+fn upgrades_on_a_full_disk() {
+    let path = std::env::var_os(FULL).expect("a database");
+    let error = Store::open_with(Path::new(&path), &[MIGRATIONS[0], NEXT]).expect_err("full");
+    assert!(matches!(error, StoreError::Open { .. }), "{error}");
 }

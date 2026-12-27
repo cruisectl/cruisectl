@@ -270,6 +270,35 @@ Everybody can read issues. To use the report in a script or to save it at once, 
 
 The report has the versions of cruisectl, your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot` and `opencode`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, and its place in the code. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
 
+## Updates
+
+Stop the engine before you update cruisectl, with `cruisectl stop`. The new version starts its own.
+
+If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v12`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
+
+An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
+
+1. Stop the engine: `cruisectl stop`.
+2. Install the older version.
+3. Put the newer database aside and the copy in its place. Take the copy with the latest date (`ls -lt` shows it first):
+
+   ```
+   cd ~/.local/share/cruisectl/default
+   mv cruisectl.db cruisectl.db.newer
+   mv cruisectl.db-wal cruisectl.db.newer-wal
+   mv cruisectl.db-shm cruisectl.db.newer-shm
+   mv cruisectl.db.before-v12 cruisectl.db
+   ```
+
+   The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines.
+4. Start cruisectl.
+
+What you should know before you go back:
+
+- What cruisectl saved after the update isn't in the copy, such as the log of your actions, your sessions, links between pull requests and stories, and the work of agents. What is in Jira and GitHub already stays there.
+- The copy has only the database. Drafts of stories, changes, comments and logged time are files of their own. If you changed one with the newer version, the older one may not open it. Then it says so and leaves the draft alone.
+- The copies can hold stories of your company. They stay until you log out of Jira. cruisectl never deletes the newer database that you put aside, so delete it yourself when you no longer need it.
+
 ## Files
 
 | What | Where |

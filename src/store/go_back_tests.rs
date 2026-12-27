@@ -1,0 +1,276 @@
+//! Tests of the way back to an older version.
+
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+use tempfile::TempDir;
+
+use super::tests::{open_version_one, stories, story, version_one};
+use super::*;
+
+const NEXT: &str = "CREATE TABLE extra (id INTEGER)";
+const DOCS: &str = include_str!("../../docs/reference.md");
+
+/// The database of version 1, which version 2 has changed since.
+fn updated(folder: &Path) -> PathBuf {
+    let path = folder.join("cruisectl.db");
+    version_one(&path);
+    let mut store = Store::open_with(&path, &[MIGRATIONS[0], NEXT]).expect("upgrade");
+    store.replace(&[story("PAY-2")]).expect("save");
+    path
+}
+
+/// What the older version says about it.
+fn refusal(path: &Path) -> String {
+    let error = open_version_one(path).expect_err("too new");
+    assert!(matches!(error, StoreError::Newer { .. }), "{error}");
+    error.to_string()
+}
+
+/// A copy with this version and this story, made so many minutes ago.
+fn copy_of(path: &Path, of: usize, version: usize, key: &str, minutes: u64) -> PathBuf {
+    let copy = suffixed(path, &format!(".before-v{of}"));
+    let migrations: Vec<&str> = [MIGRATIONS[0]]
+        .into_iter()
+        .chain([NEXT, "SELECT 1", "SELECT 1"])
+        .take(version)
+        .collect();
+    let mut store = Store::open_with(&copy, &migrations).expect("open");
+    store.replace(&[story(key)]).expect("save");
+    drop(store);
+    made(&copy, minutes);
+    copy
+}
+
+fn made(copy: &Path, minutes_ago: u64) {
+    let at = SystemTime::now() - Duration::from_secs(60 * minutes_ago);
+    let file = File::options().append(true).open(copy).expect("open");
+    file.set_modified(at).expect("change its time");
+}
+
+/// The only line that is a command.
+fn command(text: &str) -> &str {
+    let mut lines = text.lines().filter(|line| line.starts_with("mv "));
+    let command = lines.next().expect("a command");
+    assert_eq!(lines.next(), None);
+    command
+}
+
+fn run(script: &str) {
+    let status = Command::new("sh").args(["-ec", script]).status();
+    assert!(status.expect("a shell").success(), "{script}");
+}
+
+#[test]
+fn a_newer_database_names_the_copy_and_how_to_use_it() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+
+    let text = refusal(&path);
+
+    let (path, copy) = (path.display(), suffixed(&path, ".before-v2"));
+    let expected = format!(
+        "This database was made by a newer cruisectl. Please update.\n\
+         Or go back to the copy from before an update: {}\n\
+         What was saved after that isn't in it. The newer database stays beside it until \
+         you delete it. This does it, then start cruisectl again:\n\
+         mv '{path}' '{path}.newer' && mv '{path}-wal' '{path}.newer-wal' && \
+         mv '{path}-shm' '{path}.newer-shm' && mv '{path}.before-v2' '{path}'",
+        copy.display()
+    );
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn following_the_steps_opens_the_old_data() {
+    for name in ["plain", "with space", "it's \"$HOME\" `x` \\ *", "-é"] {
+        let folder = TempDir::new().expect("temp dir");
+        let folder = folder.path().join(name);
+        fs::create_dir(&folder).expect("create");
+        let path = updated(&folder);
+
+        run(command(&refusal(&path)));
+
+        let store = open_version_one(&path).expect("the old data");
+        assert_eq!(stories(&store), [story("PAY-1")], "{name}");
+        // Nothing is lost.
+        let newer = suffixed(&path, ".newer");
+        let store = Store::open_with(&newer, &[MIGRATIONS[0], NEXT]).expect("the newer data");
+        assert_eq!(stories(&store), [story("PAY-2")], "{name}");
+    }
+}
+
+/// The changes that a killed engine left beside its database belong to that one.
+/// Next to the copy, they would destroy it.
+#[test]
+fn changes_that_are_not_in_the_newer_file_yet_go_with_it() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+    let mut store = Store::open_with(&path, &[MIGRATIONS[0], NEXT]).expect("open");
+    store.replace(&[story("PAY-3")]).expect("save");
+    let killed = TempDir::new().expect("temp dir");
+    let left = killed.path().join("cruisectl.db");
+    for end in ["", "-wal", ".before-v2"] {
+        fs::copy(suffixed(&path, end), suffixed(&left, end)).expect("copy");
+    }
+    assert!(suffixed(&left, "-wal").metadata().expect("there").len() > 0);
+
+    run(command(&refusal(&left)));
+
+    let store = open_version_one(&left).expect("the old data");
+    assert_eq!(stories(&store), [story("PAY-1")]);
+    let newer = suffixed(&left, ".newer");
+    let store = Store::open_with(&newer, &[MIGRATIONS[0], NEXT]).expect("the newer data");
+    assert_eq!(stories(&store), [story("PAY-3")]);
+}
+
+#[test]
+fn going_back_twice_keeps_both_newer_databases() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+    run(command(&refusal(&path)));
+    let first = fs::read(suffixed(&path, ".newer")).expect("read");
+    drop(Store::open_with(&path, &[MIGRATIONS[0], NEXT]).expect("upgrade again"));
+    // Even if only a part of it is left.
+    fs::write(suffixed(&path, ".newer-2-wal"), "").expect("write");
+
+    run(command(&refusal(&path)));
+
+    assert_eq!(fs::read(suffixed(&path, ".newer")).expect("read"), first);
+    assert!(suffixed(&path, ".newer-3").exists());
+    let store = open_version_one(&path).expect("the old data");
+    assert_eq!(stories(&store), [story("PAY-1")]);
+}
+
+#[test]
+fn the_newest_copy_that_this_version_can_read_is_named() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+    // Who has gone back before can have a newer copy with a lower number.
+    copy_of(&path, 4, 1, "PAY-4", 50);
+    let expected = copy_of(&path, 2, 1, "PAY-5", 40);
+    // One that is newer itself.
+    copy_of(&path, 3, 2, "PAY-6", 30);
+    // Damaged ones: at the start, further on, cut off and empty.
+    let damaged = |of: usize, change: &dyn Fn(&mut Vec<u8>)| {
+        let copy = copy_of(&path, of, 1, "PAY-7", 0);
+        let mut bytes = fs::read(&copy).expect("read");
+        change(&mut bytes);
+        fs::write(&copy, bytes).expect("write");
+        made(&copy, 20);
+    };
+    damaged(5, &|bytes| bytes[..16].fill(b'x'));
+    damaged(6, &|bytes| bytes[4096..].fill(0xff));
+    damaged(7, &|bytes| bytes.truncate(4096));
+    damaged(8, &Vec::clear);
+    // Without a version, as before anything was saved.
+    damaged(11, &|bytes| bytes[60..64].fill(0));
+    // Half a copy, and files that only look like one.
+    for name in [
+        ".before-v9.partial",
+        ".before-v",
+        ".before-vx",
+        "-before-v9",
+    ] {
+        fs::copy(&expected, suffixed(&path, name)).expect("copy");
+    }
+    fs::create_dir(suffixed(&path, ".before-v10")).expect("create");
+
+    let text = refusal(&path);
+
+    let line = format!("before an update: {}\n", expected.display());
+    assert!(text.contains(&line), "{text}");
+    run(command(&text));
+    let store = open_version_one(&path).expect("the old data");
+    assert_eq!(stories(&store), [story("PAY-5")]);
+}
+
+#[test]
+fn without_a_copy_no_command_is_shown() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+    fs::remove_file(suffixed(&path, ".before-v2")).expect("remove");
+    let expected = "This database was made by a newer cruisectl. Please update.\n\
+                    There is no copy from before an update that this version can open.";
+    assert_eq!(refusal(&path), expected);
+
+    copy_of(&path, 3, 2, "PAY-6", 0);
+    assert_eq!(refusal(&path), expected);
+}
+
+/// It may be the best one, so an older one doesn't take its place in silence.
+#[test]
+fn a_copy_that_can_not_be_checked_is_not_passed_over() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+    made(&suffixed(&path, ".before-v2"), 10);
+    let copy = copy_of(&path, 3, 1, "PAY-3", 0);
+    let other = open_version_one(&copy).expect("open");
+    let sql = "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE";
+    other.conn.execute_batch(sql).expect("lock");
+
+    let text = refusal(&path);
+
+    let start = format!(
+        "This database was made by a newer cruisectl. Please update.\n\
+         There may be a copy from before an update, but {} could not be checked: ",
+        copy.display()
+    );
+    assert!(text.starts_with(&start), "{text}");
+    assert!(!text.contains("mv "), "{text}");
+}
+
+/// A changed command could move something else.
+#[test]
+fn a_path_that_can_not_be_shown_as_it_is_leads_to_the_docs() {
+    let long = "long".repeat(35);
+    let long = format!("{long}/{long}");
+    for name in ["line\nbreak", "\u{1b}[31mred", "hidden\u{202e}", &long] {
+        let folder = TempDir::new().expect("temp dir");
+        let folder = folder.path().join(name);
+        fs::create_dir_all(&folder).expect("create");
+        let path = updated(&folder);
+
+        let text = refusal(&path);
+
+        assert!(!text.contains("mv "), "{text}");
+        let link = "https://github.com/cruisectl/cruisectl/blob/main/docs/reference.md#updates";
+        assert!(text.ends_with(link), "{text}");
+    }
+    assert!(DOCS.contains("\n## Updates\n"));
+}
+
+#[test]
+fn the_steps_in_the_docs_open_the_old_data() {
+    let folder = TempDir::new().expect("temp dir");
+    let path = updated(folder.path());
+    // A start of the older version leaves both files beside it.
+    refusal(&path);
+    let (_, updates) = DOCS.split_once("\n## Updates\n").expect("the section");
+    let steps: Vec<&str> = updates
+        .split("```")
+        .skip(1)
+        .step_by(2)
+        .filter(|block| block.contains("mv "))
+        .collect();
+    let [steps] = steps[..] else {
+        panic!("one block with the steps: {steps:?}")
+    };
+    let folder = "~/.local/share/cruisectl/default";
+    assert!(
+        steps.contains(folder) && steps.contains(".before-v12"),
+        "{steps}"
+    );
+    let here = path.parent().expect("a folder").display().to_string();
+    let steps = steps.replace(folder, &here).replace("v12", "v2");
+
+    run(&steps);
+
+    let store = open_version_one(&path).expect("the old data");
+    assert_eq!(stories(&store), [story("PAY-1")]);
+    let newer = suffixed(&path, ".newer");
+    let store = Store::open_with(&newer, &[MIGRATIONS[0], NEXT]).expect("the newer data");
+    assert_eq!(stories(&store), [story("PAY-2")]);
+}
