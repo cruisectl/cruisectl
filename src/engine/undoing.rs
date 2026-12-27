@@ -298,6 +298,7 @@ impl State {
             waits_for_lists: false,
             turned_down: None,
             undoes: Some(undo.id),
+            is_exact: false,
         };
         self.admit_or_ask(change, asked, None, Some(undo))
     }
@@ -336,5 +337,6 @@ fn waiting_undo(asked: Asked, undone: &Change) -> Change {
         waits_for_lists: false,
         turned_down: None,
         undoes: Some(undone.id),
+        is_exact: false,
     }
 }

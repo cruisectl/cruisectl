@@ -30,6 +30,7 @@ mod round;
 mod sprint_changes;
 mod sprint_contents;
 mod sprints;
+mod statuses;
 mod stories;
 mod take_back;
 mod thread;

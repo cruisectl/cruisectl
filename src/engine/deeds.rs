@@ -14,6 +14,7 @@ mod local;
 mod objections;
 mod queue;
 mod quick;
+mod story;
 mod texts;
 mod tries;
 mod turns;
@@ -134,13 +135,14 @@ impl Engine {
                 Turn::Goes(number) => Some(number),
                 Turn::LooksFirst(_) => None,
             };
+            let mover = engine.mover(&order, number.is_some());
             let doing = async {
                 match turn {
                     Turn::Goes(number) => engine.carry_out(number, &order).await,
                     Turn::LooksFirst(saved) => engine.ask_github_first(&saved, &order).await,
                 }
             };
-            tokio::select! {
+            let outcome = tokio::select! {
                 // First, because the stop has decided how it ended.
                 biased;
                 () = engine.wait_for_stop() => match number {
@@ -148,6 +150,10 @@ impl Engine {
                     None => ActionOutcome::Failed(STOPPING.into()),
                 },
                 outcome = doing => outcome,
+            };
+            match mover {
+                Some(mover) => engine.move_story_after(mover, outcome).await,
+                None => outcome,
             }
         });
         // The ports can't panic in there, so this is a bug in the engine.

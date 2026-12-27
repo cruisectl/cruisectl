@@ -199,6 +199,7 @@ fn with_answer(action: Action, asks: &Asks, value: String) -> Action {
             to,
             via,
             fields,
+            exactly,
         } => {
             let (via, fields) = add(via, fields);
             Action::MoveStory {
@@ -206,6 +207,7 @@ fn with_answer(action: Action, asks: &Asks, value: String) -> Action {
                 to,
                 via,
                 fields,
+                exactly,
             }
         }
         Action::Undo {

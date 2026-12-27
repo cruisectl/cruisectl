@@ -46,6 +46,7 @@ pub mod sprint_name;
 mod sprints;
 mod story;
 mod subject;
+mod to_review;
 mod unsaved;
 mod waiting;
 pub mod weakened;
@@ -59,7 +60,7 @@ pub(crate) mod samples;
 
 pub use account::JiraAccount;
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
-pub use action::{Action, Choice, FieldAnswer, FieldAsk, confirmation, sprint_question};
+pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, LONGEST_NOTE, MOST_AI_STORIES,
 };
@@ -90,7 +91,7 @@ pub use entries::{Entries, valid_line, valid_row};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    Reviewer,
+    OpenWork, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
@@ -130,6 +131,7 @@ pub use subject::{
     Remark, SeenRemark, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Workflow,
     Workflows,
 };
+pub use to_review::{ReviewTrip, ToReview};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,

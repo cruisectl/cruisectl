@@ -21,6 +21,7 @@ pub fn finish(via: Option<&str>) -> Action {
         to: status("Done").id,
         via: via.map(Into::into),
         fields: Vec::new(),
+        exactly: None,
     }
 }
 

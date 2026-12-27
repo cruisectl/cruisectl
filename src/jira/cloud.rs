@@ -18,7 +18,7 @@ use super::memory::Memory;
 use super::outline::Outline;
 use super::round::Round;
 use super::writer::Writer;
-use super::{create, details, post};
+use super::{create, details, post, statuses};
 use crate::clock::{Clock, Moment, since_start};
 use crate::domain::report::Facts;
 use crate::domain::{
@@ -27,7 +27,8 @@ use crate::domain::{
 };
 use crate::ports::{
     Ask, Fetched, Jira, JiraData, LostPost, NewPost, NewSprint, NotPosted, OpenPost, Part,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, Unplanned,
+    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
+    Unplanned,
 };
 
 /// While someone looks, the engine asks more often than this, otherwise less.
@@ -139,6 +140,10 @@ impl Jira for JiraCloud {
 
     async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
         self.writer(Limit::start()).move_story(change).await
+    }
+
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        statuses::read(&self.client, key).await
     }
 
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {

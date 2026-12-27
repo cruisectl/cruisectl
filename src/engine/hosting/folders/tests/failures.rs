@@ -162,3 +162,28 @@ fn a_workflow_that_git_may_not_push_is_a_question_with_a_way_out() {
     let other = failed(GitError::Rejected("[rejected] (fetch first)".into()));
     assert!(other.again && !other.why.contains("workflow"), "{other:?}");
 }
+
+/// Its tests, servers and programs, as the form for handing over tells them.
+#[tokio::test]
+async fn of_two_folders_of_a_repo_the_one_for_the_story_has_the_settings() {
+    let site = Site::new().await;
+    fs::create_dir(site.world.path("copy")).expect("folder");
+    let first = settings(&site.world, "jira_projects = [\"OPS\"]\ntest = \"first\"");
+    let copy = site.world.path("copy").display().to_string();
+    let second = format!(
+        "[[repos]]\npath = \"{copy}\"\ngithub = \"shop/pay\"\njira_projects = [\"PAY\"]\n\
+         test = \"second\"\n"
+    );
+    site.write_settings(format!("{first}{second}"));
+
+    let (_, of) = site
+        .folders
+        .linked
+        .settings_of(&place())
+        .await
+        .expect("settings");
+    assert_eq!(of.test.as_deref(), Some("second"));
+
+    // Git goes on with the folder that it has always used.
+    assert!(site.folders.make(&place()).await.is_ok());
+}

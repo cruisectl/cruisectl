@@ -6,7 +6,9 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{CopilotView, Hold, LeftOver, Need, Open, Phase, Spent, Step, Waiting, WeakId, WorkId};
+use super::{
+    CopilotView, Hold, LeftOver, Need, Open, OwnWords, Phase, Spent, Step, Waiting, WeakId, WorkId,
+};
 use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -185,6 +187,8 @@ pub struct HandOver {
     pub model: Option<String>,
     pub branch: String,
     pub reviewer: Reviewer,
+    /// What they told the agent, if they did.
+    pub words: Option<OwnWords>,
     /// Whether Copilot reviews too, which can cost money.
     pub asks_copilot: bool,
 }

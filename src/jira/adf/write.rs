@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::build::{code, node, one_line, paragraph, renamed, text_node, with, with_attrs};
 use super::ids::Ids;
 use super::line::normal;
-use super::markdown::{parse, tidy};
+use super::markdown::{Page, parse, parse_github, tidy};
 use super::node::{children, is_inline, kind};
 use super::parts::Parts;
 use super::place::{Place, fits, has_no_marks};
@@ -15,7 +15,15 @@ use super::tree::{Block, Inline, Item, Style};
 
 /// A document that Jira takes, whatever the Markdown.
 pub fn from_markdown(text: &str) -> Value {
-    let page = parse(&tidy(text), None);
+    document(&parse(&tidy(text), None))
+}
+
+/// The same for the text of an issue or a comment of GitHub, to show it.
+pub fn from_github(text: &str) -> Value {
+    document(&parse_github(&tidy(text)))
+}
+
+fn document(page: &Page) -> Value {
     let shelf = Shelf::default();
     let mut writer = Writer {
         shelf: &shelf,

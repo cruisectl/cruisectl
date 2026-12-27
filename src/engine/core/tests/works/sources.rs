@@ -286,6 +286,28 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
     }
 }
 
+/// The form shows the user those of the folder for the project of the story.
+#[tokio::test(start_paused = true)]
+async fn of_two_folders_of_a_repo_the_one_for_the_story_says_what_counts() {
+    let first = of_repo("test = \"first\"\npr_title = \"first {title}\"");
+    let second = of_repo("test = \"second\"\npr_title = \"second {title}\"");
+    let second = second.replace("~/billing", "~/billing-2");
+    let work = saved(None);
+    for (projects, expected) in [
+        (["OPS", "PAY"], "second"),
+        (["PAY", "PAY"], "first"),
+        (["OPS", "OPS"], "first"),
+    ] {
+        let [one, two] = projects.map(|project| format!("jira_projects = [\"{project}\"]\n"));
+        let both = format!("{first}{one}{second}{two}");
+        let found = means(&both, true, &work).await.expect("means");
+        assert_eq!(found.test.as_deref(), Some(expected), "{projects:?}");
+        let pr = in_settings(&both, true, async |now| now.pr(&work).await).await;
+        let pattern = pr.expect("means").pattern;
+        assert_eq!(pattern, Some(format!("{expected} {{title}}")));
+    }
+}
+
 /// The type of the pull request follows it.
 #[tokio::test(start_paused = true)]
 async fn the_kind_of_a_story_is_known_from_the_board() {
@@ -304,6 +326,60 @@ async fn the_kind_of_a_story_is_known_from_the_board() {
         assert_eq!(sources.kind(&nowhere).await, Ok(String::new()));
     }
     assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+/// A bug that somebody has moved to another board is still a bug.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_left_the_board_keeps_the_kind_it_was_handed_over_with() {
+    let Two { t, .. } = Two::new().await;
+    let sources = now(&t.engine);
+    let with_kind = |account| {
+        let mut saved = saved(account);
+        saved.beside.kind = Some("Bug".into());
+        saved
+    };
+    let mut gone = with_kind(t.now().account.clone());
+    gone.work.story = key("PAY-9999");
+    for nowhere in [gone, with_kind(Some(other_site())), with_kind(None)] {
+        assert_eq!(sources.kind(&nowhere).await, Ok("Bug".into()));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_kind_that_was_changed_in_jira_wins_over_the_saved_one() {
+    let Two { t, .. } = Two::new().await;
+    let board = t.now();
+    let mut stories = board.stories.iter();
+    let story = stories.find(|it| it.key == key(STORY)).expect("a story");
+    let mut ours = saved(board.account.clone());
+    ours.beside.kind = Some("Something else".into());
+
+    let kind = now(&t.engine).kind(&ours).await;
+
+    assert_eq!(kind, Ok(story.kind.clone()));
+}
+
+/// The board of now can still say something else, so it's worth a wait. But nobody is
+/// asked about what is known.
+#[tokio::test(start_paused = true)]
+async fn without_a_board_the_saved_kind_counts_only_after_a_wait() {
+    let t = new_engine();
+    let sources = now(&t.engine);
+    let mut ours = saved(Some(samples::account()));
+    ours.beside.kind = Some("Bug".into());
+
+    assert_eq!(sources.kind(&ours).await, Ok("Bug".into()));
+
+    let later = async {
+        sleep(MINUTE).await;
+        t.engine.sync().await;
+    };
+    let (kind, ()) = tokio::join!(sources.kind(&ours), later);
+    let board = t.now();
+    let mut stories = board.stories.iter();
+    let story = stories.find(|it| it.key == key(STORY)).expect("a story");
+    assert_ne!(story.kind, "Bug");
+    assert_eq!(kind, Ok(story.kind.clone()));
 }
 
 /// Right after a start, with a new cache. A bug would become a new feature.
@@ -330,7 +406,10 @@ async fn a_board_that_never_comes_is_no_reason_to_guess() {
     let t = new_engine();
     let start = Instant::now();
 
-    let kind = now(&t.engine).kind(&saved(Some(samples::account()))).await;
+    let mut ours = saved(Some(samples::account()));
+    // As if the board had said nothing at the handover either.
+    ours.beside.kind = Some(String::new());
+    let kind = now(&t.engine).kind(&ours).await;
 
     let text = "Jira hasn't told the type of the story yet. Check your connection and your login \
         to Jira";
@@ -429,4 +508,41 @@ async fn an_agent_that_the_settings_do_not_allow_any_more_gets_nothing() {
         means(&of_repo(""), true, &nobody).await,
         failure(text, false)
     );
+}
+
+/// The one for the project of the story is on a disk that isn't connected.
+#[tokio::test(start_paused = true)]
+async fn settings_of_another_folder_never_count_for_a_missing_one() {
+    let first = of_repo("pr_title = \"first {title}\"\njira_projects = [\"OPS\"]");
+    let away =
+        of_repo("test = \"second\"\njira_projects = [\"PAY\"]").replace("~/billing", "~/away");
+    let both = format!("{first}{away}");
+    let missing = means(&both, true, &saved(None)).await;
+    let missing = missing.expect_err("it goes on with the other folder");
+    assert!(
+        missing
+            .why
+            .contains("The folder ~/away of shop/billing-api is missing"),
+        "{missing:?}"
+    );
+    assert!(missing.again, "the disk can be there the next time");
+    // The one that is named has to be the one that matters.
+    let another = of_repo("jira_projects = [\"QA\"]").replace("~/billing", "~/another");
+    let missing = means(&format!("{first}{another}{away}"), true, &saved(None)).await;
+    let missing = missing.expect_err("it goes on with the other folder");
+    assert!(missing.why.contains("The folder ~/away "), "{missing:?}");
+    // A missing folder of another repo is no reason.
+    let elsewhere = away.replace("shop/billing-api", "shop/other");
+    let found = means(&format!("{first}{elsewhere}"), true, &saved(None)).await;
+    assert!(found.is_ok(), "{found:?}");
+
+    // Without the project of the story, a missing one changes nothing.
+    for (first, away) in [("PAY", "PAY"), ("OPS", "QA")] {
+        let first = of_repo(&format!("test = \"first\"\njira_projects = [\"{first}\"]"));
+        let away = of_repo(&format!("jira_projects = [\"{away}\"]")).replace("~/billing", "~/away");
+        for both in [format!("{first}{away}"), format!("{away}{first}")] {
+            let found = means(&both, true, &saved(None)).await.expect("means");
+            assert_eq!(found.test.as_deref(), Some("first"), "{both}");
+        }
+    }
 }

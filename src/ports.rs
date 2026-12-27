@@ -123,6 +123,18 @@ pub struct StatusMove {
     pub fields: Vec<FieldAnswer>,
 }
 
+/// Where a story is and where it could be, as Jira has it now. A status without a
+/// name in Jira has none here either.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoryWays {
+    pub now: Status,
+    /// All that a story of its project and work type can have, also those that the
+    /// workflow doesn't allow right now. `None` if they could not be read.
+    pub statuses: Option<Vec<Status>>,
+    /// Where the user may move it from there. `None` if that could not be read.
+    pub ways: Option<Vec<Status>>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
     Before(StoryKey),
@@ -233,6 +245,11 @@ pub trait Jira: Send + Sync {
     /// moved the story, and an undo of ours must not take that back. A story
     /// that is expected in one of the target statuses stays there.
     async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError>;
+
+    /// Reads where the story could go, without moving it.
+    async fn story_ways(&self, _: &StoryKey) -> Result<StoryWays, PortError> {
+        Err(cannot_edit())
+    }
 
     /// Puts the story before or after another one of the same list. It is
     /// [`PortError::Changed`] if the story is no longer where it is expected.
