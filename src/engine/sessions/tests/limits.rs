@@ -71,6 +71,7 @@ async fn the_user_hears_which_login_an_agent_did_not_get() {
         launch,
         size: SIZE,
         colors: Colors::default(),
+        notes: Vec::new(),
     };
 
     let news = World::new().terminals.start(start).await.expect("starts");
@@ -103,6 +104,7 @@ async fn the_user_hears_what_an_agent_wanted_to_reach() {
         launch,
         size: SIZE,
         colors: Colors::default(),
+        notes: Vec::new(),
     };
     let world = World::new();
     let mut news = world.terminals.start(start).await.expect("starts");
