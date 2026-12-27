@@ -19,7 +19,8 @@ pub use self::sound::Speaker;
 use super::Engine;
 use crate::config::{Notifications, Play, Sounds};
 use crate::domain::{
-    Call, Caller, CallsNow, JiraAccount, Kind, Person, Pipeline, Reason, Repo, Sha, Snapshot, calls,
+    Call, Caller, CallsNow, Failures, JiraAccount, Kind, Person, Pipeline, Reason, Repo, Sha,
+    Snapshot, calls,
 };
 
 /// How long an agent has to need the user before they hear of it. Some states only last
@@ -175,7 +176,7 @@ enum Seen {
     Fine,
     /// Until it is fine again, another failure is no news.
     /// The commit is the one that it failed for first.
-    Red(Sha, News),
+    Red(Sha, News, Failures),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -183,6 +184,8 @@ enum News {
     Old,
     Waits,
     Told,
+    /// The user didn't want to hear of these failures. Of another one they may.
+    Dropped,
 }
 
 impl Calls {
@@ -207,7 +210,7 @@ impl Calls {
             })
             .collect();
         for call in &due {
-            new.has_told(call);
+            new.settle(call, News::Told);
         }
         new
     }
@@ -311,26 +314,31 @@ impl Calls {
                 about,
                 what,
                 commit,
-                has_failed,
-                since,
+                failed,
             } = pipeline;
             let key = (from, what);
-            if !has_failed {
+            let Some(failed) = failed else {
                 if is_read_now(&key.0) {
                     self.pipelines.insert(key, Seen::Fine);
                 } else {
                     self.pipelines.remove(&key);
                 }
                 continue;
-            }
-            let is_late = since.is_some_and(|since| self.is_since_begin(&key.0, since));
+            };
+            let is_late = failed
+                .since
+                .is_some_and(|since| self.is_since_begin(&key.0, since));
             let (was_red, is_new) = match self.pipelines.get(&key) {
                 // GitHub only says when it started, but it was seen before it failed.
                 Some(Seen::Fine) => (false, true),
                 // All that runs for a commit of a pull request is one here, and the user
                 // has heard nothing of it yet.
-                Some(Seen::Red(_, News::Old)) if matches!(key.0, Caller::Pr(_)) => {
+                Some(Seen::Red(_, News::Old, _)) if matches!(key.0, Caller::Pr(_)) => {
                     (!is_late, is_late)
+                }
+                Some(Seen::Red(_, News::Dropped, before)) if matches!(key.0, Caller::Pr(_)) => {
+                    let is_new = failed.has_more_than(before);
+                    (!is_new, is_new)
                 }
                 Some(Seen::Red(..)) => (true, false),
                 None => (false, is_late),
@@ -343,9 +351,12 @@ impl Calls {
                 } else {
                     News::Waits
                 };
-                self.pipelines.insert(key.clone(), Seen::Red(commit, news));
+                self.pipelines
+                    .insert(key.clone(), Seen::Red(commit, news, failed));
+            } else if let Some(Seen::Red(_, News::Waits, known)) = self.pipelines.get_mut(&key) {
+                *known = failed;
             }
-            let waits = |seen: &Seen| matches!(seen, Seen::Red(_, News::Waits));
+            let waits = |seen: &Seen| matches!(seen, Seen::Red(_, News::Waits, _));
             let is_first = all.iter().all(|call| call.from != key.0);
             if is_first && self.pipelines.get(&key).is_some_and(waits) {
                 all.push(Call {
@@ -353,7 +364,7 @@ impl Calls {
                     about,
                     agent: None,
                     why: Reason::Pipeline,
-                    since: since.unwrap_or(self.begin),
+                    since: failed.since.unwrap_or(self.begin),
                 });
             }
         }
@@ -367,11 +378,11 @@ impl Calls {
             .pipelines
             .iter()
             .filter(|((from, _), _)| from == caller);
-        own.any(|(_, seen)| matches!(seen, Seen::Red(of, News::Told) if of == commit))
+        own.any(|(_, seen)| matches!(seen, Seen::Red(of, News::Told, _) if of == commit))
     }
 
-    /// The user knows it from now on.
-    fn has_told(&mut self, call: &Call) {
+    /// It is no news any more: the user knows it from now on, or didn't want to hear of it.
+    fn settle(&mut self, call: &Call, news: News) {
         if call.from.is_agent() {
             return;
         }
@@ -382,8 +393,8 @@ impl Calls {
         }
         let own = self.pipelines.iter_mut();
         for (_, seen) in own.filter(|((from, _), _)| *from == call.from) {
-            if let Seen::Red(_, news @ News::Waits) = seen {
-                *news = News::Told;
+            if let Seen::Red(_, known @ News::Waits, _) = seen {
+                *known = news;
             }
         }
     }
@@ -426,11 +437,11 @@ impl Calls {
         });
         let told: Vec<Call> = told.collect();
         for call in &no_use {
-            self.has_told(call);
+            self.settle(call, News::Dropped);
         }
         for call in &told {
             self.told.push((call.from.clone(), call.why, now));
-            self.has_told(call);
+            self.settle(call, News::Told);
         }
         let first = told.first()?.to_string();
         let text = if told.len() == 1 {

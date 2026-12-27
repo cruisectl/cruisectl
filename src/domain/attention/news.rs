@@ -3,7 +3,7 @@
 use jiff::{SignedDuration, Timestamp};
 
 use super::agents::reason_of_work;
-use super::calls::{Call, Caller, Pipeline, Reason};
+use super::calls::{Call, Caller, Failures, Pipeline, Reason};
 use super::index::Index;
 use super::is_approved;
 use super::runs::{agent_works_on, is_on_default_branch};
@@ -49,13 +49,16 @@ pub(super) fn pipelines(s: &Index) -> Vec<Pipeline> {
             about: short(&run.repo).into(),
             what: run.series.clone(),
             commit: run.head.clone(),
-            has_failed,
-            since: has_failed.then_some(run.at),
+            failed: has_failed.then_some(Failures {
+                count: 1,
+                since: Some(run.at),
+            }),
         };
+        let since = |x: &Pipeline| x.failed.and_then(|failed| failed.since);
         let is_same = |x: &&mut Pipeline| (&x.from, &x.what) == (&new.from, &new.what);
         match all.iter_mut().find(is_same) {
             // The newest failure says the most, and a run beside it can be fine.
-            Some(known) if new.since > known.since => *known = new,
+            Some(known) if since(&new) > since(known) => *known = new,
             Some(_) => {}
             None => all.push(new),
         }
@@ -69,15 +72,14 @@ fn of_newest_commit(s: &Index, pr: &Pr) -> Option<Pipeline> {
     let all = s.run_index.newest_check_states(pr);
     let failed = all.iter().filter(|(state, _)| state.has_failed());
     let since = failed.clone().filter_map(|(_, at)| *at).max();
-    let has_failed = failed.count() > 0;
-    let is_known = has_failed || !all.is_empty() && !pr.clean.lacks_checks();
+    let count = failed.count();
+    let is_known = count > 0 || !all.is_empty() && !pr.clean.lacks_checks();
     is_known.then(|| Pipeline {
         from: Caller::Pr(pr.id.clone()),
         about: name(pr),
         what: pr.head.0.clone(),
         commit: pr.head.clone(),
-        has_failed,
-        since,
+        failed: (count > 0).then_some(Failures { count, since }),
     })
 }
 
