@@ -601,14 +601,17 @@ async fn an_agent_whose_setup_fails_now_does_not_go_on() {
         is_setup: true,
         end,
     };
-    stage.fake.now().prepared = Some(Ok(Prepared::Failed(run)));
+    stage.fake.now().prepared = Some(Ok(Prepared::Failed {
+        run,
+        left: Some("The setup undid all changes in total.rs".into()),
+    }));
 
     let why = failed(stage.resume(id).await);
 
     assert_eq!(
         why,
         "The setup failed, so the agent can't go on. Start an agent for the story instead: the \
-         form shows what you can do about it."
+         form shows what you can do about it. The setup undid all changes in total.rs."
     );
     assert!(!stage.fake.has_job());
     stage.fake.now().prepared = Some(Ok(Prepared::Already));

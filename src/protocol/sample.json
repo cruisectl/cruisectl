@@ -15724,6 +15724,7 @@
                   "Code": 1
                 },
                 "is_memory_open": true,
+                "is_setup": true,
                 "output": "1 failed"
               }
             }

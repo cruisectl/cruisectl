@@ -97,11 +97,16 @@ impl GitFolders {
             Cut::Done(run) => run,
             Cut::Stopped => return Ok(Cut::Stopped),
         };
-        if !run.has_passed() {
-            return Ok(Cut::Done(Prepared::Failed(run)));
-        }
-        match changed.map_err(failed)? {
-            Some(files) => Err(has_changed(&files, folder)),
+        let left = match changed {
+            Ok(files) => files.map(|files| has_changed(&files, folder)),
+            Err(why) => Some(failed(why)),
+        };
+        match left {
+            left if !run.has_passed() => Ok(Cut::Done(Prepared::Failed {
+                run,
+                left: left.map(|failure| failure.why),
+            })),
+            Some(failure) => Err(failure),
             None => Ok(Cut::Done(Prepared::Now(run))),
         }
     }

@@ -59,7 +59,10 @@ async fn no_agent_starts_after_a_failed_setup() {
     let start = stage.seen().await;
     {
         let mut now = stage.fake.now();
-        now.prepared = Some(Ok(Prepared::Failed(run(1))));
+        now.prepared = Some(Ok(Prepared::Failed {
+            run: run(1),
+            left: Some("The setup undid all changes in total.rs".into()),
+        }));
         now.notes = vec!["The branch was on GitHub already.".into()];
         now.looks = Ok(Look {
             commit: None,
@@ -76,7 +79,8 @@ async fn no_agent_starts_after_a_failed_setup() {
     assert_eq!(seen.how, TestsEnd::Code(1));
     assert_eq!(seen.output, "no such package");
     assert_eq!(seen.blocked, run(1).end.blocked);
-    assert_eq!(notes, ["The branch was on GitHub already.", REMARK]);
+    let undid = "The setup undid all changes in total.rs.";
+    assert_eq!(notes, ["The branch was on GitHub already.", undid, REMARK]);
     let place = format!("{REPO} {}", start.branch);
     let did = [format!("open {place}"), format!("prepare {place}")];
     assert_eq!(stage.fake.did()[..2], did);

@@ -30,7 +30,7 @@ async fn prepare(site: &Site) -> Result<Prepared, Failure> {
 async fn worked(site: &Site) -> String {
     match prepare(site).await {
         Ok(Prepared::Now(run)) => run.end.output,
-        Ok(Prepared::Failed(run)) => panic!("{}", run.end.output),
+        Ok(Prepared::Failed { run, .. }) => panic!("{}", run.end.output),
         other => panic!("should run: {other:?}"),
     }
 }
@@ -78,9 +78,10 @@ async fn a_failed_setup_runs_again() {
         return;
     };
     for _ in 0..2 {
-        let Ok(Prepared::Failed(run)) = prepare(&site).await else {
+        let Ok(Prepared::Failed { run, left }) = prepare(&site).await else {
             panic!("should fail");
         };
+        assert_eq!(left, None);
         assert_eq!((run.end.code, &*run.end.output), (Some(3), "no luck\n"));
     }
     let stop = CancellationToken::new();
@@ -108,6 +109,26 @@ async fn a_setup_that_changes_a_known_file_is_a_question() {
     }
     assert_eq!(site.read("total.rs").await, format!("{before}more\n"));
     assert_eq!(site.temps(), 0);
+}
+
+/// The next run can't know any more that there was something.
+#[tokio::test]
+async fn a_failed_setup_that_undid_changes_says_so() {
+    let more = "setup = \"git checkout --quiet HEAD -- total.rs; exit 1\"";
+    let Some(site) = site(more).await else { return };
+    let folder = site.folder().await.display().to_string();
+    site.write("total.rs", "of the agent\n").await;
+    let expected = format!(
+        "The setup undid all changes in total.rs, so they are gone. Use a command that leaves \
+         them as they are, such as npm ci. Then write what is missing in {folder} again, or try \
+         again without it"
+    );
+    for left in [Some(expected), None] {
+        let Ok(Prepared::Failed { run, left: seen }) = prepare(&site).await else {
+            panic!("should fail");
+        };
+        assert_eq!((run.end.code, seen), (Some(1), left));
+    }
 }
 
 /// What helps is different for each of them.

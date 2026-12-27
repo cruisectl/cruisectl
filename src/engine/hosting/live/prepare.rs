@@ -70,7 +70,10 @@ impl Live {
             Ok(Cut::Done(Prepared::Nothing | Prepared::Already | Prepared::Now(_))) => {
                 return Ok(());
             }
-            Ok(Cut::Done(Prepared::Failed(run))) => Ok(run),
+            Ok(Cut::Done(Prepared::Failed { run, left })) => {
+                notes.extend(left.map(|why| format!("{why}.")));
+                Ok(run)
+            }
             Ok(Cut::Stopped) => Err(ENDING.to_string()),
             Err(failure) => Err(format!("{}.", failure.why)),
         };

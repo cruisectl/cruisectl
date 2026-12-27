@@ -129,7 +129,12 @@ pub enum Prepared {
     Already,
     Now(TestRun),
     /// The command failed or took too long. It runs again the next time.
-    Failed(TestRun),
+    Failed {
+        run: TestRun,
+        /// What else is wrong in the folder since then, such as lost changes of an agent. No
+        /// later run finds these again. Without a full stop.
+        left: Option<String>,
+    },
 }
 
 /// Without what the command wrote.
@@ -139,7 +144,7 @@ impl fmt::Debug for Prepared {
             Self::Nothing => "Nothing",
             Self::Already => "Already",
             Self::Now(_) => "Now",
-            Self::Failed(_) => "Failed",
+            Self::Failed { .. } => "Failed",
         })
     }
 }
