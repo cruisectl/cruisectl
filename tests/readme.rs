@@ -93,10 +93,7 @@ fn the_example_for_own_keys_works() {
 fn the_example_for_the_way_out_works() {
     let config = Config::parse(&example(GUIDE, "## Terminals"), None).expect("valid settings");
     let way_out = config.leave_terminal.expect("a key");
-    assert_eq!(
-        WayOut::parse(&way_out).map(WayOut::shown),
-        Ok("Ctrl+g".into())
-    );
+    assert_eq!(WayOut::parse(&way_out).map(WayOut::shown), Ok("F9".into()));
 }
 
 #[test]

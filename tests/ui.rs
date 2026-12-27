@@ -138,4 +138,5 @@ mod ui {
     mod work_take_over;
     mod works;
     mod works_support;
+    mod zellij;
 }
