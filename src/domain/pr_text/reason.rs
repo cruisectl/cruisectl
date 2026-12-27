@@ -42,7 +42,6 @@ mod tests {
         );
     }
 
-    /// In plain words it is taken out. Put together from pieces, nobody gets any of it.
     #[test]
     fn a_reason_never_tells_a_login() {
         let private = Private {
@@ -54,7 +53,10 @@ mod tests {
             shown("It is Hunter22.").as_deref(),
             Some("It is `[hidden]`.")
         );
-        assert_eq!(shown("- Hunt\n- er22"), None);
+        assert_eq!(
+            shown("It is Hunt&#101;r22.").as_deref(),
+            Some("It is `[hidden]`.")
+        );
         let fine = "Nobody pays in yen.";
         assert_eq!(shown(fine).as_deref(), Some(fine));
     }
