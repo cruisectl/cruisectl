@@ -225,3 +225,24 @@ fn what_an_agent_had_to_do_does_not_get_into_a_log() {
         "{text}"
     );
 }
+
+/// Tests that are green again have nothing to do with the next round.
+#[tokio::test(start_paused = true)]
+async fn repaired_tests_are_not_named_in_the_next_round() {
+    let turns = [
+        finds_nothing(),
+        Turn::fixes("+fix"),
+        Turn::fixes("+repair"),
+        finds_one(),
+        Turn::fixes("+yen"),
+        says("gone"),
+    ];
+    let (stage, id) = office_in(red(), turns).await;
+    until_fix_waits(&stage, id).await;
+    stage.world.truth().plan.tests_want = Some("+repair".into());
+    stage.until_phase(id, Phase::Clean).await;
+
+    let tries = tries(&stage, id).await;
+    let last = about(&["a finding of our review"], 1, 0);
+    assert_eq!((tries.len(), tries.last()), (3, Some(&last)));
+}
