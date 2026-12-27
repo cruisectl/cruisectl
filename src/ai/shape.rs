@@ -14,7 +14,8 @@ pub enum Shape {
     },
     OneOf(&'static [&'static str]),
     Flag,
-    /// A whole one, from 0.
+    /// We ask for a whole one, from 0. Another one isn't worth a second question: what reads
+    /// it has to look whether it names something anyway.
     Number,
     List {
         item: Box<Shape>,
@@ -79,7 +80,7 @@ impl Shape {
             }
             (Self::OneOf(words), Value::String(text)) if words.contains(&text.as_str()) => Ok(()),
             (Self::Flag, Value::Bool(_)) => Ok(()),
-            (Self::Number, Value::Number(number)) if number.is_u64() => Ok(()),
+            (Self::Number, Value::Number(_)) => Ok(()),
             (Self::List { most, .. }, Value::Array(items)) if items.len() > *most => {
                 problem(&format!("has more than {most} entries"))
             }
@@ -107,7 +108,7 @@ impl Shape {
             Self::Text { .. } => "must be a text".into(),
             Self::OneOf(words) => format!("must be one of: {}", words.join(", ")),
             Self::Flag => "must be true or false".into(),
-            Self::Number => "must be a whole number from 0".into(),
+            Self::Number => "must be a number".into(),
             Self::List { .. } => "must be a list".into(),
             Self::Object(_) => "must be an object".into(),
         }
@@ -165,12 +166,12 @@ mod tests {
     }
 
     #[test]
-    fn a_number_is_whole_and_not_negative() {
-        for good in [json!(0), json!(12)] {
+    fn a_number_is_no_text() {
+        for good in [json!(0), json!(12), json!(-1), json!(1.0)] {
             assert_eq!(Shape::Number.check(&good), Ok(()), "{good}");
         }
-        for bad in [json!(-1), json!(1.5), json!("1"), json!(null)] {
-            let problem = Err("the answer must be a whole number from 0".to_string());
+        for bad in [json!("1"), json!(null), json!(true)] {
+            let problem = Err("the answer must be a number".to_string());
             assert_eq!(Shape::Number.check(&bad), problem, "{bad}");
         }
         let schema = json!({"type": "integer", "minimum": 0});

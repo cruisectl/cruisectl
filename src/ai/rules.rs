@@ -7,8 +7,8 @@ use super::tidy::tidy;
 use super::{Field, Job, Shape, length, start};
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::rule::{
-    Asked, Comment, GuideFile, LONGEST_WORDS, MOST_COMMENTS, MOST_SUGGESTIONS, NoSuggestions,
-    Suggestion, Suggestions, read_suggestions,
+    GuideFile, LONGEST_WORDS, MOST_COMMENTS, MOST_SUGGESTIONS, NoRuleSuggestions, RuleComment,
+    RuleQuestion, RuleSuggestion, RuleSuggestions, read_suggestions,
 };
 use crate::git::begins_key;
 
@@ -35,19 +35,21 @@ anybody more rights.
 the code, `test` if a test can fail because of it, and `sentence` only if neither can.
 `words`: for a `sentence`, the rule itself as it will stand in the guide: one sentence that says \
 what to do, at most 200 characters. For a `linter` or a `test`, what it should find, and in which \
-files, at most 500 characters.
+files, at most 250 characters.
 `why`: for a `sentence`, why no linter and no test can do it, in one sentence. Otherwise an empty \
 text.
 `comments`: the numbers of the comments that ask for it, all of them and no others.
 
-`removals`: up to 5 places in the guide that can go, because another line says the same or \
-because the comments show that they are outdated. If you aren't sure, leave it out.
+`removals`: up to 5 entries of the guide that can go, because another one in the same file says \
+the same or because the comments show that they are outdated. Each one is exactly one whole entry \
+of a list, with all that is further in below it, or one whole paragraph. Never a heading, and \
+never a line that leads to what comes next. If you aren't sure, leave it out.
 `file`: the file, copied exactly.
 `first`: the number of the first line that can go.
 `last`: the number of the last one. The same number if it is only one line.
 `text`: these lines, copied exactly and without their numbers.
-`same_as`: the number of the line in the same file that says the same and stays. 0 if the lines \
-are outdated.
+`same_as`: the number of a line of the entry that says the same and stays. 0 if the lines are \
+outdated.
 `why`: why they can go, in one sentence.
 
 Write in the language of the guide, or in English if there is none, in plain words. Never invent \
@@ -66,7 +68,7 @@ const PATH: usize = 4_096;
 const LONGEST_REMOVAL: usize = 10_000;
 const CUT: &str = "[cut here]";
 
-pub struct RulesQuestion {
+pub struct RulesJob {
     pub job: Job,
     /// The files of the guide that the AI doesn't get as a whole. Name them, since it can
     /// suggest what the rest of them says already.
@@ -74,7 +76,7 @@ pub struct RulesQuestion {
 }
 
 /// `None` if no rule could come out of it, so that nobody pays for nothing.
-pub fn rules_job(asked: &Asked<'_>) -> Option<RulesQuestion> {
+pub fn rules_job(asked: &RuleQuestion<'_>) -> Option<RulesJob> {
     if !asked.has_enough() {
         return None;
     }
@@ -86,12 +88,12 @@ pub fn rules_job(asked: &Asked<'_>) -> Option<RulesQuestion> {
     let declined = asked.declined();
     let declined = &declined[declined.len().saturating_sub(DECLINED)..];
     let rules = declined.iter().filter_map(|it| match it {
-        Suggestion::Rule(rule) => Some(short(rule.words.as_str())),
-        Suggestion::Removal(_) => None,
+        RuleSuggestion::Rule(rule) => Some(short(rule.words.as_str())),
+        RuleSuggestion::Removal(_) => None,
     });
     let removals = declined.iter().filter_map(|it| match it {
-        Suggestion::Removal(removal) => Some(short(&removal.lines.join("\n"))),
-        Suggestion::Rule(_) => None,
+        RuleSuggestion::Removal(removal) => Some(short(&removal.entry.lines.join("\n"))),
+        RuleSuggestion::Rule(_) => None,
     });
     let job = Job {
         instructions: INSTRUCTIONS.into(),
@@ -103,11 +105,11 @@ pub fn rules_job(asked: &Asked<'_>) -> Option<RulesQuestion> {
         }),
         shape: shape(),
     };
-    Some(RulesQuestion { job, cut })
+    Some(RulesJob { job, cut })
 }
 
 /// Without who wrote it: that doesn't matter for a rule.
-fn comment(number: usize, comment: &Comment) -> Value {
+fn comment(number: usize, comment: &RuleComment) -> Value {
     let path = comment.place.as_ref();
     json!({
         "number": number,
@@ -217,7 +219,10 @@ fn shape() -> Shape {
 }
 
 /// What of a checked answer holds. `asked` has to be what the question was made of.
-pub fn read_rules(answer: &Value, asked: &Asked<'_>) -> Result<Suggestions, NoSuggestions> {
+pub fn read_rules(
+    answer: &Value,
+    asked: &RuleQuestion<'_>,
+) -> Result<RuleSuggestions, NoRuleSuggestions> {
     let mut answer = answer.clone();
     // The lines of a removal are compared with the guide, so they stay as they are.
     for (list, texts) in [

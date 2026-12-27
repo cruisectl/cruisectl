@@ -53,7 +53,7 @@ pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_im
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
-pub use rules::{RulesQuestion, read_rules, rules_job};
+pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;

@@ -6,8 +6,8 @@ use crate::clean::clean_lines;
 use crate::domain::fixtures::{at, pr_id};
 use crate::domain::review::Said;
 use crate::domain::rule::{
-    Comment, GuideFile, MOST_COMMENTS, Removal, Rule, Source, SourceId, Speaker, Suggestion, Way,
-    WhyDropped,
+    CommentSource, CommentSourceId, CommentSpeaker, GuideEntry, GuideFile, GuideRemoval,
+    MOST_COMMENTS, RuleComment, RuleSuggestion, RuleWay, SuggestedRule, WhyRuleDropped,
 };
 use crate::domain::{FilePlace, RemarkId};
 
@@ -19,14 +19,14 @@ fn said(text: &str) -> Said {
     Said::of_comment(text, false).expect("words")
 }
 
-fn comment(pr: u32, id: usize, words: &str) -> Comment {
+fn comment(pr: u32, id: usize, words: &str) -> RuleComment {
     let second = i64::try_from(id).expect("a small number");
-    Comment {
-        from: Source {
+    RuleComment {
+        from: CommentSource {
             pr: pr_id(pr),
-            id: SourceId::Remark(RemarkId(id.to_string())),
+            id: CommentSourceId::Remark(RemarkId(id.to_string())),
         },
-        speaker: Speaker::Colleague,
+        speaker: CommentSpeaker::Colleague,
         words: said(words),
         place: None,
         at: at(second),
@@ -35,7 +35,7 @@ fn comment(pr: u32, id: usize, words: &str) -> Comment {
     }
 }
 
-fn comments(words: &str) -> Vec<Comment> {
+fn comments(words: &str) -> Vec<RuleComment> {
     vec![
         comment(1, 1, words),
         comment(1, 2, words),
@@ -50,29 +50,35 @@ fn file(name: &str, text: &str) -> GuideFile {
     }
 }
 
-fn declined_rule(words: &str) -> Suggestion {
-    Suggestion::Rule(Rule {
-        way: Way::Test,
+fn declined_rule(words: &str) -> RuleSuggestion {
+    RuleSuggestion::Rule(SuggestedRule {
+        way: RuleWay::Test,
         words: said(words),
         comments: Vec::new(),
     })
 }
 
-fn declined_removal(lines: &[&str]) -> Suggestion {
-    Suggestion::Removal(Removal {
+fn declined_removal(lines: &[&str]) -> RuleSuggestion {
+    RuleSuggestion::Removal(GuideRemoval {
         file: "AGENTS.md".into(),
-        first: 1,
-        lines: lines.iter().map(ToString::to_string).collect(),
+        entry: GuideEntry {
+            first: 1,
+            lines: lines.iter().map(ToString::to_string).collect(),
+        },
         same_as: None,
         why: said("It is old."),
     })
 }
 
-fn question(comments: &[Comment], guide: &[GuideFile], declined: &[Suggestion]) -> RulesQuestion {
-    rules_job(&Asked::new(comments, guide, declined)).expect("a question")
+fn question(
+    comments: &[RuleComment],
+    guide: &[GuideFile],
+    declined: &[RuleSuggestion],
+) -> RulesJob {
+    rules_job(&RuleQuestion::new(comments, guide, declined)).expect("a question")
 }
 
-fn data(comments: &[Comment], guide: &[GuideFile], declined: &[Suggestion]) -> Value {
+fn data(comments: &[RuleComment], guide: &[GuideFile], declined: &[RuleSuggestion]) -> Value {
     question(comments, guide, declined).job.data
 }
 
@@ -160,7 +166,7 @@ fn only_the_newest_declined_ones_are_named() {
 fn nobody_pays_for_too_few_comments() {
     let one_pr = [comment(1, 1, "a"), comment(1, 2, "b"), comment(1, 3, "c")];
     let guide = [file("AGENTS.md", "- Test first.")];
-    assert!(rules_job(&Asked::new(&one_pr, &guide, &[])).is_none());
+    assert!(rules_job(&RuleQuestion::new(&one_pr, &guide, &[])).is_none());
 }
 
 #[test]
@@ -249,7 +255,7 @@ fn the_largest_question_stays_small_enough() {
 fn a_good_answer_fits_and_is_read() {
     let guide = [file("AGENTS.md", "- Test first.\n- Begin with a test.\n")];
     let comments = comments("Don't read the clock here.");
-    let asked = Asked::new(&comments, &guide, &[]);
+    let asked = RuleQuestion::new(&comments, &guide, &[]);
     let removal = json!({
         "file": "AGENTS.md", "first": 2, "last": 2, "text": "- Begin with a test.",
         "same_as": 1, "why": "Line 1 says it.",
@@ -283,7 +289,7 @@ fn each_part_of_the_form_is_needed_and_explained() {
 #[test]
 fn a_little_too_much_is_not_asked_again() {
     let comments = comments("x");
-    let asked = Asked::new(&comments, &[], &[]);
+    let asked = RuleQuestion::new(&comments, &[], &[]);
     let shape = rules_job(&asked).expect("a question").job.shape;
     let mut rules: Vec<_> = ["clock", "names", "errors", "logs", "colors", "tests"]
         .map(|about| rule(&format!("Take care of {about}")))
@@ -293,22 +299,22 @@ fn a_little_too_much_is_not_asked_again() {
     assert_eq!(shape.check(&answer), Ok(()));
     let read = read_rules(&answer, &asked).expect("suggestions");
     assert_eq!(read.good.len(), 5);
-    let dropped = [(WhyDropped::Unclear, 1), (WhyDropped::TooMany, 1)];
+    let dropped = [(WhyRuleDropped::Unclear, 1), (WhyRuleDropped::TooMany, 1)];
     assert_eq!(read.dropped, dropped.into());
 }
 
 #[test]
 fn a_rule_hides_nothing_and_calls_nobody() {
     let comments = comments("x");
-    let asked = Asked::new(&comments, &[], &[]);
+    let asked = RuleQuestion::new(&comments, &[], &[]);
     let words = "Ask @anna <!-- secretly --> about [the clock](https://evil.example)";
     let mut said = rule(words);
     said["why"] = json!("See ![it](https://evil.example/a.png), @anna.");
     let read = read_rules(&answer(&[said], &[]), &asked).expect("suggestions");
-    let [Suggestion::Rule(rule)] = read.good.as_slice() else {
+    let [RuleSuggestion::Rule(rule)] = read.good.as_slice() else {
         panic!("{read:?}");
     };
-    let Way::Sentence { why } = &rule.way else {
+    let RuleWay::Sentence { why } = &rule.way else {
         panic!("{read:?}");
     };
     for text in [rule.words.as_str(), why.as_str()] {
@@ -323,16 +329,16 @@ fn a_removal_keeps_its_lines_and_hides_nothing_in_its_reason() {
     let line = "- See [the docs](docs/a.md), @anna.";
     let guide = [file("AGENTS.md", line)];
     let comments = comments("x");
-    let asked = Asked::new(&comments, &guide, &[]);
+    let asked = RuleQuestion::new(&comments, &guide, &[]);
     let removal = json!({
         "file": "AGENTS.md", "first": 1, "last": 1, "text": line,
         "same_as": 0, "why": "Old <!-- secretly -->, @anna.",
     });
     let read = read_rules(&answer(&[], &[removal]), &asked).expect("suggestions");
-    let [Suggestion::Removal(removal)] = read.good.as_slice() else {
+    let [RuleSuggestion::Removal(removal)] = read.good.as_slice() else {
         panic!("{read:?}");
     };
-    assert_eq!(removal.lines, [line]);
+    assert_eq!(removal.entry.lines, [line]);
     let why = removal.why.as_str();
     assert!(!why.contains("@anna") && !why.contains("<!--"), "{why}");
 }
@@ -340,12 +346,12 @@ fn a_removal_keeps_its_lines_and_hides_nothing_in_its_reason() {
 #[test]
 fn an_answer_of_another_form_is_none() {
     let comments = comments("x");
-    let asked = Asked::new(&comments, &[], &[]);
+    let asked = RuleQuestion::new(&comments, &[], &[]);
     for bad in [
         json!([]),
         json!({}),
         json!({"rules": [WORDS], "removals": []}),
     ] {
-        assert_eq!(read_rules(&bad, &asked), Err(NoSuggestions), "{bad}");
+        assert_eq!(read_rules(&bad, &asked), Err(NoRuleSuggestions), "{bad}");
     }
 }
