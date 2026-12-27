@@ -6,6 +6,7 @@ mod browser;
 pub mod client;
 pub mod command;
 pub mod editor;
+mod entries;
 pub mod forms;
 pub mod hits;
 pub mod inbox;
