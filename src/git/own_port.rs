@@ -34,6 +34,16 @@ pub struct ForShell {
     pub lacks: Option<GitError>,
 }
 
+impl ForShell {
+    /// The names of those that are missing for [`ForShell::lacks`].
+    pub fn missing(&self) -> Vec<&'static str> {
+        let has = |name: &str| self.variables.iter().any(|(known, _)| known == name);
+        let all = [STORY, PORT].into_iter();
+        all.filter(|name| self.lacks.is_some() && !has(name))
+            .collect()
+    }
+}
+
 /// A work folder by what makes it different from all others.
 struct Own {
     /// Its real path.
@@ -154,6 +164,7 @@ impl Own {
         })
         .await
     }
+
     /// Good as the name of a database, and nothing in it means anything to a shell. The end almost
     /// surely makes it another one for each branch, repo and profile, however similar their names are.
     fn story(&self) -> String {
@@ -177,7 +188,9 @@ impl Own {
     }
 }
 
-/// Before links are resolved, since the user can have the data on another disk.
+/// The name of the data folder, whose own path has to be without links already. If `work` in it is
+/// a link, that isn't followed. A data folder that is moved to one with another name gives new
+/// names.
 fn profile_of(root: &Path) -> String {
     let name = root.parent().and_then(Path::file_name);
     name.unwrap_or_default().to_string_lossy().into_owned()

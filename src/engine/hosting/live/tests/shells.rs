@@ -1,7 +1,7 @@
 //! Shells of the user near the work folders of agents.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use uuid::Uuid;
@@ -130,16 +130,26 @@ async fn a_shell_in_a_work_folder_has_the_name_and_port_of_the_story() {
     let (name, value) = &own[0];
     assert!(seen.contains(&format!("{name}={value}\n")), "{seen}");
     assert!(!seen.contains("CRUISECTL_PORT"), "{seen}");
-    let notes = notes_of(&stage);
-    let [note] = &notes[..] else {
-        panic!("one note: {notes:?}");
-    };
-    let file = file.display().to_string();
-    assert!(
-        note.starts_with("This shell has no port of its own"),
-        "{note}"
+    let port = format!(
+        "This shell lacks $CRUISECTL_PORT: Could not use {}: ",
+        file.display()
     );
-    assert!(note.contains(&file) && note.ends_with("Then open a new shell."));
+    let end = ". Once that is solved, open a new shell.";
+    let notes = notes_of(&stage);
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].starts_with(&port), "{notes:?}");
+    assert!(notes[0].ends_with(end), "{notes:?}");
+
+    // Nobody can say whether this one is a work folder.
+    let unclear = folder.with_file_name("unclear");
+    fs::create_dir(&unclear).expect("create");
+    symlink(".git", unclear.join(".git")).expect("a link to itself");
+    let seen = variables_in(&stage, &unclear).await;
+    assert!(!seen.contains("CRUISECTL_"), "{seen}");
+    let both = "This shell lacks $CRUISECTL_STORY and $CRUISECTL_PORT: Could not use ";
+    let notes = notes_of(&stage);
+    let note = notes.iter().find(|note| note.starts_with(both));
+    assert!(note.is_some_and(|note| note.ends_with(end)), "{notes:?}");
 }
 
 /// Of all shells, also those that are over.

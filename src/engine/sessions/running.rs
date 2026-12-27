@@ -15,7 +15,7 @@ use super::{Told, pty_size};
 use crate::clean::clean;
 use crate::engine::Engine;
 use crate::engine::state::State;
-use crate::git::{ForShell, GitError, variables_for_shell};
+use crate::git::{ForShell, variables_for_shell};
 use crate::ports::DemoAgent;
 use crate::pty::{Launch, Limits};
 use crate::store::{Program, SavedSession};
@@ -195,6 +195,8 @@ impl Engine {
             Some(root) => variables_for_shell(root, &folder).await,
             None => ForShell::default(),
         };
+        // Somebody who wants a shell is helped more by one without a port than by none.
+        let notes = missing_note(&own).into_iter().collect();
         let had_agent = self.lock().own.has_agent_in(&folder);
         let is_set = |(name, value): &&(String, String)| name == "SHELL" && !value.is_empty();
         let shell = env.iter().find(is_set).map(|(_, value)| value.as_str());
@@ -211,8 +213,7 @@ impl Engine {
         };
         let new = NewSession {
             colors,
-            // Somebody who wants a shell is helped more by one without a port than by none.
-            notes: own.lacks.iter().map(no_port).collect(),
+            notes,
             ..NewSession::new(Program::Shell, launch, size)
         };
         self.start_session(new).await
@@ -290,11 +291,12 @@ impl Engine {
     }
 }
 
-fn no_port(why: &GitError) -> String {
-    format!(
-        "This shell has no port of its own, so $CRUISECTL_PORT is empty: {why} Then open a new \
-         shell."
-    )
+fn missing_note(own: &ForShell) -> Option<String> {
+    let why = own.lacks.as_ref()?;
+    let names = own.missing().join(" and $");
+    Some(format!(
+        "This shell lacks ${names}: {why} Once that is solved, open a new shell."
+    ))
 }
 
 /// Those of the engine, which has them from the UI that started it.
