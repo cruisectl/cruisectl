@@ -1,31 +1,52 @@
 //! The programs that run for the report.
 
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::process::{Child, Command};
 
+/// How long a program that is just starting may hold up the end. It is hardly ever more
+/// than a moment, but its file can be on a disk that is gone.
+const STARTING: Duration = Duration::from_secs(1);
+
 /// Each one leads a group, so that it can be ended with its children. But then Ctrl-C
 /// in the terminal doesn't reach them, so whoever ends the report has to end them too.
 #[derive(Clone, Debug, Default)]
-pub struct Started(Arc<Mutex<Groups>>);
+pub struct Started(Arc<Shared>);
+
+#[derive(Debug, Default)]
+struct Shared {
+    groups: Mutex<Groups>,
+    /// One that was starting has started, or couldn't.
+    has_started: Condvar,
+}
 
 #[derive(Debug, Default)]
 struct Groups {
     /// Only those that nobody has waited for, so their numbers are still their own.
     running: Vec<Pid>,
+    /// Those whose numbers nobody knows yet.
+    starting: usize,
     is_over: bool,
 }
 
 impl Started {
-    /// Ends all of them. No other one can start any more.
+    /// Ends all of them. No other one can start any more. Whoever calls this may end this
+    /// program next, and then nobody would be left to end one that is just starting.
     pub fn end_all(&self) {
         let mut groups = self.groups();
         groups.is_over = true;
         for group in groups.running.drain(..) {
             end(group);
         }
+        let is_starting = |groups: &mut Groups| groups.starting > 0;
+        let waited = self
+            .0
+            .has_started
+            .wait_timeout_while(groups, STARTING, is_starting);
+        drop(waited);
     }
 
     pub(super) fn start(&self, command: &mut Command) -> io::Result<(Child, Pid)> {
@@ -33,17 +54,24 @@ impl Started {
         self.start_with(|| command.spawn())
     }
 
-    /// Nobody may have to wait for `spawn`: it takes until the program has really begun,
+    /// Nobody may have to wait long for `spawn`: it takes until the program has really begun,
     /// and its file can be on a disk that is gone.
     fn start_with(&self, spawn: impl FnOnce() -> io::Result<Child>) -> io::Result<(Child, Pid)> {
-        if self.groups().is_over {
+        let mut groups = self.groups();
+        if groups.is_over {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let child = spawn()?;
+        groups.starting += 1;
+        drop(groups);
+        let child = spawn();
+        let mut groups = self.groups();
+        groups.starting -= 1;
+        self.0.has_started.notify_all();
+        let child = child?;
         let id = child.id().and_then(|id| i32::try_from(id).ok());
         let id = id.and_then(Pid::from_raw);
         let id = id.ok_or_else(|| io::Error::other("the program has no id"))?;
-        let mut groups = self.groups();
+        // Whoever waits for this one goes on only once the lock is free, so after its end.
         if groups.is_over {
             end(id);
             return Err(io::ErrorKind::Interrupted.into());
@@ -61,7 +89,7 @@ impl Started {
     }
 
     fn groups(&self) -> MutexGuard<'_, Groups> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.groups.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -116,6 +144,31 @@ mod tests {
         let mut output = output.expect("it has started");
         let read = timeout(LONG, output.read_to_end(&mut Vec::new())).await;
         read.expect("it should be ended").expect("read");
+    }
+
+    #[tokio::test]
+    async fn whoever_ends_all_waits_for_one_that_is_just_starting() {
+        let started = Started::default();
+        let (ends, ended) = mpsc::channel();
+        let other = started.clone();
+
+        let result = started.start_with(|| {
+            thread::spawn(move || {
+                other.end_all();
+                let _ = ends.send(());
+            });
+            // Nobody else knows yet that there will be a program.
+            let early = ended.recv_timeout(Duration::from_millis(100));
+            early.expect_err("it should wait");
+            Command::new("/bin/sleep")
+                .arg("1000")
+                .process_group(0)
+                .spawn()
+        });
+
+        let error = result.expect_err("should be refused");
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        ended.recv_timeout(LONG).expect("it should go on");
     }
 
     #[test]

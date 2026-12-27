@@ -44,8 +44,20 @@ pub(super) fn run(profile: &Profile) -> Result<(), String> {
     let sources = sources(profile);
     let is_done = Arc::new(AtomicBool::new(false));
     let editing = Editing::default();
-    end_with_this(sources.started.clone(), is_done.clone(), editing.clone());
+    let is_stopped = Arc::new(AtomicBool::new(false));
+    let started = sources.started.clone();
+    end_with_this(
+        started,
+        is_done.clone(),
+        is_stopped.clone(),
+        editing.clone(),
+    );
     let report = report(&sources);
+    // Its programs were ended, so it isn't the report that somebody asked for. The signal
+    // ends this program in a moment.
+    while is_stopped.load(Ordering::SeqCst) {
+        thread::park();
+    }
     // Somebody has to be there to see it and to answer.
     if io::stdin().is_terminal() && io::stdout().is_terminal() {
         is_done.store(wait_for_editors(&editing.may_end), Ordering::SeqCst);
@@ -152,7 +164,13 @@ fn wait_for_editors(may_end: &Arc<AtomicBool>) -> bool {
 
 /// If the system has no thread or no signal for this, the report is worth more.
 /// Once `is_done`, no program is left, and somebody else takes care of Ctrl-C.
-fn end_with_this(started: Started, is_done: Arc<AtomicBool>, editing: Editing) {
+/// `is_stopped` is set before the programs are ended.
+fn end_with_this(
+    started: Started,
+    is_done: Arc<AtomicBool>,
+    is_stopped: Arc<AtomicBool>,
+    editing: Editing,
+) {
     let Ok(mut signals) = Signals::new([SIGINT, SIGTERM, SIGHUP]) else {
         return;
     };
@@ -161,6 +179,7 @@ fn end_with_this(started: Started, is_done: Arc<AtomicBool>, editing: Editing) {
             if signal == SIGINT && is_done.load(Ordering::SeqCst) {
                 continue;
             }
+            is_stopped.store(true, Ordering::SeqCst);
             started.end_all();
             if let Some(file) = editing.file().take() {
                 remove_with_copies(&file);
