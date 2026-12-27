@@ -60,7 +60,7 @@ pub enum EngineError {
     #[error(transparent)]
     Store(#[from] StoreError),
     /// Only a start shows the way back. Whoever logs out wants something else.
-    #[error("{}\n{0}", StoreError::Newer)]
+    #[error("{newer}\n{0}", newer = StoreError::Newer)]
     Newer(WayBack),
 }
 

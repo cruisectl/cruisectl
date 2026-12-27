@@ -24,7 +24,9 @@ async fn the_command_that_an_older_version_shows_lets_it_start_again() {
 
     let error = world.try_connect().await.expect_err("too new").to_string();
 
-    let command = error.lines().find(|line| line.trim().starts_with("mv "));
+    let command = error
+        .lines()
+        .find(|line| line.trim().starts_with("test -e "));
     let command = command.unwrap_or_else(|| panic!("no command: {error}"));
     let status = std::process::Command::new("sh")
         .args(["-c", command])
