@@ -177,15 +177,15 @@ fn nothing_that_github_told_stays_in_the_files() {
 /// The store after an upgrade. A pull request with [`TITLE`] is still in it and
 /// in the copy from before.
 fn with_a_pr_in_a_copy(path: &Path) -> Store {
-    let pr = Pr {
+    let prs = [Pr {
         title: TITLE.into(),
         ..samples::pr()
-    };
+    }];
     let mut store = Store::open(path).expect("open");
-    store.replace(&[pr.clone()]).expect("save");
+    store.replace(&prs).expect("save");
     drop(store);
     let mut store = open_next(path);
-    store.replace(&[pr]).expect("save");
+    store.replace(&prs).expect("save");
     store
 }
 

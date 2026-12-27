@@ -56,7 +56,7 @@ impl State {
         self.trouble.clear(source);
         if saved.is_ok() && !self.store.lacks(source) {
             match source {
-                Source::SavedPrs => self.has_old_github = false,
+                Source::SavedPrs => self.github.has_old_on_disk = false,
                 Source::SavedAnswers => self.unsaved_answers.clear(),
                 Source::SavedLinks => self.links.are_saved(),
                 Source::SavedDeeds => self.deeds_are_saved(),

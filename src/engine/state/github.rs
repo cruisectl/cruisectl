@@ -81,7 +81,7 @@ impl State {
     pub fn save_github(&mut self) {
         let data = self.github.data.clone();
         // A new save replaces one that still waits, so it has to do this too.
-        let has_old = self.has_old_github;
+        let has_old = self.github.has_old_on_disk;
         let save = move |store: &mut Store| {
             if has_old {
                 store.forget_github()?;
@@ -99,7 +99,6 @@ impl State {
     pub fn empty_github(&mut self) {
         self.github.empty();
         self.trouble.forget(Source::GitHub);
-        self.has_old_github = true;
         self.save_github();
     }
 
