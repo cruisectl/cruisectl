@@ -207,9 +207,10 @@ impl Search {
     /// start without links.
     fn through_home(&self, path: PathBuf, real_home: Option<&Path>) -> PathBuf {
         let inside = real_home.and_then(|home| path.strip_prefix(home).ok());
-        let home = self.home.as_ref();
-        home.zip(inside)
-            .map_or(path.clone(), |(home, inside)| home.join(inside))
+        match (&self.home, inside) {
+            (Some(home), Some(inside)) => home.join(inside),
+            _ => path,
+        }
     }
 
     /// Where to search and how deep. It looks at the usual folders only when it is their
