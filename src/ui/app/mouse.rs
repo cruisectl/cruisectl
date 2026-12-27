@@ -431,6 +431,8 @@ impl App {
         match self.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
+            Some(Dialog::Choices(choices)) => choices.on_wheel(key),
+            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key),
             _ => return self.on_dialog_key(key.into(), now),
         }
         Vec::new()

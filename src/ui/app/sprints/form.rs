@@ -281,6 +281,12 @@ impl SprintBox {
         }
     }
 
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        if let Some(page) = self.seen_page() {
+            page.on_wheel(key);
+        }
+    }
+
     pub fn select(&mut self, id: &str) -> bool {
         self.seen_page().is_some_and(|page| page.select(id))
     }

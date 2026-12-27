@@ -48,7 +48,7 @@ impl List {
 
     /// Jira's ID of the entry that was picked with this key.
     pub fn on_key(&mut self, event: KeyEvent) -> Option<String> {
-        match self.step(event)? {
+        match self.step(event, self.visible.get())? {
             Step::To(index) => {
                 self.cursor = Some(index);
                 None
@@ -60,14 +60,19 @@ impl List {
         }
     }
 
-    /// Whether this key does something now.
+    /// Whether this key does something now. Before the first drawing, nobody knows
+    /// which numbers have room, so each counts that could.
     pub fn knows(&self, event: KeyEvent) -> bool {
-        self.step(event).is_some()
+        let visible = match self.visible.get() {
+            0 => NUMBERED,
+            visible => visible,
+        };
+        self.step(event, visible).is_some()
     }
 
-    fn step(&self, event: KeyEvent) -> Option<Step> {
+    fn step(&self, event: KeyEvent, visible: usize) -> Option<Step> {
         let last = self.options.len() - 1;
-        let half = (self.visible.get() / 2).max(1);
+        let half = (visible / 2).max(1);
         let is_ctrl = event.modifiers == KeyModifiers::CONTROL;
         let down = |rows| self.cursor.map_or(0, |at| at + rows);
         let up = |rows| self.cursor.map_or(0, |at| at.saturating_sub(rows));
@@ -85,7 +90,7 @@ impl List {
             // The first g of gg is enough, and the second one changes nothing.
             KeyCode::Char('g') => 0,
             KeyCode::Char('G') => last,
-            KeyCode::Char(c) => return self.numbered(c).map(Step::Pick),
+            KeyCode::Char(c) => return self.numbered(c, visible).map(Step::Pick),
             _ => return None,
         };
         Some(Step::To(to.min(last)))
@@ -133,14 +138,9 @@ impl List {
     }
 
     /// Only an entry that can be seen.
-    fn numbered(&self, c: char) -> Option<usize> {
+    fn numbered(&self, c: char, visible: usize) -> Option<usize> {
         let number = usize::try_from(c.to_digit(10)?).ok()?;
         let index = number.checked_sub(1)?;
-        // Before the first drawing, nobody knows which ones have room.
-        let visible = match self.visible.get() {
-            0 => NUMBERED,
-            visible => visible,
-        };
         let seen = self.top.get()..self.top.get() + visible;
         (seen.contains(&index) && index < self.options.len()).then_some(index)
     }

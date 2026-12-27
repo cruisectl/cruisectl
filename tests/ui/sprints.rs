@@ -301,6 +301,23 @@ fn after_a_no_everything_typed_is_still_there() {
     assert!(ui.shows("Start Sprint 43 (1 of 3)"), "{}", ui.text());
 }
 
+/// It still turned for the question before.
+#[test]
+fn the_wheel_before_the_list_of_places_was_seen_says_nothing() {
+    let mut ui = told(&report(), None);
+    let place = ui.place_of("Pay by invoice");
+    assert_eq!(ui.keys("y"), []);
+    let down = crossterm::event::MouseEventKind::ScrollDown;
+    assert_eq!(ui.blind_mouse(down, place, 1_500), []);
+    assert!(ui.shows("Where do the 2 open stories go?"), "{}", ui.text());
+    assert!(!ui.shows("! "), "{}", ui.text());
+    assert!(!ui.shows("Enter Choose"), "it moved: {}", ui.text());
+
+    let place = ui.place_of("The backlog");
+    ui.mouse(down, place);
+    assert!(ui.shows("Enter Choose"), "{}", ui.text());
+}
+
 /// Nobody wants to lose its lines only because a sprint starts.
 #[test]
 fn a_goal_of_several_lines_stays_as_it_is() {

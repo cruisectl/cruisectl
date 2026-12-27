@@ -136,6 +136,12 @@ impl Choices {
         }
     }
 
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        if let Some(page) = self.seen_page() {
+            page.on_wheel(key);
+        }
+    }
+
     /// The open page, once somebody has seen it.
     fn seen_page(&mut self) -> Option<&mut Page> {
         let page = self.pages.front_mut();

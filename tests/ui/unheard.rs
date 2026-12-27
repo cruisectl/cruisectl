@@ -114,11 +114,20 @@ fn a_key_before_the_first_look_gets_a_word_too() {
     assert_eq!(ui.blind_key(X), []);
     assert!(ui.shows("! Press y or n."), "{}", ui.text());
 
-    // What there is to read is only known now.
-    let mut ui = two_on_their_way();
-    ui.app.on_message(long(1));
-    ui.blind_key(X);
-    assert!(ui.shows(&format!("! {NOT_READ}")), "{}", ui.text());
+    // What there is to read is only known now. Another y would change nothing.
+    for key in [X, Y] {
+        let mut ui = two_on_their_way();
+        ui.app.on_message(long(1));
+        assert_eq!(ui.blind_key(key), []);
+        assert!(ui.shows(&format!("! {NOT_READ}")), "{key} {}", ui.text());
+    }
+    // A no needs no reading here.
+    for (key, name) in [(KeyCode::Char('n'), "n"), (ESC, "Esc")] {
+        let mut ui = two_on_their_way();
+        ui.app.on_message(long(1));
+        assert_eq!(ui.blind_key(key), []);
+        assert!(ui.shows(&too_soon(name)), "{}", ui.text());
+    }
 
     let mut ui = two_on_their_way();
     ui.app.on_message(ways(2, &TWO));
@@ -179,6 +188,39 @@ fn the_wheel_only_scrolls() {
     }
     assert!(!ui.shows(NOT_READ), "{}", ui.text());
     assert_eq!(ui.key(Y).len(), 1);
+}
+
+/// It still turned for the question before.
+#[test]
+fn the_wheel_says_nothing_in_a_list_or_a_text() {
+    let down = MouseEventKind::ScrollDown;
+    for next in [ways(2, &TWO), needs(2, vec![field("Reason", &[])])] {
+        let mut ui = two_on_their_way();
+        ui.app.on_message(asks(1));
+        ui.app.on_message(next);
+        let place = ui.place_of("Question 1?");
+        ui.keys("n");
+        assert_eq!(ui.blind_mouse(down, place, 1_500), []);
+        assert!(!ui.shows("!"), "{}", ui.text());
+        assert!(!ui.shows("Enter Choose"), "it moved: {}", ui.text());
+    }
+
+    // Once the list was seen, it moves there.
+    let mut ui = two_on_their_way();
+    ui.app.on_message(ways(1, &TWO));
+    ui.key(X);
+    let place = ui.place_of(TWO[0]);
+    ui.mouse(down, place);
+    assert!(ui.shows("Enter Choose"), "{}", ui.text());
+    assert!(!ui.shows("!"), "{}", ui.text());
+
+    // In a text it does nothing, so what a key was told stays.
+    let mut ui = two_on_their_way();
+    ui.app.on_message(needs(1, vec![field("Reason", &[])]));
+    ui.key_after(0, ENTER);
+    let place = ui.place_of("Reason");
+    ui.blind_mouse(down, place, 1_000);
+    assert!(ui.shows(&too_soon("Enter")), "{}", ui.text());
 }
 
 #[test]

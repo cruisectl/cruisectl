@@ -136,6 +136,14 @@ impl Page {
         self.unheard = Some(unheard::CLICK.into());
     }
 
+    /// It only moves in a list. Nobody means an answer with it.
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        if let Entry::List(list) = &mut self.entry {
+            list.on_key(key.into());
+            self.unheard = None;
+        }
+    }
+
     pub fn on_paste(&mut self, text: &str) {
         if let Entry::Text { input, problem, .. } = &mut self.entry {
             input.insert(text);

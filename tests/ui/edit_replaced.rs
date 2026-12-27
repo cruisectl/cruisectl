@@ -121,6 +121,18 @@ fn a_no_waits_for_the_end_of_the_text() {
     assert!(is_shown(&ui.click("No")));
 }
 
+/// Before the text was on the screen, too: another no would still not count.
+#[test]
+fn a_no_that_came_first_says_that_it_waits_for_the_end() {
+    for no in [KeyCode::Char('n'), KeyCode::Esc] {
+        let (mut ui, ask) = sent();
+        answer(&mut ui, ask, replaced(&long()));
+        assert_eq!(ui.blind_key(no), []);
+        let waits = "! Read to the end, then you can answer.";
+        assert!(ui.shows(waits), "{no} {}", ui.text());
+    }
+}
+
 /// Any other question can be left at once: a no there changes nothing.
 #[test]
 fn a_no_to_another_question_counts_at_once() {

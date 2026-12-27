@@ -117,8 +117,13 @@ pub(super) struct Question {
 
 #[derive(Debug)]
 enum Unheard {
-    /// What the user can do about it.
-    TooSoon(String),
+    TooSoon {
+        /// What the user can do about it.
+        why: String,
+        /// Whether it counts only after the end of the text. Then nobody has to press
+        /// it again before that.
+        needs_reading: bool,
+    },
     /// It isn't one of those that count now. Only a drawing knows which ones do.
     Other,
 }
@@ -288,6 +293,7 @@ impl Question {
     /// It says something else now, so it has to be read again.
     pub fn show_again(&mut self) {
         self.offset = 0;
+        self.last_offset.set(None);
         self.read.set(false);
         self.unheard = None;
         self.shown = Shown::default();
@@ -337,7 +343,10 @@ impl Question {
     }
 
     pub fn on_early_click(&mut self) {
-        self.unheard = Some(Unheard::TooSoon(unheard::CLICK.into()));
+        self.unheard = Some(Unheard::TooSoon {
+            why: unheard::CLICK.into(),
+            needs_reading: false,
+        });
     }
 
     /// It only scrolls. Nobody means an answer with it.
@@ -354,14 +363,13 @@ impl Question {
         // Esc is a no, though only n is shown.
         let is_no = is_plain(event, 'n') || event.code == KeyCode::Esc;
         let is_skip = self.undo().is_some() && is_plain(event, SKIP);
-        // Before the first drawing, nobody knows whether there is more to read.
-        let is_unread = self.was_drawn() && !self.was_read();
-        let has_to_read = is_unread && (is_yes || is_no && self.notice.is_some());
         let is_answer = is_yes || is_no || is_skip;
-        if is_answer && !has_to_read && !self.takes_answers(now) {
-            Unheard::TooSoon(unheard::too_soon(event))
-        } else {
-            Unheard::Other
+        if !is_answer || self.takes_answers(now) {
+            return Unheard::Other;
+        }
+        Unheard::TooSoon {
+            why: unheard::too_soon(event),
+            needs_reading: is_yes || is_no && self.notice.is_some(),
         }
     }
 
@@ -413,8 +421,14 @@ impl Question {
         lines.push(match &self.unheard {
             None if !is_read => Line::styled(self.read_first(), theme.dim()),
             None => Line::default(),
-            Some(Unheard::TooSoon(why)) => unheard::row(Some(why), theme),
-            Some(Unheard::Other) if !is_read => unheard::row(Some(self.read_first()), theme),
+            Some(
+                Unheard::Other
+                | Unheard::TooSoon {
+                    needs_reading: true,
+                    ..
+                },
+            ) if !is_read => unheard::row(Some(self.read_first()), theme),
+            Some(Unheard::TooSoon { why, .. }) => unheard::row(Some(why), theme),
             Some(Unheard::Other) => {
                 unheard::row(Some(&unheard::others(&self.answers(false))), theme)
             }
@@ -569,5 +583,38 @@ mod tests {
         assert_eq!(buffer[(0, 0)].symbol(), "a");
         assert_eq!(buffer[(1, 0)].symbol(), " ");
         assert_eq!(buffer[(3, 0)].symbol(), "本");
+    }
+
+    /// Otherwise the end of the new words counts as read, although nobody saw how
+    /// they begin.
+    #[test]
+    fn new_words_begin_at_the_top_whatever_came_before_they_were_drawn() {
+        let lines = |count| vec!["A line about this.".to_string(); count];
+        let draw = |question: &Question| {
+            let backend = ratatui::backend::TestBackend::new(80, 20);
+            let mut terminal = ratatui::Terminal::new(backend).expect("a terminal");
+            let draw = |frame: &mut Frame| {
+                let hits = Hits::default();
+                question.draw(
+                    frame,
+                    frame.area(),
+                    Theme::default(),
+                    Timestamp::UNIX_EPOCH,
+                    0,
+                    &hits,
+                );
+            };
+            terminal.draw(draw).expect("a drawing");
+        };
+        let mut question = Question::new(lines(60), Answer::Quit);
+        draw(&question);
+        question.say(lines(20));
+        question.show_again();
+        for _ in 0..30 {
+            question.on_other_key(KeyCode::Down.into(), Timestamp::UNIX_EPOCH);
+            question.on_wheel(true);
+        }
+        draw(&question);
+        assert!(!question.was_read());
     }
 }

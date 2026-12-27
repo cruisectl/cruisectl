@@ -392,6 +392,17 @@ fn the_end_of_the_program_saves_the_last_words() {
     assert_eq!(typed(&ui.app.on_end()).title, "Pay");
 }
 
+/// It was typed before the user saw which value has this number.
+#[test]
+fn a_number_picks_nothing_from_a_list_that_nobody_has_seen() {
+    let mut ui = form();
+    ui.click("Priority");
+    assert_eq!(ui.blind_key(KeyCode::Char('1')), []);
+    assert!(ui.shows("1  High"), "{}", ui.text());
+    ui.keys("1");
+    assert!(!ui.shows("1  High"), "{}", ui.text());
+}
+
 #[test]
 fn everything_in_the_form_can_be_clicked() {
     for size in SIZES {
