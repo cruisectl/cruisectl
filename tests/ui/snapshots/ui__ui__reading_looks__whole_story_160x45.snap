@@ -2,9 +2,7 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -45,4 +43,7 @@ expression: ui.text()
 
  ▾ Why not a queue?
    We looked at it. One table is enough for the 2,000 webhooks a day that we send.
-                                                                                                                                                     1-36 of 63
+
+                                                                                                                                                     1-37 of 63
+
+ p Send it to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys

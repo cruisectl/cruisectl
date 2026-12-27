@@ -2,9 +2,7 @@
 source: tests/ui/session_notes.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   3 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- i Type   Esc Back   / Search   v Select   …   : Type a command   ? All keys
+ My work 6  Board  Backlog  Pipelines [Agents 3] Log         DEMO   4 days left
 ─ NAVIGATION ─ claude on PAY-155 ─ ● working ───────────────────────────────────
 at work
 
@@ -24,4 +22,7 @@ at work
 
 
 
+
  3 notes: The branch feat/PAY-155-cache-customer-lookup was on… More in :agents
+
+ i Type   Esc Back   / Search   v Select   Space Menu   ? Keys  synced just now

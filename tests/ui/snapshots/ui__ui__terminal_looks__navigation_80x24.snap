@@ -2,12 +2,27 @@
 source: tests/ui/terminal_looks.rs
 expression: look(size).ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- i Type   Esc Back   / Search   v Select   …   : Type a command   ? All keys
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
 ─ NAVIGATION ─ shell in api ─ ● running ─ "~/work/api" ─────────────────────────
 $ ls
 docs  run.sh  日 本 語 .txt  👨‍ 👩‍ 👧  family
 $ cargo test
 test result: ok. 12 passed
 $
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ i Type   Esc Back   / Search   v Select   Space Menu   ? Keys  synced just now

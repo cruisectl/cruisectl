@@ -2,9 +2,7 @@
 source: tests/ui/sprints.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+[My work 6] Board  Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  6
    run      Nightly e2e  billing-api            Nightly e2e failed on main   6h
@@ -23,3 +21,8 @@ expression: ui.text()
 
  To do  1
    PAY-155  Cache customer lookup               ready
+
+
+
+
+                                                                synced just now

@@ -2,13 +2,12 @@
 source: tests/ui/refreshing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
- Esc Back   R Reload   e Edit   c Comment   …   : Type a command   ? All keys
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
+ 2  Wait longer after each failure
  3  Alert when all retries fail
 
  Subtasks  2
@@ -24,4 +23,6 @@ expression: ui.text()
  failed-webhooks.csv   2.2 MB
 
 ▌! The comments are missing. Jira didn't answer in time.
-                                                                    49-63 of 63
+                                                                    48-63 of 63
+
+ p Send it to the team   Esc Back   R Reload   e Edit   Space Menu   ? Keys

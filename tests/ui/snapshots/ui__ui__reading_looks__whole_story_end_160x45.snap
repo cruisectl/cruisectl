@@ -2,13 +2,12 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   C Answer   T Log time   s Start an agent   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
+ ┃ ! Warning
  ┃ Two retries of the same webhook must never run at once.
 
  > We lost 40 payments last week because our server was down for a minute.
@@ -45,4 +44,6 @@ expression: ui.text()
  Comments  1
  Priya   1d
 ▌  Please use the existing alert channel.
-                                                                                                                                                    28-63 of 63
+                                                                                                                                                    27-63 of 63
+
+ p Send it to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   C Answer   T Log time   s Start an agent   Space Menu   ? Keys

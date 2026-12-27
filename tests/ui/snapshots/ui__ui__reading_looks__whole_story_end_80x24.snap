@@ -2,12 +2,11 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
- Esc Back   e Edit   c Comment   o Browser   …   : Type a command   ? All keys
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
 
  Subtasks  2
  PAY-143  Store failed webhooks   Done
@@ -24,4 +23,6 @@ expression: ui.text()
  Comments  1
  Priya   1d
 ▌  Please use the existing alert channel.
-                                                                    51-65 of 65
+                                                                    50-65 of 65
+
+ p Send it to the team   Esc Back   e Edit   c Comment   Space Menu   ? Keys

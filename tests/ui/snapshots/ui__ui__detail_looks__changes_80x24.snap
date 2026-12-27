@@ -2,9 +2,7 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
- Esc Back   c Note   a Review   …   : Type a command   ? All keys
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -24,4 +22,7 @@ expression: ui.text()
         42 +             }
         43 +             sleep(self.backoff(attempt)).await;
      Copilot (AI)   resolved   Cap the waiting time.
-                                                                     6-18 of 41
+        44 +         }
+                                                                     6-19 of 41
+
+ p Send it to the team   Esc Back   c Note   a Review   Space Menu   ? Keys
