@@ -181,7 +181,8 @@ impl Script for World {
         })
     }
 
-    async fn renew(&self, _: &SavedWork, _: Step, job: StepJob) -> Result<StepJob, NoJob> {
+    async fn renew(&self, _: &SavedWork, _: Step, mut job: StepJob) -> Result<StepJob, NoJob> {
+        job.choice.model = self.truth().plan.model.clone();
         Ok(job)
     }
 

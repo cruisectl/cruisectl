@@ -176,6 +176,15 @@ pub struct Counts {
     pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
+    /// All rounds so far. Nothing sets it back, unlike [`Work::round`]. The loop decides
+    /// nothing with it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rounds: u32,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl Counts {
@@ -192,6 +201,7 @@ impl Counts {
             is_merged: true,
             is_retitled: true,
             more: 0,
+            rounds: 0,
         }
     }
 }

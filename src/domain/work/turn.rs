@@ -250,6 +250,7 @@ impl Turn<'_> {
         };
         let counts = Counts {
             is_merged: false,
+            rounds: work.counts.rounds.saturating_add(1),
             ..work.counts
         };
         let work = Work {
