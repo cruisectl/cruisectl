@@ -2,7 +2,7 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    EditPart, EditStage, ItemRef, JiraAccount, Notice, StoryAnswer, StoryInput, StoryKey,
+    BoardId, EditPart, EditStage, ItemRef, JiraAccount, Notice, StoryAnswer, StoryInput, StoryKey,
     StoryPage, StoryRequest, UnsavedEdit,
 };
 use cruisectl::protocol::ToUi;
@@ -46,7 +46,7 @@ pub fn account() -> JiraAccount {
     JiraAccount {
         site: "example.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     }
 }
 

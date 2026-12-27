@@ -1,7 +1,7 @@
 //! Several windows, accounts and texts of one comment.
 
 use super::*;
-use crate::domain::{JiraAccount, PostRequest};
+use crate::domain::{BoardId, JiraAccount, PostRequest};
 
 fn id(answer: &PostAnswer) -> uuid::Uuid {
     match answer {
@@ -143,7 +143,7 @@ async fn nobody_sees_or_sends_the_comment_of_another_account() {
         Some(JiraAccount {
             site: "other.example".into(),
             email: "sam@example.com".into(),
-            board: 1,
+            board: BoardId::Jira(1),
         })
     };
     let engine = &w.t.engine;

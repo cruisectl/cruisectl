@@ -270,7 +270,7 @@ async fn a_story_of_another_account_is_never_touched() {
     other.account = Some(crate::domain::JiraAccount {
         site: "other.example.com".into(),
         email: "alex@example.com".into(),
-        board: 7,
+        board: crate::domain::BoardId::Jira(7),
     });
     let errand = Errand {
         story: Some(ToReview::Goes(Box::new(other))),

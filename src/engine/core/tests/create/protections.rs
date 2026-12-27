@@ -258,7 +258,7 @@ async fn drafts_of_another_account_are_counted() {
     other.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "lena@example.com".into(),
-        board: 7,
+        board: crate::domain::BoardId::Jira(7),
     });
     let _ = drafts(&w.t.dir).save(&other).expect("saved");
 

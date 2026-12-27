@@ -1,7 +1,7 @@
 //! An undo takes an edit back, but only as long as the story still has it.
 
 use super::*;
-use crate::domain::{JiraAccount, StoryRequest};
+use crate::domain::{BoardId, JiraAccount, StoryRequest};
 
 fn text_of(outcome: &ActionOutcome) -> &str {
     match outcome {
@@ -232,7 +232,7 @@ fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.example".into(),
         email: "x@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     }
 }
 

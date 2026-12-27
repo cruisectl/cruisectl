@@ -7,7 +7,7 @@ use super::fake::{Reply, after, failing};
 use super::noted::rows;
 use super::*;
 use crate::domain::samples::account;
-use crate::domain::{JiraAccount, LogEntry, Stage, StoryDetails};
+use crate::domain::{BoardId, JiraAccount, LogEntry, Stage, StoryDetails};
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, Part, Ports, RankMove, Refusal, SprintMove, Unplanned,
 };
@@ -158,7 +158,7 @@ fn log_of(engine: &Engine) -> Vec<LogEntry> {
 #[tokio::test(start_paused = true)]
 async fn after_a_start_only_data_of_the_same_account_is_shown() {
     let board = JiraAccount {
-        board: 8,
+        board: BoardId::Jira(8),
         ..account()
     };
     let email = JiraAccount {
