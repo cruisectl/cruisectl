@@ -29,6 +29,8 @@ const MOST_PLAN: usize = 64 * 1024;
 const LONGEST_LOOK: Duration = Duration::from_secs(5);
 
 const NO_FINDINGS: &str = "Some of what the review has found can't be read any more.";
+const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
+    any more, so no agent gets it.";
 const NO_TESTS: &str = "What the last run of the tests said can't be read any more.";
 
 impl Works {
@@ -75,7 +77,7 @@ fn slow() -> Failure {
 }
 
 fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkPage {
-    let told = beside.told.as_ref();
+    let (told, words) = (beside.told.as_ref(), beside.words.as_ref());
     let story_changed = told.and_then(|told| told.changed);
     let plan = plan::newest(&steps.items).map(|(text, at)| SeenPlan {
         text: start_of(&clean_lines(text), MOST_PLAN),
@@ -87,6 +89,9 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         unread.push(NO_TESTS.into());
         None
     });
+    if beside.are_words_lost {
+        unread.push(LOST_WORDS.into());
+    }
     let looks = empty_looks(&steps.items);
     let mut steps = past(steps.items);
     steps.retain(|step| !looks.contains(&step.id));
@@ -97,6 +102,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         story_changed,
         steps,
         earlier,
+        words: words.map(|words| clean_lines(words.as_str())),
         to_settle: None,
         plan,
         tests,

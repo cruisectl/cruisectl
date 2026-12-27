@@ -473,8 +473,9 @@ fn story_answers() -> [StoryAnswer; 15] {
     ]
 }
 
-fn actions() -> [Action; 5] {
+fn actions() -> [Action; 6] {
     [
+        Action::move_exactly(key(), status("In Progress"), status("In Review")),
         Action::MoveStory {
             key: key(),
             to: status("Done").id,
@@ -483,6 +484,7 @@ fn actions() -> [Action; 5] {
                 id: "resolution".into(),
                 value: "1".into(),
             }],
+            exactly: None,
         },
         Action::Rank {
             key: key(),
@@ -578,7 +580,7 @@ fn deeds_to_do() -> Vec<ToEngine> {
         errand: Box::new(deed.into()),
         consent,
     });
-    let whole = [errand(), start_errand()].map(|errand| ToEngine::Do {
+    let whole = [errand(), start_errand(), team_errand()].map(|errand| ToEngine::Do {
         id: 1,
         me: Some(alex().id),
         errand: Box::new(errand),

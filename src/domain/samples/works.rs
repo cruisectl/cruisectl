@@ -243,6 +243,11 @@ pub fn work_views() -> Vec<WorkView> {
     std::iter::once(first).chain(rest).collect()
 }
 
+pub fn own_words() -> OwnWords {
+    let words = OwnWords::of("Only Visa for now.\nNo new form.");
+    words.expect("not too long").expect("words")
+}
+
 pub fn work_requests() -> Vec<WorkRequest> {
     let work = WorkId(Uuid::from_u128(1));
     let start = |is_known: bool| {
@@ -259,6 +264,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
                 name: "OpenCode".into(),
                 model: is_known.then(|| "openai/gpt-5".into()),
             },
+            words: is_known.then(own_words),
             asks_copilot: is_known,
         })
     };

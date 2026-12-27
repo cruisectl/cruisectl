@@ -1,6 +1,6 @@
 //! What is only read while somebody looks at it, with every variant.
 
-use super::{alex, at, place, pr_id, settling, sha, spent};
+use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review};
 use crate::domain::work::{
     HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
 };
@@ -20,7 +20,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Workflows { .. }
         | Subject::Inputs { .. }
         | Subject::Deployments { .. }
-        | Subject::Work(_) => {}
+        | Subject::Work(_)
+        | Subject::ToReview { .. } => {}
     }
     match content {
         Content::Changes(_)
@@ -33,7 +34,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Workflows(_)
         | Content::Inputs(_)
         | Content::Deployments(_)
-        | Content::Work(_) => {}
+        | Content::Work(_)
+        | Content::ToReview(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -137,6 +139,10 @@ pub fn subjects() -> Vec<Subject> {
             run: 7,
         },
         Subject::Work(WorkId(Uuid::from_u128(1))),
+        Subject::ToReview {
+            story: key(),
+            repo: REPO.into(),
+        },
     ]
 }
 
@@ -189,6 +195,7 @@ pub fn contents() -> Vec<Content> {
             .into_iter()
             .map(|page| Content::Work(Box::new(page))),
     )
+    .chain(to_review().map(Content::ToReview))
     .collect()
 }
 
@@ -236,6 +243,7 @@ fn work_pages() -> Vec<WorkPage> {
         story_changed: Some(at(3)),
         steps: steps.collect(),
         earlier: 2,
+        words: Some("Only Visa".into()),
         to_settle: None,
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),

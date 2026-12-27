@@ -425,6 +425,13 @@ mod tests {
         assert_eq!(lines, expected);
     }
 
+    /// The reviewer names the places of its findings by these numbers.
+    #[test]
+    fn a_line_that_moves_up_does_not_spoil_the_numbers() {
+        let lines = shown_now(&file("a.rs", whole("a\nb\n"), whole("b\nb\n")))["lines"].clone();
+        assert_eq!(lines, "@@ -1,2 +1,2 @@\n-a\n b\n+b\n");
+    }
+
     #[test]
     fn each_kind_of_change_is_named() {
         let new = shown_now(&file("a.rs", None, whole("one\n")));

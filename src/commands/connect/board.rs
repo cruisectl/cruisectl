@@ -2,30 +2,43 @@
 
 use tokio::runtime::Runtime;
 
-use super::{Context, nothing_saved};
+use super::Context;
 use crate::config::setup::{SetupError, Talk};
 use crate::jira::{BoardChoice, Client, boards, rights};
+use crate::ports::PortError;
+
+/// Why there is no board yet.
+pub(super) enum NoBoard {
+    Setup(SetupError),
+    Jira(PortError),
+}
+
+impl<E: Into<SetupError>> From<E> for NoBoard {
+    fn from(error: E) -> Self {
+        Self::Setup(error.into())
+    }
+}
 
 /// Asks for a project until it has a board, and then which one it is.
 pub(super) fn pick_board(
     context: &mut Context,
     runtime: &Runtime,
     client: &Client,
-) -> Result<u64, String> {
-    let flags = context.flags.clone();
+) -> Result<u64, NoBoard> {
     let talk = &mut context.talk();
-    let failed = |error: SetupError| error.to_string();
     loop {
         let question = "Key of your Jira project, such as PAY";
-        let project = talk.ask(question).map_err(failed)?.to_uppercase();
+        let project = talk.ask(question)?.to_uppercase();
         let choices = if project.is_empty() {
             Err("Please type a project.".to_string())
         } else {
-            runtime.block_on(find(client, &project, &flags))?
+            runtime
+                .block_on(find(client, &project))
+                .map_err(NoBoard::Jira)?
         };
         match choices {
-            Ok(choices) => return choose(talk, &choices).map_err(failed),
-            Err(why) => talk.say(&why).map_err(|error| failed(error.into()))?,
+            Ok(choices) => return Ok(choose(talk, &choices)?),
+            Err(why) => talk.say(&why)?,
         }
     }
 }
@@ -34,16 +47,14 @@ pub(super) fn pick_board(
 async fn find(
     client: &Client,
     project: &str,
-    flags: &str,
-) -> Result<Result<Vec<BoardChoice>, String>, String> {
-    let failed = |error| nothing_saved(error, flags);
-    if !rights(client, project).await.map_err(failed)?.can_see {
+) -> Result<Result<Vec<BoardChoice>, String>, PortError> {
+    if !rights(client, project).await?.can_see {
         return Ok(Err(format!(
             "You can't see the project {project}. Check its key, or ask a Jira \
              administrator for access."
         )));
     }
-    let found = boards(client, project).await.map_err(failed)?;
+    let found = boards(client, project).await?;
     if found.is_empty() {
         return Ok(Err(format!(
             "{project} has no board that you can see. Create one in Jira, or type \

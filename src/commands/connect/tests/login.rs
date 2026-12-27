@@ -147,7 +147,7 @@ fn a_running_engine_hears_of_a_new_login() {
         world.save("old-token");
         let engine = engine_of(&world, PROTOCOL, 0, Duration::ZERO);
 
-        let outcome = world.run(command, "pay\n");
+        let outcome = world.run(command, "pay\n\n");
 
         assert_eq!(outcome.result, Ok(()));
         let heard = engine.join().expect("engine");
@@ -166,7 +166,7 @@ fn setup_with_the_variable_mentions_a_running_engine() {
         world.env = Some((VARIABLE, "env-token"));
         let engine = has_engine.then(|| engine_of(&world, PROTOCOL, 0, Duration::ZERO));
 
-        let outcome = world.run(&["setup"], "pay\n");
+        let outcome = world.run(&["setup"], "pay\n\n");
 
         assert_eq!(outcome.result, Ok(()));
         assert_eq!(
