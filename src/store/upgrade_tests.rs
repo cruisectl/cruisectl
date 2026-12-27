@@ -149,7 +149,10 @@ fn newer_database_is_refused() {
 
     let error = Store::open(&path).expect_err("too new");
 
-    assert!(matches!(error, StoreError::Newer { .. }), "{error}");
+    assert_eq!(
+        error.to_string(),
+        "This database was made by a newer cruisectl. Please update."
+    );
     assert_eq!(fs::read(&path).expect("read"), before);
 }
 

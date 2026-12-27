@@ -3,15 +3,16 @@
 //! Nothing here changes a database. The user gets the command and decides: what was
 //! saved since the update isn't in the copy.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
+use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags};
 
-use super::look::{Look, look};
+use super::look::{Look, NEWEST, look};
 use super::{BUSY_LIMIT, is_damaged, suffixed};
 use crate::clean::clean;
 use crate::files::is_missing;
@@ -25,11 +26,21 @@ const SIDES: [&str; 3] = ["-wal", "-shm", ""];
 /// alone could put the copy over the newer database.
 const LONGEST_COMMAND: usize = 2000;
 
+/// What a user can do whose database is newer than this program.
 #[derive(Debug)]
-pub enum WayBack {
+pub struct WayBack {
+    best: Best,
+    /// Copies that are damaged, the last one first. Only those that are newer than the
+    /// best one.
+    damaged: Vec<PathBuf>,
+}
+
+#[derive(Debug)]
+enum Best {
     /// No command if it can't be shown as it is.
     Copy {
         copy: PathBuf,
+        made: Timestamp,
         command: Option<String>,
     },
     NoCopy,
@@ -39,101 +50,177 @@ pub enum WayBack {
     },
 }
 
+/// What a copy is good for.
+enum Fit {
+    Good,
+    /// This program can't open it either.
+    Newer,
+    Damaged,
+}
+
 impl WayBack {
-    /// Looks for the newest copy that a program with this version of the database can
-    /// open.
-    pub(super) fn find(database: &Path, latest: i64) -> Self {
-        let copies = match copies(database) {
-            Ok(copies) => copies,
-            Err(error) => {
-                return Self::Unclear {
-                    path: database.parent().unwrap_or(database).to_path_buf(),
-                    reason: error.to_string(),
-                };
-            }
-        };
-        for copy in copies {
-            match can_open(&copy, latest) {
-                Ok(true) => {
-                    let command = command(database, &copy);
-                    return Self::Copy { copy, command };
-                }
-                Ok(false) => {}
-                Err(reason) => return Self::Unclear { path: copy, reason },
-            }
-        }
-        Self::NoCopy
+    /// Looks for the newest copy that this program can open.
+    pub fn find(database: &Path) -> Self {
+        Self::find_for(database, i64::try_from(NEWEST).unwrap_or(i64::MAX))
     }
+
+    /// The same for a program with this version of the database.
+    pub(super) fn find_for(database: &Path, latest: i64) -> Self {
+        let mut damaged = Vec::new();
+        let best = best(database, latest, &mut damaged);
+        let best = best.unwrap_or_else(|(path, reason)| Best::Unclear { path, reason });
+        Self { best, damaged }
+    }
+}
+
+/// Fails with the path that couldn't be checked, and why. An older copy doesn't take its
+/// place, since the user wouldn't know what is missing in that.
+fn best(
+    database: &Path,
+    latest: i64,
+    damaged: &mut Vec<PathBuf>,
+) -> Result<Best, (PathBuf, String)> {
+    for (made, copy) in copies(database)? {
+        match fit(&copy, latest) {
+            Ok(Fit::Good) => {
+                let command = command(database, &copy);
+                return Ok(Best::Copy {
+                    copy,
+                    made,
+                    command,
+                });
+            }
+            Ok(Fit::Newer) => {}
+            Ok(Fit::Damaged) => damaged.push(copy),
+            Err(reason) => return Err((copy, reason)),
+        }
+    }
+    Ok(Best::NoCopy)
 }
 
 impl fmt::Display for WayBack {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Self::Copy { copy, command } => {
-                write!(
-                    f,
-                    "Or go back to the copy from before an update: {}\n\
-                     What was saved after that isn't in it. ",
-                    copy.display()
-                )?;
-                match command {
-                    Some(command) => write!(
-                        f,
-                        "The newer database stays beside it until you delete it. \
-                         This does it, then start cruisectl again:\n{command}"
-                    ),
-                    None => write!(f, "How to do it: {DOCS}"),
-                }
-            }
-            Self::NoCopy => {
+        match &self.best {
+            Best::Copy { copy, made, .. } => write!(
+                f,
+                "Or go back to the copy of {}, from before an update: {}",
+                made.strftime("%Y-%m-%d %H:%M UTC"),
+                copy.display()
+            ),
+            Best::NoCopy => {
                 f.write_str("There is no copy from before an update that this version can open.")
             }
-            Self::Unclear { path, reason } => write!(
+            Best::Unclear { path, reason } => write!(
                 f,
-                "There may be a copy from before an update, but {} could not be checked: {reason}. \
-                 How to go back to one: {DOCS}",
+                "There may be a copy from before an update, but {} could not be checked: \
+                 {reason}. How to go back to one: {DOCS}",
                 path.display()
             ),
+        }?;
+        if let Some(last) = self.damaged.first() {
+            write!(f, "\nA later copy is damaged: {}", last.display())?;
+            match self.damaged.len() - 1 {
+                0 => {}
+                more => write!(f, " (and {more} more)")?,
+            }
+        }
+        let Best::Copy { command, .. } = &self.best else {
+            return Ok(());
+        };
+        f.write_str("\nWhat was saved after that date isn't in it. ")?;
+        match command {
+            Some(command) => write!(
+                f,
+                "The newer database stays beside it until you delete it. \
+                 This does it, then start cruisectl again:\n{command}"
+            ),
+            None => write!(f, "How to do it: {DOCS}"),
         }
     }
 }
 
-/// The copies that updates left, the last one first. The number in the name doesn't
-/// tell which: whoever went back once can have a later copy with a lower one.
-fn copies(database: &Path) -> io::Result<Vec<PathBuf>> {
-    let (Some(folder), Some(name)) = (database.parent(), database.file_name()) else {
-        return Ok(Vec::new());
-    };
-    let start = format!("{}.before-v", name.to_string_lossy());
-    let mut copies: Vec<(SystemTime, PathBuf)> = Vec::new();
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let number = name.to_str().and_then(|name| name.strip_prefix(&start));
-        if number.is_none_or(|number| number.parse::<u32>().is_err()) {
-            continue;
-        }
-        let about = entry.path().metadata()?;
-        if about.is_file() {
-            copies.push((about.modified()?, entry.path()));
+/// The copies that updates left with their dates, the last one first. The number in the
+/// name doesn't tell which: whoever went back once can have a later copy with a lower one.
+fn copies(database: &Path) -> Result<Vec<(Timestamp, PathBuf)>, (PathBuf, String)> {
+    let names = names_of_copies(database).map_err(|error| {
+        let folder = database.parent().unwrap_or(database);
+        (folder.to_path_buf(), error.to_string())
+    })?;
+    let mut copies = Vec::new();
+    for copy in names {
+        match date(&copy) {
+            Ok(Some(made)) => copies.push((made, copy)),
+            Ok(None) => {}
+            Err(reason) => return Err((copy, reason)),
         }
     }
     copies.sort();
-    Ok(copies.into_iter().rev().map(|(_, copy)| copy).collect())
+    copies.reverse();
+    Ok(copies)
 }
 
-/// Whether the copy is whole and not newer than `latest`. In doubt, says why.
-fn can_open(copy: &Path, latest: i64) -> Result<bool, String> {
+/// `None` if there is no such file.
+fn date(copy: &Path) -> Result<Option<Timestamp>, String> {
+    if is_missing(copy) {
+        return Ok(None);
+    }
+    let about = copy.metadata().map_err(|error| error.to_string())?;
+    if !about.is_file() {
+        return Ok(None);
+    }
+    let made = about.modified().map_err(|error| error.to_string())?;
+    let made = Timestamp::try_from(made).map_err(|error| error.to_string())?;
+    Ok(Some(made))
+}
+
+pub(super) fn name_of_copy(database: &Path, version: impl fmt::Display) -> PathBuf {
+    suffixed(database, &format!(".before-v{version}"))
+}
+
+/// Each copy of which something is there, even if it's only a half one or a file beside
+/// it. Not just those up to the version of the database: whoever went back can have
+/// copies that newer versions made.
+pub(super) fn names_of_copies(database: &Path) -> io::Result<BTreeSet<PathBuf>> {
+    let (Some(folder), Some(name)) = (database.parent(), database.file_name()) else {
+        return Ok(BTreeSet::new());
+    };
+    let start = format!("{}.before-v", name.to_string_lossy());
+    let mut copies = BTreeSet::new();
+    for entry in fs::read_dir(folder)? {
+        let name = entry?.file_name();
+        let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(&start)) else {
+            continue;
+        };
+        let version = rest.split(['.', '-']).next().unwrap_or(rest);
+        if version.parse::<u32>().is_ok() {
+            copies.insert(name_of_copy(database, version));
+        }
+    }
+    Ok(copies)
+}
+
+/// In doubt, says why.
+fn fit(copy: &Path, latest: i64) -> Result<Fit, String> {
     let version = match look(copy).map_err(|error| error.to_string())? {
         Look::Version(version) => i64::from(version),
-        Look::Missing | Look::Empty | Look::Other | Look::CutOff(_) => return Ok(false),
+        Look::Missing | Look::Empty | Look::Other | Look::CutOff(_) => return Ok(Fit::Damaged),
     };
-    if !(1..=latest).contains(&version) {
-        return Ok(false);
+    if version > latest {
+        return Ok(Fit::Newer);
     }
-    match is_whole(copy) {
-        Err(error) if is_damaged(&error) => Ok(false),
-        is_whole => is_whole.map_err(|error| error.to_string()),
+    // Only a new database without anything in it has version 0.
+    let is_whole = match is_whole(copy) {
+        Err(error) if is_damaged(&error) => false,
+        is_whole => is_whole.map_err(|error| error.to_string())? && version > 0,
+    };
+    if !is_whole {
+        return Ok(Fit::Damaged);
+    }
+    // The check has moved them into the copy, unless another program uses it.
+    match suffixed(copy, "-wal").metadata() {
+        Ok(beside) if beside.len() > 0 => Err("another program uses it".into()),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.to_string()),
+        _ => Ok(Fit::Good),
     }
 }
 
@@ -146,18 +233,23 @@ fn is_whole(copy: &Path) -> rusqlite::Result<bool> {
 }
 
 /// Moves the newer database aside and the copy into its place. It only renames, so a
-/// full disk can't stop it halfway, and each step needs the one before.
+/// full disk can't stop it halfway. Each step needs the one before, and the first ones make
+/// sure that nothing happens if the same command runs again later, such as from the
+/// history of a shell.
 fn command(database: &Path, copy: &Path) -> Option<String> {
     let aside = free_name(database);
-    let mut moves = Vec::new();
+    let mut steps = vec![format!("test -e {}", quoted(copy)?)];
+    for side in SIDES {
+        steps.push(format!("test ! -e {}", quoted(&suffixed(&aside, side))?));
+    }
     for side in SIDES {
         let from = suffixed(database, side);
         if !is_missing(&from) {
-            moves.push(command_to_move(&from, &suffixed(&aside, side))?);
+            steps.push(command_to_move(&from, &suffixed(&aside, side))?);
         }
     }
-    moves.push(command_to_move(copy, database)?);
-    let command = moves.join(" && ");
+    steps.push(command_to_move(copy, database)?);
+    let command = steps.join(" && ");
     (command.len() <= LONGEST_COMMAND).then_some(command)
 }
 

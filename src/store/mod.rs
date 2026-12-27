@@ -204,8 +204,8 @@ const MIGRATIONS: &[&str] = &[
 
 #[derive(Debug, Error)]
 pub enum StoreError {
-    #[error("This database was made by a newer cruisectl. Please update.\n{way_back}")]
-    Newer { way_back: WayBack },
+    #[error("This database was made by a newer cruisectl. Please update.")]
+    Newer,
     #[error("Could not set up {}: {source}. Check the folder and its permissions.", path.display())]
     File { path: PathBuf, source: io::Error },
     #[error(
@@ -313,13 +313,12 @@ impl Store {
         let version = stored_version(path)?;
         let latest = i64::try_from(migrations.len()).unwrap_or(i64::MAX);
         if version > latest {
-            let way_back = WayBack::find(path, latest);
-            return Err(StoreError::Newer { way_back });
+            return Err(StoreError::Newer);
         }
         let mut conn = Connection::open(path)?;
         // Version 0 is a new file: there is nothing to keep yet.
         if version > 0 && version < latest {
-            let copy = suffixed(path, &format!(".before-v{latest}"));
+            let copy = go_back::name_of_copy(path, latest);
             back_up(&conn, &copy, version)?;
         }
         // Deleted rows are overwritten, not just left out.

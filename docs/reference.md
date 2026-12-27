@@ -280,14 +280,14 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
 
 1. Stop the engine: `cruisectl stop`.
 2. Install the older version.
-3. Put the newer database aside and the copy in its place. Take the copy with the latest date (`ls -lt` shows it first):
+3. Put the newer database aside and the copy in its place. Take the copy with the latest date (`ls -lt` shows it first). If there is a `cruisectl.db.newer` already, use another name that isn't there yet in all three lines, such as `cruisectl.db.newer-2`. If `mv` asks whether it may overwrite a file, say no:
 
    ```
    cd ~/.local/share/cruisectl/default
-   mv cruisectl.db-wal cruisectl.db.newer-wal
-   mv cruisectl.db-shm cruisectl.db.newer-shm
-   mv cruisectl.db cruisectl.db.newer
-   mv cruisectl.db.before-v12 cruisectl.db
+   mv -i cruisectl.db-wal cruisectl.db.newer-wal
+   mv -i cruisectl.db-shm cruisectl.db.newer-shm
+   mv -i cruisectl.db cruisectl.db.newer
+   mv -i cruisectl.db.before-v12 cruisectl.db
    ```
 
    The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.
@@ -295,9 +295,12 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
 
 What you should know before you go back:
 
-- What cruisectl saved after the update isn't in the copy, such as the log of your actions, your sessions, links between pull requests and stories, and the work of agents. What is in Jira and GitHub already stays there.
+- What cruisectl saved after the date of the copy isn't in it, such as the log of your actions, your sessions, and links between pull requests and stories. What is in Jira and GitHub already stays there.
+- Work of agents that wasn't over at that time goes on from where it was then, even if the newer version has done the next steps already. This can cost money again.
 - The copy has only the database. Drafts of stories, changes, comments and logged time are files of their own. If you changed one with the newer version, the older one may not open it. Then it says so and leaves the draft alone.
-- The copies can hold stories of your company. They stay until you log out of Jira or connect another account. cruisectl never deletes the newer database that you put aside, so delete it yourself when you no longer need it.
+- The copies can hold stories of your company. They stay until you log out of Jira or connect another account. cruisectl never deletes the newer database that you put aside, also not when you log out, so delete it and the files beside it yourself when you no longer need them.
+
+To use the newer data again, stop the engine and install the newer version. Then do the same the other way round: put `cruisectl.db` and the files beside it aside under a new name, and give the three files with `.newer` their old names back. What you did with the older version isn't in them. If you don't do this, the newer version goes on with the older data.
 
 ## Files
 

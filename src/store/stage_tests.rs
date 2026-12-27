@@ -119,5 +119,5 @@ fn a_build_without_stages_refuses_the_database() {
     assert_eq!(store.recent_log(5).expect("log").items, [entry("moved")]);
     drop(store);
     let error = Store::open_with(&path, &MIGRATIONS[..2]).expect_err("too new");
-    assert!(matches!(error, StoreError::Newer { .. }), "{error}");
+    assert!(matches!(error, StoreError::Newer), "{error}");
 }
