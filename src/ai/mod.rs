@@ -87,6 +87,12 @@ impl Program {
         }
     }
 
+    /// The one that is called this in a terminal and in the settings.
+    pub fn named(command: &str) -> Option<Self> {
+        let mut all = Self::ALL.into_iter();
+        all.find(|program| program.command() == command)
+    }
+
     /// Those that write stories if the settings name none.
     pub fn usual() -> impl Iterator<Item = Self> {
         let all = Self::ALL.into_iter();

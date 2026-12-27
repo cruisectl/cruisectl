@@ -12,7 +12,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::*;
-use crate::ai::{AiError, Service};
+use crate::ai::{AiError, Program, Service};
 use crate::domain::samples::details;
 use crate::pty::is_host;
 

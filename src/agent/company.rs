@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 use tokio::task::spawn_blocking;
 
-use super::{Runner, claude, codex, opencode, plain};
+use super::agents::agent_of;
+use super::{Runner, plain};
 use crate::ai::Program;
 use crate::clean::clean;
 
@@ -57,14 +58,14 @@ pub(crate) enum Found {
 
 impl Runner {
     pub(super) fn company_folder(&self, program: Program) -> PathBuf {
-        let company = company_of(program);
+        let company = agent_of(program).map(|agent| agent.company());
         self.company
             .join(company.map_or("", |company| company.folder))
     }
 
     /// Why no agent may start with what a company has set for this program.
     pub(super) async fn why_company_stops(&self, program: Program) -> Option<String> {
-        let company = company_of(program)?;
+        let company = agent_of(program).ok()?.company();
         let folder = self.company_folder(program);
         let looked = folder.clone();
         let looking = spawn_blocking(move || {
@@ -101,16 +102,6 @@ impl Runner {
         };
         let reading = spawn_blocking(read).await;
         reading.unwrap_or_else(|_| Err(unread(program, &folder)))
-    }
-}
-
-/// No agent starts with Copilot CLI yet.
-fn company_of(program: Program) -> Option<&'static Company> {
-    match program {
-        Program::Claude => Some(&claude::COMPANY),
-        Program::OpenCode => Some(&opencode::COMPANY),
-        Program::Codex => Some(&codex::COMPANY),
-        Program::Copilot => None,
     }
 }
 
