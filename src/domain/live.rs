@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::StoryKey;
+use super::work::SeenTests;
 
 /// How to start an agent for a story. Nothing is sent to an agent by looking.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +42,27 @@ pub struct AgentRepo {
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
+    pub prepare: Preparing,
+}
+
+/// What happens in the work folder before an agent starts there, as the settings have it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Preparing {
+    /// A command. It runs unless it has worked there before.
+    pub setup: Option<String>,
+    /// How long that may take.
+    pub minutes: u32,
+    /// Files that Git ignores, from the user's own folder.
+    pub files: Vec<CopiedFile>,
+}
+
+/// The agent can read it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopiedFile {
+    /// As in the settings.
+    pub path: String,
+    /// It looks like that, or nobody could look.
+    pub may_be_secret: bool,
 }
 
 /// An AI program that the settings name for a repo.
@@ -87,6 +109,7 @@ pub struct AgentStart {
     pub instructions: String,
     /// As in the [`AgentOffer`] that they saw.
     pub task: String,
+    pub prepare: Preparing,
     /// The agent gets a fresh Git folder if this is still why it needs one, as in
     /// [`AgentAnswer::NeedsFresh`].
     pub fresh: Option<String>,
@@ -141,6 +164,12 @@ pub enum AgentAnswer {
         /// What they can do in place of that.
         instead: String,
     },
+    /// Nothing has started, because the setup failed or took too long.
+    NotPrepared {
+        run: Box<SeenTests>,
+        /// As in [`AgentAnswer::NeedsLogin`].
+        notes: Vec<String>,
+    },
     /// Nothing has started. For the user.
     Failed(String),
 }
@@ -157,6 +186,7 @@ impl AgentOffer {
         self.story == start.story
             && self.task == start.task
             && repo.is_some_and(|repo| repo.branch.as_ref() == Ok(&start.branch))
+            && repo.is_some_and(|repo| repo.prepare == start.prepare)
             && agent.is_some_and(|agent| agent.model == start.model)
     }
 }

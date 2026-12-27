@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use tokio_util::sync::CancellationToken;
 
 use super::beside::Beside;
 use super::failure::without_work;
@@ -14,7 +15,7 @@ use crate::agent::AgentPlace;
 use crate::clean::clean;
 use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha};
-use crate::engine::works::{Failure, Folders};
+use crate::engine::works::{Cut, Failure, Folders, Prepared};
 use crate::git::{
     AgentGit, Created, GitError, Imported, LostCommit, Trashed, WorkFolder, WorkFolders,
 };
@@ -91,6 +92,14 @@ pub trait LiveFolders: Send + Sync {
     /// gets one, and the one before is put aside with all that is in it.
     async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen>;
 
+    /// Copies what the settings name into the folder and runs their setup there, see
+    /// [`Folders::prepare`]. It can take many minutes.
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        stop: CancellationToken,
+    ) -> Result<Cut<Prepared>, Failure>;
+
     /// Keeps the user's Git away from what the agent may have put there, and looks what is
     /// checked out. To be called every few seconds.
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure>;
@@ -125,6 +134,14 @@ impl LiveFolders for GitFolders {
             }
             (refused, _) => refused,
         })
+    }
+
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        stop: CancellationToken,
+    ) -> Result<Cut<Prepared>, Failure> {
+        self.prepare_folder(work, stop).await
     }
 
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {
@@ -470,6 +487,17 @@ impl LiveFolders for Beside<GitFolders> {
             Err(NotOpen::Failed(failure)) => Err(without_work(failure).into()),
             opened => opened,
         }
+    }
+
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        stop: CancellationToken,
+    ) -> Result<Cut<Prepared>, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { LiveFolders::prepare(&*inner, &work, stop).await })
+            .await
+            .map_err(without_work)
     }
 
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {

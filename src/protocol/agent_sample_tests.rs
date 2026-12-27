@@ -1,6 +1,7 @@
 //! The messages about agents in terminals in the sample.
 
 use super::*;
+use crate::domain::work::{SeenTests, TestsEnd};
 
 /// Fails to compile when a variant is added. Then add it to the sample too.
 fn check_that_the_sample_has_all_variants() {
@@ -18,9 +19,21 @@ fn check_that_the_sample_has_all_variants() {
             | AgentAnswer::OpenWork(_)
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
+            | AgentAnswer::NotPrepared { .. }
             | AgentAnswer::Failed(_) => {}
         }
     };
+}
+
+fn preparing() -> Preparing {
+    Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+    }
 }
 
 fn offer() -> AgentOffer {
@@ -47,6 +60,7 @@ fn offer() -> AgentOffer {
         agents,
         has_tests: true,
         asks_copilot: true,
+        prepare: preparing(),
     };
     AgentOffer {
         story: key(),
@@ -80,6 +94,7 @@ pub fn to_engine() -> Vec<ToEngine> {
         branch: "feat/PAY-1-pay-by-card".into(),
         instructions: "Build it.".into(),
         task: "# Rules".into(),
+        prepare: preparing(),
         fresh: Some("The agent before has a commit.".into()),
     };
     let requests = [
@@ -119,6 +134,17 @@ pub fn to_ui() -> Vec<ToUi> {
         AgentAnswer::NeedsFresh {
             why: "The agent before has a commit.".into(),
             instead: "Merge it.".into(),
+        },
+        AgentAnswer::NotPrepared {
+            run: Box::new(SeenTests {
+                command: Some("npm ci".into()),
+                how: TestsEnd::Code(1),
+                output: "1 failed".into(),
+                blocked: vec!["example.com".into()],
+                is_memory_open: true,
+                at: at(2),
+            }),
+            notes: vec!["The branch was there already.".into()],
         },
         AgentAnswer::Failed("Not now.".into()),
     ];

@@ -1,0 +1,223 @@
+//! What happens in the work folder before an agent starts there: the user sees it first, and
+//! also why it failed.
+
+use crossterm::event::KeyCode;
+use cruisectl::domain::work::{SeenTests, TestsEnd};
+use cruisectl::domain::{AgentAnswer, AgentOffer, CopiedFile, Preparing};
+use insta::assert_snapshot;
+
+use super::starting::*;
+use super::support::*;
+
+fn file(path: &str, may_be_secret: bool) -> CopiedFile {
+    CopiedFile {
+        path: path.into(),
+        may_be_secret,
+    }
+}
+
+fn preparing() -> Preparing {
+    Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: vec![file("config/local.toml", false), file(".env.test", true)],
+    }
+}
+
+fn with_setup(prepare: Preparing) -> AgentOffer {
+    let mut offer = offer(STORY);
+    offer.repos[0].prepare = prepare;
+    offer
+}
+
+fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
+    AgentAnswer::NotPrepared {
+        run: Box::new(SeenTests {
+            command: Some("npm ci".into()),
+            how,
+            output: output.into(),
+            blocked: blocked.iter().map(ToString::to_string).collect(),
+            is_memory_open: false,
+            at: now(),
+        }),
+        notes: vec!["The branch was on GitHub already.".into()],
+    }
+}
+
+fn long() -> String {
+    let lines = (1..=40).map(|line| format!("npm says {line}"));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// In one line, without the frame.
+fn words(ui: &Ui) -> String {
+    let text = ui.text().replace(['│', '\n'], " ");
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn sent() -> (Ui, u64) {
+    let mut ui = with_form(with_setup(preparing()));
+    ui.size = (80, 24);
+    let (ask, _) = starts(&ui.ctrl('s'));
+    (ui, ask)
+}
+
+#[test]
+fn the_form_names_the_setup_and_each_copied_file() {
+    let mut ui = with_form(with_setup(preparing()));
+    ui.size = (80, 24);
+    assert_snapshot!(ui.text());
+    let (_, start) = starts(&ui.ctrl('s'));
+    assert_eq!(start.prepare, preparing());
+    let text = words(&ui);
+    assert!(text.contains("The setup can take up to 15 min."), "{text}");
+}
+
+#[test]
+fn only_what_the_settings_name_is_on_the_form() {
+    let harmless = Preparing {
+        setup: None,
+        files: vec![file("config/local.toml", false)],
+        ..preparing()
+    };
+    let mut ui = with_form(with_setup(harmless));
+    let text = words(&ui);
+    assert!(!text.contains("your setup runs"), "{text}");
+    assert!(text.contains("copies of these files of yours: config/local.toml"));
+    assert!(!text.contains("hold secrets"), "{text}");
+    starts(&ui.ctrl('s'));
+    assert!(ui.shows("A new work folder can take"), "{}", ui.text());
+
+    let text = words(&form());
+    assert!(!text.contains("files of yours"), "{text}");
+}
+
+#[test]
+fn a_text_of_the_settings_can_not_change_the_screen() {
+    let strange = Preparing {
+        setup: Some("npm\u{1b}[2J ci".into()),
+        minutes: 1,
+        files: vec![file("a\u{202e}b.env", true)],
+    };
+    let text = words(&with_form(with_setup(strange)));
+    assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text}");
+    assert!(text.contains("up to 1 minute: npm"), "{text}");
+}
+
+#[test]
+fn nobody_agrees_to_files_that_they_can_not_see() {
+    let many = (1..=60).map(|at| file(&format!("config/number-{at}.toml"), false));
+    let many = Preparing {
+        files: many.collect(),
+        ..preparing()
+    };
+    let mut ui = with_form(with_setup(many));
+    ui.size = (80, 24);
+    assert!(ui.shows("Make the window larger"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+    ui.size = (160, 45);
+    assert!(
+        words(&ui).contains("config/number-60.toml"),
+        "{}",
+        ui.text()
+    );
+    starts(&ui.ctrl('s'));
+}
+
+#[test]
+fn the_output_and_the_next_step_are_shown() {
+    let (mut ui, ask) = sent();
+    let blocked = ["example.com isn't on the list of allowed hosts"];
+
+    answer(&mut ui, ask, failed(TestsEnd::Code(1), &blocked, &long()));
+
+    assert_snapshot!(ui.text());
+    ui.key(KeyCode::Home);
+    assert!(ui.shows("npm says 1 "), "{}", ui.text());
+    assert!(!ui.shows("npm says 40"), "{}", ui.text());
+    // The task is there again for the next start.
+    ui.click("shop/billing-api");
+    assert!(!ui.shows("npm says"), "{}", ui.text());
+    assert!(ui.shows("It also gets this"), "{}", ui.text());
+}
+
+#[test]
+fn the_reason_says_which_setting_helps() {
+    let many = ["a is out", "b is out", "c is out", "d is out", "e is out"];
+    for (how, blocked, expected) in [
+        (
+            TestsEnd::TimeUp,
+            &[][..],
+            "The setup \"npm ci\" took too long, so no agent has started. If it needs longer, raise \
+             \"setup_minutes\" in your settings. The branch was on GitHub already.",
+        ),
+        (
+            TestsEnd::Code(127),
+            &[],
+            "failed with exit code 127, so no agent has started. A program was missing. If it is in \
+             your home folder, add its folder to \"tools\" in your settings. The",
+        ),
+        (
+            TestsEnd::Signal,
+            &many,
+            "was ended from outside, so no agent has started. It could not reach everything: a is \
+             out, b is out, c is out, 2 more. Add the servers that it needs to \"package_servers\" in \
+             your settings. The",
+        ),
+        (
+            TestsEnd::Code(2),
+            &[],
+            "failed with exit code 2, so no agent has started. The branch",
+        ),
+    ] {
+        let (mut ui, ask) = sent();
+        ui.size = (160, 45);
+        answer(&mut ui, ask, failed(how, blocked, "x"));
+        let text = words(&ui);
+        assert!(text.contains(expected), "{expected}\n{}", ui.text());
+    }
+}
+
+#[test]
+fn a_setup_that_wrote_nothing_leaves_the_task_there() {
+    let (mut ui, ask) = sent();
+    answer(&mut ui, ask, failed(TestsEnd::Code(1), &[], " \n"));
+    assert!(words(&ui).contains("It wrote nothing."), "{}", ui.text());
+    assert!(ui.shows("It also gets this"), "{}", ui.text());
+}
+
+/// It goes on without the form.
+#[test]
+fn a_form_that_was_closed_says_that_the_setup_failed() {
+    let (mut ui, ask) = sent();
+    ui.size = (160, 24);
+    ui.key(ESC);
+    assert!(ui.shows("The agent still starts."), "{}", ui.text());
+    answer(&mut ui, ask, failed(TestsEnd::Code(1), &[], &long()));
+    let text = words(&ui);
+    assert!(
+        text.contains("No agent has started for PAY-155, because the setup failed. Start it again"),
+        "{text}"
+    );
+    assert!(!text.contains("npm says"), "{text}");
+}
+
+#[test]
+fn the_user_hears_that_the_setup_changed() {
+    let (mut ui, ask) = sent();
+    let other = Preparing {
+        setup: Some("npm install".into()),
+        ..preparing()
+    };
+    answer(
+        &mut ui,
+        ask,
+        AgentAnswer::Changed(Box::new(with_setup(other))),
+    );
+    let text = words(&ui);
+    assert!(
+        text.contains("because the setup or a copied file changed"),
+        "{text}"
+    );
+    assert!(text.contains("npm install"), "{text}");
+}

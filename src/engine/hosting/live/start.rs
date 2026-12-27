@@ -5,10 +5,12 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use super::offer::{agent_now, program};
+use super::prepare::as_in_settings;
 use super::{Claim, Live, is_taken};
 use crate::agent::AgentPlace;
 use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
 use crate::ai::Choice;
+use crate::config::Prepare;
 use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount};
 use crate::engine::Engine;
@@ -25,7 +27,7 @@ const OTHER_SETTINGS: &str =
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
 
-const ASK_IN_FORM: &str =
+pub(super) const ASK_IN_FORM: &str =
     "Start an agent for the story instead: the form shows what you can do about it.";
 
 const NO_WORKS: &str = "The database can't be read, so nobody knows whether another agent works \
@@ -42,6 +44,8 @@ pub(super) struct Ready {
     pub resumes: Option<Uuid>,
     /// Why the user wants a fresh Git folder for it.
     pub fresh: Option<String>,
+    /// What the settings name for the folder.
+    pub prepare: Prepare,
 }
 
 /// An agent that runs, and what the engine needs to look after it.
@@ -111,6 +115,7 @@ impl Engine {
             claim,
             resumes: None,
             fresh: start.fresh,
+            prepare: as_in_settings(start.prepare),
         };
         let answer = self.launch(host, live, account, ready, screen).await;
         drop(token);
@@ -133,6 +138,7 @@ impl Engine {
             claim,
             resumes,
             fresh,
+            prepare,
         } = ready;
         let conversation = job.conversation.id;
         let continues = job.continues_after_limit;
@@ -147,6 +153,10 @@ impl Engine {
             }
             Err(NotOpen::Failed(failure)) => return Err(format!("{}.", failure.why)),
         };
+        if let Err(refused) = live.prepare(host, &work, &opening.notes).await {
+            live.folders.leave(&opening.place).await;
+            return refused.answer(resumes.is_none());
+        }
         let runs = Runs::Agent {
             agent: agent.id.clone(),
             story: work.story.clone(),
@@ -165,7 +175,7 @@ impl Engine {
                 None => OTHER_SETTINGS,
                 Some(_) => OTHER_MEANWHILE,
             };
-            let given = (&opening.place, continues);
+            let given = (&opening.place, continues, &prepare);
             let wanted = self.still_wants(host, &work, &agent, given, changed).await;
             // A conversation that goes on is about no story of the board.
             let is_same_board = || match resumes {
@@ -208,14 +218,14 @@ impl Engine {
     }
 
     /// Whether the user still wants this agent to see the code of the repo, with all that it was
-    /// given: its place, and whether it goes on after a limit. If not, it is the error
+    /// given: its place with what was put there, and whether it goes on after a limit. If not, it is the error
     /// `changed`, since the agent would have that until its end.
     async fn still_wants(
         &self,
         host: &Host,
         work: &WorkPlace,
         agent: &AgentKind,
-        (place, continues): (&AgentPlace, bool),
+        (place, continues, prepare): (&AgentPlace, bool, &Prepare),
         changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
@@ -227,6 +237,7 @@ impl Engine {
         let in_words = |failure: Failure| format!("{}.", failure.why);
         let repo = repo_in(&config, &work.repo, &work.story).map_err(in_words)?;
         let gives_the_same = config.continue_after_limit == continues
+            && repo.prepare == *prepare
             && servers(&repo.network) == servers(&place.network)
             && tools_of(repo).await.map_err(in_words)? == place.tools;
         if gives_the_same {

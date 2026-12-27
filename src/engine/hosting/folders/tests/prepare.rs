@@ -20,7 +20,7 @@ async fn site(more: &str) -> Option<Site> {
 
 async fn prepare(site: &Site) -> Result<Prepared, Failure> {
     let stop = CancellationToken::new();
-    match site.folders.prepare(&place(), stop).await? {
+    match Folders::prepare(&site.folders, &place(), stop).await? {
         Cut::Done(prepared) => Ok(prepared),
         Cut::Stopped => panic!("nobody stopped it"),
     }
@@ -84,7 +84,7 @@ async fn a_failed_setup_runs_again() {
     }
     let stop = CancellationToken::new();
     stop.cancel();
-    let stopped = site.folders.prepare(&place(), stop).await;
+    let stopped = Folders::prepare(&site.folders, &place(), stop).await;
     assert_eq!(stopped, Ok(Cut::Stopped));
     assert_eq!(site.temps(), 0);
 }
@@ -99,7 +99,7 @@ async fn a_setup_that_changes_a_known_file_is_a_question() {
     let why = format!(
         "The setup changed files that Git sees, so they would get into the pull request: \
          total.rs. Use a command that leaves them as they are, such as npm ci. Then undo these \
-         changes in {folder} and go on"
+         changes in {folder} and try again"
     );
     for _ in 0..2 {
         let failure = prepare(&site).await.expect_err("a question");
@@ -122,7 +122,7 @@ async fn new_files_and_lost_changes_are_named_as_what_they_are() {
     let why = format!(
         "{undid} The setup changed files that Git sees, so they would get into the pull request: \
          made.txt. {other}, or add new ones to .gitignore: made.txt. Then undo these changes in \
-         {} and go on",
+         {} and try again",
         folder.display()
     );
     assert_eq!(failure.why, why);
@@ -133,7 +133,7 @@ async fn new_files_and_lost_changes_are_named_as_what_they_are() {
     set(&site, "setup = \"git checkout --quiet HEAD -- total.rs\"");
     let failure = prepare(&site).await.expect_err("a question");
     let why = format!(
-        "{undid} {other}. Then write what is missing in {} again, or go on without it",
+        "{undid} {other}. Then write what is missing in {} again, or try again without it",
         folder.display()
     );
     assert_eq!((failure.why, failure.again), (why, false));

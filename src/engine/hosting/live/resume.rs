@@ -15,6 +15,7 @@ use crate::domain::work::{Conversation, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, JiraAccount, OpenWork};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
+use crate::engine::hosting::folders::repo_in;
 use crate::engine::works::Failure;
 use crate::store::{Program as Runs, SavedSession};
 use crate::terminal::{Colors, Size};
@@ -62,6 +63,8 @@ impl Engine {
         if let Some(why) = agent.why_not.clone() {
             return Err(why);
         }
+        let repo = repo_in(&config, &place.repo, &place.story).map_err(|failure| why(&failure))?;
+        let prepare = repo.prepare.clone();
         let claim = self.claim_for(host, live, &place).await?;
         let job = LiveJob {
             choice: Choice {
@@ -85,6 +88,7 @@ impl Engine {
             claim,
             resumes: Some(session),
             fresh: None,
+            prepare,
         };
         self.launch(host, live, account, ready, screen).await
     }

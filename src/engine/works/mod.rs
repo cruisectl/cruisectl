@@ -62,6 +62,7 @@ use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};

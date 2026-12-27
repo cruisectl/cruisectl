@@ -162,7 +162,7 @@ pub enum GitError {
     /// judge that then.
     #[error(
         "Could not read the note about the setup, {}: {why}. Undo what the setup may have changed \
-         in the work folder, delete this note, and go on.",
+         in the work folder, delete this note, and try again.",
         path.display()
     )]
     SetupNote { path: PathBuf, why: String },

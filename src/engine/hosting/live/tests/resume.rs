@@ -11,6 +11,7 @@ use crate::domain::{
     Actor, AgentAnswer, AgentRequest, How, JiraAccount, OpenWork, Session, SessionState,
 };
 use crate::engine::hosting::folders::NotOpen;
+use crate::engine::works::{Prepared, TestRun};
 use crate::protocol::ActionOutcome;
 use crate::store::{Program, SavedSession};
 
@@ -577,4 +578,38 @@ async fn a_look_that_takes_too_long_says_so() {
     stage.fake.now().open_work_hangs = true;
     let answer = stage.ask(AgentRequest::OpenWork(id)).await;
     assert_eq!(failed(answer), "The look took too long.");
+}
+
+/// Only the form for a new agent has room for what a setup writes.
+#[tokio::test]
+async fn an_agent_whose_setup_fails_now_does_not_go_on() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    // It counts as it is now, and the user has it in the settings.
+    *stage.settings.lock().expect("no panic") = of_repo("setup = \"npm ci\"\n");
+    let end = crate::agent::TestEnd {
+        how: crate::agent::TestStop::TimeUp,
+        code: None,
+        output: "a secret".into(),
+        tests: Vec::new(),
+        is_whole: true,
+        is_memory_open: false,
+        blocked: Vec::new(),
+    };
+    let run = TestRun {
+        command: "npm ci".into(),
+        end,
+    };
+    stage.fake.now().prepared = Some(Ok(Prepared::Failed(run)));
+
+    let why = failed(stage.resume(id).await);
+
+    assert_eq!(
+        why,
+        "The setup failed, so the agent can't go on. Start an agent for the story instead: the \
+         form shows what you can do about it."
+    );
+    assert!(!stage.fake.has_job());
+    stage.fake.now().prepared = Some(Ok(Prepared::Already));
+    started(stage.resume(id).await);
 }

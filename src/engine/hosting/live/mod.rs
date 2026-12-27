@@ -7,6 +7,7 @@ mod demo;
 mod follow;
 mod left;
 mod offer;
+mod prepare;
 mod resume;
 mod start;
 
@@ -23,6 +24,7 @@ use crate::agent::live::LiveAgents;
 use crate::clean::clean;
 use crate::domain::{AgentAnswer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
+use crate::engine::blocking::Repeated;
 use crate::terminal::{Colors, Size};
 
 /// Between two looks at a folder in which an agent works.
@@ -43,6 +45,8 @@ pub(super) struct Live {
     pause: Duration,
     /// Where all work folders are.
     root: PathBuf,
+    /// Looks into the files that agents get from the user, on whatever disk they are.
+    files: Arc<Repeated<Vec<bool>>>,
 }
 
 impl Live {
@@ -56,6 +60,7 @@ impl Live {
             tasks: TaskTracker::new(),
             pause: PAUSE,
             root: data.join(WORK),
+            files: Arc::default(),
         }
     }
 }

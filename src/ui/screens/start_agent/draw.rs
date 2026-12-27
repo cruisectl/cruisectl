@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{AgentSheet, Problem, Row};
-use crate::domain::{AgentKind, ByItself};
+use crate::domain::{AgentKind, ByItself, CopiedFile, Preparing};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
@@ -252,9 +252,16 @@ impl AgentSheet {
         values
     }
 
-    /// What the user agrees to if the agent works by itself.
+    /// What the user agrees to besides the rows above.
     fn about(&self, columns: usize, with_how: bool) -> Vec<String> {
-        let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
+        let columns = columns.saturating_sub(1);
+        if !self.is_alone {
+            let texts = self
+                .repo()
+                .map_or_else(Vec::new, |repo| before(&repo.prepare));
+            return texts.iter().flat_map(|text| wrap(text, columns)).collect();
+        }
+        let Some(limits) = self.offer.by_itself else {
             return Vec::new();
         };
         let ByItself { hours, dollars } = limits;
@@ -286,7 +293,6 @@ impl AgentSheet {
         if self.repo().is_some_and(|repo| !repo.has_tests) {
             texts.push(NO_TESTS.into());
         }
-        let columns = columns.saturating_sub(1);
         texts.iter().flat_map(|text| wrap(text, columns)).collect()
     }
 
@@ -411,8 +417,14 @@ impl AgentSheet {
     fn draw_task(&self, frame: &mut Frame, name: Rect, area: Rect, theme: Theme, hits: &Hits) {
         let area = indented(area);
         let columns = usize::from(area.width);
-        let (rows, place) = self.task.view(columns, usize::from(area.height));
-        let title = titled("It also gets this", rows.len(), place);
+        let (rows, place) = self.reader().view(columns, usize::from(area.height));
+        let has_written = self.problem.as_ref().is_some_and(|x| x.written.is_some());
+        let name_of_text = if has_written {
+            "The setup wrote this"
+        } else {
+            "It also gets this"
+        };
+        let title = titled(name_of_text, rows.len(), place);
         self.draw_name(frame, name, Row::Task, &title, theme);
         if self.focus == Row::Task {
             hits.choose(name);
@@ -451,7 +463,8 @@ impl AgentSheet {
     fn reasons(&self, columns: usize) -> Vec<String> {
         let problem = self.problem.as_ref();
         let rows = self.why(columns);
-        let must_read = |x: &&Problem| x.command.is_some() || x.fresh.is_some();
+        let must_read =
+            |x: &&Problem| x.command.is_some() || x.fresh.is_some() || x.written.is_some();
         let Some(problem) = problem.filter(must_read) else {
             return cut_rows(rows, MOST_REASONS, columns);
         };
@@ -501,6 +514,39 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
     } else {
         format!("{name}:")
     }
+}
+
+/// What happens in the folder before an agent in a terminal starts. The user agrees to all of it.
+fn before(prepare: &Preparing) -> Vec<String> {
+    let mut texts = Vec::new();
+    if let Some(setup) = &prepare.setup {
+        let minutes = match prepare.minutes {
+            1 => "1 minute".into(),
+            minutes => format!("{minutes} minutes"),
+        };
+        texts.push(format!(
+            "First, your setup runs in its folder, unless it has worked there before. It may take \
+             up to {minutes}: {}",
+            clean(setup)
+        ));
+    }
+    let names = |all: Vec<&CopiedFile>| {
+        let names: Vec<String> = all.iter().map(|file| clean(&file.path)).collect();
+        names.join(", ")
+    };
+    if !prepare.files.is_empty() {
+        let all = names(prepare.files.iter().collect());
+        texts.push(format!("It gets copies of these files of yours: {all}"));
+    }
+    let secret = prepare.files.iter().filter(|file| file.may_be_secret);
+    let secret: Vec<&CopiedFile> = secret.collect();
+    if !secret.is_empty() {
+        texts.push(format!(
+            "The agent can read {}, which may hold secrets.",
+            names(secret)
+        ));
+    }
+    texts
 }
 
 /// An agent with its model, if it has to use one.

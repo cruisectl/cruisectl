@@ -26,6 +26,7 @@ use crate::ui::theme::Theme;
 const NO_STORY: &str = "Agents work on stories. Open one, or go to one in a list.";
 const LOOKING: &str = "Asking Jira for the story.";
 const STARTING: &str = "Starting. A new work folder can take some minutes.";
+const SETTING_UP: &str = "Starting. The setup can take up to";
 const HANDING_OVER: &str = "Handing it over.";
 const STILL_HANDED: &str = "The story is still being handed over. You'll see here how that ends.";
 const STARTED: &str = "The agent has started.";
@@ -101,7 +102,10 @@ impl Starting {
             Some(sheet) => {
                 let what = match self.waits_for {
                     Some((Question::Work(_), _)) => HANDING_OVER,
-                    _ => STARTING,
+                    _ => match sheet.setup_minutes() {
+                        Some(minutes) => &format!("{SETTING_UP} {minutes} min."),
+                        None => STARTING,
+                    },
                 };
                 let doing = seconds.map(|seconds| format!("{what} ({seconds} s)"));
                 sheet.draw(frame, body, theme, hits, doing.as_deref());
@@ -440,6 +444,14 @@ impl App {
                     }
                 }
             }
+            AgentAnswer::NotPrepared { run, notes } if is_awaited => {
+                if let Some(starting) = self.starting() {
+                    starting.waits_for = None;
+                    if let Some(sheet) = &mut starting.sheet {
+                        sheet.say_unprepared(&run, &notes);
+                    }
+                }
+            }
             AgentAnswer::NeedsLogin {
                 why,
                 command,
@@ -467,6 +479,15 @@ impl App {
                 "No agent has started for {}. {why} Start it again to go on without that.",
                 asked.story
             )),
+            AgentAnswer::NotPrepared { notes, .. } if asked.starts => {
+                let text = format!(
+                    "No agent has started for {}, because the setup failed. Start it again to run \
+                     that once more and see what it writes. {}",
+                    asked.story,
+                    notes.join(" ")
+                );
+                self.messages.fail(text.trim_end());
+            }
             AgentAnswer::Failed(why) if asked.starts => self
                 .messages
                 .fail(&format!("No agent has started for {}. {why}", asked.story)),
@@ -474,6 +495,7 @@ impl App {
             | AgentAnswer::Changed(_)
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
+            | AgentAnswer::NotPrepared { .. }
             | AgentAnswer::Failed(_)
             | AgentAnswer::OpenWork(_) => {}
         }

@@ -424,8 +424,9 @@ fn is_blocked(here: &Place, root: &Path, path: &Path) -> Result<bool, GitError> 
     Ok(false)
 }
 
-/// Also if nobody can read it.
-fn looks_private(root: &Path, path: &Path) -> bool {
+/// Whether this file in the folder looks like a key or a login. Also if nobody can read it.
+/// It reads from the disk.
+pub fn looks_private(root: &Path, path: &Path) -> bool {
     let start = Place::open(root).and_then(|here| here.start_of(path, START));
     start.map_or(true, |start| is_private(path, &start))
 }

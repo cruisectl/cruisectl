@@ -28,9 +28,9 @@ use crate::engine::Engine;
 use crate::engine::hosting::folders::{LiveFolders, Look, NotOpen, Opening};
 use crate::engine::hosting::live::Live;
 use crate::engine::hosting::{AgentLogins, Host};
-use crate::engine::works::Failure;
 use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
+use crate::engine::works::{Cut, Failure, Prepared};
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
@@ -68,6 +68,8 @@ pub struct Now {
     /// What the agent gets there: servers with packages, and folders with programs.
     pub servers: Vec<String>,
     pub tools: Vec<PathBuf>,
+    /// What comes of the setup. It takes as long as the engine lets it if there is nothing.
+    pub prepared: Option<Result<Prepared, Failure>>,
     pub login_opens: Result<(), NotOpened>,
     pub looks: Result<Look, Failure>,
     /// What isn't saved while an agent works.
@@ -103,6 +105,7 @@ impl Fake {
             opens: Ok(()),
             servers: Vec::new(),
             tools: Vec::new(),
+            prepared: Some(Ok(Prepared::Nothing)),
             login_opens: Ok(()),
             looks: Ok(Look {
                 commit: Some(commit()),
@@ -196,6 +199,22 @@ impl LiveFolders for Fake {
             commit: commit(),
             notes: now.notes.clone(),
         })
+    }
+
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        stop: CancellationToken,
+    ) -> Result<Cut<Prepared>, Failure> {
+        let prepared = self.now().prepared.clone();
+        if prepared != Some(Ok(Prepared::Nothing)) {
+            self.note(format!("prepare {}", on(work)));
+        }
+        if let Some(prepared) = prepared {
+            return prepared.map(Cut::Done);
+        }
+        stop.cancelled().await;
+        Ok(Cut::Stopped)
     }
 
     async fn look(&self, _: &WorkPlace) -> Result<Look, Failure> {
@@ -335,7 +354,7 @@ impl Stage {
         self.begin_with_live(live);
     }
 
-    fn live(&self) -> Live {
+    pub fn live(&self) -> Live {
         let agents = Arc::new(self.fake.clone());
         let mut live = Live::new(self.fake.clone(), agents, self.dir.path());
         live.pause = Duration::from_millis(10);
@@ -529,6 +548,7 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         branch: repo.branch.clone().expect("a branch"),
         instructions: offer.instructions.clone(),
         task: offer.task.clone(),
+        prepare: repo.prepare.clone(),
         fresh: None,
     }
 }

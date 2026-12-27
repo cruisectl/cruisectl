@@ -80,7 +80,7 @@ pub struct SeenPlan {
     pub is_old: bool,
 }
 
-/// The last run of our own tests.
+/// The last run of our own tests, or of a setup.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenTests {
     /// `None` if the settings name no command, so nobody has tested anything.
@@ -95,6 +95,15 @@ pub struct SeenTests {
     /// Nothing limited their memory.
     pub is_memory_open: bool,
     pub at: Timestamp,
+}
+
+/// What they wrote must not get into a log.
+impl fmt::Debug for SeenTests {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SeenTests")
+            .field("how", &self.how)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

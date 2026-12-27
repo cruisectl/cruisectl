@@ -194,7 +194,7 @@ async fn a_note_that_nobody_can_read_is_an_error() {
         let begun = folders.begin_setup(&story.folder, "x", &git).await;
         let error = begun.expect_err("nobody can read it");
         let way_out = "Undo what the setup may have changed in the work folder, delete this note, \
-                       and go on.";
+                       and try again.";
         let text = error.to_string();
         assert!(text.contains(way_out), "{text}");
         assert!(text.contains(".git/cruisectl-setup.json"), "{text}");

@@ -200,8 +200,8 @@ pub(super) fn ended(command: &str, end: TestEnd, what: &str) -> Result<Cut<TestR
 fn has_changed(files: &SetupFiles, folder: &WorkFolder) -> Failure {
     let folder = folder.path().display();
     question(if files.changed.is_empty() {
-        format!("{files}. Then write what is missing in {folder} again, or go on without it")
+        format!("{files}. Then write what is missing in {folder} again, or try again without it")
     } else {
-        format!("{files}. Then undo these changes in {folder} and go on")
+        format!("{files}. Then undo these changes in {folder} and try again")
     })
 }
