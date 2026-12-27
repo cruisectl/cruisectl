@@ -50,7 +50,7 @@ impl App {
             for place in area.positions() {
                 frame.buffer_mut()[place]
                     .set_symbol(symbol)
-                    .set_style(self.theme.dim());
+                    .set_style(self.theme.line());
             }
             self.hits.add(area, Target::Border(border));
         }
@@ -201,7 +201,7 @@ impl App {
         frame.render_widget(Clear, area);
         let block = Block::bordered()
             .border_type(BorderType::Double)
-            .border_style(self.theme.key())
+            .border_style(self.theme.here())
             .title(Span::styled(" Here ", self.theme.selected()));
         frame.render_widget(block, area);
     }

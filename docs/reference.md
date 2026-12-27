@@ -103,6 +103,25 @@ next_tab = ["g t"]
 
 A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
 
+## Colors and signs
+
+cruisectl uses the colors of your terminal. If the terminal shows at least 256 colors and says how yours look, those that are too pale on your background are mixed with the color of your text until they are easier to read. Some, such as tmux, only say how the text and the background look. There, cruisectl uses its own red, green, magenta and cyan that you can read on your background. cruisectl asks for them when it starts, so start it again after you change the colors. To see no colors, set `NO_COLOR=1`.
+
+| Sign | Plain | Meaning |
+|---|---|---|
+| `?` | `?` | Asks you |
+| `!` | `!` | Look at this |
+| `✗` | `x` | Failed |
+| `●` | `*` | At work now |
+| `○` | `o` | Waits for others or for its turn |
+| `✓` | `v` | Done and fine |
+| `–` | `-` | Over without a result, such as cancelled |
+| `=` | `=` | Paused, can go on |
+| `~` | `~` | Not known or not proven |
+| `■` | `#` | Selected |
+
+You get the plain signs in the console of Linux (`TERM=linux`) and with a language setting without UTF-8, such as `LANG=C`.
+
 ## The engine
 
 cruisectl starts a background process, the engine, which keeps running when you close the UI. To stop it, type `:shutdown` in the UI, or run:

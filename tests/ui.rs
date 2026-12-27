@@ -94,6 +94,7 @@ mod ui {
     mod session_notes;
     mod settling;
     mod shell;
+    mod signs;
     mod since;
     mod size;
     mod skipped;

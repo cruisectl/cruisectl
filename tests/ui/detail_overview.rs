@@ -52,12 +52,12 @@ fn the_overview_says_which_of_two_sprints_with_one_name_it_is() {
 fn the_overview_counts_what_is_open() {
     let ui = overview(139);
     assert_eq!(value(&ui, "Checks"), "● 1 running, 2 queued, 1 passed");
-    assert_eq!(value(&ui, "Reviews"), "● Jonas waiting");
+    assert_eq!(value(&ui, "Reviews"), "○ Jonas waiting");
     assert_eq!(value(&ui, "Comments"), "2 open, 2 done");
     assert_eq!(value(&ui, "Agent"), "None");
 
     let ui = overview(133);
-    assert_eq!(value(&ui, "Reviews"), "● Lena waiting   ✓ Jonas approved");
+    assert_eq!(value(&ui, "Reviews"), "○ Lena waiting   ✓ Jonas approved");
     assert_eq!(value(&ui, "Checks"), "None ran yet");
     assert_eq!(value(&ui, "Comments"), "None");
 
@@ -309,7 +309,7 @@ fn a_team_is_marked_and_needs_no_time() {
         }];
     });
 
-    assert_eq!(value(&ui, "Reviews"), "● Alex (team) waiting");
+    assert_eq!(value(&ui, "Reviews"), "○ Alex (team) waiting");
     let lines = body(&ui);
     let row = lines.iter().find(|line| line.contains("Review #85"));
     let row = row.expect("somebody has to review");

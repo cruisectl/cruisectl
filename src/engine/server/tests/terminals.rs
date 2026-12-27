@@ -94,6 +94,7 @@ async fn start(setup: &Setup, script: &str) -> Uuid {
         args: vec!["-c".into(), script.into()],
         folder: setup.folder.path().canonicalize().expect("a path"),
         env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        more: Vec::new(),
         size: pty::Size {
             rows: 24,
             columns: 80,
