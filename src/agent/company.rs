@@ -83,7 +83,7 @@ impl Runner {
         &self,
         program: Program,
     ) -> Result<Vec<Map<String, Value>>, String> {
-        let Some(company) = company_of(program) else {
+        let Ok(company) = agent_of(program).map(Agent::company) else {
             return Ok(Vec::new());
         };
         let folder = self.company_folder(program);
