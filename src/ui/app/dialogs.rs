@@ -323,7 +323,7 @@ impl App {
         }
     }
 
-    /// Every key except the answers and those for scrolling is ignored. Nothing
+    /// Every key except the answers and those for scrolling only gets a word why. Nothing
     /// counts before the question was drawn. A yes or a skip has to wait for a
     /// moment, and a yes also for the end of the text. A no counts at once, unless
     /// it closes a text of somebody else that is shown only here.
@@ -338,6 +338,7 @@ impl App {
             if question.takes_answers(now) {
                 return self.skip_undo(id);
             }
+            question.on_other_key(event, now);
             return Vec::new();
         }
         if let Some(doubt) = question.is_not_there(event, now) {
@@ -348,13 +349,7 @@ impl App {
         let is_no = can_say_no && is_plain(event, 'n') || event.code == KeyCode::Esc;
         let no = is_no && question.takes_no(now);
         if !(yes || no) {
-            match event.code {
-                KeyCode::Down => question.scroll_down(),
-                KeyCode::Up => question.scroll_up(),
-                _ if is_plain(event, 'j') => question.scroll_down(),
-                _ if is_plain(event, 'k') => question.scroll_up(),
-                _ => {}
-            }
+            question.on_other_key(event, now);
             return Vec::new();
         }
         let shown = question.notice;

@@ -29,6 +29,12 @@ pub(in crate::ui) struct List {
     visible: Cell<usize>,
 }
 
+/// What a key does to the list.
+enum Step {
+    To(usize),
+    Pick(usize),
+}
+
 impl List {
     /// `None` without anything to pick.
     pub fn new(options: Vec<Choice>) -> Option<Self> {
@@ -42,13 +48,31 @@ impl List {
 
     /// Jira's ID of the entry that was picked with this key.
     pub fn on_key(&mut self, event: KeyEvent) -> Option<String> {
+        match self.step(event)? {
+            Step::To(index) => {
+                self.cursor = Some(index);
+                None
+            }
+            Step::Pick(index) => {
+                self.cursor = Some(index);
+                self.id(index)
+            }
+        }
+    }
+
+    /// Whether this key does something now.
+    pub fn knows(&self, event: KeyEvent) -> bool {
+        self.step(event).is_some()
+    }
+
+    fn step(&self, event: KeyEvent) -> Option<Step> {
         let last = self.options.len() - 1;
         let half = (self.visible.get() / 2).max(1);
         let is_ctrl = event.modifiers == KeyModifiers::CONTROL;
         let down = |rows| self.cursor.map_or(0, |at| at + rows);
         let up = |rows| self.cursor.map_or(0, |at| at.saturating_sub(rows));
-        let picked = match event.code {
-            KeyCode::Enter => return self.cursor.and_then(|at| self.id(at)),
+        let to = match event.code {
+            KeyCode::Enter => return self.cursor.map(Step::Pick),
             KeyCode::Down => down(1),
             KeyCode::Up => up(1),
             KeyCode::Home => 0,
@@ -61,15 +85,10 @@ impl List {
             // The first g of gg is enough, and the second one changes nothing.
             KeyCode::Char('g') => 0,
             KeyCode::Char('G') => last,
-            KeyCode::Char(c) => {
-                let index = self.numbered(c)?;
-                self.cursor = Some(index);
-                return self.id(index);
-            }
+            KeyCode::Char(c) => return self.numbered(c).map(Step::Pick),
             _ => return None,
         };
-        self.cursor = Some(picked.min(last));
-        None
+        Some(Step::To(to.min(last)))
     }
 
     /// The keys that work now. The first one is such as `1-3` until `Enter` has

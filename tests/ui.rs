@@ -128,6 +128,7 @@ mod ui {
     mod totals;
     mod trouble;
     mod undoing;
+    mod unheard;
     mod unsaved;
     mod way_back;
     mod wheel;

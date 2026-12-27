@@ -9,6 +9,7 @@ use ratatui::layout::Rect;
 use super::choices::page::{Asks, Entry, Page};
 use super::deeds::Asked;
 use super::hints::Hint;
+use super::unheard;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::theme::Theme;
 
@@ -49,7 +50,17 @@ impl TypedWord {
         if event.code == KeyCode::Esc && self.page.shown.was_drawn() {
             return Word::Cancelled;
         }
-        if !self.takes_answers(now) || self.page.on_scroll_key(event) {
+        self.page.unheard = None;
+        if !self.takes_answers(now) {
+            let is_text = matches!(event.code, KeyCode::Char(_));
+            self.page.unheard = Some(if is_text {
+                "That key came too soon. Type it again.".into()
+            } else {
+                unheard::too_soon(event)
+            });
+            return Word::Open;
+        }
+        if self.page.on_scroll_key(event) {
             return Word::Open;
         }
         self.page

@@ -253,6 +253,32 @@ fn the_typed_word_goes_to_the_engine() {
     ui.shows("text=<Go>");
 }
 
+/// The first letters would be missing, and nobody would know why.
+#[test]
+fn a_word_that_is_typed_too_soon_has_to_be_typed_again() {
+    let mut ui = Ui::sent("Go");
+    ui.answer(ActionOutcome::NeedsTyped {
+        question: "Deploy to production? Type production to go on.".into(),
+        word: "production".into(),
+    });
+    for (key, again) in [
+        (
+            KeyCode::Char('p'),
+            "! That key came too soon. Type it again.",
+        ),
+        (
+            KeyCode::Enter,
+            "! That key came too soon. Press Enter again.",
+        ),
+    ] {
+        assert_eq!(ui.app.on_key(key.into(), ui.now), []);
+        ui.shows(again);
+    }
+    ui.types("p");
+    assert!(!ui.text().contains("too soon"));
+    ui.shows("> p");
+}
+
 #[test]
 fn a_form_that_was_closed_too_early_comes_back_after_a_failure() {
     let mut ui = Ui::sent("Thanks");

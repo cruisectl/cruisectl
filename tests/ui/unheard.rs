@@ -1,0 +1,169 @@
+//! A key that does nothing in a question: the user learns why, and which ones count.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use cruisectl::protocol::ActionOutcome;
+use insta::assert_snapshot;
+
+use super::choosing::{TWO, field, needs, ways};
+use super::support::*;
+
+const Y: KeyCode = KeyCode::Char('y');
+const X: KeyCode = KeyCode::Char('x');
+const NOT_READ: &str = "Read to the end, then you can say yes.";
+
+fn too_soon(key: &str) -> String {
+    format!("! That key came too soon. Press {key} again.")
+}
+
+/// A question about the move with the ID 1.
+fn asking() -> Ui {
+    let mut ui = two_on_their_way();
+    ui.app.on_message(asks(1));
+    ui
+}
+
+#[test]
+fn an_early_yes_asks_for_another_one() {
+    let mut ui = asking();
+    assert!(!ui.shows("!"), "{}", ui.text());
+    for soon in [0, 399] {
+        assert_eq!(ui.key_after(soon, Y), []);
+        assert!(ui.shows(&too_soon("y")), "{}", ui.text());
+    }
+    assert_eq!(ui.key_after(400, Y), [act(1, move_story("PAY-129"), true)]);
+    assert!(!ui.shows("too soon"), "{}", ui.text());
+
+    // It is still held down.
+    let mut ui = asking();
+    ui.buffer();
+    let held = KeyEvent::new_with_kind(Y, KeyModifiers::NONE, KeyEventKind::Repeat);
+    assert_eq!(ui.app.on_key(held, now()), []);
+    assert!(ui.shows(&too_soon("y")), "{}", ui.text());
+
+    // An undo can be skipped too.
+    let mut ui = two_on_their_way();
+    ui.app.on_message(asks(2));
+    assert_eq!(ui.key_after(399, KeyCode::Char('u')), []);
+    assert!(ui.shows(&too_soon("u")), "{}", ui.text());
+}
+
+#[test]
+fn any_other_key_names_those_that_count() {
+    let (big_y, down) = (KeyCode::Char('Y'), KeyCode::Down);
+    // Nothing is hidden here, so moving does nothing either.
+    for key in [X, big_y, ENTER, down, KeyCode::Char('k')] {
+        // Also one that was meant for the screen before.
+        for after in [0, 1_000] {
+            let mut ui = asking();
+            assert_eq!(ui.key_after(after, key), []);
+            assert!(ui.shows("! Press y or n."), "{key} {}", ui.text());
+            assert!(ui.shows("Question 1?"), "{key} {}", ui.text());
+        }
+    }
+
+    let mut ui = two_on_their_way();
+    ui.app.on_message(asks(2));
+    ui.key(X);
+    assert!(ui.shows("! Press y, n or u."), "{}", ui.text());
+    assert_snapshot!("unheard_other_key", ui.text());
+    // The last key wins.
+    ui.key_after(10, Y);
+    assert!(!ui.shows("Press y, n or u."), "{}", ui.text());
+    assert!(ui.shows(&too_soon("y")), "{}", ui.text());
+    // And the next question knows nothing of it.
+    ui.keys("u");
+    ui.app.on_message(asks(2));
+    assert!(!ui.shows("!"), "{}", ui.text());
+}
+
+/// Terminals that tell this do so for every key.
+#[test]
+fn the_end_of_a_key_says_nothing() {
+    let mut ui = asking();
+    ui.buffer();
+    let up = KeyEvent::new_with_kind(X, KeyModifiers::NONE, KeyEventKind::Release);
+    assert_eq!(ui.app.on_key(up, now()), []);
+    assert!(!ui.shows("!"), "{}", ui.text());
+}
+
+#[test]
+fn a_long_question_says_when_a_yes_counts() {
+    let mut ui = two_on_their_way();
+    let text = "A long line of text about this.\n".repeat(40);
+    ui.app
+        .on_message(outcome(1, ActionOutcome::NeedsConfirmation(text)));
+    ui.size = (80, 24);
+    assert_snapshot!("unheard_to_read_80x24", ui.text());
+    assert!(ui.shows(NOT_READ), "{}", ui.text());
+    assert!(!ui.shows("!"), "{}", ui.text());
+
+    for key in [Y, X] {
+        assert_eq!(ui.key(key), []);
+        assert!(ui.shows(&format!("! {NOT_READ}")), "{}", ui.text());
+        ui.keys("j");
+        assert!(ui.shows(NOT_READ), "{}", ui.text());
+        assert!(!ui.shows("!"), "{}", ui.text());
+    }
+    ui.keys(&"j".repeat(40));
+    assert!(!ui.shows(NOT_READ), "{}", ui.text());
+    ui.key(X);
+    assert!(ui.shows("! Press y or n."), "{}", ui.text());
+    ui.keys("k");
+    assert!(!ui.shows("!"), "{}", ui.text());
+    assert_eq!(ui.key(Y).len(), 1);
+}
+
+#[test]
+fn a_list_names_the_keys_that_choose() {
+    let mut ui = two_on_their_way();
+    ui.app.on_message(ways(1, &TWO));
+    // Nothing is selected yet, and there is no third one.
+    for key in [ENTER, KeyCode::Char('3'), X] {
+        assert_eq!(ui.key(key), []);
+        assert!(ui.shows("! Press 1-2, j, k or Esc."), "{}", ui.text());
+    }
+    assert_eq!(ui.key_after(399, KeyCode::Char('1')), []);
+    assert!(ui.shows(&too_soon("1")), "{}", ui.text());
+
+    ui.keys("j");
+    assert!(!ui.shows("!"), "{}", ui.text());
+    assert_eq!(ui.key_after(399, ENTER), []);
+    assert!(ui.shows(&too_soon("Enter")), "{}", ui.text());
+    ui.key(X);
+    assert!(ui.shows("! Press Enter, j, k or Esc."), "{}", ui.text());
+
+    let mut ui = two_on_their_way();
+    ui.app.on_message(ways(2, &TWO));
+    assert_eq!(ui.key_after(399, KeyCode::Char('u')), []);
+    assert!(ui.shows(&too_soon("u")), "{}", ui.text());
+}
+
+#[test]
+fn a_text_says_only_that_enter_came_too_soon() {
+    let mut ui = two_on_their_way();
+    ui.app.on_message(needs(1, vec![field("Reason", &[])]));
+    assert_eq!(ui.key_after(0, ENTER), []);
+    assert!(ui.shows(&too_soon("Enter")), "{}", ui.text());
+    ui.key_after(0, X);
+    assert!(!ui.shows("!"), "{}", ui.text());
+
+    // The next field is a new question.
+    let mut ui = two_on_their_way();
+    ui.app
+        .on_message(needs(1, vec![field("One", &["A"]), field("Two", &[])]));
+    ui.key(X);
+    ui.keys("1");
+    assert!(ui.shows("Two"), "{}", ui.text());
+    assert!(!ui.shows("!"), "{}", ui.text());
+}
+
+/// It asks for dates and texts of its own, one after another.
+#[test]
+fn the_form_of_a_sprint_says_it_too() {
+    let mut ui = Ui::demo();
+    ui.command(":sprint create");
+    assert_eq!(ui.key_after(399, ENTER), []);
+    assert!(ui.shows(&too_soon("Enter")), "{}", ui.text());
+    ui.keys("S");
+    assert!(!ui.shows("too soon"), "{}", ui.text());
+}

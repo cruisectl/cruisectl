@@ -12,6 +12,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::questions::INNER;
+use super::unheard;
 use crate::domain::{Action, Choice, FieldAnswer, FieldAsk};
 use crate::ui::hits::Hits;
 use crate::ui::theme::Theme;
@@ -88,15 +89,14 @@ impl Choices {
         if event.code == KeyCode::Esc {
             return Reaction::Cancelled { is_undo };
         }
-        let takes_answers = page.shown.takes_answers(now);
         if is_undo && page.entry.is_skip(event) {
-            return if takes_answers {
-                Reaction::Skipped(self.id)
-            } else {
-                Reaction::Open
-            };
+            if page.shown.takes_answers(now) {
+                return Reaction::Skipped(self.id);
+            }
+            page.unheard = Some(unheard::too_soon(event));
+            return Reaction::Open;
         }
-        if page.entry.is_answer(event) && !takes_answers {
+        if !page.takes(event, now, is_undo) {
             return Reaction::Open;
         }
         let Some(value) = page.entry.on_key(event) else {

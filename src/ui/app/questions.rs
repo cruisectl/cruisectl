@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, OnceCell};
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -15,12 +15,14 @@ use uuid::Uuid;
 use super::deeds::Asked;
 use super::dialogs::{SKIP, STILL_FIRST};
 use super::hints::{Hint, place};
+use super::keys::is_plain;
 use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
 use super::shown::Shown;
 use super::sprints;
 use super::stopping::Unsaved;
+use super::unheard;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
@@ -108,6 +110,8 @@ pub(super) struct Question {
     last_offset: Cell<Option<usize>>,
     /// Whether the end of the text was drawn.
     read: Cell<bool>,
+    /// Why the last key did nothing.
+    unheard: Option<String>,
     shown: Shown,
 }
 
@@ -123,6 +127,7 @@ impl Question {
             offset: 0,
             last_offset: Cell::new(None),
             read: Cell::new(false),
+            unheard: None,
             shown: Shown::default(),
         }
     }
@@ -276,6 +281,7 @@ impl Question {
     pub fn show_again(&mut self) {
         self.offset = 0;
         self.read.set(false);
+        self.unheard = None;
         self.shown = Shown::default();
     }
 
@@ -309,12 +315,54 @@ impl Question {
         self.read.get() || !self.needs_reading
     }
 
+    /// Any key that is no answer, or none yet: it scrolls, or the question says why it
+    /// did nothing.
+    pub fn on_other_key(&mut self, event: KeyEvent, now: Timestamp) {
+        let scrolls = self.last_offset.get().is_some_and(|last| last > 0);
+        match event.code {
+            KeyCode::Down if scrolls => self.scroll_down(),
+            KeyCode::Up if scrolls => self.scroll_up(),
+            _ if scrolls && is_plain(event, 'j') => self.scroll_down(),
+            _ if scrolls && is_plain(event, 'k') => self.scroll_up(),
+            _ => self.unheard = Some(self.why_not(event, now)),
+        }
+    }
+
+    fn why_not(&self, event: KeyEvent, now: Timestamp) -> String {
+        if !self.was_read() {
+            return self.read_first().into();
+        }
+        let answers = self.answers(false);
+        let pressed = (event.code, event.modifiers);
+        let is_answer = |hint: &Hint| match hint.target {
+            Some(Target::Key(key)) => (key.code, key.modifiers) == pressed,
+            _ => false,
+        };
+        // Esc is a no, though only n is shown.
+        let is_answer = event.code == KeyCode::Esc || answers.iter().any(is_answer);
+        if is_answer && !self.takes_answers(now) {
+            unheard::too_soon(event)
+        } else {
+            unheard::others(&answers)
+        }
+    }
+
+    fn read_first(&self) -> &'static str {
+        if self.notice.is_some() {
+            "Read to the end, then you can answer."
+        } else {
+            "Read to the end, then you can say yes."
+        }
+    }
+
     pub fn scroll_down(&mut self) {
+        self.unheard = None;
         let last = self.last_offset.get().unwrap_or(0);
         self.offset = (self.offset + 1).min(last);
     }
 
     pub fn scroll_up(&mut self) {
+        self.unheard = None;
         // The window may have grown since the last key.
         let last = self.last_offset.get().unwrap_or(0);
         self.offset = self.offset.min(last).saturating_sub(1);
@@ -343,7 +391,10 @@ impl Question {
         }
         let shown = rows[offset..offset + visible].iter();
         let mut lines: Vec<Line> = shown.map(|row| Line::raw(row.as_str())).collect();
-        lines.push(Line::default());
+        lines.push(match &self.unheard {
+            None if !self.was_read() => Line::styled(self.read_first(), theme.dim()),
+            why => unheard::row(why.as_deref(), theme),
+        });
         let answers = self.answers(last > 0);
         lines.push(answers.iter().flat_map(|hint| hint.draw(theme)).collect());
         let row = lines.len() - 1;
