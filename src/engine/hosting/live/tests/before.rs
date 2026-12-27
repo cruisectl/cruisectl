@@ -339,6 +339,8 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
     for later in [
         kept.replace("\"claude\"", ""),
         kept.replace("claude", "claude: opus"),
+        // Not every folder of the repo allows it any more.
+        of_repo("\n[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n"),
         String::new(),
         "repos = 1".into(),
     ] {
