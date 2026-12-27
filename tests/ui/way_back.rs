@@ -68,7 +68,7 @@ fn is_list(ui: &Ui) -> bool {
 
 /// The backlog with PAY-142 on top of it, whose text has a link to PAY-151,
 /// and that one a link to PAY-133.
-fn first(data: Snapshot) -> Ui {
+pub fn first(data: Snapshot) -> Ui {
     let mut ui = open(":backlog", data);
     ui.size = (80, 45);
     ui.double_click("PAY-142");

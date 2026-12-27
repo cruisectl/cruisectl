@@ -322,6 +322,24 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_go_on() {
 }
 
 #[tokio::test]
+async fn an_agent_does_not_go_on_with_what_is_taken_out_meanwhile() {
+    for index in 0..3 {
+        let stage = Stage::new().await;
+        let line = stage.give_all()[index];
+        let id = stage.ended().await;
+        stage.take_out_meanwhile(line);
+
+        let why = failed(stage.resume(id).await);
+
+        assert!(
+            why.starts_with("Your settings changed meanwhile"),
+            "{line}{why}"
+        );
+        assert!(stage.session(id).can_resume);
+    }
+}
+
+#[tokio::test]
 async fn an_agent_that_can_not_go_on_leaves_nothing_and_can_be_tried_again() {
     let stage = Stage::new().await;
     let id = stage.ended().await;

@@ -3,7 +3,7 @@
 use tokio::runtime::Runtime;
 
 use super::Context;
-use crate::config::setup::{SetupError, Talk};
+use crate::config::setup::{SetupError, Talk, Wait, wait_for};
 use crate::jira::{BoardChoice, Client, boards, rights};
 use crate::ports::PortError;
 
@@ -25,16 +25,18 @@ pub(super) fn pick_board(
     runtime: &Runtime,
     client: &Client,
 ) -> Result<u64, NoBoard> {
-    let talk = &mut context.talk();
+    context.talk(|talk| pick(talk, runtime, client))
+}
+
+fn pick(talk: &mut dyn Talk, runtime: &Runtime, client: &Client) -> Result<u64, NoBoard> {
     loop {
         let question = "Key of your Jira project, such as PAY";
-        let project = talk.ask(question)?.to_uppercase();
+        let project = talk.ask(question, None)?.to_uppercase();
         let choices = if project.is_empty() {
             Err("Please type a project.".to_string())
         } else {
-            runtime
-                .block_on(find(client, &project))
-                .map_err(NoBoard::Jira)?
+            let found = wait_for(talk, runtime, Wait::JiraBoards, find(client, &project))?;
+            found.map_err(NoBoard::Jira)?
         };
         match choices {
             Ok(choices) => return Ok(choose(talk, &choices)?),
@@ -64,26 +66,24 @@ async fn find(
     Ok(Ok(found))
 }
 
-fn choose(talk: &mut Talk, boards: &[BoardChoice]) -> Result<u64, SetupError> {
+fn choose(talk: &mut dyn Talk, boards: &[BoardChoice]) -> Result<u64, SetupError> {
     if let [board] = boards {
         talk.say(&format!("Using the board \"{}\".", board.name))?;
         return Ok(board.id);
     }
-    for (at, board) in boards.iter().enumerate() {
-        let note = if board.has_sprints {
-            ""
-        } else {
-            " (without sprints)"
-        };
-        talk.say(&format!("{}. {}{note}", at + 1, board.name))?;
-    }
-    loop {
-        let answer = talk.ask("Number of your board")?;
-        let number = answer.parse::<usize>().ok();
-        let board = number.and_then(|number| boards.get(number.checked_sub(1)?));
-        match board {
-            Some(board) => return Ok(board.id),
-            None => talk.say(&format!("Type a number from 1 to {}.", boards.len()))?,
-        }
-    }
+    let options: Vec<_> = boards.iter().map(shown).collect();
+    let at = talk.choose("your board", &options)?;
+    boards
+        .get(at)
+        .map(|board| board.id)
+        .ok_or(SetupError::Cancelled)
+}
+
+fn shown(board: &BoardChoice) -> String {
+    let note = if board.has_sprints {
+        ""
+    } else {
+        " (without sprints)"
+    };
+    format!("{}{note}", board.name)
 }
