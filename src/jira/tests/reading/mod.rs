@@ -12,6 +12,7 @@ mod pages;
 mod rhythm;
 mod rights;
 mod trouble;
+mod ways;
 mod whole;
 
 use std::time::Duration;

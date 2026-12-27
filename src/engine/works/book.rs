@@ -1,5 +1,6 @@
 //! Saves works in the database, away from the thread of the engine.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -11,7 +12,10 @@ use super::entries::ACCEPTED;
 use super::outside::{Book, Page};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
-use crate::store::{Loaded, LostWork, Note, NoteKind, SavedWork, StepLine, Store, StoreError};
+use crate::domain::{ReadyBy, ReadyRecord, StoryKey};
+use crate::store::{
+    Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, Store, StoreError,
+};
 
 /// How long to try while another program has locked the database.
 const LOCKED_LIMIT: Duration = Duration::from_secs(5);
@@ -19,11 +23,93 @@ const PAUSE: Duration = Duration::from_millis(100);
 
 /// The store of a profile, which others may use as well.
 #[derive(Clone)]
-pub struct StoreBook(Arc<Mutex<Store>>);
+pub struct StoreBook {
+    store: Arc<Mutex<Store>>,
+    /// Hears of each saved answer whether a story is ready.
+    hears: Option<Hears>,
+}
+
+type Hears = Arc<dyn Fn(SavedReady, u64) + Send + Sync>;
+
+/// Two answers that are saved at the same moment can be told the other way round.
+static SAVES: AtomicU64 = AtomicU64::new(0);
+
+/// A higher number is a later save. Take it while nobody else can save.
+pub fn number_of_save() -> u64 {
+    SAVES.fetch_add(1, Ordering::Relaxed) + 1
+}
 
 impl StoreBook {
     pub fn new(store: Arc<Mutex<Store>>) -> Self {
-        Self(store)
+        Self { store, hears: None }
+    }
+
+    /// The number tells which of two answers was saved later.
+    #[must_use]
+    pub fn telling(self, hears: impl Fn(SavedReady, u64) + Send + Sync + 'static) -> Self {
+        Self {
+            hears: Some(Arc::new(hears)),
+            ..self
+        }
+    }
+
+    /// What is known about a story of this site.
+    pub async fn ready_of(
+        &self,
+        site: &str,
+        story: &StoryKey,
+    ) -> Result<Option<ReadyRecord>, StoreError> {
+        self.ready(site.into(), story.clone()).await
+    }
+
+    /// Saves this answer unless what is saved by now counts more, and returns the one that
+    /// counts. `before` is what was known when somebody began to look.
+    pub async fn keep_ready(
+        &self,
+        found: SavedReady,
+        before: Option<ReadyRecord>,
+    ) -> Result<ReadyRecord, StoreError> {
+        let (told, counts) = self
+            .call(move |store| {
+                let kept = store.ready_record(&found.site, &found.story)?;
+                let is_newer =
+                    |kept: &ReadyRecord| kept.is_newer_than(&found.record, before.as_ref());
+                // The user speaks about the story as it is right now.
+                let is_mine = found.record.by == ReadyBy::Me;
+                if !is_mine && kept.as_ref().is_some_and(is_newer) {
+                    return Ok((None, found.record.clone()));
+                }
+                let record = if is_mine {
+                    found.record.clone().over(kept)
+                } else {
+                    let record = found.record.clone().or_kept(kept, &found.record.story);
+                    record.unwrap_or_else(|| found.record.clone())
+                };
+                let saved = SavedReady {
+                    record: record.clone(),
+                    ..found.clone()
+                };
+                store.save_ready(&saved)?;
+                Ok((Some((saved, number_of_save())), record))
+            })
+            .await?;
+        if let Some((hears, told)) = self.hears.as_ref().zip(told) {
+            let (saved, number) = told;
+            hears(saved, number);
+        }
+        Ok(counts)
+    }
+
+    /// The same answer with another time, unless there is a newer answer by now.
+    pub async fn renew_ready(&self, old: SavedReady, new: SavedReady) -> Result<(), StoreError> {
+        self.call(move |store| {
+            let saved = store.ready_record(&old.site, &old.story)?;
+            if saved.is_some_and(|saved| saved == old.record) {
+                store.save_ready(&new)?;
+            }
+            Ok(())
+        })
+        .await
     }
 
     async fn call<T: Send + 'static>(
@@ -33,7 +119,7 @@ impl StoreBook {
         let began = Instant::now();
         let call = Arc::new(call);
         loop {
-            let (store, once) = (self.0.clone(), call.clone());
+            let (store, once) = (self.store.clone(), call.clone());
             let result = spawn_blocking(move || {
                 // A panic leaves the database as it was before or after a write.
                 once(&mut store.lock().unwrap_or_else(PoisonError::into_inner))
@@ -80,6 +166,28 @@ impl Book for StoreBook {
             Some((WeakId(note.id), agreed))
         });
         Ok(agreed.collect())
+    }
+
+    async fn ready(
+        &self,
+        site: String,
+        story: StoryKey,
+    ) -> Result<Option<ReadyRecord>, StoreError> {
+        self.call(move |store| store.ready_record(&site, &story))
+            .await
+    }
+
+    async fn save_ready(&self, ready: SavedReady) -> Result<(), StoreError> {
+        let told = ready.clone();
+        let save = move |store: &mut Store| {
+            store.save_ready(&ready)?;
+            Ok(number_of_save())
+        };
+        let number = self.call(save).await?;
+        if let Some(hears) = &self.hears {
+            hears(told, number);
+        }
+        Ok(())
     }
 
     async fn save(&self, page: Page) -> Result<(), StoreError> {

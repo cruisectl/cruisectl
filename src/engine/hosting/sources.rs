@@ -9,7 +9,7 @@ use super::ReadSettings;
 use super::folders::repo_in;
 use super::requests::{agent_of, model_of, program_of};
 use super::reviewer::reviewer_of;
-use super::settings::Reader;
+use super::settings::{Reader, copilot_effort};
 use crate::ai::Choice;
 use crate::clean::clean;
 use crate::config::Config;
@@ -43,21 +43,22 @@ impl Now {
         }
     }
 
-    /// As the board shows it, and nothing if it doesn't have the story. `None` as long as
-    /// Jira hasn't told what is on it.
+    /// As the board shows it. If it doesn't have the story, as it was at the handover, and
+    /// nothing if nobody saved that. `None` as long as Jira hasn't told what is on it.
     fn kind_now(&self, saved: &SavedWork) -> Result<Option<String>, Failure> {
         let engine = self.engine.upgrade().ok_or_else(stopping)?;
         let snapshot = engine.updates().borrow();
         let ours = saved.beside.account.as_ref();
+        let from_the_start = || kind_before(saved).unwrap_or_default();
         if let Some(now) = &snapshot.account
             && !ours.is_some_and(|account| account.has_same_site(now))
         {
-            return Ok(Some(String::new()));
+            return Ok(Some(from_the_start()));
         }
         let mut stories = snapshot.stories.iter();
         let story = stories.find(|story| story.key == saved.work.story);
         let kind = story.map(|story| story.kind.clone());
-        Ok(kind.or_else(|| snapshot.synced_at.map(|_| String::new())))
+        Ok(kind.or_else(|| snapshot.synced_at.map(|_| from_the_start())))
     }
 
     async fn ask(&self, saved: &SavedWork) -> Result<Result<Box<StoryDetails>, NoStory>, Failure> {
@@ -114,7 +115,7 @@ impl Sources for Now {
             // An answer without news wakes nobody who waits for a change of the board.
             sleep(KIND_PAUSE).await;
         }
-        Err(Failure {
+        kind_before(saved).ok_or_else(|| Failure {
             again: true,
             ..question(NO_KIND)
         })
@@ -127,7 +128,7 @@ impl Sources for Now {
             ..question(&why)
         })?;
         let name = &saved.work.repo;
-        let repo = repo_in(&config, name)?;
+        let repo = repo_in(&config, name, &saved.work.story)?;
         let Some(agent) = &saved.beside.agent else {
             return Err(question(
                 "Nobody knows which agent has this work. Drop it, and hand the story over again",
@@ -161,7 +162,7 @@ impl Sources for Now {
             ..question(&why)
         })?;
         let name = &saved.work.repo;
-        let repo = repo_in(&config, name)?;
+        let repo = repo_in(&config, name, &saved.work.story)?;
         let agent = saved.beside.agent.as_deref();
         // It only names the model, and the step that asked for one has seen it work.
         let model = agent.and_then(|agent| model_of(&config, repo, agent).ok().flatten());
@@ -169,9 +170,15 @@ impl Sources for Now {
             pattern: repo.pr_title.clone(),
             template: repo.pr_template.clone(),
             public_story: tells_everybody(&config, name),
+            copilot: copilot_effort(&config, name),
             model,
         })
     }
+}
+
+/// The kind of the story at the handover, if the board had one.
+fn kind_before(saved: &SavedWork) -> Option<String> {
+    saved.beside.kind.clone().filter(|kind| !kind.is_empty())
 }
 
 /// Whether the user lets everybody read about the stories of a repo. All its folders have

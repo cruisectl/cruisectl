@@ -1,7 +1,7 @@
 //! What must be true whatever happens.
 
 use crate::domain::work::*;
-use crate::domain::{Cleanliness, cleanliness};
+use crate::domain::{Cleanliness, CopilotReview, Gap, cleanliness};
 
 /// What must be true of every single step of the way.
 pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
@@ -11,7 +11,15 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
         let is_open = after.step.as_ref().is_some_and(|step| step.id == open.id);
         let has_ended = matches!(event,
             Event::Ended { step, .. } | Event::Found { step, .. } if *step == open.id);
-        assert!(is_open || has_ended, "two steps at once: {}", context());
+        // Nothing depends on a request to Copilot that is still on its way, and nobody may be
+        // able to tell what became of it.
+        let is_given_up = open.step == Step::AskCopilot
+            && matches!(event, Event::User(Wish::AskCopilot | Wish::WithoutCopilot));
+        assert!(
+            is_open || has_ended || is_given_up,
+            "two steps at once: {}",
+            context()
+        );
     }
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
@@ -105,7 +113,22 @@ fn assert_clean(before: &Work, event: &Event, after: &Work) {
         panic!("only facts make it clean, not {event:?}");
     };
     let head = after.pushed.clone().expect("pushed");
-    assert_eq!(cleanliness(&facts.evidence), Cleanliness::Clean(head));
+    if after.copilot.is_expected(Some(&head)) {
+        let copilot = &facts.copilot;
+        assert_eq!(
+            *copilot,
+            CopilotReview::Finished,
+            "nobody has given up on it"
+        );
+    }
+    match cleanliness(&facts.evidence) {
+        Cleanliness::Clean(clean) => assert_eq!(clean, head),
+        Cleanliness::Unknown(gaps) => {
+            let is_missed = |gap: &Gap| !after.copilot.ignores(gap, Some(&head));
+            assert!(!gaps.iter().any(is_missed), "{gaps:?}");
+        }
+        Cleanliness::NotClean { flaws, .. } => panic!("clean with {flaws:?}"),
+    }
     let nothing = Some(Vec::new());
     assert_eq!(
         facts.findings, nothing,

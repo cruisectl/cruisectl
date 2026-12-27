@@ -8,6 +8,7 @@ use super::{App, Dialog, Effect, Engine, Note, ON_ITS_WAY, WAITING, What};
 use crate::domain::{AiRequest, StoryRequest, Unsaved, UnsavedStage};
 use crate::ui::app::menu::Menu;
 use crate::ui::hits::{StoryStep, Target};
+use crate::ui::text::clean;
 
 impl App {
     /// Goes on with a story that isn't in Jira, or says how it is.
@@ -81,6 +82,10 @@ impl App {
     pub(super) fn drop_known(&mut self, request: StoryRequest) -> Vec<Effect> {
         match request {
             StoryRequest::Drop { id, .. } => self.ask_about_card(id, request, What::Other),
+            StoryRequest::SayReady { ref key, .. } => {
+                let name = clean(&key.0);
+                self.ask_about_story(request, &name, What::Other)
+            }
             _ => Vec::new(),
         }
     }
@@ -91,16 +96,26 @@ impl App {
         request: StoryRequest,
         what: What,
     ) -> Vec<Effect> {
+        let story = self.snapshot.iter().flat_map(|s| &s.unsaved);
+        let mut name = story.filter(|story| story.id == id).map(Unsaved::name);
+        let name = name.next().unwrap_or("The story").to_string();
+        self.ask_about_story(request, &name, what)
+    }
+
+    /// `name` is how the user knows the story.
+    pub(in crate::ui::app) fn ask_about_story(
+        &mut self,
+        request: StoryRequest,
+        name: &str,
+        what: What,
+    ) -> Vec<Effect> {
         if self.engine != Engine::Connected {
             self.note = Some(Note::NoEngine);
             return Vec::new();
         }
-        let story = self.snapshot.iter().flat_map(|s| &s.unsaved);
-        let mut name = story.filter(|story| story.id == id).map(Unsaved::name);
-        let name = name.next().unwrap_or("The story").to_string();
         self.messages.inform(WAITING);
         let account = self.account();
-        vec![self.ask(account, request, what, &name)]
+        vec![self.ask(account, request, what, name)]
     }
 
     /// Says once that there are more drafts than the user sees.

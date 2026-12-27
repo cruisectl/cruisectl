@@ -21,6 +21,12 @@ pub enum PortError {
     Offline,
     /// The service said no and did not make the change; the text says why.
     Refused(String),
+    /// The same for a review by Copilot, if the service says how long that lasts.
+    NoCopilot {
+        text: String,
+        /// Until the user or somebody else changes something on the side of the service.
+        is_lasting: bool,
+    },
     /// Something went wrong before the change was sent; the text says what.
     NotSent(String),
     /// Nothing was changed, because the lists of the service don't agree yet about
@@ -86,6 +92,7 @@ impl fmt::Display for PortError {
             }
             Self::Offline => f.write_str("You're offline."),
             Self::Refused(text)
+            | Self::NoCopilot { text, .. }
             | Self::NotSent(text)
             | Self::NotYet(text)
             | Self::Theirs(text)

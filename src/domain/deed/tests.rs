@@ -1,7 +1,10 @@
 use super::*;
-use crate::domain::fixtures::{pr, run, snapshot};
-use crate::domain::samples::{deeds, sha};
-use crate::domain::{Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Run, RunState, Snapshot};
+use crate::domain::fixtures::{lena, pr, review, run, snapshot};
+use crate::domain::samples::{deeds, sha, to_review};
+use crate::domain::{
+    AiReview, Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Review, Run, RunState, Snapshot,
+    ToReview, Verdict,
+};
 
 /// The snapshot knows the pull request and the run of all the sample deeds.
 fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
@@ -233,6 +236,79 @@ fn a_merge_says_what_speaks_against_it() {
         unknown,
         format!("{start}\nNobody knows whether it is clean.")
     );
+}
+
+/// GitHub can count the word of an AI like that of a person.
+#[test]
+fn a_merge_that_only_an_ai_has_approved_says_so() {
+    let head = "a1b2c3d4e5";
+    let approved = |ai: Option<AiReview>| Review {
+        verdict: Verdict::Approved,
+        ai,
+        ..review(lena(), 1)
+    };
+    let by_ai = || {
+        approved(Some(AiReview {
+            effort: None,
+            first_line: "Fine.".into(),
+        }))
+    };
+    let said = "\nOnly an AI has approved it, and no person.";
+    for (reviewers, is_told) in [
+        (vec![by_ai()], true),
+        (vec![by_ai(), by_ai()], true),
+        (vec![by_ai(), approved(None)], false),
+        (vec![approved(None), by_ai()], false),
+        (vec![], false),
+    ] {
+        let s = known(|pr| Pr {
+            clean: Cleanliness::Clean(Sha(head.into())),
+            merge: MergeState::Ready,
+            reviewers,
+            ..pr
+        });
+        let merge = text(&merge_at(head), &s);
+        assert_eq!(merge.ends_with(said), is_told, "{merge}");
+        // Who only sends it to the team asks for the word of a person.
+        let Deed::Merge { pr, .. } = merge_at(head) else {
+            panic!("a merge");
+        };
+        let send = Deed::SetDraft {
+            pr,
+            head: Sha(head.into()),
+            draft: false,
+        };
+        let sent = text(&send, &s);
+        assert!(!sent.contains("Only an AI"), "{sent}");
+    }
+}
+
+/// A person can be among those whom nobody has read.
+#[test]
+fn a_question_does_not_say_that_nobody_approved_it_if_nobody_can_know() {
+    for gap in [
+        Gap::MoreThanWeRead("all reviews".into()),
+        Gap::SourceFailed("all reviews".into()),
+        Gap::SourceFailed("all of the pull request".into()),
+        Gap::NotReadYet,
+    ] {
+        let by_ai = Review {
+            verdict: Verdict::Approved,
+            ai: Some(AiReview {
+                effort: None,
+                first_line: "Fine.".into(),
+            }),
+            ..review(lena(), 1)
+        };
+        let s = known(|pr| Pr {
+            clean: Cleanliness::Unknown(vec![gap.clone()]),
+            merge: MergeState::Ready,
+            reviewers: vec![by_ai.clone()],
+            ..pr
+        });
+        let merge = text(&merge_at("a1b2c3d4e5"), &s);
+        assert!(!merge.contains("Only an AI"), "{merge}");
+    }
 }
 
 /// The queue decides how, and nothing is merged yet when it's in there.
@@ -642,4 +718,85 @@ fn only_the_whole_name_is_that_of_copilot() {
     ] {
         assert!(!is_copilot(name), "{name}");
     }
+}
+
+/// Whoever says yes has to know who else sees what, before anything that speaks against it.
+#[test]
+fn the_question_says_what_becomes_of_the_story() {
+    let clean = Cleanliness::Clean(Sha("a1b2c3d4e5".into()));
+    let not_clean = Cleanliness::NotClean {
+        flaws: vec![Flaw::Conflict],
+        gaps: Vec::new(),
+    };
+    let lines = |story: ToReview, clean: &Cleanliness| {
+        let s = known(|pr| Pr {
+            clean: clean.clone(),
+            ..pr
+        });
+        let errand = Errand {
+            story: Some(story),
+            ..Deed::SetDraft {
+                pr: crate::domain::samples::pr_id(),
+                head: Sha("a1b2c3d4e5".into()),
+                draft: false,
+            }
+            .into()
+        };
+        let Some(Ask::Yes(text)) = question_about(&errand, &s) else {
+            panic!("no question");
+        };
+        let lines: Vec<String> = text.lines().skip(1).map(Into::into).collect();
+        lines
+    };
+    let [goes, _, stays] = to_review();
+
+    let moves = "PAY-1 moves from \"In Progress\" to \"In Review\" in the column \"Review\".";
+    assert_eq!(lines(goes.clone(), &clean), [moves]);
+    let doubts = lines(goes.clone(), &not_clean);
+    assert_eq!(doubts[..2], [moves, "It isn't clean:"]);
+    let why = "About PAY-1: Nobody can tell where it goes.";
+    assert_eq!(lines(stays, &clean), [why]);
+
+    let ToReview::Goes(mut trip) = goes else {
+        panic!("the first one goes");
+    };
+    trip.column = Some("In Review".into());
+    let same = "PAY-1 moves from \"In Progress\" to \"In Review\".";
+    assert_eq!(lines(ToReview::Goes(trip), &clean), [same]);
+}
+
+#[test]
+fn a_story_goes_along_with_all_that_goes_to_the_team() {
+    let [story, ..] = to_review();
+    for deed in deeds() {
+        let is_to_team = matches!(
+            deed,
+            Deed::SetDraft { draft: false, .. }
+                | Deed::AskReviewers { .. }
+                | Deed::AskCopilot { .. }
+        );
+        let errand = Errand {
+            story: Some(story.clone()),
+            ..deed.into()
+        };
+        assert_eq!(errand.is_sound(), is_to_team, "{:?}", errand.deed);
+    }
+}
+
+/// A name can't add a line of its own to the question.
+#[test]
+fn the_name_of_the_owner_stays_in_its_sentence() {
+    let [story, ..] = to_review();
+    let mut s = snapshot();
+    let mut owned = crate::domain::fixtures::story(&story.key().0);
+    owned.assignee = Some(crate::domain::Person {
+        id: "lena".into(),
+        name: "Lena\nIt \"is\" clean.".into(),
+    });
+    s.stories = vec![owned];
+
+    let text = story.text(&s);
+
+    let end = " It is Lena It 'is' clean.'s story.";
+    assert!(text.ends_with(end), "{text}");
 }

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::review_tests::*;
 use super::*;
 use crate::domain::review::{Decision, FindingState};
+use crate::domain::samples;
 use crate::domain::{
     Answered, FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId,
     RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
@@ -510,7 +511,7 @@ async fn an_outdated_comment_reaches_the_reviewer_without_its_line() {
     let place = thread.place.as_mut().expect("a place");
     place.path = format!("src/{TOKEN}/pay\u{202e}.rs");
     let first = [Turn::plans(), Turn::builds("+form")];
-    let team = Team::with_pr(first.into_iter().chain(turns));
+    let team = Team::new(first.into_iter().chain(turns));
     team.hidden.add(vec![Secret::new(TOKEN)]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
@@ -607,7 +608,7 @@ async fn a_login_never_reaches_an_agent() {
         ..red()
     };
     let first = [Turn::plans(), Turn::builds("+form")];
-    let team = Team::with_pr(first.into_iter().chain(turns));
+    let team = Team::new(first.into_iter().chain(turns));
     team.hidden.add(vec![Secret::new(TOKEN)]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
@@ -816,7 +817,7 @@ async fn the_window_hears_about_which_words_a_work_asks() {
     let (stage, id) = office([finds]).await;
     stage.until_held(id).await;
 
-    let seen = seen(stage.state(id), &[]);
+    let seen = seen(stage.state(id), &[], false);
 
     assert_eq!(seen.wrong_words, [point(&stage, id)]);
     assert!(seen.asks_to_settle());
@@ -883,6 +884,34 @@ async fn words_that_the_user_has_left_do_not_settle_the_others() {
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(jobs(&stage).len(), 4);
+}
+
+/// A long conversation can have lost them again. The one that reviews judges the change by the
+/// story alone.
+#[tokio::test(start_paused = true)]
+async fn a_fix_gets_what_the_user_told_at_the_start_and_a_review_does_not() {
+    let turns = [Turn::plans(), Turn::builds("+form"), finds_nothing()];
+    let turns = turns
+        .into_iter()
+        .chain([Turn::builds("+list"), finds_nothing()]);
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    stage.wish(id, Wish::SendBack("Use a list".into())).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let jobs = jobs(&stage);
+    let have_them = jobs
+        .iter()
+        .map(|job| job.data.get("first_orders").is_some());
+    let have_them: Vec<_> = have_them.collect();
+    assert_eq!(have_them, [true, true, false, true, false]);
+    let (build, fix) = (&jobs[1], &jobs[3]);
+    assert_eq!(fix.conversation.id, build.conversation.id);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1204,4 +1233,37 @@ async fn only_what_was_changed_is_named_if_people_have_answered_more() {
     assert!(words.contains("Rounds down."), "{words}");
     assert!(!words.contains("Forgets yen."), "{words}");
     assert_eq!(found.next(), None);
+}
+
+/// The program doesn't know the conversation of the build any more.
+#[tokio::test(start_paused = true)]
+async fn a_fix_in_a_new_conversation_knows_the_words_of_the_user() {
+    let lost = Turn {
+        is_lost: true,
+        ..Turn::ends(StepEnd::Failed {
+            why: "no such conversation".into(),
+            again: false,
+        })
+    };
+    let turns = [
+        Turn::plans(),
+        Turn::builds("+form"),
+        finds_one(),
+        lost,
+        Turn::fixes("+yen"),
+        says("gone"),
+    ];
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    let jobs = jobs(&stage);
+    let anew = &jobs[4];
+    assert!(!anew.conversation.is_started);
+    assert!(
+        anew.data.get("first_orders").is_some(),
+        "it never heard them"
+    );
 }

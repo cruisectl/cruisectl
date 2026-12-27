@@ -12,7 +12,7 @@ use super::words::Words;
 use crate::domain::work::{
     Facts, FirstError, Found, Phase, PrState, StepEnd, Work, Yield, failed_checks, refusing_title,
 };
-use crate::domain::{Check, CheckState, Content, Evidence, Gap, Pr, Sha, Subject};
+use crate::domain::{Check, CheckState, Content, CopilotReview, Evidence, Gap, Pr, Sha, Subject};
 use crate::domain::{Failure as WhyFailed, PrState as State};
 use crate::ports::GitHub;
 use crate::store::{NoteKind, SavedWork, StepPart, StepResult};
@@ -41,7 +41,8 @@ impl Words {
             known.unwrap_or_default()
         };
         let is_read = read.is_some();
-        let (title, state, evidence, standing) = match read {
+        let base = read.as_ref().map(|(pr, _)| pr.base.clone());
+        let (title, state, copilot, evidence, standing) = match read {
             Some((pr, evidence)) => {
                 let (evidence, standing) = match known {
                     Some((notes, head)) => {
@@ -56,11 +57,19 @@ impl Words {
                     None if notes.is_none() => (nothing_read(work, ANSWERS), standing()),
                     None => (evidence, standing()),
                 };
-                (pr.title.clone(), state_of(&pr), evidence, standing)
+                let copilot = pr.copilot_review();
+                (pr.title.clone(), state_of(&pr), copilot, evidence, standing)
             }
             None => {
                 let evidence = nothing_read(work, PULL_REQUEST);
-                (String::new(), known_state(work), evidence, standing())
+                let copilot = CopilotReview::NotRead;
+                (
+                    String::new(),
+                    known_state(work),
+                    copilot,
+                    evidence,
+                    standing(),
+                )
             }
         };
         let mut facts = Facts {
@@ -69,6 +78,7 @@ impl Words {
             disputes: standing.disputes,
             unjudged: standing.unjudged,
             wants_review: standing.wants_review,
+            copilot,
             weakened: Vec::new(),
             errors: Vec::new(),
             title,
@@ -77,6 +87,8 @@ impl Words {
             since_push: self.since_push(work, &pushes),
             pr: state,
         };
+        self.add_judged(github, saved, base.as_deref(), &mut facts)
+            .await;
         if is_read && needs_errors(work, &facts.evidence) {
             self.add_errors(github, work, &mut facts).await;
             self.add_title(saved, &mut facts).await;

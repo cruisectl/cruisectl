@@ -2,16 +2,20 @@
 
 use std::fmt;
 
+use super::copilot::unclear_review;
 use super::{
     Change, Hold, LeftOver, LimitKind, MERGES, Need, Open, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
     Standstill, Step, Why,
 };
+use crate::domain::Gap;
 use crate::domain::checks::quoted;
+use crate::domain::{Readiness, ReadyAnswer};
 
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::Folder => "making the work folder",
+            Self::Readiness => "checking whether the story is ready",
             Self::Plan => "planning",
             Self::Build => "building the story",
             Self::Test => "testing",
@@ -41,6 +45,7 @@ impl fmt::Display for Why {
             Self::ChecksStarting => "Waits for the checks to start",
             Self::ChecksDown => "The checks don't start",
             Self::AiReview => "Waits for the review of an AI",
+            Self::CopilotReview => "Waits for the review by Copilot",
             Self::OwnReview => "Our own review of this commit is missing",
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
@@ -89,6 +94,8 @@ fn failed(step: Step, why: &str) -> String {
 /// Every question has its own arm here, so that none can lack its words.
 fn question(need: &Need) -> String {
     match need {
+        Need::NotReady(answer) => not_ready(answer),
+        Need::NotChecked(why) => not_checked(why),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
         Need::Stalled(step) => {
             let step = capital(*step);
@@ -102,6 +109,7 @@ fn question(need: &Need) -> String {
             let kind = limit(*kind);
             format!("The work reached its {kind} limit. Go on for as much again, or drop the work.")
         }
+        Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
         Need::StepUnclear(step) => {
             format!("It's unclear whether {step} worked. Go on to look again.")
         }
@@ -169,10 +177,7 @@ fn question(need: &Need) -> String {
             let name = quoted(name);
             format!("The check {name} needs you. Look at it on GitHub, then go on.")
         }
-        Need::Unproven(gaps) => {
-            let first = gaps.first().map(ToString::to_string).unwrap_or_default();
-            format!("It isn't proven to be clean. {first}")
-        }
+        Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
             "{why}, for too long now. Check your connection and your login to Jira, then go on."
@@ -186,8 +191,55 @@ fn question(need: &Need) -> String {
     }
 }
 
+fn unproven(gaps: &[Gap]) -> String {
+    if let Some(says) = unclear_review(gaps) {
+        let says = quoted(says);
+        return format!(
+            "Copilot's review doesn't show that it has read the change. It says: {says}. Read it \
+             on GitHub. You can go on without Copilot, or have it asked once more."
+        );
+    }
+    let first = gaps.first().map(ToString::to_string).unwrap_or_default();
+    format!("It isn't proven to be clean. {first}")
+}
+
+fn not_checked(why: &str) -> String {
+    let why = quoted(why.trim_end_matches('.'));
+    format!(
+        "Nobody could check whether the story is ready: {why}. \
+         Check again, which costs something, go on without the check, or drop the work."
+    )
+}
+
+/// The whole reason and the questions stand beside it.
+fn not_ready(answer: &ReadyAnswer) -> String {
+    let (what, why) = match &answer.readiness {
+        Readiness::TooBig(why) => ("is too big for one pull request", why.as_str()),
+        Readiness::Unclear(why) => ("isn't clear enough", why.as_str()),
+        Readiness::Ready | Readiness::Unknown => ("may not be ready", ""),
+    };
+    let why = if why.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", quoted(why.trim_end_matches('.')))
+    };
+    let (asks, advice) = match answer.questions.len() {
+        0 => (String::new(), "Tell the agent what to do"),
+        many => {
+            let questions = count(many, "question is", "questions are");
+            (format!(" {questions} open."), "Answer the agent")
+        }
+    };
+    format!(
+        "The story {what}{why}.{asks} {advice}, change the story and check again, \
+         or go on anyway."
+    )
+}
+
 const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
+const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \
+    pull request. You can go on to look again, have it asked once more, or go on without it.";
 const USAGE_LIMIT: &str =
     "The usage limit of the agent is reached. Go on when you can use it again.";
 const NO_CHANGE: &str = "The agent changed nothing. Tell it what is missing, or drop the work.";
@@ -266,7 +318,7 @@ fn joined(all: &[String]) -> String {
     }
 }
 
-fn limit(kind: LimitKind) -> &'static str {
+pub(super) fn limit(kind: LimitKind) -> &'static str {
     match kind {
         LimitKind::Time => "time",
         LimitKind::Turns => "turn",

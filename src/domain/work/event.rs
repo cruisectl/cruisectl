@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{
     FindingId, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield,
 };
-use crate::domain::{Check, Evidence, PrId};
+use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -70,6 +70,8 @@ pub struct Facts {
     /// Our review of this commit isn't enough: the agent has rejected something since that
     /// no reviewer has seen, or it found more than we keep.
     pub wants_review: bool,
+    /// What became of the newest review by Copilot.
+    pub copilot: CopilotReview,
     /// The weakened checks that nobody has accepted.
     pub weakened: Vec<WeakId>,
     pub errors: Vec<FirstError>,
@@ -123,6 +125,8 @@ pub enum Wish {
         /// came later.
         seen: Timestamp,
     },
+    /// Look again whether the story is ready. An agent may have to do that.
+    CheckAgain,
     TakeOver,
     /// The user is done in the folder, and nothing runs there any more. These
     /// are the files that it has now.
@@ -139,6 +143,10 @@ pub enum Wish {
         /// about it.
         is_wanted: bool,
     },
+    /// Ask Copilot, or ask it once more. The user knows that this can cost money.
+    AskCopilot,
+    /// This work does without Copilot from now on.
+    WithoutCopilot,
     /// The agent has to do this too.
     SendBack(String),
     /// The agent has to look into this comment. While one is at work, the next one gets it.

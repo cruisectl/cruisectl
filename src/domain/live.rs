@@ -37,8 +37,10 @@ pub struct AgentRepo {
     pub branch: Result<String, String>,
     /// Those that the settings name for it. It can be none.
     pub agents: Vec<AgentKind>,
-    /// Whether the settings name a command for its tests.
+    /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
+    /// Whether they let Copilot review what an agent builds by itself. That can cost money.
+    pub asks_copilot: bool,
 }
 
 /// An AI program that the settings name for a repo.

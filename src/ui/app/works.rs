@@ -5,7 +5,9 @@ use super::questions::{Answer, Question};
 use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
-use crate::domain::work::{HandOver, Hold, Phase, Step, UserWish, WorkPage, WorkRequest, WorkView};
+use crate::domain::work::{
+    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkPage, WorkRequest, WorkView,
+};
 use crate::domain::{Person, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::command::{Cmd, ScreenId};
@@ -21,7 +23,15 @@ const MAY_BE_HERE: &str = "Commits that were never pushed may be only here.";
 const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
     work folder.";
+const NO_COPILOT: &str =
+    "Your settings don't ask Copilot to review what agents build in this repo.";
+const COPILOT_IS_ON: &str =
+    "Copilot is asked by itself after each push, so there is nothing to do.";
+const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it asked again.";
+const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
+const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
+    agent reads it, which costs something.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
@@ -74,7 +84,11 @@ impl App {
 
     /// Whether the key is for the work under the cursor and for nothing else there.
     pub(super) fn is_for_work(&self, cmd: Cmd) -> bool {
-        matches!(cmd, Cmd::Approve | Cmd::Answer | Cmd::Stop) && self.work_at_cursor().is_some()
+        let is_for_one = matches!(
+            cmd,
+            Cmd::Approve | Cmd::Answer | Cmd::Stop | Cmd::Rerun | Cmd::WithoutCopilot
+        );
+        is_for_one && self.work_at_cursor().is_some()
     }
 
     /// What the key does with the work under the cursor, for a hint.
@@ -85,8 +99,11 @@ impl App {
             Cmd::Approve => Some("Go on"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),
             Cmd::Answer => Some("Send back"),
+            Cmd::Rerun if work.can_check_again() => Some("Check again"),
             Cmd::Stop if work.phase.is_over() => Some("Forget"),
             Cmd::Stop => Some("Drop"),
+            Cmd::Rerun => Some("Ask Copilot"),
+            Cmd::WithoutCopilot => Some("Skip Copilot"),
             _ => None,
         }
     }
@@ -107,6 +124,9 @@ impl App {
             Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
             Cmd::Answer => why_not_told(work).or(is_list.then(|| OPEN_FIRST.into())),
+            Cmd::Rerun if work.can_check_again() => is_list.then(|| OPEN_FIRST.into()),
+            Cmd::Rerun => why_not_copilot(work, |it| it.can_ask, COPILOT_IS_ON),
+            Cmd::WithoutCopilot => why_not_copilot(work, |it| it.can_skip, COPILOT_IS_OFF),
             _ => None,
         };
         if let Some(why) = refused {
@@ -142,6 +162,20 @@ impl App {
             Cmd::Approve => {
                 let (lines, wish) = ask_to_go_on(work, snapshot.github_me.as_ref());
                 Question::new(lines, Answer::Tell(Box::new(tell(wish))))
+            }
+            Cmd::Rerun if work.can_check_again() => {
+                let mut lines = answer::question(work);
+                lines.extend([String::new(), CHECK_AGAIN.into()]);
+                let wish = tell(UserWish::CheckAgain);
+                Question::new(lines, Answer::Tell(Box::new(wish)))
+            }
+            Cmd::Rerun => {
+                let request = tell(UserWish::AskCopilot);
+                Question::new(ask_for_copilot(work), Answer::Tell(Box::new(request)))
+            }
+            Cmd::WithoutCopilot => {
+                let request = tell(UserWish::WithoutCopilot);
+                Question::new(ask_to_skip(work), Answer::Tell(Box::new(request)))
             }
             _ if work.phase.is_over() => match self.ask_to_forget(work, snapshot) {
                 Ok(question) => question,
@@ -393,6 +427,40 @@ fn ask_to_go_on(work: &WorkView, me: Option<&Person>) -> (Vec<String>, UserWish)
     (lines, UserWish::GoAs(me.id.clone()))
 }
 
+/// Its question, if that is about Copilot. Any other one stays as it is.
+fn about_copilot(work: &WorkView) -> Vec<String> {
+    let mut lines = match &work.copilot {
+        Some(copilot) if copilot.is_question => answer::question(work),
+        _ => Vec::new(),
+    };
+    if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+fn ask_for_copilot(work: &WorkView) -> Vec<String> {
+    let mut lines = about_copilot(work);
+    lines.extend([
+        "Ask Copilot for a review again?".into(),
+        "If it is still at it or has reviewed the newest commit, nothing is sent. Otherwise, \
+         also if its review is unclear, it is asked again, and that can cost money."
+            .into(),
+    ]);
+    lines
+}
+
+fn ask_to_skip(work: &WorkView) -> Vec<String> {
+    let mut lines = about_copilot(work);
+    lines.extend([
+        "Go on without Copilot?".into(),
+        "It isn't asked any more in this work, and only our own review counts. What was \
+         asked before can still cost money, and its comments still count."
+            .into(),
+    ]);
+    lines
+}
+
 /// What happens to all that there is of a work if it is dropped.
 fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
     if work.phase == Phase::Queued {
@@ -482,6 +550,22 @@ fn why_not_go(work: &WorkView) -> Option<String> {
         _ => NO_QUESTION,
     };
     Some(or_trouble(work, why))
+}
+
+fn why_not_copilot(
+    work: &WorkView,
+    can: fn(&CopilotView) -> bool,
+    otherwise: &str,
+) -> Option<String> {
+    let why = match &work.copilot {
+        _ if work.phase.is_over() => OVER,
+        None => NO_COPILOT,
+        Some(copilot) if can(copilot) => return None,
+        _ if work.hold == Some(Hold::TakenOver) => WITH_USER,
+        _ if work.phase == Phase::WithTeam => WITH_TEAM,
+        _ => otherwise,
+    };
+    Some(why.into())
 }
 
 fn why_not_told(work: &WorkView) -> Option<String> {

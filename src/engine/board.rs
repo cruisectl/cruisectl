@@ -117,6 +117,7 @@ impl Step {
                 to: to.shown.id,
                 via,
                 fields,
+                exactly: None,
             },
             Self::Rank { key, before, .. } => Action::Rank { key, before },
             Self::Sprint { keys, sprint, .. } => Action::SetSprint { keys, sprint },

@@ -6,7 +6,9 @@ use uuid::Uuid;
 use crate::domain::checks::tests::check;
 use crate::domain::fixtures::{at, key, pr_id};
 use crate::domain::work::*;
-use crate::domain::{AiRemark, Check, CheckState, Evidence, RemarkId, RemarkKind, Sha};
+use crate::domain::{
+    AiRemark, Check, CheckState, CopilotReview, Evidence, Readiness, RemarkId, RemarkKind, Sha,
+};
 
 pub const NOW: i64 = 1_000_000;
 
@@ -116,6 +118,7 @@ pub fn good(work: &Work) -> Yield {
             base: Sha("base".into()),
             tree: Tree("start".into()),
         },
+        Step::Readiness => Yield::Judged(Readiness::Ready.into()),
         Step::Plan => Yield::Plan("First the form".into()),
         Step::Build | Step::Fix => files(tree),
         Step::Test => Yield::Tested {
@@ -128,7 +131,8 @@ pub fn good(work: &Work) -> Yield {
         Step::Push => Yield::Pushed(head()),
         Step::Open => Yield::Opened(pr_id(1)),
         Step::Review => Yield::Reviewed,
-        Step::AskCopilot | Step::Describe | Step::Retitle | Step::Rerun { .. } => Yield::Nothing,
+        Step::AskCopilot => Yield::CopilotAsked,
+        Step::Describe | Step::Retitle | Step::Rerun { .. } => Yield::Nothing,
         Step::MergeMain => Yield::MergedMain(Merged::Done { commit, tree }),
     }
 }
@@ -182,6 +186,7 @@ pub fn facts(work: &Work) -> Facts {
         disputes: Vec::new(),
         unjudged: Vec::new(),
         wants_review: false,
+        copilot: CopilotReview::None,
         weakened: Vec::new(),
         errors: Vec::new(),
         title: "Pay by card".into(),

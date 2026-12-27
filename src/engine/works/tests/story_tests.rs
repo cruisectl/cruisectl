@@ -58,14 +58,8 @@ fn gave_up(words: &str) -> Hold {
 async fn a_story_goes_from_its_plan_to_a_draft_on_github() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
 
-    let hold = stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
-    // The review comes with a later version.
-    let Hold::Needs(Need::StepFailed { step, why }) = hold else {
-        panic!("{hold:?}");
-    };
-    assert_eq!(step, Step::AskCopilot);
-    assert_eq!(why, "This version of cruisectl can't do that yet");
     assert_eq!(stage.world.truth().deeds, ["push start+form", "Open"]);
     let jobs = jobs(&stage);
     assert_eq!(jobs.len(), 2);
@@ -92,7 +86,7 @@ async fn a_story_goes_from_its_plan_to_a_draft_on_github() {
 #[tokio::test(start_paused = true)]
 async fn the_rules_are_in_the_words_of_each_step() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let jobs = jobs(&stage);
 
@@ -165,6 +159,88 @@ async fn the_agent_hears_what_the_user_answers() {
         assert_eq!(job.conversation.id, jobs[0].conversation.id);
     }
     assert_eq!(stage.work(id).open, []);
+}
+
+/// It would build what the user has ruled out, and nobody would know why.
+#[tokio::test(start_paused = true)]
+async fn an_agent_hears_that_the_words_of_the_user_are_lost() {
+    let turns = [Turn::plans(), Turn::builds("+form")];
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.are_words_lost = true;
+    let id = stage.works.add(new).await.expect("add");
+    stage
+        .until(id, "pushed", |state| state.saved.work.pushed.is_some())
+        .await;
+
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 2);
+    for job in &jobs {
+        let what = "what the user told you with the story, which can't be read any more";
+        assert_eq!(job.data["left_out"], json!([what]));
+        assert!(job.data.get("first_orders").is_none());
+    }
+}
+
+/// They come from the user, unlike the story.
+#[tokio::test(start_paused = true)]
+async fn the_plan_and_the_build_get_what_the_user_told_at_the_start() {
+    let asks = Turn::answers(json!({ "steps": [], "tests": [], "risks": [], "cannot": "Which?" }));
+    let turns = [asks, Turn::plans(), Turn::builds("+form")];
+    let team = Team::new(turns);
+    let mut stage = Stage::with_team(plan(), settings(), Some(team.clone()));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_held(id).await;
+    stage.restart().await;
+    stage
+        .wish(id, Wish::SendBack("Mastercard too".into()))
+        .await;
+    stage
+        .until(id, "pushed", |state| state.saved.work.pushed.is_some())
+        .await;
+
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 3);
+    for job in &jobs {
+        assert_eq!(
+            job.data["first_orders"],
+            json!("Only Visa for now.\nNo new form.")
+        );
+        let words = job.instructions.as_str();
+        let first = words.find("- `first_orders`: what the user who gave you the story");
+        let first = first.expect("an explanation");
+        // Our own instructions want the whole story.
+        assert!(words.contains("leave out or change a part of the story"));
+        // What came later counts more.
+        assert!(words.find("- `orders`").is_none_or(|later| first < later));
+        // The words themselves are only data.
+        assert!(!words.contains("Visa"), "{words}");
+    }
+    assert_eq!(jobs[1].data["orders"], json!(["Mastercard too"]));
+
+    // What the check finds counts for the next work on this story too.
+    let checks = team.check_jobs();
+    assert_eq!(checks.len(), 1);
+    let told = format!("{} {}", checks[0].instructions, checks[0].data);
+    assert!(!told.contains("first_orders") && !told.contains("Visa for now"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_hears_nothing_of_words_that_nobody_wrote() {
+    let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
+    stage
+        .until(id, "pushed", |state| state.saved.work.pushed.is_some())
+        .await;
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 2);
+    for job in jobs {
+        assert_eq!(job.data.get("first_orders"), None);
+        assert!(!job.instructions.contains("first_orders"));
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -280,7 +356,7 @@ async fn an_agent_gets_only_the_money_that_is_left() {
         ..Turn::plans()
     };
     let (stage, id) = office(plan(), [costs, Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let dollars: Vec<_> = jobs(&stage).iter().map(|job| job.limits.dollars).collect();
     assert_eq!(dollars, [Some(20.0), Some(7.5)]);
@@ -289,12 +365,12 @@ async fn an_agent_gets_only_the_money_that_is_left() {
 #[tokio::test(start_paused = true)]
 async fn an_agent_gets_only_the_time_that_is_left() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
-    change_rules(&stage, |rules| rules.seconds = LONG.as_secs() + 50);
+    change_rules(&stage, |rules| rules.seconds = 2 * LONG.as_secs() + 50);
     until_pushed(&stage, id).await;
 
     let limits: Vec<_> = jobs(&stage).into_iter().map(|job| job.limits).collect();
     let left = Duration::from_secs(50);
-    // Making the folder has taken a moment too.
+    // The check was the first of three. Making the folder has taken a moment too.
     assert!(limits[0].time > LONG && limits[0].time <= LONG + left);
     assert!(!limits[1].time.is_zero() && limits[1].time <= left);
     assert_eq!(limits[1].quiet, limits[1].time);
@@ -375,7 +451,7 @@ async fn agents_get_the_guide_and_hear_what_is_missing_of_it() {
     };
     let plan = Plan { guide, ..plan() };
     let (stage, id) = office(plan, [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let jobs = jobs(&stage);
     assert_eq!(jobs.len(), 2);
@@ -500,7 +576,7 @@ async fn a_change_during_the_last_build_is_noticed_before_the_push() {
         let told = stage.saved(id).beside.told.expect("told");
         assert_eq!(told.changed.is_some(), !is_silent);
         // The agent has read only the old one, and the next one has to hear of it.
-        let old = crate::domain::Fingerprint::of_details(&samples::details());
+        let old = crate::domain::Fingerprint::of_details(&story());
         assert!(told.print.has_same_text(&old));
     }
 }
@@ -695,8 +771,15 @@ async fn without_the_story_or_the_settings_no_agent_begins() {
         why: "Your settings don't allow claude in shop/pay".into(),
         again: false,
     };
-    for is_story in [true, false] {
+    let steps = [Step::Readiness, Step::Plan];
+    for (step, is_story) in steps
+        .into_iter()
+        .flat_map(|step| [(step, true), (step, false)])
+    {
         let (stage, id) = office(plan(), []).await;
+        if step == Step::Plan {
+            during_the_check(&stage, id).await;
+        }
         if is_story {
             *team(&stage).story.lock().expect("a story") = Err(failure.clone());
         } else {
@@ -706,13 +789,7 @@ async fn without_the_story_or_the_settings_no_agent_begins() {
         let hold = stage.until_held(id).await;
 
         let why = failure.why.clone();
-        assert_eq!(
-            hold,
-            Hold::Needs(Need::StepFailed {
-                step: Step::Plan,
-                why
-            })
-        );
+        assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
         assert_eq!(jobs(&stage).len(), 0);
         assert_eq!(stage.world.truth().places, 0);
     }
@@ -721,15 +798,27 @@ async fn without_the_story_or_the_settings_no_agent_begins() {
 /// Jira can be away for minutes, and the user can want the folder.
 #[tokio::test(start_paused = true)]
 async fn a_work_that_waits_for_its_story_can_be_stopped() {
-    let (stage, id) = office(plan(), []).await;
-    team(&stage).is_silent.store(true, Ordering::Relaxed);
-    stage.until_step(id, Step::Plan).await;
-    sleep(Duration::from_secs(5)).await;
+    for step in [Step::Readiness, Step::Plan] {
+        let (stage, id) = office(plan(), []).await;
+        if step == Step::Plan {
+            during_the_check(&stage, id).await;
+        }
+        team(&stage).is_silent.store(true, Ordering::Relaxed);
+        stage.until_step(id, step).await;
+        sleep(Duration::from_secs(5)).await;
 
-    stage.wish(id, Wish::Pause).await;
-    stage.until(id, "quiet", |state| !state.is_busy).await;
+        stage.wish(id, Wish::Pause).await;
+        stage.until(id, "quiet", |state| !state.is_busy).await;
 
-    assert_eq!(stage.work(id).counts.failed, 0);
+        let work = stage.work(id);
+        assert_eq!((work.phase, work.counts.failed), (Phase::Doing(step), 0));
+    }
+}
+
+/// The agent that checks the story has read it by then.
+async fn during_the_check(stage: &Stage, id: WorkId) {
+    stage.until_step(id, Step::Readiness).await;
+    sleep(SHORT).await;
 }
 
 /// Never change this text: rows like it are in the databases of users.

@@ -21,7 +21,7 @@ use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubAsk, GitHubFetched, Jira, JiraData, LostPost,
     Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place, PortError, Ports, Posted,
-    PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove, Unplanned,
+    PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -143,6 +143,12 @@ pub struct Fake {
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
     pub quick: Mutex<Vec<String>>,
+    /// What the settings say about every repo.
+    pub review_column: Mutex<Result<Option<String>, PortError>>,
+    /// Happens while the settings are read for `review_column`.
+    pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Changes what Jira says about where a story can go, or says why it doesn't.
+    pub ways: Mutex<fn(StoryWays) -> Result<StoryWays, PortError>>,
     /// Whether everybody can see the repos, if GitHub tells.
     pub is_public: Mutex<Option<bool>>,
     /// How long it takes to say something about a repo.
@@ -192,6 +198,7 @@ pub struct Fake {
     lacking: Mutex<Option<FormKind>>,
     /// Whether stories have neither a title nor a text.
     no_details: AtomicBool,
+    no_comments: AtomicBool,
     /// Whether Jira says nothing about what a story needs.
     no_forms: AtomicBool,
     /// The text of the last new story.
@@ -224,6 +231,9 @@ impl Fake {
             github_news: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
+            review_column: Mutex::new(Ok(None)),
+            meanwhile: Mutex::default(),
+            ways: Mutex::new(Ok),
             is_public: Mutex::default(),
             about_takes: Mutex::default(),
             agents: Mutex::default(),
@@ -254,6 +264,7 @@ impl Fake {
             lacking: Mutex::default(),
             no_forms: AtomicBool::default(),
             no_details: AtomicBool::default(),
+            no_comments: AtomicBool::default(),
             text: Mutex::default(),
             no_estimate: AtomicBool::default(),
             hides_new: AtomicBool::default(),
@@ -393,6 +404,11 @@ impl Fake {
 
     pub fn lack(&self, kind: FormKind) {
         *self.lacking.lock().expect("lock") = Some(kind);
+    }
+
+    /// From now on, nobody can read the comments.
+    pub fn hide_comments(&self) {
+        self.no_comments.store(true, SeqCst);
     }
 
     pub fn blank_details(&self, blank: bool) {
@@ -696,6 +712,10 @@ impl Jira for Fake {
             details.title.clear();
             details.description.clear();
         }
+        if self.no_comments.load(SeqCst) {
+            details.comments.clear();
+            details.comments_problem = Some("No answer.".into());
+        }
         answer(&self.stories, details).await
     }
 
@@ -710,6 +730,12 @@ impl Jira for Fake {
         };
         self.answered(Call::Move(change.clone()), moving, |_| Vec::new())
             .await
+    }
+
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        let ways = self.world.jira.story_ways(key).await?;
+        let change = *self.ways.lock().expect("lock");
+        answer(&self.stories, change(ways)?).await
     }
 
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
@@ -1020,6 +1046,13 @@ impl GitHub for Fake {
 
     fn quick_environments(&self, _: &str) -> Vec<String> {
         self.quick.lock().expect("lock").clone()
+    }
+
+    fn review_column(&self, _: &str) -> Result<Option<String>, PortError> {
+        if let Some(happens) = self.meanwhile.lock().expect("lock").take() {
+            happens();
+        }
+        self.review_column.lock().expect("lock").clone()
     }
 }
 

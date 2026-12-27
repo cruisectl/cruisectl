@@ -17,8 +17,8 @@ use crate::domain::samples::*;
 use crate::domain::*;
 
 const WHAT_TO_DO: &str = "The format of the messages changed, so other versions no longer \
-    understand them. Raise PROTOCOL by one in src/protocol.rs, then replace \
-    src/protocol/sample.json with this:";
+    understand them. Replace src/protocol/sample.json with this, and PROTOCOL \
+    changes by itself:";
 
 /// Fails to compile when a variant is added. Then add it to the sample too.
 fn check_that_the_sample_has_all_variants() {
@@ -34,8 +34,10 @@ fn check_that_the_sample_has_all_variants() {
             | StoryRequest::CreateAnyway { .. }
             | StoryRequest::Drop { .. }
             | StoryRequest::Shown { .. }
+            | StoryRequest::SayReady { .. }
             | StoryRequest::Ai(
                 AiRequest::Write { .. }
+                | AiRequest::Check { .. }
                 | AiRequest::Suggest { .. }
                 | AiRequest::Reject { .. }
                 | AiRequest::Restore { .. }
@@ -50,6 +52,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::NeedsAgreement(_)
             | StoryAnswer::NeedsConfirmation(_)
             | StoryAnswer::WouldLose { .. }
+            | StoryAnswer::HasChanged { .. }
             | StoryAnswer::NeedsAiConsent { .. }
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
@@ -155,7 +158,7 @@ fn snapshot() -> Snapshot {
             .into(),
         github_me: Some(alex()),
         repos: repos(),
-        prs: prs(),
+        prs: [prs(), vec![judged_pr()]].concat(),
         runs: runs(),
         sessions: sessions(),
         shells: vec![shell()],
@@ -258,7 +261,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 6] {
+fn ai_requests() -> [AiRequest; 7] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -273,6 +276,11 @@ fn ai_requests() -> [AiRequest; 6] {
         AiRequest::Suggest {
             id,
             epic: Some(StoryKey("PAY-9".into())),
+            agreed: Some(target()),
+        },
+        AiRequest::Check {
+            id,
+            story: key(),
             agreed: Some(target()),
         },
         AiRequest::Reject {
@@ -332,6 +340,11 @@ fn story_requests() -> Vec<StoryRequest> {
             }],
         },
         StoryRequest::Shown { notice: id },
+        StoryRequest::SayReady {
+            key: key(),
+            is_ready: true,
+            seen: Some(at(4)),
+        },
     ];
     let ai = ai_requests().map(StoryRequest::Ai);
     requests.into_iter().chain(ai).collect()
@@ -360,7 +373,7 @@ fn ideas() -> AiIdeas {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 14] {
+fn story_answers() -> [StoryAnswer; 15] {
     let id = Uuid::from_u128(1);
     let options = || {
         vec![Choice {
@@ -432,6 +445,10 @@ fn story_answers() -> [StoryAnswer; 14] {
             question: "Throw it away?".into(),
             yes: Box::new(StoryRequest::Open { id }),
         },
+        StoryAnswer::HasChanged {
+            question: "Is it ready?".into(),
+            yes: Box::new(StoryRequest::Open { id }),
+        },
         StoryAnswer::NotSent {
             id,
             why: "No.".into(),
@@ -455,8 +472,9 @@ fn story_answers() -> [StoryAnswer; 14] {
     ]
 }
 
-fn actions() -> [Action; 5] {
+fn actions() -> [Action; 6] {
     [
+        Action::move_exactly(key(), status("In Progress"), status("In Review")),
         Action::MoveStory {
             key: key(),
             to: status("Done").id,
@@ -465,6 +483,7 @@ fn actions() -> [Action; 5] {
                 id: "resolution".into(),
                 value: "1".into(),
             }],
+            exactly: None,
         },
         Action::Rank {
             key: key(),
@@ -560,7 +579,7 @@ fn deeds_to_do() -> Vec<ToEngine> {
         errand: Box::new(deed.into()),
         consent,
     });
-    let whole = [errand(), start_errand()].map(|errand| ToEngine::Do {
+    let whole = [errand(), start_errand(), team_errand()].map(|errand| ToEngine::Do {
         id: 1,
         me: Some(alex().id),
         errand: Box::new(errand),
@@ -609,7 +628,7 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
 }
 
 #[test]
-fn a_changed_format_needs_a_new_protocol_number() {
+fn a_changed_format_needs_a_new_sample() {
     check_that_the_sample_has_all_variants();
     check_that_the_sample_has_all_drafts();
     let acts = actions().map(|action| ToEngine::Act {
@@ -645,7 +664,9 @@ fn a_changed_format_needs_a_new_protocol_number() {
     });
     let seen: Vec<_> = seen.collect();
     let now = json!({
-        "protocol": PROTOCOL,
+        // One line for each message that kept its shape but means something else
+        // now. Other versions must not mistake it for the old one.
+        "new_meanings": [],
         "to_engine": [
             json!(acts),
             json!(ask),
@@ -695,4 +716,34 @@ fn a_changed_format_needs_a_new_protocol_number() {
 
     let text = serde_json::to_string_pretty(&now).expect("JSON");
     assert!(now == stored, "{WHAT_TO_DO}\n{text}");
+}
+
+#[test]
+fn every_change_of_the_sample_changes_the_protocol_number() {
+    let sample = include_bytes!("sample.json");
+    assert_eq!(number_of(sample), PROTOCOL);
+    // Whole blocks and what is left over are read in different ways.
+    let places = (0..64).chain(sample.len() - 64..sample.len());
+
+    for place in places {
+        for bit in 0..8 {
+            let mut changed = sample.to_vec();
+            changed[place] ^= 1 << bit;
+            assert_ne!(number_of(&changed), PROTOCOL, "bit {bit} at {place}");
+        }
+    }
+    assert_ne!(number_of(&sample[1..]), PROTOCOL);
+    assert_ne!(number_of(&[sample, &[0][..]].concat()), PROTOCOL);
+}
+
+/// Two changes that Git puts together make a third format.
+#[test]
+fn two_changes_together_have_a_number_of_their_own() {
+    let [neither, one, other, both] =
+        ["a b", "a1 b", "a b2", "a1 b2"].map(|sample| number_of(sample.repeat(9).as_bytes()));
+
+    assert_ne!(both, one);
+    assert_ne!(both, other);
+    assert_ne!(one, other);
+    assert_ne!(both, neither);
 }

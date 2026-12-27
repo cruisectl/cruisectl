@@ -11,7 +11,7 @@ use super::contents::{Contents, Mark, mark};
 use super::support::{files, good, last_files};
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
-use crate::domain::{PrId, Sha};
+use crate::domain::{CopilotReview, PrId, Readiness, Sha};
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -35,7 +35,10 @@ pub struct World {
     remote: Option<Sha>,
     hand_backs: usize,
     pr: Option<PrId>,
-    asked: Option<Sha>,
+    /// The commit that Copilot was asked for last, and how often.
+    asked: Option<(Sha, u8)>,
+    /// Its first review of a commit breaks off.
+    breaks_off: bool,
     /// The commit that our reviewer has read last.
     pub reviewed: Option<Sha>,
     /// Fixes since the user had a say, but not another try of the same one.
@@ -84,6 +87,7 @@ impl World {
             hand_backs: 0,
             pr: work.pr.clone(),
             asked: None,
+            breaks_off: false,
             reviewed: work.reviewed.clone(),
             rounds: work.round,
             // A fix that goes on is still the same one.
@@ -104,6 +108,7 @@ impl World {
             runs: self.runs,
             reruns: self.reruns,
             asked: self.asked,
+            breaks_off: self.breaks_off,
             pr: self.pr,
             ..Self::of(work)
         }
@@ -168,6 +173,12 @@ impl World {
                 assert_eq!(self.inspected, work.head, "nobody has looked at it");
             }
             Step::Open => assert_eq!(self.pr, None, "a second pull request"),
+            Step::AskCopilot => {
+                let head = record.before.head.as_ref().expect("a commit");
+                assert!(self.requests(head) < 2, "a third request costs too much");
+                let is_new = self.requests(head) == 0;
+                assert!(is_new || self.breaks_off, "a second request for nothing");
+            }
             Step::Rerun { run, attempt } => {
                 assert_eq!(self.attempt(run), attempt, "it was started already");
                 let times = self.reruns.get(&run).copied().unwrap_or(0);
@@ -202,12 +213,32 @@ impl World {
             }
             (_, Yield::Reviewed) => self.reviewed.clone_from(&record.before.head),
             (_, Yield::Opened(_)) => self.pr = Some(pr_id(1)),
-            (Step::AskCopilot, _) => self.asked.clone_from(&record.before.head),
+            (_, Yield::CopilotAsked) => {
+                let head = record.before.head.clone().expect("a commit");
+                let times = self.requests(&head) + 1;
+                self.asked = Some((head, times));
+            }
             (Step::Rerun { run, attempt }, _) => {
                 self.runs.insert(run, attempt + 1);
                 *self.reruns.entry(run).or_default() += 1;
             }
             _ => {}
+        }
+    }
+
+    fn requests(&self, head: &Sha) -> u8 {
+        let asked = self.asked.as_ref().filter(|(commit, _)| commit == head);
+        asked.map_or(0, |(_, times)| *times)
+    }
+
+    /// What GitHub shows of it for the pushed commit.
+    pub fn copilot(&self, work: &Work) -> CopilotReview {
+        let head = work.pushed.as_ref();
+        match head.map_or(0, |head| self.requests(head)) {
+            0 if self.asked.is_some() => CopilotReview::Old,
+            0 => CopilotReview::None,
+            1 if self.breaks_off => CopilotReview::BrokeOff("An error".into()),
+            _ => CopilotReview::Finished,
         }
     }
 
@@ -254,6 +285,29 @@ impl World {
                 let ids = (0..=random.u8(..2)).map(|id| WeakId(id.to_string()));
                 Yield::Inspected(ids.collect())
             }
+            Step::AskCopilot if rarely => Yield::CopilotRefused {
+                why: "No.".into(),
+                refusal: match random.u8(..3) {
+                    0 => Refusal::Lasting,
+                    1 => Refusal::ForNow,
+                    _ => Refusal::Unknown,
+                },
+            },
+            Step::AskCopilot => {
+                let head = record.before.head.as_ref().expect("a commit");
+                if self.requests(head) == 0 {
+                    self.breaks_off = !self.is_calm && random.bool();
+                }
+                Yield::CopilotAsked
+            }
+            Step::Readiness if rarely && random.bool() => {
+                Yield::NotJudged("the comments can't be read".into())
+            }
+            Step::Readiness if rarely => {
+                let why = "Nobody says who pays.".into();
+                Yield::Judged(Readiness::Unclear(why).into())
+            }
+            Step::Plan if rarely => Yield::Outdated,
             Step::MergeMain if rarely => Yield::MergedMain(Merged::Nothing),
             Step::MergeMain if !self.is_calm && random.bool() => {
                 // The same conflict looks the same each time.
@@ -361,9 +415,18 @@ impl World {
         let done = match record.step {
             Step::Push if self.remote.as_ref() == head => head.cloned().map(Yield::Pushed),
             Step::Open => self.pr.clone().map(Yield::Opened),
-            Step::AskCopilot if self.asked.as_ref() == head => Some(Yield::Nothing),
+            Step::AskCopilot => {
+                let head = head.expect("a commit");
+                let is_lost = self.requests(head) > work.copilot.requests(head);
+                let has_enough = work.copilot.has_enough(head, &self.copilot(work));
+                if is_lost {
+                    Some(Yield::CopilotAsked)
+                } else {
+                    (has_enough == Some(true)).then_some(Yield::Nothing)
+                }
+            }
             Step::Rerun { run, attempt } if self.attempt(run) > attempt => Some(Yield::Nothing),
-            Step::Push | Step::AskCopilot | Step::Rerun { .. } => None,
+            Step::Push | Step::Rerun { .. } => None,
             _ => self.results.get(&record.id).cloned(),
         };
         let open = work.step.as_ref().map(|open| open.id);

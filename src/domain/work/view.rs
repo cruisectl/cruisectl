@@ -6,7 +6,10 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Hold, LeftOver, Need, Open, Phase, Picked, Spent, Step, Waiting, WeakId, WorkId};
+use super::{
+    CopilotView, Hold, LeftOver, Need, Open, OwnWords, Phase, Picked, Spent, Step, Waiting, WeakId,
+    WorkId,
+};
 use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -32,6 +35,8 @@ pub struct WorkView {
     pub since: Timestamp,
     pub round: u8,
     pub pr: Option<PrId>,
+    /// How far Copilot's review is, if the settings ask for one.
+    pub copilot: Option<CopilotView>,
     pub spent: Spent,
     /// Its place among those that wait to begin. The first one has 0.
     pub place: Option<usize>,
@@ -94,6 +99,13 @@ impl WorkView {
             None => false,
         };
         is_asking && !self.phase.is_over()
+    }
+
+    /// Whether it asks about its story, which can be checked once more.
+    pub fn can_check_again(&self) -> bool {
+        let is_about_story =
+            |hold: &Hold| matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)));
+        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_story)
     }
 
     /// Whether it asks about something that another login on GitHub can help with.
@@ -182,6 +194,10 @@ pub struct HandOver {
     pub model: Option<String>,
     pub branch: String,
     pub reviewer: Reviewer,
+    /// What they told the agent, if they did.
+    pub words: Option<OwnWords>,
+    /// Whether Copilot reviews too, which can cost money.
+    pub asks_copilot: bool,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.
@@ -191,6 +207,8 @@ pub enum UserWish {
     Go,
     /// The same, but on GitHub it acts for the login with this ID from now on.
     GoAs(String),
+    /// Look again whether the story is ready.
+    CheckAgain,
     TakeOver,
     /// The engine looks which files the folder has now.
     HandBack,
@@ -206,6 +224,10 @@ pub enum UserWish {
         leave: Option<String>,
     },
     Undo,
+    /// Has Copilot asked for a review, once more if it was asked before. That can cost money.
+    AskCopilot,
+    /// The work goes on without Copilot from now on.
+    WithoutCopilot,
     SendBack(String),
     /// The agent should look into this comment of a person on the pull request.
     Pick(Picked),
@@ -226,13 +248,17 @@ impl UserWish {
             // It is about the comment, but it answers a question too.
             Self::Pick(_) => hold.is_some(),
             Self::Go
+            | Self::CheckAgain
             | Self::GoAs(_)
             | Self::Accept { .. }
             | Self::Decide { .. }
             | Self::Undo
+            | Self::AskCopilot
             | Self::SendBack(_)
             | Self::Forget { .. } => true,
-            Self::Pause | Self::TakeOver | Self::HandBack | Self::Drop => false,
+            Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
+                false
+            }
         }
     }
 }

@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::Deed;
-use crate::domain::{LineRemark, PrId, RemarkId};
+use crate::domain::{LineRemark, PrId, RemarkId, ToReview};
 
 /// A deed, and perhaps one that follows it. One question names both.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +20,10 @@ pub struct Errand {
     pub text: Option<TextRef>,
     /// Only for the start of a workflow.
     pub start: Option<StartNames>,
+    /// What becomes of the story of a pull request that goes to the team. It moves once
+    /// `deed` was made, whatever became of `then`.
+    #[serde(default)]
+    pub story: Option<ToReview>,
 }
 
 /// What the question before a start has to say, and the deed doesn't know. As the
@@ -69,14 +73,24 @@ impl From<Deed> for Errand {
             then: None,
             text: None,
             start: None,
+            story: None,
         }
     }
 }
 
 impl Errand {
-    /// Only these belong together: sending to the team with its reviewers, and a
-    /// merge with the end of its branch.
+    /// Only these belong together: sending to the team with its reviewers and its story,
+    /// and a merge with the end of its branch.
     pub fn is_sound(&self) -> bool {
+        let is_to_team = matches!(
+            self.deed,
+            Deed::SetDraft { draft: false, .. }
+                | Deed::AskReviewers { .. }
+                | Deed::AskCopilot { .. }
+        );
+        if self.story.is_some() && !is_to_team {
+            return false;
+        }
         match (&self.deed, &self.then) {
             (_, None) => true,
             (

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{LimitKind, Picked, Step};
 use crate::domain::weakened::WeakId;
-use crate::domain::{Gap, PrId, RemarkId, Sha};
+use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
 
 /// A finding of our own reviewer.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -39,6 +39,10 @@ impl Hold {
 /// A question to the user. The words for it are in `text.rs`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Need {
+    /// The story isn't ready for an agent.
+    NotReady(ReadyAnswer),
+    /// Why nobody could tell whether the story is ready.
+    NotChecked(String),
     StepFailed {
         step: Step,
         #[serde(default)]
@@ -252,6 +256,7 @@ pub enum Why {
     /// No check started, or GitHub couldn't start it.
     ChecksDown,
     AiReview,
+    CopilotReview,
     /// The findings of our reviewer for this commit are missing.
     OwnReview,
     /// The agent has rejected comments, and its reasons aren't there yet.

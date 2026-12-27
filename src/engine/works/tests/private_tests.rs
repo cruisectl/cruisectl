@@ -178,7 +178,7 @@ async fn a_title_from_before_a_rename_stays_private_too() {
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_step(id, Step::Test).await;
     team.change_story(|now| now.title = "Something else".into());
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let pr = stage.world.truth().prs[0].clone();
     assert_eq!(pr.title, NAMELESS);
@@ -309,7 +309,7 @@ async fn texts_from_before_a_change_stay_private_too() {
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_step(id, Step::Test).await;
     team.change_story(|now| now.criteria = vec!["Yen work".into()]);
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let body = stage.world.truth().prs[0].body.clone();
     assert!(body.contains("Now the story."), "{body}");
@@ -336,5 +336,99 @@ async fn usual_words_beside_a_story_stay_in_a_public_text() {
         .await;
         assert_eq!(pr.title, title);
         assert!(pr.body.contains(words), "{}", pr.body);
+    }
+}
+
+const OWN_WORDS: &str = "Contoso pays only by Visa until its audit in March";
+
+/// The agent repeats what the user told it, with the story or later.
+async fn public_with_own_words(is_later: bool, title: &str, summary: &str) -> FakePr {
+    let said = json!({ "title": title, "summary": summary, "sections": [] });
+    // The made-up Git compares the message of the commit with this one.
+    let message = if title == OWN_WORDS { NAMELESS } else { title };
+    let plan = Plan {
+        is_public: true,
+        ..with_message(message)
+    };
+    let asks = json!({ "steps": [], "tests": [], "risks": [], "cannot": "Which?" });
+    let turns = [Turn::answers(asks), Turn::plans(), says(&said)];
+    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let words = format!("- {OWN_WORDS}. Only Visa.");
+    let mut new = new_work(1);
+    new.beside.agent = Some("claude".into());
+    if !is_later {
+        new.beside.words = Some(serde_json::from_value(json!(words)).expect("words"));
+    }
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_held(id).await;
+    let answer = if is_later { words } else { "Go on".into() };
+    stage.wish(id, Wish::SendBack(answer)).await;
+    stage
+        .until(id, "opened", |state| state.saved.work.pr.is_some())
+        .await;
+    let truth = stage.world.truth();
+    truth.prs[0].clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn own_words_stay_out_of_a_public_description() {
+    for is_later in [false, true] {
+        let summary = format!("It has a form. {OWN_WORDS}.");
+        let pr = public_with_own_words(is_later, "Add a form", &summary).await;
+        assert_eq!(pr.title, "Add a form", "{is_later}");
+        assert!(!pr.body.contains(OWN_WORDS), "{is_later}: {}", pr.body);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn own_words_stay_out_of_a_public_title_and_commit() {
+    for is_later in [false, true] {
+        let pr = public_with_own_words(is_later, OWN_WORDS, "It has a form.").await;
+        assert_eq!(pr.title, NAMELESS, "{is_later}");
+    }
+}
+
+/// They can be as usual as the words of any text.
+#[tokio::test(start_paused = true)]
+async fn a_few_usual_own_words_stay_in_a_public_text() {
+    let pr = public_with_own_words(false, "Add a form", "It takes only Visa.").await;
+    assert!(pr.body.contains("It takes only Visa."), "{}", pr.body);
+}
+
+/// Only the check reads the comments, and it tells the next agents what it found there.
+#[tokio::test(start_paused = true)]
+async fn what_the_check_found_in_a_comment_stays_private() {
+    const REASON: &str = "Contoso pays forty euros less until March";
+    const QUESTION: &str = "Does Fabrikam get the same price?";
+    let said = json!({
+        "title": NAMELESS,
+        "summary": format!("It has a form. {REASON}. {QUESTION} Nobody knows."),
+        "sections": [],
+    });
+    for wish in [Wish::SendBack("For all of them".into()), Wish::Go] {
+        let team = Team::new([Turn::plans(), says(&said)]);
+        let why = format!("Only a comment says this: {REASON}.");
+        let unclear = Turn::judges("unclear", &why, &[QUESTION]);
+        team.checks.lock().expect("checks").push_back(unclear);
+        let plan = Plan {
+            is_public: true,
+            ..with_message(NAMELESS)
+        };
+        let stage = Stage::with_team(plan, settings(), Some(team.clone()));
+        stage.start().await;
+        let id = stage.works.add(new_work(1)).await.expect("add");
+        let hold = stage.until_held(id).await;
+        assert!(matches!(hold, Hold::Needs(Need::NotReady(_))), "{hold:?}");
+        stage.wish(id, wish.clone()).await;
+        stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+
+        let planned = team.jobs()[0].data.to_string();
+        assert!(planned.contains(REASON) && planned.contains(QUESTION));
+        let pr = stage.world.truth().prs[0].clone();
+        for private in ["Contoso", "forty euros", "Fabrikam"] {
+            assert!(!pr.body.contains(private), "{wish:?}\n{}", pr.body);
+        }
+        assert!(pr.body.contains("It has a form."), "{}", pr.body);
     }
 }

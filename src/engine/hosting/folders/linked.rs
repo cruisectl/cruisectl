@@ -10,9 +10,12 @@ use tokio::time::timeout;
 use super::failure::{OR_DROP, failed, question};
 use super::without_stop;
 use crate::clean::clean;
-use crate::config::{Config, RepoConfig};
+use crate::config::{Config, MissingRepo, RepoConfig};
+use crate::domain::StoryKey;
+use crate::domain::work::WorkPlace;
 use crate::engine::create::{DISK_LIMIT, on_disk};
 use crate::engine::hosting::ReadSettings;
+use crate::engine::hosting::requests::{is_missing, missing_for, repo_for, repos_of};
 use crate::engine::hosting::settings::Reader;
 use crate::engine::text::SLOW_DISK;
 use crate::engine::works::Failure;
@@ -47,16 +50,22 @@ impl Linked {
         }
     }
 
-    /// What the user has set for a repo. Without it, nothing happens there any more.
-    pub async fn settings_of(&self, repo: &str) -> Result<(Config, RepoConfig), Failure> {
+    /// What the user has set for the repo of a story. Without it, nothing happens there any
+    /// more.
+    pub async fn settings_of(&self, work: &WorkPlace) -> Result<(Config, RepoConfig), Failure> {
+        let config = self.config().await?;
+        let of = repo_in(&config, &work.repo, &work.story)?.clone();
+        Ok((config, of))
+    }
+
+    async fn config(&self) -> Result<Config, Failure> {
         // There is a work, so there were settings.
         let config = self.settings.read(true).await;
         let (config, _) = config.map_err(|why| Failure {
             why: without_stop(&why),
             again: true,
         })?;
-        let of = repo_in(&config, repo)?.clone();
-        Ok((config, of))
+        Ok(config)
     }
 
     /// The work folders of a repo, which is linked first if it isn't yet.
@@ -82,9 +91,13 @@ impl Linked {
         Ok(folders)
     }
 
+    /// The first folder of the repo, for each of its stories: all copies have the same
+    /// remote, and with another one everything would be linked anew.
     async fn place(&self, repo: &str) -> Result<(Git, PathBuf), Failure> {
-        let (_, of) = self.settings_of(repo).await?;
-        Ok((self.git().await?, of.path))
+        let config = self.config().await?;
+        let of = repos_of(&config, repo).next();
+        let of = of.ok_or_else(|| not_there(&config, repo))?;
+        Ok((self.git().await?, of.path.clone()))
     }
 
     /// Without a sandbox, it looks again each time: the user can have installed it since,
@@ -207,17 +220,16 @@ async fn address(git: &Git, path: &Path) -> Result<Option<Address>, Failure> {
     address.map_err(failed)
 }
 
-/// What the user has set for the repo of a work.
+/// What the user has set for the repo of a work on this story.
 pub(in crate::engine::hosting) fn repo_in<'a>(
     config: &'a Config,
     repo: &str,
+    story: &StoryKey,
 ) -> Result<&'a RepoConfig, Failure> {
-    let is_it = |of: &&RepoConfig| {
-        let name = of.github.as_ref();
-        name.is_some_and(|name| name.eq_ignore_ascii_case(repo))
-    };
-    let of = config.repos.iter().find(is_it);
-    of.ok_or_else(|| not_there(config, repo))
+    repo_for(config, repo, story).ok_or_else(|| match missing_for(config, repo, story) {
+        Some(missing) => away(missing),
+        None => not_there(config, repo),
+    })
 }
 
 /// A repo without its folder counts as missing in the settings, for example while its disk
@@ -226,18 +238,18 @@ fn not_there(config: &Config, repo: &str) -> Failure {
     let name = clean(repo);
     let mut missing = config.missing_repos.iter();
     match missing.find(|missing| missing.github.eq_ignore_ascii_case(repo)) {
-        Some(missing) => Failure {
-            why: format!(
-                "The folder {} of {name} is missing. Connect its disk, or correct the path in \
-                 your settings",
-                clean(&missing.folder)
-            ),
-            again: true,
-        },
+        Some(missing) => away(missing),
         None => question(format!(
             "Your settings have no repo {name} any more, or its folder is missing. Bring it \
              back{OR_DROP}"
         )),
+    }
+}
+
+fn away(missing: &MissingRepo) -> Failure {
+    Failure {
+        why: is_missing(missing),
+        again: true,
     }
 }
 

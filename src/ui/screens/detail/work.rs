@@ -10,8 +10,8 @@ use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::words::{POINT, age, count, duration, price, work_mark};
 use crate::domain::work::{
-    Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step, TestsEnd,
-    WorkId, WorkPage, WorkView,
+    CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step,
+    TestsEnd, WorkId, WorkPage, WorkView,
 };
 use crate::domain::{BAR, Subject};
 use crate::ui::screens::looks::Looks;
@@ -74,6 +74,12 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
     };
     doc.part(format!("{name} steps"));
     draw_steps(doc, page, work, context);
+    if let Some(words) = &page.words {
+        doc.part(format!("{name} words"));
+        doc.gap();
+        doc.heading("You told the agent", "");
+        doc.quoted(0, words);
+    }
     if let Some(plan) = &page.plan {
         doc.part(format!("{name} plan"));
         draw_plan(doc, plan, context);
@@ -218,6 +224,18 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
         let repo = Long::path(Span::raw(clean(&pr.repo)));
         doc.field_with("Pull request", repo, vec![number]);
     }
+    if let Some(copilot) = &work.copilot {
+        let (text, style) = match &copilot.part {
+            CopilotPart::Asks => (COPILOT_ASKS.into(), Style::new()),
+            CopilotPart::AsksAgain(why) => (format!("asked again later. {why}"), Style::new()),
+            CopilotPart::LeftOut(why) => {
+                (format!("no review of this commit. {why}"), theme.warning())
+            }
+            CopilotPart::Off(why) => (format!("not asked any more. {why}"), theme.warning()),
+            CopilotPart::OffByUser => (COPILOT_IS_OFF.into(), Style::new()),
+        };
+        doc.long_field("Copilot", &text, style);
+    }
     let used = used(&work.spent);
     if !used.is_empty() {
         doc.field_list("Used", used.into_iter().map(Span::raw).collect());
@@ -290,6 +308,8 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     }
 }
 
+const COPILOT_ASKS: &str = "asked to review each pushed commit, which can cost money";
+const COPILOT_IS_OFF: &str = "not asked any more, as you wanted";
 const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 
 fn warn(doc: &mut Doc, text: &str) {

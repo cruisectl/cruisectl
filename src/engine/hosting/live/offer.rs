@@ -1,5 +1,6 @@
 //! What the user can start for a story, and all that the agent would be told.
 
+use super::super::settings::copilot_effort;
 use super::Live;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError, check_model};
 use crate::ai::Program;
@@ -10,7 +11,9 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::requests::{agent_of, branch_of, folders_of, model_of};
+use crate::engine::hosting::requests::{
+    agent_of, branch_of, folders_of, is_for, is_missing, missing_for, model_of, repo_for, repos_of,
+};
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
 
@@ -53,6 +56,10 @@ impl Engine {
         let hide = self.hide_stories(&config, &names).await;
         let mut repos = Vec::new();
         for (name, repo) in found {
+            let Some(repo) = repo else {
+                repos.extend(offer_of_missing(&config, name, key));
+                continue;
+            };
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
             repos.push(offer_of_repo(&config, repo, name, branch.await));
@@ -174,27 +181,45 @@ fn offer_of(
     })
 }
 
-/// Each repo once with its name, those for the project of the story first.
-fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, &'a RepoConfig)> {
-    let is_for_it = |repo: &RepoConfig| {
-        let mut projects = repo.jira_projects.iter();
-        let of_story = story.key.project();
-        projects.any(|one| of_story.is_some_and(|of_story| one.eq_ignore_ascii_case(of_story)))
-    };
-    let (first, rest): (Vec<_>, Vec<_>) = config.repos.iter().partition(|repo| is_for_it(repo));
-    let mut found: Vec<(&str, &RepoConfig)> = Vec::new();
-    for repo in first.into_iter().chain(rest) {
-        let Some(name) = &repo.github else {
-            continue;
-        };
-        if !found
-            .iter()
-            .any(|(known, _)| known.eq_ignore_ascii_case(name))
-        {
-            found.push((name, repo));
+/// Each repo once with its name, those for the project of the story first. The folder for the
+/// story can be missing.
+fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a RepoConfig>)> {
+    let names = config
+        .repos
+        .iter()
+        .filter_map(|repo| repo.github.as_deref());
+    let mut found: Vec<&str> = Vec::new();
+    for name in names {
+        if !found.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+            found.push(name);
         }
     }
+    found.sort_by_key(|name| {
+        let is_first = repos_of(config, name).any(|repo| is_for(&repo.jira_projects, &story.key));
+        !is_first && missing_for(config, name, &story.key).is_none()
+    });
+    let found = found.into_iter();
     found
+        .map(|name| (name, repo_for(config, name, &story.key)))
+        .collect()
+}
+
+/// Nobody can say what is set there, so nothing can start.
+fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<AgentRepo> {
+    let why = format!("{}.", is_missing(missing_for(config, name, story)?));
+    let other = repos_of(config, name).next()?;
+    let mut agents = agents(config, other, name);
+    for agent in &mut agents {
+        agent.why_not = Some(why.clone());
+        agent.by_itself = Err(why.clone());
+    }
+    Some(AgentRepo {
+        name: name.into(),
+        branch: Err(why),
+        agents,
+        has_tests: true,
+        asks_copilot: copilot_effort(config, name).is_some(),
+    })
 }
 
 fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch) -> AgentRepo {
@@ -210,6 +235,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         branch: branch.name,
         agents,
         has_tests: repo.test.is_some(),
+        asks_copilot: copilot_effort(config, name).is_some(),
     }
 }
 

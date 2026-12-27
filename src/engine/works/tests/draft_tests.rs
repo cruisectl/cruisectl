@@ -13,7 +13,6 @@ use crate::store::ToldStory;
 
 pub(super) const TITLE: &str = "Pay by card";
 const PAGE: &str = "https://shop.atlassian.net/browse/PAY-1";
-const NOT_YET: &str = "This version of cruisectl can't do that yet";
 
 /// A plan in which the commits have this message.
 pub(super) fn with_message(message: &str) -> Plan {
@@ -54,13 +53,7 @@ pub(super) async fn opened(plan: Plan, turn: Turn, change: impl FnOnce(&Team)) -
         board: 1,
     });
     let id = stage.works.add(new).await.expect("add");
-    let hold = stage.until_held(id).await;
-    // What comes after the pull request is part of a later version.
-    let need = Need::StepFailed {
-        step: Step::AskCopilot,
-        why: NOT_YET.into(),
-    };
-    assert_eq!(hold, Hold::Needs(need));
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
     let truth = stage.world.truth();
     assert_eq!(truth.deeds, ["push start+form", "Open"]);
     truth.prs[0].clone()
@@ -354,7 +347,7 @@ async fn an_agent_hears_which_headings_there_are() {
     let stage = Stage::with_team(plan, settings(), Some(team.clone()));
     stage.start().await;
     let id = stage.works.add(new_work(1)).await.expect("add");
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let jobs = team.jobs();
     assert_eq!(jobs[0].data.get("template_headings"), None);
@@ -504,7 +497,10 @@ async fn after_an_unclear_text_the_next_one_replaces_it() {
             truth.plan.loses_answer = arrives;
             truth.plan.is_offline = !arrives;
         }
-        sleep(SHORT * 10).await;
+        // The first look can come at any moment after that.
+        while stage.world.truth().plan.loses_answer {
+            sleep(SHORT / 10).await;
+        }
         // The work is told to stop while nobody knows what became of it.
         stage.world.truth().plan.is_offline = true;
         let hold = stage.until_held(ids[0]).await;

@@ -45,6 +45,7 @@ pub mod sprint_name;
 mod sprints;
 mod story;
 mod subject;
+mod to_review;
 mod unsaved;
 mod waiting;
 pub mod weakened;
@@ -58,7 +59,7 @@ pub(crate) mod samples;
 
 pub use account::JiraAccount;
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
-pub use action::{Action, Choice, FieldAnswer, FieldAsk, confirmation, sprint_question};
+pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, LONGEST_NOTE, MOST_AI_STORIES,
 };
@@ -67,11 +68,13 @@ pub use attention::{
 };
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};
 pub use clean::{
-    AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, NextStep, OwnAnswer, RemarkId,
-    RemarkKind, Repeat, ResolvedThread, cleanliness, settles,
+    AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
+    RemarkId, RemarkKind, Repeat, ResolvedThread, cleanliness, settles,
 };
 pub use closing::closes_nothing;
-pub use copilot_review::{CopilotReview, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS};
+pub use copilot_review::{
+    CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
+};
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
@@ -100,7 +103,9 @@ pub use post::{
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
 pub use quote::{BAR, in_line, in_quotes, named, quoted};
-pub use ready::{Fingerprint, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord};
+pub use ready::{
+    AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
+};
 pub use repo::{Repo, RepoRight};
 pub use rich::{
     Block, CUT_NOTE, FILE, IMAGE, LINK, Missing, Span, SpanKind, address_beside, is_cut, missing,
@@ -125,6 +130,7 @@ pub use subject::{
     Remark, SeenRemark, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Workflow,
     Workflows,
 };
+pub use to_review::{ReviewTrip, ToReview};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,

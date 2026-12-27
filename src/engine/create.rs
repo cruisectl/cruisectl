@@ -155,6 +155,11 @@ impl Engine {
             }
             StoryRequest::Edit { .. } | StoryRequest::Shown { .. } => Err(NO_DRAFTS.into()),
             StoryRequest::Ai(request) => self.ask_ai(&account, request).await,
+            StoryRequest::SayReady {
+                key,
+                is_ready,
+                seen,
+            } => self.say_ready(&account, &key, is_ready, seen).await,
         };
         result.unwrap_or_else(StoryAnswer::Failed)
     }

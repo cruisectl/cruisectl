@@ -11,6 +11,7 @@ use super::outside::Failure;
 use super::settle::to_settle;
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
+use crate::domain::Readiness;
 use crate::domain::work::{
     HowEnded, LimitKind, Merged, PastEnd, PastStep, SeenPlan, StepEnd, Unsettled, WorkId, WorkPage,
     Yield,
@@ -28,6 +29,8 @@ const MOST_PLAN: usize = 64 * 1024;
 const LONGEST_LOOK: Duration = Duration::from_secs(5);
 
 const NO_FINDINGS: &str = "Some of what the review has found can't be read any more.";
+const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
+    any more, so no agent gets it.";
 const NO_TESTS: &str = "What the last run of the tests said can't be read any more.";
 
 impl Works {
@@ -74,7 +77,7 @@ fn slow() -> Failure {
 }
 
 fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkPage {
-    let told = beside.told.as_ref();
+    let (told, words) = (beside.told.as_ref(), beside.words.as_ref());
     let story_changed = told.and_then(|told| told.changed);
     let plan = plan::newest(&steps.items).map(|(text, at)| SeenPlan {
         text: start_of(&clean_lines(text), MOST_PLAN),
@@ -86,6 +89,9 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         unread.push(NO_TESTS.into());
         None
     });
+    if beside.are_words_lost {
+        unread.push(LOST_WORDS.into());
+    }
     let looks = empty_looks(&steps.items);
     let mut steps = past(steps.items);
     steps.retain(|step| !looks.contains(&step.id));
@@ -96,6 +102,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         story_changed,
         steps,
         earlier,
+        words: words.map(|words| clean_lines(words.as_str())),
         to_settle: None,
         plan,
         tests,
@@ -154,7 +161,7 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
     steps
 }
 
-fn how_ended(result: StepResult) -> HowEnded {
+pub(super) fn how_ended(result: StepResult) -> HowEnded {
     let failed = |why: &str| HowEnded::Failed(start_of(clean_lines(why).trim(), MOST_WORDS));
     match result {
         StepResult::Said(StepEnd::Done(what)) | StepResult::Seen(what) => what_it_found(&what),
@@ -190,7 +197,9 @@ fn what_it_found(what: &Yield) -> HowEnded {
             1 => "1 weakened check".into(),
             number => format!("{number} weakened checks"),
         }),
-        Yield::Noted(words) => HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS)),
+        Yield::CopilotRefused { why: words, .. } | Yield::Noted(words) => {
+            HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS))
+        }
         // It has only the start of each text.
         Yield::Files {
             to_know: Some(words),
@@ -201,6 +210,14 @@ fn what_it_found(what: &Yield) -> HowEnded {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))
         }
+        Yield::Judged(answer) => match answer.readiness {
+            Readiness::Ready => HowEnded::Done,
+            Readiness::Unclear(_) => HowEnded::Found("the story isn't clear enough".into()),
+            Readiness::TooBig(_) => HowEnded::Found("the story is too big".into()),
+            Readiness::Unknown => HowEnded::Unknown,
+        },
+        Yield::NotJudged(why) => HowEnded::Failed(start_of(&clean(why), MOST_WORDS)),
+        Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
         _ => HowEnded::Done,
     }
 }

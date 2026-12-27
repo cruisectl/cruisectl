@@ -5,9 +5,8 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::domain::{StoryDetails, samples};
+use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
-use crate::engine::works::outside::NoJob;
 
 /// What an agent does in one step.
 #[derive(Clone)]
@@ -46,6 +45,16 @@ impl Turn {
         }))
     }
 
+    /// Whether the story is ready.
+    pub fn judges(readiness: &str, reason: &str, questions: &[&str]) -> Self {
+        Self::answers(json!({
+            "readiness": readiness,
+            "reason": reason,
+            "parts": [],
+            "questions": questions,
+        }))
+    }
+
     pub fn builds(adds: &'static str) -> Self {
         Self {
             adds,
@@ -74,11 +83,38 @@ impl Turn {
     }
 }
 
+/// One that no rule of ours stops, and that can be read as a whole.
+pub fn story() -> StoryDetails {
+    let text = |text: &str| {
+        vec![Block::Paragraph(vec![Span {
+            text: text.into(),
+            ..Span::default()
+        }])]
+    };
+    let sample = samples::details();
+    let comment = RichComment {
+        text: text("Only Visa"),
+        ..sample.comments[0].clone()
+    };
+    StoryDetails {
+        description: text("Buyers want to use their cards."),
+        comments: vec![comment],
+        older_comments: 0,
+        comment_total: 1,
+        comments_problem: None,
+        ..sample
+    }
+}
+
 /// Does one turn after the other, and keeps what it was told.
 pub struct Team {
     turns: Mutex<VecDeque<Turn>>,
     jobs: Mutex<Vec<StepJob>>,
-    /// Which folder each of them worked in, and with which files.
+    /// What those do who check the story. After the last one, it is ready.
+    pub checks: Mutex<VecDeque<Turn>>,
+    /// What they were told.
+    check_jobs: Mutex<Vec<StepJob>>,
+    /// Which folder those of `jobs` worked in, and with which files.
     pub seen: Mutex<Vec<(String, String)>>,
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
@@ -92,45 +128,52 @@ pub struct Team {
     pub hidden: Hidden,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
-    /// GitHub shows a pull request, so the work goes on after its commit.
-    has_pr: bool,
 }
 
 impl Team {
     pub fn new(turns: impl IntoIterator<Item = Turn>) -> Arc<Self> {
-        Arc::new(Self::of(turns, false))
-    }
-
-    /// Whose work gets a pull request that is checked and reviewed.
-    pub fn with_pr(turns: impl IntoIterator<Item = Turn>) -> Arc<Self> {
-        Arc::new(Self::of(turns, true))
-    }
-
-    fn of(turns: impl IntoIterator<Item = Turn>, has_pr: bool) -> Self {
         let means = Means {
             choice: crate::agent::samples::job().choice,
             rules: LoopRules::default(),
             turns: 50,
             test: Some("just test".into()),
         };
-        Self {
+        Arc::new(Self {
             turns: Mutex::new(turns.into_iter().collect()),
             jobs: Mutex::default(),
             seen: Mutex::default(),
-            story: Mutex::new(Ok(samples::details())),
+            checks: Mutex::default(),
+            check_jobs: Mutex::default(),
+            story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
             next_means: Mutex::default(),
-            pr: Mutex::default(),
+            pr: Mutex::new(PrMeans {
+                copilot: Some(Effort::Lite),
+                ..PrMeans::default()
+            }),
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
-            has_pr,
-        }
+        })
+    }
+
+    pub fn change_rules(&self, change: impl FnOnce(&mut LoopRules)) {
+        let mut means = self.means.lock().expect("means");
+        change(&mut means.as_mut().expect("means").rules);
+    }
+
+    /// These come after the others.
+    pub fn add_turns(&self, turns: impl IntoIterator<Item = Turn>) {
+        self.turns.lock().expect("turns").extend(turns);
     }
 
     pub fn jobs(&self) -> Vec<StepJob> {
         self.jobs.lock().expect("jobs").clone()
+    }
+
+    pub fn check_jobs(&self) -> Vec<StepJob> {
+        self.check_jobs.lock().expect("jobs").clone()
     }
 
     /// With these agents and the real words.
@@ -148,15 +191,9 @@ impl Team {
             clock: outside.clock.clone(),
             hidden: self.hidden.clone(),
         };
-        let script: Arc<dyn Script> = if self.has_pr {
-            let world = world.clone();
-            Arc::new(WithPr { words, world })
-        } else {
-            Arc::new(words)
-        };
         Outside {
             runner: Arc::new(crew),
-            script,
+            script: Arc::new(words),
             ..outside
         }
     }
@@ -217,18 +254,32 @@ impl StepRunner for Crew {
         job: StepJob,
         _: CancellationToken,
     ) -> AgentEnd {
-        let turn = self.team.turns.lock().expect("turns").pop_front();
-        let turn = turn.expect("nobody should ask an agent any more");
+        let team = &self.team;
+        let is_check = job.instructions.starts_with("Decide whether");
+        let turn = if is_check {
+            let turn = team.checks.lock().expect("checks").pop_front();
+            turn.unwrap_or_else(|| Turn::judges("ready", "", &[]))
+        } else {
+            let turn = team.turns.lock().expect("turns").pop_front();
+            turn.expect("nobody should ask an agent any more")
+        };
         let is_reading = turn.adds.is_empty() && turn.removes.is_empty();
         assert!(is_reading || job.rights == Rights::Write);
-        self.team.jobs.lock().expect("jobs").push(job);
+        let jobs = if is_check {
+            &team.check_jobs
+        } else {
+            &team.jobs
+        };
+        jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
         sleep(LONG).await;
         let mut truth = self.world.truth();
         let folder = truth.folders.get_mut(branch).expect("a folder");
         let seen = (branch.to_string(), folder.files.clone());
-        self.team.seen.lock().expect("seen").push(seen);
+        if !is_check {
+            team.seen.lock().expect("seen").push(seen);
+        }
         folder.files = folder.files.replace(turn.removes, "") + turn.adds;
         let spent = Spent {
             seconds: LONG.as_secs(),
@@ -243,56 +294,5 @@ impl StepRunner for Crew {
             is_conversation_lost: is_lost,
             ..Act::ending(turn.end).end
         }
-    }
-}
-
-/// The real words, with the parts of the world that they can't reach yet: asking for a
-/// review, and what GitHub says.
-struct WithPr {
-    words: Words,
-    world: Arc<World>,
-}
-
-#[async_trait]
-impl Script for WithPr {
-    fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String {
-        self.words.program(saved, step, settings)
-    }
-
-    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
-        self.words.job(saved, record).await
-    }
-
-    async fn read(
-        &self,
-        saved: &SavedWork,
-        record: &StepRecord,
-        given: Option<&Given>,
-        end: &AgentEnd,
-    ) -> Reading {
-        self.words.read(saved, record, given, end).await
-    }
-
-    fn notes(&self, record: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
-        self.words.notes(record, end)
-    }
-
-    async fn look_again(&self, saved: &SavedWork) -> Option<crate::store::ToldStory> {
-        self.words.look_again(saved).await
-    }
-
-    async fn message(&self, saved: &SavedWork) -> Result<String, Failure> {
-        self.words.message(saved).await
-    }
-
-    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
-        match record.step {
-            Step::AskCopilot => self.world.deed(saved, record).await,
-            _ => self.words.deed(saved, record).await,
-        }
-    }
-
-    async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts {
-        self.words.facts(github, saved).await
     }
 }
