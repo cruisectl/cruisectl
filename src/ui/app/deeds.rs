@@ -290,10 +290,7 @@ impl App {
         let at = form.looks.due(form.wanted.iter().cloned().collect(), now)?;
         form.looks.ask(ask, at.clone(), now);
         self.last_ask = ask;
-        self.looks.forget_question();
-        if let Some(detail) = &mut self.detail {
-            detail.looks_mut().forget_question();
-        }
+        self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }
 

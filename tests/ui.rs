@@ -56,6 +56,7 @@ mod ui {
     mod log;
     mod long_messages;
     mod looking;
+    mod looking_side_by_side;
     mod looks;
     mod marks;
     mod merging;

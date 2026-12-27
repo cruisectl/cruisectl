@@ -6,13 +6,12 @@ use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{Content, StoryDetails, StoryKey, Subject, Unread};
+use crate::domain::{Content, StoryDetails, StoryKey, Unread};
 use crate::ports::no_connection;
 use crate::protocol::ToEngine;
 use crate::ui::browser;
 use crate::ui::hits::{RowId, Target};
 use crate::ui::screens::detail::{Detail, Link};
-use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
 impl App {
@@ -127,7 +126,9 @@ impl App {
         self.detail.iter_mut().chain(others).collect()
     }
 
-    /// What the user sees counts, so the screen behind a story waits.
+    /// What the user sees counts, so the screen behind a story waits. Several stories in view
+    /// wait for each other's answer. Whoever has waited longest comes first, or a slow answer
+    /// for one would keep the others from ever being read.
     fn ask_for_look(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
         let visible = self.panes.visible();
@@ -135,18 +136,39 @@ impl App {
         let others = self.panes.stories.iter_mut();
         let others = others.filter(|(pane, _)| visible.contains(pane));
         let others = others.map(|(_, shelved)| &mut shelved.detail);
-        let mut stories = self.detail.iter_mut().chain(others).peekable();
-        let at = if stories.peek().is_none() {
+        let stories = self.detail.iter_mut().chain(others).map(|detail| {
+            let wanted = detail.looks_at(snapshot);
+            (detail.looks_mut(), wanted)
+        });
+        let mut views: Vec<_> = stories.collect();
+        if views.is_empty() {
             let wanted = self.pages[self.open].screen.looks_at(snapshot);
-            due(&mut self.looks, wanted, ask, now)
-        } else {
-            stories.find_map(|detail| {
-                let wanted = detail.looks_at(snapshot);
-                due(detail.looks_mut(), wanted, ask, now)
-            })
-        }?;
+            views.push((&mut self.looks, wanted));
+        }
+        if views.iter().any(|(looks, wanted)| looks.awaits_any(wanted)) {
+            return None;
+        }
+        let due = views.into_iter().filter_map(|(looks, wanted)| {
+            let at = looks.due(wanted, now)?;
+            Some((looks, at))
+        });
+        let (looks, at) = due.min_by_key(|(looks, at)| looks.asked_at(at))?;
+        looks.ask(ask, at.clone(), now);
         self.last_ask = ask;
+        self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
+    }
+
+    /// The engine answers only the last question, which has this number. Whatever else was
+    /// asked for is asked for again once it shows.
+    pub(super) fn lose_other_looks(&mut self, ask: u64) {
+        let others = self.panes.stories.values_mut();
+        let others = others.map(|shelved| &mut shelved.detail);
+        let stories = self.detail.iter_mut().chain(others);
+        let all = stories.map(Detail::looks_mut).chain([&mut self.looks]);
+        for looks in all.filter(|looks| !looks.waits_for(ask)) {
+            looks.forget_question();
+        }
     }
 
     /// The question may be from a story or from the screen behind it.
@@ -366,11 +388,4 @@ impl App {
         self.dialogs
             .push_back(Dialog::Address(Address::new(address, self.mouse)));
     }
-}
-
-/// Notes the question if it is time for one.
-fn due(looks: &mut Looks, wanted: Vec<Subject>, ask: u64, now: Timestamp) -> Option<Subject> {
-    let at = looks.due(wanted, now)?;
-    looks.ask(ask, at.clone(), now);
-    Some(at)
 }

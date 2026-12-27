@@ -63,17 +63,29 @@ pub struct Looks {
 
 impl Looks {
     /// What to ask for now. There is one question at a time, because the engine
-    /// answers only the last one for sure.
+    /// answers only the last one for sure. What has waited longest comes first.
     pub fn due(&self, wanted: Vec<Subject>, now: Timestamp) -> Option<Subject> {
-        let is_coming = |at: &Subject| matches!(&self.open, Some((_, open)) if open == at);
-        if wanted.iter().any(is_coming) {
+        if self.awaits_any(&wanted) {
             return None;
         }
         let is_due = |at: &Subject| self.find(at).is_none_or(|look| look.is_due(now));
-        wanted.into_iter().find(is_due)
+        let due = wanted.into_iter().filter(is_due);
+        due.min_by_key(|at| self.asked_at(at))
+    }
+
+    /// Whether an answer about one of these is on its way.
+    pub fn awaits_any(&self, wanted: &[Subject]) -> bool {
+        self.awaited().is_some_and(|open| wanted.contains(open))
+    }
+
+    /// When somebody last asked about it.
+    pub fn asked_at(&self, at: &Subject) -> Option<Timestamp> {
+        self.find(at).map(|look| look.asked)
     }
 
     pub fn ask(&mut self, number: u64, at: Subject, now: Timestamp) {
+        // The engine answers only the last one.
+        self.forget_question();
         let old = self.known.iter().position(|look| look.at == at);
         let old = old.map(|index| self.known.remove(index));
         let look = Look {
