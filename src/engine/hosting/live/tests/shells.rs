@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::stage::*;
 use crate::domain::Shell;
-use crate::git::own_variables;
+use crate::git::variables_for_shell;
 use crate::terminal::Colors;
 
 const BESIDE: &str = "An agent works in this folder.";
@@ -107,8 +107,9 @@ async fn a_shell_in_a_work_folder_has_the_name_and_port_of_the_story() {
     let stage = Stage::new().await;
     let folder = stage.dir.path().join("work/shop/pay/feat~PAY-142");
     fs::create_dir_all(folder.join(".git")).expect("create");
-    let own = own_variables(&stage.dir.path().join("work"), &folder, Vec::new()).await;
-    let own = own.expect("should have some");
+    let own = variables_for_shell(&stage.dir.path().join("work"), &folder).await;
+    assert_eq!(own.lacks, None);
+    let own = own.variables;
     assert_eq!(own.len(), 2);
 
     for inside in [folder.clone(), folder.join("src")] {
@@ -120,9 +121,32 @@ async fn a_shell_in_a_work_folder_has_the_name_and_port_of_the_story() {
     let seen = variables_in(&stage, &stage.dir.path().join("elsewhere")).await;
     assert!(!seen.contains("CRUISECTL_"), "{seen}");
 
-    // Without its port, a shell is still of use.
-    fs::remove_file(folder.join(".git/cruisectl-port")).expect("remove");
-    fs::create_dir(folder.join(".git/cruisectl-port")).expect("create");
+    // Without its port, a shell is still of use, and never takes the name of nobody.
+    assert_eq!(notes_of(&stage), [""; 0]);
+    let file = folder.join(".git/cruisectl-port");
+    fs::remove_file(&file).expect("remove");
+    fs::create_dir(&file).expect("create");
     let seen = variables_in(&stage, &folder).await;
-    assert!(!seen.contains("CRUISECTL_"), "{seen}");
+    let (name, value) = &own[0];
+    assert!(seen.contains(&format!("{name}={value}\n")), "{seen}");
+    assert!(!seen.contains("CRUISECTL_PORT"), "{seen}");
+    let notes = notes_of(&stage);
+    let [note] = &notes[..] else {
+        panic!("one note: {notes:?}");
+    };
+    let file = file.display().to_string();
+    assert!(
+        note.starts_with("This shell has no port of its own"),
+        "{note}"
+    );
+    assert!(note.contains(&file) && note.ends_with("Then open a new shell."));
+}
+
+/// Of all shells, also those that are over.
+fn notes_of(stage: &Stage) -> Vec<String> {
+    let shells = stage.snapshot().shells.clone();
+    shells
+        .iter()
+        .flat_map(|shell| shell.notes.clone())
+        .collect()
 }

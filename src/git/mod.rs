@@ -171,7 +171,7 @@ pub use nested::{Guarded, NestedRepo};
 pub use newest::Newest;
 pub use not_given::{NotGiven, WhyNot};
 pub use open_work::OpenWork;
-pub use own_port::own_variables;
+pub use own_port::{ForShell, variables_for_shell};
 pub use program::Git;
 pub use push::DroppedBranch;
 pub use refused::{Doubt, Doubtful, Refused};

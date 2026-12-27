@@ -15,7 +15,7 @@ use super::{Told, pty_size};
 use crate::clean::clean;
 use crate::engine::Engine;
 use crate::engine::state::State;
-use crate::git::own_variables;
+use crate::git::{ForShell, GitError, variables_for_shell};
 use crate::ports::DemoAgent;
 use crate::pty::{Launch, Limits};
 use crate::store::{Program, SavedSession};
@@ -40,6 +40,8 @@ pub struct NewSession {
     pub conversation: Option<String>,
     /// The ended session whose conversation goes on.
     pub resumes: Option<Uuid>,
+    /// What the user has to know about it from the start.
+    pub notes: Vec<String>,
     /// A script that plays an agent, so it needs no sandbox.
     #[cfg(test)]
     pub is_fake: bool,
@@ -56,6 +58,7 @@ impl NewSession {
             colors: Colors::default(),
             conversation: None,
             resumes: None,
+            notes: Vec::new(),
             #[cfg(test)]
             is_fake: false,
         }
@@ -77,6 +80,7 @@ impl Engine {
             colors,
             conversation,
             resumes,
+            notes,
             ..
         } = new;
         let account = {
@@ -100,6 +104,7 @@ impl Engine {
             launch,
             size,
             colors,
+            notes,
         };
         let started = self.terminals().start(start).await;
         if let (Err(_), Some(old)) = (&started, resumes) {
@@ -186,15 +191,10 @@ impl Engine {
             Ok::<_, String>((folder, is_near, root))
         });
         let (folder, is_near, root) = real.await.map_err(|_| CRASHED.to_string())??;
-        let more = match &root {
-            Some(root) => own_variables(root, &folder, Vec::new()).await,
-            None => Ok(Vec::new()),
+        let own = match &root {
+            Some(root) => variables_for_shell(root, &folder).await,
+            None => ForShell::default(),
         };
-        // Somebody who wants a shell is helped more by one without a port than by none.
-        let more = more.unwrap_or_else(|error| {
-            tracing::warn!("a shell starts without a port of its own: {error}");
-            Vec::new()
-        });
         let had_agent = self.lock().own.has_agent_in(&folder);
         let is_set = |(name, value): &&(String, String)| name == "SHELL" && !value.is_empty();
         let shell = env.iter().find(is_set).map(|(_, value)| value.as_str());
@@ -207,10 +207,12 @@ impl Engine {
             },
             folder,
             env,
-            more,
+            more: own.variables,
         };
         let new = NewSession {
             colors,
+            // Somebody who wants a shell is helped more by one without a port than by none.
+            notes: own.lacks.iter().map(no_port).collect(),
             ..NewSession::new(Program::Shell, launch, size)
         };
         self.start_session(new).await
@@ -286,6 +288,13 @@ impl Engine {
         self.terminals().give_up();
         self.terminals().end_thread(LAST_KILL).await;
     }
+}
+
+fn no_port(why: &GitError) -> String {
+    format!(
+        "This shell has no port of its own, so $CRUISECTL_PORT is empty: {why} Then open a new \
+         shell."
+    )
 }
 
 /// Those of the engine, which has them from the UI that started it.

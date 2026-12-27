@@ -82,6 +82,7 @@ impl World {
             launch: launch(script, self.folder.path()),
             size: SIZE,
             colors: Colors::default(),
+            notes: Vec::new(),
         };
         let news = self.terminals.start(start).await?;
         Ok(Session { id, news })

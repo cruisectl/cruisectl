@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use super::world::World;
-use crate::git::{GitError, WorkFolder, own_variables};
+use crate::git::{ForShell, GitError, WorkFolder, variables_for_shell};
 
 const FILE: &str = ".git/cruisectl-port";
 
@@ -115,8 +115,9 @@ async fn a_folder_below_has_the_same_and_one_elsewhere_has_none() {
     let link = world.path("link");
     symlink(folder.path(), &link).expect("link");
     let ask = async |place: &Path| {
-        let found = own_variables(root, place, Vec::new()).await;
-        found.expect("can be read")
+        let found = variables_for_shell(root, place).await;
+        assert_eq!(found.lacks, None);
+        found.variables
     };
 
     assert_eq!(both_of(&ask(&below).await), own);
@@ -202,21 +203,135 @@ async fn the_same_branch_of_two_repos_has_two_names_and_two_ports() {
     let other = root.join("shop/api").join(name);
     fs::create_dir_all(other.join(".git")).expect("create");
     fs::copy(folder.path().join(FILE), other.join(FILE)).expect("copy");
-    let found = own_variables(root, &other, Vec::new()).await;
-    let found = both_of(&found.expect("should have some"));
+    let found = both_of(&variables_for_shell(root, &other).await.variables);
     assert_ne!(found.0, own.0);
     assert_ne!(found.1, own.1);
 }
 
+/// Both can use one database, and the terminals of both use the ports of this computer.
 #[tokio::test]
-async fn two_profiles_seldom_give_the_same_port() {
-    let (one, two) = (World::new().await, World::new().await);
-    let folders = [
-        one.create_for("feat/PAY-1").await,
-        two.create_for("feat/PAY-2").await,
-    ];
-    let first = both(&one, &folders[0], &[]).await;
-    assert_ne!(first.1, both(&two, &folders[1], &[]).await.1);
+async fn the_same_story_in_two_profiles_has_two_names_and_two_ports() {
+    let world = World::new().await;
+    let ask = async |profile: &str| {
+        let root = world.path(profile).join("work");
+        let folder = root.join("shop/pay/feat~PAY-1");
+        fs::create_dir_all(folder.join(".git")).expect("create");
+        let found = both_of(&variables_for_shell(&root, &folder).await.variables);
+        fs::remove_file(folder.join(FILE)).expect("remove");
+        found
+    };
+    let (one, two) = (ask("default").await, ask("work").await);
+    assert_ne!(one.0, two.0);
+    assert_ne!(one.1, two.1);
+    // Somebody moves the data folder.
+    assert_eq!(ask("elsewhere/default").await, one);
+}
+
+/// The port can be in use by now, whoever asks first.
+#[tokio::test]
+async fn a_folder_from_the_trash_takes_no_port_away() {
+    let world = World::new().await;
+    let old = world.create_for("feat/PAY-1").await;
+    let (_, port) = both(&world, &old, &[]).await;
+    let trashed = world.remove(&old).await.expect("should remove");
+    let new = world.create_for("feat/PAY-2").await;
+    let others: Vec<u16> = (20_000..30_000).filter(|other| *other != port).collect();
+    assert_eq!(both(&world, &new, &others).await.1, port);
+
+    world.folders.restore(&trashed).await.expect("restore");
+
+    assert_eq!(both(&world, &new, &[]).await.1, port);
+    assert_ne!(both(&world, &old, &[]).await.1, port);
+    assert_eq!(both(&world, &new, &[]).await.1, port);
+}
+
+/// The disk of the data folder can be too small for all repos.
+#[tokio::test]
+async fn a_repo_or_an_owner_behind_a_link_has_both_too() {
+    for depth in [1, 2] {
+        let world = World::new().await;
+        let folder = world.create().await;
+        let before = both(&world, &folder, &[]).await;
+        let part = folder.path().ancestors().nth(depth).expect("a folder");
+        let disk = world.path("disk");
+        fs::rename(part, &disk).expect("move");
+        symlink(&disk, part).expect("link");
+        for _ in 0..2 {
+            assert_eq!(both(&world, &folder, &[]).await, before, "{depth}");
+        }
+        let root = folder.path().ancestors().nth(3).expect("the root");
+        let shell = variables_for_shell(root, folder.path()).await;
+        assert_eq!(shell, ForShell::default());
+    }
+}
+
+/// Such as after the owner got another name.
+#[tokio::test]
+async fn a_folder_with_two_names_is_no_other_one() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    let before = both(&world, &folder, &[]).await;
+    let owner = folder.path().ancestors().nth(2).expect("the owner");
+    let link = owner.with_file_name("old");
+    symlink(owner, &link).expect("link");
+    assert_eq!(both(&world, &folder, &[]).await, before);
+    let root = owner.parent().expect("the root");
+    let name = folder.path().strip_prefix(owner).expect("below");
+    let shell = variables_for_shell(root, &link.join(name)).await;
+    assert_eq!(both_of(&shell.variables), before);
+}
+
+/// Nobody can say that such a shell is in no work folder.
+#[tokio::test]
+async fn a_path_that_can_not_be_read_is_an_error() {
+    let world = World::new().await;
+    let root = world.path("data/work");
+    let around = world.path("around");
+    symlink(&around, &around).expect("a link to itself");
+    let shell = variables_for_shell(&root, &around).await;
+    assert_eq!(shell.variables, []);
+    let why = shell.lacks.expect("a reason").to_string();
+    assert!(why.contains(&around.display().to_string()), "{why}");
+
+    let folder = root.join("shop/pay/feat");
+    fs::create_dir_all(&folder).expect("create");
+    symlink(".git", folder.join(".git")).expect("a link to itself");
+    let shell = variables_for_shell(&root, &folder).await;
+    assert!(shell.lacks.is_some(), "{shell:?}");
+}
+
+/// Somebody has a folder with the name of ours there.
+#[tokio::test]
+async fn nothing_is_changed_beside_the_target_of_a_link() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    let before = both(&world, &folder, &[]).await;
+    let root = folder.path().ancestors().nth(3).expect("the root");
+    let theirs = world.path("disk/git");
+    fs::create_dir_all(&theirs).expect("create");
+    fs::set_permissions(&theirs, fs::Permissions::from_mode(0o755)).expect("chmod");
+    fs::rename(root, world.path("disk/work")).expect("move");
+    symlink(world.path("disk/work"), root).expect("link");
+
+    assert_eq!(both(&world, &folder, &[]).await, before);
+    let shell = variables_for_shell(root, folder.path()).await;
+    assert_eq!(both_of(&shell.variables), before);
+
+    let rights = fs::metadata(&theirs).expect("a folder").permissions();
+    assert_eq!(rights.mode() & 0o777, 0o755);
+    assert_eq!(fs::read_dir(&theirs).expect("read").count(), 0);
+}
+
+/// It has nothing to do with this story.
+#[tokio::test]
+async fn while_others_get_their_ports_a_story_says_so() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    both(&world, &folder, &[]).await;
+    let lock = fs::File::open(world.path("data/git/ports")).expect("the lock");
+    lock.lock().expect("lock");
+    let busy = world.folders.own_variables(&folder, Vec::new()).await;
+    assert_eq!(busy, Err(GitError::PortsBusy));
 }
 
 #[tokio::test]
