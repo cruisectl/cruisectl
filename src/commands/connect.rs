@@ -13,6 +13,7 @@ use super::background::{Told, runtime, tell_of_login};
 use super::{Context, say};
 use crate::cli::Service;
 use crate::config::edit::complete;
+use crate::config::issues::NOT_YET;
 use crate::config::setup::{SetupError, Target, Wait, add_repos, ask_account, wait_for};
 use crate::config::{Config, JiraConfig, TokenFrom, explain};
 use crate::domain::Person;
@@ -71,8 +72,9 @@ impl From<SetupError> for Stop {
 struct Now {
     is_new: bool,
     account: Option<JiraConfig>,
-    has_board: bool,
     has_repos: bool,
+    /// The stories come from GitHub, so nothing is asked for Jira.
+    has_issues: bool,
 }
 
 impl Now {
@@ -81,13 +83,16 @@ impl Now {
         let config = current(context)?;
         Ok(Self {
             is_new,
-            has_board: config
-                .jira
-                .as_ref()
-                .is_some_and(|jira| jira.board.is_some()),
             account: config.jira,
+            has_issues: config.issues.is_some(),
             has_repos: !config.repos.is_empty(),
         })
+    }
+
+    fn has_board(&self) -> bool {
+        self.account
+            .as_ref()
+            .is_some_and(|jira| jira.board.is_some())
     }
 }
 
@@ -147,9 +152,12 @@ impl TokenIs {
 /// Goes on where the last setup stopped: each step is saved as soon as it works.
 pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
     let now = Now::read(context)?;
+    if now.has_issues {
+        return without_jira(context);
+    }
     let runtime = runtime()?;
     let mut found = None;
-    if let Some(jira) = now.account.as_ref().filter(|_| now.has_board) {
+    if let Some(jira) = now.account.as_ref().filter(|_| now.has_board()) {
         match token::look(context, &runtime, jira) {
             Ok(JiraToken::Stored(_) | JiraToken::Variable(_)) => {
                 return add_more(context, jira, TokenIs::There);
@@ -170,6 +178,30 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
     let reached = add_jira(context, &runtime, &now, found, true)?;
     github::set_up(context, &reached)?;
     say(context, &reached.text(&context.flags))
+}
+
+/// The rest of the setup for stories that are issues of GitHub.
+fn without_jira(context: &mut Context) -> Result<(), String> {
+    say(context, NOT_YET)?;
+    say(context, &no_jira(&context.flags))?;
+    let token = TokenIs::Skipped;
+    if context.interactive {
+        ask_repos(context, None, token)?;
+    }
+    let reached = Reached {
+        account: None,
+        token,
+        has_settings: true,
+    };
+    github::set_up(context, &reached)
+}
+
+/// Both together are a mistake in the settings.
+fn no_jira(flags: &str) -> String {
+    format!(
+        "Your settings take the stories from [issues], not from Jira. To connect Jira \
+         instead, remove that table and run: cruisectl setup{flags}"
+    )
 }
 
 /// There can always be more repos, but nothing has to be asked.
@@ -291,6 +323,10 @@ fn save_account(
 }
 
 fn save_settings(context: &Context, jira: &JiraConfig) -> Result<(), String> {
+    // Unreadable ones have their own message below.
+    if current(context).is_ok_and(|settings| settings.issues.is_some()) {
+        return Err(no_jira(&context.flags));
+    }
     let saved = complete(&context.paths.config_file, context.home, jira);
     saved.map_err(|error| then_go_on(&error.to_string(), &context.flags))
 }
@@ -326,6 +362,13 @@ fn saved_so_far(context: &Context, account: Option<&JiraConfig>, token: TokenIs)
     let who = |jira: &JiraConfig| (jira.site.clone(), jira.email.clone());
     if settings.jira.as_ref().map(who) != account.map(who) {
         return "Your settings have changed meanwhile, so look at what they say.".into();
+    }
+    if settings.issues.is_some() {
+        return match count {
+            0 => "Your settings have no repo yet.".into(),
+            1 => "Your settings have 1 repo.".into(),
+            count => format!("Your settings have {count} repos."),
+        };
     }
     let Some(jira) = settings.jira.filter(|_| token != TokenIs::Skipped) else {
         return match count {
@@ -526,13 +569,16 @@ fn login_to_jira(context: &mut Context, from_pipe: bool) -> Result<(), String> {
 
 fn account(context: &Context) -> Result<JiraConfig, String> {
     let file = &context.paths.config_file;
-    let jira = if is_missing(file) {
-        None
+    let settings = if is_missing(file) {
+        Config::default()
     } else {
-        load(context)?.jira
+        load(context)?
     };
     let flags = &context.flags;
-    jira.ok_or_else(|| {
+    if settings.issues.is_some() {
+        return Err(no_jira(flags));
+    }
+    settings.jira.ok_or_else(|| {
         format!("Your settings have no Jira account yet. To add it, run: cruisectl setup{flags}")
     })
 }
@@ -541,6 +587,9 @@ fn account(context: &Context) -> Result<JiraConfig, String> {
 /// Jira screens say how to do it. A missing token is none of it: only the engine
 /// asks the keyring at a start.
 pub(super) fn offer(context: &mut Context, config: &Config) -> Result<(), String> {
+    if config.issues.is_some() {
+        return Ok(());
+    }
     let question = match &config.jira {
         None => "Jira isn't connected yet. Connect it now?",
         Some(jira) if jira.board.is_none() => {
@@ -563,7 +612,7 @@ pub(super) fn offer(context: &mut Context, config: &Config) -> Result<(), String
     };
     if is_yes {
         let now = Now::read(context)?;
-        if now.has_board {
+        if now.has_board() || now.has_issues {
             // Another window was faster.
             return Ok(());
         }

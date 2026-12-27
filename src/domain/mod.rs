@@ -65,7 +65,7 @@ pub(crate) mod fixtures;
 pub(crate) mod samples;
 
 pub use account::{BoardId, IssueBoard, JiraAccount};
-pub(crate) use account::{cloud_site, github_host, is_github_repo};
+pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,

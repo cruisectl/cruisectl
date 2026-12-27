@@ -5,7 +5,8 @@ use std::fs;
 use super::{Part, Sources, Words, known};
 use crate::config::{
     AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, TokenFrom,
+    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig,
+    TokenFrom,
 };
 use crate::domain::Effort;
 use crate::files::is_missing;
@@ -65,6 +66,7 @@ fn count(number: usize, one: &'static str, many: &'static str) -> Words {
 fn about(config: &Config) -> Part {
     let Config {
         jira,
+        issues,
         github,
         repos,
         missing_repos,
@@ -80,6 +82,7 @@ fn about(config: &Config) -> Part {
     } = config;
     let mut part = Part::new(TITLE);
     part.say("Jira", about_jira(jira.as_ref()));
+    part.say("Issues of GitHub", about_issues(issues.as_ref()));
     part.say("GitHub", about_github(github));
     part.say("AI for texts", about_ai(ai));
     if !ai.projects.is_empty() {
@@ -134,6 +137,19 @@ fn about_jira(jira: Option<&JiraConfig>) -> Words {
         }) => "set up, without a board",
     }
     .into()
+}
+
+fn about_issues(issues: Option<&IssuesConfig>) -> Words {
+    let Some(IssuesConfig { repos, project }) = issues else {
+        return "not set up".into();
+    };
+    let repos = count(repos.len(), "repo", "repos");
+    let project = if project.is_some() {
+        "with a Project"
+    } else {
+        "without a Project"
+    };
+    Words::list(&[Words::of(&[&"of ", &repos]), project.into()])
 }
 
 fn about_github(github: &GitHubConfig) -> Words {
