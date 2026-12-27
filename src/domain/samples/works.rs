@@ -289,6 +289,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
             },
             words: is_known.then(own_words),
             asks_copilot: is_known,
+            only_here: is_known,
         })
     };
     let wishes = [

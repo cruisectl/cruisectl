@@ -484,6 +484,54 @@ async fn another_program_that_the_settings_allow_does_the_review() {
     assert!(refused.why.contains("\"reviewer\"") && !refused.again);
 }
 
+/// The form has said that no AI service gets the code. A folder can come back later, or the
+/// user can allow another agent for something else.
+#[tokio::test(start_paused = true)]
+async fn a_story_for_models_on_this_computer_goes_to_nobody_else() {
+    let agents = |agents: &str| of_repo("").replace("\"claude\"", agents);
+    let local = agents("\"opencode: ollama/qwen3:8b\"");
+    let and_claude = agents("\"opencode: ollama/qwen3:8b\", \"claude: opus\"");
+    let online = agents("\"opencode: anthropic/claude-sonnet-5\"");
+    let mut promised = saved(None);
+    promised.beside.agent = Some("opencode".into());
+    promised.beside.only_here = true;
+    let mut free = promised.clone();
+    free.beside.only_here = false;
+
+    for step in [
+        Step::Readiness,
+        Step::Plan,
+        Step::Build,
+        Step::Fix,
+        Step::Review,
+    ] {
+        let found = means_for(step, &local, true, &promised).await;
+        let model = found.expect("it stays here").choice.model;
+        assert_eq!(model.as_deref(), Some("ollama/qwen3:8b"));
+        let refused = means_for(step, &online, true, &promised).await;
+        let refused = refused.expect_err("another place");
+        assert!(!refused.again && refused.why.contains("OpenCode, model anthropic/"));
+        assert!(means_for(step, &online, true, &free).await.is_ok());
+    }
+    assert!(means(&and_claude, true, &promised).await.is_ok());
+    let why = "You handed this story over while only models on this computer would get your code. \
+        By your settings of now, Claude Code, model opus would get it too. Change that in your \
+        settings, or drop this work and hand the story over again";
+    let review = means_for(Step::Review, &and_claude, true, &promised).await;
+    assert_eq!(review, failure(why, false));
+    let review = means_for(Step::Review, &and_claude, true, &free).await;
+    assert_eq!(review.expect("allowed").choice.program, Program::Claude);
+
+    let copilot = local + "copilot_review = \"lite\"\n";
+    for (work, expected) in [(&promised, None), (&free, Some(Effort::Lite))] {
+        let of = async |now: Now| now.pr(work).await;
+        let of_pr = in_settings(&copilot, true, of).await.expect("settings");
+        assert_eq!(of_pr.copilot, expected);
+        let rules = means(&copilot, true, work).await.expect("settings").rules;
+        assert_eq!(rules.copilot, expected.is_some());
+    }
+}
+
 /// The user can have changed them hours after they handed the story over.
 #[tokio::test(start_paused = true)]
 async fn an_agent_that_the_settings_do_not_allow_any_more_gets_nothing() {

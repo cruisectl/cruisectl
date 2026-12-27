@@ -21,7 +21,7 @@ use super::saying::Saying;
 use super::texts::PrMeans;
 use super::{fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
-use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, start_of};
+use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::Effort;
@@ -392,9 +392,11 @@ pub(super) fn limits_of(means: &Means, saved: &SavedWork) -> Result<StepLimits, 
     if left == 0 {
         return Err(nothing("money"));
     }
+    let choice = &means.choice;
+    let quiet = quiet_here(choice.program.command(), choice.model.as_deref()).unwrap_or(QUIET);
     Ok(StepLimits {
         time,
-        quiet: time.min(QUIET),
+        quiet: time.min(quiet),
         turns: means.turns,
         dollars: Some(in_dollars(left)),
     })

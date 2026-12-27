@@ -1975,6 +1975,7 @@
               "branch": "feat/PAY-2",
               "me": "a1",
               "model": "opus",
+              "only_here": true,
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -1998,6 +1999,7 @@
               "branch": "feat/PAY-2",
               "me": null,
               "model": null,
+              "only_here": false,
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -15683,6 +15685,15 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "advice": "Choose another model.",
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -15747,6 +15758,15 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "advice": "Choose another model.",
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [

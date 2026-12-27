@@ -40,6 +40,8 @@ pub struct NewSession {
     pub conversation: Option<String>,
     /// The ended session whose conversation goes on.
     pub resumes: Option<Uuid>,
+    /// How long an agent may be silent, if it needs more patience than others.
+    pub stalled: Option<Duration>,
     /// What the user has to know about it from the start.
     pub notes: Vec<String>,
     /// A script that plays an agent, so it needs no sandbox.
@@ -58,6 +60,7 @@ impl NewSession {
             colors: Colors::default(),
             conversation: None,
             resumes: None,
+            stalled: None,
             notes: Vec::new(),
             #[cfg(test)]
             is_fake: false,
@@ -80,6 +83,7 @@ impl Engine {
             colors,
             conversation,
             resumes,
+            stalled,
             notes,
             ..
         } = new;
@@ -101,6 +105,7 @@ impl Engine {
         let start = Start {
             id,
             is_agent: program != Program::Shell,
+            stalled,
             launch,
             size,
             colors,

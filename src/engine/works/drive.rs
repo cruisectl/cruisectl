@@ -240,7 +240,7 @@ impl Driver {
     async fn take(&mut self, news: &News) -> Result<bool, StoreError> {
         let now = self.hub.outside.clock.now();
         let before = &self.saved;
-        let rules = self.hub.rules_of(&before.work.repo);
+        let rules = self.hub.rules_for(before);
         let (event, outcome) = match news {
             News::Restart => (None, None),
             News::Mail(mail) => (Some(&mail.event), None),

@@ -523,6 +523,15 @@ impl Settings {
         own.map_or(self.rules, |(_, rules)| *rules)
     }
 
+    /// The same for a work. Copilot never gets code that was only for this computer.
+    pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
+        let rules = self.rules_of(&saved.work.repo);
+        LoopRules {
+            copilot: rules.copilot && !saved.beside.only_here,
+            ..rules
+        }
+    }
+
     /// The program that reviews what this one has written.
     pub fn reviewer_of<'a>(&'a self, repo: &str, writer: &'a str) -> &'a str {
         let mut reviewers = self.reviewers.iter();

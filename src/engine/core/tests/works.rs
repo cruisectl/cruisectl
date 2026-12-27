@@ -224,6 +224,7 @@ impl Office {
             },
             words: None,
             asks_copilot: false,
+            only_here: false,
         }
     }
 

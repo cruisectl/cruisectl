@@ -4,7 +4,7 @@ use std::fmt;
 
 use super::home::HomeError;
 use crate::ai::AiError;
-use crate::ai::local::LocalError;
+use crate::ai::local::{LocalError, no_tools};
 use crate::pty::StartError;
 
 /// Why nothing was started.
@@ -45,11 +45,7 @@ impl fmt::Display for Refusal {
             Self::Home(HomeError::Unusable(why)) | Self::Company(why) => f.write_str(why),
             Self::Version(error) => error.fmt(f),
             Self::Local(error) => error.fmt(f),
-            Self::NoTools(model) => write!(
-                f,
-                "{model} can't use tools, so it can't work as an agent. Choose another model in \
-                 your settings."
-            ),
+            Self::NoTools(model) => f.write_str(&no_tools(model)),
             Self::Silent => f.write_str(
                 "The program of the agent didn't answer a question about itself, so the agent \
                  didn't start. If that happens again, start the program yourself and see what it \
