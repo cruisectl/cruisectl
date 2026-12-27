@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use super::local::add_local_notes;
 use super::offer::{agent_now, program};
 use super::{Claim, Live, is_taken};
 use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
@@ -57,7 +58,7 @@ impl Engine {
         // The engine waits for it when it stops.
         let token = live.tasks.token();
         let offer = self.offer(host, live, account, &start.story).await?;
-        let shown = offer.shown;
+        let mut shown = offer.shown;
         let repo = shown.repo(&start.repo);
         let agent = repo.and_then(|repo| repo.agent(&start.agent)).cloned();
         if let Some(why) = agent.as_ref().and_then(|agent| agent.why_not.clone()) {
@@ -65,6 +66,7 @@ impl Engine {
         }
         let known = agent.zip(program(&start.agent));
         let Some((agent, program)) = known.filter(|_| shown.is_as_seen(&start)) else {
+            add_local_notes(&live.agents, &mut shown).await;
             return Ok(AgentAnswer::Changed(Box::new(shown)));
         };
         let conversation = Conversation {

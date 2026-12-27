@@ -36,6 +36,7 @@ pub(super) use company::COMPANY;
 pub(super) use company::FORBIDDEN;
 use fault::Fault;
 pub(super) use home::{KEY, login_command, tidy_up};
+pub use local::local_model;
 pub(super) use local::{Local, Source};
 pub(super) use service::Service;
 use session::Total;

@@ -13897,6 +13897,14 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -13961,6 +13969,14 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [

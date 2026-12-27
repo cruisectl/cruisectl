@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
-use cruisectl::domain::{AgentAnswer, AgentOffer, ByItself, JiraAccount, Snapshot, StoryKey};
+use cruisectl::domain::{
+    AgentAnswer, AgentOffer, Alone, ByItself, JiraAccount, LocalNote, Reviewer, Snapshot, StoryKey,
+};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
 use insta::assert_snapshot;
@@ -655,4 +657,136 @@ fn kept_words_are_seen_when_the_form_opens_again() {
     assert!(ui.shows("What you wrote is here again the next time."));
     opens_again(&mut ui);
     assert!(ui.shows("Only Visa."), "{}", ui.text());
+}
+
+const WEAK: &str = "qwen3:8b keeps only 4,096 tokens in mind, and agents need about 64,000. Start \
+    Ollama with OLLAMA_CONTEXT_LENGTH=64000.";
+
+fn note(model: &str, warning: Option<&str>) -> LocalNote {
+    LocalNote {
+        agent: "opencode".into(),
+        model: model.into(),
+        is_here: true,
+        warning: warning.map(Into::into),
+    }
+}
+
+/// `OpenCode` with this model, and after it a reviewer with that one.
+fn with_models(writer: &str, reviewer: (&str, &str), notes: Vec<LocalNote>) -> AgentOffer {
+    let mut offer = both();
+    offer.local = notes;
+    let agent = &mut offer.repos[0].agents[0];
+    agent.id = "opencode".into();
+    agent.name = "OpenCode".into();
+    agent.model = Some(writer.into());
+    agent.by_itself = Ok(Alone {
+        model: Some(writer.into()),
+        reviewer: Reviewer {
+            id: reviewer.0.into(),
+            name: if reviewer.0 == "claude" {
+                "Claude Code"
+            } else {
+                "OpenCode"
+            }
+            .into(),
+            model: Some(reviewer.1.into()),
+        },
+    });
+    offer
+}
+
+const QWEN: &str = "ollama/qwen3:8b";
+const NOBODY_ELSE: &str = "sends your code to no AI service";
+
+#[test]
+fn a_weak_model_is_named_before_the_loop_and_not_refused() {
+    let offer = with_models(QWEN, ("opencode", QWEN), vec![note(QWEN, Some(WEAK))]);
+    let mut ui = with_form(offer.clone());
+    says(&ui, WEAK);
+    says(&ui, NOBODY_ELSE);
+    assert_snapshot!("a_weak_model_in_a_terminal_80x24", ui.text());
+
+    ui.click(LIVE);
+    says(&ui, WEAK);
+    says(&ui, "the model runs on this computer");
+    // There is no room for all of it, but the user has to know when it stops.
+    says(&ui, "asks you before it goes on after 4 hours or $20");
+    assert_eq!(words(&ui).matches(WEAK).count(), 1, "{}", ui.text());
+    assert_snapshot!("a_weak_model_by_itself_80x24", ui.text());
+    hands_over(&mut ui);
+}
+
+#[test]
+fn a_reviewer_elsewhere_is_named() {
+    let gemma = "ollama/gemma3:4b";
+    let notes = || vec![note(QWEN, None), note(gemma, None)];
+    let sees = "runs on this computer, but your code also goes to ";
+
+    let ui = by_itself(with_models(QWEN, ("claude", "opus"), notes()));
+    says(&ui, &format!("{sees}Claude Code, model opus."));
+    assert!(!words(&ui).contains(NOBODY_ELSE), "{}", ui.text());
+
+    let mut offer = with_models(QWEN, ("claude", "opus"), notes());
+    offer.repos[0].asks_copilot = true;
+    let mut ui = by_itself(offer);
+    ui.size = (120, 40);
+    says(
+        &ui,
+        &format!("{sees}Claude Code, model opus and to Copilot."),
+    );
+
+    let mut offer = with_models(QWEN, ("opencode", gemma), notes());
+    let ui = by_itself(offer.clone());
+    says(&ui, "both models run on this computer");
+    says(&ui, NOBODY_ELSE);
+    offer.repos[0].asks_copilot = true;
+    let ui = by_itself(offer);
+    says(&ui, &format!("{sees}Copilot."));
+    assert!(!words(&ui).contains(NOBODY_ELSE), "{}", ui.text());
+}
+
+/// Ollama could hand on all texts.
+#[test]
+fn a_model_that_nobody_could_look_at_is_not_called_local() {
+    let gemma = "ollama/gemma3:4b";
+    let away = |model: &str| LocalNote {
+        is_here: false,
+        ..note(model, Some("It runs at https://ollama.com."))
+    };
+    let ui = by_itself(with_models(QWEN, ("opencode", QWEN), vec![away(QWEN)]));
+    says(&ui, "It runs at https://ollama.com.");
+    assert!(!words(&ui).contains("on this computer"), "{}", ui.text());
+
+    let notes = vec![note(QWEN, None), away(gemma)];
+    let ui = by_itself(with_models(QWEN, ("opencode", gemma), notes));
+    says(
+        &ui,
+        "your code also goes to OpenCode, model ollama/gemma3:4b.",
+    );
+    says(&ui, "It runs at https://ollama.com.");
+
+    // Only the reviewer runs here, so that says nothing about the code.
+    let notes = vec![note(QWEN, None)];
+    let ui = by_itself(with_models("openai/gpt-5", ("opencode", QWEN), notes));
+    assert!(!words(&ui).contains("this computer"), "{}", ui.text());
+}
+
+#[test]
+fn an_agent_in_a_terminal_has_no_reviewer() {
+    let mut offer = with_models(QWEN, ("claude", "opus"), vec![note(QWEN, None)]);
+    offer.repos[0].asks_copilot = true;
+    let ui = with_form(offer);
+    says(&ui, NOBODY_ELSE);
+}
+
+/// Its name comes from the settings, and the place from Ollama.
+#[test]
+fn a_warning_about_a_model_hides_nothing() {
+    // Some of these would stay in the text of a cell, where nobody sees them.
+    let hidden = ['\u{202e}', '\u{1b}', '\u{e0041}', '\u{200d}'];
+    let bad: String = hidden.iter().flat_map(|sign| ['a', *sign]).collect();
+    let warning = format!("It runs at {bad}.");
+    let offer = with_models(QWEN, ("claude", "opus"), vec![note(QWEN, Some(&warning))]);
+    let ui = with_form(offer);
+    says(&ui, "It runs at aaaa.");
 }

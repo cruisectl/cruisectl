@@ -45,6 +45,7 @@ pub use fake::{Act, FakeRunner};
 pub(crate) use home::has_login;
 pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
+pub use opencode::local_model;
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
 pub use program::Sign;

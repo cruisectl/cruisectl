@@ -58,6 +58,15 @@ fn choice(row: Row, way: &str) -> Option<Target> {
     Some(Target::Choice(format!("{name} {way}")))
 }
 
+/// How much of the way in which an agent works by itself is told.
+#[derive(Clone, Copy)]
+enum How {
+    Whole,
+    /// Only when it stops. In a small window, what the user agrees to needs the room.
+    Short,
+    Nothing,
+}
+
 /// What a row shows, and whether there is something else to choose.
 struct Value {
     row: Row,
@@ -86,14 +95,20 @@ impl AgentSheet {
         let fixed = 1 + values_height + self.branch(columns).len();
         let has_room =
             |about: &Vec<String>| fixed + about.len() + reasons.len() <= usize::from(inside.height);
-        let about = self.about(columns, true);
-        // The user has read how it works before there was a reason.
-        let about = Some(about)
-            .filter(|about| reasons.is_empty() || has_room(about))
-            .unwrap_or_else(|| self.about(columns, false));
         let texts = if self.is_alone { 1 } else { 2 };
-        let least = 1 + about.len() + texts * LEAST_OF_TEXT;
-        let used = least + values_height + self.branch(columns).len();
+        let used = |about: &Vec<String>| fixed + about.len() + texts * LEAST_OF_TEXT;
+        let about = self.about(columns, How::Whole);
+        let about = if reasons.is_empty() {
+            Some(about)
+                .filter(|about| used(about) <= usize::from(inside.height))
+                .unwrap_or_else(|| self.about(columns, How::Short))
+        } else {
+            // The user has read how it works before there was a reason.
+            Some(about)
+                .filter(has_room)
+                .unwrap_or_else(|| self.about(columns, How::Nothing))
+        };
+        let used = used(&about);
         let free = usize::from(inside.height).checked_sub(used + usize::from(!reasons.is_empty()));
         self.is_cut.set(free.is_none());
         let Some(free) = free else {
@@ -242,22 +257,33 @@ impl AgentSheet {
         values
     }
 
-    /// What the user agrees to if the agent works by itself.
-    fn about(&self, columns: usize, with_how: bool) -> Vec<String> {
+    /// What the user agrees to if the agent works by itself, and who sees the code if its
+    /// model runs on this computer.
+    fn about(&self, columns: usize, how: How) -> Vec<String> {
+        let columns = columns.saturating_sub(1);
+        let wrapped = |texts: Vec<String>| -> Vec<String> {
+            texts.iter().flat_map(|text| wrap(text, columns)).collect()
+        };
         let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
-            return Vec::new();
+            return wrapped(self.about_local());
         };
         let ByItself { hours, dollars } = limits;
         let hours = match hours {
             1 => "1 hour".into(),
             hours => format!("{hours} hours"),
         };
-        let how = format!(
-            "It plans, builds, tests and commits the story step by step. It asks you before it \
-             goes on after {hours} or ${dollars} of work, as set under [loop]. If others are at \
-             work, it waits. :queue shows how far it is."
-        );
-        let mut texts: Vec<String> = with_how.then_some(how).into_iter().collect();
+        let how = match how {
+            How::Whole => Some(format!(
+                "It plans, builds, tests and commits the story step by step. It asks you before \
+                 it goes on after {hours} or ${dollars} of work, as set under [loop]. If others \
+                 are at work, it waits. :queue shows how far it is."
+            )),
+            How::Short => Some(format!(
+                "It asks you before it goes on after {hours} or ${dollars} of work."
+            )),
+            How::Nothing => None,
+        };
+        let mut texts: Vec<String> = how.into_iter().collect();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
             let reviewer = named(&alone.reviewer.name, alone.reviewer.model.as_deref());
@@ -270,14 +296,14 @@ impl AgentSheet {
                 "After the push, a second agent reviews it: {reviewer}.{copilot}"
             ));
         }
+        texts.extend(self.about_local());
         if let Some(me) = &self.me {
             texts.push(format!("On GitHub, it acts as {}.", clean(me)));
         }
         if self.repo().is_some_and(|repo| !repo.has_tests) {
             texts.push(NO_TESTS.into());
         }
-        let columns = columns.saturating_sub(1);
-        texts.iter().flat_map(|text| wrap(text, columns)).collect()
+        wrapped(texts)
     }
 
     fn draw_value(
@@ -470,7 +496,7 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
 }
 
 /// An agent with its model, if it has to use one.
-fn named(agent: &str, model: Option<&str>) -> String {
+pub(super) fn named(agent: &str, model: Option<&str>) -> String {
     match model {
         Some(model) => clean(&format!("{agent}, model {model}")),
         None => clean(agent),

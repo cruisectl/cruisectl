@@ -66,6 +66,12 @@ fn offer() -> AgentOffer {
             hours: 4,
             dollars: 20,
         }),
+        local: vec![LocalNote {
+            agent: "opencode".into(),
+            model: "ollama/qwen3:8b".into(),
+            is_here: true,
+            warning: Some("It keeps too little in mind.".into()),
+        }],
     }
 }
 

@@ -17,6 +17,8 @@ use crate::http::web::{Failure, Reply, Web};
 pub const OLLAMA_PORT: u16 = 11434;
 /// How many tokens an agent should be able to keep in mind, as Ollama's guide says.
 pub const ENOUGH_TOKENS: u64 = 64_000;
+/// The setting counts for all models that don't have one of their own.
+const FIX: &str = "Start Ollama with OLLAMA_CONTEXT_LENGTH=64000";
 /// In bytes, for a name.
 const MOST_NAME: usize = 200;
 /// In characters, for the place where a model runs.
@@ -87,10 +89,36 @@ impl LocalModel {
     pub fn weakness(&self) -> Option<Weakness> {
         match self.known_tokens() {
             _ if !self.has_tools => Some(Weakness::NoTools),
-            Some(tokens) if tokens < ENOUGH_TOKENS => Some(Weakness::Forgets { tokens }),
+            Some(tokens) if is_too_few(tokens) => Some(Weakness::Forgets { tokens }),
             Some(_) if self.tokens.is_some() => None,
             _ => Some(Weakness::Unknown),
         }
+    }
+
+    /// What the user should know before an agent uses it.
+    pub fn warning(&self) -> Option<String> {
+        let name = &self.name;
+        let enough = grouped(ENOUGH_TOKENS);
+        Some(match self.weakness()? {
+            Weakness::NoTools => no_tools(name),
+            Weakness::Forgets { .. }
+                if let Some(most) = self.most_tokens.filter(|most| is_too_few(*most)) =>
+            {
+                format!(
+                    "{name} can keep at most {} tokens in mind, and agents need about {enough}. \
+                     Better choose another model.",
+                    grouped(most)
+                )
+            }
+            Weakness::Forgets { tokens } => format!(
+                "{name} keeps only {} tokens in mind, and agents need about {enough}. {FIX}.",
+                grouped(tokens)
+            ),
+            Weakness::Unknown => format!(
+                "Ollama can't say how many tokens {name} will keep in mind, and agents need \
+                 about {enough}. {FIX} to be sure."
+            ),
+        })
     }
 
     /// How many tokens it keeps in mind, as far as anybody knows. It can be fewer.
@@ -111,6 +139,31 @@ impl LocalModel {
         let tag = if has_tag(name) { "" } else { ":latest" };
         format!("{name}{tag}:local")
     }
+}
+
+/// Without tools, it can only talk.
+pub fn no_tools(name: &str) -> String {
+    format!(
+        "{name} can't use tools, so it can't work as an agent. Choose another model in your \
+         settings."
+    )
+}
+
+fn is_too_few(tokens: u64) -> bool {
+    tokens < ENOUGH_TOKENS
+}
+
+/// With a comma before every three digits, as in 64,000.
+fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 /// Asks the Ollama at this port of 127.0.0.1 about a model. `name` is as in the settings,

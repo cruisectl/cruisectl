@@ -2,6 +2,7 @@
 //! it gets besides. It knows what was chosen and says what a key asks for.
 
 mod draw;
+mod local;
 mod reader;
 mod told;
 

@@ -1,0 +1,27 @@
+---
+source: tests/ui/handing_over.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
+ │  Repo     ← shop/billing-api (1 of 2) →                                    │
+ │  Agent    OpenCode, model ollama/qwen3:8b                                  │
+ │ ▌Works    ← by itself, and asks you when it needs you →                    │
+ │  Story    ← goes from To Do to In Progress →                               │
+ │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │  It asks you before it goes on after 4 hours or $20 of work.               │
+ │  All changes in its work folder go into the pull request, also your own.   │
+ │  After the push, a second agent reviews it: OpenCode, model                │
+ │  ollama/qwen3:8b.                                                          │
+ │  As far as Ollama says, the model runs on this computer, so cruisectl      │
+ │  sends your code to no AI service.                                         │
+ │  qwen3:8b keeps only 4,096 tokens in mind, and agents need about 64,000.   │
+ │  Start Ollama with OLLAMA_CONTEXT_LENGTH=64000.                            │
+ │  On GitHub, it acts as Alex.                                               │
+ │  You can tell the agent more:                                              │
+ │                                                                            │
+ │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │
+ └────────────────────────────────────────────────────────────────────────────┘

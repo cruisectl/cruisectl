@@ -457,3 +457,54 @@ async fn an_ollama_that_does_not_know_the_name_for_agents_is_too_old() {
     let odd = ask(Reply::text(200, "hello")).await.0;
     assert_eq!(odd, Err(LocalError::Unclear("qwen3:8b:local".into())));
 }
+
+/// None of it is a reason to refuse the model, but nobody may take it for good.
+#[test]
+fn a_weak_model_says_what_the_user_can_do() {
+    let with = |tokens, tokens_now, most_tokens| LocalModel {
+        most_tokens,
+        tokens,
+        tokens_now,
+        ..named(NAME)
+    };
+    let set = "Start Ollama with OLLAMA_CONTEXT_LENGTH=64000";
+    for (model, expected) in [
+        (with(Some(64_000), None, Some(131_072)), None),
+        (
+            with(Some(4_096), None, Some(131_072)),
+            Some(format!(
+                "{NAME} keeps only 4,096 tokens in mind, and agents need about 64,000. {set}."
+            )),
+        ),
+        // The setting wouldn't help.
+        (
+            with(Some(4_096), None, Some(40_960)),
+            Some(format!(
+                "{NAME} can keep at most 40,960 tokens in mind, and agents need about 64,000. \
+                 Better choose another model."
+            )),
+        ),
+        // What it has now doesn't count for the next one who asks.
+        (
+            with(None, Some(1_048_576), None),
+            Some(format!(
+                "Ollama can't say how many tokens {NAME} will keep in mind, and agents need \
+                 about 64,000. {set} to be sure."
+            )),
+        ),
+        (
+            with(None, Some(999), None),
+            Some(format!(
+                "{NAME} keeps only 999 tokens in mind, and agents need about 64,000. {set}."
+            )),
+        ),
+    ] {
+        assert_eq!(model.warning(), expected);
+    }
+    let only_talks = LocalModel {
+        has_tools: false,
+        ..with(Some(64_000), None, None)
+    };
+    let warning = only_talks.warning().expect("a warning");
+    assert!(warning.contains("can't use tools"), "{warning}");
+}

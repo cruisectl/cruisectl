@@ -22,6 +22,7 @@ use crate::agent::run::with_left;
 use crate::agent::start::{Care, add_variables, crashed};
 use crate::agent::{AgentPlace, Runner};
 use crate::ai::Program;
+use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Launch};
 
@@ -65,6 +66,9 @@ pub trait LiveLogin: Send {
 pub trait LiveAgents: Send + Sync {
     /// Nothing runs yet when this returns.
     async fn open(&self, place: &AgentPlace, job: LiveJob) -> Result<Opened, NotOpened>;
+
+    /// Asks Ollama about the model with this name, as before an agent uses it.
+    async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError>;
 }
 
 #[async_trait]
@@ -82,6 +86,10 @@ impl LiveAgents for Runner {
             Refusal::Home(HomeError::Lost) => NotOpened::Failed(LOST.into()),
             _ => NotOpened::Failed(refusal.to_string()),
         })
+    }
+
+    async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError> {
+        look_for_agent(self.ollama, name).await
     }
 }
 
