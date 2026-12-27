@@ -269,7 +269,11 @@ impl Script for World {
     }
 
     async fn criteria(&self, _: &SavedWork) -> Result<Vec<String>, String> {
-        Err("No page of proofs needs these agents.".into())
+        let criteria = self.truth().plan.criteria.clone();
+        if criteria.is_empty() {
+            return Err("The plan has no criteria.".into());
+        }
+        Ok(criteria)
     }
 
     async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {

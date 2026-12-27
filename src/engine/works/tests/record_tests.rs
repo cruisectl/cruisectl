@@ -190,7 +190,7 @@ async fn a_work_that_could_not_be_read_has_stopped() {
 async fn a_pr_that_the_team_has_closed_is_told_from_a_dropped_one() {
     let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
     stage.until_phase(ids[0], Phase::Clean).await;
-    stage.wish(ids[0], Wish::Sent).await;
+    stage.wish(ids[0], Wish::Sent(Told::default())).await;
     stage.until_phase(ids[0], Phase::WithTeam).await;
     stage.world.truth().prs[0].state = State::Closed(fixtures::at(1));
     stage.until_phase(ids[0], Phase::Dropped).await;
@@ -204,7 +204,7 @@ async fn a_pr_that_the_team_has_closed_is_told_from_a_dropped_one() {
 async fn a_pr_with_the_team_can_still_be_dropped_by_the_user() {
     let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
     stage.until_phase(ids[0], Phase::Clean).await;
-    stage.wish(ids[0], Wish::Sent).await;
+    stage.wish(ids[0], Wish::Sent(Told::default())).await;
     stage.until_phase(ids[0], Phase::WithTeam).await;
     stage.wish(ids[0], Wish::Drop).await;
 

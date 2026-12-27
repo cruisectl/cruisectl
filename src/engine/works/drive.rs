@@ -27,8 +27,8 @@ use crate::domain::Fingerprint;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Work, WorkId,
-    after_restart, inspect_anew, next,
+    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Wish, Work,
+    WorkId, after_restart, inspect_anew, next,
 };
 use crate::store::{
     Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
@@ -338,13 +338,15 @@ impl Driver {
         }
         let is_decision =
             matches!(news, News::Mail(mail) if matches!(mail.said, Said::Decision(_)));
-        if is_decision
+        let is_sent = matches!(event, Some(Event::User(Wish::Sent(_) | Wish::MaybeSent)));
+        if (is_decision || is_sent)
             && self
                 .running
                 .as_ref()
                 .is_some_and(|it| it.what == Doing::Facts)
         {
-            // They can be from before the decision, and would ask for it once more.
+            // They can be from before the decision, and would ask for it once more. Or they
+            // would say that the pull request is still a draft.
             self.running = None;
         }
         self.accept(order);
