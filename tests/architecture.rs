@@ -28,7 +28,10 @@ fn everything_that_the_pages_name_is_there() {
     assert!(named.iter().all(|paths| paths.len() > 10), "{named:?}");
     let named = named.into_iter().flatten();
     let gone: Vec<_> = named.filter(|path| !root.join(path).exists()).collect();
-    assert!(gone.is_empty(), "{gone:?}");
+    assert!(
+        gone.is_empty(),
+        "docs/architecture.md or AGENTS.md names what isn't there, so correct the page: {gone:?}"
+    );
 }
 
 #[test]
@@ -38,15 +41,17 @@ fn every_part_of_the_code_is_in_the_table() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let parts = fs::read_dir(source).expect("the source");
     let parts = parts.map(|part| part.expect("a part").file_name());
-    let mut missing: BTreeSet<_> = parts
-        .map(|name| module(&format!("src/{}", name.display())).to_string())
+    let parts = parts.map(|name| name.display().to_string());
+    // An editor keeps files of its own there, which begin with a dot.
+    let parts = parts.filter(|name| !name.starts_with('.'));
+    let parts = parts.map(|name| module(&name).to_string());
+    let missing: BTreeSet<_> = parts
+        .filter(|part| !["lib", "main"].contains(&part.as_str()))
+        .filter(|part| !known.contains(format!("src/{part}").as_str()))
         .collect();
-    missing.retain(|part| !known.contains(part.as_str()));
-    let only_the_start = ["src/lib", "src/main"].map(String::from);
-    assert_eq!(
-        missing,
-        only_the_start.into(),
-        "say in AGENTS.md what is new"
+    assert!(
+        missing.is_empty(),
+        "add to the table in AGENTS.md what these parts of src are for: {missing:?}"
     );
 }
 

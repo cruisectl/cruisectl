@@ -6,8 +6,8 @@ This page is for people who want to change cruisectl. It follows one action thro
 
 `cruisectl` starts the UI. If no engine runs, the UI starts one in the background: the same program with the command `engine`. They talk over a socket.
 
-- **The engine** owns everything: the data, the database, the logins, and the terminals of agents. Apart from the commands to log in, only the engine talks to Jira and GitHub.
-- **The UI** draws what the engine tells it, and sends what the user wants. When it closes, the engine goes on.
+- **The engine** owns the data, the database, the logins, and the terminals of agents. Apart from the commands to log in, only the engine talks to Jira and GitHub.
+- **The UI** draws what the engine tells it, and sends what the user wants. When it closes, the engine goes on. It saves the arrangement of its panes itself, see `src/ui/keeper.rs`.
 
 The engine sends the UI a *snapshot*: all that it knows at one moment. Whenever something in it changes, it sends a new one. What is too long for that, such as the changes of a pull request, is only sent while somebody looks at it.
 
@@ -18,8 +18,8 @@ The user presses `L` on the board, to move a card one column to the right.
 In the UI:
 
 1. `src/ui/terminal.rs` reads the key and gives it to the `App`, in `src/ui/app/keys.rs`. The `App` does no I/O and reads no clock: keys and messages go in, effects and a drawn frame come out.
-2. `src/ui/keymap.rs` finds the command for the key, here `Cmd::CardRight`. A click ends in the same commands.
-3. The open screen, `src/ui/screens/board.rs`, turns the command into an `Action::MoveStory`. All actions are in `src/domain/action.rs`.
+2. `src/ui/keymap.rs` finds the command for the key, here `Cmd::CardRight`. A click on a hint gives the same command.
+3. The open screen, `src/ui/screens/board.rs`, turns the command into an `Action::MoveStory`. All actions are in `src/domain/action.rs`. Dragging the card with the mouse makes the same action without a command, see `src/ui/screens/dragging.rs`.
 4. The `App` gives the action a number and returns it as an effect. `src/ui/link.rs` sends it to the engine, as the message `ToEngine::Act` from `src/protocol.rs`.
 
 In the engine:
@@ -29,7 +29,7 @@ In the engine:
 7. The change is now part of the next snapshot, so the card moves at once, before Jira knows of it.
 8. `src/engine/action_log.rs` saves that the change is about to be sent. If that fails, it isn't sent. So after a crash, the engine knows what may have reached Jira.
 9. `src/engine/call.rs` calls `move_story` of the trait `Jira` in `src/ports.rs`. In a test or in the demo, something made up stands behind the trait.
-10. `src/jira/moves.rs` first reads the story. If its status isn't the one that the user saw, somebody else moved it, and nothing is changed. Otherwise Jira gets the change.
+10. `src/jira/moves.rs` first reads the story. If its status isn't the one that the user saw, somebody else moved it, and nothing is changed. The same goes if Jira's workflow has no way to the new status. If it has several, or wants fields filled in, nothing is changed either, and the user gets a question. Otherwise Jira gets the change.
 
 And back:
 
@@ -53,21 +53,27 @@ From the top to the bottom:
 
 | Layer | Folders | May use |
 |---|---|---|
-| Start | `src/commands` | Everything |
-| Two sides | `src/ui` and `src/engine` | What is below. The two talk only with the messages in `src/protocol.rs` |
-| Agents | `src/agent`, `src/ai`, `src/ready`, `src/replies` | `src/git`, `src/pty`, `src/story_draft`, and rules |
-| Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft`, `src/pty` | Ports and rules |
+| Start | `src/commands`, `src/problem` | Everything |
+| UI | `src/ui` | `src/protocol.rs`, `src/terminal`, `src/story_draft` and rules |
+| Engine | `src/engine` | `src/protocol.rs`, `src/terminal` and all layers below |
+| Demo | `src/demo` | All layers below. It stands in for Jira, GitHub and the agents, and the engine puts it in when it starts |
+| Agents | `src/agent`, `src/ready`, `src/replies` | `src/ai`, `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
+| Questions to an AI | `src/ai` | `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
+| Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft`, `src/pty` | `src/http`, ports and rules. `src/git` also uses `src/pty` |
+| Web | `src/http` | Ports |
 | Ports | `src/ports` | Rules |
+| Messages | `src/protocol.rs` | `src/terminal` and rules |
+| Screens of programs | `src/terminal` | Only `src/clean.rs` |
 | Rules and types | `src/domain` | Only `src/clean.rs` and `src/columns.rs` |
 
-All layers above the rules may use the helpers, such as `src/files.rs`, `src/paths.rs`, `src/secrets.rs` and the settings in `src/config`.
+All layers but the last two may also use the helpers, such as `src/clean.rs`, `src/files.rs`, `src/paths.rs`, `src/secrets.rs` and the settings in `src/config`.
 
 - `src/domain` does no I/O and reads no clock. Whoever calls it says what time it is.
-- The UI uses the engine in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.
-- The engine reaches Jira and GitHub through the traits in `src/ports`, and Git and agents, when a story is built, through those in `src/engine/works/outside.rs`. So its tests need none of the real ones, which are put in at the start.
+- The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses the engine's code in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.
+- The engine reaches Jira and GitHub through the traits in `src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `src/agent/runner.rs`, and Git through `Folders` in `src/engine/works/outside.rs`. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
 
-This isn't true everywhere yet. Some services use a small thing of the engine or of each other: for example, `src/github/line.rs` uses the engine's list of texts to keep out of the log, and `src/github/issues/one.rs` a text format of Jira. The compiler doesn't notice such a step in the wrong direction. Please don't add any, and if you need something from above, move it down.
+This isn't true everywhere yet. Some services use a small thing of the engine or of each other: for example, `src/github/line.rs` uses the engine's list of texts to keep out of the log, and `src/github/issues/one.rs` a text format of Jira. The UI takes one text from the ports. The compiler doesn't notice such a step in the wrong direction. Please don't add any, and if you need something from above, move it down.
 
 ## Words
 
@@ -75,7 +81,7 @@ The code uses short, plain words, and many types have the same name in different
 
 | Word | Meaning | Where |
 |---|---|---|
-| Story | An issue of Jira, or one of GitHub | `src/domain/story.rs` |
+| Story | An issue of Jira. The code to read issues of GitHub as stories is in `src/github/issues`, but nothing uses it yet | `src/domain/story.rs` |
 | Action | A change of the board, such as a move. It can be undone | `src/domain/action.rs` |
 | Deed | Something done on GitHub in the user's name. It can't be undone | `src/domain/deed.rs` |
 | Errand | A deed, and perhaps one that follows it, with one question for both | `src/domain/deed/errand.rs` |
@@ -83,28 +89,28 @@ The code uses short, plain words, and many types have the same name in different
 | Subject | What is only read while somebody looks at it | `src/domain/subject.rs` |
 | Change | An action on its way to Jira, inside the engine | `src/engine/change.rs` |
 | Wish | A change that waits for another one | `src/engine/wish.rs` |
-| Outcome | What became of an action, in words for the user | `src/protocol.rs` |
+| Outcome | What became of an action, in words for the user. The type is `ActionOutcome` | `src/protocol.rs` |
 | Port | A trait for something outside, such as Jira | `src/ports.rs` |
-| Hands | The traits that change something on GitHub | `src/ports/hands.rs` |
+| Hands | The traits that change something on GitHub. `GitHubHands` does what the user wants, such as a merge. `LoopHands` is for what the engine does by itself while an agent builds a story. It has no merge and no approval, so that code for the agent can't even name one | `src/ports/github.rs`, `src/ports/hands.rs` |
 | Run | A run of a pipeline on GitHub | `src/domain/run.rs` |
 | Finding | Why a job of a run failed. `AiFinding` is something else: what an AI noticed in a review | `src/domain/finding.rs`, `src/domain/review` |
 | Remark | A comment on a pull request. Those in one place are a thread, and all of them the talk | `src/domain/subject/talk.rs` |
 | Clean | In `src/clean.rs`, a text that can't harm the terminal. In `src/domain/clean.rs`, a pull request without failed checks, open comments of an AI or conflicts | |
-| Session | A program in a terminal: an agent or the user's shell | `src/domain/session.rs` |
+| Session | An agent in a terminal. The user's own shell is a `Shell`, in the same file | `src/domain/session.rs` |
 | Work | A story that an agent builds by itself, with how far it is | `src/domain/work/state.rs` |
-| Step | One thing that is done for a work, such as writing code or opening the pull request | `src/domain/work/step.rs` |
+| Step | For a work, one thing that is done, such as writing code or opening the pull request. In the way of an action above, one change of the board, which is one call to Jira | `src/domain/work/step.rs`, `src/engine/board.rs` |
 | Ready | Whether a story is clear and small enough for an agent | `src/domain/ready.rs` |
 | Store | The database in `src/store`. In `src/git`, a copy of what is at the remote | |
 | Work folder | The folder with the files of one story | `src/git/work_folder.rs` |
 | Draft | A text that the user hasn't sent yet. For a pull request, the word has the meaning of GitHub | `src/story_draft` |
-| Desk | Where drafts and templates are, inside the engine | `src/engine/create/desk.rs` |
+| Desk | Inside the engine, where drafts and templates are. For sessions, the news that wait to be sent to one UI | `src/engine/create/desk.rs`, `src/engine/sessions/desk.rs` |
 | Profile | A set of settings, logins and data of its own | `src/paths.rs` |
 
 ## Where to look first
 
 - **A new key:** the command in `src/ui/command.rs`, its key in `src/ui/actions.rs`, then the screen that uses it.
-- **Something new from Jira or GitHub:** the type in `src/domain`, the trait in `src/ports`, then the service, the demo in `src/demo`, and the screen.
-- **A new message between the UI and the engine:** `src/protocol.rs`. AGENTS.md says what else to do.
+- **Something new from Jira or GitHub:** the type in `src/domain`, the trait in `src/ports`, then the service, the demo in `src/demo`, the engine, and the screen. In the engine, `State` keeps it, and `State::snapshot` in `src/engine/state.rs` gives it to the UI. If it is only read while somebody looks at it, it is a `Subject` instead, in `src/domain/subject.rs`. Both change the messages, so the next point holds too.
+- **A new or changed message between the UI and the engine:** `src/protocol.rs`. A test then asks for a new `src/protocol/sample.json`, see AGENTS.md.
 - **A new column in the database:** a migration in `src/store/mod.rs`.
 
 Nearly every file begins with a sentence about what it is for. `cargo run -- --demo` runs the program with made-up data, without an account.
