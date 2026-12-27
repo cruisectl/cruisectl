@@ -4,7 +4,8 @@ use crate::domain::fixtures::{
 };
 use crate::domain::work::{Phase, WorkView};
 use crate::domain::{
-    Check, CheckState, Limit, Pr, Review, Run, RunState, SessionState, Sha, Verdict,
+    Check, CheckState, Cleanliness, Gap, Limit, Pr, Review, Run, RunState, SessionState, Sha,
+    Verdict,
 };
 
 /// The second in which the engine started.
@@ -482,6 +483,44 @@ fn the_jobs_of_another_service_are_one_message_for_each_commit() {
     assert_eq!(told_every(150, &first), [PIPELINE]);
     let both = [first, vec![with("c1", 8); 3]].concat();
     assert_eq!(told_every(150, &both), [PIPELINE; 2]);
+}
+
+/// One read can lack them, and a long list is cut until it is read in full.
+#[test]
+fn checks_that_were_not_read_are_not_fine() {
+    let of_others = |second| Snapshot {
+        runs: on_pr(&[(Passed, second)]).runs,
+        ..with_pr(Pr {
+            head: Sha("c0".into()),
+            checks: vec![failed_check("job", second)],
+            ..mine()
+        })
+    };
+    let failed = of_others(1001);
+    let hides = |s: &Snapshot| {
+        let mut s = s.clone();
+        s.prs[0].clean = Cleanliness::Unknown(vec![Gap::ChecksNotReadable]);
+        s
+    };
+    let without = |s: &Snapshot| {
+        let mut s = hides(s);
+        s.prs[0].checks.clear();
+        s
+    };
+    let before = on_pr(&[]);
+    let all = [
+        before.clone(),
+        failed.clone(),
+        without(&failed),
+        failed.clone(),
+    ];
+    assert_eq!(told_every(600, &all), [PIPELINE]);
+    // It failed before the start, and the first answer doesn't have it.
+    let old = of_others(900);
+    let all = [before.clone(), without(&old), old];
+    assert!(told_every(600, &all).is_empty());
+    // One that fails counts, whatever else is hidden.
+    assert_eq!(told(&[before, hides(&failed)]), [PIPELINE]);
 }
 
 #[test]

@@ -2,8 +2,8 @@ use crate::domain::checks::tests::check;
 use crate::domain::fixtures::*;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
-    AiReview, CheckState, Pr, PrState, RemarkHead, Repo, Review, Run, RunState, SessionState, Sha,
-    Snapshot, StoryKey, Verdict, calls,
+    AiReview, CheckState, Cleanliness, Gap, Pr, PrState, RemarkHead, Repo, Review, Run, RunState,
+    SessionState, Sha, Snapshot, StoryKey, Verdict, calls,
 };
 
 fn with_pr(pr: Pr) -> Snapshot {
@@ -412,4 +412,32 @@ fn no_word_of_others_is_in_a_message() {
     all.extend(calls(&s).pipelines.into_iter().map(|x| x.about));
     assert_eq!(all.len(), 4, "{all:?}");
     assert!(!format!("{all:?}").contains("Secret"), "{all:?}");
+}
+
+#[test]
+fn a_pipeline_whose_checks_were_not_read_is_not_fine() {
+    let with = |state, gap| Snapshot {
+        runs: vec![on_pr(1, state, 5)],
+        ..with_pr(Pr {
+            clean: Cleanliness::Unknown(vec![gap]),
+            ..mine()
+        })
+    };
+    let failed = |what: &str| Gap::SourceFailed(what.into());
+    let more = |what: &str| Gap::MoreThanWeRead(what.into());
+    for gap in [
+        Gap::ChecksNotReadable,
+        failed("the checks"),
+        failed("all of the pull request"),
+        more("checks"),
+    ] {
+        let known = |state| calls(&with(state, gap.clone())).pipelines.len();
+        assert_eq!(known(RunState::Passed), 0, "{gap:?}");
+        assert_eq!(known(RunState::Failed), 1, "{gap:?}");
+    }
+    // They can stay for good and say nothing about the checks.
+    for gap in [failed("the name of a team"), more("comments")] {
+        let s = with(RunState::Passed, gap);
+        assert_eq!(calls(&s).pipelines.len(), 1, "{s:?}");
+    }
 }
