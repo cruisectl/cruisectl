@@ -1774,7 +1774,8 @@
                 "model": "openai/gpt-5",
                 "name": "OpenCode"
               },
-              "story": "PAY-2"
+              "story": "PAY-2",
+              "words": "Only Visa for now.\nNo new form."
             }
           }
         }
@@ -1796,7 +1797,8 @@
                 "model": null,
                 "name": "OpenCode"
               },
-              "story": "PAY-2"
+              "story": "PAY-2",
+              "words": null
             }
           }
         }
@@ -10815,7 +10817,8 @@
                 "to_settle": null,
                 "unread": [
                   "Something is missing."
-                ]
+                ],
+                "words": "Only Visa"
               }
             }
           },
@@ -10851,7 +10854,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10887,7 +10891,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10923,7 +10928,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10959,7 +10965,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11049,7 +11056,8 @@
                     ]
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11272,7 +11280,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11495,7 +11504,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11718,7 +11728,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11941,7 +11952,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -12164,7 +12176,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },

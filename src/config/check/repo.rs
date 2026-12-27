@@ -72,6 +72,7 @@ impl Checker<'_> {
             self.missing_repos.push(MissingRepo {
                 folder,
                 github: github.clone(),
+                jira_projects: projects.clone(),
                 agents: agents.clone(),
                 quick_environments: quick_environments.clone(),
                 review_column: review_column.clone(),

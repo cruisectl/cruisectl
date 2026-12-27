@@ -48,7 +48,7 @@ fn setup_uses_a_token_from_the_environment_without_saving_it() {
 
     // The user wrote the account into the settings, so that is enough.
     world.write(JIRA);
-    let outcome = world.run(&["setup"], "pay\n");
+    let outcome = world.run(&["setup"], "pay\n\n");
     assert_eq!(outcome.result, Ok(()));
     let said = "Using the token in CRUISECTL_JIRA_TOKEN.";
     assert!(outcome.output.contains(said), "{}", outcome.output);
@@ -60,7 +60,7 @@ fn setup_never_sends_a_token_of_another_account() {
     let world = with_settings(JIRA);
     world.save_for("other.atlassian.net", "other-token");
 
-    let outcome = world.run(&["setup"], "pay\n");
+    let outcome = world.run(&["setup"], "pay\n\n");
 
     assert_eq!(outcome.result, Ok(()));
     let login = format!("{SITE} alex@example.com:typed-token");

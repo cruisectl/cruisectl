@@ -141,6 +141,7 @@ pub struct MissingRepo {
     /// The folder, as the user wrote it.
     pub folder: String,
     pub github: String,
+    pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
@@ -188,13 +189,18 @@ impl Config {
     /// Reads a settings file and reports all its mistakes. A missing repo folder
     /// is only a warning, and that repo is left out.
     pub fn load(file: &Path) -> Result<Config, Vec<ConfigProblem>> {
+        Self::load_at(file, std::env::home_dir().as_deref())
+    }
+
+    /// The same, with the folder that `~` stands for.
+    pub fn load_at(file: &Path, home: Option<&Path>) -> Result<Config, Vec<ConfigProblem>> {
         let text = fs::read_to_string(file).map_err(|error| {
             vec![ConfigProblem {
                 line: 0,
                 message: format!("Could not read {}: {}.", file.display(), error.kind()),
             }]
         })?;
-        Self::parse(&text, std::env::home_dir().as_deref())
+        Self::parse(&text, home)
     }
 
     /// The same, or `None` if there is no such file. Whatever else is in the way, such as a
@@ -206,7 +212,7 @@ impl Config {
         Self::load(file).map(Some)
     }
 
-    /// Like [`Config::load`], with the folder that `~` stands for.
+    /// Like [`Config::load_at`], but from the text.
     pub fn parse(text: &str, home: Option<&Path>) -> Result<Config, Vec<ConfigProblem>> {
         check::parse(text, home)
     }

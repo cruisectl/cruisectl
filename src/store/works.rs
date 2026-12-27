@@ -13,8 +13,8 @@ use super::{Loaded, Store, StoreError};
 use crate::agent::PriceBefore;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
-    CheckWord, Conversation, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId, WorkPlace,
-    Yield,
+    CheckWord, Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId,
+    WorkPlace, Yield,
 };
 use crate::domain::{Fingerprint, JiraAccount, PrId, ReadyRecord, Sha, StoryKey};
 
@@ -60,6 +60,16 @@ pub struct Beside {
     /// The ID of the GitHub login that the user saw when they started it, or that they
     /// let it go on with later. It acts for nobody else.
     pub me: Option<String>,
+    /// The work type that the story had when it was handed over, such as `Bug`. It counts once
+    /// the board doesn't have the story any more. Older works don't know it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// What the user told the agent when they handed the story over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<OwnWords>,
+    /// They told it something that can't be read any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub are_words_lost: bool,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
