@@ -249,6 +249,8 @@ fn of_several_panes_only_the_one_with_the_keys_counts() {
     assert_eq!(split.ui.app.chosen_place(), None, "{}", split.ui.text());
 }
 
+type Open = fn() -> Ui;
+
 /// The names that somebody can mention.
 fn mention() -> Ui {
     let mut ui = posts_support::form();
@@ -266,7 +268,7 @@ fn approval() -> Ui {
 #[test]
 fn in_a_list_below_a_text_it_is_the_chosen_row_after_an_arrow() {
     let link = || links::form(snapshot());
-    let lists: [(fn() -> Ui, &str, [&str; 3]); 4] = [
+    let lists: [(Open, &str, [&str; 3]); 4] = [
         (
             runs::begin,
             "Search > ",
@@ -306,7 +308,7 @@ fn in_a_list_below_a_text_it_is_the_chosen_row_after_an_arrow() {
     let mut ui = approval();
     walk(&mut ui, &[(Down, "▌ asia")]);
     deploying::later(&mut ui, |found| {
-        found.waiting = vec![environment(5, "europe")]
+        found.waiting = vec![environment(5, "europe")];
     });
     assert!(is_in_text(&ui), "{}", ui.text());
     let mut ui = mention();
