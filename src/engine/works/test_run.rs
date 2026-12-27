@@ -4,9 +4,9 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::outside::Tested;
+use super::outside::{TestRun, Tested};
 use crate::agent::{TestStop, names_of_passed};
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
 use crate::domain::work::{SeenTests, TestsEnd, Tree};
@@ -56,8 +56,16 @@ struct Kept {
 }
 
 pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
+    Note {
+        id: ID.into(),
+        version: VERSION,
+        json: json!(keep(tested.tree.clone(), tested.run.clone(), at)),
+    }
+}
+
+fn keep(tree: Tree, run: Option<TestRun>, at: Timestamp) -> Kept {
     let nothing = Kept {
-        tree: tested.tree.clone(),
+        tree,
         command: None,
         what: What::Tests,
         passed: None,
@@ -71,7 +79,7 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
         is_memory_open: false,
         at,
     };
-    let kept = match tested.run.clone() {
+    match run {
         None => nothing,
         Some(run) => Kept {
             passed: Some(run.has_passed()),
@@ -90,11 +98,6 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
             is_memory_open: run.end.is_memory_open,
             ..nothing
         },
-    };
-    Note {
-        id: ID.into(),
-        version: VERSION,
-        json: json!(kept),
     }
 }
 
@@ -190,6 +193,17 @@ pub(super) fn seen(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
     let Some(kept) = last(notes)? else {
         return Ok(None);
     };
+    Ok(Some(show(&kept)))
+}
+
+/// A run that isn't kept, such as that of a setup before an agent in a terminal.
+pub fn seen_now(run: TestRun, at: Timestamp) -> SeenTests {
+    // It is about no files in particular.
+    let nowhere = Tree(String::new());
+    show(&keep(nowhere, Some(run), at))
+}
+
+fn show(kept: &Kept) -> SeenTests {
     let how = match (kept.passed, kept.code) {
         (None, _) => TestsEnd::NotRun,
         (Some(true), _) => TestsEnd::Passed,
@@ -197,15 +211,15 @@ pub(super) fn seen(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
         (_, Some(code)) => TestsEnd::Code(code),
         (_, None) => TestsEnd::Signal,
     };
-    Ok(Some(SeenTests {
-        command: kept.command.as_deref().map(clean),
+    SeenTests {
+        command: kept.command.as_deref().map(clean_code),
         is_setup: kept.what == What::Setup,
         how,
         output: clean_lines(end_of(&kept.output, MOST_OUTPUT)),
         blocked: kept.blocked.iter().map(|text| clean(text)).collect(),
         is_memory_open: kept.is_memory_open,
         at: kept.at,
-    }))
+    }
 }
 
 /// At most so many bytes from the end.
@@ -304,6 +318,28 @@ mod tests {
             assert_eq!(said_about(&notes, &now), None);
             assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
         }
+    }
+
+    /// Whoever reads it has to see what really ran.
+    #[test]
+    fn a_command_is_shown_as_it_is() {
+        let mut run = TestRun {
+            command: "cd web\nnpm\u{202e} ci".into(),
+            is_setup: true,
+            end: TestEnd {
+                how: TestStop::Ended,
+                code: Some(1),
+                output: String::new(),
+                tests: Vec::new(),
+                is_whole: true,
+                is_memory_open: false,
+                blocked: Vec::new(),
+            },
+        };
+        let shown = seen_now(run.clone(), at(1)).command;
+        assert_eq!(shown.as_deref(), Some("cd web\nnpm<U+202E> ci"));
+        run.command = "make".into();
+        assert_eq!(seen_now(run, at(1)).command.as_deref(), Some("make"));
     }
 
     /// Colleagues trust what a pull request says about the tests.

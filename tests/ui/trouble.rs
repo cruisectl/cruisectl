@@ -12,10 +12,14 @@ use cruisectl::ui::keymap::KeyMap;
 use super::support::*;
 
 const STOPPED: &str = "The engine stopped. Press r to restart it.";
+/// It has said nothing before.
+const BROKE_OFF: &str =
+    "The engine stopped. Press r to restart it. To report it: cruisectl bug-report";
 
 #[test]
 fn a_stopped_engine_keeps_the_data_and_can_be_restarted() {
     let mut ui = Ui::probes();
+    ui.app.on_message(ToUi::Bye);
     ui.app.on_disconnect();
 
     assert_eq!(ui.bottom().trim(), STOPPED);
@@ -27,6 +31,40 @@ fn a_stopped_engine_keeps_the_data_and_can_be_restarted() {
     assert_eq!(ui.keys("r"), [Effect::RestartEngine]);
     assert_eq!(ui.bottom().trim(), "Waiting for the engine...");
     assert_eq!(ui.keys("r"), [], "it is already starting");
+}
+
+/// Whoever stops the engine hears a goodbye from it first, in each window.
+#[test]
+fn an_engine_that_stops_by_itself_can_be_reported() {
+    for (protocol, offers) in [(PROTOCOL, "r Restart the engine"), (PROTOCOL + 1, "")] {
+        let mut ui = Ui::probes();
+        ui.app
+            .on_message(welcome(protocol, env!("CARGO_PKG_VERSION"), 0));
+        ui.app.on_disconnect();
+        ui.keys("n");
+
+        assert_eq!(ui.bottom().trim(), BROKE_OFF);
+        assert!(ui.shows(offers), "{}", ui.text());
+        assert_eq!(ui.keys("r"), [Effect::RestartEngine]);
+        ui.app.on_message(same_version());
+        assert_eq!(ui.bottom(), "");
+    }
+}
+
+/// So that nobody reports the wrong one.
+#[test]
+fn the_command_for_the_report_is_about_this_profile() {
+    let mut ui = Ui::probes();
+    ui.app = ui
+        .app
+        .with_flags(" --profile a-very-long-name-of-a-profile");
+    ui.app.on_disconnect();
+
+    let text = ui.text();
+    assert!(text.contains("The engine stopped. Press r"), "{text}");
+    let command = "cruisectl bug-report --profile a-very-long-name-of-a-profile";
+    let words: Vec<_> = text.split_whitespace().collect();
+    assert!(words.join(" ").contains(command), "{text}");
 }
 
 #[test]
@@ -234,7 +272,7 @@ fn nothing_is_sent_to_a_stopped_engine() {
     assert_eq!(ui.keys("L"), []);
     assert_eq!(ui.bottom().trim(), missing);
     ui.keys("j");
-    assert_eq!(ui.bottom().trim(), STOPPED);
+    assert_eq!(ui.bottom().trim(), BROKE_OFF);
     for command in [":sync", ":shutdown"] {
         assert_eq!(ui.command(command), []);
         assert_eq!(ui.bottom().trim(), missing, "{command}");
@@ -465,7 +503,7 @@ fn r_restarts_the_engine_even_if_it_means_something_else() {
     ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
     ui.app.on_disconnect();
 
-    assert_eq!(ui.bottom().trim(), STOPPED);
+    assert_eq!(ui.bottom().trim(), BROKE_OFF);
     assert_eq!(ui.keys("r"), [Effect::RestartEngine]);
     ui.app.on_message(same_version());
     ui.keys("r");
