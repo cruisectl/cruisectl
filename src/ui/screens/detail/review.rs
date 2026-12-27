@@ -12,7 +12,7 @@ use super::doc::{Doc, GAP};
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
-    Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Sha, Subject, Talk, Thread, ThreadId,
+    Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Subject, Talk, Thread, ThreadId,
     ThreadKind,
 };
 use crate::ui::forms::posting::Posted;
@@ -251,7 +251,8 @@ fn said_by(doc: &Doc, remark: &Remark, reader: &Reader, context: &Context) -> Ve
     ]
 }
 
-fn who(remark: &Remark, me: Option<&Person>) -> String {
+/// Whose remark it is.
+pub(super) fn who(remark: &Remark, me: Option<&Person>) -> String {
     let is_me = me.is_some_and(|me| me.id == remark.author.id);
     let mark = match (remark.from_ai, is_me) {
         (true, _) => " (AI)",
@@ -428,13 +429,13 @@ fn answer(remark: &Remark, after: &str) -> Option<String> {
             commit,
             in_branch: Some(true),
         } if remark.by_agent => {
-            let commit = short(commit);
+            let commit = commit.short();
             format!("An agent fixed this in {commit}, and the reviewing one agrees. {after}")
         }
         Answered::Seen => format!("Seen. {ONLY_HERE}"),
         Answered::Rejected(why) => format!("Rejected: {} {ONLY_HERE}", ended(&clean(why))),
         Answered::Fixed { commit, in_branch } => {
-            let commit = short(commit);
+            let commit = commit.short();
             match in_branch {
                 Some(true) => format!("Fixed in {commit}."),
                 Some(false) => format!("Fixed in {commit}, which isn't in the branch."),
@@ -443,10 +444,6 @@ fn answer(remark: &Remark, after: &str) -> Option<String> {
         }
     };
     Some(text.trim_end().to_owned())
-}
-
-fn short(commit: &Sha) -> String {
-    clean(&commit.0).chars().take(7).collect()
 }
 
 /// So that another sentence can follow.

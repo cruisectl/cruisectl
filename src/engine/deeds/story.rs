@@ -8,7 +8,7 @@ use super::Order;
 use super::words::unchanged;
 use crate::domain::{Person, ReviewTrip, StoryKey};
 use crate::engine::Engine;
-use crate::engine::text::{ACCOUNT_CHANGED, Label, one_line};
+use crate::engine::text::{ACCOUNT_CHANGED, Label, OFFLINE, missing, one_line};
 use crate::protocol::ActionOutcome;
 
 const ONCE_MORE: &str = "To move it, send the pull request to the team once more, or move it on \
@@ -135,10 +135,13 @@ impl Engine {
 /// The pull request did go to the team, so a word that nothing was changed is only right
 /// about the story.
 fn problem(key: &StoryKey, why: &str) -> String {
+    // What helps while offline is said below, for this move.
+    let why = why.replace(OFFLINE, "You're offline. Nothing was changed.");
     let why = why.replace("Nothing was changed.", "The story stays where it is.");
     let text = format!("But there was a problem with the move of {key}: {why}");
-    // It may be there already, or belong to an account that isn't in use.
-    if why.contains("unclear") || why == ACCOUNT_CHANGED {
+    // It may be there already, belong to an account that isn't in use, or be gone from the
+    // board.
+    if why.contains("unclear") || why == ACCOUNT_CHANGED || why == missing(key) {
         return text;
     }
     format!("{text} {ONCE_MORE}")

@@ -188,7 +188,7 @@ async fn only_the_typed_name_ends_a_sprint() {
 
         assert_eq!(
             why,
-            "That isn't the name of the sprint, so nothing was changed."
+            "That isn't the name of the sprint, so nothing was changed. Write it as it is shown."
         );
         assert_eq!(changes(&t), Vec::<String>::new());
     }

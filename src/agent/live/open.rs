@@ -176,7 +176,7 @@ impl Runner {
             Program::Copilot => Err(unusable(&LiveError::UnknownRights(choice.program))),
             Program::Codex => {
                 let opened = self.codex_in_terminal(place, *conversation).await;
-                opened.map(|(home, step)| (home, Care::Codex(step)))
+                opened.map(|(home, step)| (home, Care::Codex(step, None)))
             }
         }
     }
@@ -205,7 +205,7 @@ impl Runner {
         match care {
             Care::Login(_) => {}
             Care::Key(_) => self.asks_the_user(&home, place).await?,
-            Care::Codex(_) => self.codex_asks(&home, place).await?,
+            Care::Codex(..) => self.codex_asks(&home, place).await?,
         }
         if let Some(task) = task {
             let saved = spawn_blocking(move || task.save()).await.map_err(crashed)?;
@@ -252,7 +252,7 @@ fn describe(
         temp: place.temp.clone(),
     };
     let local = match care {
-        Care::Login(_) | Care::Codex(_) => None,
+        Care::Login(_) | Care::Codex(..) => None,
         Care::Key(step) => step.local(),
     };
     live_start(job, &places, version, local).map_err(|error| unusable(&error))

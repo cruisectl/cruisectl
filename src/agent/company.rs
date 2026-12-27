@@ -18,10 +18,10 @@ use crate::ai::Program;
 use crate::clean::clean;
 
 /// Where all of them have their folders.
-pub(super) const PLACE: &str = "/etc";
+pub(crate) const PLACE: &str = "/etc";
 
 /// Where one of the programs has its settings of a company, and what of it is harmless.
-pub(super) struct Company {
+pub(crate) struct Company {
     pub folder: &'static str,
     /// The files with settings.
     pub files: &'static [&'static str],
@@ -39,11 +39,20 @@ pub(super) struct Company {
 
 /// A setting that stops an agent, with its whole name.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Stop {
+pub(crate) enum Stop {
     /// It can allow or start more than ours do.
     More(String),
     /// Our agents don't work with it.
     Unfit(String),
+}
+
+/// What stops a program, with the file it is in.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Found {
+    /// Without a setting, it is the whole file.
+    More(Option<String>, PathBuf),
+    Unfit(Option<String>, PathBuf),
+    Unread(PathBuf),
 }
 
 impl Runner {
@@ -58,8 +67,40 @@ impl Runner {
         let company = company_of(program)?;
         let folder = self.company_folder(program);
         let looked = folder.clone();
-        let looking = spawn_blocking(move || look(company, program, &looked)).await;
-        looking.unwrap_or_else(|_| Some(unread(program, &folder)))
+        let looking = spawn_blocking(move || {
+            // A link can change, so the words about it belong to the look.
+            Some(words(program, &look(company, &looked)?))
+        });
+        looking
+            .await
+            .unwrap_or_else(|_| Some(unread(program, &folder)))
+    }
+
+    /// All that a company has set for this program, or why nobody knows it. It doesn't look
+    /// whether an agent may start with that.
+    pub(super) async fn settings_of_company(
+        &self,
+        program: Program,
+    ) -> Result<Vec<Map<String, Value>>, String> {
+        let Some(company) = company_of(program) else {
+            return Ok(Vec::new());
+        };
+        let folder = self.company_folder(program);
+        let looked = folder.clone();
+        let read = move || {
+            let paths = company.files.iter().map(|name| looked.join(name));
+            let all = paths.filter_map(|path| match plain::read(&path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => None,
+                text => {
+                    let text = text.ok().and_then(|text| String::from_utf8(text).ok());
+                    let settings = text.and_then(|text| settings(&path, &text));
+                    Some(settings.ok_or_else(|| unread(program, &path)))
+                }
+            });
+            all.collect()
+        };
+        let reading = spawn_blocking(read).await;
+        reading.unwrap_or_else(|_| Err(unread(program, &folder)))
     }
 }
 
@@ -73,43 +114,52 @@ fn company_of(program: Program) -> Option<&'static Company> {
     }
 }
 
-fn look(company: &Company, program: Program, folder: &Path) -> Option<String> {
+fn words(program: Program, found: &Found) -> String {
+    match found {
+        Found::More(setting, path) => more(program, setting.as_deref(), path),
+        Found::Unfit(setting, path) => unfit(program, setting.as_deref(), path),
+        Found::Unread(path) => unread(program, path),
+    }
+}
+
+/// The first thing in this folder that stops the program.
+pub(crate) fn look(company: &Company, folder: &Path) -> Option<Found> {
     let names = match names(folder) {
         Ok(names) => names,
         // A link that leads nowhere right now, such as to a share, isn't "no settings".
         Err(error) if error.kind() == ErrorKind::NotFound && !folder.is_symlink() => return None,
-        Err(_) => return Some(unread(program, folder)),
+        Err(_) => return Some(Found::Unread(folder.into())),
     };
     names.into_iter().find_map(|name| {
         let path = folder.join(&name);
         let is_one_of = |files: &[&str]| files.iter().any(|file| name == *file);
         if is_one_of(company.files) {
-            look_into(company, program, &path)
+            look_into(company, &path)
         } else if company.more_files.is_some_and(|folder| name == folder) {
-            look_into_all(company, program, &path)
+            look_into_all(company, &path)
         } else if is_one_of(company.harmless_files) {
             None
         } else if is_one_of(company.unfit_files) {
-            Some(unfit(program, None, &path))
+            Some(Found::Unfit(None, path))
         } else {
-            Some(more(program, None, &path))
+            Some(Found::More(None, path))
         }
     })
 }
 
 /// All files in this folder that the program reads.
-fn look_into_all(company: &Company, program: Program, folder: &Path) -> Option<String> {
+fn look_into_all(company: &Company, folder: &Path) -> Option<Found> {
     // Our look would follow a link here, but the agent often can't.
     let names = match names(folder) {
         Ok(names) if !folder.is_symlink() => names,
-        _ => return Some(unread(program, folder)),
+        _ => return Some(Found::Unread(folder.into())),
     };
     let is_read = |name: &OsString| {
         let name = name.as_encoded_bytes();
         name.ends_with(b".json") && !name.starts_with(b".")
     };
     let mut paths = names.into_iter().filter(is_read);
-    paths.find_map(|name| look_into(company, program, &folder.join(name)))
+    paths.find_map(|name| look_into(company, &folder.join(name)))
 }
 
 fn names(folder: &Path) -> io::Result<Vec<OsString>> {
@@ -120,22 +170,23 @@ fn names(folder: &Path) -> io::Result<Vec<OsString>> {
     Ok(names)
 }
 
-fn look_into(company: &Company, program: Program, path: &Path) -> Option<String> {
+fn look_into(company: &Company, path: &Path) -> Option<Found> {
+    let unread = || Some(Found::Unread(path.into()));
     let text = plain::read(path).ok().map(String::from_utf8);
     let Some(Ok(text)) = text else {
-        return Some(unread(program, path));
+        return unread();
     };
     let mut placeholders = company.placeholders.iter();
     if let Some(found) = placeholders.find(|placeholder| text.contains(*placeholder)) {
-        return Some(more(program, Some(found), path));
+        return Some(Found::More(Some((*found).into()), path.into()));
     }
     let Some(settings) = settings(path, &text) else {
-        return Some(unread(program, path));
+        return unread();
     };
     let mut settings = settings.iter();
     match settings.find_map(|(key, value)| (company.stop)(key, value))? {
-        Stop::More(name) => Some(more(program, Some(&name), path)),
-        Stop::Unfit(name) => Some(unfit(program, Some(&name), path)),
+        Stop::More(name) => Some(Found::More(Some(name), path.into())),
+        Stop::Unfit(name) => Some(Found::Unfit(Some(name), path.into())),
     }
 }
 

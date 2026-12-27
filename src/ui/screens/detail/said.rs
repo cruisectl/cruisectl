@@ -6,8 +6,7 @@ use jiff::Timestamp;
 use ratatui::text::Span;
 
 use super::doc::{Doc, GAP};
-use super::review::is_folded;
-use super::shorten::name;
+use super::review::{is_folded, who};
 use super::words::{age, count};
 use crate::domain::{
     ChangeBody, FileChange, Person, Remark, Row, RowKind, Talk, Thread, ThreadKind,
@@ -237,14 +236,4 @@ fn leads_to(doc: &mut Doc, from: usize, thread: &Thread) {
     for row in &mut doc.rows[from..] {
         row.said = Some(thread.id.clone());
     }
-}
-
-fn who(remark: &Remark, me: Option<&Person>) -> String {
-    let is_me = me.is_some_and(|me| me.id == remark.author.id);
-    let mark = match (remark.from_ai, is_me) {
-        (true, _) => " (AI)",
-        (false, true) => " (you)",
-        (false, false) => "",
-    };
-    name(&remark.author.name) + mark
 }

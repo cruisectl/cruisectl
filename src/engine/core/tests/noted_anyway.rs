@@ -71,7 +71,8 @@ async fn what_waited_for_an_unclear_end_is_logged_as_not_sent() {
 
     first.await.expect("act");
 
-    let text = "PAY-157: the next change wasn't sent, because the one before it wasn't confirmed.";
+    let text = "PAY-157: the next change wasn't sent, because the one before it wasn't confirmed. \
+        Look at the board, then try again.";
     assert_eq!(next.await.expect("act"), failed(text));
     t.engine.saved().await;
     assert_eq!(t.fake.changes().len(), 1);
@@ -98,7 +99,7 @@ async fn a_noted_change_that_is_not_sent_is_closed() {
 
     t.engine.give_up_running();
 
-    let text = "This wasn't sent to Jira. Nothing was changed.";
+    let text = "This wasn't sent to Jira. Nothing was changed. Try again after the next start.";
     let outcome = moving.await.expect("act");
     t.engine.saved().await;
     assert!(t.fake.changes().is_empty());

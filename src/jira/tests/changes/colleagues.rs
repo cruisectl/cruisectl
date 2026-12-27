@@ -86,7 +86,7 @@ async fn a_place_from_before_our_change_shows_once_a_list_knew_ours() {
     t.after(15).await;
 
     let text = "PAY-6 was in the backlog (before PAY-4) and is now in the backlog \
-                (before PAY-7). Someone else moved it.";
+                (before PAY-7). Someone else moved it. Look at it before you move it again.";
     assert_eq!(ranked, Failed(text.into()));
     assert_eq!(t.shown(None), ["PAY-4", "PAY-5", "PAY-6", "PAY-7"]);
 }
@@ -147,7 +147,7 @@ async fn a_rank_is_over_although_its_neighbor_was_planned_away() {
         let ranked = t.act(before(6, 5)).await;
 
         let text = "PAY-6 was in the backlog (before PAY-5) and is now in the backlog \
-                    (before PAY-7). Someone else moved it.";
+                    (before PAY-7). Someone else moved it. Look at it before you move it again.";
         assert_eq!(ranked, Failed(text.into()));
         assert_eq!(t.shown(None), ["PAY-5", "PAY-6", "PAY-7"]);
     }
@@ -288,7 +288,8 @@ async fn an_undo_leaves_the_story_that_a_colleague_moved() {
     let Failed(why) = &planned else {
         panic!("{planned:?}");
     };
-    let refused = "PAY-5: Someone else moved it from the backlog to Sprint 2.";
+    let refused = "PAY-5: Someone else moved it from the backlog to Sprint 2. Look at it before \
+        you move it again.";
     assert!(why.starts_with(refused), "{why}");
     let undone = t.act(t.latest_undo()).await;
 

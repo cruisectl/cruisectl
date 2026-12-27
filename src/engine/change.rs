@@ -243,7 +243,7 @@ impl State {
             }
             // Nobody asked to take a story away from where a colleague put it.
             if let Some(story) = step.moved_away(stories) {
-                let why = self.moved_by_someone(step, story);
+                let why = text::look_first(&self.moved_by_someone(step, story));
                 return Err(Refusal::No(change.label, why));
             }
         }

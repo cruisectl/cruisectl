@@ -8,13 +8,15 @@ use super::place::Place;
 use super::run::writer;
 use super::talk::{Talk, agreed, place};
 use super::version::Version;
-use super::{AiError, Choice, Environment, Host, Launch, Program, claude, copilot, open_code};
+use super::{
+    AiError, Choice, Environment, Host, Launch, Program, claude, codex, copilot, open_code,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Login {
     Yes,
     No,
-    /// The program has no way to ask, or needs no login for a local model.
+    /// The program has no way to ask, or needs no login for a local model or with a key.
     Unknown,
 }
 
@@ -68,7 +70,7 @@ pub(crate) fn version_question(
         Program::Claude => claude::version(),
         Program::Copilot => copilot::version(),
         Program::OpenCode => open_code::version(),
-        Program::Codex => Launch::question(["--version"]),
+        Program::Codex => codex::version(),
     };
     let mut variables = environment.passed(program, &[]);
     let ours = launch.variables.into_iter();
@@ -93,10 +95,6 @@ fn general_notes(host: &Host) -> Vec<String> {
 /// Fills in what it finds until something doesn't work.
 async fn ask(host: &Host, choice: &Choice, status: &mut Status) -> Result<(), AiError> {
     let writer = writer(host, choice);
-    // It would be no help to hear first that the program is missing.
-    if let Err(error @ AiError::NotYet(_)) = writer {
-        return Err(error);
-    }
     let cancel = CancellationToken::new();
     let mut talk = Talk::new(host, choice.program, &cancel)?;
     // A wrong setting is no reason to hide the version.

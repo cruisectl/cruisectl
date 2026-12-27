@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::agent::company::{Company, Stop};
 
-pub(in crate::agent) const COMPANY: Company = Company {
+pub(crate) const COMPANY: Company = Company {
     folder: "codex",
     files: &["requirements.toml", "managed_config.toml", "config.toml"],
     more_files: None,
@@ -23,7 +23,7 @@ pub(in crate::agent) const COMPANY: Company = Company {
 
 /// Parts that no agent needs. Others can be safeguards, such as the question before an agent
 /// types into a program that already runs.
-const PARTS: [&str; 12] = [
+pub(crate) const PARTS: [&str; 12] = [
     "apps",
     "browser_use",
     "browser_use_external",
@@ -71,7 +71,7 @@ fn stop(key: &str, value: &Value) -> Option<Stop> {
 }
 
 /// It only holds if Codex uses its own sandbox.
-fn only_forbids_to_read(permissions: &Value) -> bool {
+pub(crate) fn only_forbids_to_read(permissions: &Value) -> bool {
     has_only(permissions, "filesystem", |files| {
         has_only(files, "deny_read", |_| true)
     })
@@ -88,7 +88,8 @@ fn stop_of_parts(parts: &Value) -> Option<Stop> {
     Some(Stop::More(format!("features.{name}")))
 }
 
-fn is_harmless(key: &str, value: &Value) -> bool {
+/// Whether it can't allow or start anything, whatever Codex is used for.
+pub(crate) fn is_harmless(key: &str, value: &Value) -> bool {
     match key {
         // Only words, and which kinds of web search are left. We use none.
         "additional_developer_instructions" | "allowed_web_search_modes" => true,

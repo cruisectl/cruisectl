@@ -4,13 +4,14 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use tokio::sync::mpsc::{Receiver, channel};
+use tokio::sync::mpsc::{Receiver, UnboundedReceiver, channel, unbounded_channel};
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::stage::*;
+use crate::config::{Play, Tone};
 use crate::domain::{AgentAnswer, SessionState};
-use crate::engine::notify::Desktop;
+use crate::engine::notify::{Desktop, Message, Speaker};
 use crate::engine::sessions::tests::support::Looker;
 use crate::protocol::Input;
 use crate::terminal::KeyName;
@@ -18,20 +19,24 @@ use crate::terminal::KeyName;
 /// Longer than the engine waits before it tells something.
 const A_WHILE: Duration = Duration::from_secs(3);
 
-fn messages(stage: &Stage) -> Receiver<String> {
+fn messages(stage: &Stage) -> Receiver<Message> {
+    messages_and_sounds(stage).0
+}
+
+fn messages_and_sounds(stage: &Stage) -> (Receiver<Message>, UnboundedReceiver<Play>) {
     let (send, receive) = channel(1);
+    let (play, sounds) = unbounded_channel();
     let engine = stage.engine.clone();
-    tokio::spawn(async move { engine.run_notifications(send).await });
-    receive
+    tokio::spawn(async move { engine.run_notifications(send, play).await });
+    (receive, sounds)
 }
 
-async fn next(messages: &mut Receiver<String>) -> Option<String> {
-    timeout(Duration::from_secs(60), messages.recv())
-        .await
-        .expect("in time")
+async fn next(messages: &mut Receiver<Message>) -> Option<String> {
+    let next = timeout(Duration::from_secs(60), messages.recv()).await;
+    next.expect("in time").map(|message| message.text)
 }
 
-async fn stays_quiet(messages: &mut Receiver<String>) -> bool {
+async fn stays_quiet(messages: &mut Receiver<Message>) -> bool {
     timeout(A_WHILE, messages.recv()).await.is_err()
 }
 
@@ -122,12 +127,54 @@ async fn the_settings_turn_messages_off_and_on() {
 }
 
 #[tokio::test]
+async fn a_sound_is_made_only_for_whoever_wants_it() {
+    let stage = Stage::new().await;
+    let on = stage.settings.lock().expect("no panic").clone();
+    let (mut messages, mut sounds) = messages_and_sounds(&stage);
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 0".into();
+    let ours = Play {
+        tone: Tone::Finished,
+        own: None,
+    };
+    let of_user = Play {
+        own: Some("/no/such/sound.oga".into()),
+        ..ours.clone()
+    };
+    for (more, expected) in [
+        ("", None),
+        ("[notifications]\nsounds = true", Some(ours)),
+        ("[notifications.sounds]\nfinished = false", None),
+        (
+            "[notifications.sounds]\nfinished = \"/no/such/sound.oga\"",
+            Some(of_user),
+        ),
+    ] {
+        *stage.settings.lock().expect("no panic") = format!("{on}\n{more}");
+        let offer = stage.seen().await;
+        let started = stage.begin_with(offer).await;
+        assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+
+        let message = timeout(Duration::from_secs(60), messages.recv()).await;
+
+        let message = message.expect("in time").expect("a message");
+        assert_eq!(message.has_our_sounds, !more.is_empty(), "{more}");
+        assert_eq!(sounds.try_recv().ok(), expected, "{more}");
+    }
+}
+
+#[tokio::test]
 async fn a_desktop_that_is_slow_gets_no_old_message() {
     let stage = Stage::new().await;
     let (send, mut messages) = channel(1);
-    send.send("before".into()).await.expect("room");
+    let before = Message {
+        text: "before".into(),
+        has_our_sounds: false,
+    };
+    send.send(before).await.expect("room");
     let engine = stage.engine.clone();
-    tokio::spawn(async move { engine.run_notifications(send).await });
+    let (play, _) = unbounded_channel();
+    tokio::spawn(async move { engine.run_notifications(send, play).await });
     tokio::task::yield_now().await;
     stage.fake.now().script = "exit 3".into();
     let id = stage.start().await;
@@ -156,9 +203,10 @@ async fn a_need_gets_to_the_program_of_the_desktop_until_the_engine_stops() {
     fs::write(&program, script).expect("write");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");
     let path = folder.path().as_os_str().to_owned();
-    let desktop = Desktop::of_system(|name| (name == "PATH").then(|| path.clone()));
+    let variable = |name: &str| (name == "PATH").then(|| path.clone());
+    let (desktop, speaker) = (Desktop::of_system(variable), Speaker::of_system(variable));
     let engine = stage.engine.clone();
-    let telling = tokio::spawn(async move { engine.tell_desktop(&desktop).await });
+    let telling = tokio::spawn(async move { engine.tell_desktop(&desktop, &speaker).await });
     tokio::task::yield_now().await;
     stage.fake.now().script = "exit 3".into();
 

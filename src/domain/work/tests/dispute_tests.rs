@@ -260,7 +260,7 @@ fn the_team_never_gets_a_dispute_in_silence() {
 #[test]
 fn a_dispute_that_the_user_knows_is_no_news() {
     let points = [finding("f")];
-    let sent = wish(&asked(&points), Wish::Sent).work;
+    let sent = send_knowingly(&asked(&points)).work;
     assert_eq!((sent.phase, &sent.hold), (Phase::WithTeam, &None));
     assert_eq!(told(&sent, disputing(&sent, &points)).work.hold, None);
 }

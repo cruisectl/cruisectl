@@ -17,6 +17,7 @@ use super::recent::Recent;
 use super::state::State;
 use super::sync::Feed;
 use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE};
+use super::wish::Unsent;
 use crate::cli::Service;
 use crate::domain::{JiraAccount, LogEntry};
 use crate::ports::{AccountNow, Fetched, Jira, PortError};
@@ -79,7 +80,11 @@ impl State {
 
     fn end_changes(&mut self) {
         let waiting = mem::take(&mut self.wishes);
-        self.end_unsent(waiting, |_| ACCOUNT_CHANGED.into());
+        let why = Unsent {
+            change: |_| ACCOUNT_CHANGED.into(),
+            undo: |_| ACCOUNT_CHANGED.into(),
+        };
+        self.end_unsent(waiting, why);
         for change in mem::take(&mut self.changes) {
             let why = if change.is_untouched() {
                 ACCOUNT_CHANGED

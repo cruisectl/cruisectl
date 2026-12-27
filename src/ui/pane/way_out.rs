@@ -1,5 +1,6 @@
 //! The short way out of a terminal, which the user can choose. The long one,
-//! `Ctrl+\` `Ctrl+n`, always works, so nobody can lock themselves in.
+//! `Ctrl+\` `Ctrl+n`, works whatever is set, so nobody can lock themselves in with a
+//! setting. Only what cruisectl runs in can keep it from here, as Zellij does.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -18,6 +19,8 @@ pub struct WayOut {
     code: KeyCode,
     ctrl: bool,
     alt: bool,
+    /// Whether `Ctrl+q` leads out as well, without being shown.
+    ctrl_q_too: bool,
 }
 
 impl Default for WayOut {
@@ -26,11 +29,28 @@ impl Default for WayOut {
             code: KeyCode::Char('q'),
             ctrl: true,
             alt: false,
+            ctrl_q_too: false,
         }
     }
 }
 
 impl WayOut {
+    /// The one for whoever has not chosen another.
+    ///
+    /// Zellij takes `Ctrl+q` to quit, with everything in it. It leaves `F12` alone, and so do
+    /// tmux and shells.
+    pub fn usual(in_zellij: bool) -> Self {
+        if !in_zellij {
+            return Self::default();
+        }
+        Self {
+            code: KeyCode::F(12),
+            ctrl: false,
+            alt: false,
+            ctrl_q_too: true,
+        }
+    }
+
     /// Reads it from the settings, or says why it can't be one.
     pub fn parse(text: &str) -> Result<Self, String> {
         let (mut rest, mut ctrl, mut alt) = (text.trim(), false, false);
@@ -49,7 +69,12 @@ impl WayOut {
             KeyCode::Char(c) => KeyCode::Char(lowercase(c)),
             other => other,
         };
-        let way_out = Self { code, ctrl, alt };
+        let way_out = Self {
+            code,
+            ctrl,
+            alt,
+            ctrl_q_too: false,
+        };
         match way_out.problem() {
             Some(problem) => Err(format!("\"{text}\" {problem}. {KINDS}")),
             None => Ok(way_out),
@@ -57,7 +82,9 @@ impl WayOut {
     }
 
     fn problem(self) -> Option<&'static str> {
-        let Self { code, ctrl, alt } = self;
+        let Self {
+            code, ctrl, alt, ..
+        } = self;
         match code {
             KeyCode::F(_) => None,
             _ if !(ctrl || alt) => Some("is needed for typing"),
@@ -82,6 +109,9 @@ impl WayOut {
 
     /// Whether this key leads out. Shift makes no difference for letters.
     pub fn is(self, event: KeyEvent) -> bool {
+        if self.ctrl_q_too && Self::default().is(event) {
+            return true;
+        }
         let held = event.modifiers;
         let (code, held) = match event.code {
             // Older terminals send the same for both.
@@ -173,6 +203,22 @@ mod tests {
             assert!(!way_out.is(char('q', ctrl)), "{text}");
         }
         assert_eq!(WayOut::parse("ctrl+q"), Ok(WayOut::default()));
+    }
+
+    #[test]
+    fn inside_of_zellij_the_usual_one_is_a_key_that_zellij_leaves_alone() {
+        let ctrl_q = char('q', KeyModifiers::CONTROL);
+        let f12 = key(KeyCode::F(12), KeyModifiers::NONE);
+
+        let there = WayOut::usual(true);
+        assert_eq!(there.shown(), "F12");
+        assert!(there.is(f12));
+        // Whoever has changed the keys of Zellij still gets it.
+        assert!(there.is(ctrl_q));
+        assert!(!there.is(char('q', KeyModifiers::NONE)));
+
+        assert_eq!(WayOut::usual(false), WayOut::default());
+        assert!(!WayOut::usual(false).is(f12));
     }
 
     /// The user could never leave with it, or never type it.

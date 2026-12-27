@@ -53,13 +53,13 @@ fn the_available_actions_change_with_the_screen() {
 
 #[test]
 fn the_available_actions_show_your_own_keys() {
-    let own = BTreeMap::from([("start_agent".to_string(), vec!["space".to_string()])]);
+    let own = BTreeMap::from([("start_agent".to_string(), vec!["alt+s".to_string()])]);
     let keymap = KeyMap::with(&own).expect("valid keys");
     let mut ui = Ui::with(App::with_screens(keymap, probe_pages()));
     ui.app
         .on_message(cruisectl::protocol::ToUi::Snapshot(Box::new(snapshot())));
 
-    assert!(ui.shows("Space Start an agent"), "{}", ui.text());
+    assert!(ui.shows("Alt+s Start an agent"), "{}", ui.text());
 }
 
 #[test]

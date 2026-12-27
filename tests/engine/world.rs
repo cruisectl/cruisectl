@@ -221,6 +221,12 @@ pub async fn snapshot(client: &mut Client, fits: impl Fn(&Snapshot) -> bool) -> 
     find(client, fitting).await
 }
 
+/// Waits until the engine has read the board. Before that it knows no story, so it
+/// can't move one.
+pub async fn board(client: &mut Client) {
+    snapshot(client, |s| !s.stories.is_empty()).await;
+}
+
 /// Sends an action and waits for its outcome.
 pub async fn act(client: &mut Client, number: u64, action: Action) -> ActionOutcome {
     let message = ToEngine::Act {
