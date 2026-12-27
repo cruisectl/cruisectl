@@ -34,8 +34,10 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
-    /// What a reviewer should look at. Only this one gets code.
+    /// What a reviewer should look at. This one and the next get code.
     Hints,
+    /// Answers to the comments of colleagues.
+    Replies,
 }
 
 impl Purpose {
@@ -69,12 +71,20 @@ impl Purpose {
                  doesn't recognize every password. A yes counts for all repos that let {name} \
                  see their code. Each look counts towards your usage."
             ),
+            Self::Replies => format!(
+                "May {name} prepare answers to the comments in your pull requests of {project}? It \
+                 gets each pull request that you ask about from GitHub: its title, its text, its \
+                 comments and the lines that they are about. cruisectl leaves out tokens and lines \
+                 of files that look like a key or a login, but it doesn't recognize every password, \
+                 and names can stay in the texts. Only you see the answers. A yes counts for all \
+                 repos that let {name} see their code. Each time counts towards your usage."
+            ),
         }
     }
 
     /// Why no program of the settings may do it.
     fn refusal(self, project: &str) -> String {
-        if self == Self::Hints {
+        if matches!(self, Self::Hints | Self::Replies) {
             return format!(
                 "Your settings let no AI program see the code of {project}, so nothing was sent. \
                  Name one under \"agents\" of each folder of this repo. If you name its model there, \

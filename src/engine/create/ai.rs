@@ -5,6 +5,7 @@
 //! The draft with the note is on disk before anything else happens. An AI that was
 //! stopped, by whatever, never starts again by itself.
 
+mod about_pr;
 mod check;
 mod check_many;
 mod compare;
@@ -15,6 +16,7 @@ mod notes;
 mod older;
 mod outcome;
 mod rejected;
+mod replies;
 mod rules;
 mod same_note;
 mod suggest;
@@ -38,7 +40,9 @@ use crate::engine::lifecycle::REJECTED;
 use crate::engine::text::REPORT;
 use crate::story_draft::Draft;
 
+use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
+use self::replies::ForAuthor;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
@@ -106,12 +110,13 @@ impl Engine {
                 head,
                 agreed,
             } => {
-                let wanted = hints::Wanted {
-                    pr: &pr,
-                    head: &head,
-                    agreed: agreed.as_ref(),
-                };
-                self.look_for_reviewer(account, id, wanted).await
+                let wanted = ForReviewer { pr, head };
+                self.ask_about_pr(account, id, &wanted, agreed.as_ref())
+                    .await
+            }
+            AiRequest::Replies { id, pr, agreed } => {
+                self.ask_about_pr(account, id, &ForAuthor { pr }, agreed.as_ref())
+                    .await
             }
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),

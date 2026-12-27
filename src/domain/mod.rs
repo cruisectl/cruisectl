@@ -6,6 +6,7 @@
 //! unreadable, a migration has to empty the cache, which is only a copy. The
 //! action log is never emptied, so [`LogEntry`] must always read old entries.
 
+mod about_pr;
 mod account;
 mod action;
 pub mod agreed;
@@ -36,6 +37,7 @@ pub mod pr_text;
 pub mod proof;
 mod quote;
 mod ready;
+pub mod replies;
 mod repo;
 pub mod report;
 pub mod review;
@@ -63,6 +65,7 @@ pub(crate) mod fixtures;
 #[cfg(test)]
 pub(crate) mod samples;
 
+pub use about_pr::{AboutPr, KnownHints, KnownReplies};
 pub use account::JiraAccount;
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
@@ -97,8 +100,7 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, KnownHints, NoLines, ReviewHints,
-    RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
 };
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;

@@ -156,6 +156,15 @@ pub enum StoryOfPr {
     Elsewhere(StoryKey),
 }
 
+impl StoryOfPr {
+    pub fn key(self) -> Option<StoryKey> {
+        match self {
+            Self::None => None,
+            Self::Known(key) | Self::Elsewhere(key) => Some(key),
+        }
+    }
+}
+
 impl State {
     /// `None` if we know no such open pull request.
     pub fn story_of_pr(&self, id: &PrId) -> Option<StoryOfPr> {

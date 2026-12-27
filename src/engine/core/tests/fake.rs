@@ -18,7 +18,7 @@ use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
     NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
     SprintFacts, SprintItem, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
-    StoryKey, Subject,
+    StoryKey, Subject, Talk,
 };
 use crate::engine::call::Call;
 use crate::ports::{
@@ -156,6 +156,8 @@ pub struct Fake {
     pr_texts: Mutex<Option<Result<PrTexts, PortError>>>,
     /// The same for their changes.
     pr_changes: Mutex<Option<Changes>>,
+    /// What was said in every pull request.
+    pr_talk: Mutex<Option<Result<Talk, PortError>>>,
     /// The last question about all that GitHub has.
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
@@ -253,6 +255,7 @@ impl Fake {
             github_news: Mutex::default(),
             pr_texts: Mutex::default(),
             pr_changes: Mutex::default(),
+            pr_talk: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
@@ -484,6 +487,10 @@ impl Fake {
 
     pub fn tell_changes(&self, changes: Changes) {
         *self.pr_changes.lock().expect("lock") = Some(changes);
+    }
+
+    pub fn tell_talk(&self, talk: Result<Talk, PortError>) {
+        *self.pr_talk.lock().expect("lock") = Some(talk);
     }
 
     pub fn github_asked(&self) -> GitHubAsk {
@@ -1076,8 +1083,10 @@ impl GitHub for Fake {
         let takes = *self.look.lock().expect("lock");
         sleep(takes).await;
         let changes = self.pr_changes.lock().expect("lock").clone();
-        match (at, changes) {
-            (Subject::Changes(_), Some(changes)) => Ok(Content::Changes(changes)),
+        let talk = self.pr_talk.lock().expect("lock").clone();
+        match (at, changes, talk) {
+            (Subject::Changes(_), Some(changes), _) => Ok(Content::Changes(changes)),
+            (Subject::Talk(_), _, Some(talk)) => talk.map(Content::Talk),
             _ => self.world.github.look(at).await,
         }
     }

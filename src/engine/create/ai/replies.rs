@@ -1,0 +1,86 @@
+//! Answers to the comments of colleagues in a pull request of the user. They are drafts
+//! that only the user sees.
+
+use super::about_pr::{Asked, Logins, Question, Wish};
+use super::consent::Purpose;
+use super::suggest::LookKind;
+use super::{Account, Engine, in_background};
+use crate::domain::replies::Replies;
+use crate::domain::{Content, Person, PrId, Sha, StoryKey, Subject};
+use crate::engine::text::REPORT;
+use crate::replies::{BadReplies, ToAnswer, read_replies, replies_question};
+
+pub(super) struct ForAuthor {
+    pub pr: PrId,
+}
+
+impl Wish for ForAuthor {
+    type Said = Replies;
+    const PURPOSE: Purpose = Purpose::Replies;
+    const KIND: LookKind = LookKind::Replies;
+    const DOES: &str = "prepare answers in a pull request";
+
+    fn pr(&self) -> &PrId {
+        &self.pr
+    }
+
+    fn unreadable() -> String {
+        BadReplies.to_string()
+    }
+
+    fn done(&self, program: &str) -> String {
+        format!("{program} has prepared answers in {}.", self.pr)
+    }
+
+    async fn question(
+        &self,
+        engine: &Engine,
+        _: &Account,
+        logins: Logins,
+    ) -> Result<Question<Replies>, String> {
+        let pr = &self.pr;
+        // The commit is older than the comments or as old. Too old only means that the user
+        // is told once too often that there is a newer one.
+        let (story, head, author) = engine.own_pr(pr)?;
+        // As the user sees them, with what they said to them here.
+        let Content::Talk(talk) = *engine.look_at(Subject::Talk(pr.clone())).await? else {
+            return Err(REPORT.into());
+        };
+        let texts = engine.texts_of_pr(logins, pr).await?;
+        let asked = in_background(move || {
+            let question = replies_question(&ToAnswer {
+                title: &texts.title,
+                text: &texts.body,
+                author: &author,
+                talk: &talk,
+            })?;
+            let about = question.asked;
+            let read = move |value: &_| read_replies(value, &about).map_err(|bad| bad.to_string());
+            Some(Asked::new(question.job, read))
+        });
+        let nothing =
+            || format!("No comment of a colleague waits for you in {pr}, so nothing was sent.");
+        Ok(Question {
+            story,
+            head,
+            asked: asked.await?.ok_or_else(nothing)?,
+        })
+    }
+}
+
+impl Engine {
+    /// Its story, its newest commit and who opened it, if that is the user.
+    fn own_pr(&self, pr: &PrId) -> Result<(Option<StoryKey>, Sha, Person), String> {
+        let state = self.lock();
+        let not_open = || format!("{pr} isn't among the open pull requests.");
+        let story = state.story_of_pr(pr).ok_or_else(not_open)?.key();
+        let mut prs = state.github.data.prs.iter();
+        let known = prs.find(|known| known.id == *pr).ok_or_else(not_open)?;
+        if state.github_id() != Some(&known.author.id) {
+            return Err(format!(
+                "{pr} isn't your pull request, so its comments don't wait for you."
+            ));
+        }
+        Ok((story, known.head.clone(), known.author.clone()))
+    }
+}

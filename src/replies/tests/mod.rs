@@ -5,8 +5,10 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::domain::replies::{Proposed, Replies, ThreadGap};
 use crate::domain::{
-    Answered, FilePlace, Remark, RemarkId, RemarkKind, Row, RowKind, ThreadKind, ThreadRights,
+    Answered, FilePlace, Remark, RemarkId, RemarkKind, Row, RowKind, Thread, ThreadId, ThreadKind,
+    ThreadRights,
 };
 
 const ME: &str = "me";

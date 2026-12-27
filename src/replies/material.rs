@@ -5,10 +5,11 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{Asked, AskedThread, ReplyGap, ThreadGap, ToAnswer};
+use super::{Asked, ToAnswer};
 use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
+use crate::domain::replies::{AskedThread, ReplyGap, ThreadGap};
 use crate::domain::{Person, Remark, Row, RowKind, Thread, ThreadKind};
 use crate::git::{begins_key, is_private};
 

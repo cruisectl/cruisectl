@@ -7,9 +7,10 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Asked, Proposal, Proposed, Replies};
+use super::Asked;
 use crate::clean::{clean, clean_draft};
 use crate::domain::pr_text::calls_nobody;
+use crate::domain::replies::{Proposal, Proposed, Replies};
 
 pub(super) const REPLY: &str = "reply";
 pub(super) const CHANGE: &str = "change";
