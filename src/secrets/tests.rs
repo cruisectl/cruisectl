@@ -335,6 +335,15 @@ impl Connections {
         repeat: Repeat,
         answer: impl Fn(u32) -> keyring_core::Result<()>,
     ) -> (keyring_core::Result<()>, Vec<u32>) {
+        let (answer, asked) = self.ask_until_the_end(repeat, |connection| Ok(answer(connection)));
+        (answer.expect("the keyring is there"), asked)
+    }
+
+    fn ask_until_the_end(
+        &self,
+        repeat: Repeat,
+        answer: impl Fn(u32) -> Result<keyring_core::Result<()>, Ended>,
+    ) -> (Result<keyring_core::Result<()>, Ended>, Vec<u32>) {
         let asked = Mutex::new(Vec::new());
         let connect = || Ok(self.made.fetch_add(1, Ordering::Relaxed) + 1);
         let answer = ask_over(&self.kept, connect, repeat, |&connection| {
@@ -380,6 +389,19 @@ fn a_new_connection_that_fails_is_not_kept_or_tried_again() {
     let connections = Connections::default();
 
     assert_eq!(connections.ask(Repeat::Once, |_| Err(dead())).1, [1]);
+    assert_eq!(connections.ask(Repeat::Once, |_| Ok(())).1, [2]);
+}
+
+/// The next keyring would show a window that nobody expects.
+#[test]
+fn a_question_is_not_asked_again_after_its_keyring_has_ended() {
+    let connections = Connections::default();
+    assert_eq!(connections.ask(Repeat::Once, |_| Ok(())).1, [1]);
+
+    let (answer, asked) = connections.ask_until_the_end(Repeat::Once, |_| Err(Ended));
+
+    assert!(answer.is_err());
+    assert_eq!(asked, [1]);
     assert_eq!(connections.ask(Repeat::Once, |_| Ok(())).1, [2]);
 }
 

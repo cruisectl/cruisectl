@@ -98,6 +98,12 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+        let (work, since) = (work.clone(), since.clone());
+        self.run(|inner| async move { inner.given_back(&work, &since).await })
+            .await
+    }
+
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.agent_place(&work).await })
