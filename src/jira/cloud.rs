@@ -1,6 +1,7 @@
 //! Keeps the board of one account up to date, with few requests, and changes it.
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ use super::round::Round;
 use super::writer::Writer;
 use super::{create, details, post};
 use crate::clock::{Clock, Moment, since_start};
+use crate::domain::report::Facts;
 use crate::domain::{
     Changed, Created, Denied, HistoryMark, IssueId, Landed, NewStory, OpenStory, Person, PostKind,
     Sprint, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm, StoryKey,
@@ -220,6 +222,11 @@ impl Jira for JiraCloud {
 
     async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {
         super::rights::denied(&self.client, projects).await
+    }
+
+    async fn activity(&self, time: Range<Timestamp>) -> Result<Facts, PortError> {
+        let writer = self.writer(Limit::start());
+        writer.activity(&self.site, &time).await
     }
 
     async fn create_sprint(&self, sprint: &NewSprint) -> Result<(), PortError> {

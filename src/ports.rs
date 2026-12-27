@@ -1,5 +1,6 @@
 //! What cruisectl needs from Jira, GitHub and the coding agents.
 
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,6 +9,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use uuid::Uuid;
 
+use crate::domain::report::Facts;
 use crate::domain::{
     BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId, JiraAccount,
     Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint, SprintContents,
@@ -345,6 +347,14 @@ pub trait Jira: Send + Sync {
     /// read isn't there, because that is no clear no.
     async fn denied(&self, _projects: &[String]) -> Result<Vec<Denied>, PortError> {
         Ok(Vec::new())
+    }
+
+    /// What the user did in this time, also outside of cruisectl: stories that they
+    /// moved, comments that answer somebody, and logged time. What could not be read is
+    /// in [`Facts::unread`]. It is an error only if nothing could be read.
+    async fn activity(&self, _: Range<Timestamp>) -> Result<Facts, PortError> {
+        let text = "What you did in Jira can't be read here.";
+        Err(PortError::Refused(text.into()))
     }
 
     /// Creates a sprint behind the others of the board. Jira would take the same

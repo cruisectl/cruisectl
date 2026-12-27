@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
+use super::activity::Activity;
 use super::create::Forms;
 use super::posts::Posts;
 use super::writes::{RANK_FIELD, Writes, way};
@@ -100,6 +101,7 @@ pub(crate) struct Data {
     pub(crate) writes: Writes,
     pub(crate) forms: Forms,
     pub(crate) posts: Posts,
+    pub(crate) activity: Activity,
 }
 
 impl Data {
@@ -139,6 +141,7 @@ impl Data {
             writes: Writes::new(),
             forms: Forms::new(),
             posts: Posts::new(),
+            activity: Activity::new(),
         };
         for (number, sprint) in [(1, Some(1)), (2, Some(1)), (3, Some(2)), (4, None)] {
             data.add(number, sprint);
@@ -278,6 +281,9 @@ impl Data {
             return Some(self.bulk(seen));
         }
         if let Some(reply) = self.answer_post(seen) {
+            return Some(reply);
+        }
+        if let Some(reply) = self.answer_activity(seen) {
             return Some(reply);
         }
         if let Some(reply) = self.answer_new(seen) {
