@@ -1,6 +1,7 @@
 //! Codex, with a key of the user for `OpenAI`. It only works in a terminal so far.
 
 mod company;
+mod files;
 mod home;
 mod key;
 mod live;

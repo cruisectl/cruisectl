@@ -71,6 +71,10 @@ exporter = "none"
 metrics_exporter = "none"
 trace_exporter = "none"
 
+# Otherwise the model gets the names and places of those in the repo.
+[skills]
+include_instructions = false
+
 [skills.bundled]
 enabled = false
 "#;
@@ -108,6 +112,14 @@ mod tests {
             assert_eq!(settings["approvals_reviewer"].as_str(), Some("user"));
             assert_eq!(settings["features"]["hooks"].as_bool(), Some(false));
         }
+    }
+
+    #[test]
+    fn the_model_hears_nothing_of_the_skills_in_the_repo() {
+        let settings: Table = settings("/w").parse().expect("settings");
+        let skills = &settings["skills"];
+        assert_eq!(skills["include_instructions"].as_bool(), Some(false));
+        assert_eq!(skills["bundled"]["enabled"].as_bool(), Some(false));
     }
 
     #[test]

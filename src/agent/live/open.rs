@@ -88,6 +88,8 @@ impl LiveAgents for Runner {
 impl Runner {
     async fn open_live(&self, place: &AgentPlace, job: LiveJob) -> Result<Opened, Refusal> {
         let (program, conversation) = (job.choice.program, job.conversation.id);
+        self.check_company(program).await?;
+        let place = &self.place_for(program, place).await?;
         let own = OwnHome {
             folders: Folders::new(&self.data_dir, program),
             conversation,
@@ -147,7 +149,6 @@ impl Runner {
         } = job;
         // It is the only conversation of this home, so its name says it all.
         let work = WorkId(conversation.id);
-        self.check_company(choice.program).await?;
         match choice.program {
             Program::Claude => {
                 let opened = self.open_home(&work, choice.program, conversation.id).await;
