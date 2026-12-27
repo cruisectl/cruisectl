@@ -94,6 +94,10 @@ impl Disk {
         lock(&self.0.store).last_looks()
     }
 
+    pub fn is_muted(&self) -> Result<bool, StoreError> {
+        lock(&self.0.store).is_muted()
+    }
+
     pub fn load_sessions(&self) -> Result<Loaded<SavedSession>, StoreError> {
         lock(&self.0.store).load_sessions()
     }

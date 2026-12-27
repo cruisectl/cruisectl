@@ -9,8 +9,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 
 use super::dialogs::Dialog;
+use super::header::{self, MUTED};
 use super::pane_frame::HELD;
-use super::{App, Engine, Note, header};
+use super::{App, Engine, Note};
 use crate::domain::{BoardKind, ItemRef, work_list};
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
@@ -250,6 +251,16 @@ impl App {
         };
         let (left, right) = header::sprint_and_counters(view, top.width);
         frame.render_widget(left, top);
+        if view.snapshot.is_muted {
+            let left = usize::from(top.right()).saturating_sub(right.width());
+            let area = Rect {
+                x: u16::try_from(left).unwrap_or(top.x),
+                width: u16::try_from(MUTED.len()).unwrap_or_default(),
+                ..top
+            };
+            self.hits
+                .add(area.intersection(top), Target::Cmd(Cmd::Mute));
+        }
         frame.render_widget(right.right_aligned(), top);
         // A styled line would dim the names of the screens as well.
         // There is no room for both in a small window.

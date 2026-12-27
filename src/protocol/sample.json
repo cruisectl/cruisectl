@@ -2531,6 +2531,9 @@
       }
     ],
     "Sync",
+    {
+      "Mute": true
+    },
     [
       {
         "LoginChanged": "Jira"
@@ -3074,6 +3077,7 @@
           "name": "Alex"
         },
         "is_cut": true,
+        "is_muted": true,
         "last_looks": [
           {
             "before": {

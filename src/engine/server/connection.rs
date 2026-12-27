@@ -229,6 +229,7 @@ impl Server {
                     self.engine.try_login_again();
                     self.asked.for_all();
                 }
+                Some(ToEngine::Mute(is_muted)) => self.engine.mute(is_muted),
                 Some(ToEngine::LoginChanged(service)) => {
                     self.engine.login_changed(service);
                     self.logged_in(feed_of(service));

@@ -80,6 +80,7 @@ pub fn snapshot() -> Snapshot {
         synced_at: Some(now() - SignedDuration::from_secs(20)),
         problems: Vec::new(),
         pauses: Vec::new(),
+        is_muted: false,
     }
 }
 

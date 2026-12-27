@@ -36,6 +36,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `p` | Send to the team |
 | `r` | Run again or go on |
 | `u` | Undo |
+| `Q` | Mute notifications |
 | `:` | Type a command |
 | `?` | All keys |
 
@@ -87,6 +88,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:merge` | Merge a pull request |
 | `:log` | Everything you and your agents did |
 | `:sync` | Get new data now |
+| `:mute` | Get no notifications and sounds until you type it again |
 | `:q` | Close cruisectl; the engine keeps running |
 | `:shutdown` | Stop the engine |
 

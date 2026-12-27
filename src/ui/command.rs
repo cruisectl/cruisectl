@@ -132,6 +132,8 @@ pub enum Cmd {
     Redraw,
     Show(ScreenId),
     Sync,
+    /// No notifications, or notifications again.
+    Mute,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -283,6 +285,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
     command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),
     command(Cmd::Sync, &["sync"], "Get the newest data now"),
+    command(Cmd::Mute, &["mute"], "Mute notifications"),
     command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),
 ];
 
@@ -509,6 +512,7 @@ mod tests {
                 "log",
                 "log-time",
                 "merge",
+                "mute",
                 "new",
                 "pipelines",
                 "pr",

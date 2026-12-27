@@ -10,6 +10,8 @@ use crate::ui::screens::View;
 use crate::ui::text::{clean, fit};
 
 const GAP: &str = "   ";
+/// The first of the counters, if it is there.
+pub(super) const MUTED: &str = "muted";
 
 /// The sprint for the left edge and the counters for the right one. Together
 /// with a gap they fit into `width`, because a long sprint name is cut.
@@ -48,10 +50,13 @@ fn counters(view: &View) -> Line<'static> {
     let counters = counters.into_iter();
     let counters = counters.filter(|(count, _, _)| is_synced || *count > 0);
     let mut spans = Vec::new();
-    for (index, (count, what, style)) in counters.enumerate() {
+    if view.snapshot.is_muted {
+        spans.push(Span::raw(MUTED));
+    }
+    for (count, what, style) in counters {
         // Nothing to do is no reason to shout.
         let style = if count == 0 { theme.dim() } else { style };
-        if index > 0 {
+        if !spans.is_empty() {
             spans.push(Span::raw(GAP));
         }
         spans.push(Span::styled(format!("{count} {what}"), style));

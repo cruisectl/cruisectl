@@ -129,6 +129,7 @@ pub fn nothing() -> Snapshot {
         synced_at: None,
         problems: Vec::new(),
         pauses: Vec::new(),
+        is_muted: false,
     }
 }
 

@@ -178,6 +178,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("previous_change", "[ c", Cmd::PreviousChange),
     ("only_new", "d", Cmd::OnlyNew),
     ("help", "?", Cmd::Help),
+    ("mute", "Q", Cmd::Mute),
     ("redraw", "ctrl+l", Cmd::Redraw),
     ("toggle_sprint", "b", Cmd::ToggleSprint),
     ("move_to_sprint", "M", Cmd::ToSprint),

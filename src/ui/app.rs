@@ -26,6 +26,7 @@ mod keys;
 mod menu;
 mod messages;
 mod mouse;
+mod muting;
 mod names;
 mod new_story;
 mod on_screen;

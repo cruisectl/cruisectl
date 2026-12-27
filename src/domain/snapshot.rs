@@ -180,6 +180,8 @@ pub struct Snapshot {
     pub synced_at: Option<Timestamp>,
     pub problems: Vec<String>,
     pub pauses: Vec<Pause>,
+    /// The user wants no notifications until they say so.
+    pub is_muted: bool,
     /// Some of it was too long and is left out, so what is missing here can still be
     /// there.
     pub is_cut: bool,

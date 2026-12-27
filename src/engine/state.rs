@@ -22,6 +22,7 @@ use super::last_looks::LastLooks;
 use super::linking::Links;
 use super::login::Whose;
 use super::marks::Marks;
+use super::muting::Mute;
 use super::order::Orders;
 use super::parts::{Unread, fill_in, once};
 use super::post::Posts;
@@ -94,6 +95,8 @@ pub struct State {
     pub texts: Texts,
     pub reviews: Reviews,
     pub last_looks: LastLooks,
+    /// Whether the user wants no notifications.
+    pub mute: Mute,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -154,6 +157,7 @@ impl State {
             texts: Texts::default(),
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
+            mute: Mute::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -225,6 +229,7 @@ impl State {
         self.load_deeds();
         self.load_reviews();
         self.load_last_looks();
+        self.load_muted();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();
@@ -291,6 +296,7 @@ impl State {
             synced_at: self.synced_at,
             problems: self.trouble.lines(self.offline),
             pauses: self.trouble.pauses(),
+            is_muted: self.mute == Mute::On,
             is_cut: false,
         }
     }
