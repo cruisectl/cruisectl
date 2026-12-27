@@ -648,3 +648,84 @@ fn a_comment_can_only_repeat_unread_ones_that_were_there_before_its_change() {
     assert!(!is_echo(None, 1, 1));
     assert!(!is_echo(Some(3), 3, 0));
 }
+
+/// The user has left it before the review that they ask for. Gives what that one was told.
+async fn after_leaving(plan: Plan, then: impl FnOnce(&Stage)) -> String {
+    let is_public = plan.is_public;
+    let turns = [
+        finds_nothing(),
+        rejects("No"),
+        says("still_there"),
+        Turn::fixes("+blue"),
+        says("still_there"),
+    ];
+    let (stage, id) = office_in(plan, turns).await;
+    until_asked(&stage, id).await;
+    if is_public {
+        let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+        assert_eq!(wants, Ok(()));
+        until_jobs(&stage, id, 5).await;
+        until_asked(&stage, id).await;
+    }
+    let left = stage.works.decide(id, comment(), leaves("On purpose"));
+    assert_eq!(left.await, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    let before = jobs(&stage).len();
+    then(&stage);
+    let wish = Wish::SendBack("Make it blue".into());
+    stage.wish(id, wish).await;
+    until_jobs(&stage, id, before + 2).await;
+    jobs(&stage)[before + 1].data.to_string()
+}
+
+/// Otherwise it finds the same again, and the user has to leave it once more.
+#[tokio::test(start_paused = true)]
+async fn the_next_reviewer_hears_what_the_user_has_left() {
+    let left_out = "comments of other AIs that the user has to read first";
+    for plan in [answered([]), of_bot()] {
+        let told = after_leaving(plan, |_| ()).await;
+        assert!(told.contains("leaves it as it is: On purpose"), "{told}");
+        assert!(!told.contains(left_out), "{told}");
+    }
+    // They have left another text.
+    let told = after_leaving(of_bot(), |stage| change(stage, "Buy gold.")).await;
+    assert!(!told.contains("Buy gold"), "{told}");
+    assert!(told.contains(left_out), "{told}");
+}
+
+/// The writer has never said it about the new text.
+#[tokio::test(start_paused = true)]
+async fn the_reason_against_an_older_text_is_not_on_the_page() {
+    let reason = "Nobody pays in yen";
+    // The reviewer has read the old text, or none.
+    for reviews in [0, 1] {
+        let mut turns = vec![finds_nothing(), rejects(reason)];
+        turns.extend((0..reviews).map(|_| says("still_there")));
+        let (stage, id) = office_in(above_stranger(), turns).await;
+        until_jobs(&stage, id, 4 + reviews).await;
+        change(&stage, "Buy gold.");
+        is_asked_about_change(&stage, id).await;
+        assert_eq!(question(&stage, id).await.reason, None, "{reviews}");
+    }
+}
+
+/// The comment is as old as before, only the repo has become public since.
+#[tokio::test(start_paused = true)]
+async fn the_reason_against_the_same_text_stays_on_the_page() {
+    let private = Plan {
+        is_public: false,
+        message: Some("PAY-1 Pay by card".into()),
+        ..of_bot()
+    };
+    let (stage, id) = office_in(private, [finds_nothing(), rejects("No")]).await;
+    until_jobs(&stage, id, 4).await;
+    {
+        let plan = &mut stage.world.truth().plan;
+        plan.is_public = true;
+        plan.message = Some("Change by an agent".into());
+    }
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    assert_eq!(asked.echo, echo(Some(BOT), None));
+    assert_eq!(asked.reason.as_deref(), Some("No"));
+}
