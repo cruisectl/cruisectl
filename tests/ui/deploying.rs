@@ -817,6 +817,23 @@ fn environments_and_changes_share_the_room() {
     }
 }
 
+/// Whoever answers has to see for what.
+#[test]
+fn long_texts_leave_room_for_the_environment_and_its_changes() {
+    let mut ui = opened("a");
+    let mut production = changing(shipped(50, 2));
+    production.reviewers = (0..90).map(|at| format!("reviewer-{at}")).collect();
+    let mut staging = changing(NewThere::First);
+    (staging.environment, staging.name) = (8, "staging".into());
+    gives(&mut ui, |found| {
+        found.title = "a long title ".repeat(60);
+        found.waiting = vec![production.clone(), staging.clone()];
+    });
+    for text in ["▌ production", "New in \"production\""] {
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
+}
+
 /// The title comes from others and could look like a line of ours.
 #[test]
 fn a_commit_is_shown_as_what_it_is() {
