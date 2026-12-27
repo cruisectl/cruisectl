@@ -1,5 +1,6 @@
 //! What the engine tells the user.
 
+use crate::clean::cut_after;
 use crate::domain::StoryKey;
 use crate::ports::{PortError, Refusal};
 use crate::protocol::ActionOutcome;
@@ -264,11 +265,7 @@ pub fn result(outcome: &ActionOutcome) -> String {
 
 /// Makes a text from outside safe to show and to log: one line, not endless.
 pub fn one_line(text: &str) -> String {
-    let line = without_breaks(text);
-    match line.char_indices().nth(MAX_CHARS) {
-        Some((end, _)) => format!("{}…", &line[..end]),
-        None => line,
-    }
+    cut_after(&without_breaks(text), MAX_CHARS)
 }
 
 fn without_breaks(text: &str) -> String {
