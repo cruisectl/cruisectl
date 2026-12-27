@@ -141,6 +141,21 @@ fn the_token_can_be_skipped_too_if_something_is_there() {
     }
 }
 
+/// Then there is no file with settings at the end.
+#[test]
+fn a_setup_that_saves_nothing_comes_to_its_end() {
+    let world = known();
+    let work = world.temp.path().join("work");
+    std::fs::create_dir_all(work).expect("create");
+    let mut script = Script::with(Some((0, Instead::Skip)));
+
+    let outcome = set_up_by(&world, &mut script);
+
+    assert_eq!(outcome.result, Ok(()));
+    assert!(!world.paths().config_file.exists());
+    assert_eq!(script.said.last().map(String::as_str), Some(NO_JIRA));
+}
+
 /// Whoever cancels a later step has to know that Jira is missing.
 #[test]
 fn a_cancelled_step_says_what_was_skipped_before() {
@@ -166,6 +181,14 @@ fn a_cancelled_step_says_what_was_skipped_before() {
     assert_eq!(
         cancel_after_skip(4, "Jira projects"),
         format!("Setup was cancelled. {missing} {next}")
+    );
+
+    // The account was there before, but its token wasn't given.
+    world.write(JIRA);
+    let error = cancel_after_skip(0, "Folder");
+    assert_eq!(
+        error,
+        format!("Setup was cancelled. Jira isn't connected yet. {next}")
     );
 }
 
@@ -279,6 +302,6 @@ fn a_skipped_token_replaces_none() {
         login(context, Service::Jira, false)
     });
 
-    assert_eq!(failure(outcome), token::NONE);
+    assert_eq!(failure(outcome), super::super::token::NONE);
     assert_eq!(world.token(Service::Jira).as_deref(), Some("old-token"));
 }
