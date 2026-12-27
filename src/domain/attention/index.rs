@@ -29,7 +29,7 @@ impl<'a> Index<'a> {
                 prs.entry(key).or_default().push(pr);
             }
         }
-        let working = newest_sessions(snapshot).filter(|x| x.state.is_active());
+        let working = newest_sessions(snapshot).filter(|x| x.state.is_under_way());
         let working = working.map(|session| &session.story);
         let works = open_works(snapshot).filter(|work| work.is_under_way());
         let with_agent = working.chain(works.map(|work| &work.story));

@@ -339,16 +339,8 @@ fn rows_of_every_version_can_be_read() {
         assert_reads(&store, &[sprint()], &sample);
         let meta = store.load_meta().expect(WHAT_TO_DO);
         assert!(meta.is_none_or(|meta| meta == board()), "{WHAT_TO_DO}");
-        let own = store.load_sessions().expect("load");
-        let expected = if index < 4 {
-            Vec::new()
-        } else {
-            saved_sessions()
-        };
-        assert!(
-            own.items == expected && own.problems.is_empty(),
-            "{WHAT_TO_DO}"
-        );
+        let own = store.load_sessions();
+        assert_keeps(&own, sample.known(&saved_sessions(), "own_session"));
         let mut entries = store.recent_log(100).expect("log").items;
         entries.reverse();
         assert!(entries == log_of(index + 1), "action log: {WHAT_TO_DO}");
