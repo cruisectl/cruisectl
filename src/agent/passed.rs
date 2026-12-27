@@ -161,8 +161,8 @@ fn ends_pytest(line: &str) -> bool {
     has_counts && time.split(' ').next().is_some_and(is_duration)
 }
 
-/// The test that this line is about, how it ended, and how many pytest has left out. It knows Cargo, nextest, pytest,
-/// Go, Gradle, Jest, Vitest, Mocha, Node and TAP.
+/// The test that this line is about, how it ended, and how many pytest has left out. It
+/// knows Cargo, nextest, pytest, Go, Gradle, Jest, Vitest, Mocha, Node and TAP.
 fn verdict(line: &str) -> Option<(Written, usize)> {
     let said = cargo(line)
         .or_else(|| nextest(line))
@@ -305,8 +305,9 @@ fn word(line: &str) -> Option<Said<'_>> {
     let mut words = WORDS.into_iter();
     let last = || words.find_map(|(word, end)| Some((word, after(line, word, end)?)));
     let (word, mut said) = first.or_else(of_part).or_else(last)?;
-    // Neither a part nor a test that failed as expected is one of those.
-    if word == LEFT_OUT && said.form == Form::Word {
+    // Neither a part nor a test that failed as expected is one of those, and Gradle has the
+    // same word.
+    if word == LEFT_OUT && said.form == Form::Word && said.name.contains(".py::") {
         said.left_out = 1;
     }
     Some(said)

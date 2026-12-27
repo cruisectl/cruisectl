@@ -390,9 +390,16 @@ fn only_the_names_of_the_same_run_explain_a_skip() {
         is_open(PY, "test_visa", &log);
     }
     // One name too many: some of them must be from elsewhere.
-    let gradle = "PayTest > pays() SKIPPED";
-    let log = format!("{gradle}\n{named}\n{case}\n{skip}\n{END}");
+    let tax = "tests/test_tax.py::test_other SKIPPED (no)     [ 80%]";
+    let log = format!("{tax}\n{named}\n{case}\n{skip}\n{END}");
     is_open(PY, "test_visa", &log);
+    // With `-q`, pytest doesn't say where its run begins.
+    let gradle = "MoneyTest > assumes() SKIPPED";
+    let end = "1 passed, 1 skipped, 3 deselected in 0.01s";
+    let log = format!("{gradle}\n{case}\n{skip}\n{end}");
+    is_open(PY, "test_visa", &log);
+    let log = format!("{gradle}\n{named}\n{case}\n{skip}\n{end}");
+    holds(PY, "test_visa", &log);
     for named in [
         "XFAIL tests/test_pay.py::test_other - later",
         "tests/test_pay.py::test_other XFAIL (later)     [ 75%]",
