@@ -11,7 +11,7 @@ use super::consent::{Chosen, target};
 use super::suggest::{LookKind, unless_stopped};
 use super::which::Picked;
 use super::{Account, Engine};
-use crate::ai::LONGEST_ANSWER;
+use crate::ai::{LONGEST_ANSWER, LONGEST_HERE};
 use crate::domain::{
     AiTarget, ChecksUnderWay, MOST_CHECKS, ManyStories, Readiness, StoryAnswer, StoryKey,
 };
@@ -140,8 +140,8 @@ impl Engine {
             return Err(format!("Nothing was checked. {NOT_SAVED}"));
         }
         let choose = self.choose_for_all(account, &open);
-        let (question, target) = unless_stopped(cancel, choose).await?;
-        let question = known.question(&question, open.len());
+        let (start, target) = unless_stopped(cancel, choose).await?;
+        let question = known.question(&start, open.len());
         let lines = remarks.iter().chain([&question]);
         let lines: Vec<&str> = lines.map(String::as_str).collect();
         Ok(StoryAnswer::NeedsChecks {
@@ -151,12 +151,12 @@ impl Engine {
         })
     }
 
-    /// The start of the question, and the AI that it is about.
+    /// What the question starts with, and the AI that it is about.
     async fn choose_for_all(
         &self,
         account: &Account,
         stories: &[StoryKey],
-    ) -> Result<(String, AiTarget), String> {
+    ) -> Result<(Opening, AiTarget), String> {
         let projects = stories.iter().map(|key| key.project().unwrap_or_default());
         let mut projects: Vec<&str> = projects.collect();
         projects.sort_unstable();
@@ -305,25 +305,39 @@ impl Tally {
     }
 
     /// `start` asks for the yes.
-    fn question(&self, start: &str, checks: usize) -> String {
-        let minutes = LONGEST_ANSWER.as_secs() / 60;
-        let mut text = format!("{start}\n");
+    fn question(&self, start: &Opening, checks: usize) -> String {
+        let Opening { text, is_here } = start;
+        let longest = if *is_here {
+            LONGEST_HERE
+        } else {
+            LONGEST_ANSWER
+        };
+        let minutes = longest.as_secs() / 60;
+        let mut text = format!("{text}\n");
         let _ = if checks == 1 {
             write!(
                 text,
-                "That starts 1 check. It takes {minutes} minutes at most and counts"
+                "That starts 1 check. It takes {minutes} minutes at most"
             )
         } else {
             write!(
                 text,
                 "That starts {checks} checks, one after the other. Each one takes {minutes} \
-                 minutes at most and counts"
+                 minutes at most"
             )
         };
-        text.push_str(
-            " towards your usage. If an answer can't be used, the AI is asked once more. \
-             cruisectl can't see how much of your usage is left.\n\
-             :ready stop ends ",
+        let (cost, left) = if *is_here {
+            ("", "")
+        } else {
+            (
+                " and counts towards your usage",
+                " cruisectl can't see how much of your usage is left.",
+            )
+        };
+        let _ = write!(
+            text,
+            "{cost}. If an answer can't be used, the AI is asked once more.{left}\n\
+             :ready stop ends "
         );
         text.push_str(if checks == 1 { "it." } else { "them all." });
         if self.told > 0 {
@@ -413,34 +427,48 @@ impl Tally {
     }
 }
 
+/// What the question about many checks starts with.
+#[derive(Debug, PartialEq)]
+struct Opening {
+    text: String,
+    /// Whether the model runs on this computer, so that it is slow and costs nothing.
+    is_here: bool,
+}
+
 /// A yes is about one program and address, and each project can have its own. What the user
 /// has to know about one of the projects is in the question for all.
-fn one_question(found: Vec<Chosen>, stories: usize) -> Result<(String, AiTarget), String> {
+fn one_question(found: Vec<Chosen>, stories: usize) -> Result<(Opening, AiTarget), String> {
     let whom = |chosen: &Chosen| match chosen {
-        Chosen::Go(choice) => target(choice),
+        Chosen::Go { choice, .. } => target(choice),
         Chosen::Ask(ask) => ask.target.clone(),
     };
     let target = found.first().map(whom).ok_or(NONE)?;
     if found.iter().any(|chosen| whom(chosen) != target) {
         return Err(SEVERAL_AIS.into());
     }
+    let is_here = found.iter().all(|chosen| match chosen {
+        Chosen::Go { is_here, .. } => *is_here,
+        Chosen::Ask(ask) => ask.is_here,
+    });
     let (mut name, mut asks) = ("", Vec::new());
     for chosen in found {
         match chosen {
-            Chosen::Go(choice) => name = choice.program.name(),
+            Chosen::Go { choice, .. } => name = choice.program.name(),
             Chosen::Ask(ask) => asks.push(ask),
         }
     }
     let mut asks = asks.into_iter();
     let Some(mut ask) = asks.next() else {
-        return Ok((format!("Check {} with {name}?", number(stories)), target));
+        let text = format!("Check {} with {name}?", number(stories));
+        return Ok((Opening { text, is_here }, target));
     };
     for problem in asks.flat_map(|other| other.problems) {
         if !ask.problems.contains(&problem) {
             ask.problems.push(problem);
         }
     }
-    Ok((ask.text(), target))
+    let text = ask.text();
+    Ok((Opening { text, is_here }, target))
 }
 
 fn not_too_many(stories: &[StoryKey]) -> Result<(), String> {
@@ -479,13 +507,17 @@ mod tests {
     use crate::engine::create::ai::consent::AskFirst;
 
     fn go(program: Program) -> Chosen {
-        Chosen::Go(Choice {
+        let choice = Choice {
             program,
             model: None,
             allowed: vec![program],
             services: Vec::new(),
             variables: Vec::new(),
-        })
+        };
+        Chosen::Go {
+            choice,
+            is_here: false,
+        }
     }
 
     fn ask(problems: &[&str]) -> Chosen {
@@ -493,7 +525,15 @@ mod tests {
             problems: problems.iter().map(|line| (*line).into()).collect(),
             question: "May Claude Code?".into(),
             target: claude(),
+            is_here: false,
         })
+    }
+
+    fn opening(text: &str) -> Opening {
+        Opening {
+            text: text.into(),
+            is_here: false,
+        }
     }
 
     fn claude() -> AiTarget {
@@ -508,7 +548,7 @@ mod tests {
     fn projects_with_different_ais_are_not_asked_about_at_once() {
         let one = one_question(vec![go(Program::Claude), go(Program::Claude)], 2);
         let question = "Check 2 stories with Claude Code?";
-        assert_eq!(one, Ok((question.into(), claude())));
+        assert_eq!(one, Ok((opening(question), claude())));
 
         for other in [go(Program::Claude), ask(&[])] {
             let several = one_question(vec![other, go(Program::Copilot)], 2);
@@ -528,7 +568,7 @@ mod tests {
         let (question, _) = one_question(found, 3).expect("a question");
 
         assert_eq!(
-            question,
+            question.text,
             "Copilot isn't logged in.\nOpenCode isn't installed.\nMay Claude Code?"
         );
     }
@@ -556,7 +596,7 @@ mod tests {
                 "{told:?}"
             );
         }
-        let question = tally.question("Check 1 story?", 1);
+        let question = tally.question(&opening("Check 1 story?"), 1);
         assert!(question.ends_with(lost), "{question}");
         assert!(tally.without_checks(&[]).is_err());
     }
