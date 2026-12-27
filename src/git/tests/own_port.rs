@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use super::world::World;
-use crate::git::{WorkFolder, own_variables};
+use crate::git::{GitError, WorkFolder, own_variables};
 
 const FILE: &str = ".git/cruisectl-port";
 
@@ -41,6 +41,9 @@ async fn each_folder_has_another_port() {
     ports.sort_unstable();
     assert_eq!(ports, [0, 1, 2, 3].map(|step| wanted + step));
 
+    // A file of somebody else among the folders is no folder.
+    let root = folders[0].path().ancestors().nth(3).expect("the root");
+    fs::write(root.join("notes"), "x").expect("write");
     let more = world.create_for("feat/PAY-9").await;
     let none = world.folders.own_variables(&more, taken).await;
     assert!(none.is_err_and(|error| error.to_string().contains("no port is left")));
@@ -121,6 +124,8 @@ async fn a_folder_below_has_the_same_and_one_elsewhere_has_none() {
     let around = folder.path().parent().expect("a folder");
     let stray = around.join("stray");
     fs::create_dir(&stray).expect("create");
+    // A repo that somebody made in the wrong place makes no work folder.
+    fs::create_dir(around.join(".git")).expect("create");
     for place in [
         root,
         around,
@@ -201,4 +206,24 @@ async fn the_same_branch_of_two_repos_has_two_names_and_two_ports() {
     let found = both_of(&found.expect("should have some"));
     assert_ne!(found.0, own.0);
     assert_ne!(found.1, own.1);
+}
+
+#[tokio::test]
+async fn two_profiles_seldom_give_the_same_port() {
+    let (one, two) = (World::new().await, World::new().await);
+    let folders = [
+        one.create_for("feat/PAY-1").await,
+        two.create_for("feat/PAY-2").await,
+    ];
+    let first = both(&one, &folders[0], &[]).await;
+    assert_ne!(first.1, both(&two, &folders[1], &[]).await.1);
+}
+
+#[tokio::test]
+async fn a_work_folder_that_is_gone_has_none() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    fs::remove_dir_all(folder.path()).expect("remove");
+    let gone = world.folders.own_variables(&folder, Vec::new()).await;
+    assert!(matches!(gone, Err(GitError::Missing(_))), "{gone:?}");
 }
