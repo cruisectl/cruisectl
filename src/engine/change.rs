@@ -11,7 +11,7 @@ use super::state::State;
 use super::text::{self, Label};
 use super::undo::{Back, rank_place};
 use super::wish::Wish;
-use crate::domain::{Action, Spot, Story, StoryKey, confirmation, sprint_question};
+use crate::domain::{Action, Spot, Status, Story, StoryKey, confirmation, sprint_question};
 use crate::ports;
 use crate::protocol::ActionOutcome;
 
@@ -49,6 +49,9 @@ pub struct Change {
     pub back: Option<Back>,
     /// The number of the change that this one undoes.
     pub undoes: Option<u64>,
+    /// Whether it means one status, and only from where the user saw the story. They can
+    /// have moved it themselves since then.
+    pub is_exact: bool,
 }
 
 /// How far a step got.
@@ -229,7 +232,9 @@ impl State {
         }
         let stories = &self.board.stories;
         let change = self.prepare(asked, &wish.action, stories)?;
-        if let Some(step) = wish.change.steps.front() {
+        // Jira compares the story with where the user saw it, and what became of that is said.
+        let step = wish.change.steps.front().filter(|_| !change.is_exact);
+        if let Some(step) = step {
             if !matches!(step, Step::Rank { .. }) && step.holds(stories) {
                 return Ok(None);
             }
@@ -290,6 +295,7 @@ impl State {
             waits_for_lists: false,
             turned_down: None,
             undoes: None,
+            is_exact: action.is_exact(),
         })
     }
 
@@ -301,12 +307,23 @@ impl State {
                 to,
                 via,
                 fields,
+                exactly,
             } => {
-                let story = find(stories, &key);
-                let to = Target::column_with(to, &self.board.columns, stories);
+                let (from, to) = match exactly {
+                    Some(exactly) => {
+                        let name = exactly.name;
+                        (exactly.from, Target::exactly(Status { id: to, name }))
+                    }
+                    None => {
+                        let story = find(stories, &key);
+                        let from = story.map(|story| story.status.clone());
+                        let to = Target::column_with(to, &self.board.columns, stories);
+                        (from.unwrap_or_default(), to)
+                    }
+                };
                 let place = format!("to {}", to.name);
                 let step = Step::Move {
-                    from: story.map(|story| story.status.clone()).unwrap_or_default(),
+                    from,
                     key,
                     to,
                     via,

@@ -17,8 +17,8 @@ use self::names::{Names, name};
 use self::plans::Plans;
 use super::parts::once;
 use crate::domain::{
-    Content, ItemRef, MergePlan, OwnAnswer, Pr, PrId, RemarkId, Repeat, Repo, RepoRight, Run,
-    Subject, ThreadId,
+    Cleanliness, Content, ItemRef, JudgedChecks, MergePlan, OwnAnswer, Pr, PrId, RemarkId, Repeat,
+    Repo, RepoRight, Run, Sha, Subject, ThreadId,
 };
 use crate::ports::{GitHubAsk, GitHubData, GitHubFetched, GitHubItem, GitHubPart, PortError};
 
@@ -44,6 +44,8 @@ pub struct Hub {
     clients: Vec<(Uuid, Option<ItemRef>)>,
     /// What the user said to remarks, which GitHub doesn't know.
     answers: HashMap<(PrId, RemarkId), OwnAnswer>,
+    /// What the works of agents know about the checks that their pull requests change.
+    judged: HashMap<PrId, JudgedChecks>,
     /// What was read for merges.
     plans: Plans,
 }
@@ -196,6 +198,13 @@ impl Hub {
             .extend(answers.map(|(pr, remark, answer)| ((pr, remark), answer)));
     }
 
+    /// These are all that the works know now. Returns whether something is new.
+    pub fn set_judged(&mut self, judged: HashMap<PrId, JudgedChecks>) -> bool {
+        let is_new = self.judged != judged;
+        self.judged = judged;
+        is_new
+    }
+
     pub fn forget_answer(&mut self, pr: &PrId, remark: &RemarkId) {
         self.answers.remove(&(pr.clone(), remark.clone()));
     }
@@ -261,7 +270,18 @@ impl Hub {
         pr.repeats.iter().filter_map(answered).collect()
     }
 
-    /// The pull requests with what the user said to the remarks.
+    /// The same with what a work knows about this commit, on its way into `base`.
+    fn with_judged(&self, pr: &PrId, head: &Sha, base: &str, clean: &Cleanliness) -> Cleanliness {
+        let Some(checks) = self.judged.get(pr) else {
+            return clean.clone();
+        };
+        let repo = self.data.repos.iter().find(|repo| repo.id == pr.repo);
+        let main = repo.and_then(|repo| repo.default_branch.as_deref());
+        clean.with_judged(checks, head, main == Some(base))
+    }
+
+    /// The pull requests with what the user said to the remarks, and what the works of agents
+    /// know about them.
     pub fn shown_prs(&self) -> Vec<Pr> {
         let shown = |pr: &Pr| {
             let pr = pr.clone().with_later_remarks();
@@ -269,6 +289,7 @@ impl Hub {
             let own = self.answer_to(&pr.id);
             let pr = pr.with_answers(|remark| own(remark).or_else(|| repeated.get(remark)));
             Pr {
+                clean: self.with_judged(&pr.id, &pr.head, &pr.base, &pr.clean),
                 repeats: Vec::new(),
                 ..pr
             }
@@ -303,7 +324,7 @@ impl Hub {
                 let read = read.remembering(Some(pr)).with_later_remarks();
                 let read = read.with_answers(answer_to);
                 Content::MergePlan(MergePlan {
-                    clean: read.clean,
+                    clean: self.with_judged(id, &plan.head, &plan.base, &read.clean),
                     remarks: read.remarks,
                     ..plan
                 })

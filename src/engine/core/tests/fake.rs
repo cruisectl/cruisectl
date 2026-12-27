@@ -21,7 +21,7 @@ use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubAsk, GitHubFetched, Jira, JiraData, LostPost,
     Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place, PortError, Ports, Posted,
-    PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove, Unplanned,
+    PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -143,6 +143,12 @@ pub struct Fake {
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
     pub quick: Mutex<Vec<String>>,
+    /// What the settings say about every repo.
+    pub review_column: Mutex<Result<Option<String>, PortError>>,
+    /// Happens while the settings are read for `review_column`.
+    pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Changes what Jira says about where a story can go, or says why it doesn't.
+    pub ways: Mutex<fn(StoryWays) -> Result<StoryWays, PortError>>,
     /// Whether everybody can see the repos, if GitHub tells.
     pub is_public: Mutex<Option<bool>>,
     /// How long it takes to say something about a repo.
@@ -225,6 +231,9 @@ impl Fake {
             github_news: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
+            review_column: Mutex::new(Ok(None)),
+            meanwhile: Mutex::default(),
+            ways: Mutex::new(Ok),
             is_public: Mutex::default(),
             about_takes: Mutex::default(),
             agents: Mutex::default(),
@@ -723,6 +732,12 @@ impl Jira for Fake {
             .await
     }
 
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        let ways = self.world.jira.story_ways(key).await?;
+        let change = *self.ways.lock().expect("lock");
+        answer(&self.stories, change(ways)?).await
+    }
+
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
         let sent = (self.last_answered(), Instant::now());
         let ranking = async {
@@ -1031,6 +1046,13 @@ impl GitHub for Fake {
 
     fn quick_environments(&self, _: &str) -> Vec<String> {
         self.quick.lock().expect("lock").clone()
+    }
+
+    fn review_column(&self, _: &str) -> Result<Option<String>, PortError> {
+        if let Some(happens) = self.meanwhile.lock().expect("lock").take() {
+            happens();
+        }
+        self.review_column.lock().expect("lock").clone()
     }
 }
 

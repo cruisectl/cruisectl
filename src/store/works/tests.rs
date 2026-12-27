@@ -109,6 +109,9 @@ fn beside() -> Beside {
         account: Some(account()),
         agent: Some("claude".into()),
         me: Some("a1".into()),
+        kind: None,
+        words: None,
+        are_words_lost: false,
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -222,6 +225,18 @@ fn weakened() -> Vec<SeenChange> {
             agreed: None,
         },
     ]
+}
+
+/// With all that is known since the handover.
+fn from_the_form() -> SavedWork {
+    SavedWork {
+        work: queued(401),
+        beside: Beside {
+            kind: Some("Bug".into()),
+            words: Some(own_words()),
+            ..beside()
+        },
+    }
 }
 
 /// Everything that a work keeps about its reviews by Copilot.
@@ -377,7 +392,8 @@ pub fn saved_works() -> Vec<SavedWork> {
     // Those of an earlier version keep their place.
     let works = works.chain([retitled, knows_checks]);
     let works = works.chain(works_with_check());
-    works.chain([without_copilot(about_copilot)]).collect()
+    let last = [without_copilot(about_copilot), from_the_form()];
+    works.chain(last).collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -620,19 +636,26 @@ fn damage_beside_a_work_is_told_and_the_work_stays() {
     let loaded = store.works().expect("load");
 
     assert_eq!(loaded.items[0].work, saved.work);
-    assert_eq!(loaded.items[0].beside, Beside::default());
-    assert_eq!(loaded.problems, [NO_LOGIN, NO_NOTES]);
+    let nothing = Beside {
+        are_words_lost: true,
+        ..Beside::default()
+    };
+    assert_eq!(loaded.items[0].beside, nothing);
+    assert_eq!(loaded.problems, [NO_LOGIN, NO_WORDS, NO_NOTES]);
 }
 
 const NO_LOGIN: &str = "Could not read for which GitHub login 1 work may act. Nothing \
     is sent to GitHub there until you go on as the login that you have now. A work asks you \
     for that when it needs it.";
+const NO_WORDS: &str = "Could not read what you told the agent at the start of 1 work, so no \
+    agent gets it. Where it matters, drop the work and hand the story over again.";
 const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its agent has \
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 10] = [
+const PARTS: [&str; 12] = [
     "me", "earlier", "account", "agent", "prices", "sent", "last_run", "told", "weakened", "check",
+    "kind", "words",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -648,6 +671,11 @@ fn lose(beside: &mut Beside, part: &str) {
         "told" => beside.told = none.told,
         "weakened" => beside.weakened = none.weakened,
         "check" => beside.check = none.check,
+        "kind" => beside.kind = none.kind,
+        "words" => {
+            beside.words = none.words;
+            beside.are_words_lost = true;
+        }
         _ => panic!("there is no {part}"),
     }
 }
@@ -660,11 +688,17 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     let mut saved = works.rfind(has_all).expect("a work");
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
+    saved.beside.kind = Some("Bug".into());
+    saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     for part in PARTS {
         let mut expected = saved.beside.clone();
         lose(&mut expected, part);
-        let problem = if part == "me" { NO_LOGIN } else { NO_NOTES };
+        let problem = match part {
+            "me" => NO_LOGIN,
+            "words" => NO_WORDS,
+            _ => NO_NOTES,
+        };
         let (_dir, mut store) = temp_store();
         store.save_work(&saved, &[]).expect("save");
         let sql = "UPDATE works SET beside = json_set(beside, '$.' || ?1, 7)";
@@ -678,10 +712,28 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
 
         let sql = "UPDATE works SET beside = json_remove(beside, '$.' || ?1)";
         store.conn.execute(sql, [part]).expect("remove");
+        expected.are_words_lost = false;
         let loaded = store.works().expect("load");
         assert_eq!(loaded.items[0].beside, expected, "{part} is only missing");
         assert_eq!(loaded.problems, Vec::<String>::new(), "{part}");
     }
+}
+
+/// The next save would hide it otherwise.
+#[test]
+fn a_work_remembers_that_the_words_of_the_user_are_lost() {
+    let (_dir, mut store) = temp_store();
+    store.save_work(&from_the_form(), &[]).expect("save");
+    let sql = "UPDATE works SET beside = json_set(beside, '$.words', 7)";
+    store.conn.execute(sql, []).expect("damage");
+    let damaged = store.works().expect("load").items.remove(0);
+    store.save_work(&damaged, &[]).expect("save");
+
+    let loaded = store.works().expect("load");
+
+    assert_eq!(loaded.problems, Vec::<String>::new(), "it was said before");
+    assert!(loaded.items[0].beside.are_words_lost);
+    assert_eq!(loaded.items[0], damaged);
 }
 
 #[test]

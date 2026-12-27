@@ -11,6 +11,33 @@
           },
           "action": {
             "MoveStory": {
+              "exactly": {
+                "from": {
+                  "id": "in-progress",
+                  "name": "In Progress"
+                },
+                "name": "In Review"
+              },
+              "fields": [],
+              "key": "PAY-1",
+              "to": "in-review",
+              "via": null
+            }
+          },
+          "confirmed": true,
+          "id": 1
+        }
+      },
+      {
+        "Act": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "action": {
+            "MoveStory": {
+              "exactly": null,
               "fields": [
                 {
                   "id": "resolution",
@@ -780,6 +807,17 @@
             "Work": "00000000-0000-0000-0000-000000000001"
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "ToReview": {
+              "repo": "shop/pay",
+              "story": "PAY-1"
+            }
+          }
+        }
       }
     ],
     [
@@ -797,6 +835,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -817,6 +856,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -842,6 +882,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -863,6 +904,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -885,6 +927,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -910,6 +953,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -961,6 +1005,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1012,6 +1057,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1065,6 +1111,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1087,6 +1134,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1111,6 +1159,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1135,6 +1184,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1157,6 +1207,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1182,6 +1233,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1206,6 +1258,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1228,6 +1281,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1250,6 +1304,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1274,6 +1329,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1296,6 +1352,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1318,6 +1375,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1340,6 +1398,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1365,6 +1424,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1385,6 +1445,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1407,6 +1468,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1429,6 +1491,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1457,6 +1520,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1487,6 +1551,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1508,6 +1573,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1531,6 +1597,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1561,6 +1628,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": null,
             "then": null
           },
@@ -1586,6 +1654,7 @@
               }
             },
             "start": null,
+            "story": null,
             "text": {
               "id": "00000000-0000-0000-0000-000000000000",
               "instead": [],
@@ -1630,6 +1699,44 @@
               ],
               "workflow": "Deploy"
             },
+            "story": null,
+            "text": null,
+            "then": null
+          },
+          "id": 1,
+          "me": "a1"
+        }
+      },
+      {
+        "Do": {
+          "consent": "Yes",
+          "errand": {
+            "deed": {
+              "SetDraft": {
+                "draft": false,
+                "head": "a1b2c3",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            },
+            "start": null,
+            "story": {
+              "Goes": {
+                "account": null,
+                "column": "Review",
+                "from": {
+                  "id": "in-progress",
+                  "name": "In Progress"
+                },
+                "key": "PAY-1",
+                "to": {
+                  "id": "in-review",
+                  "name": "In Review"
+                }
+              }
+            },
             "text": null,
             "then": null
           },
@@ -1667,7 +1774,8 @@
                 "model": "openai/gpt-5",
                 "name": "OpenCode"
               },
-              "story": "PAY-2"
+              "story": "PAY-2",
+              "words": "Only Visa for now.\nNo new form."
             }
           }
         }
@@ -1689,7 +1797,8 @@
                 "model": null,
                 "name": "OpenCode"
               },
-              "story": "PAY-2"
+              "story": "PAY-2",
+              "words": null
             }
           }
         }
@@ -5664,6 +5773,416 @@
                 ]
               }
             ],
+            "reviewers": [
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Waiting"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Approved"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "ChangesRequested"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Commented"
+              },
+              {
+                "ai": {
+                  "effort": "balanced",
+                  "first_line": "Read 3 of 3 files."
+                },
+                "asked": "1970-01-01T00:00:02Z",
+                "commit": "a1b2c3",
+                "is_team": false,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "verdict": "Dismissed"
+              }
+            ],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "Waiting",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "Running",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "Passed",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "Skipped",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "Neutral",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "Failed",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "TimedOut",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "Cancelled",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "ActionRequired",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "StartupFailure",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Optional",
+                "pr": 12,
+                "run": 7,
+                "state": "AwaitingApproval",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Unknown",
+                "pr": 12,
+                "run": 7,
+                "state": "Stale",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              },
+              {
+                "app": 15368,
+                "at": "1970-01-01T00:00:04Z",
+                "attempt": 1,
+                "event": "push",
+                "job": 9,
+                "name": "build",
+                "need": "Required",
+                "pr": 12,
+                "run": 7,
+                "state": "Other",
+                "url": "https://github.com/shop/pay/actions/runs/7/job/9",
+                "workflow": "CI",
+                "workflow_id": 3
+              }
+            ],
+            "clean": {
+              "NotClean": {
+                "flaws": [
+                  {
+                    "Weakened": "w1"
+                  }
+                ],
+                "gaps": []
+              }
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 19,
+              "repo": "shop/pay"
+            },
+            "link": "Branch",
+            "merge": {
+              "Blocked": {
+                "by": [
+                  "NoRight",
+                  "InQueue",
+                  "Draft",
+                  "Conflict",
+                  "Behind",
+                  "ChangesRequested",
+                  {
+                    "CheckFailed": "build"
+                  },
+                  {
+                    "CheckMissing": "build"
+                  },
+                  {
+                    "CheckStale": "build"
+                  },
+                  {
+                    "CheckNeedsApproval": "build"
+                  },
+                  "NotSigned",
+                  {
+                    "OpenThreads": 2
+                  },
+                  "ReviewMissing",
+                  "CodeOwnerMissing",
+                  "LastPushNotApproved",
+                  {
+                    "CheckRunning": "build"
+                  },
+                  "UnknownReason"
+                ],
+                "gaps": [
+                  "NotReadYet",
+                  "ChecksNotReadable",
+                  {
+                    "SourceFailed": "the rules of shop/pay"
+                  },
+                  {
+                    "MoreThanWeRead": "comments"
+                  },
+                  {
+                    "ChecksChanged": ".github/workflows/ci.yml"
+                  },
+                  {
+                    "MaybeReplaced": "build"
+                  },
+                  "RequiredUnknown",
+                  {
+                    "RequiredMissing": "build"
+                  },
+                  {
+                    "RequiredAppUnknown": "build"
+                  },
+                  "NoCheckRan",
+                  {
+                    "CheckUnclear": "build"
+                  },
+                  {
+                    "ApprovalPending": "build"
+                  },
+                  {
+                    "FixUnconfirmed": "IC_1"
+                  },
+                  "RightUnknown",
+                  "QueueUnknown",
+                  "MergeStateUnclear",
+                  {
+                    "CancelledThenSkipped": {
+                      "check": "build",
+                      "run": 7
+                    }
+                  },
+                  {
+                    "CheckStale": "build"
+                  },
+                  {
+                    "StillRunning": "build"
+                  },
+                  {
+                    "AiReviewPending": "copilot"
+                  },
+                  "MergeStatePending"
+                ]
+              }
+            },
+            "open_threads": 2,
+            "remarks": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "edited": null,
+                "from_ai": true,
+                "id": "IC_1",
+                "kind": "ChangesRequested",
+                "open": true,
+                "place": {
+                  "line": 3,
+                  "path": "src/card.rs"
+                },
+                "thread": null
+              }
+            ],
+            "resolved": [],
             "reviewers": [
               {
                 "ai": {
@@ -10298,7 +10817,8 @@
                 "to_settle": null,
                 "unread": [
                   "Something is missing."
-                ]
+                ],
+                "words": "Only Visa"
               }
             }
           },
@@ -10334,7 +10854,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10370,7 +10891,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10406,7 +10928,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10442,7 +10965,8 @@
                 },
                 "title": null,
                 "to_settle": null,
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10532,7 +11056,8 @@
                     ]
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10755,7 +11280,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -10978,7 +11504,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11201,7 +11728,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11424,7 +11952,8 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
               }
             }
           },
@@ -11647,7 +12176,80 @@
                     }
                   }
                 },
-                "unread": []
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToReview": {
+                "Goes": {
+                  "account": null,
+                  "column": "Review",
+                  "from": {
+                    "id": "in-progress",
+                    "name": "In Progress"
+                  },
+                  "key": "PAY-1",
+                  "to": {
+                    "id": "in-review",
+                    "name": "In Review"
+                  }
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToReview": {
+                "There": {
+                  "key": "PAY-1",
+                  "status": "In Review"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToReview": {
+                "Stays": {
+                  "key": "PAY-1",
+                  "why": "Nobody can tell where it goes."
+                }
               }
             }
           },
