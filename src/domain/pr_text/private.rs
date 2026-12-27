@@ -37,7 +37,12 @@ fn without_places(text: &str, places: &Places) -> String {
     // They can lie in the home folder, and nobody would find them without its name.
     let text = without(text, &places.work, false, WORK);
     let text = without(&text, &places.copies, true, WORK);
-    without(&text, &places.home, false, "~")
+    without_home(&text, &places.home)
+}
+
+/// With `~` for the home folder, which can have several names.
+pub(crate) fn without_home(text: &str, names: &[String]) -> String {
+    without(text, names, false, "~")
 }
 
 /// `is_parent` if the folder below it belongs to the name. `whole` stands for the folder
