@@ -76,6 +76,7 @@ impl Talk {
                 thread: (thread.kind == ThreadKind::Lines).then(|| ThreadHead {
                     id: thread.id.clone(),
                     is_resolved: thread.is_resolved,
+                    unread: thread.unread,
                 }),
             };
             thread.remarks.iter().map(head).collect()
@@ -119,6 +120,10 @@ pub struct Thread {
     pub can: ThreadRights,
     /// Never empty, oldest first. A reply goes to the first one.
     pub remarks: Vec<Remark>,
+    /// How many remarks there are that nobody has read, since it is too long. They are the
+    /// newest ones.
+    #[serde(default)]
+    pub unread: usize,
 }
 
 /// What the login may do there.
@@ -178,12 +183,16 @@ impl Thread {
     /// What people have written below this remark, the oldest first.
     pub fn answers_of_people(&self, remark: &RemarkId) -> impl Iterator<Item = &Remark> {
         let below = self.remarks.iter().skip_while(move |one| one.id != *remark);
-        let of_people = below.skip(1).filter(|one| !one.from_ai);
-        of_people.filter(|one| !clean(&one.text).trim().is_empty())
+        below.skip(1).filter(|one| !one.from_ai)
     }
 }
 
 impl Remark {
+    /// Whether there is anything to read in it.
+    pub fn has_words(&self) -> bool {
+        !clean(&self.text).trim().is_empty()
+    }
+
     pub fn as_seen(&self) -> SeenRemark {
         SeenRemark {
             id: self.id.clone(),

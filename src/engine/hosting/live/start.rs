@@ -211,10 +211,13 @@ impl Engine {
         changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
-        if agent_now(&config, repo, &agent.id).as_ref() != Some(agent) {
-            return Err(changed.into());
+        // How it works by itself doesn't matter in a terminal, and can depend on the story.
+        let is_same = |now: AgentKind| now.model == agent.model && now.why_not == agent.why_not;
+        if agent_now(&config, repo, &agent.id).is_some_and(is_same) {
+            Ok(())
+        } else {
+            Err(changed.into())
         }
-        Ok(())
     }
 
     /// Keeps all others away from the branch and the story, or says why that can't be.

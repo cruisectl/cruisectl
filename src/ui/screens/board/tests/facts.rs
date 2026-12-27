@@ -48,10 +48,10 @@ fn a_waiting_deployment_shows_on_the_card_of_its_pr() {
 
     for snapshot in [by_pr, by_branch] {
         let card = alone(snapshot.clone(), "PAY-139", 160);
-        assert!(card.contains("deployment waits"), "{card}");
+        assert!(card.contains("deploy to production waits"), "{card}");
         assert!(card.contains("Jonas commented"), "{card}");
         let other = alone(snapshot, "PAY-133", 160);
-        assert!(!other.contains("deployment"), "{other}");
+        assert!(!other.contains("deploy to"), "{other}");
     }
 }
 

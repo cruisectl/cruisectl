@@ -260,7 +260,7 @@ async fn at_the_run_with(line: &str, key: &str) -> Person {
 
 async fn at_the_run_of(world: World, key: &str) -> Person {
     let mut alex = Person::with(world).await;
-    alex.sees("deployment waits").await;
+    alex.sees("deploy to production and 1 more waits").await;
     alex.types(":pipelines").await;
     alex.press(KeyCode::Enter).await;
     alex.sees("Waiting for approval  1").await;
@@ -299,7 +299,7 @@ async fn a_deployment_is_approved_on_github_after_its_name() {
 #[tokio::test]
 async fn a_pull_request_leads_to_the_deployment_on_github() {
     let mut alex = Person::new().await;
-    alex.sees("deployment waits").await;
+    alex.sees("deploy to production and 1 more waits").await;
     alex.types(":board").await;
     alex.press(KeyCode::Enter).await;
     alex.types("j").await;

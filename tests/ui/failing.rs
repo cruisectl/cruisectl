@@ -101,6 +101,219 @@ fn enter_on_a_failed_run_shows_why_and_where() {
     assert!(!ui.shows("Probably"), "{}", ui.text());
 }
 
+fn failed_test(name: &str, elsewhere: &[(u64, &str, i64)]) -> FailedTest {
+    let elsewhere = elsewhere.iter().map(|(run, branch, hours)| FailedIn {
+        run: *run,
+        attempt: 1,
+        branch: (*branch).into(),
+        at: ago(hours * 60),
+    });
+    FailedTest {
+        name: name.into(),
+        elsewhere: elsewhere.collect(),
+        more: 0,
+    }
+}
+
+#[test]
+fn a_test_that_failed_elsewhere_too_says_where_before_the_log() {
+    let ui = why_with(FAILED, |failure| {
+        let two = failed_test("cart::adds", &[(8, "main", 50), (9, "PAY-1", 3)]);
+        // The first attempt of this run.
+        let again = failed_test("cart::waits", &[(1, "PAY-148", 1)]);
+        let new = failed_test("cart::removes", &[]);
+        failure.tests = FailedTests {
+            shown: vec![two, again, new],
+            more: 0,
+            compared: 4,
+            in_part: 0,
+        };
+    });
+    assert_order(
+        &ui,
+        &[
+            "Why it failed",
+            "parse_date_utc FAILED",
+            "The same tests in the 4 other failed runs that cruisectl has read",
+            "cart::adds also failed on main, 2d ago, and on PAY-1, 3h ago",
+            "cart::waits also failed in attempt 1 of this run, 1h ago",
+            "cart::removes failed in none of them",
+            "The log around it",
+        ],
+    );
+}
+
+#[test]
+fn runs_that_were_read_in_part_prove_nothing() {
+    let unsure = "Not everything that failed in them was read, so that isn't sure.";
+    let ui = |in_part, elsewhere: &[(u64, &str, i64)]| {
+        let shown = vec![failed_test("cart::adds", elsewhere)];
+        why_with(FAILED, move |failure| {
+            failure.tests = FailedTests {
+                shown: shown.clone(),
+                more: 0,
+                compared: 4,
+                in_part,
+            };
+        })
+    };
+    let part = ui(1, &[]);
+    assert_order(&part, &["cart::adds wasn't found in them", unsure]);
+    assert!(!part.shows("none of them"), "{}", part.text());
+
+    // Where it failed is sure.
+    let found = ui(1, &[(8, "main", 50)]);
+    assert!(!found.shows(unsure), "{}", found.text());
+    let whole = ui(0, &[]);
+    assert_shows(&whole, &["cart::adds failed in none of them"]);
+    assert!(!whole.shows(unsure), "{}", whole.text());
+}
+
+/// "New" would be a guess then.
+#[test]
+fn without_another_run_nothing_is_said_about_the_tests() {
+    let ui = why_with(FAILED, |failure| {
+        failure.tests = FailedTests {
+            shown: vec![failed_test("cart::adds", &[])],
+            more: 0,
+            compared: 0,
+            in_part: 0,
+        };
+    });
+    assert_shows(
+        &ui,
+        &["cruisectl has read no other run with failed tests to compare with yet."],
+    );
+    assert!(!ui.shows("none of them"), "{}", ui.text());
+
+    let ui = why_with(FAILED, |failure| failure.tests = FailedTests::default());
+    assert!(!ui.shows("failed run"), "{}", ui.text());
+}
+
+#[test]
+fn many_failed_tests_leave_room_for_the_log() {
+    let ui = why_with(FAILED, |failure| {
+        let mut first = failed_test("test 0", &[(8, "main", 50)]);
+        first.more = 2;
+        let branches = [(7, "PAY-1", 60), (6, "PAY-2", 70), (5, "PAY-3", 80)];
+        let more = failed_test("test 0", &branches).elsewhere;
+        first.elsewhere.extend(more);
+        let others = (1..50).map(|number| failed_test(&format!("test {number}"), &[]));
+        failure.tests = FailedTests {
+            shown: [first].into_iter().chain(others).collect(),
+            more: 30,
+            compared: 1,
+            in_part: 0,
+        };
+    });
+    assert_order(
+        &ui,
+        &[
+            "in the 1 other failed run that",
+            "test 0 also failed on main, 2d ago, and on PAY-1, 2d ago, and on PAY-2, 2d",
+            "ago, and on 3 more branches",
+            "test 4 failed in none",
+            "75 more tests",
+            "The log around it",
+        ],
+    );
+    assert!(!ui.shows("PAY-3"), "{}", ui.text());
+}
+
+/// A run of the demo that ended well.
+const PASSED: ItemRef = ItemRef::Run(5);
+
+#[test]
+fn enter_on_a_run_that_passed_names_its_jobs_and_opens_their_logs() {
+    let mut ui = why(PASSED);
+    assert_order(&ui, &["CI", "passed", "✓ build", "2m 10s", "✓ unit tests"]);
+    assert!(!ui.shows("GitHub names no job"), "{}", ui.text());
+
+    open_row(&mut ui, "✓ unit tests");
+    assert_shows(
+        &ui,
+        &["unit tests", "Log of all steps", "48 passed; 0 failed"],
+    );
+}
+
+#[test]
+fn a_job_that_never_ran_has_no_log_to_open() {
+    let mut ui = why_with(PASSED, |failure| {
+        failure.rest.truncate(1);
+        failure.rest[0].state = RunState::Skipped;
+        failure.rest[0].seconds = None;
+    });
+    assert_shows(&ui, &["build", "skipped"]);
+    assert!(!ui.shows("Whole log"), "{}", ui.text());
+
+    open_row(&mut ui, "build");
+    assert!(!ui.shows("Log of all steps"), "{}", ui.text());
+}
+
+#[test]
+fn a_job_may_fail_in_a_run_that_passes() {
+    let ui = why_with(PASSED, |failure| {
+        failure.jobs = vec![other_job(102, "lint")];
+    });
+    assert_order(
+        &ui,
+        &[
+            "The run passed, although a job failed.",
+            "✗ lint",
+            "Other jobs",
+            "✓ build",
+        ],
+    );
+}
+
+#[test]
+fn a_run_that_passed_says_that_jobs_are_missing() {
+    for (missing, text) in [
+        (
+            NoJobs::TooMany,
+            "This run has too many jobs to read all of them. Open",
+        ),
+        (
+            NoJobs::Failed,
+            "GitHub didn't send all jobs. cruisectl tries it again.",
+        ),
+    ] {
+        let ui = why_with(PASSED, |failure| failure.missing = Some(missing));
+        assert_shows(&ui, &[text]);
+        assert!(!ui.shows("failed first"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_run_without_a_job_says_so() {
+    let ui = why_with(PASSED, |failure| failure.rest.clear());
+    assert_shows(&ui, &["This run has no jobs."]);
+
+    let ui = why_with(PASSED, |failure| {
+        failure.rest.clear();
+        failure.missing = Some(NoJobs::TooMany);
+    });
+    assert!(!ui.shows("This run has no jobs."), "{}", ui.text());
+}
+
+#[test]
+fn jobs_that_are_done_can_be_read_while_others_run() {
+    let mut ui = why(RUNNING);
+    assert_order(
+        &ui,
+        &["Still running", "● unit tests", "Other jobs", "✓ build"],
+    );
+    assert_eq!(
+        ui.text().matches("● unit tests").count(),
+        1,
+        "{}",
+        ui.text()
+    );
+
+    open_row(&mut ui, "✓ build");
+    assert_shows(&ui, &["build", "Log of all steps"]);
+}
+
 #[test]
 fn a_guess_says_so_and_is_still_useful() {
     let ui = why(NIGHTLY);
@@ -166,6 +379,7 @@ fn other_failed_jobs_are_named_and_their_logs_open() {
         let at = finding.index_in(&read.log.lines).expect("a message");
         read.log.lines[at].text = "no space left".into();
         failure.jobs.extend([read, other_job(102, "lint")]);
+        failure.tests = FailedTests::default();
     });
     assert_order(
         &ui,
@@ -429,7 +643,7 @@ fn a_running_job_shows_its_finished_steps() {
 /// The list of runs can be older than the answer about this one.
 #[test]
 fn no_job_still_runs_in_a_run_that_is_over() {
-    let ui = why_with(RUNNING, |failure| failure.is_running = false);
+    let ui = why_with(RUNNING, |failure| failure.state = RunState::Passed);
 
     assert!(!ui.shows("Still running"), "{}", ui.text());
 }
@@ -478,11 +692,23 @@ fn the_way_back_keeps_only_the_newest_logs() {
 
 #[test]
 fn the_checks_tab_names_the_key() {
-    for (item, hint) in [(FAILED, "Enter Reason"), (RUNNING, "Enter Logs")] {
+    // Jobs before a deployment that waits can be over.
+    let waiting = ItemRef::Run(3);
+    for (item, hint) in [
+        (FAILED, "Enter Reason"),
+        (RUNNING, "Enter Logs"),
+        (waiting.clone(), "Enter Logs"),
+        (PASSED, "Enter Logs"),
+    ] {
         let ui = detail(snapshot(), item);
         assert!(hints(&ui).contains(hint), "{}", hints(&ui));
     }
-    let ui = detail(snapshot(), ItemRef::Run(3));
+    let queued = with(|snapshot| {
+        for run in &mut snapshot.runs {
+            run.state = RunState::Queued;
+        }
+    });
+    let ui = detail(queued, waiting);
     assert!(!hints(&ui).contains("Enter"), "{}", hints(&ui));
 }
 
@@ -537,4 +763,17 @@ fn it_looks_tidy() {
             insta::assert_snapshot!(format!("{name}_{width}x{height}"), ui.text());
         }
     }
+}
+
+/// The list still has it as running, and GitHub says that it is over and has failed.
+/// Then the engine sends no other jobs.
+#[test]
+fn a_run_that_failed_meanwhile_has_jobs() {
+    let ui = why_with(RUNNING, |failure| {
+        failure.jobs.clear();
+        failure.rest.clear();
+        failure.state = RunState::Failed;
+        failure.missing = None;
+    });
+    assert!(!ui.shows("This run has no jobs."), "{}", ui.text());
 }
