@@ -292,7 +292,7 @@ async fn an_own_comment_changes_without_its_limits() {
 #[tokio::test(start_paused = true)]
 async fn a_comment_of_somebody_else_can_not_be_edited() {
     let (reader, _) = Reader::once(talked()).await;
-    let why = "You can only edit your own comments.";
+    let why = "You can only edit your own comments. Answer this one instead.";
     let kind = PostKind::Edit("501".into());
     assert_eq!(reader.jira.open_post(&key(1), &kind).await, refused(why));
     let other = CommentEdit {

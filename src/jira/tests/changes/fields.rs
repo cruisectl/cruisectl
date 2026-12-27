@@ -152,7 +152,10 @@ async fn a_default_of_such_a_field_is_left_to_jira() {
 
     let moved = finish(&reader, &[]).await;
 
-    assert_eq!(moved, refused("duedate: Due date is required."));
+    assert_eq!(
+        moved,
+        refused("duedate: Due date is required. Look at the story in Jira.")
+    );
 }
 
 #[tokio::test(start_paused = true)]
