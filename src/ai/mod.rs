@@ -46,7 +46,7 @@ pub(crate) use events::objects_in;
 pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
 pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
 pub use programs::Programs;
-pub(crate) use prompt::{quote, with_texts};
+pub(crate) use prompt::{length, quote, start, with_texts};
 pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;

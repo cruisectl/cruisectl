@@ -173,7 +173,7 @@ pub use newest::Newest;
 pub use not_given::{NotGiven, WhyNot};
 pub use open_work::OpenWork;
 pub use own_port::{ForShell, variables_for_shell};
-pub(crate) use private::is_private;
+pub(crate) use private::{begins_key, is_private};
 pub use program::Git;
 pub use push::DroppedBranch;
 pub use refused::{Doubt, Doubtful, Refused};
