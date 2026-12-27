@@ -1,52 +1,84 @@
-//! The first start: a few questions, then a settings file.
+//! The questions of the setup, except for those that need Jira.
 
 mod find;
 mod talk;
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub use find::{FoundRepo, find_repos, github_remote};
 pub use talk::Talk;
 
-use super::{JiraConfig, cloud_site, expand_home, is_email};
-use crate::files;
+use super::edit::{Added, EditError, add_repo, has_repo};
+use super::{Config, JiraConfig, cloud_site, expand_home, is_email};
 
 const SEARCH_DEPTH: usize = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SetupError {
-    #[error("Settings already exist at {0}, so nothing was changed. Edit that file instead.")]
-    Exists(PathBuf),
-    #[error("Setup was cancelled. Nothing was written.")]
+    /// Only the caller knows what is saved by then.
+    #[error("Setup was cancelled.")]
     Cancelled,
-    #[error("Setup failed: {0}. Check the folder of the settings file and try again.")]
+    #[error("Setup failed: {0}. Try again.")]
     Io(#[from] io::Error),
+    #[error(transparent)]
+    Edit(#[from] EditError),
 }
 
-/// Where the settings go.
+/// Where the settings are.
 pub struct Target<'a> {
     pub file: &'a Path,
     pub home: Option<&'a Path>,
 }
 
-/// Asks for the repos and writes the settings. Never replaces a file.
-pub fn run(target: &Target, jira: &JiraConfig, talk: &mut Talk) -> Result<(), SetupError> {
-    if target.file.symlink_metadata().is_ok() {
-        return Err(SetupError::Exists(target.file.to_path_buf()));
+/// Asks for a folder and saves each of its repos as soon as its projects are known.
+/// `settings` are those of now, whose repos are left out.
+pub fn add_repos(target: &Target, settings: &Config, talk: &mut Talk) -> Result<(), SetupError> {
+    let found = ask_repos(talk, target.home, !settings.repos.is_empty())?;
+    add_found(target, settings, &found, talk)
+}
+
+fn add_found(
+    target: &Target,
+    settings: &Config,
+    found: &[FoundRepo],
+    talk: &mut Talk,
+) -> Result<(), SetupError> {
+    let is_new = |repo: &&FoundRepo| !has_repo(settings, &repo.path);
+    let new: Vec<_> = found.iter().filter(is_new).collect();
+    if new.is_empty() && !found.is_empty() {
+        talk.say("All repos there are in your settings already.")?;
     }
-    let found = ask_repos(talk, target.home)?;
-    let mut text = render_jira(jira);
-    for repo in &found {
-        let path = shorten(&repo.path, target.home);
+    let mut has_added = false;
+    for FoundRepo { path, .. } in new {
+        let short = shorten(path, target.home);
+        if expand_home(&short, target.home) != *path {
+            talk.say(&format!(
+                "{short} is left out, as its name isn't valid UTF-8. \
+                 Rename the folder to add it."
+            ))?;
+            continue;
+        }
         let projects = talk.ask(&format!(
-            "Jira projects for {path}, such as PAY, OPS (Enter for none)"
+            "Jira projects for {short}, such as PAY, OPS (Enter for none)"
         ))?;
-        text.push_str(&render_repo(&path, &projects));
+        let projects = projects.split([',', ' ']).filter(|x| !x.is_empty());
+        let projects: Vec<_> = projects.map(str::to_string).collect();
+        let said = match add_repo(target.file, target.home, path, &projects)? {
+            Added::Now => {
+                has_added = true;
+                "is saved"
+            }
+            Added::Before => "is in your settings already",
+            Added::Gone => "is left out, as its folder isn't found any more",
+        };
+        talk.say(&format!("{short} {said}."))?;
     }
-    write_new(target.file, &text)?;
-    Ok(finish(talk, target, !found.is_empty())?)
+    if has_added {
+        talk.say("No agent may see their code yet. List agents for a repo to allow them.")?;
+    }
+    Ok(())
 }
 
 /// Asks for the site and the email. Enter takes the one from `before`.
@@ -77,9 +109,16 @@ pub fn ask_account(talk: &mut Talk, before: Option<&JiraConfig>) -> Result<JiraC
     })
 }
 
-fn ask_repos(talk: &mut Talk, home: Option<&Path>) -> Result<Vec<FoundRepo>, SetupError> {
+fn ask_repos(
+    talk: &mut Talk,
+    home: Option<&Path>,
+    has_some: bool,
+) -> Result<Vec<FoundRepo>, SetupError> {
+    let which = if has_some { "more" } else { "your" };
     let folder = loop {
-        let answer = talk.ask("Folder to search for your repos, such as ~/work (Enter to skip)")?;
+        let answer = talk.ask(&format!(
+            "Folder to search for {which} repos, such as ~/work (Enter to skip)"
+        ))?;
         if answer.is_empty() {
             talk.say("You can add [[repos]] to the file later.")?;
             return Ok(Vec::new());
@@ -100,7 +139,7 @@ fn ask_repos(talk: &mut Talk, home: Option<&Path>) -> Result<Vec<FoundRepo>, Set
     Ok(found)
 }
 
-fn shorten(path: &Path, home: Option<&Path>) -> String {
+pub(super) fn shorten(path: &Path, home: Option<&Path>) -> String {
     let inside = home.and_then(|home| path.strip_prefix(home).ok());
     match inside {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
@@ -120,41 +159,25 @@ pub(super) fn render_jira(jira: &JiraConfig) -> String {
     format!("[jira]\nsite = {site}\nemail = {email}\n{board}")
 }
 
-fn render_repo(path: &str, projects: &str) -> String {
-    let projects: Vec<String> = projects
-        .split([',', ' '])
-        .filter(|project| !project.is_empty())
-        .map(quoted)
-        .collect();
+pub(super) fn render_repo(path: &str, projects: &[String]) -> String {
+    let (path, projects) = (quoted(path), quoted_list(projects));
     format!(
-        "\n[[repos]]\npath = {}\njira_projects = [{}]\n\
+        "[[repos]]\npath = {path}\njira_projects = {projects}\n\
          agents = []   # empty: no agent may see this code\n\
          # AI programs may still write stories, after you agreed. They never see your code.\n\
          # programs = [] under [ai] turns this off.\n",
-        quoted(path),
-        projects.join(", ")
     )
 }
 
-fn write_new(file: &Path, text: &str) -> Result<(), SetupError> {
-    if let Some(folder) = file.parent() {
-        crate::paths::create_private_dir(folder)?;
-    }
-    files::create(file, text).map_err(|error| match error.kind() {
-        io::ErrorKind::AlreadyExists => SetupError::Exists(file.to_path_buf()),
-        _ => SetupError::Io(error),
-    })
+/// The same for settings that have their repos in one list.
+pub(super) fn render_repo_in_list(path: &str, projects: &[String]) -> String {
+    let (path, projects) = (quoted(path), quoted_list(projects));
+    format!("{{ path = {path}, jira_projects = {projects}, agents = [] }}")
 }
 
-fn finish(talk: &mut Talk, target: &Target, has_repos: bool) -> io::Result<()> {
-    talk.say(&format!(
-        "\nSaved your settings to {}",
-        target.file.display()
-    ))?;
-    if has_repos {
-        talk.say("No agent may see your code yet. List agents for a repo to allow them.")?;
-    }
-    Ok(())
+fn quoted_list(texts: &[String]) -> String {
+    let texts: Vec<_> = texts.iter().map(|text| quoted(text)).collect();
+    format!("[{}]", texts.join(", "))
 }
 
 #[cfg(test)]
