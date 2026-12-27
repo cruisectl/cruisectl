@@ -11,6 +11,7 @@ use super::{AboutRepo, LoginProblem, NotConnected, PortError};
 use crate::domain::report::Facts;
 use crate::domain::{
     Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Sha, StoryKey, Subject,
+    USUAL_MOST,
 };
 
 /// A run by its name, so that it can be asked for without a list.
@@ -214,6 +215,12 @@ pub trait GitHub: Send + Sync {
     /// moment, or `None` if they say nothing. This can block just as long.
     fn review_column(&self, _repo: &str) -> Result<Option<String>, PortError> {
         Ok(None)
+    }
+
+    /// With more changed lines, a change of this repo is too big, as the settings say at
+    /// this moment. 0 if the size doesn't matter. This can block just as long.
+    fn most_lines(&self, _repo: &str) -> Result<u32, PortError> {
+        Ok(USUAL_MOST)
     }
 }
 

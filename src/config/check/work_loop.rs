@@ -6,7 +6,7 @@ use toml::de::{DeTable, DeValue};
 
 use super::Checker;
 use crate::config::LoopConfig;
-use crate::domain::Effort;
+use crate::domain::{Effort, USUAL_MOST};
 
 const EFFORT_MESSAGE: &str = "\"copilot_review\" must be \"off\", \"lite\" or \"balanced\".";
 const TEMPLATE_MESSAGE: &str =
@@ -105,6 +105,11 @@ impl Checker<'_> {
             return None;
         }
         Some(path.into())
+    }
+
+    pub(super) fn most_lines(&mut self, repo: &DeTable<'_>) -> Option<u32> {
+        repo.get("most_lines")?;
+        Some(self.limit(repo, "most_lines", 0..=100_000, USUAL_MOST))
     }
 
     pub(super) fn review_column(&mut self, repo: &DeTable<'_>) -> Option<String> {

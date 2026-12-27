@@ -6,8 +6,8 @@ use super::*;
 use crate::domain::fixtures::pr;
 use crate::domain::work::{Need, Open, Step};
 use crate::domain::{
-    AboutWork, Cleanliness, Consent, Content, Deed, Errand, Flaw, Made, Pr, Repo, RepoRight, Sha,
-    Subject, ToTeam,
+    AboutWork, Cleanliness, Consent, Content, Deed, Errand, Flaw, HowBig, Made, Pr, Repo,
+    RepoRight, Sha, Subject, ToTeam,
 };
 use crate::engine::works::Book as _;
 use crate::ports::{Found, GitHubData, GitHubFetched, PortError, Ports};
@@ -187,6 +187,7 @@ async fn a_look_has_the_notes_also_if_github_does_not_answer() {
     };
     let why = "The demo doesn't have this.";
     assert_eq!(team.owners.unread.as_deref(), Some(why));
+    assert_eq!(team.size, HowBig::Unread);
     assert!(team.work.is_some());
 }
 
@@ -199,6 +200,31 @@ async fn a_look_at_a_pull_request_without_a_work_has_its_owners() {
         panic!("something else");
     };
     assert_eq!((team.owners.names.len(), team.work), (1, None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_says_whether_the_change_is_too_big() {
+    let office = Office::open(Plan::default()).await;
+    let pr = office.t.now().prs[0].id.clone();
+    let set = |most| *office.t.fake.most_lines.lock().expect("lock") = most;
+    let look = async || {
+        let look = office.t.engine.look_at(Subject::ToTeam(pr.clone())).await;
+        let Content::ToTeam(team) = *look.expect("notes") else {
+            panic!("something else");
+        };
+        team.size
+    };
+    set(Ok(1));
+    let size = look().await;
+    assert!(size.is_too_big(), "{size:?}");
+    set(Ok(100_000));
+    let size = look().await;
+    assert!(!size.is_too_big(), "{size:?}");
+    set(Ok(0));
+    assert_eq!(look().await, HowBig::Unasked);
+    set(Err(PortError::Refused("The settings are broken.".into())));
+    let size = look().await;
+    assert!(matches!(size, HowBig::Known { most: None, .. }), "{size:?}");
 }
 
 /// A question that came after the user had read all of it stays a question.

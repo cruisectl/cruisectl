@@ -101,6 +101,8 @@ pub struct RepoConfig {
     /// The status or the column of the stories that wait for the team. Without it, one is
     /// found by its name.
     pub review_column: Option<String>,
+    /// A change with more lines is too big for the team, and 0 turns that off.
+    pub most_lines: Option<u32>,
     /// The files with the text that new stories start with, by work type in
     /// lowercase. A relative path belongs to this repo.
     pub templates: BTreeMap<String, PathBuf>,
@@ -150,6 +152,7 @@ pub struct MissingRepo {
     pub agents: Vec<AgentEntry>,
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
+    pub most_lines: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

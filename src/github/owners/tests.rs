@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::domain::{ChangeSize, HowBig};
 use crate::github::client::Client;
 use crate::github::fake::{Data, Fake, Reply};
 use crate::github::tests::start;
@@ -163,4 +164,39 @@ async fn a_file_that_is_too_large_has_no_owners() {
     let large = format!("* @lena\n#{}", "x".repeat(MOST_BYTES));
     let files = [text(&large), Value::Null, Value::Null];
     assert_eq!(owners(files, vec![file("a.rs")]).await, named(&[]));
+}
+
+/// Without the size, the user still has to hear whom GitHub asks.
+#[tokio::test(start_paused = true)]
+async fn the_size_of_the_change_comes_with_the_owners() {
+    let team = async |files: Vec<Value>, count| {
+        let (_fake, client) = github(
+            at_base([Value::Null, Value::Null, Value::Null]),
+            files,
+            count,
+        )
+        .await;
+        let on = Reader::new(client).for_user();
+        for_team(&on, &seven()).await.expect("notes")
+    };
+    let files = || vec![file("src/a.rs"), file("Cargo.lock"), file("src/b.rs")];
+    let size = |is_cut| ChangeSize {
+        lines: 2,
+        files: 2,
+        is_cut,
+        largest: vec![("src/a.rs".into(), 1), ("src/b.rs".into(), 1)],
+    };
+    let known = |is_cut| HowBig::Known {
+        size: size(is_cut),
+        most: None,
+    };
+    assert_eq!(team(files(), 3).await.size, known(false));
+    assert_eq!(team(files(), 4).await.size, known(true));
+
+    let bare = json!({"sha": 7});
+    let team = team(vec![bare], 1).await;
+    assert_eq!(
+        (team.owners, team.size),
+        (Owners::default(), HowBig::Unread)
+    );
 }

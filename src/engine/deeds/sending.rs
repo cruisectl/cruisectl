@@ -3,9 +3,10 @@
 use super::words::End;
 use super::{Order, is_sure};
 use crate::domain::work::{Told, Wish, WorkId};
-use crate::domain::{Content, Owners, PrId, Subject, ToTeam, told_to};
+use crate::domain::{Content, HowBig, Owners, PrId, Subject, ToTeam, told_to};
 use crate::engine::Engine;
 use crate::engine::look::LOGIN_CHANGED;
+use crate::engine::review_story::in_time;
 
 impl Engine {
     /// The work on the pull request, and what the question says about it now.
@@ -45,22 +46,34 @@ impl Engine {
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let at = Subject::ToTeam(pr.clone());
+        let id = pr.clone();
+        let settings = github.clone();
         let ask = async move { github.look(&at).await };
-        let owners = self.ask_github_for_user(login, ask);
-        let (work, owners) = tokio::join!(self.left_as_it_is(&pr), owners);
-        let owners = match owners {
-            Ok(Content::ToTeam(team)) => team.owners,
+        let known = self.ask_github_for_user(login, ask);
+        let most = in_time(move || settings.most_lines(&pr.repo));
+        let (work, known, most) = tokio::join!(self.left_as_it_is(&id), known, most);
+        let known = match known {
+            Ok(Content::ToTeam(team)) => *team,
             Ok(_) => unread("GitHub's answer can't be read."),
             Err(why) if why == LOGIN_CHANGED => return Err(why),
             Err(why) => unread(&why),
         };
-        Ok(ToTeam { owners, work })
+        let size = known.size.with_most(most.ok());
+        Ok(ToTeam {
+            size,
+            work,
+            ..known
+        })
     }
 }
 
-fn unread(why: &str) -> Owners {
-    Owners {
-        names: Vec::new(),
-        unread: Some(why.into()),
+fn unread(why: &str) -> ToTeam {
+    ToTeam {
+        owners: Owners {
+            names: Vec::new(),
+            unread: Some(why.into()),
+        },
+        size: HowBig::Unread,
+        work: None,
     }
 }

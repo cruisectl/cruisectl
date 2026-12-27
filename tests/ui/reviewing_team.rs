@@ -63,7 +63,7 @@ fn owned_by(names: &[&str]) -> ToTeam {
             names: names.iter().map(ToString::to_string).collect(),
             unread: None,
         },
-        work: None,
+        ..ToTeam::default()
     }
 }
 

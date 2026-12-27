@@ -9,7 +9,7 @@ use super::prs::{Account, person};
 use super::reader::Reader;
 use super::workflows::{owner_and_name, whole};
 use crate::domain::code_owners::{CodeOwners, MOST_BYTES, PLACES};
-use crate::domain::{Changes, Owners, PrId};
+use crate::domain::{ChangeSize, Changes, HowBig, Owners, PrId, ToTeam};
 use crate::http::aside::aside;
 
 /// GitHub takes the file from the branch that the pull request goes into.
@@ -88,7 +88,24 @@ impl File {
     }
 }
 
-pub(super) async fn read(on: &Reader, pr: &PrId) -> Result<Owners, Failed> {
+/// What GitHub knows of what the user reads before the team gets the pull request.
+pub(super) async fn for_team(on: &Reader, pr: &PrId) -> Result<ToTeam, Failed> {
+    let owners = read(on, pr).await?;
+    // The names are worth showing without the size too.
+    let size = changes::read(on, pr)
+        .await
+        .map_or(HowBig::Unread, |changes| {
+            let size = ChangeSize::of(&changes);
+            HowBig::Known { size, most: None }
+        });
+    Ok(ToTeam {
+        owners,
+        size,
+        work: None,
+    })
+}
+
+async fn read(on: &Reader, pr: &PrId) -> Result<Owners, Failed> {
     let (owner, name) = owner_and_name(&pr.repo)?;
     let [github, root, docs] = PLACES;
     let variables = json!({

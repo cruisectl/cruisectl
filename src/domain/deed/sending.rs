@@ -57,6 +57,12 @@ fn is_read(errand: &Errand) -> bool {
     errand.team.as_ref().is_some_and(|team| team.work.is_some())
 }
 
+/// Nobody reads a big change to the end, and an agent writes one in no time.
+fn is_too_big(errand: &Errand) -> bool {
+    let team = errand.team.as_ref();
+    team.is_some_and(|team| team.size.is_too_big())
+}
+
 /// Why the work isn't done, if it isn't.
 fn about(work: &WorkView) -> Vec<String> {
     let mut lines = Vec::new();
@@ -100,7 +106,8 @@ fn about(work: &WorkView) -> Vec<String> {
 /// now.
 pub(super) fn with_word(ask: Ask, errand: &Errand, s: &Snapshot) -> Ask {
     let work = sent(&errand.deed).and_then(|(id, head)| Some((id, head, work_on(id, s)?)));
-    let is_fine = |id, head, work| is_read(errand) && is_done(id, head, work, s);
+    let is_fine =
+        |id, head, work| is_read(errand) && !is_too_big(errand) && is_done(id, head, work, s);
     match (ask, work) {
         (Ask::Yes(question), Some((id, head, work))) if !is_fine(id, head, work) => Ask::Word {
             question: format!("{question}\nType {OVERRIDE} to send it all the same."),

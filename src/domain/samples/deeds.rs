@@ -104,6 +104,15 @@ pub fn to_team() -> ToTeam {
             names: vec!["@shop/pay".into(), "@lena".into()],
             unread: Some("2 changed files have names that can't be read.".into()),
         },
+        size: HowBig::Known {
+            size: ChangeSize {
+                lines: 1_240,
+                files: 31,
+                is_cut: true,
+                largest: vec![("src/pay.rs".into(), 700)],
+            },
+            most: Some(USUAL_MOST),
+        },
         work: Some(AboutWork {
             accepted: vec![left(check, "tests/pay.rs, line 12", Some(wrong))],
             rejected: vec![left(comment, "Use a constant here.", Some(once))],

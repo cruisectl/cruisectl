@@ -8,7 +8,9 @@ use crate::domain::work::{
     Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, Told, WeakId,
     WorkView,
 };
-use crate::domain::{AboutWork, Cleanliness, Flaw, Gap, Pr, RemarkId, Sha, Snapshot, ToTeam};
+use crate::domain::{
+    AboutWork, ChangeSize, Cleanliness, Flaw, Gap, HowBig, Pr, RemarkId, Sha, Snapshot, ToTeam,
+};
 
 const HEAD: &str = "a1b2c3d4e5";
 
@@ -72,6 +74,36 @@ fn a_clean_work_needs_only_a_yes() {
     let (text, word) = asks(&errand(), &with(clean(), Some(a_work(Phase::Clean))));
     assert_eq!(word, None);
     assert_eq!(text.lines().count(), 1, "{text}");
+}
+
+/// It isn't theirs, so nobody but the user can say that it's fine all the same.
+#[test]
+fn a_big_change_of_an_agent_needs_the_word() {
+    let mut errand = errand();
+    let mut set = |lines| {
+        let size = ChangeSize {
+            lines,
+            files: 3,
+            ..ChangeSize::default()
+        };
+        let most = Some(400);
+        errand.team.as_mut().expect("notes").size = HowBig::Known { size, most };
+        errand.clone()
+    };
+    let (big, small) = (set(401), set(400));
+    let its = with(clean(), Some(a_work(Phase::Clean)));
+    let (text, word) = asks(&big, &its);
+    assert_eq!(word.as_deref(), Some("override"));
+    assert!(
+        text.contains("\nIt is a big change: 401 lines in 3 files"),
+        "{text}"
+    );
+    assert_eq!(asks(&small, &its).1, None);
+
+    // Their own is only named.
+    let (text, word) = asks(&big, &with(clean(), None));
+    assert_eq!(word, None);
+    assert!(text.contains("It is a big change"), "{text}");
 }
 
 #[test]
