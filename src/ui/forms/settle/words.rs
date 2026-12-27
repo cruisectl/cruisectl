@@ -92,7 +92,7 @@ pub fn of_note(refused: &RefusedNote, writer: Option<&str>) -> Vec<Text> {
             texts.push(ours(format!("{agent} says why it did nothing:")));
             texts.extend(quoted(reason));
         }
-        None => texts.push(ours(format!("{agent} didn't say what it did about it."))),
+        None => texts.push(ours(format!("{agent} gave no clear answer about it."))),
     }
     texts
 }

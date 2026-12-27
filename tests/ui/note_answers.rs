@@ -3,11 +3,11 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::work::{
-    Hold, Need, NoteEnd, Noted, OrderId, RefusedNote, SeenNote, ToSettle, Unsettled, UserWish,
-    WorkPage, WorkRequest,
+    Hold, LeftOver, Need, NoteEnd, Noted, OrderId, RefusedNote, SeenNote, ToSettle, Unsettled,
+    UserWish, WorkPage, WorkRequest,
 };
 use cruisectl::domain::{LineRemark, Sha, Side, Snapshot};
-use cruisectl::protocol::ActionOutcome;
+use cruisectl::protocol::{ActionOutcome, ToUi};
 
 use super::detail_support::*;
 use super::support::*;
@@ -197,7 +197,7 @@ fn a_note_that_is_not_done_shows_what_the_agent_says() {
     for part in [
         "Note that isn't done 2 of 2 in PAY-155",
         "│ Why not refund()?",
-        "The agent (claude) didn't say what it did about it.",
+        "The agent (claude) gave no clear answer about it.",
     ] {
         assert!(ui.shows(part), "{part}\n{}", ui.text());
     }
@@ -205,33 +205,73 @@ fn a_note_that_is_not_done_shows_what_the_agent_says() {
 
 /// It is only between the user and the agent, so nobody asks them for a reason.
 #[test]
-fn a_note_is_left_without_a_reason() {
+fn a_note_is_left_after_a_yes_and_without_a_reason() {
     let notes = two();
     let mut ui = deciding(&notes);
-    let (number, request) = asked_once(&ui.click("a Leave it"));
+    assert_eq!(asked_for(&ui.click("a Leave it")), []);
+    let question = "Leave it as it is? Nobody does it then.";
+    assert!(ui.shows(question), "{}", ui.text());
+    assert_eq!(asked_for(&ui.keys("n")), []);
+    assert!(!ui.shows(question), "{}", ui.text());
+    ui.keys("a");
+    let (number, request) = asked_once(&ui.click("y Yes"));
     assert_eq!(request, decides(&notes[0], Some("")));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
     assert!(ui.shows("Why not refund()?"), "{}", ui.text());
-    let (number, request) = asked_once(&ui.keys("a"));
+    ui.keys("a");
+    assert!(ui.shows(question), "{}", ui.text());
+    let (number, request) = asked_once(&ui.keys("y"));
     assert_eq!(request, decides(&notes[1], Some("")));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
     assert!(!ui.shows("Note that isn't done"), "{}", ui.text());
 }
 
-/// One key is enough for it, so a second press must not leave the next note unread.
+/// The key opens a field for a reason if two agents disagree, so some type on after it.
 #[test]
-fn the_next_note_is_left_only_a_moment_after_it_is_shown() {
+fn who_types_a_reason_leaves_no_other_note() {
+    let mut notes = two();
+    notes.push(refused(3, "Use the constant", Some(WHY)));
+    let mut ui = deciding(&notes);
+    for letter in "a that is fine".chars() {
+        let sent = asked_for(&ui.key_after(700, KeyCode::Char(letter)));
+        assert_eq!(sent, [], "after {letter}\n{}", ui.text());
+    }
+}
+
+/// Otherwise a word such as "okay" would be a yes.
+#[test]
+fn a_yes_counts_only_a_moment_after_the_question() {
     let notes = two();
     let mut ui = deciding(&notes);
-    let (number, _) = asked_once(&ui.keys("a"));
+    ui.keys("a");
+    ui.buffer();
+    assert_eq!(asked_for(&ui.key_after(399, KeyCode::Char('y'))), []);
+    let later = asked_once(&ui.key_after(400, KeyCode::Char('y')));
+    assert_eq!(later.1, decides(&notes[0], Some("")));
+}
+
+/// It costs money, and here it is the last answer that starts it.
+#[test]
+fn who_leaves_the_last_note_knows_whether_the_agent_starts() {
+    let notes = two();
+    let starts = "Leave it as it is? The agent then starts with what you still want.";
+    let mut ui = deciding(&notes);
+    ui.keys("x");
+    let (number, _) = asked_once(&ui.keys("y"));
+    let mut now = asking(&notes[1..]);
+    let left = LeftOver {
+        orders: notes.iter().map(RefusedNote::point).collect(),
+        ..LeftOver::default()
+    };
+    now.works.as_mut().expect("works")[0].left = Some(left);
+    ui.app.on_message(ToUi::Snapshot(Box::new(now)));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
-    ui.buffer();
-    assert_eq!(asked_for(&ui.key_after(399, KeyCode::Char('a'))), []);
-    let later = asked_once(&ui.key_after(400, KeyCode::Char('a')));
-    assert_eq!(later.1, decides(&notes[1], Some("")));
+    assert!(ui.shows("Why not refund()?"), "{}", ui.text());
+    ui.keys("a");
+    assert!(ui.shows(starts), "{}", ui.text());
 }
 
 #[test]
@@ -258,7 +298,8 @@ fn a_long_note_is_left_only_once_it_is_read() {
         ui.text();
     }
     assert!(ui.shows(WHY), "{}", ui.text());
-    assert_eq!(asked_once(&ui.keys("a")).1, decides(&notes[0], Some("")));
+    ui.keys("a");
+    assert_eq!(asked_once(&ui.keys("y")).1, decides(&notes[0], Some("")));
 }
 
 /// Before the page is there, nobody has read what the agent says.

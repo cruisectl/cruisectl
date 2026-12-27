@@ -121,6 +121,7 @@ impl Reader {
             next_order: self.or("next_order", OrderId(0)),
             rejected: self.list_or_none("rejected"),
             refused_notes: self.list_or_none("refused_notes"),
+            done_notes: self.list_or_none("done_notes"),
             past: self.list_or_none("past"),
             reruns: self.list_or_none("reruns"),
             refused: self.list_or_none("refused"),

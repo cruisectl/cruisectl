@@ -103,6 +103,14 @@ fn work() -> Work {
     Work::new(id, story, repo, branch, Timestamp::UNIX_EPOCH)
 }
 
+/// It has carried out the first note.
+fn done_work() -> Work {
+    Work {
+        done_notes: vec![WHO],
+        ..work()
+    }
+}
+
 fn claims(words: &str) -> Settled {
     Settled::Changed(words.into())
 }
@@ -120,7 +128,7 @@ fn a_note_names_the_first_commit_after_it() {
     let steps = Steps::default().commit("0000000");
     let steps = steps.says(["a", "b"], claims("Done."));
     let steps = steps.commit("1111111").commit("2222222");
-    assert_eq!(steps.ends(&work()), [changed("Done.", "1111111")]);
+    assert_eq!(steps.ends(&done_work()), [changed("Done.", "1111111")]);
 }
 
 /// The second one only finishes what the first one had begun.
@@ -130,17 +138,36 @@ fn an_agent_that_was_cut_short_may_have_changed_it() {
     let steps = Steps::default().fix(vec![note(1)], ["a", "b"], cut);
     let steps = steps.says(["b", "b"], claims("It is there."));
     let steps = steps.commit("1111111");
-    assert_eq!(steps.ends(&work()), [changed("It is there.", "1111111")]);
+    let expected = [changed("It is there.", "1111111")];
+    assert_eq!(steps.ends(&done_work()), expected);
 }
 
+/// Only the work knows whether files have changed for it, and whether they still are that way.
 #[test]
-fn a_claim_without_a_change_takes_nothing_back_and_proves_nothing() {
-    let once = Steps::default().says(["a", "a"], claims("Done."));
-    assert_eq!(once.commit("1111111").ends(&work()), [NoteEnd::Dropped]);
-    let twice = Steps::default().says(["a", "b"], claims("Done."));
-    let twice = twice.commit("1111111");
-    let twice = twice.says(["b", "b"], claims("Still done."));
-    assert_eq!(twice.ends(&work()), [changed("Done.", "1111111")]);
+fn a_claim_proves_nothing() {
+    let steps = Steps::default().says(["a", "b"], claims("Done."));
+    assert_eq!(steps.ends(&work()), [NoteEnd::Dropped]);
+    let carried_out = Work {
+        carried_out: vec![note(1)],
+        ..work()
+    };
+    let not_yet = NoteEnd::Changed {
+        words: Some("Done.".into()),
+        commit: None,
+    };
+    assert_eq!(steps.ends(&carried_out), [not_yet]);
+    assert_eq!(steps.commit("1111111").ends(&work()), [NoteEnd::Dropped]);
+}
+
+/// The first change was taken back, so its commit says nothing about the second one.
+#[test]
+fn a_note_that_was_done_again_names_the_later_commit() {
+    let steps = Steps::default().says(["a", "b"], claims("Done."));
+    let steps = steps.commit("1111111");
+    let steps = steps.says(["a", "c"], claims("Done anew."));
+    let steps = steps.commit("2222222");
+    let expected = [changed("Done anew.", "2222222")];
+    assert_eq!(steps.ends(&done_work()), expected);
 }
 
 /// Otherwise it would look as if the agent had kept something from the user.
@@ -213,7 +240,7 @@ fn nothing_of_a_note_can_control_the_terminal() {
         };
         let end = done(files("b", vec![answer], Vec::new()));
         let steps = Steps::default().fix(vec![evil.clone()], ["a", "b"], end);
-        all.extend(seen_notes(&work(), &steps.0).0);
+        all.extend(seen_notes(&done_work(), &steps.0).0);
     }
     let mut asks = work();
     asks.refused_notes = vec![RefusedNote {

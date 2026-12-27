@@ -65,6 +65,9 @@ pub struct Work {
     /// The notes of the user that the agent did nothing about, until the user has decided.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refused_notes: Vec<RefusedNote>,
+    /// The newest notes of the user that were carried out and pushed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub done_notes: Vec<OrderId>,
     /// The rounds before, to notice a standstill.
     pub past: Vec<RoundMark>,
     pub reruns: Vec<Reruns>,
@@ -233,6 +236,7 @@ impl Work {
             next_order: OrderId(1),
             rejected: Vec::new(),
             refused_notes: Vec::new(),
+            done_notes: Vec::new(),
             past: Vec::new(),
             reruns: Vec::new(),
             refused: Vec::new(),

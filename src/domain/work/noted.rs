@@ -56,6 +56,10 @@ pub const MOST_NOTED: usize = 30;
 /// In characters, of all that are open. With more, an agent loses sight of the first ones.
 pub const LONGEST_NOTED: usize = 40_000;
 
+/// So many of a work are shown, the newest ones. Nobody reads more, and a work can go on for
+/// weeks.
+pub const MOST_SEEN_NOTES: usize = 30;
+
 impl Noted {
     /// With its place, for whoever has nothing else of it any more.
     pub fn in_words(&self) -> String {
@@ -135,6 +139,24 @@ impl Work {
         work.begun.retain(|id| !is_refused(*id));
         work.refused_notes.extend(refused);
         work
+    }
+
+    /// Whether files have changed for the note with this number, and still are that way as far
+    /// as we know. What the agent says about it is no proof.
+    pub fn has_done(&self, id: OrderId) -> bool {
+        let is_it = |point: &Open| point.order() == Some(id);
+        self.done_notes.contains(&id) || self.carried_out.iter().any(is_it)
+    }
+
+    /// The done notes once all that was carried out is pushed too.
+    pub(super) fn done_with_push(&self) -> Vec<OrderId> {
+        let is_note = |point: &&Open| matches!(point, Open::Noted { .. });
+        let new = self.carried_out.iter().filter(is_note);
+        let mut done = self.done_notes.clone();
+        done.extend(new.filter_map(Open::order));
+        done.sort_unstable();
+        let too_many = done.len().saturating_sub(MOST_SEEN_NOTES);
+        done.split_off(too_many)
     }
 
     /// Why the agent of this work can't get these notes too.

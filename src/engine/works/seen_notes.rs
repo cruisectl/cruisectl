@@ -7,62 +7,49 @@ use uuid::Uuid;
 use crate::clean::{clean, clean_lines};
 use crate::domain::Sha;
 use crate::domain::work::{
-    NoteEnd, Noted, Open, OrderId, RefusedNote, SeenNote, Settled, StepEnd, StepRecord, Work, Yield,
+    MOST_SEEN_NOTES, NoteEnd, Noted, Open, OrderId, RefusedNote, SeenNote, Settled, StepEnd,
+    StepRecord, Work, Yield,
 };
 use crate::store::{StepLine, StepPart, StepResult};
-
-/// Nobody reads more, and a work can go on for weeks.
-const MOST: usize = 30;
 
 /// What the steps show about a note.
 struct Told<'a> {
     note: &'a Noted,
     /// `None` as long as no agent has come to its end with it.
-    end: Option<End<'a>>,
-    /// An agent was cut short with it and may have changed something for it.
-    may_have_begun: bool,
+    answer: Option<Answered<'a>>,
 }
 
 impl<'a> Told<'a> {
     fn of(note: &'a Noted) -> Self {
-        Self {
-            note,
-            end: None,
-            may_have_begun: false,
-        }
-    }
-
-    /// An agent has come to its end with it and says this. `is_same` if no file has changed.
-    fn hear(&mut self, how: Option<&'a Settled>, is_same: bool) {
-        let words = match how {
-            None => {
-                self.end = Some(End::Rejected(None));
-                return;
-            }
-            Some(Settled::Rejected(reason)) => {
-                self.end = Some(End::Rejected(Some(reason)));
-                return;
-            }
-            Some(Settled::Fixed) => None,
-            Some(Settled::Changed(words)) => Some(words.as_str()),
-        };
-        if !is_same || self.may_have_begun {
-            let commit = None;
-            self.end = Some(End::Changed { words, commit });
-        } else if !matches!(self.end, Some(End::Changed { .. })) {
-            self.end = Some(End::SameFiles);
-        }
+        Self { note, answer: None }
     }
 }
 
-enum End<'a> {
+/// What an agent said about a note last.
+enum Answered<'a> {
+    /// It did nothing about it. `None` if it gave no clear answer.
     Rejected(Option<&'a str>),
-    Changed {
+    /// It says that it is done. Only the work knows whether any file has changed for it.
+    Fixed {
         words: Option<&'a str>,
+        /// The first commit after that.
         commit: Option<&'a Sha>,
     },
-    /// The agent calls it done, but has changed nothing.
-    SameFiles,
+}
+
+impl<'a> Answered<'a> {
+    fn of(how: Option<&'a Settled>) -> Self {
+        let fixed = |words| Self::Fixed {
+            words,
+            commit: None,
+        };
+        match how {
+            None => Self::Rejected(None),
+            Some(Settled::Rejected(reason)) => Self::Rejected(Some(reason)),
+            Some(Settled::Fixed) => fixed(None),
+            Some(Settled::Changed(words)) => fixed(Some(words.as_str())),
+        }
+    }
 }
 
 /// The newest ones in the order in which the user sent them, and how many came before them.
@@ -74,14 +61,19 @@ pub(super) fn seen_notes(work: &Work, lines: &[StepLine]) -> (Vec<SeenNote>, usi
         notes.entry(id).or_insert_with(|| Told::of(note));
         open.push(id);
     }
-    let earlier = notes.len().saturating_sub(MOST);
+    let earlier = notes.len().saturating_sub(MOST_SEEN_NOTES);
     let shown = notes.into_iter().skip(earlier).map(|(id, told)| {
         let end = if let Some(RefusedNote { reason, .. }) = refused(id) {
-            NoteEnd::Refused(reason.as_deref().and_then(words))
+            let reason = reason.as_deref().and_then(words);
+            if work.phase.is_over() {
+                NoteEnd::Left(reason)
+            } else {
+                NoteEnd::Refused(reason)
+            }
         } else if open.contains(&id) && !work.phase.is_over() {
             NoteEnd::Open
         } else {
-            settled(told.end.as_ref())
+            settled(told.answer.as_ref(), work.has_done(id))
         };
         let note = told.note;
         SeenNote {
@@ -93,17 +85,18 @@ pub(super) fn seen_notes(work: &Work, lines: &[StepLine]) -> (Vec<SeenNote>, usi
     (shown.collect(), earlier)
 }
 
-fn settled(end: Option<&End<'_>>) -> NoteEnd {
-    match end {
-        None | Some(End::SameFiles) => NoteEnd::Dropped,
-        Some(End::Rejected(reason)) => NoteEnd::Left((*reason).and_then(words)),
-        Some(End::Changed {
+/// What an agent says is never enough for a change.
+fn settled(answer: Option<&Answered<'_>>, is_done: bool) -> NoteEnd {
+    match answer {
+        Some(Answered::Rejected(reason)) => NoteEnd::Left((*reason).and_then(words)),
+        Some(Answered::Fixed {
             words: said,
             commit,
-        }) => NoteEnd::Changed {
+        }) if is_done => NoteEnd::Changed {
             words: said.and_then(words),
             commit: commit.map(Sha::short),
         },
+        _ => NoteEnd::Dropped,
     }
 }
 
@@ -121,7 +114,7 @@ fn noted(point: &Open) -> Option<(OrderId, &Noted)> {
     }
 }
 
-/// All notes that an agent was told of, with what came of them last.
+/// All notes that an agent was told of, with what it said about them last.
 fn told_in(lines: &[StepLine]) -> BTreeMap<OrderId, Told<'_>> {
     let mut notes: BTreeMap<OrderId, Told<'_>> = BTreeMap::new();
     let mut steps: HashMap<Uuid, &StepRecord> = HashMap::new();
@@ -145,8 +138,8 @@ fn told_in(lines: &[StepLine]) -> BTreeMap<OrderId, Told<'_>> {
         if let Some(Yield::Commit(Some(sha))) = what {
             commit(&mut notes, sha);
         }
-        if let Some(record) = steps.get(&line.step) {
-            end_step(&mut notes, record, what);
+        if let (Some(record), Some(what)) = (steps.get(&line.step), what) {
+            hear(&mut notes, record, what);
         }
     }
     notes
@@ -154,36 +147,25 @@ fn told_in(lines: &[StepLine]) -> BTreeMap<OrderId, Told<'_>> {
 
 fn commit<'a>(notes: &mut BTreeMap<OrderId, Told<'a>>, sha: &'a Sha) {
     for told in notes.values_mut() {
-        if let Some(End::Changed { commit, .. }) = &mut told.end {
+        if let Some(Answered::Fixed { commit, .. }) = &mut told.answer {
             commit.get_or_insert(sha);
         }
     }
 }
 
-/// `what` is `None` if the step didn't come to its end.
-fn end_step<'a>(
-    notes: &mut BTreeMap<OrderId, Told<'a>>,
-    record: &StepRecord,
-    what: Option<&'a Yield>,
-) {
-    let told = record.before.told.iter();
-    for (point, (id, _)) in told.filter_map(|point| Some((point, noted(point)?))) {
-        let Some(note) = notes.get_mut(&id) else {
-            continue;
-        };
-        match what {
-            Some(Yield::Files {
-                tree,
-                answers,
-                not_told,
-                ..
-            }) if !not_told.contains(point) => {
-                let answer = answers.iter().find(|answer| answer.point == *point);
-                let is_same = record.before.tree.as_ref() == Some(tree);
-                note.hear(answer.map(|answer| &answer.how), is_same);
-            }
-            Some(_) => {}
-            None => note.may_have_begun = true,
+fn hear<'a>(notes: &mut BTreeMap<OrderId, Told<'a>>, record: &StepRecord, what: &'a Yield) {
+    let Yield::Files {
+        answers, not_told, ..
+    } = what
+    else {
+        return;
+    };
+    let heard = record.before.told.iter();
+    for point in heard.filter(|point| !not_told.contains(point)) {
+        let told = noted(point).and_then(|(id, _)| notes.get_mut(&id));
+        if let Some(told) = told {
+            let answer = answers.iter().find(|answer| answer.point == *point);
+            told.answer = Some(Answered::of(answer.map(|answer| &answer.how)));
         }
     }
 }

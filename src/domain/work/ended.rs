@@ -254,6 +254,7 @@ impl Turn<'_> {
             }
             _ => known,
         };
+        let has_refused = known.refused_notes.len() > work.refused_notes.len();
         let counts = Counts {
             // Between two tries of a step, a look at the folder is no success.
             failed: if step == Step::ReadFolder {
@@ -277,7 +278,7 @@ impl Turn<'_> {
             // order that a try before has left.
             (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
             (_, Yield::OnlyWords { points, .. }) => self.ask_for_words(work, points),
-            (Step::Build | Step::Fix, _) => self.built(work, seen, &later),
+            (Step::Build | Step::Fix, _) => self.built(work, seen, &later, has_refused),
             _ if seen == Seen::Old => self.stands_still(work, Standstill::OldTree, &later),
             _ if seen == Seen::MaybeOld => {
                 self.stands_still(work, Standstill::MaybeOldTree, &later)
@@ -331,13 +332,13 @@ impl Turn<'_> {
     }
 
     /// The end of an agent that may change files. `later` are the points that
-    /// it wasn't told about.
-    fn built(self, work: Work, seen: Seen, later: &[Open]) -> Next {
+    /// it wasn't told about. `has_refused` if it has just refused a note.
+    fn built(self, work: Work, seen: Seen, later: &[Open], has_refused: bool) -> Next {
         let told = work.open.iter().filter(|open| !later.contains(open));
         let is_done = |open: &Open| (open.order()).is_some_and(|order| work.begun.contains(&order));
         let (done, left): (Vec<Open>, Vec<Open>) = told.cloned().partition(is_done);
         let sign = Self::standstill(&work, seen, &left);
-        let has_refused = left.is_empty() && !work.refused_notes.is_empty();
+        let has_refused = has_refused && left.is_empty();
         let is_answered =
             sign == Some(Standstill::NothingChanged) && (has_refused || has_reasons(&work, &left));
         // An order that isn't done never goes without a word.

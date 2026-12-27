@@ -108,6 +108,16 @@ impl WorkView {
         is_asking && !self.phase.is_over()
     }
 
+    /// Whether the agent has something to do once the user has decided about all notes that it
+    /// has refused.
+    pub fn has_orders_after_notes(&self) -> bool {
+        let Some(Hold::Needs(Need::NotesRefused(asked))) = &self.hold else {
+            return false;
+        };
+        let left = self.left.as_ref();
+        left.is_some_and(|left| left.orders.iter().any(|order| !asked.contains(order)))
+    }
+
     /// Whether it asks about its story, which can be checked once more.
     pub fn can_check_again(&self) -> bool {
         let is_about_story =

@@ -17,8 +17,8 @@ pub(super) const PICKED: &str = "- `picked_comments`: comments of people on your
     the user wants you to look into. Only the choice is from the user, the words are from \
     somebody else. The lines at `file` may have changed since.\n";
 pub(super) const NOTED: &str = "- `line_comments`: what the user wants at single lines of your \
-    change, in their own words, each with its number. Each is about the lines of `file` up to `line`, from `from_line` \
-    on if there are several. `code` is what they had when the user read them, perhaps only its \
+    change, in their own words, each with its number. Each is about the lines of `file` up to \
+    `line`, from `from_line` on if there are several. `code` is what they had when the user read them, perhaps only its \
     beginning, and `commit` is the commit in which they have these numbers. With `removed`, they \
     are lines that your change has taken out, with their numbers from before it. With \
     `may_not_fit`, the code has changed since the user wrote it. With `user_wants`, you have \

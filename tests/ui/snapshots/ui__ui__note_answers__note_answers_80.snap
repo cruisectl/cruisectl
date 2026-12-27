@@ -20,7 +20,7 @@ expression: ui.text()
    │ Add a test
    The agent says why it did nothing:
    │ The name is used in the API too.
- – src/pay.rs:12   nobody has done it
+ – src/pay.rs:12   not counted as done
    │ Say it shorter
  ~ src/pay.rs:12   changed in 1a2b3c4
    │ Check the sum
@@ -34,7 +34,7 @@ expression: ui.text()
    │ The name is used in the API too.
  ! src/pay.rs:12   not done
    │ Why not refund()?
-   The agent didn't say what it did about it.
+   The agent gave no clear answer about it.
  ○ src/pay.rs:12   not done yet
    │ Use the constant
 

@@ -156,22 +156,7 @@ async fn a_note_without_a_change_is_never_called_done() {
         finds_nothing(),
     ];
     let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
-    stage.until_held(id).await;
-    assert!(matches!(
-        stage.work(id).hold,
-        Some(Hold::Needs(Need::NoProgress { .. }))
-    ));
-    assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Open);
-    // The user goes on without it, and later the agent changes something else.
-    stage.wish(id, Wish::Go).await;
-    stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Dropped);
-    stage
-        .wish(id, Wish::SendBack("Something else".into()))
-        .await;
-    stage.until_step(id, Step::Fix).await;
-    stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Dropped);
+    goes_on_without(&stage, id).await;
 }
 
 /// The reviewer would look for it and tell others.
@@ -232,4 +217,91 @@ async fn notes_reach_the_agent_as_data_beside_the_text() {
     // Nothing of it is on GitHub.
     let truth = format!("{:?}", stage.world.truth().remote);
     assert!(!truth.contains("Rename it"), "{truth}");
+}
+
+/// The connection breaks after the agent has added these lines.
+fn breaks_off(adds: &'static str) -> Turn {
+    let why = "the connection broke".into();
+    Turn {
+        adds,
+        ..Turn::ends(StepEnd::Failed { why, again: true })
+    }
+}
+
+/// The user goes on without the only note, and later the agent changes something else.
+async fn goes_on_without(stage: &Stage, id: WorkId) {
+    stage.until_held(id).await;
+    let hold = stage.work(id).hold;
+    assert!(
+        matches!(hold, Some(Hold::Needs(Need::NoProgress { .. }))),
+        "{hold:?}"
+    );
+    assert_eq!(seen(stage, id).await[0].1, NoteEnd::Open);
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(seen(stage, id).await[0].1, NoteEnd::Dropped);
+    let order = Wish::SendBack("Something else".into());
+    stage.wish(id, order).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(seen(stage, id).await[0].1, NoteEnd::Dropped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_try_that_broke_off_without_a_change_makes_no_claim_true() {
+    let turns = vec![
+        breaks_off(""),
+        says_of_note("", "fixed", "Named it."),
+        Turn::builds("+other"),
+        finds_nothing(),
+    ];
+    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+    goes_on_without(&stage, id).await;
+}
+
+/// The second agent only finishes what the first one had begun.
+#[tokio::test(start_paused = true)]
+async fn what_a_try_that_broke_off_has_changed_counts() {
+    let turns = vec![
+        breaks_off("+name"),
+        says_of_note("", "fixed", "It is there."),
+        finds_nothing(),
+    ];
+    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let commit = stage.work(id).pushed.map(|commit| commit.short());
+    let words = Some("It is there.".into());
+    assert_eq!(
+        seen(&stage, id).await[0].1,
+        NoteEnd::Changed { words, commit }
+    );
+}
+
+/// The tests are red with the change, and the repair brings the old files back.
+#[tokio::test(start_paused = true)]
+async fn a_change_that_was_taken_back_is_no_change() {
+    let takes_back = Turn {
+        removes: "+conflict",
+        ..Turn::builds("")
+    };
+    let turns = vec![
+        says_of_note("+conflict", "fixed", "Named it."),
+        takes_back,
+        Turn::builds("+other"),
+        finds_nothing(),
+    ];
+    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+    goes_on_without(&stage, id).await;
+}
+
+/// Nobody can decide about it any more, but what the agent said is still true.
+#[tokio::test(start_paused = true)]
+async fn a_work_that_is_over_asks_nothing_about_its_notes() {
+    let turns = vec![says_of_note("", "rejected", WHY_NOT)];
+    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+    stage.until_held(id).await;
+    stage.wish(id, Wish::Drop).await;
+    let left = NoteEnd::Left(Some(WHY_NOT.into()));
+    assert_eq!(seen(&stage, id).await[0].1, left);
 }

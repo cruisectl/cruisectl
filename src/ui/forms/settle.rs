@@ -1,6 +1,7 @@
 //! Where the user settles what a work can't go on without: a check that an agent has
 //! weakened, a finding about which two agents disagree, or one about the title or the
-//! description, which no agent can change, or a note of theirs that an agent hasn't done. It shows one after the other.
+//! description, which no agent can change, or a note of theirs that an agent hasn't done.
+//! It shows one after the other.
 
 mod words;
 
@@ -60,6 +61,8 @@ const SURE_UNDO: &str = "Have it undone? The agent starts with that.";
 const SURE_UNDO_ALL: &str = "Have all of them undone? The agent starts with that.";
 const SURE_FIX: &str = "Have it fixed? The agent starts once all points are decided.";
 const SURE_DO: &str = "Have it done all the same? The agent starts once all notes are decided.";
+const SURE_LEAVE: &str = "Leave it as it is? Nobody does it then.";
+const SURE_LEAVE_LAST: &str = "Leave it as it is? The agent then starts with what you still want.";
 const SURE_CORRECTED: &str = "Is all of it corrected on GitHub? The reviewer looks once more.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,8 +80,16 @@ enum Stage {
     Read,
     /// The user writes why it can stay as it is.
     Reason,
-    /// The user has to say yes before an agent starts.
-    Sure,
+    /// The user has to say yes before an agent starts, or before it goes on without a note.
+    Sure(Way),
+}
+
+/// What the user is about to say yes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// It gets done, undone or looked at once more.
+    Act,
+    Leave,
 }
 
 /// An answer that is on its way.
@@ -114,6 +125,8 @@ struct SettleForm {
     current: usize,
     /// Those that were answered here. A piece of news can still be from before that.
     answered: Vec<Point>,
+    /// The agent has something else to do, and begins after the last answer about the notes.
+    has_orders: bool,
     stage: Stage,
     /// Nobody asks this any more.
     is_over: bool,
@@ -153,6 +166,7 @@ pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
         points,
         current: 0,
         answered: Vec::new(),
+        has_orders: work.has_orders_after_notes(),
         stage: Stage::Read,
         is_over: false,
         asked: None,
@@ -280,7 +294,7 @@ impl SettleForm {
     }
 
     fn ask_no_more(&mut self) {
-        if self.stage == Stage::Sure {
+        if matches!(self.stage, Stage::Sure(_)) {
             self.stage = Stage::Read;
         }
         self.is_new = true;
@@ -365,15 +379,13 @@ impl SettleForm {
         }
     }
 
-    /// It is only between the user and the agent, so it needs no reason.
-    fn leave_note(&mut self) -> FormStep {
+    /// It is only between the user and the agent, so it needs no reason. But the note is gone
+    /// then.
+    fn ask_to_leave(&mut self) {
         self.problem = self.why_not_fine();
-        match self.point() {
-            Point::Note(point) if self.problem.is_none() => {
-                let (point, leave) = (point.clone(), Some(String::new()));
-                self.tell(UserWish::Decide { point, leave })
-            }
-            _ => FormStep::Stay,
+        if self.problem.is_none() {
+            self.stage = Stage::Sure(Way::Leave);
+            self.is_new = true;
         }
     }
 
@@ -389,7 +401,7 @@ impl SettleForm {
                 Some(NO_WORDS)
             }
             _ => {
-                self.stage = Stage::Sure;
+                self.stage = Stage::Sure(Way::Act);
                 self.is_new = true;
                 None
             }
@@ -398,10 +410,12 @@ impl SettleForm {
 
     /// What stands above the keys.
     fn notice(&self) -> Option<&'static str> {
-        if self.stage != Stage::Sure {
+        let Stage::Sure(way) = self.stage else {
             return self.problem;
-        }
+        };
         Some(match self.point() {
+            _ if way == Way::Leave && self.points.len() == 1 && self.has_orders => SURE_LEAVE_LAST,
+            _ if way == Way::Leave => SURE_LEAVE,
             Point::Check(_) if self.points.len() > 1 => SURE_UNDO_ALL,
             Point::Check(_) => SURE_UNDO,
             Point::Dispute(_) => SURE_FIX,
@@ -422,14 +436,14 @@ impl SettleForm {
         }))
     }
 
-    fn send_back(&mut self) -> FormStep {
+    fn say_yes(&mut self, way: Way) -> FormStep {
         self.stage = Stage::Read;
         self.problem = None;
         self.tell(match self.point() {
             Point::Check(_) => UserWish::Undo,
             Point::Dispute(point) | Point::Note(point) => UserWish::Decide {
                 point: point.clone(),
-                leave: None,
+                leave: (way == Way::Leave).then(String::new),
             },
             Point::Words(_) => UserWish::Go,
         })
@@ -514,7 +528,7 @@ impl SettleForm {
                 Some(ctrl("Ctrl+e", "Editor", 'e')),
                 Some(hint("Esc", "Back", KeyCode::Esc)),
             ],
-            Stage::Sure => vec![Some(letter("y", "Yes", 'y')), Some(letter("n", "No", 'n'))],
+            Stage::Sure(_) => vec![Some(letter("y", "Yes", 'y')), Some(letter("n", "No", 'n'))],
         };
         hints.into_iter().flatten().collect()
     }
@@ -550,9 +564,7 @@ impl SettleForm {
 
     fn on_read_key(&mut self, code: KeyCode) -> FormStep {
         match code {
-            KeyCode::Char('a') if matches!(self.point(), Point::Note(_)) => {
-                return self.leave_note();
-            }
+            KeyCode::Char('a') if matches!(self.point(), Point::Note(_)) => self.ask_to_leave(),
             KeyCode::Char('a') => self.begin_reason(),
             KeyCode::Char('x') => self.ask_if_sure(),
             KeyCode::Right => self.move_to(Some(self.current + 1)),
@@ -643,8 +655,8 @@ impl Form for SettleForm {
             Stage::Reason => self.on_reason_key(key),
             _ if !key.modifiers.is_empty() => FormStep::Stay,
             Stage::Read => self.on_read_key(key.code),
-            Stage::Sure if key.code == KeyCode::Char('y') => self.send_back(),
-            Stage::Sure => {
+            Stage::Sure(way) if key.code == KeyCode::Char('y') => self.say_yes(way),
+            Stage::Sure(_) => {
                 self.stage = Stage::Read;
                 FormStep::Stay
             }
@@ -652,10 +664,7 @@ impl Form for SettleForm {
     }
 
     fn is_answer(&self, key: KeyEvent) -> bool {
-        // Leaving a note is an answer too, and one key is enough for it.
-        let leaves_note = self.stage == Stage::Read && matches!(self.point(), Point::Note(_));
-        self.stage == Stage::Sure && key.code == KeyCode::Char('y')
-            || leaves_note && key.code == KeyCode::Char('a')
+        matches!(self.stage, Stage::Sure(_)) && key.code == KeyCode::Char('y')
     }
 
     fn asks_anew(&mut self) -> bool {
@@ -722,10 +731,12 @@ impl Form for SettleForm {
     }
 
     fn on_works(&mut self, works: &[WorkView]) -> bool {
+        let work = works.iter().find(|work| work.id == self.work);
+        // The answer that is on its way can be what the agent has to do.
+        self.has_orders = work.is_some_and(WorkView::has_orders_after_notes);
         if self.sent.is_some() {
             return false;
         }
-        let work = works.iter().find(|work| work.id == self.work);
         let is_same_time = work.is_some_and(|work| work.since == self.seen);
         let mut now = work.map(points).unwrap_or_default();
         now.retain(|point| !is_same_time || !self.answered.contains(point));

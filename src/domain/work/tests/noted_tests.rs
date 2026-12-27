@@ -496,3 +496,50 @@ fn a_refused_note_is_known_and_saved() {
     let read = Work::read(&work.place(), &saved.to_string());
     assert!(read.has_lost, "{read:?}");
 }
+
+/// The tests are red without the note, and an agent that changes nothing about that would only
+/// cost money.
+#[test]
+fn a_refused_note_answers_nothing_about_red_tests() {
+    let work = wish(&clean_work(), send("", [7])).work;
+    let work = until(work, Step::Fix);
+    let files = with_answers(last_files(&work), vec![reject(point(1, 7), WHY)]);
+    let mut work = super::support::send(&work, &ends(&work, StepEnd::Done(files))).work;
+    let mut repairs = 0;
+    while work.hold.is_none() {
+        let tree = last_files(&work);
+        let event = match work.step.as_ref().map(|record| record.step) {
+            Some(Step::Fix) => {
+                repairs += 1;
+                ends(&work, StepEnd::Done(with_answers(tree, Vec::new())))
+            }
+            Some(Step::Test) => {
+                let passed = false;
+                ends(&work, StepEnd::Done(Yield::Tested { tree, passed }))
+            }
+            _ => well(&work),
+        };
+        work = super::support::send(&work, &event).work;
+        assert!(repairs < 5, "{work:?}");
+    }
+    assert_eq!(repairs, 1);
+    let sign = Standstill::NothingChanged;
+    assert!(
+        matches!(need(&work), Need::NoProgress { sign: seen, .. } if *seen == sign),
+        "{work:?}"
+    );
+}
+
+/// The list of all notes shows only the newest, so nobody needs the number of an older one.
+#[test]
+fn a_note_counts_as_done_once_it_is_pushed() {
+    let work = wish(&clean_work(), send("Also for Visa", 1..=30)).work;
+    let mut work = until(work, Step::Push);
+    assert_eq!(work.done_notes, []);
+    work.done_notes = vec![OrderId(1)];
+    let work = checking(work);
+    let newest: Vec<OrderId> = (2..=31).map(OrderId).collect();
+    assert_eq!(work.done_notes, newest);
+    let text = serde_json::to_string(&work).expect("JSON");
+    assert_eq!(Work::read(&work.place(), &text), work);
+}

@@ -30,7 +30,8 @@ fn draw_note(doc: &mut Doc, note: &SeenNote) {
         NoteEnd::Open => (signs::WAITS, Tone::Quiet, "not done yet".into()),
         NoteEnd::Refused(_) => (signs::LOOK, Tone::Ask, "not done".into()),
         NoteEnd::Left(_) => (signs::OVER, Tone::Quiet, "left as it is".into()),
-        NoteEnd::Dropped => (signs::OVER, Tone::Quiet, "nobody has done it".into()),
+        // It can still be done: the user can have gone on because they saw to it themselves.
+        NoteEnd::Dropped => (signs::OVER, Tone::Quiet, "not counted as done".into()),
         // The files have changed, but whether that is what the note wants, nobody has checked.
         NoteEnd::Changed { commit, .. } => {
             let place = match commit {
@@ -61,5 +62,5 @@ fn draw_note(doc: &mut Doc, note: &SeenNote) {
 }
 
 const WHY_NOT: &str = "The agent says why it did nothing:";
-const SAID_NOTHING: &str = "The agent didn't say what it did about it.";
+const SAID_NOTHING: &str = "The agent gave no clear answer about it.";
 const HAS_DONE: &str = "The agent says that it has done this:";
