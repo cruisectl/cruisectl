@@ -417,6 +417,8 @@ fn list_with(states: &[State; 2]) -> Agreed {
 async fn nobody_reads_the_checks_once_the_user_forbids_agents() {
     let (stage, team, id) = office_with([], [plans()]).await;
     stage.until_step(id, Step::Plan).await;
+    // The plan has begun by then, so it still ends.
+    sleep(SHORT).await;
     let forbidden = Failure {
         why: "Agents are off for this repo".into(),
         again: false,

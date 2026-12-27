@@ -167,10 +167,9 @@ async fn an_agent_that_builds_is_asked_for_no_checks() {
     let turns = [Turn::plans_with(checks), Turn::builds("+form")];
     let (stage, team, id) = office(&[VISA, AMEX], turns).await;
     stage.until_step(id, Step::Agree).await;
-    let writer = team.clone();
-    meanwhile(&stage, move || {
-        writer.change_story(|story| story.criteria = texts(&[YEN, VISA, AMEX]));
-    });
+    // The one who reviews has read the story by then.
+    sleep(SHORT).await;
+    team.change_story(|story| story.criteria = texts(&[YEN, VISA, AMEX]));
     until_built(&stage, id).await;
 
     let jobs = team.jobs();
