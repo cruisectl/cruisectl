@@ -16,6 +16,7 @@ use super::starting::{
     STORY, after_a_move, alone, answer, asked, form, is_act, offer, offers_agent, on_story_of,
     starts, with_form,
 };
+use super::starting_care::{LEFT, needs_fresh, needs_login};
 use super::support::*;
 use super::works_support::{asked_for, asked_once, one};
 
@@ -747,6 +748,61 @@ fn a_warning_leaves_room_for_the_start_in_a_small_window() {
             assert_eq!(!ui.shows("nobody tests what it builds"), has_tests);
             let is_only_here = reviewer.0 == "opencode";
             assert_eq!(hands_over(&mut ui).1.only_here, is_only_here);
+        }
+    }
+}
+
+/// In a terminal too, whatever the engine answers.
+#[test]
+fn a_warning_leaves_room_for_every_answer_in_a_small_window() {
+    let unknown = "Ollama can't say how much qwen3:8b keeps in mind.";
+    let most = "qwen3:8b can keep at most 32,768 tokens in mind, and agents need about 64,000. \
+                Better choose another model.";
+    let failed = "The work folder of feat/PAY-155-cache-customer-lookup can't be made: there is \
+                  something else at its place. Move it away and try again.";
+    for has_loop in [true, false] {
+        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false)] {
+            let mut of_model = note(QWEN, Some(warning));
+            of_model.advice = of_model.advice.filter(|_| advice);
+            let mut offer = with_models(QWEN, ("opencode", QWEN), vec![of_model]);
+            offer.by_itself = offer.by_itself.filter(|_| has_loop);
+            let mut refused = offer.clone();
+            refused.repos[0].agents[0].why_not = Some(failed.into());
+            let mut ui = with_form(refused.clone());
+            says(&ui, warning);
+            says(&ui, failed);
+            assert_eq!(ui.ctrl('s'), []);
+
+            let changed = AgentAnswer::Changed(Box::new(refused));
+            for (told, expected, key) in [
+                (needs_fresh(LEFT), LEFT, Some('f')),
+                (
+                    needs_login(),
+                    "There is no login for agents yet.",
+                    Some('s'),
+                ),
+                (AgentAnswer::Failed(failed.into()), failed, Some('s')),
+                (changed, "Look at it again first.", None),
+            ] {
+                let mut ui = with_form(offer.clone());
+                assert_eq!(ui.size, (80, 24));
+                says(&ui, warning);
+                let (ask, _) = starts(&ui.ctrl('s'));
+                let is_long = matches!(
+                    told,
+                    AgentAnswer::NeedsFresh { .. } | AgentAnswer::NeedsLogin { .. }
+                );
+                answer(&mut ui, ask, told);
+
+                says(&ui, expected);
+                // Who gets the code belongs to what the user agrees to.
+                says(&ui, NOBODY_ELSE);
+                assert_eq!(!words(&ui).contains(warning), is_long, "{}", ui.text());
+                match key {
+                    Some(key) => _ = starts(&ui.ctrl(key)),
+                    None => assert_eq!(ui.ctrl('s'), []),
+                }
+            }
         }
     }
 }

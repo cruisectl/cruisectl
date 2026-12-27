@@ -35,6 +35,10 @@ impl AgentSheet {
                 others.join(" and to ")
             )),
         };
+        if self.must_read().is_some() {
+            // The user has read the warnings before, and now there is no room for them.
+            return who.into_iter().collect();
+        }
         // One without advice can end with a command, so nothing may follow it in its row.
         let mut alone: Vec<&str> = Vec::new();
         let (mut weak, mut advice) = (Vec::new(), Vec::new());
