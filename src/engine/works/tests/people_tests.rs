@@ -16,7 +16,7 @@ use crate::secrets::Secret;
 
 const LEAVE: &str = "Leave it as it is.";
 /// Long enough for many looks at GitHub.
-const LOOKS: Duration = Duration::from_hours(1);
+const LOOKS: Duration = Duration::from_secs(60 * 60);
 
 fn by(who: &str, text: &str) -> Remark {
     Remark {
