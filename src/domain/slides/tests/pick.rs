@@ -173,6 +173,9 @@ fn a_story_serves_the_goal_if_it_shares_two_words_with_it() {
         Some(Reason::LittleElse)
     );
     assert_eq!(of("Card to card"), Some(Reason::LittleElse));
+    let story = done("PAY-1", "Switch from red to blue");
+    let reason = reason_of("Move from paper to cards", story);
+    assert_eq!(reason, Some(Reason::LittleElse));
 }
 
 #[test]
@@ -249,6 +252,7 @@ fn only_a_third_of_the_stories_can_be_large() {
 #[test]
 fn an_estimate_that_is_no_size_does_not_count() {
     assert_eq!(large(&[f32::NAN, f32::INFINITY, 8.0]), 0);
+    assert_eq!(large(&[f32::INFINITY, 3.0, 2.0]), 0);
     assert_eq!(large(&[0.0, 0.0, 8.0]), 0);
     assert_eq!(large(&[f32::NAN, 8.0, 3.0, 2.0]), 1);
 }

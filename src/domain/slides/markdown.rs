@@ -73,9 +73,10 @@ impl Deck {
 impl Slide {
     fn blocks(&self, agents: Agents) -> Vec<String> {
         let mut better = lines(&self.better);
-        let title = match better.is_empty() {
-            true => one_line(&self.story.key.0),
-            false => better.remove(0),
+        let title = if better.is_empty() {
+            one_line(&self.story.key.0)
+        } else {
+            better.remove(0)
         };
         let mut blocks = vec![
             heading(&title),
@@ -213,7 +214,8 @@ fn escaped(line: &str) -> String {
             '-' => at == 0 || before == '-' || next == Some('-'),
             // The start of an entry, of a definition or of the end of the notes.
             '+' | ':' => at == 0,
-            '#' => before == ' ',
+            // The signs at the end of a heading would disappear.
+            '#' => before == ' ' || line[at..].chars().all(|c| c == '#'),
             '.' | ')' => number == Some(at),
             c => r"\`*_[]<>|~&$^{}@".contains(c),
         };
@@ -232,7 +234,7 @@ fn end_of_number(line: &str) -> Option<usize> {
     let first = line.split(' ').next()?;
     let rest = first.strip_suffix(['.', ')'])?;
     let number = rest.strip_prefix('(').unwrap_or(rest);
-    let is = |fits: fn(char) -> bool| !number.is_empty() && number.chars().all(fits);
+    let is = |fits: fn(char) -> bool| number.chars().all(fits);
     let is_letter = number.len() == 1 && is(|c| c.is_ascii_alphabetic());
     let is_number = is(|c| c.is_ascii_digit()) || is(|c| "ivxlcdmIVXLCDM".contains(c));
     (is_letter || is_number).then_some(rest.len())

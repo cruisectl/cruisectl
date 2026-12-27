@@ -244,6 +244,10 @@ fn signs_that_only_pandoc_knows_are_escaped() {
         ("#. x", r"\#. x"),
         // One long dash instead of two short ones.
         ("--demo", r"\-\-demo"),
+        ("Use --demo", r"Use \-\-demo"),
+        // The end of a title.
+        ("Learn C#", r"Learn C\#"),
+        ("Learn C# now", "Learn C# now"),
         // The names of sources.
         ("@x", r"\@x"),
         // Definitions and the end of notes.
@@ -339,6 +343,18 @@ fn the_first_line_is_the_title_and_the_rest_stands_below() {
     let below = "::::: column\n\nIn all shops\n\nSince May\n\nFor customers";
     assert!(markdown.contains("\n# Pay by card\n"));
     assert!(markdown.contains(below), "{markdown}");
+}
+
+#[test]
+fn a_story_without_a_title_is_named_by_its_key() {
+    for title in [None, Some(" ".to_string())] {
+        let mut deck = full();
+        deck.also[0].title = title;
+        let markdown = written(&deck);
+        assert!(markdown.contains("\n- PAY-2\n"), "{markdown}");
+        let link = "\n- [PAY-2](https://shop.example/browse/PAY-2)\n";
+        assert!(markdown.contains(link), "{markdown}");
+    }
 }
 
 #[test]
@@ -453,6 +469,9 @@ fn a_gap_alone_gets_a_last_slide_too() {
     let mut deck = full();
     deck.also.clear();
     deck.next.clear();
+    deck.unknown = vec![line("PAY-4", "Pay by post")];
+    assert!(written(&deck).contains("\n\nNot everything could be read.\n\n::: notes"));
+    deck.unknown.clear();
     deck.unread = vec![unread_stories()];
     let markdown = written(&deck);
     let slide = "# What else was done, and what comes next\n\nNot everything could be read.\n";
