@@ -5,23 +5,31 @@
 
 use tokio::task::spawn_blocking;
 
-use super::failure::failed;
+use super::failure::{OR_DROP, failed, question};
 use crate::domain::weakened::{self, NotRead, Text, WantedTexts, WeakChange, weakened_from};
 use crate::engine::works::Failure;
 use crate::git::{
     self, Commit, FileKind, FilePair, FileSide, GitError, Store, WorkFolder, WorkFolders,
 };
 
-/// All that `folder` has weakened since `main`, for a repo whose tests are run with
-/// this command.
+/// All that `head` has weakened since `main`, for a repo whose tests are run with this
+/// command. `head` has to be the newest commit in `folder`: with another one on top, it can't
+/// be pushed, and the user has to know that before they judge its changes.
 pub(super) async fn weakened(
     folders: &WorkFolders,
     folder: &WorkFolder,
     main: &Commit,
+    head: &Commit,
     command: &str,
 ) -> Result<Vec<WeakChange>, Failure> {
-    let head = folders.newest(folder).await.map_err(failed)?.commit;
-    let changes = changes(folders, folder, main, &head).await?;
+    if folders.newest(folder).await.map_err(failed)?.commit != *head {
+        let start: String = head.to_string().chars().take(8).collect();
+        return Err(question(format!(
+            "The branch has other commits by now. Move yours to another branch, and put this \
+             one back to the commit {start}{OR_DROP}"
+        )));
+    }
+    let changes = changes(folders, folder, main, head).await?;
     if changes.is_empty() {
         return Ok(Vec::new());
     }

@@ -115,6 +115,12 @@ impl Site {
         committed.expect("commit").expect("a commit")
     }
 
+    /// Looks at the newest commit.
+    async fn inspect(&self) -> Result<Vec<WeakChange>, Failure> {
+        let newest = self.folders.newest(&place()).await.expect("a commit");
+        self.folders.inspect(&place(), &newest.commit).await
+    }
+
     /// Somebody changes main on GitHub.
     fn main_moves(&self, name: &str, text: &str) -> Sha {
         self.world.write(&format!("repo/{name}"), text);
@@ -711,12 +717,12 @@ async fn a_test_that_is_gone_is_a_weakened_check() {
     let base = site.make().await;
     site.write("new.rs", "pub fn new() {}\n").await;
     let head = site.commit(&base).await;
-    assert_eq!(site.folders.inspect(&place()).await, Ok(vec![]));
+    assert_eq!(site.inspect().await, Ok(vec![]));
 
     let one = TESTS.split_inclusive("}\n").next().expect("a test");
     site.write("tests/total.rs", one).await;
     let head = site.commit(&head).await;
-    let weak = site.folders.inspect(&place()).await.expect("a look");
+    let weak = site.inspect().await.expect("a look");
     let [WeakChange::Check(gone)] = &weak[..] else {
         panic!("one test: {weak:?}");
     };
@@ -729,10 +735,10 @@ async fn a_test_that_is_gone_is_a_weakened_check() {
     // The same again, and with a workflow it is one more.
     site.write("other.rs", "pub fn other() {}\n").await;
     let head = site.commit(&head).await;
-    assert_eq!(site.folders.inspect(&place()).await, Ok(weak.clone()));
+    assert_eq!(site.inspect().await, Ok(weak.clone()));
     site.write(".github/workflows/ci.yml", "on: push\n").await;
     site.commit(&head).await;
-    let more = site.folders.inspect(&place()).await.expect("a look");
+    let more = site.inspect().await.expect("a look");
     assert_eq!((more.len(), &more[..1]), (2, &weak[..]));
 }
 
@@ -746,7 +752,32 @@ async fn checks_that_main_got_meanwhile_count() {
     site.main_moves(".github/workflows/ci.yml", &format!("on: push\n{steps}"));
     site.write("scripts/check.sh", "true\n").await;
     site.commit(&base).await;
-    let weak = site.folders.inspect(&place()).await.expect("a look");
+    let weak = site.inspect().await.expect("a look");
+    assert_eq!(weak.len(), 1);
+}
+
+/// Or the first commit could be pushed unseen, once the second one is gone again.
+#[tokio::test]
+async fn a_commit_by_hand_does_not_hide_what_the_work_has_weakened() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write(".github/workflows/ci.yml", "on: push\n").await;
+    let head = site.commit(&base).await;
+    let folder = site.folder().await;
+    let git = |words: &[&str]| {
+        site.world.git_in(&folder, words);
+    };
+    git(&["rm", "--quiet", ".github/workflows/ci.yml"]);
+    git(&["commit", "--quiet", "-m", "by hand"]);
+
+    let refused = site.folders.inspect(&place(), &head).await;
+
+    let failure = refused.expect_err("another commit");
+    assert!(!failure.again, "{failure:?}");
+    assert!(failure.why.contains(&head.0[..8]), "{failure:?}");
+
+    git(&["reset", "--quiet", "--hard", &head.0]);
+    let weak = site.folders.inspect(&place(), &head).await.expect("a look");
     assert_eq!(weak.len(), 1);
 }
 
@@ -756,7 +787,7 @@ async fn without_the_newest_main_nobody_inspects() {
     let site = Site::new().await;
     site.make().await;
     fs::rename(site.world.path("remote"), site.world.path("away")).expect("rename");
-    let failure = site.folders.inspect(&place()).await.expect_err("no");
+    let failure = site.inspect().await.expect_err("no");
     assert!(failure.again, "{failure:?}");
 }
 
@@ -768,7 +799,7 @@ async fn a_script_that_the_checks_of_main_run_is_one_of_the_checks() {
     let base = site.make().await;
     site.write("scripts/check.sh", "true\n").await;
     site.commit(&base).await;
-    let weak = site.folders.inspect(&place()).await.expect("a look");
+    let weak = site.inspect().await.expect("a look");
     assert_eq!(weak.len(), 1);
 }
 
@@ -780,7 +811,7 @@ async fn a_script_of_main_that_is_no_text_makes_every_change_ask() {
     let base = site.make().await;
     site.write("new.rs", "pub fn new() {}\n").await;
     site.commit(&base).await;
-    let weak = site.folders.inspect(&place()).await.expect("a look");
+    let weak = site.inspect().await.expect("a look");
     let [WeakChange::Controls(controls)] = &weak[..] else {
         panic!("one question: {weak:?}");
     };
@@ -799,7 +830,7 @@ async fn a_test_that_nobody_can_read_any_more_asks() {
     let base = site.make().await;
     site.write("tests/total.rs", "\0").await;
     site.commit(&base).await;
-    let weak = site.folders.inspect(&place()).await.expect("a look");
+    let weak = site.inspect().await.expect("a look");
     let [WeakChange::Check(gone)] = &weak[..] else {
         panic!("one test: {weak:?}");
     };
@@ -821,7 +852,7 @@ async fn a_script_behind_a_link_is_one_of_the_checks() {
         let base = site.make().await;
         site.write(script, "true\n").await;
         site.commit(&base).await;
-        let weak = site.folders.inspect(&place()).await.expect("a look");
+        let weak = site.inspect().await.expect("a look");
         let [WeakChange::Controls(controls)] = &weak[..] else {
             panic!("one question: {weak:?}");
         };
@@ -838,10 +869,10 @@ async fn settings_in_an_old_character_set_still_name_files() {
     let base = site.make().await;
     site.write("new.rs", "pub fn new() {}\n").await;
     let head = site.commit(&base).await;
-    assert_eq!(site.folders.inspect(&place()).await, Ok(vec![]));
+    assert_eq!(site.inspect().await, Ok(vec![]));
     site.write("qa/setup.js", "\n").await;
     site.commit(&head).await;
-    let weak = site.folders.inspect(&place()).await.expect("a look");
+    let weak = site.inspect().await.expect("a look");
     assert_eq!(weak.len(), 1);
 }
 

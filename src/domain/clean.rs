@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 use super::checks::{Outcome, Presence, Weighed, has_read_all, in_order, weigh};
 use super::{Check, CheckState, Need, Required, Sha};
 use crate::clean::clean;
+use crate::domain::weakened::WeakId;
 
 pub use answers::{OwnAnswer, settles};
+pub use judged::JudgedChecks;
 pub use later::ResolvedThread;
 pub use repeats::Repeat;
 pub(super) use runs::maybe_replaced;
@@ -117,6 +119,8 @@ impl Cleanliness {
 /// Something that somebody has to fix. The most important one is first.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Flaw {
+    /// Nobody has given a reason for it. Whatever passes may only pass because of it.
+    Weakened(WeakId),
     Conflict,
     CheckFailed(String),
     /// Nobody knows how it would have ended, so it has to start again.
@@ -374,6 +378,7 @@ impl Gap {
 }
 
 mod answers;
+mod judged;
 mod later;
 mod repeats;
 mod runs;
@@ -383,6 +388,8 @@ mod text;
 mod answer_tests;
 #[cfg(test)]
 mod hidden_tests;
+#[cfg(test)]
+mod judged_tests;
 #[cfg(test)]
 mod later_tests;
 #[cfg(test)]

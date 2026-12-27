@@ -25,6 +25,7 @@ impl Cleanliness {
 impl Flaw {
     pub fn short(&self) -> &'static str {
         match self {
+            Self::Weakened(_) => "a check was weakened",
             Self::Conflict => "conflicts",
             Self::CheckFailed(_) | Self::FailedInRun { .. } => "checks failed",
             Self::CheckCancelled(_) => "a check was cancelled",
@@ -67,6 +68,10 @@ impl Gap {
 impl fmt::Display for Flaw {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Weakened(_) => f.write_str(
+                "An agent has weakened a check, and nobody has said why that is fine. \
+                 Look at it on the Agent tab of the story.",
+            ),
             Self::Conflict => {
                 f.write_str("The branch has conflicts with its target. Resolve them.")
             }

@@ -206,9 +206,9 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
-    async fn inspect(&self, work: &WorkPlace) -> Result<Vec<WeakChange>, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.inspect(&work).await })
+    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
+        let (work, commit) = (work.clone(), commit.clone());
+        self.run(|inner| async move { inner.inspect(&work, &commit).await })
             .await
     }
 

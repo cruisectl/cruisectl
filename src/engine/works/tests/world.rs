@@ -143,6 +143,10 @@ pub struct Plan {
     pub bad_read: Option<PortError>,
     /// The ID of a check that the agent weakened. See [`weak_change`].
     pub weakened: Option<String>,
+    /// The files below `.github` that every pull request changes.
+    pub changed_checks: Vec<String>,
+    /// Somebody has given all pull requests another target.
+    pub has_other_base: bool,
     /// The login that the works act for, if it isn't [`ME`].
     pub me: Option<String>,
     /// The message of all commits, if it isn't the usual one.
@@ -161,8 +165,8 @@ pub struct Plan {
     pub is_public: bool,
     /// GitHub doesn't say anything about the repo.
     pub hides_repo: bool,
-    /// Only what it says about the repo doesn't arrive.
-    pub loses_repo: bool,
+    /// How each look at the repo ends, while the rest arrives.
+    pub bad_repo: Option<PortError>,
     pub hides_places: bool,
     /// The settings don't know the repo any more.
     pub lacks_repo: bool,

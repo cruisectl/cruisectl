@@ -323,14 +323,15 @@ impl Folders for GitFolders {
         Ok(committed.commit.as_ref().map(sha))
     }
 
-    async fn inspect(&self, work: &WorkPlace) -> Result<Vec<WeakChange>, Failure> {
+    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
         // The last fetch can be hours ago, and what the checks use can have changed since.
         let folders = self.linked.newest(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
         let (_, repo) = self.linked.settings_of(&work.repo).await?;
         let main = main_of(&folders).await?;
         let command = repo.test.unwrap_or_default();
-        inspect::weakened(&folders, &folder, &main, &command).await
+        let commit = commit_of(commit)?;
+        inspect::weakened(&folders, &folder, &main, &commit, &command).await
     }
 
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
