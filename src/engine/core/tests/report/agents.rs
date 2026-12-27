@@ -196,7 +196,7 @@ async fn an_undone_move_and_a_session_get_the_new_key_too() {
 async fn only_a_few_unknown_stories_are_looked_up() {
     let t = synced_engine().await;
     let lines: Vec<_> = (1..=9)
-        .map(|number| line(later(number), "move to Done", &format!("OLD-{number}")))
+        .map(|number| line(later(number), "move to Done", &format!("ZIP-{number}")))
         .collect();
     t.write_log(&lines);
     t.write_log(&[line(later(0), "move to Done", STORY)]);
@@ -206,7 +206,7 @@ async fn only_a_few_unknown_stories_are_looked_up() {
     assert_eq!(facts.items.len(), 10);
     let mut asked = t.fake.details_of.lock().expect("lock").clone();
     asked.sort();
-    assert_eq!(asked, [1, 2, 3, 4, 5].map(|x| key(&format!("OLD-{x}"))));
+    assert_eq!(asked, [1, 2, 3, 4, 5].map(|x| key(&format!("ZIP-{x}"))));
 }
 
 #[tokio::test(start_paused = true)]

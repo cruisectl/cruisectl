@@ -60,7 +60,11 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
         let work = &saved.work;
         let account = saved.beside.account.as_ref();
         let trace = Trace {
-            agent: named(saved.beside.agent.as_ref()),
+            agent: saved
+                .beside
+                .agent
+                .clone()
+                .unwrap_or_else(|| SOME_AGENT.into()),
             story: is_here(account.map(|x| &x.site)).then(|| work.story.clone()),
             repo: work.repo.clone(),
             branch: work.branch.clone(),
@@ -71,7 +75,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
     }
     for (farewell, site) in &past.farewells {
         let trace = Trace {
-            agent: named(farewell.agent.as_ref()),
+            agent: farewell.agent.clone(),
             story: is_here(site.as_ref()).then(|| farewell.story.clone()),
             repo: farewell.repo.clone(),
             branch: farewell.branch.clone(),
@@ -94,10 +98,6 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
         works.add(trace, steps, time);
     }
     works
-}
-
-fn named(agent: Option<&String>) -> String {
-    agent.map_or(SOME_AGENT, String::as_str).into()
 }
 
 fn steps(past: &Past, work: WorkId) -> &[StepLine] {

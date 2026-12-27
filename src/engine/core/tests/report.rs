@@ -45,6 +45,14 @@ impl Setup {
         }
     }
 
+    async fn today(&self) -> Facts {
+        let today = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
+        let next = today.tomorrow().expect("a day");
+        let period = Period::of_days(today, next, &TimeZone::UTC).expect("a period");
+        let report = self.try_report(ReportOf::Days(period)).await;
+        report.expect("a report").facts
+    }
+
     async fn report(&self) -> Facts {
         self.try_report(days()).await.expect("a report").facts
     }
@@ -97,26 +105,27 @@ async fn a_damaged_work_or_step_is_named() {
     }
 }
 
-/// It takes a moment until the disk has it.
+/// The log is saved in the background.
 #[tokio::test(start_paused = true)]
 async fn what_was_done_just_now_is_in_the_report() {
-    let t = synced_engine().await;
-    let other = rusqlite::Connection::open(database(&t.dir)).expect("open");
-    other.execute_batch("BEGIN IMMEDIATE").expect("lock");
-    let unlock = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
-        other.execute_batch("ROLLBACK").expect("unlock");
-    });
-    t.act(move_to(STORY, "Done")).await;
-    t.fake.jira_did.lock().expect("lock").1 = Err(PortError::Offline);
-    let today = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
-    let next = today.tomorrow().expect("a day");
-    let period = Period::of_days(today, next, &TimeZone::UTC).expect("a period");
+    for (lag, count) in [(2, 1), (3600, 0)] {
+        let t = synced_engine().await;
+        t.act(move_to(STORY, "In Review")).await;
+        t.engine.saved().await;
+        t.fake.jira_did.lock().expect("lock").1 = Err(PortError::Offline);
+        let before = t.today().await.items.len();
+        t.engine.lock().store.be_slow(Duration::from_secs(lag));
+        t.engine.lock().store.add_entry(LogEntry {
+            at: Timestamp::now(),
+            ..line(later(0), "move to Done", STORY)
+        });
+        let start = Instant::now();
 
-    let report = t.try_report(ReportOf::Days(period)).await;
+        let facts = t.today().await;
 
-    assert_eq!(report.expect("a report").facts.items.len(), 1);
-    unlock.join().expect("no panic");
+        assert_eq!((before, facts.items.len()), (1, 1 + count), "{lag}");
+        assert!(start.elapsed() < Duration::from_secs(40), "{lag}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -216,6 +225,7 @@ async fn a_new_login_at_github_gets_nothing_either() {
 #[tokio::test(start_paused = true)]
 async fn a_new_login_is_named_even_if_nothing_else_answers() {
     let t = synced_engine().await;
+    t.fake.jira_did.lock().expect("lock").0 = Duration::from_secs(9);
     let refused = PortError::Refused("GitHub is down.".into());
     *t.fake.github_did.lock().expect("lock") = (Duration::from_secs(9), Err(refused));
     let engine = t.engine.clone();

@@ -203,6 +203,7 @@ async fn what_only_the_log_has_gets_its_title_and_its_story() {
     other.id.repo = "shop/web".into();
     other.title = "Another one".into();
     let mut next = other.clone();
+    next.branch = "feat/pay-160".into();
     next.id = PrId {
         number: 8,
         ..pr_of(REPO)

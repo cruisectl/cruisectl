@@ -15,7 +15,7 @@ const NOBODY: &str = "an agent";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Farewell {
     pub work: WorkId,
-    pub agent: Option<String>,
+    pub agent: String,
     pub story: StoryKey,
     pub repo: String,
     pub branch: String,
@@ -27,7 +27,7 @@ impl Farewell {
         let work = &saved.work;
         Self {
             work: work.id,
-            agent: saved.beside.agent.clone(),
+            agent: saved.beside.agent.clone().unwrap_or_else(|| NOBODY.into()),
             story: work.story.clone(),
             repo: work.repo.clone(),
             branch: work.branch.clone(),
@@ -47,7 +47,7 @@ impl Farewell {
         };
         Some(Self {
             work: WorkId(line.id?),
-            agent: (agent != NOBODY).then(|| agent.into()),
+            agent: agent.into(),
             story: StoryKey(story.into()),
             repo: repo.into(),
             branch: branch.into(),
@@ -81,11 +81,10 @@ fn read_pr(text: &str) -> Option<PrId> {
 /// The entries of one action, which has the ID of the work.
 pub fn farewell(saved: &SavedWork, actor: Actor, at: Timestamp) -> Vec<LogEntry> {
     let farewell = Farewell::of(saved);
-    let agent = farewell.agent.as_deref().unwrap_or(NOBODY);
     let done = LogEntry {
         at,
         actor,
-        what: format!("{WHAT}{agent}"),
+        what: format!("{WHAT}{}", farewell.agent),
         target: Some(farewell.target()),
         result: "ok".into(),
         id: Some(farewell.work.0),
