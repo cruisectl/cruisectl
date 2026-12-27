@@ -4,8 +4,8 @@ use std::fmt;
 
 use super::copilot::unclear_review;
 use super::{
-    Change, Hold, LeftOver, LimitKind, MERGES, Need, Open, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
-    Standstill, Step, Why,
+    Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
+    RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
 };
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
@@ -211,8 +211,41 @@ fn question(need: &Need) -> String {
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
+        Need::LinesLost(files) => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+/// Git only compares lines, so nobody says here that something is lost for sure.
+fn lines_lost(files: &[LeftWithout]) -> String {
+    let named: Vec<String> = files.iter().map(|left| quoted(&left.file.name)).collect();
+    let more = files.len().saturating_sub(3);
+    let named = match more {
+        0 => joined(&named),
+        // There can be even more, see `LOST_FILES`.
+        _ if files.len() >= LOST_FILES => format!("{} and many more files", named[..3].join(", ")),
+        1 => format!("{} and 1 more file", named[..3].join(", ")),
+        _ => format!("{} and {more} more files", named[..3].join(", ")),
+    };
+    let reasons: Vec<&str> = (files.iter())
+        .filter_map(|left| left.reason.as_deref())
+        .collect();
+    let says = match (&reasons[..], files.len()) {
+        ([], _) => "The agent gave no reason.".into(),
+        ([reason], 1) => format!("The agent left it so and says: {}.", quoted(reason)),
+        (all, many) if all.len() == many => "The agent left all of them so for a reason.".into(),
+        (all, _) => format!("The agent gave a reason for {} of them.", all.len()),
+    };
+    let look = if files.len() == 1 {
+        "that file"
+    } else {
+        "these files"
+    };
+    format!(
+        "The merge of the main branch may lack what main has changed in {named}. {says} Look at \
+         {look} in the work folder. Put back what is missing and go on, tell the agent what to \
+         do, or drop the work."
+    )
 }
 
 fn failed_elsewhere(name: &str, page: Option<&str>, more: &[String]) -> String {
@@ -348,6 +381,7 @@ fn name(point: &Open) -> String {
         Open::Remark(_) => "a comment of an AI".into(),
         Open::Finding(_) => "a finding of our review".into(),
         Open::Conflict(_) => "a conflict".into(),
+        Open::Lost(file) => format!("what the merge lacks in {}", quoted(&file.name)),
         Open::Picked { .. } => "a comment that you picked".into(),
     }
 }

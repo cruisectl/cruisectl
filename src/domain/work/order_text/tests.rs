@@ -4,6 +4,7 @@
 mod answer_tests;
 mod check_tests;
 mod comment_tests;
+mod lost_tests;
 mod settle_tests;
 
 use serde_json::{Value, json};
@@ -14,7 +15,7 @@ use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, Decision, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
 };
-use crate::domain::work::FindingId;
+use crate::domain::work::{FindingId, LostPlace, LostWhat};
 use crate::domain::{
     FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark,
     RemarkId, RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
@@ -33,6 +34,7 @@ struct Case {
     review: Option<ReviewAnswer>,
     wanted: Vec<RemarkId>,
     criteria: Vec<String>,
+    lost: Vec<LostChange>,
 }
 
 impl Case {
@@ -46,6 +48,7 @@ impl Case {
             review: Some(review(vec![finding("f", "Logs the card number.")])),
             wanted: Vec::new(),
             criteria: vec!["Visa works".into(), "Amex is refused".into()],
+            lost: Vec::new(),
         }
     }
 
@@ -106,6 +109,7 @@ impl Case {
             review: self.review.as_ref(),
             wanted: &self.wanted,
             criteria: &self.criteria,
+            lost: &self.lost,
             hide: &|text| text.replace(TOKEN, "***"),
         };
         write(&self.told, &known)
@@ -411,7 +415,7 @@ fn the_tabs_of_code_stay() {
 }
 
 /// In how many places [`with_everywhere`] puts its text.
-const PLACES: usize = 13;
+const PLACES: usize = 17;
 
 /// Every text that comes from outside.
 fn with_everywhere(text: &str) -> Case {
@@ -435,8 +439,21 @@ fn with_everywhere(text: &str) -> Case {
         job: Some(9),
     };
     let conflict = Open::Conflict(vec![text.into()]);
+    let lost = lost_tests::change(text, LostWhat::Lines);
+    let lost_point = Open::Lost(lost.file.clone());
+    let place = LostPlace {
+        missing: vec![text.into()],
+        still_there: vec![text.into()],
+        ..lost.places[0].clone()
+    };
     Case {
-        told: vec![check, remark_point("r"), finding_point("f"), conflict],
+        told: vec![
+            check,
+            remark_point("r"),
+            finding_point("f"),
+            conflict,
+            lost_point,
+        ],
         failures: vec![(7, failure(vec![job]))],
         are_logs_read: true,
         pages: Vec::new(),
@@ -444,6 +461,11 @@ fn with_everywhere(text: &str) -> Case {
         review: Some(review(vec![finding])),
         wanted: Vec::new(),
         criteria: vec![text.into()],
+        lost: vec![LostChange {
+            places: vec![place],
+            elsewhere: vec![(text.into(), 1)],
+            ..lost
+        }],
     }
 }
 

@@ -365,7 +365,10 @@ impl Folders for World {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+    ) -> Result<LoopCommit, Failure> {
+        if let Some(line) = self.lost_now(work).await {
+            return Ok(LoopCommit::Lacks(vec![lost_line(&line).file]));
+        }
         let expected = self.truth().plan.message.clone();
         assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
         let commit_all = |truth: &mut Truth| {
@@ -392,7 +395,18 @@ impl Folders for World {
         // As in Git, the merge is only over some steps after its commit.
         self.in_folder(work, |truth| truth.folder(work).half_merge = None)
             .await;
-        Ok(commit)
+        Ok(LoopCommit::Made(commit))
+    }
+
+    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure> {
+        if self.truth().plan.is_lost_unread {
+            return Err(Failure {
+                why: "Git can't compare the files".into(),
+                again: false,
+            });
+        }
+        let lost = self.lost_now(work).await;
+        Ok(lost.map(|line| lost_line(&line)).into_iter().collect())
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
@@ -500,5 +514,38 @@ impl Folders for World {
         };
         self.in_folder(work, leave).await;
         Ok(())
+    }
+}
+
+impl World {
+    /// The line that main has and the half merge in the folder lacks.
+    async fn lost_now(&self, work: &WorkPlace) -> Option<String> {
+        let look = |truth: &mut Truth| {
+            let wanted = truth.plan.main_wants.clone();
+            let folder = truth.folder(work);
+            let waits = folder.half_merge.is_some();
+            let is_lost = |wanted: &String| waits && !folder.files.contains(wanted);
+            wanted.filter(is_lost)
+        };
+        self.in_folder(work, look).await
+    }
+}
+
+/// The file `a.rs` lacks this line of the main branch.
+pub fn lost_line(line: &str) -> LostChange {
+    LostChange {
+        file: LostFile {
+            id: LostId(line.into()),
+            name: "a.rs".into(),
+        },
+        what: LostWhat::Lines,
+        places: vec![LostPlace {
+            line: 1,
+            was_in_conflict: true,
+            missing: vec![line.into()],
+            still_there: Vec::new(),
+        }],
+        more: 0,
+        elsewhere: Vec::new(),
     }
 }

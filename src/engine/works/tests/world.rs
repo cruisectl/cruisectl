@@ -92,6 +92,9 @@ pub struct Plan {
     pub is_endless: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
+    /// The solution of a conflict has to have this.
+    pub main_wants: Option<String>,
+    pub is_lost_unread: bool,
     /// The conversation is gone when an agent wants to go on with it.
     pub loses_conversation: bool,
     /// Nobody can tell whether a program of the last engine still runs.

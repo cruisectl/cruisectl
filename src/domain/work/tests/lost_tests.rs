@@ -1,0 +1,217 @@
+//! The solution of a conflict lacks something of the main branch.
+
+use super::support::*;
+use crate::domain::RemarkId;
+use crate::domain::work::rules::LOST_TRIES;
+use crate::domain::work::*;
+
+const MEANT: &str = "Both rules are in one line now";
+
+fn lost(name: &str) -> LostFile {
+    LostFile {
+        id: LostId(format!("what {name} lacks")),
+        name: name.into(),
+    }
+}
+
+fn point(name: &str) -> Open {
+    Open::Lost(lost(name))
+}
+
+/// The agent has solved a conflict, and the tests are green.
+fn solved() -> Work {
+    let work = checking(queued());
+    let mut facts = facts(&work);
+    facts.evidence.conflict = Some(true);
+    let work = told(&work, facts).work;
+    let end = Yield::MergedMain(Merged::Conflict {
+        files: vec!["a.rs".into()],
+        tree: Tree("in conflict".into()),
+    });
+    let work = send(&work, &ends(&work, StepEnd::Done(end))).work;
+    until(work, Step::Commit)
+}
+
+/// Git refuses the commit.
+fn lacks(work: &Work, names: &[&str]) -> Next {
+    let files = names.iter().map(|name| lost(name)).collect();
+    send(work, &ends(work, StepEnd::Done(Yield::Lacks(files))))
+}
+
+/// The agent leaves these as they are, and changes nothing.
+fn insists(work: &Work, names: &[&str]) -> Work {
+    let answers = names.iter().map(|name| Answer {
+        point: point(name),
+        how: Settled::Rejected(MEANT.into()),
+    });
+    let end = Yield::Files {
+        tree: last_files(work),
+        answers: answers.collect(),
+        not_told: Vec::new(),
+        to_know: None,
+    };
+    send(work, &ends(work, StepEnd::Done(end))).work
+}
+
+fn before(work: &Work) -> Vec<Open> {
+    work.step.as_ref().expect("a step").before.told.clone()
+}
+
+fn left(name: &str, reason: Option<&str>) -> LeftWithout {
+    LeftWithout {
+        file: lost(name),
+        reason: reason.map(Into::into),
+    }
+}
+
+#[test]
+fn the_agent_hears_first_what_the_merge_lacks() {
+    let work = solved();
+
+    let next = lacks(&work, &["a.rs", "b.rs"]);
+
+    assert_eq!(does(&next), Step::Fix);
+    assert_eq!(before(&next.work), [point("a.rs"), point("b.rs")]);
+    assert_eq!(next.work.round, work.round, "it is still the same merge");
+}
+
+#[test]
+fn what_the_agent_puts_back_needs_no_user() {
+    let fix = lacks(&solved(), &["a.rs"]).work;
+    let commit = until(fix, Step::Commit);
+
+    let next = send(&commit, &well(&commit));
+
+    assert_eq!((does(&next), &next.work.open), (Step::Inspect, &vec![]));
+    assert_eq!(next.work.counts.lost, 0, "another merge begins anew");
+}
+
+#[test]
+fn what_the_agent_leaves_out_on_purpose_is_a_question_with_its_reason() {
+    let fix = lacks(&solved(), &["a.rs"]).work;
+    let testing = insists(&fix, &["a.rs"]);
+    assert_eq!(testing.hold, None);
+    let commit = until(testing, Step::Commit);
+
+    let asked = lacks(&commit, &["a.rs"]).work;
+
+    let expected = Need::LinesLost(vec![left("a.rs", Some(MEANT))]);
+    assert_eq!(need(&asked), &expected);
+    // They may have changed the files.
+    let on = wish(&asked, Wish::Go);
+    assert_eq!(does(&looked(on)), Step::Test);
+}
+
+#[test]
+fn only_what_has_no_reason_yet_goes_back_to_the_agent() {
+    let fix = lacks(&solved(), &["a.rs"]).work;
+    let commit = until(insists(&fix, &["a.rs"]), Step::Commit);
+
+    let next = lacks(&commit, &["a.rs", "b.rs"]);
+
+    assert_eq!(does(&next), Step::Fix);
+    assert_eq!(before(&next.work), [point("b.rs")]);
+}
+
+/// Otherwise two that never agree would cost money without an end.
+#[test]
+fn an_agent_that_says_nothing_about_it_is_told_only_so_often() {
+    let mut work = solved();
+    for _ in 0..LOST_TRIES {
+        let next = lacks(&work, &["a.rs"]);
+        assert_eq!(does(&next), Step::Fix);
+        work = until(next.work, Step::Commit);
+    }
+
+    let asked = lacks(&work, &["a.rs"]).work;
+
+    assert_eq!(need(&asked), &Need::LinesLost(vec![left("a.rs", None)]));
+}
+
+#[test]
+fn a_word_of_the_user_reaches_the_agent_with_all_that_is_missing() {
+    let fix = lacks(&solved(), &["a.rs"]).work;
+    let commit = until(insists(&fix, &["a.rs"]), Step::Commit);
+    let asked = lacks(&commit, &["a.rs"]).work;
+
+    let next = wish(&asked, Wish::SendBack("Put it back".into()));
+
+    assert_eq!(does(&next), Step::Fix, "and no new merge");
+    assert_eq!(before(&next.work), [point("a.rs"), order(1, "Put it back")]);
+}
+
+#[test]
+fn another_open_point_stays_open() {
+    let remark = Open::Remark(RemarkId("r".into()));
+    let work = solved();
+    let open = vec![remark.clone()];
+
+    let next = lacks(&Work { open, ..work }, &["a.rs"]);
+
+    assert_eq!(before(&next.work), [point("a.rs"), remark]);
+}
+
+/// A new merge finds anew what it lacks.
+#[test]
+fn a_new_merge_forgets_what_the_last_one_lacked() {
+    let work = Work {
+        open: vec![point("a.rs")],
+        ..checking(queued())
+    };
+    let mut facts = facts(&work);
+    facts.evidence.conflict = Some(true);
+    let merging = told(&work, facts).work;
+    let merging = Work {
+        open: vec![point("a.rs")],
+        ..merging
+    };
+    let end = Yield::MergedMain(Merged::Conflict {
+        files: vec!["a.rs".into()],
+        tree: Tree("in conflict".into()),
+    });
+
+    let next = send(&merging, &ends(&merging, StepEnd::Done(end)));
+
+    assert_eq!(before(&next.work), [Open::Conflict(vec!["a.rs".into()])]);
+}
+
+#[test]
+fn the_question_names_the_files_and_the_reason() {
+    let one = Need::LinesLost(vec![left("src/a.rs", Some(MEANT))]).to_string();
+    assert_eq!(
+        one,
+        "The merge of the main branch may lack what main has changed in \"src/a.rs\". The agent \
+         left it so and says: \"Both rules are in one line now\". Look at that file in the work \
+         folder. Put back what is missing and go on, tell the agent what to do, or drop the work."
+    );
+    let names = ["a", "b", "c", "d", "e"];
+    let many = names.map(|name| left(name, None)).to_vec();
+    let hold = Hold::Needs(Need::LinesLost(many));
+    let text = hold.to_string();
+    assert!(
+        text.contains("in \"a\", \"b\", \"c\" and 2 more files."),
+        "{text}"
+    );
+    assert!(text.contains("The agent gave no reason."), "{text}");
+    assert_eq!(
+        hold.details(),
+        ["a", "b", "c", "d", "e"].map(|name| format!("\"{name}\""))
+    );
+}
+
+#[test]
+fn all_reasons_stand_beside_the_question() {
+    let hold = Hold::Needs(Need::LinesLost(vec![
+        left("a.rs", Some("One")),
+        left("b.rs", Some("Two")),
+        left("c.rs", None),
+    ]));
+
+    let text = hold.to_string();
+
+    assert!(
+        text.contains("The agent gave a reason for 2 of them."),
+        "{text}"
+    );
+    assert_eq!(hold.unsaid(), ["a.rs: One", "b.rs: Two"]);
+}

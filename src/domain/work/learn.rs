@@ -134,6 +134,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         | (Step::Fix, Yield::OnlyWords { .. })
         | (Step::Test, Yield::Tested { .. })
         | (Step::ReadFolder, Yield::Read(_))
+        | (Step::Commit, Yield::Lacks(_))
         | (Step::Inspect, Yield::Inspected(_))
         | (Step::MergeMain, Yield::MergedMain(_))
         | (Step::Describe | Step::Retitle, Yield::Nothing | Yield::Noted(_)) => work,
@@ -142,7 +143,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
     Some(work)
 }
 
-/// All comments that were rejected so far. Only one that the agent was told
+/// All points that were rejected so far. Only one that the agent was told
 /// about can be rejected, and only with a reason. One that it has fixed after all isn't
 /// rejected any more.
 fn rejected(work: &Work, record: &StepRecord, answers: &[Answer]) -> Vec<Rejection> {
@@ -154,9 +155,8 @@ fn rejected(work: &Work, record: &StepRecord, answers: &[Answer]) -> Vec<Rejecti
         }),
         _ => None,
     });
-    let is_comment = |point: &Open| matches!(point, Open::Remark(_) | Open::Finding(_));
     let new: Vec<Rejection> = new
-        .filter(|new| is_comment(&new.point) && told.contains(&new.point))
+        .filter(|new| new.point.can_be_rejected() && told.contains(&new.point))
         .collect();
     let is_fixed = |point: &Open| {
         let mut answers = answers.iter();

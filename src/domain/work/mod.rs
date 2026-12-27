@@ -63,6 +63,7 @@ mod finishing;
 mod hold;
 mod judge;
 mod learn;
+mod lost;
 mod next;
 mod order_text;
 mod own_words;
@@ -102,6 +103,7 @@ pub use hold::{
     Waited, Waiting, Why,
 };
 pub use judge::{Verdict, judge};
+pub use lost::{LOST_FILES, LeftWithout, LostChange, LostFile, LostId, LostPlace, LostWhat};
 pub use next::next;
 pub use order_text::{
     FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,

@@ -18,8 +18,8 @@ use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
 use crate::domain::weakened::{WeakChange, WeakKind};
-use crate::domain::work::{Merged, WorkId, WorkPlace};
-use crate::engine::works::{Cut, Folders};
+use crate::domain::work::{LostWhat, Merged, WorkId, WorkPlace};
+use crate::engine::works::{Cut, Folders, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;
@@ -35,6 +35,14 @@ mod reviews;
 mod texts;
 
 const BRANCH: &str = "feat/PAY-142-round-totals";
+
+/// The commit, if nothing of the main branch was missing.
+fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
+    match committed.expect("commit") {
+        LoopCommit::Made(commit) => commit,
+        LoopCommit::Lacks(files) => panic!("it lacks {files:?}"),
+    }
+}
 
 pub struct Site {
     pub world: World,
@@ -128,7 +136,7 @@ impl Site {
     async fn commit(&self, since: &Sha) -> Sha {
         let tree = self.folders.tree(&place()).await.expect("tree");
         let committed = self.folders.commit(&place(), since, &tree, "Round").await;
-        committed.expect("commit").expect("a commit")
+        made(committed).expect("a commit")
     }
 
     /// Looks at the newest commit.
@@ -267,7 +275,7 @@ async fn the_files_are_committed_and_pushed() {
     assert_eq!(site.on_github(BRANCH), Some(commit.clone()));
     let place = place();
     let again = site.folders.commit(&place, &commit, &newest.tree, "Round");
-    assert_eq!(again.await, Ok(None));
+    assert_eq!(made(again.await), None);
 }
 
 #[tokio::test]
@@ -353,6 +361,49 @@ async fn a_conflict_waits_for_the_agent_and_ends_with_the_commit() {
     let commit = site.commit(&head).await;
     let newest = site.folders.newest(&place()).await.expect("a look");
     assert_eq!((newest.commit, newest.parents), (commit, vec![head, main]));
+}
+
+/// A merge of main in which somebody has solved the conflict like this.
+async fn solved(total: &str) -> (Site, Sha) {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    let head = site.commit(&base).await;
+    site.main_moves("total.rs", "theirs\n");
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    site.write("total.rs", total).await;
+    (site, head)
+}
+
+#[tokio::test]
+async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
+    let (site, head) = solved("ours\n").await;
+    let tree = site.folders.tree(&place()).await.expect("tree");
+
+    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+
+    let lost = site.folders.lost(&place()).await.expect("a look");
+    let [lost] = &lost[..] else {
+        panic!("{lost:?}");
+    };
+    assert_eq!(committed, Ok(LoopCommit::Lacks(vec![lost.file.clone()])));
+    assert_eq!((&*lost.file.name, lost.what), ("total.rs", LostWhat::Lines));
+    assert_eq!(lost.places[0].missing, ["theirs"]);
+    assert!(lost.places[0].was_in_conflict);
+    let newest = site.folders.newest(&place()).await.expect("a look");
+    assert_eq!(newest.commit, head);
+    let again = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(again[0].file, lost.file, "an answer to it has to fit later");
+}
+
+#[tokio::test]
+async fn nothing_is_lost_once_it_is_there_again_or_without_a_merge() {
+    let (site, head) = solved("ours\n").await;
+    site.write("total.rs", "ours\ntheirs\n").await;
+    assert_eq!(site.folders.lost(&place()).await, Ok(vec![]));
+    site.commit(&head).await;
+    assert_eq!(site.folders.lost(&place()).await, Ok(vec![]));
 }
 
 #[tokio::test]

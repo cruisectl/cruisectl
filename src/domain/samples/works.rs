@@ -62,6 +62,13 @@ pub fn undo() -> Open {
     }
 }
 
+fn lost_file() -> LostFile {
+    LostFile {
+        id: LostId("l1".into()),
+        name: "a.rs".into(),
+    }
+}
+
 pub fn points() -> Vec<Open> {
     vec![
         wish(),
@@ -75,6 +82,7 @@ pub fn points() -> Vec<Open> {
         Open::Finding(FindingId("f1".into())),
         Open::Conflict(vec!["a.rs".into()]),
         Open::Weakened(WeakId("w2".into())),
+        Open::Lost(lost_file()),
     ]
 }
 
@@ -131,6 +139,10 @@ pub fn holds() -> Vec<Hold> {
         Need::MergesUsed,
         Need::ReviewsUsed,
         Need::Disputed(points()),
+        Need::LinesLost(vec![LeftWithout {
+            file: lost_file(),
+            reason: Some("It is meant so.".into()),
+        }]),
         Need::NotFinished {
             left,
             points: points(),

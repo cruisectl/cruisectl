@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, Open, Refusal, WeakId};
+use super::{Answer, LostFile, Open, Refusal, WeakId};
 use crate::domain::{PrId, ReadyAnswer, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
@@ -182,6 +182,9 @@ pub enum Yield {
     /// The newest commit, or `None` if the branch and its files are still as
     /// they were at the last commit that we know.
     Commit(Option<Sha>),
+    /// There is no commit yet, since the merge of the main branch lacks something of it in
+    /// these files.
+    Lacks(Vec<LostFile>),
     /// The weakened checks that nobody has accepted.
     Inspected(Vec<WeakId>),
     Pushed(Sha),

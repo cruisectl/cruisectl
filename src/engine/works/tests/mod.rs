@@ -17,6 +17,7 @@ mod hand_back_tests;
 mod judged_tests;
 mod login_tests;
 mod look_tests;
+mod lost_tests;
 mod old_tests;
 mod page_tests;
 mod people_tests;

@@ -4,7 +4,7 @@
 use std::iter;
 
 use super::copilot::unclear_review;
-use super::{Change, Hold, LeftOver, Need, Open, Standstill};
+use super::{Change, Hold, LeftOver, LeftWithout, Need, Open, Standstill};
 use crate::domain::quote::{in_quotes, without_quotes};
 use crate::domain::{Readiness, ReadyAnswer};
 
@@ -42,6 +42,12 @@ impl Hold {
                 .chain(more)
                 .map(|name| check(name))
                 .collect(),
+            Need::LinesLost(files) => {
+                let names = files.iter().map(|left| &left.file.name);
+                names
+                    .map(|name| format!("\"{}\"", without_quotes(name)))
+                    .collect()
+            }
             _ => Vec::new(),
         };
         unless_said(all, &need.to_string())
@@ -88,6 +94,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::CheckNeedsYou(text)
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
         Need::NotReady(answer) => about_story(answer),
+        Need::LinesLost(files) => reasons(files),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)
         | Need::NoProgress { open, .. }
@@ -110,6 +117,20 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Unproven(_)
         | Need::WaitedTooLong(_) => Vec::new(),
     }
+}
+
+/// Why the agent has left these files without something of the main branch. A single one needs
+/// no name, because the question has it.
+fn reasons(files: &[LeftWithout]) -> Vec<String> {
+    let reasons = files.iter().filter_map(|left| {
+        let reason = left.reason.as_ref()?;
+        Some(if files.len() == 1 {
+            reason.clone()
+        } else {
+            format!("{}: {reason}", left.file.name)
+        })
+    });
+    reasons.collect()
 }
 
 /// Why the story isn't ready, and then the questions.
@@ -234,6 +255,11 @@ fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
             |open| matches!(open, Open::Conflict(_)),
             "a conflict",
             "{} conflicts",
+        ),
+        count(
+            |open| matches!(open, Open::Lost(_)),
+            "a file that lacks something of the main branch",
+            "{} files that lack something of the main branch",
         ),
         count(
             |open| matches!(open, Open::Picked { .. }),

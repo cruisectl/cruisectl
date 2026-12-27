@@ -440,6 +440,7 @@ fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
+        lost: 0,
         ..work.counts
     };
     Work {

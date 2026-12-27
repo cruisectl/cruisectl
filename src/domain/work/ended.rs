@@ -5,6 +5,7 @@ use uuid::Uuid;
 use super::files::{Seen, see_result, with_all_open};
 use super::judge::is_rejected;
 use super::learn::{count, learn};
+use super::lost::without_lost;
 use super::readiness::{question, without_check};
 use super::rules::{RED_TESTS, TRIES, WaitKind};
 use super::turn::{Turn, tried};
@@ -277,12 +278,13 @@ impl Turn<'_> {
             }
             (Step::ReadFolder, _) => self.after_look(work),
             (_, Yield::Tested { passed, .. }) => self.tested(work, *passed),
-            (_, Yield::Commit(new)) => self.committed(work, new.is_some()),
+            (_, Yield::Commit(new)) => self.committed(without_lost(work), new.is_some()),
+            (_, Yield::Lacks(files)) => self.lacks(work, files),
             (_, Yield::Inspected(ids)) if !ids.is_empty() => {
                 let work = self.enter(work, Phase::Doing(Step::Push));
                 self.hold(work, Hold::Weakened(ids.clone()))
             }
-            (_, Yield::MergedMain(merged)) => self.merged(work, merged),
+            (_, Yield::MergedMain(merged)) => self.merged(without_lost(work), merged),
             (Step::Push, _) if work.pr.is_none() => self.go_to(work, Step::Open),
             (Step::Folder, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
             (_, Yield::Judged(answer)) => match question(answer) {
@@ -477,11 +479,10 @@ fn over(work: Work, kind: WaitKind) -> Work {
     Work { waited, ..work }
 }
 
-/// Whether the agent was given comments of an AI and rejected every one.
+/// Whether the agent was given points that it can reject, and rejected every one.
 fn has_reasons(work: &Work, told: &[Open]) -> bool {
-    let is_comment = |open: &&Open| matches!(open, Open::Remark(_) | Open::Finding(_));
-    let mut comments = told.iter().filter(is_comment).peekable();
-    comments.peek().is_some() && comments.all(|point| is_rejected(work, point))
+    let mut points = told.iter().filter(|open| open.can_be_rejected()).peekable();
+    points.peek().is_some() && points.all(|point| is_rejected(work, point))
 }
 
 fn open_step(work: &Work, id: Uuid) -> Option<StepRecord> {

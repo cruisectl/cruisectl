@@ -9,6 +9,7 @@ mod failure;
 mod inspect;
 mod linked;
 mod live;
+mod lost;
 mod prepare;
 mod quiet;
 mod review;
@@ -40,13 +41,15 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{Merged, Tree, WorkPlace};
+use crate::domain::work::{LostChange, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, Newest, Prepared, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Prepared, RepoTemplate, Start,
+    Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Taken, WorkFolder, WorkFolders,
+    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Refused, Taken, WorkFolder,
+    WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -350,7 +353,7 @@ impl Folders for GitFolders {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+    ) -> Result<LoopCommit, Failure> {
         let (folders, folder) = self.open(work).await?;
         let since = commit_of(since)?;
         let tested = crate::git::Tree::parse(&files.0);
@@ -366,8 +369,19 @@ impl Folders for GitFolders {
             }
             None => folders.commit_all(&folder, &since, message, &agreed).await,
         };
-        let committed = committed.map_err(failed)?;
-        Ok(committed.commit.as_ref().map(sha))
+        match committed {
+            Ok(committed) => Ok(LoopCommit::Made(committed.commit.as_ref().map(sha))),
+            Err(GitError::Refused(Refused::Dropped(missing))) => {
+                Ok(LoopCommit::Lacks(lost::files(&missing)))
+            }
+            Err(error) => Err(failed(error)),
+        }
+    }
+
+    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure> {
+        let (folders, folder) = self.open(work).await?;
+        let missing = folders.lost_in_merge(&folder).await.map_err(failed)?;
+        Ok(lost::changes(&missing))
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {

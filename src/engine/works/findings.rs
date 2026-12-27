@@ -543,6 +543,10 @@ impl Findings {
             claims.rejected.extend(rejected.cloned());
         }
         for Answer { point, how } in answers {
+            // What a merge lacks is no comment.
+            if id_of(point).is_none() {
+                continue;
+            }
             let point = point.clone();
             match how {
                 Settled::Fixed => claims.points.push(point),

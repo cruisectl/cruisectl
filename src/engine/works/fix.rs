@@ -99,6 +99,11 @@ impl Words {
             why: "nobody knows which commit it is about".into(),
             again: false,
         })?;
+        let lost = if told.iter().any(|point| matches!(point, Open::Lost(_))) {
+            self.folders.lost(&work.place()).await?
+        } else {
+            Vec::new()
+        };
         let (order, words) = {
             let facts = PointFacts {
                 head,
@@ -109,6 +114,7 @@ impl Words {
                 review: findings.review(),
                 wanted: findings.wanted(),
                 criteria: &story.criteria,
+                lost: &lost,
                 hide: &|text| self.hidden.redact(text),
             };
             let now = known.now(told);

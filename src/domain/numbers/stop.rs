@@ -76,7 +76,7 @@ impl StopKind {
                 Need::Unproven(_) => Self::NotProven,
                 Need::WaitedTooLong(why) => Self::of_wait(*why),
                 Need::ConflictUnclear | Need::StepUnclear(_) => Self::Unclear,
-                Need::Disputed(_) => Self::Disputed,
+                Need::Disputed(_) | Need::LinesLost(_) => Self::Disputed,
                 Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => Self::OpenWithTeam,
                 Need::ForeignCommit | Need::PrClosed(_) => Self::ChangedOutside,
                 Need::NotReadable(_) => Self::NotReadable,
