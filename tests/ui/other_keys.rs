@@ -37,13 +37,11 @@ fn open_any(screen: &str, data: Snapshot) -> Ui {
 }
 
 #[test]
-fn letters_that_come_later_say_so() {
+fn a_letter_that_comes_later_says_so() {
     for screen in everywhere() {
-        for letter in "mt".chars() {
-            let mut ui = open_any(screen, snapshot());
-            assert_eq!(ui.keys(&letter.to_string()), []);
-            assert_eq!(ui.bottom(), " Not available yet.", "{screen} {letter}");
-        }
+        let mut ui = open_any(screen, snapshot());
+        assert_eq!(ui.keys("m"), []);
+        assert_eq!(ui.bottom(), " Not available yet.", "{screen}");
     }
 }
 

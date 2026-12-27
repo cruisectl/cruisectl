@@ -55,7 +55,7 @@ fn deployment(run: &Run) -> String {
     }
 }
 
-fn is_on_default_branch(s: &Index, run: &Run) -> bool {
+pub(super) fn is_on_default_branch(s: &Index, run: &Run) -> bool {
     let repo = s.repos.iter().find(|repo| repo.id == run.repo);
     match repo.and_then(|repo| repo.default_branch.as_ref()) {
         Some(branch) => run.branch == *branch,
@@ -64,7 +64,7 @@ fn is_on_default_branch(s: &Index, run: &Run) -> bool {
 }
 
 /// Whether the run belongs to a pull request whose story an agent is working on.
-fn agent_works_on(s: &Index, run: &Run) -> bool {
+pub(super) fn agent_works_on(s: &Index, run: &Run) -> bool {
     s.prs
         .iter()
         .filter(|pr| pr.story.as_ref().is_some_and(|key| s.has_agent(key)))

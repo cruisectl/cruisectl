@@ -33,6 +33,7 @@ mod runner;
 #[cfg(test)]
 pub(crate) mod samples;
 mod start;
+mod steps;
 mod task;
 mod test_run;
 #[cfg(test)]
@@ -48,6 +49,7 @@ pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
+pub use opencode::{local_model, quiet_here};
 pub use passed::{Ran, names_of_passed, tests_in};
 pub use program::Sign;
 pub use run::Runner;

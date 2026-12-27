@@ -402,6 +402,7 @@ impl Detail {
         let copilot = work.and_then(|work| work.copilot.as_ref());
         let asks_copilot = copilot.is_some_and(|copilot| copilot.is_question);
         let checks_again = work.is_some_and(WorkView::can_check_again);
+        let is_theirs = work.is_some_and(WorkView::can_be_handed_back);
         let in_talk = |cmd| self.name_in_talk(cmd, s).is_some();
         [
             (Cmd::Back, true),
@@ -420,7 +421,11 @@ impl Detail {
                 Cmd::WithoutCopilot,
                 !asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
+            (Cmd::Pause, on_work(Cmd::Pause)),
+            (Cmd::TakeOver, is_theirs),
+            (Cmd::Shell, is_theirs),
             (Cmd::Stop, on_work(Cmd::Stop)),
+            (Cmd::TakeOver, !is_theirs && on_work(Cmd::TakeOver)),
             (Cmd::Rerun, checks_again),
             (Cmd::Comment, in_code(Cmd::Comment)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
@@ -621,7 +626,7 @@ impl Detail {
             }
             (_, None) => match subject.run {
                 Some(run) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
-                None => doc.note("No pull request yet."),
+                None => doc.prose_note(&subject.no_prs()),
             },
         }
         doc.trim_end();

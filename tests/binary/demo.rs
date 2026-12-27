@@ -178,7 +178,7 @@ fn a_story_opens_and_closes() {
     ui.press("\r");
     ui.wait_for(&["1 Overview", "6 Checks", "Cache the lookup."]);
     ui.press("6");
-    ui.wait_until("another tab", |screen| !screen.contains("No comments."));
+    ui.wait_for(&["No pull request yet."]);
     ui.press("\x1b");
 
     ui.wait_for(&["To Do", "Card right"]);

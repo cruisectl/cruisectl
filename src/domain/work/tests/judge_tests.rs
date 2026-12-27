@@ -4,6 +4,7 @@ use jiff::SignedDuration;
 
 use super::support::*;
 use crate::domain::checks::tests::check;
+use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use crate::domain::{Check, CheckState, Gap, Sha};
 
@@ -420,6 +421,70 @@ fn a_clean_pr_that_stops_being_clean_is_fixed() {
 
     let next = told(&described, failing(&described, "lint", "bad"));
     assert_eq!(next.work.phase, Phase::Doing(Step::Fix));
+}
+
+/// The text of the pull request has a line for each of them.
+#[test]
+fn a_changed_criterion_is_told_in_the_pull_request() {
+    let with = |work: &Work, criteria: Option<&[&str]>| Facts {
+        criteria: criteria.map(ids),
+        ..facts(work)
+    };
+    // Whoever writes the text says at the end what it is about.
+    let written = |work: Work, about: Option<&[&str]>| Work {
+        described_criteria: about.map(ids),
+        ..checking(work)
+    };
+    let work = checking(queued());
+    let next = told(&work, with(&work, Some(&["Visa works"])));
+    assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
+    assert_eq!(next.work.described_criteria, None);
+    let described = written(next.work, Some(&["Visa works"]));
+    for same in [Some(&["Visa works"][..]), Some(&[" Visa\nworks "]), None] {
+        let next = told(&described, with(&described, same));
+        assert_eq!(next.work.phase, Phase::Clean, "{same:?}");
+        assert_eq!(next.order, None);
+        // While the board can't be read, nobody forgets what the text says.
+        let next = told(&next.work, with(&described, Some(&["Visa works"])));
+        assert_eq!(next.work.phase, Phase::Clean, "after {same:?}");
+    }
+
+    for others in [&["Yen work"][..], &["Visa works", "Yen work"], &[]] {
+        let next = told(&described, with(&described, Some(others)));
+        assert_eq!(next.work.phase, Phase::Doing(Step::Describe), "{others:?}");
+        let again = written(next.work, Some(others));
+        let next = told(&again, with(&again, Some(others)));
+        assert_eq!(next.work.phase, Phase::Clean, "{others:?}");
+    }
+
+    // Nobody could read the story for the text.
+    let without = Work {
+        described_criteria: None,
+        ..described
+    };
+    let next = told(&without, with(&without, None));
+    assert_eq!(next.work.phase, Phase::Clean);
+    let next = told(&next.work, with(&without, Some(&["Visa works"])));
+    assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
+}
+
+fn ids(criteria: &[&str]) -> Vec<CriterionId> {
+    criteria.iter().map(|text| CriterionId::of(text)).collect()
+}
+
+/// Whoever reads the text then has the pull request already.
+#[test]
+fn a_criterion_that_changes_later_leaves_the_text_of_the_team_alone() {
+    let work = until_clean(&checking(queued()));
+    let with_team = Facts {
+        criteria: Some(vec![CriterionId::of("Yen work")]),
+        pr: PrState::Ready,
+        ..facts(&work)
+    };
+    let next = told(&work, with_team.clone());
+    assert_eq!((next.work.phase, next.order), (Phase::WithTeam, None));
+    let next = told(&next.work, with_team);
+    assert_eq!((next.work.phase, next.order), (Phase::WithTeam, None));
 }
 
 pub fn until_clean(work: &Work) -> Work {
