@@ -105,10 +105,7 @@ impl StepHome {
 pub(super) fn open(
     data_dir: &Path,
     folder: &str,
-<<<<<<< HEAD
     how: Use,
-=======
->>>>>>> feat/codex-in-terminal
     company: &Path,
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::Codex)?;
@@ -138,7 +135,6 @@ pub(super) fn open(
         own,
         thread,
     };
-<<<<<<< HEAD
     let own = step.own.as_deref();
     match fill(
         &step.folder,
@@ -147,9 +143,6 @@ pub(super) fn open(
         own,
         &company,
     ) {
-=======
-    match fill(&step.folder, &key, &settings(folder), company) {
->>>>>>> feat/codex-in-terminal
         Ok(home) => {
             let home = AgentHome {
                 lock: Some(lock),
