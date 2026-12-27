@@ -52,7 +52,7 @@ async fn an_issue_becomes_a_story() {
             "issueType": {"name": "Bug\u{202e}"},
             "parent": {"number": 3, "repository": {"nameWithOwner": "shop/my-web"}},
             "assignedActors": {"nodes": [user(102, "lena"), user(103, "noa")]},
-            "labels": {"nodes": [{"name": "tax\u{202e}"}, null, {"name": "good first issue"}]},
+            "labels": {"nodes": [{"name": "tax\u{202e}"}, {"name": "good first issue"}]},
             "milestone": {"title": "Spring\n2027"},
             "status": planning("S3", "In progress", "started", "OPEN"),
         }),
@@ -323,6 +323,36 @@ async fn an_issue_that_github_leaves_out_is_missed() {
     let fetched = world.all().await;
     assert_eq!(fetched.cut, [ALL]);
     assert!(fetched.problems[0].ends_with("Open the repo on GitHub to see all of them."));
+}
+
+/// Otherwise the rest would look like all of them.
+#[tokio::test(start_paused = true)]
+async fn labels_and_assignees_that_github_leaves_out_are_missed() {
+    for part in [
+        json!({"labels": null}),
+        json!({"labels": {"nodes": [null, {"name": "tax"}]}}),
+        json!({"assignedActors": {"nodes": [null, user(103, "noa")]}}),
+    ] {
+        let fetched = World::pay(vec![with(issue(1), &part)]).await.all().await;
+        assert_eq!(keys(&fetched), ["shop/pay#1"], "{part}");
+        assert_eq!(fetched.cut, [ALL], "{part}");
+        assert!(fetched.problems[0].contains("left out something"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_issue_stays_without_its_refused_labels_or_milestone() {
+    for (part, path) in [
+        ("labels", "repository.issues.nodes.0.labels"),
+        ("milestone", "repository.issues.nodes.0.milestone"),
+    ] {
+        let world = World::pay(vec![with(issue(1), &json!({part: null}))]).await;
+        world.edit(|repo| repo.errors = vec![("FORBIDDEN", path)]);
+        let fetched = world.all().await;
+        assert_eq!(keys(&fetched), ["shop/pay#1"], "{part}");
+        assert_eq!(fetched.cut, [ALL], "{part}");
+        assert!(fetched.problems[0].contains("Something is FORBIDDEN"));
+    }
 }
 
 /// GitHub says only in a header that an organization wants another login.

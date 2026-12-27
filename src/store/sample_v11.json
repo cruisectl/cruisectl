@@ -1345,18 +1345,6 @@
       }
     },
     {
-      "account": null,
-      "conversation": null,
-      "folder": "/home/alex/pay",
-      "id": "00000000-0000-0000-0000-000000000003",
-      "notes": [
-        "It got no login."
-      ],
-      "program": "Shell",
-      "since": "1970-01-01T00:00:05Z",
-      "state": "Finished"
-    },
-    {
       "account": {
         "site": "github.com",
         "email": "alex",

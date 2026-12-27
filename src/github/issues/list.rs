@@ -136,6 +136,16 @@ pub(super) struct Node {
     pub status: Option<Planning>,
 }
 
+impl Node {
+    /// Whether GitHub left out a label or somebody it's assigned to, with a reason or
+    /// without one.
+    pub fn lacks_parts(&self) -> bool {
+        let labels = self.labels.as_ref().map(|labels| &labels.nodes);
+        self.assigned_actors.nodes.iter().any(Option::is_none)
+            || labels.is_none_or(|labels| labels.iter().any(Option::is_none))
+    }
+}
+
 /// The type of an issue, or a label.
 #[derive(Debug, Deserialize)]
 struct Kind {
@@ -383,6 +393,9 @@ impl All<'_> {
                     read.gaps.add(None);
                     continue;
                 };
+                if node.lacks_parts() {
+                    read.gaps.add(None);
+                }
                 let path = format!("repository.issues.nodes.{index}.status");
                 let is_unread = node.status.is_none() && refused(missing, &path).is_some();
                 read.nodes.push((node, is_unread));
