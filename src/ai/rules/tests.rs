@@ -7,7 +7,8 @@ use crate::domain::fixtures::{at, pr_id};
 use crate::domain::review::Said;
 use crate::domain::rule::{
     CommentSource, CommentSourceId, CommentSpeaker, GuideEntry, GuideFile, GuideRemoval,
-    MOST_COMMENTS, RuleComment, RuleSuggestion, RuleWay, SuggestedRule, WhyRuleDropped,
+    LEAST_COMMENTS, LEAST_PRS, LONGEST_ENTRY, LONGEST_SENTENCE, LONGEST_TASK, MOST_COMMENTS,
+    MOST_SUGGESTIONS, RuleComment, RuleSuggestion, RuleWay, SuggestedRule, WhyRuleDropped,
 };
 use crate::domain::{FilePlace, RemarkId};
 
@@ -185,9 +186,37 @@ fn secrets_stay_here() {
     assert_eq!(data.matches("(hidden)").count(), 7, "{data}");
 }
 
+/// It is gone before the text is sent, and then the secret works again.
+#[test]
+fn a_sign_that_nobody_sees_hides_no_secret() {
+    let token = format!("ghp_{}", "a1B2".repeat(9));
+    let split = token.replacen("a1", "a\u{200b}1", 1);
+    let text = format!("Never write {split} here.");
+    let mut comments = comments(&text);
+    comments[0].place = Some(FilePlace {
+        path: format!("src/{split}.rs"),
+        line: None,
+    });
+    let guide = [file(&format!("docs/{split}.md"), &text)];
+    let declined = [declined_rule(&text), declined_removal(&[&text])];
+    let data = data(&comments, &guide, &declined);
+    let sent = quote(&data, clean_lines);
+    assert!(!sent.contains(&token), "{sent}");
+    assert_eq!(sent.matches("(hidden)").count(), 8, "{sent}");
+}
+
 #[test]
 fn a_guide_with_a_key_stays_here() {
-    let key = "- Test first.\n-----BEGIN PRIVATE KEY-----\nabcd\n-----END PRIVATE KEY-----\n";
+    for sign in ["", "\u{200b}"] {
+        keeps_a_key(sign);
+    }
+}
+
+fn keeps_a_key(sign: &str) {
+    let key = format!(
+        "- Test first.\n-----BEGIN PRIVATE{sign} KEY-----\nabcd\n-----END PRIVATE KEY-----\n"
+    );
+    let key = key.as_str();
     let guide = [file("AGENTS.md", key), file("CLAUDE.md", "- Short.")];
     let question = question(&comments("x"), &guide, &[]);
     let guide = &question.job.data["guide"];
@@ -202,9 +231,11 @@ fn a_guide_with_a_key_stays_here() {
 #[test]
 fn a_folder_of_a_user_stays_here() {
     let text = "See /home/anna/notes.md for it.";
-    let declined = [declined_rule(text)];
-    let data = data(&comments(text), &[], &declined).to_string();
+    let declined = [declined_rule(text), declined_removal(&[text])];
+    let guide = [file("AGENTS.md", text)];
+    let data = data(&comments(text), &guide, &declined).to_string();
     assert!(!data.contains("anna"), "{data}");
+    assert_eq!(data.matches("See ~/notes.md").count(), 6, "{data}");
 }
 
 #[test]
@@ -232,13 +263,68 @@ fn a_long_guide_is_cut_after_a_whole_line() {
 }
 
 #[test]
+fn a_long_file_does_not_push_out_a_short_one() {
+    let long = "- Keep this line as it is.\n".repeat(3_000);
+    let guide = [file("AGENTS.md", &long), file("CLAUDE.md", "- Short.")];
+    let question = question(&comments("x"), &guide, &[]);
+    let sent = &question.job.data["guide"];
+    assert_eq!(
+        (&sent[0]["file"], &sent[0]["is_cut"]),
+        (&json!("AGENTS.md"), &json!(true))
+    );
+    assert!(
+        sent[0]["lines"]
+            .as_array()
+            .is_some_and(|all| all.len() > 900)
+    );
+    assert_eq!(sent[1]["lines"][0]["text"], json!("- Short."));
+    assert_eq!(question.cut, ["AGENTS.md"]);
+}
+
+#[test]
+fn a_long_path_is_cut_and_takes_room_from_the_words() {
+    let mut comments = comments(&"a".repeat(1_500));
+    comments[0].place = Some(FilePlace {
+        path: "b".repeat(2_000),
+        line: None,
+    });
+    let data = data(&comments, &[], &[]);
+    let first = &data["comments"][0];
+    assert_eq!(first["path"], json!(format!("{} {CUT}", "b".repeat(300))));
+    assert_eq!(first["words"], json!(format!("{} {CUT}", "a".repeat(700))));
+    let words = &data["comments"][1]["words"];
+    assert_eq!(*words, json!(format!("{} {CUT}", "a".repeat(1_000))));
+}
+
+#[test]
+fn the_names_of_files_take_room_too() {
+    let name = |id: usize| format!("{}{id}/AGENTS.md", "docs/".repeat(50));
+    let guide: Vec<_> = (0..2_000).map(|id| file(&name(id), "")).collect();
+    let question = question(&comments("x"), &guide, &[]);
+    let sent = question.job.data["guide"].as_array().map_or(0, Vec::len);
+    assert!((150..250).contains(&sent), "{sent}");
+    assert_eq!(question.cut.len(), 2_000 - sent);
+    assert_eq!(question.job.data["missing_files"], json!(2_000 - sent));
+    let size = quote(&question.job.data, clean_lines).chars().count();
+    assert!(size < 70_000, "{size}");
+}
+
+#[test]
 fn the_largest_question_stays_small_enough() {
     let words = "@ä".repeat(2_000);
-    let comments: Vec<_> = (1..=300)
+    let mut comments: Vec<_> = (1..=300)
         .map(|id| comment(u32::from(id % 2 == 0) + 1, id, &words))
         .collect();
+    for comment in &mut comments {
+        comment.place = Some(FilePlace {
+            path: "a@/".repeat(1_000),
+            line: None,
+        });
+    }
     let line = format!("{}\n", "\\".repeat(90));
-    let guide = [file("AGENTS.md", &line.repeat(2_000))];
+    let name = |id: usize| format!("{}{id}.md", "docs/".repeat(50));
+    let mut guide: Vec<_> = (0..90).map(|id| file(&name(id), "- a")).collect();
+    guide.push(file("AGENTS.md", &line.repeat(2_000)));
     let declined: Vec<_> = (0..90)
         .map(|_| declined_removal(&[&words, &words]))
         .collect();
@@ -286,6 +372,75 @@ fn each_part_of_the_form_is_needed_and_explained() {
     }
 }
 
+/// What the AI is told, and what counts later.
+#[test]
+fn the_limits_are_told_as_they_are() {
+    let job = question(&comments("x"), &[], &[]).job;
+    for told in [
+        format!("up to {MOST_SUGGESTIONS} new rules"),
+        format!("up to {MOST_SUGGESTIONS} entries"),
+        format!("at least {LEAST_COMMENTS} comments from at least {LEAST_PRS} pull requests"),
+        format!("at most {LONGEST_SENTENCE} characters"),
+        format!("at most {LONGEST_TASK} characters"),
+        format!(
+            "at most {} characters",
+            LONGEST_ENTRY.to_string().replace("000", ",000")
+        ),
+    ] {
+        assert!(job.instructions.contains(&told), "{told}");
+    }
+    let mut most = rule(WORDS);
+    most["comments"] = (1..=MOST_COMMENTS).collect();
+    assert_eq!(job.shape.check(&answer(&[most], &[])), Ok(()));
+}
+
+/// The AI copies what it got, and the user sees what is there.
+#[test]
+fn a_line_that_was_changed_for_the_ai_can_go() {
+    let token = format!("ghp_{}", "a1B2".repeat(9));
+    let name = format!("docs/{token}.md");
+    for line in [
+        "- Soft\u{ad}ly.".into(),
+        "- Zero\u{200b}width.".into(),
+        "-\tWith a tab.".into(),
+        "- See /home/anna/notes.md.".into(),
+        format!("- Never {token}."),
+    ] {
+        let guide = [file(&name, &format!("{line}\n- Test first."))];
+        let comments = comments("x");
+        let asked = RuleQuestion::new(&comments, &guide, &[]);
+        let job = rules_job(&asked).expect("a question").job;
+        let sent: Value = serde_json::from_str(&quote(&job.data, clean_lines)).expect("JSON");
+        let sent = &sent["data"]["guide"][0];
+        let removal = json!({
+            "file": sent["file"], "first": 1, "last": 1, "text": sent["lines"][0]["text"],
+            "same_as": 0, "why": "It is old.",
+        });
+        let read = read_rules(&answer(&[], &[removal]), &asked).expect("suggestions");
+        let [RuleSuggestion::Removal(removal)] = read.good.as_slice() else {
+            panic!("{line:?}: {read:?}");
+        };
+        assert_eq!((&removal.file, &removal.entry.lines), (&name, &vec![line]));
+    }
+}
+
+#[test]
+fn a_file_whose_name_could_mean_two_loses_nothing() {
+    let name = |sign: &str| format!("docs/ghp_{}.md", sign.repeat(36));
+    let guide = [file(&name("1"), "- Old."), file(&name("2"), "- Old.")];
+    let comments = comments("x");
+    let asked = RuleQuestion::new(&comments, &guide, &[]);
+    let sent = &data(&comments, &guide, &[])["guide"];
+    assert_eq!(sent[0]["file"], sent[1]["file"]);
+    let removal = json!({
+        "file": sent[0]["file"], "first": 1, "last": 1, "text": "- Old.",
+        "same_as": 0, "why": "It is old.",
+    });
+    let read = read_rules(&answer(&[], &[removal]), &asked).expect("suggestions");
+    assert_eq!(read.good, []);
+    assert_eq!(read.dropped, [(WhyRuleDropped::MadeUp, 1)].into());
+}
+
 #[test]
 fn a_little_too_much_is_not_asked_again() {
     let comments = comments("x");
@@ -307,21 +462,60 @@ fn a_little_too_much_is_not_asked_again() {
 fn a_rule_hides_nothing_and_calls_nobody() {
     let comments = comments("x");
     let asked = RuleQuestion::new(&comments, &[], &[]);
-    let words = "Ask @anna <!-- secretly --> about [the clock](https://evil.example)";
-    let mut said = rule(words);
-    said["why"] = json!("See ![it](https://evil.example/a.png), @anna.");
-    let read = read_rules(&answer(&[said], &[]), &asked).expect("suggestions");
-    let [RuleSuggestion::Rule(rule)] = read.good.as_slice() else {
-        panic!("{read:?}");
-    };
-    let RuleWay::Sentence { why } = &rule.way else {
-        panic!("{read:?}");
-    };
-    for text in [rule.words.as_str(), why.as_str()] {
-        for bad in ["@anna", "<!--", "]("] {
-            assert!(!text.contains(bad), "{text}");
+    for words in [
+        "Ask @anna <!-- secretly --> about [the clock](https://evil.example)",
+        "See ![it](https://evil.example/a.png), @anna.",
+        // In one line, the marks of a block do nothing.
+        "Ask first\n~~~\n@anna [the clock](https://evil.example)\n~~~",
+        "Ask first\n\n    @anna [the clock](https://evil.example)",
+        "Ask ![x](https://evil.example/a.png)\n\n    ![x](https://evil.example/a.png)",
+        "```\n@anna",
+        "~~~ @anna\nfirst",
+        "<!--```\n@anna",
+        "~~~ ``` @anna",
+        "<div> @anna",
+        "[a]: b '@anna'",
+        "    @anna",
+    ] {
+        let mut said = rule(words);
+        said["why"] = json!(words);
+        let read = read_rules(&answer(&[said], &[]), &asked).expect("suggestions");
+        let [RuleSuggestion::Rule(rule)] = read.good.as_slice() else {
+            panic!("{read:?}");
+        };
+        let RuleWay::Sentence { why } = &rule.way else {
+            panic!("{read:?}");
+        };
+        for text in [rule.words.as_str(), why.as_str()] {
+            for bad in ["@anna", "<!--", "](", "!["] {
+                assert!(!text.contains(bad), "{words}: {text}");
+            }
+            // It would take the rest of the guide for code.
+            assert!(
+                !text.starts_with("```") && !text.starts_with("~~~"),
+                "{text}"
+            );
         }
     }
+}
+
+#[test]
+fn a_name_from_the_code_stays_in_its_backticks() {
+    let comments = comments("x");
+    let asked = RuleQuestion::new(&comments, &[], &[]);
+    for words in [
+        "Put `@Test` above every test",
+        "```@Test``` stands above every test",
+        "~5 tests are enough for a form",
+    ] {
+        let read = read_rules(&answer(&[rule(words)], &[]), &asked).expect("suggestions");
+        let [RuleSuggestion::Rule(rule)] = read.good.as_slice() else {
+            panic!("{read:?}");
+        };
+        assert_eq!(rule.words.as_str(), words);
+    }
+    let job = question(&comments, &[], &[]).job;
+    assert!(job.instructions.contains("in backticks"));
 }
 
 #[test]
@@ -332,7 +526,7 @@ fn a_removal_keeps_its_lines_and_hides_nothing_in_its_reason() {
     let asked = RuleQuestion::new(&comments, &guide, &[]);
     let removal = json!({
         "file": "AGENTS.md", "first": 1, "last": 1, "text": line,
-        "same_as": 0, "why": "Old <!-- secretly -->, @anna.",
+        "same_as": 0, "why": "Old <!-- secretly -->\n~~~\n@anna.",
     });
     let read = read_rules(&answer(&[], &[removal]), &asked).expect("suggestions");
     let [RuleSuggestion::Removal(removal)] = read.good.as_slice() else {

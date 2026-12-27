@@ -19,9 +19,11 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::pr_text::without_secrets;
 use super::review::Said;
 use super::work::FindingId;
 use super::{FilePlace, Likeness, PrId, RemarkId};
+use crate::clean::clean_draft;
 pub use answer::{NoRuleSuggestions, read_suggestions};
 
 /// A pattern has to come from at least so many comments.
@@ -171,6 +173,12 @@ pub enum WhyRuleDropped {
     /// It says too little or too much, or no reason.
     Unclear,
     TooMany,
+}
+
+/// A part of the guide as the AI gets it. What it copies is compared with this.
+pub(crate) fn as_sent(text: &str) -> String {
+    // What nobody sees could stand in a secret, so it goes first.
+    without_secrets(&clean_draft(text))
 }
 
 impl RuleComment {

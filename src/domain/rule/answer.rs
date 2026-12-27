@@ -10,7 +10,7 @@ use super::guide::{entry_at, entry_of, in_one_line, says_something, without_empt
 use super::{
     CommentSource, GuideRemoval, LONGEST_ENTRY, LONGEST_SENTENCE, LONGEST_TASK, LONGEST_WORDS,
     MOST_SUGGESTIONS, RuleQuestion, RuleSuggestion, RuleSuggestions, RuleWay, SuggestedRule,
-    WhyRuleDropped, are_enough,
+    WhyRuleDropped, are_enough, as_sent,
 };
 use crate::domain::review::Said;
 
@@ -189,14 +189,22 @@ impl RawRemoval {
         asked: &RuleQuestion<'_>,
         others: &[GuideRemoval],
     ) -> Result<GuideRemoval, WhyRuleDropped> {
-        let mut files = asked.guide.iter();
-        let file = files.find(|file| file.name == self.file);
-        let guide = file.ok_or(WhyRuleDropped::MadeUp)?.text.as_str();
+        // Without their secrets, two names can be the same.
+        let mut files = asked
+            .guide
+            .iter()
+            .filter(|file| as_sent(&file.name) == self.file);
+        let (Some(file), None) = (files.next(), files.next()) else {
+            return Err(WhyRuleDropped::MadeUp);
+        };
+        let guide = file.text.as_str();
         let all: Vec<&str> = guide.lines().collect();
         let lines = self.first.index()?..self.last.index()? + 1;
         let named = all.get(lines.clone()).ok_or(WhyRuleDropped::MadeUp)?;
         let text = in_one_line(named.iter().copied());
-        if !says_something(&text) || text != in_one_line([self.text.as_str()]) {
+        let sent: Vec<String> = named.iter().map(|line| as_sent(line)).collect();
+        let sent = in_one_line(sent.iter().map(String::as_str));
+        if !says_something(&text) || sent != in_one_line([self.text.as_str()]) {
             return Err(WhyRuleDropped::MadeUp);
         }
         let entry = entry_of(guide, without_empty(guide, lines));
@@ -212,7 +220,7 @@ impl RawRemoval {
             }
         };
         let removal = GuideRemoval {
-            file: self.file.clone(),
+            file: file.name.clone(),
             entry,
             same_as,
             why: said(&self.why, LONGEST_WORDS)?,
