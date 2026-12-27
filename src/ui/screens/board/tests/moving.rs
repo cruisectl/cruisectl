@@ -99,13 +99,13 @@ fn the_cursor_moves_within_the_column() {
 #[test]
 fn half_a_page_is_half_of_the_visible_cards() {
     let mut ui = Ui::showing(tall_sprint(20), SMALL);
-    // Five cards fit.
-    ui.ctrl('d');
-    assert_eq!(ui.card().as_deref(), Some("PAY-3"));
+    // Eight cards fit.
     ui.ctrl('d');
     assert_eq!(ui.card().as_deref(), Some("PAY-5"));
+    ui.ctrl('d');
+    assert_eq!(ui.card().as_deref(), Some("PAY-9"));
     ui.ctrl('u');
-    assert_eq!(ui.card().as_deref(), Some("PAY-3"));
+    assert_eq!(ui.card().as_deref(), Some("PAY-5"));
     ui.keys("G");
     ui.ctrl('d');
     assert_eq!(ui.card().as_deref(), Some("PAY-20"));

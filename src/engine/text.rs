@@ -237,6 +237,10 @@ pub fn which_way(key: &StoryKey, place: &str) -> String {
     one_line(&format!("Which way should {key} go to {place}?"))
 }
 
+/// The result in the log of a move that ended well, but not by us: the story was there
+/// already, or somebody else was faster. A report finds it by this text, also in old entries.
+pub const NOTHING_CHANGED: &str = "ok, nothing to change";
+
 /// How an outcome reads in the log.
 pub fn result(outcome: &ActionOutcome) -> String {
     match outcome {

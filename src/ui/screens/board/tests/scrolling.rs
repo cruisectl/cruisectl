@@ -5,12 +5,12 @@ use crate::domain::{Run, RunState, Snapshot, Story};
 
 #[test]
 fn a_column_scrolls_and_counts_what_is_hidden() {
-    let mut ui = Ui::showing(tall_sprint(10), SMALL);
+    let mut ui = Ui::showing(tall_sprint(13), SMALL);
     assert!(ui.shows("↓ 5 below"), "{}", ui.text());
     assert!(!ui.shows("above"));
 
-    ui.keys("jjjjj");
-    assert_eq!(ui.card().as_deref(), Some("PAY-6"));
+    ui.keys("jjjjjjjj");
+    assert_eq!(ui.card().as_deref(), Some("PAY-9"));
     assert!(ui.shows("↑ 1 above "), "{}", ui.text());
     assert!(ui.shows(" ↓ 4 below"), "{}", ui.text());
     ui.keys("G");

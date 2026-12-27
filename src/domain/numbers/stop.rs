@@ -70,7 +70,9 @@ impl StopKind {
                 Need::NoChange => Self::NothingBuilt,
                 Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed => Self::RoundsUsed,
                 Need::NoProgress { .. } => Self::NoProgress,
-                Need::RerunsUsed { .. } | Need::CheckNeedsYou(_) => Self::ChecksNotGreen,
+                Need::RerunsUsed { .. } | Need::CheckNeedsYou(_) | Need::CheckElsewhere { .. } => {
+                    Self::ChecksNotGreen
+                }
                 Need::Unproven(_) => Self::NotProven,
                 Need::WaitedTooLong(why) => Self::of_wait(*why),
                 Need::ConflictUnclear | Need::StepUnclear(_) => Self::Unclear,

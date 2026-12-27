@@ -457,6 +457,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::NoProgress { .. } => "NoProgress",
             Need::RerunsUsed { .. }
             | Need::CheckNeedsYou(_)
+            | Need::CheckElsewhere { .. }
             | Need::WaitedTooLong(Why::ChecksRunning | Why::ChecksStarting | Why::ChecksDown) => {
                 "ChecksNotGreen"
             }

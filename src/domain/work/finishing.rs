@@ -4,6 +4,7 @@
 //! Nothing is pushed then without the user's word, and nothing that the user
 //! wanted or made is dropped without a question or a word about it.
 
+use super::points::is_for_agent;
 use super::turn::Turn;
 use super::{
     Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, Step, StepRecord, Work,
@@ -131,6 +132,10 @@ fn told_points(work: &Work) -> Vec<Open> {
         Some(Hold::Needs(
             Need::RoundsUsed(open) | Need::NoProgress { open, .. } | Need::Disputed(open),
         )) => other_points(open),
+        Some(Hold::Needs(Need::CheckElsewhere { .. })) => {
+            let is_named = |open: &&Open| !is_for_agent(open);
+            work.open.iter().filter(is_named).cloned().collect()
+        }
         _ => Vec::new(),
     }
 }

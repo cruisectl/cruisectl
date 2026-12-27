@@ -312,6 +312,7 @@ impl Truth {
             build.job = None;
         }
         let mut checks = vec![build, check("e2e", 7, attempt, e2e)];
+        checks.extend(self.plan.elsewhere.clone());
         let others = (100..).take(self.plan.others_fail);
         checks.extend(others.map(|run| check("other", run, 1, CheckState::Failed)));
         // Of several runs of one workflow, only the newest counts.

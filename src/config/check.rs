@@ -3,6 +3,7 @@
 mod ai;
 mod github;
 mod network;
+mod prepare;
 pub(super) mod repo;
 mod templates;
 pub(super) mod tools;

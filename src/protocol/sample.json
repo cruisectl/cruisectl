@@ -697,6 +697,7 @@
               "ends": "1970-01-01T00:00:08Z",
               "goal": "Pay in one step",
               "seen": {
+                "closed": "1970-01-01T00:00:03Z",
                 "ends": "1970-01-01T00:00:02Z",
                 "goal": "Cards",
                 "id": 1,
@@ -767,6 +768,7 @@
                   }
                 ],
                 "sprint": {
+                  "closed": "1970-01-01T00:00:03Z",
                   "ends": "1970-01-01T00:00:02Z",
                   "goal": "Cards",
                   "id": 1,
@@ -957,6 +959,29 @@
             "ToReview": {
               "repo": "shop/pay",
               "story": "PAY-1"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Report": {
+              "Sprint": 42
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Report": {
+              "Days": {
+                "from": "1970-01-01T00:00:00Z",
+                "until": "1970-01-03T00:00:00Z"
+              }
             }
           }
         }
@@ -3064,6 +3089,16 @@
           }
         ],
         "log": [
+          {
+            "actor": "Me",
+            "at": "1970-01-01T00:00:06Z",
+            "id": null,
+            "result": "ok",
+            "stage": "Finished",
+            "target": "PAY-1",
+            "undoes": "00000000-0000-0000-0000-000000000007",
+            "what": "moved"
+          },
           {
             "actor": "Me",
             "at": "1970-01-01T00:00:06Z",
@@ -9632,6 +9667,53 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "CheckElsewhere": {
+                  "more": [
+                    "vercel"
+                  ],
+                  "name": "sonar",
+                  "page": "https://sonar.example/pay/1"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002a",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -11583,6 +11665,7 @@
                     "Code": 1
                   },
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": "Pay by card",
@@ -11622,6 +11705,7 @@
                   "command": "just test",
                   "how": "NotRun",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11659,6 +11743,7 @@
                   "command": "just test",
                   "how": "Passed",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11696,6 +11781,7 @@
                   "command": "just test",
                   "how": "Signal",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11733,6 +11819,7 @@
                   "command": "just test",
                   "how": "TimeUp",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -13970,6 +14057,267 @@
       {
         "Look": {
           "answer": {
+            "Ok": {
+              "Report": {
+                "facts": {
+                  "agent_time": [
+                    {
+                      "agent": "claude",
+                      "at": "1970-01-01T00:00:05Z",
+                      "seconds": 60,
+                      "story": "PAY-1"
+                    }
+                  ],
+                  "hours": [
+                    {
+                      "day": {
+                        "At": "1970-01-01T00:00:05Z"
+                      },
+                      "minutes": 90,
+                      "source": "Jira",
+                      "story": "PAY-1"
+                    },
+                    {
+                      "day": {
+                        "On": "1970-01-02"
+                      },
+                      "minutes": 90,
+                      "source": "Typed",
+                      "story": "PAY-1"
+                    }
+                  ],
+                  "items": [
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Moved": {
+                          "Status": "Done"
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Log",
+                      "story": "PAY-1",
+                      "who": "Me"
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Moved": {
+                          "Column": {
+                            "name": "Done",
+                            "statuses": [
+                              "Closed"
+                            ]
+                          }
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Service",
+                      "story": "PAY-1",
+                      "who": {
+                        "Agent": "claude"
+                      }
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Committed": {
+                          "repo": "shop/pay",
+                          "sha": "a1b2c3",
+                          "title": "Add card form"
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Log",
+                      "story": "PAY-1",
+                      "who": {
+                        "With": "claude"
+                      }
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Opened": {
+                          "pr": {
+                            "number": 12,
+                            "repo": "shop/pay"
+                          },
+                          "title": "Add card form"
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Service",
+                      "story": "PAY-1",
+                      "who": "Me"
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Merged": {
+                          "pr": {
+                            "number": 12,
+                            "repo": "shop/pay"
+                          },
+                          "title": "Add card form"
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Log",
+                      "story": "PAY-1",
+                      "who": {
+                        "Agent": "claude"
+                      }
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Reviewed": {
+                          "pr": {
+                            "number": 12,
+                            "repo": "shop/pay"
+                          },
+                          "title": "Add card form",
+                          "verdict": "Approved"
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Service",
+                      "story": "PAY-1",
+                      "who": {
+                        "With": "claude"
+                      }
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Answered": "Story"
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Log",
+                      "story": "PAY-1",
+                      "who": "Me"
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Answered": {
+                          "Pr": {
+                            "number": 12,
+                            "repo": "shop/pay"
+                          }
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Service",
+                      "story": "PAY-1",
+                      "who": {
+                        "Agent": "claude"
+                      }
+                    },
+                    {
+                      "at": "1970-01-01T00:00:05Z",
+                      "done": {
+                        "Deployed": {
+                          "environments": [
+                            "production"
+                          ],
+                          "repo": "shop/pay",
+                          "run": 7
+                        }
+                      },
+                      "link": "https://example.com/1",
+                      "source": "Log",
+                      "story": "PAY-1",
+                      "who": {
+                        "With": "claude"
+                      }
+                    }
+                  ],
+                  "stories": [
+                    {
+                      "key": "PAY-1",
+                      "link": "https://example.com/2",
+                      "title": "Pay by card"
+                    }
+                  ],
+                  "undone": [],
+                  "unread": [
+                    {
+                      "place": "shop/pay",
+                      "what": "Stories",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "Moves",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "Commits",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "PullRequests",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "Reviews",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "Answers",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "Deployments",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "Hours",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "Something",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "WhoDidIt",
+                      "why": "GitHub didn't answer."
+                    },
+                    {
+                      "place": "shop/pay",
+                      "what": "RunningTime",
+                      "why": "GitHub didn't answer."
+                    }
+                  ]
+                },
+                "period": {
+                  "from": "1970-01-01T00:00:00Z",
+                  "until": "1970-01-03T00:00:00Z"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
             "Err": "You're offline."
           },
           "ask": 1,
@@ -14987,6 +15335,7 @@
                 "Sprint 41"
               ],
               "sprint": {
+                "closed": "1970-01-01T00:00:03Z",
                 "ends": "1970-01-01T00:00:02Z",
                 "goal": "Cards",
                 "id": 1,
@@ -15007,6 +15356,7 @@
                 "Sprint 41"
               ],
               "sprint": {
+                "closed": "1970-01-01T00:00:03Z",
                 "ends": "1970-01-01T00:00:02Z",
                 "goal": "Cards",
                 "id": 1,
@@ -15027,6 +15377,7 @@
                 "Sprint 41"
               ],
               "sprint": {
+                "closed": "1970-01-01T00:00:03Z",
                 "ends": "1970-01-01T00:00:02Z",
                 "goal": "Cards",
                 "id": 1,
@@ -15077,6 +15428,7 @@
                   }
                 ],
                 "sprint": {
+                  "closed": "1970-01-01T00:00:03Z",
                   "ends": "1970-01-01T00:00:02Z",
                   "goal": "Cards",
                   "id": 1,
