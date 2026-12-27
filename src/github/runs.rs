@@ -12,7 +12,7 @@ use self::memory::Memory;
 use self::raw::{RawJob, RawRun, RawWorkflow};
 use super::deployments;
 use super::error::Failed;
-use super::found::Found;
+use super::found::GitHubAnswer;
 use super::pages::Page;
 use super::reader::Reader;
 use crate::clean::clean;
@@ -33,7 +33,7 @@ const MOST_READ: usize = 10;
 /// other repos there as well.
 const NO_PRS: (&str, &str) = ("exclude_pull_requests", "true");
 
-type List = Arc<Found<Page<RawRun>>>;
+type List = Arc<GitHubAnswer<Page<RawRun>>>;
 
 /// Whose jobs to read, besides those of the run on the screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -100,7 +100,7 @@ impl Runs {
         let newest = asking.list(&[NO_PRS, ("per_page", NEWEST)]).await?;
         let first: Vec<&RawRun> = items(&newest).collect();
         self.learn(&mut asking, &first, round.due.workflows).await?;
-        let is_cut = matches!(*newest, Found::Part(..));
+        let is_cut = matches!(*newest, GitHubAnswer::Part(..));
         let mut lists = vec![newest];
         // A list that isn't cut has them all.
         if is_cut && round.due.waiting {
@@ -186,7 +186,7 @@ impl Runs {
         &self,
         asking: &mut Asking<'_>,
         mut ids: Vec<u64>,
-    ) -> (Vec<Arc<Found<RawRun>>>, Vec<RunId>) {
+    ) -> (Vec<Arc<GitHubAnswer<RawRun>>>, Vec<RunId>) {
         let repo = asking.round.repo;
         self.with_memory(repo, |memory| memory.sort_named(&mut ids));
         let (mut runs, mut gone) = (Vec::new(), Vec::new());
@@ -305,15 +305,15 @@ impl<'a> Asking<'a> {
         make: impl Fn(&T) -> U,
     ) -> Result<Option<Vec<U>>, Failed> {
         let query = [query, &[("per_page", PER_PAGE)]].concat();
-        let first: Arc<Found<Page<T>>> = self.get(below, &query).await?;
-        if let Found::Whole(Page(items)) = &*first {
+        let first: Arc<GitHubAnswer<Page<T>>> = self.get(below, &query).await?;
+        if let GitHubAnswer::Whole(Page(items)) = &*first {
             return Ok(Some(items.iter().map(make).collect()));
         }
         let parts = self.parts(below);
         match self.on.pages::<T>(&parts, &query, MOST_ITEMS).await? {
-            Found::Whole(items) => Ok(Some(items.iter().map(make).collect())),
-            Found::Part(items, _) if items.len() >= MOST_ITEMS => Ok(None),
-            Found::Part(..) => {
+            GitHubAnswer::Whole(items) => Ok(Some(items.iter().map(make).collect())),
+            GitHubAnswer::Part(items, _) if items.len() >= MOST_ITEMS => Ok(None),
+            GitHubAnswer::Part(..) => {
                 let text = "GitHub didn't send the whole list in time. Try again.";
                 Err(Failed::NoAnswer(text.into()))
             }
@@ -324,7 +324,7 @@ impl<'a> Asking<'a> {
         &self,
         below: &[&str],
         query: &[(&str, &str)],
-    ) -> Result<Arc<Found<T>>, Failed> {
+    ) -> Result<Arc<GitHubAnswer<T>>, Failed> {
         let answer = self.on.get(&self.parts(below), query).await?;
         Ok(answer.into_inner())
     }
@@ -362,12 +362,12 @@ fn jobs_of(run: &Run, jobs: Vec<(Option<u32>, Job)>) -> Jobs {
     Jobs::All(jobs.into_iter().map(|(_, job)| job).collect())
 }
 
-fn value<T>(found: &Found<T>) -> &T {
-    let (Found::Whole(value) | Found::Part(value, _)) = found;
+fn value<T>(found: &GitHubAnswer<T>) -> &T {
+    let (GitHubAnswer::Whole(value) | GitHubAnswer::Part(value, _)) = found;
     value
 }
 
-fn items(list: &Found<Page<RawRun>>) -> impl Iterator<Item = &RawRun> {
+fn items(list: &GitHubAnswer<Page<RawRun>>) -> impl Iterator<Item = &RawRun> {
     value(list).0.iter()
 }
 

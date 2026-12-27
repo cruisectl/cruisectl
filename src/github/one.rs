@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::error::Failed;
-use super::found::{Found, Missing};
+use super::found::{GitHubAnswer, Missing};
 use super::named_issues::CLOSES;
 use super::prs::checks::{Checks, Context, Suite, may_go_on, of_contexts, of_suite};
 use super::prs::{
@@ -588,7 +588,7 @@ async fn files_that_moved(on: &Reader, id: &PrId, all: &Gathered) -> Result<Move
     let what = || "changed files".to_string();
     Ok(match on.pages::<Listed>(&parts, &[], MOST_FILES).await {
         Ok(found) => {
-            let is_cut = matches!(found, Found::Part(..));
+            let is_cut = matches!(found, GitHubAnswer::Part(..));
             let (files, _) = found.split();
             Moved {
                 from: files

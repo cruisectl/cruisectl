@@ -11,7 +11,7 @@ use crate::domain::pr_text::{TemplateAt, choose_template};
 use crate::domain::{Deed, Made, NewPr, PrId, Sha};
 use crate::github::cloud::not_yet;
 use crate::github::error::Failed;
-use crate::github::found::Found as Read;
+use crate::github::found::GitHubAnswer;
 use crate::github::log_text::tidy;
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::{check_ref, owner_and_name};
@@ -184,7 +184,7 @@ pub(super) async fn find(on: &Reader, deed: &Deed, sent: &Sent) -> Result<Found,
         return not_yet().await;
     };
     let read = of_branch(on, repo, branch, "all").await?;
-    let is_whole = matches!(read, Read::Whole(_));
+    let is_whole = matches!(read, GitHubAnswer::Whole(_));
     // GitHub names no parts of a second.
     let since = sent
         .since
@@ -213,7 +213,7 @@ async fn of_branch(
     repo: &str,
     branch: &str,
     state: &str,
-) -> Result<Read<Vec<Listed>>, Failed> {
+) -> Result<GitHubAnswer<Vec<Listed>>, Failed> {
     let (owner, name) = owner_and_name(repo)?;
     let head = format!("{owner}:{branch}");
     let query = [("head", head.as_str()), ("state", state)];
@@ -224,8 +224,8 @@ async fn of_branch(
         all
     };
     Ok(match on.pages::<Listed>(&at, &query, MOST).await? {
-        Read::Whole(all) => Read::Whole(of_it(all)),
-        Read::Part(all, missing) => Read::Part(of_it(all), missing),
+        GitHubAnswer::Whole(all) => GitHubAnswer::Whole(of_it(all)),
+        GitHubAnswer::Part(all, missing) => GitHubAnswer::Part(of_it(all), missing),
     })
 }
 

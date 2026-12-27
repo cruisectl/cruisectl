@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::domain::{Deed, Made, RerunWhat};
 use crate::github::error::Failed;
-use crate::github::found::Found as Read;
+use crate::github::found::GitHubAnswer;
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::{check_ref, owner_and_name};
 use crate::ports::{Found, Sent};
@@ -192,7 +192,7 @@ async fn check_job(
     let at = ["repos", owner, name, "actions", "jobs", &job.to_string()];
     let read = hands.reader().get::<RawJob>(&at, &[]).await;
     let read = read.map_err(Failed::before_change)?.into_inner();
-    let (Read::Whole(job) | Read::Part(job, _)) = &*read;
+    let (GitHubAnswer::Whole(job) | GitHubAnswer::Part(job, _)) = &*read;
     let why = match job.run_attempt.map(|its| its.cmp(&attempt)) {
         _ if job.run_id != run => "This job isn't in this run. Look at the run again.",
         Some(Ordering::Less) => {
@@ -246,7 +246,7 @@ async fn read(on: &Reader, repo: &str, run: u64) -> Result<Raw, Failed> {
     let at = ["repos", owner, name, "actions", "runs", &id];
     let query = [("exclude_pull_requests", "true")];
     let read = on.get::<Raw>(&at, &query).await?.into_inner();
-    let (Read::Whole(run) | Read::Part(run, _)) = &*read;
+    let (GitHubAnswer::Whole(run) | GitHubAnswer::Part(run, _)) = &*read;
     Ok(run.clone())
 }
 
@@ -274,7 +274,7 @@ async fn find_start(
         ("exclude_pull_requests", "true"),
     ];
     let read = on.pages::<Raw>(&at, &query, MOST_FOUND).await?;
-    let Read::Whole(runs) = read else {
+    let GitHubAnswer::Whole(runs) = read else {
         return Ok(Found::Unclear);
     };
     let is_mine = |run: &&Raw| {

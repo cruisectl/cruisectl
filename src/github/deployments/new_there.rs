@@ -11,7 +11,7 @@ use tokio::time::Instant;
 
 use crate::domain::{Deployment, NewCommit, NewThere, Sha, Shipped, Unsure};
 use crate::github::error::Failed;
-use crate::github::found::Found;
+use crate::github::found::GitHubAnswer;
 use crate::github::log_text::tidy;
 use crate::github::prs::Answer;
 use crate::github::reader::Reader;
@@ -314,7 +314,7 @@ async fn page(
     on: &Reader,
     at: &[&str],
     number: usize,
-) -> Result<Arc<Found<RawComparison>>, Failed> {
+) -> Result<Arc<GitHubAnswer<RawComparison>>, Failed> {
     let (size, number) = (PAGE.to_string(), number.to_string());
     let query = [("per_page", &size[..]), ("page", &number)];
     match on.get::<RawComparison>(at, &query).await {
@@ -324,8 +324,8 @@ async fn page(
 }
 
 /// A page is always a part, and the counts tell of how much.
-fn value(found: &Found<RawComparison>) -> &RawComparison {
-    let (Found::Whole(value) | Found::Part(value, _)) = found;
+fn value(found: &GitHubAnswer<RawComparison>) -> &RawComparison {
+    let (GitHubAnswer::Whole(value) | GitHubAnswer::Part(value, _)) = found;
     value
 }
 

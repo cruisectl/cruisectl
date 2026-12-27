@@ -10,7 +10,7 @@ use tokio::time::{Instant, sleep_until, timeout_at};
 use super::budget::Api;
 use super::client::{Client, Shared};
 use super::error::{Failed, sso, write_failed};
-use super::found::Found;
+use super::found::GitHubAnswer;
 use super::graphql::{Changed, result};
 use super::keys::Locked;
 use super::line::{Whose, in_line, with_body};
@@ -106,7 +106,7 @@ impl Client {
         me: &str,
         mutation: &'static str,
         variables: Value,
-    ) -> Result<Found<Value>, Failed> {
+    ) -> Result<GitHubAnswer<Value>, Failed> {
         let shared = &*self.shared;
         let url: Url = shared.line.address(&["graphql"], &[])?;
         let body = json!({"query": mutation, "variables": variables});

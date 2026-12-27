@@ -12,7 +12,7 @@ use super::{Asking, ends_all, note};
 use crate::clean::clean;
 use crate::domain::report::{Done, Missing, Unread};
 use crate::github::error::Failed;
-use crate::github::found::Found;
+use crate::github::found::GitHubAnswer;
 use crate::github::prs::Part;
 use crate::github::workflows::owner_and_name;
 use crate::ports::GitHubActivity;
@@ -200,8 +200,8 @@ async fn one(
     let at = ["repos", owner, name, "actions", "runs", &run, "approvals"];
     let answer = asking.on.get::<Vec<Approval>>(&at, &[]).await?.into_inner();
     let approvals = match &*answer {
-        Found::Whole(approvals) => approvals,
-        Found::Part(approvals, _) => {
+        GitHubAnswer::Whole(approvals) => approvals,
+        GitHubAnswer::Part(approvals, _) => {
             let unread = &mut all.facts.unread;
             note(unread, Missing::Deployments, &waiting.repo, LEFT_OUT);
             approvals

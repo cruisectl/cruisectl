@@ -31,7 +31,7 @@ use serde_json::json;
 use super::client::Client;
 use super::error::Failed;
 use super::fake::{API, Data, Fake, Reply, Seen};
-use super::found::{Denied, Found, Missing};
+use super::found::{Denied, GitHubAnswer, Missing};
 use super::gh::Gh;
 use super::line::Webs;
 use super::login::{Token, connect_over};
@@ -112,7 +112,7 @@ async fn read(client: &Client) -> Result<Named, Failed> {
     Ok(whole(repo.into_inner().as_ref().clone()))
 }
 
-fn whole<T>(found: Found<T>) -> T {
+fn whole<T>(found: GitHubAnswer<T>) -> T {
     let (value, missing) = found.split();
     assert_eq!(missing, None);
     value

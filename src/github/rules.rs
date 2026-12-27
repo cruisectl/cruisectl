@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::error::{Failed, NOT_IN_PLAN, unreadable};
-use super::found::{Found, Missing};
+use super::found::{GitHubAnswer, Missing};
 use super::prs::Answer;
 use super::reader::Reader;
 use crate::domain::{MergeMethod, Required, Rule};
@@ -199,12 +199,12 @@ pub(super) async fn read(on: &Reader, repo: &str, branch: &str) -> Result<Rules,
     let mut rules = Rules::default();
     let parts = ["repos", owner, name, "rules", "branches", branch];
     match on.pages::<Raw>(&parts, &[], MOST_RULES).await {
-        Ok(Found::Whole(all)) => {
+        Ok(GitHubAnswer::Whole(all)) => {
             for raw in all {
                 rules.add(raw)?;
             }
         }
-        Ok(Found::Part(..)) => return Err(unreadable()),
+        Ok(GitHubAnswer::Part(..)) => return Err(unreadable()),
         Err(Failed::Refused(words)) if words.starts_with(NOT_IN_PLAN) => {}
         Err(error) => return Err(error),
     }

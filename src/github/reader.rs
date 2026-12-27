@@ -13,7 +13,7 @@ use tokio::time::Instant;
 use super::budget::{Api, Pace};
 use super::client::{Answer, Client, Fresh};
 use super::error::Failed;
-use super::found::Found;
+use super::found::GitHubAnswer;
 use super::logs::LogPart;
 use crate::domain::Person;
 
@@ -79,7 +79,7 @@ impl Reader {
         parts: &[&str],
         query: &[(&str, &str)],
         most: usize,
-    ) -> Result<Found<Vec<T>>, Failed> {
+    ) -> Result<GitHubAnswer<Vec<T>>, Failed> {
         self.0.pages(parts, query, most).await
     }
 
@@ -104,7 +104,7 @@ impl Reader {
         &self,
         query: &'static str,
         variables: Value,
-    ) -> Result<Found<T>, Failed> {
+    ) -> Result<GitHubAnswer<T>, Failed> {
         self.0.ask(query, variables).await
     }
 
@@ -176,7 +176,7 @@ impl<'a> Hands<'a> {
         latest: Instant,
         mutation: &'static str,
         variables: Value,
-    ) -> Result<Found<Value>, Failed> {
+    ) -> Result<GitHubAnswer<Value>, Failed> {
         let sending = self
             .client
             .change(Some(latest), self.me, mutation, variables);

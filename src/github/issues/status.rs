@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::clean::clean;
 use crate::domain::{BoardKind, Column, Limits, Status, StatusId};
 use crate::github::error::Failed;
-use crate::github::found::Found;
+use crate::github::found::GitHubAnswer;
 use crate::github::reader::Reader;
 
 /// The fields of a status.
@@ -67,7 +67,7 @@ impl Preview {
         on: &Reader,
         [with, without]: [&'static str; 2],
         variables: Value,
-    ) -> Result<Found<T>, Failed> {
+    ) -> Result<GitHubAnswer<T>, Failed> {
         if !self.is_unknown.load(Ordering::Relaxed) {
             match on.ask(with, variables.clone()).await {
                 Err(Failed::Refused(why)) if is_unknown_field(&why) => {}

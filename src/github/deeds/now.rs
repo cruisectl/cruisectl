@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 use crate::domain::{PrId, Sha};
 use crate::github::error::{Failed, unreadable};
-use crate::github::found::{Found as Read, Missing};
+use crate::github::found::{GitHubAnswer, Missing};
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::owner_and_name;
 
@@ -64,7 +64,7 @@ pub(super) async fn read(on: &Reader, pr: &PrId) -> Result<Option<Now>, Failed> 
 /// The answer, unless it lacks something: what GitHub refuses to give is `null`, and
 /// must not be taken for something that isn't there. Only a pull request may lack that
 /// way, which GitHub also calls an error.
-pub(super) fn whole<T>(read: Read<T>, is_gone: impl Fn(&T) -> bool) -> Result<T, Failed> {
+pub(super) fn whole<T>(read: GitHubAnswer<T>, is_gone: impl Fn(&T) -> bool) -> Result<T, Failed> {
     match read.split() {
         (answer, None) => Ok(answer),
         (answer, Some(_)) if is_gone(&answer) => Ok(answer),

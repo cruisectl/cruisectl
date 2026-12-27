@@ -11,7 +11,7 @@ use crate::domain::{
     Deed, Hunk, LineRemark, Made, PrId, ReviewKind, Sha, Side, in_quotes, is_copilot,
 };
 use crate::github::error::Failed;
-use crate::github::found::Found as Read;
+use crate::github::found::GitHubAnswer;
 use crate::github::log_text::tidy;
 use crate::github::patch::patch;
 use crate::github::prs::Part;
@@ -136,7 +136,7 @@ pub(super) async fn find(on: &Reader, deed: &Deed, sent: &Sent) -> Result<Found,
                 "requested_reviewers",
             ];
             let read = on.get::<Asked>(&at, &[]).await?.into_inner();
-            let Read::Whole(asked) = &*read else {
+            let GitHubAnswer::Whole(asked) = &*read else {
                 return Ok(Found::Unclear);
             };
             let count = people.iter().filter(|who| asked.has(who)).count();

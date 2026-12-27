@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use tokio::time::Instant;
 
 use super::error::Failed;
-use super::found::Found;
+use super::found::GitHubAnswer;
 use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::reader::Reader;
@@ -170,8 +170,8 @@ async fn whole<T: Clone + DeserializeOwned + Send + Sync + 'static>(
     query: &[(&str, &str)],
 ) -> Result<T, Failed> {
     match &*on.get::<T>(at, query).await?.into_inner() {
-        Found::Whole(value) => Ok(value.clone()),
-        Found::Part(..) => {
+        GitHubAnswer::Whole(value) => Ok(value.clone()),
+        GitHubAnswer::Part(..) => {
             let why = "GitHub didn't send all that this run waits for. Look at it on GitHub.";
             Err(Failed::Unreadable(why.into()))
         }
