@@ -168,3 +168,28 @@ fn the_screen_behind_a_story_asks_again_after_the_return() {
 
     asks_for(&mut ui, 3, &failure);
 }
+
+/// Far more than are kept of what no page shows.
+#[test]
+fn a_page_with_many_failed_runs_asks_once_for_each() {
+    let mut snapshot = snapshot();
+    let failed = snapshot.runs.iter().find(|run| run.state.has_failed());
+    let failed = failed.expect("a failed run").clone();
+    snapshot.runs.extend((1000..1025).map(|id| Run {
+        id,
+        series: format!("series {id}"),
+        ..failed.clone()
+    }));
+    let mut ui = detail(snapshot, story(148));
+    ui.keys("6");
+
+    let mut asked = Vec::new();
+    while let Some((ask, at)) = ui.looks_for(at(1)) {
+        assert!(!asked.contains(&at), "again: {at:?}");
+        asked.push(at.clone());
+        let answer = Err("GitHub can't be reached.".into());
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+
+    assert!(asked.len() >= 25, "{asked:?}");
+}
