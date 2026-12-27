@@ -1,5 +1,6 @@
 //! The place in a text: a cursor on one of its rows, and the rows around it.
 
+use crate::ui::signs::CURSOR;
 use std::cell::Cell;
 
 use ratatui::Frame;
@@ -10,8 +11,6 @@ use super::doc::{About, Doc};
 use super::search::Match;
 use crate::ui::Cmd;
 use crate::ui::hits::{Hits, RowId, Target};
-
-const CURSOR: &str = "▌";
 
 /// A row, described so that it is found again when rows come and go above.
 #[derive(Debug, Clone, Default)]
@@ -228,7 +227,7 @@ impl Pager {
                 },
             );
             if has_cursor && number == index {
-                let cursor = Line::styled(CURSOR, doc.theme.key());
+                let cursor = Line::styled(CURSOR, doc.theme.here());
                 frame.render_widget(cursor, Rect::new(area.x, y, 1, 1));
             }
             let first = matches.partition_point(|found| found.row < number);
@@ -283,6 +282,6 @@ fn mark(frame: &mut Frame, row: Rect, doc: &Doc, found: &Match) {
         width: columns(length),
         ..row
     };
-    let style = doc.theme.warning().reversed();
+    let style = doc.theme.found();
     frame.buffer_mut().set_style(place.intersection(row), style);
 }

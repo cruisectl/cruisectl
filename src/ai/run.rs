@@ -85,6 +85,7 @@ pub(super) fn writer(host: &Host, choice: &Choice) -> Result<Arc<dyn Writer>, Ai
         Program::Claude => Arc::new(Claude { model }),
         Program::Copilot => Arc::new(Copilot::new(host, model)?),
         Program::OpenCode => Arc::new(OpenCode::new(host, choice)?),
+        Program::Codex => return Err(AiError::NotYet(choice.program)),
     })
 }
 

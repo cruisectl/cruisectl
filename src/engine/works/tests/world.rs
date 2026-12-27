@@ -225,6 +225,8 @@ pub struct People {
     pub hides_talk: bool,
 }
 
+type AtPlace = Box<dyn FnMut(&str) + Send>;
+
 #[derive(Default)]
 pub struct Truth {
     pub plan: Plan,
@@ -254,6 +256,8 @@ pub struct Truth {
     pub runs: Vec<(WorkId, String)>,
     /// The places that agents got and that nobody has given back.
     pub places: usize,
+    /// Happens while an agent gets the folder with this name ready.
+    pub at_place: Option<AtPlace>,
     /// How often old things were cleaned up.
     pub cleaned: usize,
     pub agents: usize,

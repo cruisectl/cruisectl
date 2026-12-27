@@ -25,7 +25,7 @@ expression: ui.text()
    The reviewing agent says that it isn't met, and names the test
    "refunds_a_part" in src/refund.rs.
 
- ? The customer gets a mail
+ ~ The customer gets a mail
    The reviewing agent says that it is met, but names nothing that shows it.
    Nothing to open.
 

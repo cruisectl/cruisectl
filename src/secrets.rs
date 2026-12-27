@@ -5,15 +5,18 @@ pub mod jira;
 
 use std::collections::HashSet;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::thread;
 use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD_NO_PAD, BASE64_URL_SAFE_NO_PAD};
+use keyring_core::api::CredentialStoreApi;
+use keyring_core::{Entry, Error};
 use serde::Serialize;
 use tokio::sync::watch;
 use tokio::time::{Instant, timeout_at};
+use zbus_secret_service_keyring_store::Store;
 use zeroize::Zeroizing;
 
 use crate::cli::Service;
@@ -71,6 +74,10 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, service: Service) -> Result<bool, SecretError>;
 }
 
+/// The connection to the keyring. All share it, so that a locked keyring asks its
+/// owner only once at a time.
+static KEYRING: LazyLock<Option<Arc<Store>>> = LazyLock::new(|| Store::new().ok());
+
 /// The system keyring, with separate entries for each profile.
 pub struct Keyring {
     profile: String,
@@ -83,13 +90,15 @@ impl Keyring {
         }
     }
 
-    fn entry(&self, service: Service) -> Result<keyring::Entry, SecretError> {
+    fn entry(&self, service: Service) -> Result<Entry, SecretError> {
         let kind = match service {
             Service::Jira => "jira",
             Service::Github => "github",
         };
         let user = format!("{}/{kind}", self.profile);
-        keyring::Entry::new(KEYRING_NAME, &user).map_err(|_| SecretError::Unreachable)
+        let keyring = KEYRING.as_ref().ok_or(SecretError::Unreachable)?;
+        let entry = keyring.build(KEYRING_NAME, &user, None);
+        entry.map_err(|_| SecretError::Unreachable)
     }
 }
 
@@ -97,7 +106,7 @@ impl SecretStore for Keyring {
     fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
         match self.entry(service)?.get_password() {
             Ok(token) => Ok(Some(token.into())),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(Error::NoEntry) => Ok(None),
             Err(_) => Err(SecretError::Unreachable),
         }
     }
@@ -112,7 +121,7 @@ impl SecretStore for Keyring {
     fn delete(&self, service: Service) -> Result<bool, SecretError> {
         match self.entry(service)?.delete_credential() {
             Ok(()) => Ok(true),
-            Err(keyring::Error::NoEntry) => Ok(false),
+            Err(Error::NoEntry) => Ok(false),
             Err(_) => Err(SecretError::Unreachable),
         }
     }

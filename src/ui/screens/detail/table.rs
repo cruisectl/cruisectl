@@ -35,7 +35,7 @@ pub fn draw(doc: &mut Doc, lead: &Lead, rows: &[Vec<Cell>]) {
         draw_row(doc, lead, &row, &widths);
         if number < last && (number == 0 || is_wrapped) {
             let parts: Vec<String> = widths.iter().map(|width| "─".repeat(*width)).collect();
-            let line = doc.dim(parts.join(CROSSING));
+            let line = doc.edge(parts.join(CROSSING));
             push(doc, lead, vec![line], Vec::new());
         }
     }
@@ -91,7 +91,7 @@ fn draw_row(doc: &mut Doc, lead: &Lead, cells: &[Vec<Row>], widths: &[usize]) {
         let mut start = 0;
         for (column, (cell, width)) in cells.iter().zip(widths).enumerate() {
             if column > 0 {
-                spans.push(doc.dim(BORDER));
+                spans.push(doc.edge(BORDER));
             }
             let row = cell.get(y);
             let line = row.map(|row| row.line.clone()).unwrap_or_default();
@@ -122,7 +122,7 @@ fn as_list(doc: &mut Doc, lead: &Lead, rows: &[Vec<Cell>]) {
         if number > 0 {
             push(doc, lead, Vec::new(), Vec::new());
         }
-        let bar = doc.dim("│ ");
+        let bar = doc.edge("│ ");
         let lead = lead.and(bar.clone(), bar);
         let filled = row.iter().filter(|cell| !cell.is_empty());
         filled.for_each(|cell| flow(doc, &lead, cell, doc.width));

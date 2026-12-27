@@ -70,6 +70,7 @@ mod ui {
     mod pauses;
     mod pipelines;
     mod planning;
+    mod posting_answers;
     mod posts;
     mod posts_care;
     mod posts_guards;
@@ -95,6 +96,7 @@ mod ui {
     mod session_notes;
     mod settling;
     mod shell;
+    mod signs;
     mod since;
     mod size;
     mod skipped;

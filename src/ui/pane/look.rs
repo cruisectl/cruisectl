@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 
 use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
 use crate::terminal::Row;
@@ -98,7 +98,7 @@ fn checked(text: &str, width: u16) -> Cow<'_, str> {
 pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<'_>>) {
     let area = area.intersection(buffer.area);
     let rule = "─".repeat(usize::from(area.width));
-    buffer.set_stringn(area.x, area.y, rule, area.width.into(), theme.dim());
+    buffer.set_stringn(area.x, area.y, rule, area.width.into(), theme.line());
     let mut x = area.x + 1;
     for part in parts {
         // For the text with a space at both ends.
@@ -107,8 +107,8 @@ pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<
             return;
         }
         let text = format!(" {} ", fit(&part.content, room));
-        // The rule is dim, and a sign such as `TYPING` must not become that too.
-        let style = Style::new().not_dim().patch(part.style);
+        // The rule is pale, and a sign such as `TYPING` must not become that too.
+        let style = Style::new().fg(Color::Reset).not_dim().patch(part.style);
         (x, _) = buffer.set_stringn(x, area.y, text, room + 2, style);
         x += 1;
     }
@@ -117,8 +117,8 @@ pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::terminal::{Screen, Size};
-    use ratatui::style::Modifier;
+    use crate::terminal::{Colors, Rgb, Screen, Size};
+    use crate::ui::theme::Depth;
 
     /// The first row that this output leaves on a screen.
     fn row(output: &str) -> Row {
@@ -220,16 +220,23 @@ mod tests {
     }
 
     #[test]
-    fn only_what_matters_less_is_dim_in_the_head() {
-        let (area, theme) = (Rect::new(0, 0, 24, 1), Theme::default());
+    fn a_part_of_the_head_does_not_get_the_color_of_its_line() {
+        let white = Colors {
+            foreground: Some(Rgb(0, 0, 0)),
+            background: Some(Rgb(255, 255, 255)),
+            ..Colors::default()
+        };
+        let theme = Theme::default().fitted(&white, Depth::Full);
+        let area = Rect::new(0, 0, 24, 1);
         let mut buffer = Buffer::empty(area);
         let parts = vec![
             Span::styled("TYPING", theme.typing()),
-            Span::styled("title", theme.dim()),
+            Span::styled("title", theme.title()),
         ];
         draw_head(&mut buffer, area, theme, parts);
 
-        let is_dim = |x: u16| buffer[(x, 0)].modifier.contains(Modifier::DIM);
-        assert_eq!([0, 3, 12].map(is_dim), [true, false, true]);
+        let [line, typing] = [theme.line(), theme.typing()].map(|style| style.fg.expect("a color"));
+        let of = |x: u16| buffer[(x, 0)].fg;
+        assert_eq!([0, 3, 12].map(of), [line, typing, Color::Reset]);
     }
 }

@@ -127,7 +127,7 @@ impl Screen for Pipelines {
                 self.draw_list(frame, left, view, &groups);
                 let block = Block::new()
                     .borders(Borders::LEFT)
-                    .border_style(view.theme.dim())
+                    .border_style(view.theme.line())
                     .padding(Padding::left(2));
                 let inner = block.inner(right);
                 frame.render_widget(block, right);

@@ -164,7 +164,7 @@ impl<K: PartialEq> Page<K> {
         };
         hits.add_row(area, [(1, None), (room, Some(input))]);
         let spans = [
-            Span::styled("/", theme.key()),
+            Span::styled("/", theme.here()),
             Span::raw(shown),
             Span::styled(format!("{GAP}{found}"), theme.dim()),
         ];

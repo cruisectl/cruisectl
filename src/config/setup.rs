@@ -1,6 +1,7 @@
 //! The questions of the setup, except for those that need Jira.
 
 mod find;
+mod suggest;
 mod talk;
 
 use std::fs;
@@ -8,6 +9,7 @@ use std::io;
 use std::path::Path;
 
 pub use find::{FoundRepo, find_repos, github_remote};
+pub use suggest::{Gap, Installed, Suggested, SuggestedRepo, suggest};
 pub use talk::{Lines, Talk, Wait, wait_for};
 
 use super::edit::{Added, EditError, add_repo, has_repo};
@@ -57,11 +59,8 @@ fn add_found(
     if new.is_empty() && !found.is_empty() {
         talk.say("All repos there are in your settings already.")?;
     }
-    let named = new.iter().map(|repo| {
-        let short = shorten(&repo.path, target.home);
-        (expand_home(&short, target.home) == repo.path).then_some(short)
-    });
-    let named: Vec<_> = named.collect();
+    let name = |repo: &&FoundRepo| name_in_settings(&repo.path, target.home);
+    let named: Vec<_> = new.iter().map(name).collect();
     let ticked = tick_repos(talk, named.iter().flatten().cloned().collect())?;
     let mut has_added = false;
     for (FoundRepo { path, .. }, named) in new.into_iter().zip(named) {
@@ -180,6 +179,12 @@ fn ask_repos(
     Ok(found)
 }
 
+/// `None` if the settings can't hold this path, as they are UTF-8.
+fn name_in_settings(path: &Path, home: Option<&Path>) -> Option<String> {
+    let short = shorten(path, home);
+    (expand_home(&short, home) == path).then_some(short)
+}
+
 pub(super) fn shorten(path: &Path, home: Option<&Path>) -> String {
     let inside = home.and_then(|home| path.strip_prefix(home).ok());
     match inside {
@@ -189,7 +194,7 @@ pub(super) fn shorten(path: &Path, home: Option<&Path>) -> String {
     }
 }
 
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     toml::Value::String(text.to_string()).to_string()
 }
 
