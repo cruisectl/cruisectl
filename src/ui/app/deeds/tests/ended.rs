@@ -79,6 +79,29 @@ fn a_taken_form_comes_back_only_if_it_was_not_done() {
     ui.shows(NOT_DONE);
 }
 
+/// Its answer comes while nobody sees the form, or never.
+#[test]
+fn a_form_that_comes_back_asks_again_for_what_it_shows() {
+    for is_answered in [false, true] {
+        let mut ui = Ui::new();
+        ui.types("Thanks");
+        ui.press(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        let (first, _) = ui.asks_to_read(0).expect("a question");
+        ui.key(KeyCode::Enter);
+        ui.answer(question());
+        ui.key(KeyCode::Char('y'));
+        take(&mut ui);
+        if is_answered {
+            ui.look(first, Err("GitHub can't be reached.".into()));
+        }
+
+        assert!(has_form_after(&mut ui, ended(50, false)));
+
+        ui.shows("Loading");
+        assert!(ui.asks_to_read(1).is_some(), "{is_answered}");
+    }
+}
+
 /// Without a word from the engine, a text that is there says nothing.
 #[test]
 fn a_missing_doubt_is_no_end() {

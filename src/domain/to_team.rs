@@ -77,7 +77,7 @@ impl fmt::Debug for AboutWork {
             .field("findings", &self.findings)
             .field("unproven", &self.unproven)
             .field("unread", &self.unread)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

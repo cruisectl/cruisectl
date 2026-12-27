@@ -57,6 +57,14 @@ fn tick(ui: &mut Ui) -> Vec<Effect> {
     ui.app.on_tick(now())
 }
 
+/// There is one offer at a time, and at most two.
+fn offers_nothing(ui: &mut Ui) {
+    for _ in 0..3 {
+        assert_eq!(deeds(&tick(ui)), []);
+        assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    }
+}
+
 #[test]
 fn a_work_goes_to_the_team_from_the_queue_and_from_its_page() {
     let mut ui = queue_of(working(ITS_STORY, DRAFT, |_| {}));
@@ -111,9 +119,19 @@ fn the_page_of_the_agent_is_about_its_own_pull_request() {
         let other = pr_in(&mut s, number);
         (other.story, other.link) = (Some(key.clone()), Link::Manual);
     }
-    let mut ui = page_of(s, 142);
+    let mut ui = page_of(s.clone(), 142);
     ui.keys("p");
     assert!(ui.shows(&title(DRAFT)), "{}", ui.text());
+
+    // Whatever else is done there is about the one in front.
+    let mut ui = page_of(s, 142);
+    ui.command(":merge");
+    assert!(
+        !ui.shows(&format!("Merge {}", pr_id(DRAFT))),
+        "{}",
+        ui.text()
+    );
+    assert!(ui.shows("Merge shop/"), "{}", ui.text());
 }
 
 #[test]
@@ -185,30 +203,52 @@ fn what_goes_back_to_the_agent_can_be_a_draft_again_and_its_story_goes_back() {
 
 #[test]
 fn a_draft_goes_back_to_the_agent_without_a_question() {
-    let cases: [(&str, u32, u32, fn(&mut WorkView)); 2] = [
-        (ITS_STORY, DRAFT, 142, |_| {}),
+    let same: fn(&mut WorkView) = |_| {};
+    let cases = [
+        (ITS_STORY, DRAFT, 142, same),
         // The team never had it.
         (IN_REVIEW, READY, 133, |work| work.phase = Phase::Checking),
     ];
     for (key, number, story, change) in cases {
         let mut ui = sent_back(working(key, number, change), story);
-        assert_eq!(deeds(&tick(&mut ui)), [], "{key}");
-        assert!(!ui.shows("Please confirm"), "{}", ui.text());
+        offers_nothing(&mut ui);
     }
 }
 
 /// Only what is still so is offered.
 #[test]
 fn what_changed_meanwhile_is_not_offered() {
+    let draft: fn(&mut Pr) = |pr| pr.draft = true;
+    let merged: fn(&mut Pr) = |pr| pr.state = PrState::Merged(now());
+    for (change, status_now) in [(draft, "In Progress"), (merged, "Done"), (draft, "To Do")] {
+        let mut ui = sent_back(working(IN_REVIEW, READY, with_team), 133);
+        let mut news = working(IN_REVIEW, READY, with_team);
+        change(pr_in(&mut news, READY));
+        let mut stories = news.stories.iter_mut();
+        let story = stories.find(|story| story.key.0 == IN_REVIEW);
+        story.expect("in the demo").status = status(status_now);
+        show(&mut ui, news);
+        offers_nothing(&mut ui);
+    }
+}
+
+/// The question would be about a story that isn't here any more.
+#[test]
+fn another_account_is_offered_no_story() {
     let mut ui = sent_back(working(IN_REVIEW, READY, with_team), 133);
     let mut news = working(IN_REVIEW, READY, with_team);
     pr_in(&mut news, READY).draft = true;
-    let mut stories = news.stories.iter_mut();
-    let story = stories.find(|story| story.key.0 == IN_REVIEW);
-    story.expect("in the demo").status = status("In Progress");
+    news.account = Some(elsewhere());
     show(&mut ui, news);
-    assert_eq!(deeds(&tick(&mut ui)), []);
-    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    offers_nothing(&mut ui);
+}
+
+fn elsewhere() -> JiraAccount {
+    JiraAccount {
+        site: "other.example.com".into(),
+        email: "alex@example.com".into(),
+        board: 7,
+    }
 }
 
 /// It is on another site, or the board has no column for the work.
@@ -216,11 +256,7 @@ fn what_changed_meanwhile_is_not_offered() {
 fn a_story_that_nobody_can_move_back_stays() {
     let elsewhere = working(IN_REVIEW, READY, |work| {
         with_team(work);
-        work.account = Some(JiraAccount {
-            site: "other.example.com".into(),
-            email: "alex@example.com".into(),
-            board: 7,
-        });
+        work.account = Some(elsewhere());
     });
     let mut no_column = working(IN_REVIEW, READY, with_team);
     no_column
@@ -234,8 +270,7 @@ fn a_story_that_nobody_can_move_back_stays() {
         let (id, _) = asked_once(&ui.ctrl('s'));
         let done = ActionOutcome::Done(String::new());
         ui.app.on_message(outcome(id, done));
-        assert_eq!(deeds(&tick(&mut ui)), []);
-        assert!(!ui.shows("Please confirm"), "{}", ui.text());
+        offers_nothing(&mut ui);
     }
 }
 

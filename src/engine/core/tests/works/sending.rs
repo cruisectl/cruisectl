@@ -223,3 +223,17 @@ async fn a_look_names_the_criteria_without_a_proof() {
     let named: Vec<_> = unproven.iter().map(|one| &one.criterion).collect();
     assert_eq!(named, criteria.iter().collect::<Vec<_>>());
 }
+
+/// The new login may not even see the repo.
+#[tokio::test(start_paused = true)]
+async fn another_login_during_the_look_ends_it() {
+    let (office, _, pr) = office(Plan::default(), clean).await;
+    office.t.fake.look_takes(Duration::from_secs(5));
+    let engine = office.t.engine.clone();
+    tokio::spawn(async move {
+        sleep(Duration::from_secs(1)).await;
+        engine.login_changed(Service::Github);
+    });
+    let look = office.t.engine.look_at(Subject::ToTeam(pr.id)).await;
+    assert_eq!(look, Err("The login changed meanwhile.".into()));
+}

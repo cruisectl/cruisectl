@@ -417,26 +417,32 @@ fn only_a_draft_waits_for_the_owners_of_the_code() {
     assert_eq!(sent(&ui.ctrl('s')).1.team, None);
 }
 
+fn reviewed_by(id: &str, name: &str, is_team: bool) -> Review {
+    Review {
+        person: Person {
+            id: id.into(),
+            name: name.into(),
+        },
+        is_team,
+        verdict: Verdict::Approved,
+        asked: None,
+        commit: None,
+        ai: None,
+    }
+}
+
 /// The same people look at most pull requests of a repo.
 #[test]
 fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
     let data = with(|s| {
         let last = pr_in(s, 85);
-        let review = |id: &str, name: &str, is_team| Review {
-            person: Person {
-                id: id.into(),
-                name: name.into(),
-            },
-            is_team,
-            verdict: Verdict::Approved,
-            asked: None,
-            commit: None,
-            ai: None,
-        };
+        // Whoever answers a comment is among them too.
+        let me = last.author.clone();
         last.reviewers = vec![
-            review("7", "mia", false),
-            review("8", "payments", true),
-            review("9", "copilot-pull-request-reviewer", false),
+            reviewed_by(&me.id, &me.name, false),
+            reviewed_by("7", "mia", false),
+            reviewed_by("8", "payments", true),
+            reviewed_by("9", "copilot-pull-request-reviewer", false),
         ];
     });
     let open = |data: Snapshot, number| {
@@ -459,13 +465,45 @@ fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
     assert!(ui.shows("> mia, shop/payments, lena"), "{}", ui.text());
     assert!(!ui.shows("The reviewers are those"), "{}", ui.text());
 
-    // Somebody is asked already, or it was no draft any more.
+    // Somebody is asked already, it was no draft any more, or it isn't theirs.
     let mut asked = data.clone();
     pr_in(&mut asked, DRAFT).reviewers = pr_in(&mut asked, 83).reviewers.clone();
-    for (data, number) in [(asked, DRAFT), (data, READY)] {
+    let mut ready = data.clone();
+    let me = pr_in(&mut ready, DRAFT).author.clone();
+    let its = pr_in(&mut ready, READY);
+    (its.author, its.reviewers) = (me, Vec::new());
+    let mut others = data;
+    pr_in(&mut others, DRAFT).author = person("lena");
+    for (data, number) in [(asked, DRAFT), (ready, READY), (others, DRAFT)] {
         let ui = open(data, number);
-        assert!(!ui.shows("Reviewers > mia"), "{}", ui.text());
+        assert!(!ui.shows("Reviewers > mia"), "{number}: {}", ui.text());
     }
+}
+
+/// Another repo has other people, and others choose others.
+#[test]
+fn only_the_last_own_pull_request_of_the_repo_counts() {
+    let data = with(|s| {
+        let last = pr_in(s, 85).clone();
+        pr_in(s, 85).reviewers = vec![reviewed_by("7", "mia", false)];
+        for (repo, author, number) in [
+            ("shop/other", last.author.clone(), 990),
+            (&*last.id.repo, person("lena"), 991),
+        ] {
+            s.prs.push(Pr {
+                id: PrId {
+                    repo: repo.into(),
+                    number,
+                },
+                author,
+                reviewers: vec![reviewed_by("8", "sam", false)],
+                ..last.clone()
+            });
+        }
+    });
+    let mut ui = detail(data, pr(DRAFT));
+    ui.keys("p");
+    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
 }
 
 #[test]

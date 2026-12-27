@@ -161,16 +161,16 @@ impl Shared {
         // Later, there isn't enough time left for the answer.
         let latest = ends - FOR_THE_ANSWER;
         // One change after another, with the pause between them.
-        let lock_until = true_until.map_or(latest, |until| until.min(latest));
+        let wait_until = true_until.map_or(latest, |until| until.min(latest));
         let is_too_late = || true_until.is_some_and(|until| Instant::now() >= until);
-        let changed = timeout_at(lock_until, line.changed.lock()).await;
+        let changed = timeout_at(wait_until, line.changed.lock()).await;
         let mut changed = changed.map_err(|_| if is_too_late() { too_old() } else { in_line() })?;
         let mut is_refused = false;
         loop {
             if let Some(last) = *changed {
                 sleep_until(last + BETWEEN).await;
             }
-            let ready = keys.ready(line, api, Whose::User, latest).await;
+            let ready = keys.ready(line, api, Whose::User, wait_until).await;
             let (held, turn) = ready.map_err(Locked::for_change)?;
             belongs_to(&held, me)?;
             if is_too_late() {

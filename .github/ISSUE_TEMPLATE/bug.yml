@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Issues are public. Please leave out tokens, company names and real story texts.
+        `cruisectl bug-report` shows a report that has none of them, and can fill in this form with it.
         Is it about security? Then use the [private form](https://github.com/cruisectl/cruisectl/security/advisories/new).
   - type: textarea
     id: what
@@ -37,4 +38,4 @@ body:
   - type: textarea
     id: more
     attributes:
-      label: Screenshot or error message
+      label: Report, screenshot or error message

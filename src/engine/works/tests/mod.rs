@@ -2,6 +2,7 @@
 
 mod agents;
 mod answer_tests;
+mod bot_tests;
 mod closing_tests;
 mod copilot_tests;
 mod crash_tests;

@@ -137,7 +137,7 @@ impl Engine {
                 Turn::LooksFirst(_) => None,
             };
             let mover = engine.mover(&order, number.is_some());
-            let listener = engine.listener(&order, number.is_some());
+            let listener = engine.listener(&order);
             let doing = async {
                 match turn {
                     Turn::Goes(number) => engine.carry_out(number, &order).await,

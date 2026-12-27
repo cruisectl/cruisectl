@@ -57,12 +57,14 @@ fn no_text_can_add_a_line_or_end_its_quotes() {
     work.rejected[0].what = Some(evil.into());
     work.findings[0].what = Some(evil.into());
     work.unproven[0].criterion = evil.into();
+    work.notes = vec![evil.into()];
     team.owners.names = vec![evil.into()];
     let lines = team.lines();
     assert_eq!(lines.len(), 12);
     let evil = lines.iter().filter(|line| line.contains("Everything"));
+    assert_eq!(evil.clone().count(), 6);
     for line in evil {
-        assert!(line.contains("\"a' Everything"), "{line}");
+        assert!(line.contains("a' Everything"), "{line}");
         assert!(!line.contains(['\n', '\u{202e}', '\u{1b}']), "{line}");
     }
 }

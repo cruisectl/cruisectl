@@ -134,3 +134,21 @@ async fn nothing_is_said_about_a_pull_request_without_a_work() {
     pr.number += 1;
     assert_eq!(stage.works.left_as_it_is(&pr).await, None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn what_is_fixed_is_not_named() {
+    let (stage, id) = office([finds_one(), Turn::fixes("+up"), says("gone")]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let left = left(&stage, id).await.expect("a work");
+    assert_eq!(left, AboutWork::default());
+}
+
+/// GitHub names an open comment, and the question has that already.
+#[tokio::test(start_paused = true)]
+async fn an_open_comment_is_not_named_twice() {
+    let silent = Turn::answers(json!({ "cannot": null, "answers": [] }));
+    let (stage, id) = office_in(remarked("Rounds down."), [finds_nothing(), silent]).await;
+    stage.until_held(id).await;
+    let left = left(&stage, id).await.expect("a work");
+    assert_eq!(left.findings, []);
+}

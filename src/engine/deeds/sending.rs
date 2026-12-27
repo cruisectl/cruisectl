@@ -8,10 +8,9 @@ use crate::engine::look::LOGIN_CHANGED;
 use crate::protocol::ActionOutcome;
 
 impl Engine {
-    /// The work on the pull request, and what the user has agreed to leave as it is. `None`
-    /// if there is none, or if the user hasn't agreed now.
-    pub(super) fn listener(&self, order: &Order, has_agreed: bool) -> Option<(WorkId, Told)> {
-        has_agreed.then(|| told_to(&order.errand, &self.updates().borrow()))?
+    /// The work on the pull request, and what the question says about it now.
+    pub(super) fn listener(&self, order: &Order) -> Option<(WorkId, Told)> {
+        told_to(&order.errand, &self.updates().borrow())
     }
 
     /// Tells the work if the team has it now. Otherwise it learns that from GitHub, and asks

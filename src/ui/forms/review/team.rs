@@ -422,7 +422,7 @@ impl Form for TeamForm {
                 self.story = Its::Known(to.clone());
             }
             Content::ToTeam(team) => {
-                self.is_news |= self.team.as_ref() != Some(&**team);
+                // The question after the key says it too.
                 self.team = Some((**team).clone());
             }
             _ => {}

@@ -307,6 +307,9 @@ async fn issues_that_need_another_login_are_missed() {
     assert_eq!(keys(&fetched), ["shop/pay#1"]);
     assert_eq!(fetched.cut, [ALL]);
     assert!(fetched.problems[0].contains("left out something"));
+    // Whole issues are missed, so the others have all they need.
+    let status = &fetched.data.expect("data").stories[0].status;
+    assert_eq!(status.name, "No status");
 }
 
 /// "No status" would be a claim that nobody checked.

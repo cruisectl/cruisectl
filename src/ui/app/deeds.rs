@@ -120,7 +120,6 @@ impl App {
         match its {
             Some(pr) if place.pr.as_ref() != Some(pr) => Place {
                 pr: Some(pr.clone()),
-                seen: None,
                 ..place
             },
             _ => place,
@@ -303,13 +302,10 @@ impl App {
     pub(super) fn ask_for_form(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
         let form = self.form()?;
-        let at = form.looks.due(form.wanted.clone(), now)?;
-        form.looks.ask(ask, at.clone(), now);
+        let at = form.looks.due(form.wanted.as_slice(), now)?;
+        form.looks.ask(ask, at.clone(), form.wanted.as_slice(), now);
         self.last_ask = ask;
-        self.looks.forget_question();
-        if let Some(detail) = &mut self.detail {
-            detail.looks_mut().forget_question();
-        }
+        self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }
 
@@ -490,13 +486,15 @@ impl App {
 
     /// As if it was never shown, and behind what is open now.
     fn come_back(&mut self, form: OpenForm) {
-        let form = OpenForm {
+        let mut form = OpenForm {
             waits_for: None,
             taken: None,
             sent: None,
             shown: Shown::default(),
             ..form
         };
+        // An answer that came meanwhile found nobody.
+        form.looks.forget_question();
         self.dialogs.push_back(Dialog::Form(Box::new(form)));
     }
 

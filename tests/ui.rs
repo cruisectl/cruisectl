@@ -57,6 +57,7 @@ mod ui {
     mod log;
     mod long_messages;
     mod looking;
+    mod looking_side_by_side;
     mod looks;
     mod marks;
     mod merging;
@@ -78,6 +79,7 @@ mod ui {
     mod proofs;
     mod pull_requests;
     mod questions;
+    mod read_after_change;
     mod reading;
     mod reading_looks;
     mod ready;

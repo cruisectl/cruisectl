@@ -3687,6 +3687,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -4004,6 +4005,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -4329,6 +4331,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -5204,6 +5207,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -5617,6 +5621,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -6092,6 +6097,7 @@
                 "edited": "1970-01-01T00:00:02Z",
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -6514,6 +6520,7 @@
                 "edited": null,
                 "from_ai": true,
                 "id": "IC_1",
+                "is_bot": false,
                 "kind": "ChangesRequested",
                 "open": true,
                 "place": {
@@ -10478,6 +10485,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10494,6 +10502,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10515,6 +10524,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10533,6 +10543,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10549,6 +10560,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10619,6 +10631,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10635,6 +10648,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10656,6 +10670,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10674,6 +10689,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10690,6 +10706,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10760,6 +10777,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10776,6 +10794,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10797,6 +10816,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10815,6 +10835,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -10831,6 +10852,7 @@
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
+                        "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
                         "open": true,
@@ -11951,6 +11973,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -11981,6 +12007,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12015,6 +12045,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12050,6 +12084,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12085,6 +12123,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12122,6 +12164,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12177,6 +12223,10 @@
                             "unread": 3
                           },
                           "criterion": null,
+                          "echo": {
+                            "bot": "helper[bot]",
+                            "stranger": "mallory"
+                          },
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -12238,6 +12288,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12268,6 +12322,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12302,6 +12360,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12337,6 +12399,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12372,6 +12438,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12409,6 +12479,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12464,6 +12538,10 @@
                             "unread": 3
                           },
                           "criterion": null,
+                          "echo": {
+                            "bot": "helper[bot]",
+                            "stranger": "mallory"
+                          },
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -12525,6 +12603,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12555,6 +12637,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12589,6 +12675,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12624,6 +12714,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12659,6 +12753,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12696,6 +12794,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12751,6 +12853,10 @@
                             "unread": 3
                           },
                           "criterion": null,
+                          "echo": {
+                            "bot": "helper[bot]",
+                            "stranger": "mallory"
+                          },
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -12812,6 +12918,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12842,6 +12952,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12876,6 +12990,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12911,6 +13029,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12946,6 +13068,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -12983,6 +13109,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -13038,6 +13168,10 @@
                             "unread": 3
                           },
                           "criterion": null,
+                          "echo": {
+                            "bot": "helper[bot]",
+                            "stranger": "mallory"
+                          },
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {
@@ -13099,6 +13233,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -13129,6 +13267,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -13163,6 +13305,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -13198,6 +13344,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -13233,6 +13383,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -13270,6 +13424,10 @@
                             "unread": 0
                           },
                           "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "stranger": null
+                          },
                           "finding": {
                             "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
@@ -13325,6 +13483,10 @@
                             "unread": 3
                           },
                           "criterion": null,
+                          "echo": {
+                            "bot": "helper[bot]",
+                            "stranger": "mallory"
+                          },
                           "finding": null,
                           "is_answer_lost": true,
                           "point": {

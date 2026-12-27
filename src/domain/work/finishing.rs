@@ -136,7 +136,7 @@ fn heard(work: Work, told: &Told) -> Work {
         hold => hold,
     };
     let open = each_once(work.open.into_iter().chain(told.points.clone()));
-    Work { open, hold, ..work }
+    Work { hold, open, ..work }
 }
 
 /// Whether people can read it, and the user hasn't said yet that the rest has

@@ -188,6 +188,7 @@ fn a_work_that_is_over_or_with_the_team_asks_for_no_word() {
 fn what_nobody_knows_is_said() {
     let s = Snapshot {
         works: None,
+        demo: false,
         ..with(clean(), None)
     };
     let (text, _) = asks(&errand(), &s);
@@ -279,4 +280,39 @@ fn the_work_hears_what_the_user_was_told() {
     assert_eq!(told_to(&errand, &with(clean(), None)), None);
     let over = Some(a_work(Phase::Merged));
     assert_eq!(told_to(&errand, &with(clean(), over)), None);
+}
+
+/// The agent has pushed something, or GitHub hasn't looked at the newest commit yet.
+#[test]
+fn clean_is_only_what_goes_out() {
+    let newer = Sha("feedfeed".into());
+    let pushed = Snapshot {
+        works: Some(vec![a_work(Phase::Clean)]),
+        ..known(|pr| Pr {
+            clean: clean(),
+            head: newer.clone(),
+            ..pr
+        })
+    };
+    let old = Cleanliness::Clean(newer.clone());
+    for s in [pushed, with(old, Some(a_work(Phase::Clean)))] {
+        assert_eq!(asks(&errand(), &s).1.as_deref(), Some("override"));
+    }
+}
+
+/// The question hasn't named them.
+#[test]
+fn the_work_hears_nothing_about_the_flaws_of_another_commit() {
+    let flaws = vec![Flaw::Conflict];
+    let gaps = Vec::new();
+    let s = Snapshot {
+        works: Some(vec![a_work(Phase::Clean)]),
+        ..known(|pr| Pr {
+            clean: Cleanliness::NotClean { flaws, gaps },
+            head: Sha("feedfeed".into()),
+            ..pr
+        })
+    };
+    let (_, told) = told_to(&errand(), &s).expect("a work");
+    assert_eq!(told, Told::default());
 }

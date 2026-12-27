@@ -1,7 +1,5 @@
 //! The open form, with what the app knows about it.
 
-use std::slice;
-
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
 use ratatui::Frame;
@@ -132,13 +130,8 @@ impl OpenForm {
 
     /// That something for the form is on its way, or why it isn't there.
     fn state(&self, view: &View) -> Option<(String, Style)> {
-        let state = |at| self.looks.state(at, view.now, view.theme);
-        let failed = |at: &&Subject| self.looks.has_failed(slice::from_ref(*at));
-        // What failed needs the user, and the rest comes by itself.
-        let failed = self.wanted.iter().find(failed);
-        failed
-            .and_then(state)
-            .or_else(|| self.wanted.iter().find_map(state))
+        let mut wanted = self.wanted.iter();
+        wanted.find_map(|at| self.looks.state(at, view.now, view.theme))
     }
 
     pub fn has_failed(&self) -> bool {

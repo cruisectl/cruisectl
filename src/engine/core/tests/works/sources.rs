@@ -286,6 +286,16 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_settings_of_now_name_the_ais_of_the_user() {
+    let of = async |settings: &str| {
+        in_settings(settings, true, async |now| now.ai_reviewers().await).await
+    };
+    let named = format!("[github]\nai_reviewers = [\"helper\"]\n{}", of_repo(""));
+    assert_eq!(of(&named).await, Ok(vec!["helper".into()]));
+    assert_eq!(of(&of_repo("")).await, Ok(Vec::new()));
+}
+
 /// The form shows the user those of the folder for the project of the story.
 #[tokio::test(start_paused = true)]
 async fn of_two_folders_of_a_repo_the_one_for_the_story_says_what_counts() {

@@ -156,3 +156,11 @@ async fn a_pull_request_or_a_branch_that_is_gone_is_an_error() {
     let why = "The branch that it goes into is gone.";
     assert_eq!(look(&client).await, Err(Failed::Refused(why.into())));
 }
+
+/// GitHub does as if it weren't there.
+#[tokio::test(start_paused = true)]
+async fn a_file_that_is_too_large_has_no_owners() {
+    let large = format!("* @lena\n#{}", "x".repeat(MOST_BYTES));
+    let files = [text(&large), Value::Null, Value::Null];
+    assert_eq!(owners(files, vec![file("a.rs")]).await, named(&[]));
+}
