@@ -1,5 +1,6 @@
 //! A numbered list to pick one entry from.
 
+use crate::ui::signs::CURSOR;
 use std::cell::Cell;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -13,7 +14,6 @@ use crate::ui::hits::{Hits, Target};
 use crate::ui::text::{clean, fit};
 use crate::ui::theme::Theme;
 
-const CURSOR: &str = "▌";
 /// Entries that a single digit picks.
 const NUMBERED: usize = 9;
 /// Columns for the cursor, the number and the gap.
@@ -150,7 +150,7 @@ impl List {
             fit(&label, INNER - BEFORE)
         };
         if Some(index) == self.cursor {
-            let cursor = Span::styled(CURSOR, theme.key());
+            let cursor = Span::styled(CURSOR, theme.here());
             let text = Span::styled(format!("{number}{label}"), theme.selected());
             return Line::from(vec![cursor, text]);
         }
