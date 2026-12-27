@@ -6,7 +6,13 @@ const WHY: &str = "Customers get too little back.";
 const REFUND: &str = "src/refund.rs";
 
 fn one(file: Value, line: Value, what: &str) -> Value {
-    json!({ "file": file, "line": line, "what": what, "why": WHY })
+    let parts = [
+        ("file", file),
+        ("line", line),
+        ("what", what.into()),
+        ("why", WHY.into()),
+    ];
+    parts.into_iter().collect()
 }
 
 fn origin(step: u128, second: i64) -> Origin {
@@ -57,7 +63,7 @@ mod reading {
             what: said(WHAT),
             why: Some(said(WHY)),
         };
-        assert!(claims.keep(&origin(1, 1), there) == [expected]);
+        assert_eq!(claims.keep(&origin(1, 1), there), [expected]);
     }
 
     #[test]
@@ -182,20 +188,20 @@ mod files {
     #[test]
     fn a_file_that_the_commit_does_not_have_is_left_out_and_marked() {
         let file = file_of(json!("src/made_up.rs"), json!(3), InCommit::No);
-        assert!(file == NoticedFile::NotThere);
+        assert_eq!(file, NoticedFile::NotThere);
     }
 
     #[test]
     fn a_file_that_nobody_could_look_up_is_not_called_there() {
         let file = file_of(json!(REFUND), json!(3), InCommit::Unknown);
-        assert!(file == NoticedFile::Unread(place(REFUND, Some(3))));
+        assert_eq!(file, NoticedFile::Unread(place(REFUND, Some(3))));
     }
 
     #[test]
     fn without_a_file_it_says_so() {
         for nothing in [json!(null), json!(""), json!(" ")] {
             let file = file_of(nothing.clone(), json!(3), YES);
-            assert!(file == NoticedFile::NotNamed, "{nothing}");
+            assert_eq!(file, NoticedFile::NotNamed, "{nothing}");
         }
     }
 
@@ -206,9 +212,12 @@ mod files {
             let claims = Claims::read(&json!([one(json!(path), json!(1), WHAT)]));
             assert!(claims.paths().is_empty(), "{path}");
             let kept = claims.keep(&origin(1, 1), there);
-            assert!(kept[0].file == NoticedFile::NotThere, "{path}");
+            assert_eq!(kept[0].file, NoticedFile::NotThere, "{path}");
         }
-        assert!(file_of(json!(["src"]), json!(1), YES) == NoticedFile::NotThere);
+        assert_eq!(
+            file_of(json!(["src"]), json!(1), YES),
+            NoticedFile::NotThere
+        );
     }
 
     #[test]
@@ -223,7 +232,7 @@ mod files {
         let claims = Claims::read(&json!(all));
         assert_eq!(claims.paths(), [REFUND]);
         for it in claims.keep(&origin(1, 1), there) {
-            assert!(it.file == NoticedFile::There(place(REFUND, None)));
+            assert_eq!(it.file, NoticedFile::There(place(REFUND, None)));
         }
     }
 
@@ -504,7 +513,10 @@ mod saved {
                 why: Some(said(WHY)),
             };
             assert_eq!(serde_json::to_value(&noticed).expect("JSON"), saved);
-            assert!(serde_json::from_value::<Noticed>(saved).expect("readable") == noticed);
+            assert_eq!(
+                serde_json::from_value::<Noticed>(saved).expect("readable"),
+                noticed
+            );
         }
     }
 
