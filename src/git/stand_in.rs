@@ -118,7 +118,7 @@ impl<'a> StandIn<'a> {
             Some(files) => call.with("GIT_WORK_TREE", files),
             None => call,
         };
-        if !self.is_of_agent || self.files.is_some() {
+        if !self.is_of_agent {
             return call;
         }
         let more = [self.data.clone(), self.store.objects()];

@@ -61,7 +61,7 @@ impl WorkFolders {
             files: status.changed.len() + status.untracked.len(),
             commits,
             has_more: has_more(&theirs, &["--all"], &known).await?,
-            has_repos: repos_of_agent(&git).await?.len() > 1000,
+            has_repos: !repos_of_agent(&git).await?.is_empty(),
         })
     }
 }
