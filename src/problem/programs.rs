@@ -25,11 +25,14 @@ const PATIENCE: Duration = Duration::from_secs(3);
 const LAST_WAIT: Duration = Duration::from_secs(1);
 /// A program that writes without an end stops at this.
 const MOST_OUTPUT: u64 = 64 * 1024;
-const NAMES: [&str; 6] = ["git", "gh", "bwrap", "claude", "copilot", "opencode"];
-/// Those that can work by themselves, which use a login of their own.
-const LOGINS: [(&str, Program); 2] = [
+const NAMES: [&str; 7] = [
+    "git", "gh", "bwrap", "claude", "copilot", "opencode", "codex",
+];
+/// Those that agents can use, which have a login of their own there.
+const LOGINS: [(&str, Program); 3] = [
     ("Login of claude for agents", Program::Claude),
     ("Login of opencode for agents", Program::OpenCode),
+    ("Login of codex for agents", Program::Codex),
 ];
 
 pub(super) fn part(sources: &Sources) -> Part {
@@ -198,11 +201,12 @@ mod tests {
         );
         assert!(lines[2].starts_with("bwrap: "), "{lines:?}");
         assert_eq!(
-            lines[3..6],
+            lines[3..7],
             [
                 "claude: there, but it didn't tell its version".to_string(),
                 "copilot: there, but it didn't tell its version".to_string(),
                 "opencode: 1.2.3".to_string(),
+                "codex: not found".to_string(),
             ]
         );
     }
@@ -343,13 +347,14 @@ mod tests {
 
         let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
         assert_eq!(
-            lines[6..],
+            lines[7..],
             [
                 "CRUISECTL_JIRA_TOKEN: set",
                 "CRUISECTL_GITHUB_TOKEN: not set",
                 "Keyring: not asked",
                 "Login of claude for agents: yes",
                 "Login of opencode for agents: couldn't be read: not a directory",
+                "Login of codex for agents: no",
             ]
         );
     }

@@ -5,7 +5,7 @@ use std::fs;
 use super::{Part, Sources, Words, known};
 use crate::config::{
     AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, JiraConfig, LoopConfig, RepoConfig, TokenFrom,
+    GitHubConfig, JiraConfig, LoopConfig, Prepare, RepoConfig, TokenFrom,
 };
 use crate::domain::Effort;
 use crate::files::is_missing;
@@ -260,6 +260,11 @@ fn about_repo(repo: &RepoConfig) -> Words {
             model,
         },
         tools,
+        prepare: Prepare {
+            setup,
+            minutes: _,
+            files,
+        },
     } = repo;
     let mut all = vec![agents(allowed)];
     let set = [
@@ -268,6 +273,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (reviewer.is_some(), "a chosen reviewer"),
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
+        (setup.is_some(), "a setup"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),
@@ -302,6 +308,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         ),
         (hosts.len(), "package server", "package servers"),
         (tools.len(), "folder with tools", "folders with tools"),
+        (files.len(), "file to copy", "files to copy"),
     ];
     let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
     all.extend(counts.map(|(number, one, many)| count(number, one, many)));

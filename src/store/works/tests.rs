@@ -112,6 +112,7 @@ fn beside() -> Beside {
         kind: None,
         words: None,
         are_words_lost: false,
+        only_here: false,
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -295,6 +296,22 @@ fn without_price() -> SavedWork {
     }
 }
 
+/// It asks about a check that GitHub has no log of.
+fn failed_elsewhere() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_elsewhere),
+            ..queued(115)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_elsewhere(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::CheckElsewhere { .. }))
+}
+
 fn is_about_story(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
 }
@@ -382,8 +399,10 @@ pub fn saved_works() -> Vec<SavedWork> {
         )
     };
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
-    let is_later =
-        |hold: &Hold| is_about_story(hold) || is_about_price(hold) || *hold == about_copilot;
+    let is_later = |hold: &Hold| {
+        let is_alone = is_about_price(hold) || is_elsewhere(hold);
+        is_about_story(hold) || is_alone || *hold == about_copilot
+    };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
@@ -435,6 +454,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         from_the_form(),
         with_picked_comment(),
         without_price(),
+        failed_elsewhere(),
     ];
     works.chain(last).collect()
 }
@@ -692,6 +712,7 @@ fn damage_beside_a_work_is_told_and_the_work_stays() {
     assert_eq!(loaded.items[0].work, saved.work);
     let nothing = Beside {
         are_words_lost: true,
+        only_here: true,
         ..Beside::default()
     };
     assert_eq!(loaded.items[0].beside, nothing);
@@ -707,9 +728,20 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 12] = [
-    "me", "earlier", "account", "agent", "prices", "sent", "last_run", "told", "weakened", "check",
-    "kind", "words",
+const PARTS: [&str; 13] = [
+    "me",
+    "earlier",
+    "account",
+    "agent",
+    "prices",
+    "sent",
+    "last_run",
+    "told",
+    "weakened",
+    "check",
+    "kind",
+    "words",
+    "only_here",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -730,6 +762,8 @@ fn lose(beside: &mut Beside, part: &str) {
             beside.words = none.words;
             beside.are_words_lost = true;
         }
+        // Nobody may break a promise that they can't read.
+        "only_here" => beside.only_here = true,
         _ => panic!("there is no {part}"),
     }
 }
@@ -767,6 +801,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
         let sql = "UPDATE works SET beside = json_remove(beside, '$.' || ?1)";
         store.conn.execute(sql, [part]).expect("remove");
         expected.are_words_lost = false;
+        expected.only_here = false;
         let loaded = store.works().expect("load");
         assert_eq!(loaded.items[0].beside, expected, "{part} is only missing");
         assert_eq!(loaded.problems, Vec::<String>::new(), "{part}");

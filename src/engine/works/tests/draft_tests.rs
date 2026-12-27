@@ -232,7 +232,10 @@ async fn part_of(change: impl FnOnce(&mut SavedWork)) -> String {
     });
     change(&mut saved);
     match stage.words().deed(&saved, &record).await {
-        Ok(LoopDeed::Describe { part, .. }) => part,
+        Ok(Written {
+            deed: LoopDeed::Describe { part, .. },
+            ..
+        }) => part,
         _ => panic!("no text"),
     }
 }

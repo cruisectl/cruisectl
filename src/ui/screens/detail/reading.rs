@@ -204,7 +204,7 @@ impl Reading {
     pub fn state(&self, now: Timestamp, theme: Theme) -> Option<(String, Style)> {
         if let Some(problem) = &self.problem {
             let text = match (&self.details, age(now, self.from).as_str()) {
-                (None, _) => "Only the short text is here.".into(),
+                (None, _) => "The whole story isn't here.".into(),
                 (_, "now") => "This text is from just now.".into(),
                 (_, age) => format!("This text is from {age} ago."),
             };

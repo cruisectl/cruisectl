@@ -1935,6 +1935,7 @@
               "branch": "feat/PAY-2",
               "me": "a1",
               "model": "opus",
+              "only_here": true,
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -1958,6 +1959,7 @@
               "branch": "feat/PAY-2",
               "me": null,
               "model": null,
+              "only_here": false,
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -9738,6 +9740,53 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "CheckElsewhere": {
+                  "more": [
+                    "vercel"
+                  ],
+                  "name": "sonar",
+                  "page": "https://sonar.example/pay/1"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002a",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -11689,6 +11738,7 @@
                     "Code": 1
                   },
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": "Pay by card",
@@ -11728,6 +11778,7 @@
                   "command": "just test",
                   "how": "NotRun",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11765,6 +11816,7 @@
                   "command": "just test",
                   "how": "Passed",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11802,6 +11854,7 @@
                   "command": "just test",
                   "how": "Signal",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11839,6 +11892,7 @@
                   "command": "just test",
                   "how": "TimeUp",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -15511,6 +15565,15 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "advice": "Choose another model.",
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -15575,6 +15638,15 @@
                 "hours": 4
               },
               "instructions": "Build it.",
+              "local": [
+                {
+                  "advice": "Choose another model.",
+                  "agent": "opencode",
+                  "is_here": true,
+                  "model": "ollama/qwen3:8b",
+                  "warning": "It keeps too little in mind."
+                }
+              ],
               "repos": [
                 {
                   "agents": [

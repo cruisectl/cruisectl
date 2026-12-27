@@ -112,6 +112,15 @@ pub enum Need {
     ConflictUnclear,
     /// A check that no agent can help with.
     CheckNeedsYou(String),
+    /// A check failed that isn't a run of GitHub Actions. There is no log of it, so an agent
+    /// could only guess why.
+    CheckElsewhere {
+        name: String,
+        /// Where it says more.
+        page: Option<String>,
+        /// The names of the others that failed like it.
+        more: Vec<String>,
+    },
     /// Nobody can prove that it is clean.
     Unproven(Vec<Gap>),
     /// The team has the pull request, and these came up since.

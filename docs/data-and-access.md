@@ -19,7 +19,7 @@ Agents that work by themselves aren't available yet. This page is about the agen
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 
-- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, and a log of every change you made. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes it, so delete it yourself.
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, what the last run of the tests and their setup has printed for a story that an agent works on by itself, and a log of every change you made. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes it, so delete it yourself.
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks.
@@ -60,7 +60,7 @@ A shell that you open with `:shell` is your normal shell. It can do what you can
 | The service of the AI, through its own program | For `:ai`, your note, your template, and titles and texts of issues. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments and the names of its files and linked issues. For an agent, whatever it reads. With a [model on your computer](#only-models-on-your-computer), this stays there | When you use them |
 | `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
 | `github.com`, through your browser | A report about a problem | When you choose in `cruisectl bug-report` to open the form for a new issue |
-| Your desktop, on the same computer | A notification such as "PAY-1: claude asks you". Your desktop can show it on the lock screen or keep it | When an agent needs you, unless you turn that off |
+| Your desktop, on the same computer | A notification such as "PAY-1: claude asks you" or "PAY-1: a colleague commented", or with the name of the repo if there is no story, such as "pay#88". Without names of people or any text of a story. Your desktop can show it on the lock screen or keep it | When an agent or a colleague needs you or a pipeline fails, unless you turn that off |
 
 The request to `api.anthropic.com` is a check by cruisectl itself. Claude Code can renew its login while it works. Before cruisectl keeps the new one, it asks Anthropic which account it belongs to, so that an agent can't swap your login for another one. The address it asks, `/api/oauth/profile`, isn't in Anthropic's public documentation.
 
@@ -69,6 +69,7 @@ These are the services that agents reach:
 - Claude Code: `api.anthropic.com` and `platform.claude.com`
 - OpenCode: one of `api.anthropic.com`, `api.openai.com`, `opencode.ai` and `openrouter.ai`, depending on the model you choose
 - OpenCode with a model of Ollama: only this model, on your computer
+- Codex: `api.openai.com`
 
 cruisectl adds a hidden mark with a random number to the issues, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost.
 
@@ -79,7 +80,7 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 - **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
 - **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, runs and logs, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
-- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
+- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode and Codex an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
 
 [Setup](setup.md) names the scopes for tokens.
 
@@ -89,6 +90,7 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 
 - `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code also works without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
+- `copy_files` is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, [as far as it can recognize them](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues.
 - `notifications = false` at the top turns off notifications.
 

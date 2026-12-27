@@ -35,8 +35,9 @@ pub(super) use company::COMPANY;
 #[cfg(test)]
 pub(super) use company::FORBIDDEN;
 use fault::Fault;
-pub(super) use home::{KEY, login_command, tidy_up};
+pub(super) use home::{KEY, login_command};
 pub(super) use local::{Local, Source};
+pub use local::{local_model, quiet_here};
 pub(super) use service::Service;
 use session::Total;
 pub(super) use start::OpenStep;

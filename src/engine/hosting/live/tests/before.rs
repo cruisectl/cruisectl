@@ -1,13 +1,19 @@
 //! What the user sees before an agent starts, and when none starts.
 
+use std::time::Duration;
+
+use tokio::time::timeout;
+
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
+use crate::ai::local::{LocalError, LocalModel, Warning};
 use crate::config::Config;
 use crate::domain::fixtures::{key, story};
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentRequest, AgentStart, Alone, BoardId, ByItself, JiraAccount, Reviewer,
+    AgentAnswer, AgentRequest, AgentStart, Alone, BoardId, ByItself, JiraAccount, LocalNote,
+    Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
@@ -556,23 +562,20 @@ reviewer = \"gemini\"
 }
 
 #[tokio::test]
-async fn codex_is_offered_last_with_the_reason_why_it_can_not_start() {
+async fn codex_can_start_in_a_terminal_but_not_by_itself() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
 [[repos]]
 path = \"~/billing\"
 github = \"shop/billing-api\"
-agents = [\"codex\", \"claude\"]
+agents = [\"codex: gpt-6-sol\", \"claude\"]
 "
     .into();
     let offer = stage.look().await;
-    let [claude, codex] = &offer.repos[0].agents[..] else {
-        panic!("two agents");
-    };
-    assert_eq!((&*claude.id, &*codex.name), ("claude", "Codex"));
-    let why = codex.why_not.as_deref();
-    let expected = "Codex can't work in a terminal of cruisectl yet. Choose another AI program.";
-    assert_eq!(why, Some(expected));
+    let codex = &offer.repos[0].agents[0];
+    assert_eq!((&*codex.id, &*codex.name), ("codex", "Codex"));
+    assert_eq!(codex.why_not, None);
+    assert_eq!(codex.model.as_deref(), Some("gpt-6-sol"));
     let why = codex.by_itself.clone().expect_err("it can't");
     assert!(why.contains("can't work on a story by itself yet"), "{why}");
 }
@@ -688,4 +691,84 @@ async fn nothing_starts_while_the_folder_for_the_story_is_missing() {
     let refused = stage.hand_over("first/PAY-155").await;
     assert_eq!(refused, ActionOutcome::Failed(why.into()));
     stage.stop().await;
+}
+
+const LOCAL: &str = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"opencode: ollama/small\", \"claude: ollama/small\"]
+
+[[repos]]
+path = \"~/api\"
+github = \"shop/api\"
+agents = [\"opencode: ollama/away\", \"claude\"]
+";
+
+/// Before each start, Ollama is asked again. So this only informs.
+#[tokio::test]
+async fn an_offer_says_what_is_known_about_models_on_this_computer() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = LOCAL.into();
+    let small = LocalModel {
+        name: "small".into(),
+        has_tools: true,
+        most_tokens: None,
+        tokens: Some(4_096),
+        own_tokens: None,
+        tokens_now: None,
+    };
+    let away = LocalError::Elsewhere {
+        name: "away".into(),
+        host: "https://ollama.com".into(),
+    };
+    let models = [("small", Ok(small.clone())), ("away", Err(away.clone()))];
+    stage.fake.now().models = models.map(|(name, about)| (name.into(), about)).into();
+
+    let offer = stage.look().await;
+
+    let note = |model: &str, is_here, about: Warning| LocalNote {
+        agent: "opencode".into(),
+        model: model.into(),
+        is_here,
+        warning: Some(about.what),
+        advice: about.advice,
+    };
+    let small = note("ollama/small", true, small.warning().expect("it is weak"));
+    assert!(small.advice.is_some());
+    let away = note("ollama/away", false, away.to_string().into());
+    assert_eq!(offer.local.len(), 2);
+    assert_eq!(offer.local("opencode", Some("ollama/small")), Some(&small));
+    assert_eq!(offer.local("opencode", Some("ollama/away")), Some(&away));
+    // Claude Code never uses Ollama, whatever its model is called.
+    assert_eq!(offer.local("claude", Some("ollama/small")), None);
+    for repo in &offer.repos {
+        assert_eq!(repo.agent("opencode").expect("it is there").why_not, None);
+    }
+
+    // Also if the user has to look at it again.
+    let changed = AgentStart {
+        branch: "main".into(),
+        ..yes_to(&offer)
+    };
+    let AgentAnswer::Changed(now) = stage.begin_with(changed).await else {
+        panic!("it has to be shown again");
+    };
+    assert_eq!(now.local.len(), 2);
+}
+
+/// Then nobody knows where the model runs.
+#[tokio::test]
+async fn the_form_does_not_wait_long_for_ollama() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = LOCAL.into();
+
+    let offer = timeout(Duration::from_secs(20), stage.look()).await;
+
+    let offer = offer.expect("it opens");
+    assert_eq!(offer.local.len(), 2);
+    for note in &offer.local {
+        assert!(!note.is_here);
+        assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
+    }
 }

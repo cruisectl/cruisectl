@@ -86,7 +86,7 @@ fn login_command() -> String {
     format!("cd '{FOLDER}' && CLAUDE_CONFIG_DIR='{FOLDER}' claude auth login")
 }
 
-fn needs_login() -> AgentAnswer {
+pub fn needs_login() -> AgentAnswer {
     AgentAnswer::NeedsLogin {
         why: "There is no login for agents yet.".into(),
         command: login_command(),
@@ -125,14 +125,14 @@ fn the_command_for_the_login_can_be_copied_and_read_to_its_end() {
     assert!(!ui.shows("Copy command"), "{}", ui.text());
 }
 
-const LEFT: &str = "The agent before still has commits that were taken out of the branch \
+pub const LEFT: &str = "The agent before still has commits that were taken out of the branch \
      feat/PAY-155-cache-customer-lookup. The branch lacks 1 commit: 1a2b3c4d \"Round the totals\".";
 
 /// As the engine says it, for a usual folder.
 const BACK: &str = include_str!("texts/taken_out.txt");
 const MORE: &str = "Make the window larger to see what else you can do.";
 
-fn needs_fresh(why: &str) -> AgentAnswer {
+pub fn needs_fresh(why: &str) -> AgentAnswer {
     AgentAnswer::NeedsFresh {
         why: why.into(),
         instead: BACK.trim_end().into(),

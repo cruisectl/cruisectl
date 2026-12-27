@@ -201,6 +201,8 @@ pub struct Plan {
     pub bad_looks: Vec<PortError>,
     /// The failed check is a whole run, not one of its jobs.
     pub is_check_whole_run: bool,
+    /// The check of another service.
+    pub elsewhere: Option<Check>,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
     /// What stands in the file of the work, if it matters.

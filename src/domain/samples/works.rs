@@ -150,6 +150,11 @@ pub fn holds() -> Vec<Hold> {
         }),
         Need::NotChecked("The answer could not be read".into()),
         Need::WaitedTooLong(Why::CopilotReview),
+        Need::CheckElsewhere {
+            name: "sonar".into(),
+            page: Some("https://sonar.example/pay/1".into()),
+            more: vec!["vercel".into()],
+        },
     ];
     let others = [
         Hold::Paused,
@@ -284,6 +289,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
             },
             words: is_known.then(own_words),
             asks_copilot: is_known,
+            only_here: is_known,
         })
     };
     let wishes = [

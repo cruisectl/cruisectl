@@ -49,7 +49,7 @@ pub fn name(naming: &Naming<'_>) -> String {
     let own = own.filter(|said| said.contains(char::is_alphanumeric) && !said.ends_with(':'));
     let own = own.map(|said| called(&said));
     // The setting can have such words too, and the user wants those.
-    let own = own.filter(|own| private.count_in(own) <= private.count_in(&nameless));
+    let own = own.filter(|own| private.tells_the_same(own, &nameless));
     own.unwrap_or(nameless)
 }
 

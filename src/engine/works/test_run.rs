@@ -20,11 +20,22 @@ const MOST_OUTPUT: usize = 64 * 1024;
 /// In bytes, for a reviewer.
 const MOST_NAMES: usize = 64 * 1024;
 
+/// Older notes don't say it, since there was no setup.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum What {
+    #[default]
+    Tests,
+    /// It has failed, so the tests didn't run.
+    Setup,
+}
+
 #[derive(Serialize, Deserialize)]
 struct Kept {
     tree: Tree,
     /// `None` if the settings named none, so nobody has tested anything.
     command: Option<String>,
+    #[serde(default)]
+    what: What,
     /// `None` without a command.
     passed: Option<bool>,
     is_time_up: bool,
@@ -48,6 +59,7 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
     let nothing = Kept {
         tree: tested.tree.clone(),
         command: None,
+        what: What::Tests,
         passed: None,
         is_time_up: false,
         code: None,
@@ -64,6 +76,11 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
         Some(run) => Kept {
             passed: Some(run.has_passed()),
             command: Some(run.command),
+            what: if run.is_setup {
+                What::Setup
+            } else {
+                What::Tests
+            },
             is_time_up: run.end.how == TestStop::TimeUp,
             code: run.end.code,
             output: run.end.output,
@@ -96,12 +113,12 @@ pub(super) fn state(notes: &Loaded<Note>, files: Option<&Tree>) -> TestsRun {
 }
 
 /// What the last run said, for a reviewer of exactly these files. `None` if it was about
-/// others, or if nobody can read it.
+/// others, if nobody can read it, or if the tests didn't run after a failed setup.
 pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
     let note = notes.items.iter().find(|note| note.id == ID)?;
     let note = (note.version == VERSION).then(|| note.json.clone())?;
     let kept: Kept = serde_json::from_value(note).ok()?;
-    if kept.tree != *files {
+    if kept.tree != *files || kept.what == What::Setup {
         return None;
     }
     let mut size = 0;
@@ -140,7 +157,7 @@ pub(super) enum Named {
 pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
     match last(notes) {
         Err(()) => Named::Unread,
-        Ok(Some(kept)) if kept.tree == *files => match kept.passed {
+        Ok(Some(kept)) if kept.tree == *files && kept.what == What::Tests => match kept.passed {
             None => Named::NoCommand,
             Some(has_passed) => Named::Ran {
                 has_passed,
@@ -182,6 +199,7 @@ pub(super) fn seen(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
     };
     Ok(Some(SeenTests {
         command: kept.command.as_deref().map(clean),
+        is_setup: kept.what == What::Setup,
         how,
         output: clean_lines(end_of(&kept.output, MOST_OUTPUT)),
         blocked: kept.blocked.iter().map(|text| clean(text)).collect(),
@@ -211,6 +229,7 @@ pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
     };
     Ok(Some(json!({
         "command": kept.command,
+        "is_setup": kept.what == What::Setup,
         "how": how,
         "output": kept.output,
         "blocked": kept.blocked,
@@ -237,6 +256,7 @@ mod tests {
     fn kept(end: Option<(TestStop, i32)>) -> Loaded<Note> {
         let run = end.map(|(how, code)| TestRun {
             command: "just test".into(),
+            is_setup: false,
             end: TestEnd {
                 how,
                 code: Some(code),
@@ -251,6 +271,38 @@ mod tests {
         Loaded {
             items: vec![note(&Tested { tree, run }, at(1))],
             problems: Vec::new(),
+        }
+    }
+
+    /// The tests didn't run then, so nobody may look for the reason in them.
+    #[test]
+    fn a_failed_setup_is_no_run_of_the_tests() {
+        let now = Tree("now".into());
+        for (end, how) in [
+            ((TestStop::Ended, 1), TestsEnd::Code(1)),
+            ((TestStop::TimeUp, 0), TestsEnd::TimeUp),
+        ] {
+            let mut notes = kept(Some(end));
+            let is_setup = |notes: &Loaded<Note>| {
+                let seen = seen(notes).expect("readable").expect("a run");
+                assert_eq!(seen.how, how);
+                let told = failure(notes).expect("readable").expect("it failed");
+                assert_eq!(told["is_setup"], json!(seen.is_setup));
+                seen.is_setup
+            };
+            assert!(!is_setup(&notes));
+            assert!(said_about(&notes, &now).is_some());
+            // As older notes are.
+            let old = notes.items[0].json.as_object_mut().expect("an object");
+            old.remove("what").expect("what it was");
+            assert!(!is_setup(&notes));
+
+            let old = notes.items[0].json.as_object_mut().expect("an object");
+            old.insert("what".into(), json!(What::Setup));
+            assert!(is_setup(&notes));
+            assert_eq!(named(&notes, &now), Named::NotRun);
+            assert_eq!(said_about(&notes, &now), None);
+            assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
         }
     }
 
