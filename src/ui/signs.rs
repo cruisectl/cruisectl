@@ -109,10 +109,11 @@ fn draw_dots(buffer: &mut Buffer, row: Rect, place: Position) {
         symbol.len() == 1 && symbol != " "
     };
     let next = place.x + 1;
-    let is_inside = place.x > row.x && is_letter(&(place.x - 1));
-    if is_inside && next < row.right() && buffer[(next, place.y)].symbol() != " " {
-        // Nothing was cut here, and a dot could make one number of two.
-        buffer[place].set_symbol("~");
+    if next < row.right() && buffer[(next, place.y)].symbol() != " " {
+        // The end wasn't cut, and dots would say something else: `10.20` is one number, and
+        // `./retry.rs` a file in another folder.
+        let is_inside = place.x > row.x && is_letter(&(place.x - 1));
+        buffer[place].set_symbol(if is_inside { "~" } else { "*" });
         return;
     }
     let before = (row.x..place.x).rev().take_while(is_letter).take(2);
@@ -171,7 +172,13 @@ mod tests {
         assert_eq!(plain(&["saving …          6h"]), ["saving ...        6h"]);
         assert_eq!(plain(&["a …  6h"]), ["a .. 6h"]);
         assert_eq!(plain(&["日…     x"]), ["日 ...   x"]);
-        assert_eq!(plain(&["…/retry.rs"]), ["./retry.rs"]);
+    }
+
+    /// With a dot, it would be another file.
+    #[test]
+    fn a_path_without_its_start_does_not_become_another_path() {
+        assert_eq!(plain(&["…/retry.rs"]), ["*/retry.rs"]);
+        assert_eq!(plain(&["In …web.rs"]), ["In *web.rs"]);
     }
 
     /// With dots, it would lose the 10. With one dot, it would be 10.20.

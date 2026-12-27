@@ -12,13 +12,14 @@ use super::detail_support::*;
 use super::reading::{answer, at, loading, paragraph, reading, tick, whole};
 use super::support::*;
 
-const SCREENS: [&str; 6] = [
+const SCREENS: [&str; 7] = [
     ":work",
     ":board",
     ":backlog",
     ":pipelines",
     ":agents",
     ":log",
+    ":queue",
 ];
 
 /// Each list, and each tab of the first story in it.
@@ -132,12 +133,12 @@ fn what_is_fine_or_at_work_colors_only_its_sign() {
 }
 
 /// The color and the marks of the first cell of this text.
-fn look_of(ui: &Ui, text: &str) -> (Option<Color>, Modifier) {
+pub fn look_of(ui: &Ui, text: &str) -> (Option<Color>, Modifier) {
     let cell = &ui.buffer()[ui.place_of(text)];
     (Some(cell.fg), cell.modifier)
 }
 
-fn in_colors(mut ui: Ui) -> Ui {
+pub fn in_colors(mut ui: Ui) -> Ui {
     ui.app = ui.app.with_theme(on_white());
     ui
 }
