@@ -5,7 +5,7 @@ pub mod jira;
 
 use std::collections::HashSet;
 use std::fmt;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -74,9 +74,9 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, service: Service) -> Result<bool, SecretError>;
 }
 
-/// The connection to the keyring. All share it, so that a locked keyring asks its
-/// owner only once at a time.
-static KEYRING: LazyLock<Option<Arc<Store>>> = LazyLock::new(|| Store::new().ok());
+/// Held by the one who asks the keyring, so that a locked one doesn't put several
+/// questions to its owner at once.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 /// The system keyring, with separate entries for each profile.
 pub struct Keyring {
@@ -90,40 +90,42 @@ impl Keyring {
         }
     }
 
-    fn entry(&self, service: Service) -> Result<Entry, SecretError> {
+    /// Connects anew for each question. A connection that is kept ends with the
+    /// keyring, and one that failed would fail until the program starts again.
+    fn ask<T>(
+        &self,
+        service: Service,
+        question: impl FnOnce(&Entry) -> keyring_core::Result<T>,
+    ) -> Result<Option<T>, SecretError> {
         let kind = match service {
             Service::Jira => "jira",
             Service::Github => "github",
         };
         let user = format!("{}/{kind}", self.profile);
-        let keyring = KEYRING.as_ref().ok_or(SecretError::Unreachable)?;
-        let entry = keyring.build(KEYRING_NAME, &user, None);
-        entry.map_err(|_| SecretError::Unreachable)
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let entry = Store::new().and_then(|store| store.build(KEYRING_NAME, &user, None));
+        match entry.and_then(|entry| question(&entry)) {
+            Ok(answer) => Ok(Some(answer)),
+            Err(Error::NoEntry) => Ok(None),
+            Err(_) => Err(SecretError::Unreachable),
+        }
     }
 }
 
 impl SecretStore for Keyring {
     fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
-        match self.entry(service)?.get_password() {
-            Ok(token) => Ok(Some(token.into())),
-            Err(Error::NoEntry) => Ok(None),
-            Err(_) => Err(SecretError::Unreachable),
-        }
+        let token = self.ask(service, Entry::get_password)?;
+        Ok(token.map(Secret::from))
     }
 
     fn set(&self, service: Service, secret: &Secret) -> Result<(), SecretError> {
-        let entry = self.entry(service)?;
-        entry
-            .set_password(secret.expose())
-            .map_err(|_| SecretError::Unreachable)
+        let saved = self.ask(service, |entry| entry.set_password(secret.expose()))?;
+        saved.ok_or(SecretError::Unreachable)
     }
 
     fn delete(&self, service: Service) -> Result<bool, SecretError> {
-        match self.entry(service)?.delete_credential() {
-            Ok(()) => Ok(true),
-            Err(Error::NoEntry) => Ok(false),
-            Err(_) => Err(SecretError::Unreachable),
-        }
+        let deleted = self.ask(service, Entry::delete_credential)?;
+        Ok(deleted.is_some())
     }
 }
 
