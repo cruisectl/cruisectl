@@ -76,8 +76,8 @@ fn a_newer_database_names_the_copy_and_how_to_use_it() {
          Or go back to the copy from before an update: {}\n\
          What was saved after that isn't in it. The newer database stays beside it until \
          you delete it. This does it, then start cruisectl again:\n\
-         mv '{path}' '{path}.newer' && mv '{path}-wal' '{path}.newer-wal' && \
-         mv '{path}-shm' '{path}.newer-shm' && mv '{path}.before-v2' '{path}'",
+         mv '{path}-wal' '{path}.newer-wal' && mv '{path}-shm' '{path}.newer-shm' && \
+         mv '{path}' '{path}.newer' && mv '{path}.before-v2' '{path}'",
         copy.display()
     );
     assert_eq!(text, expected);
@@ -153,7 +153,7 @@ fn the_newest_copy_that_this_version_can_read_is_named() {
     let expected = copy_of(&path, 2, 1, "PAY-5", 40);
     // One that is newer itself.
     copy_of(&path, 3, 2, "PAY-6", 30);
-    // Damaged ones: at the start, further on, cut off and empty.
+    // Damaged ones: at the start, further on, cut off, empty and without tables.
     let damaged = |of: usize, change: &dyn Fn(&mut Vec<u8>)| {
         let copy = copy_of(&path, of, 1, "PAY-7", 0);
         let mut bytes = fs::read(&copy).expect("read");
@@ -165,6 +165,7 @@ fn the_newest_copy_that_this_version_can_read_is_named() {
     damaged(6, &|bytes| bytes[4096..].fill(0xff));
     damaged(7, &|bytes| bytes.truncate(4096));
     damaged(8, &Vec::clear);
+    damaged(12, &|bytes| bytes[100..4096].fill(0xff));
     // Without a version, as before anything was saved.
     damaged(11, &|bytes| bytes[60..64].fill(0));
     // Half a copy, and files that only look like one.

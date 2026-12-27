@@ -18,8 +18,9 @@ use crate::files::is_missing;
 
 const DOCS: &str = "https://github.com/cruisectl/cruisectl/blob/main/docs/reference.md#updates";
 /// The files of a database. What is beside it belongs to it alone: next to another
-/// one, `SQLite` would write it into that.
-const SIDES: [&str; 3] = ["", "-wal", "-shm"];
+/// one, `SQLite` would write it into that. The database itself moves last: a start without
+/// it makes a new one and deletes what is left beside it.
+const SIDES: [&str; 3] = ["-wal", "-shm", ""];
 /// Far less than what the UI shows of the end of the log, since the end of a command
 /// alone could put the copy over the newer database.
 const LONGEST_COMMAND: usize = 2000;

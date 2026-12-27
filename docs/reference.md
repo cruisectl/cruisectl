@@ -284,20 +284,20 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
 
    ```
    cd ~/.local/share/cruisectl/default
-   mv cruisectl.db cruisectl.db.newer
    mv cruisectl.db-wal cruisectl.db.newer-wal
    mv cruisectl.db-shm cruisectl.db.newer-shm
+   mv cruisectl.db cruisectl.db.newer
    mv cruisectl.db.before-v12 cruisectl.db
    ```
 
-   The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines.
+   The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.
 4. Start cruisectl.
 
 What you should know before you go back:
 
 - What cruisectl saved after the update isn't in the copy, such as the log of your actions, your sessions, links between pull requests and stories, and the work of agents. What is in Jira and GitHub already stays there.
 - The copy has only the database. Drafts of stories, changes, comments and logged time are files of their own. If you changed one with the newer version, the older one may not open it. Then it says so and leaves the draft alone.
-- The copies can hold stories of your company. They stay until you log out of Jira. cruisectl never deletes the newer database that you put aside, so delete it yourself when you no longer need it.
+- The copies can hold stories of your company. They stay until you log out of Jira or connect another account. cruisectl never deletes the newer database that you put aside, so delete it yourself when you no longer need it.
 
 ## Files
 
