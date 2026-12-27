@@ -230,3 +230,23 @@ fn take_new_login(folders: &Folders) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Codex could then ask less than the company wants, and nobody would know.
+    #[test]
+    fn demands_that_nobody_can_read_are_an_error() {
+        let folder = tempfile::TempDir::new().expect("temp dir");
+        let demands = folder.path().join(DEMANDS);
+        assert!(with_questions(&demands).is_ok(), "there are none");
+        for text in [&b"rules = ["[..], b"\xff"] {
+            fs::write(&demands, text).expect("write");
+            assert!(with_questions(&demands).is_err());
+        }
+        fs::remove_file(&demands).expect("remove");
+        fs::create_dir(&demands).expect("create");
+        assert!(with_questions(&demands).is_err());
+    }
+}
