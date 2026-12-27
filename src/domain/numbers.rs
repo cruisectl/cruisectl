@@ -29,8 +29,8 @@ use super::work::{Spent, WorkId};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkRecord {
     pub work: WorkId,
-    /// The host name of Jira in small letters, as in the settings, since another site can have
-    /// a story with the same key.
+    /// The host name of Jira or GitHub in small letters, as in the settings, since another site
+    /// can have a story with the same key.
     #[serde(default)]
     pub site: Option<String>,
     pub story: StoryKey,
