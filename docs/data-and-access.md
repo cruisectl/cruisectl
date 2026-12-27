@@ -79,7 +79,7 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 - **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
 - **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, runs and logs, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
-- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode an API key. A model on your computer needs none. Work done with it counts towards your usage there.
+- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
 
 [Setup](setup.md) names the scopes for tokens.
 
@@ -87,7 +87,7 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 
 In your [settings](reference.md#what-agents-and-tests-can-reach):
 
-- `agents` names the programs that may see the code of a repo, and the model if you like, such as `["claude: opus"]`. Each repo has its own entry. A repo without one gets no agent.
+- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code also works without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
 - `programs = []` under `[ai]` turns off the programs that write and check issues.
 - `notifications = false` at the top turns off notifications.
@@ -96,7 +96,7 @@ Before an AI program gets texts from your Jira account for `:ai`, `:improve` or 
 
 ### Only models on your computer
 
-Name a model of [Ollama](reference.md#agents-that-work-by-themselves) in both places, and in every repo that has `agents`:
+[Ollama](https://ollama.com) is a program that runs models on your computer. cruisectl uses it through OpenCode, so you need both. Let one of its models be the only entry in `programs`, and in `agents` of every repo that has any:
 
 ```toml
 [ai]
@@ -107,10 +107,12 @@ path = "~/work/web"
 agents = ["opencode: ollama/qwen3:8b"] # who may see the code
 ```
 
-- **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. It has to rely on the answer. The servers under `package_servers` can still receive data, so leave that empty.
-- **`:ai`, `:improve` and `:ready`:** cruisectl doesn't ask Ollama here. OpenCode uses the address in its own settings, and Ollama also has models that run on the internet. So check yourself that yours doesn't.
+- **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. It has to rely on the answer. The servers under `package_servers` can still receive data, so leave that empty. Agents that run already keep their AI until they end.
+- **`:ai`, `:improve` and `:ready`:** cruisectl doesn't ask Ollama here, and Ollama also has models that run on the internet. To turn those off, set `OLLAMA_NO_CLOUD=1` for Ollama and start it again, as [its documentation](https://docs.ollama.com/faq) says. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
 
-cruisectl still talks to Jira and GitHub.
+cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review a pull request, it reads that too.
+
+[The reference](reference.md#agents-that-work-by-themselves) says what a model for agents has to be able to do.
 
 ## How to delete everything
 
