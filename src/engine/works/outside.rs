@@ -297,6 +297,8 @@ pub struct Built {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoJob {
     Failed(Failure),
+    /// The settings name another one for this step now, which needs a job of its own.
+    OtherAgent,
     /// The story isn't the one any more that was checked.
     Outdated,
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
@@ -352,9 +354,10 @@ pub trait Script: Judge {
     /// answer, and ends at once if nobody waits for it any more.
     async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob>;
 
-    /// This job with the model and the limits that the settings have now. An error if they
-    /// don't let its program see the code any more, or name another one for this step.
-    async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, Failure>;
+    /// This job with the model and the limits that the settings have now, or
+    /// [`NoJob::OtherAgent`] if they name another one. An error if they don't let its program
+    /// see the code any more.
+    async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob>;
 
     /// What the agent has said after it came to its end. `given` comes from its assignment.
     async fn read(

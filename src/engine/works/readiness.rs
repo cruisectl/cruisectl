@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::carry_out::{Task, failed, run_notes};
+use super::carry_out::{Task, failed, other_agent, run_notes};
 use super::drive::Outcome;
-use super::outside::{Book, Failure, Guide};
+use super::outside::{Book, Failure, Guide, NoJob};
 use super::shelf::Hub;
 use super::words::{LOOK, Means, Words, in_dollars, limits_of, unread};
 use crate::agent::live::telling_sentences;
@@ -115,7 +115,9 @@ pub(super) async fn look(
     };
     let end = match task.run_job(&agent_place, job).await {
         Ok(end) => end,
-        Err(failure) => return unspent(failed(failure)),
+        Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
+        Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
+        Err(_) => return unspent(failed(other_agent())),
     };
     let said = match &end.end {
         StepEnd::Done(_) => match judge.judged(&task.saved, &asked, &end, &task.stop).await {

@@ -981,6 +981,41 @@ async fn a_program_that_is_forbidden_while_its_folder_gets_ready_never_starts() 
     }
 }
 
+/// The engine closes while a slow disk reads the settings once more.
+#[tokio::test(start_paused = true)]
+async fn a_stop_during_the_last_look_is_seen_at_once_and_costs_no_try() {
+    for (number, step) in [(1, Step::Readiness), (2, Step::Plan)] {
+        let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
+        let team = stage.team.clone().expect("a team");
+        let mut left = number;
+        stage.world.truth().at_place = Some(Box::new(move |_| {
+            left -= 1;
+            if left == 0 {
+                *team.means_take.lock().expect("a time") = Duration::from_secs(14);
+                *team.means.lock().expect("means") = Err(Failure {
+                    why: "Your settings can't be read".into(),
+                    again: true,
+                });
+            }
+        }));
+        let is_there = |state: &WorkState| {
+            let open = state.saved.work.step.as_ref();
+            open.is_some_and(|record| record.step == step) && stage.world.truth().places == 1
+        };
+        stage.until_soon(id, is_there).await;
+
+        let began = Instant::now();
+        stage.works.close().await;
+
+        assert!(began.elapsed() < Duration::from_secs(1), "{step:?}");
+        let work = stage.work(id);
+        assert_eq!((work.counts.failed, &work.hold), (0, &None), "{step:?}");
+        let record = work.step.expect("a step");
+        assert_eq!((record.step, record.is_stopped), (step, true));
+        assert_eq!(stage.world.truth().places, 0, "it is given back");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_agent_gets_the_model_and_the_limits_of_now() {
     for number in [1, 2] {

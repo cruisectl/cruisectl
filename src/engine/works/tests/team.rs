@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::folders::COPY;
 use super::*;
 use crate::agent::PriceOf;
+use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
 
@@ -128,6 +129,10 @@ pub struct Team {
     pub seen: Mutex<Vec<(String, String)>>,
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
+    /// How long the disk takes for the settings.
+    pub means_take: Mutex<Duration>,
+    /// The program that reviews, if it is another one than the writer.
+    pub reviewer: Mutex<Option<Program>>,
     /// The settings change to these once a review has read them.
     pub next_means: Mutex<Option<Means>>,
     pub pr: Mutex<PrMeans>,
@@ -157,6 +162,8 @@ impl Team {
             check_jobs: Mutex::default(),
             story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
+            means_take: Mutex::default(),
+            reviewer: Mutex::default(),
             next_means: Mutex::default(),
             pr: Mutex::new(PrMeans {
                 copilot: Some(Effort::Lite),
@@ -248,8 +255,14 @@ impl Sources for Team {
     }
 
     async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {
+        let time = *self.means_take.lock().expect("a time");
+        sleep(time).await;
         let mut means = self.means.lock().expect("means");
-        let now = means.clone();
+        let mut now = means.clone();
+        let reviewer = *self.reviewer.lock().expect("a program");
+        if let (Step::Review, Some(program), Ok(now)) = (step, reviewer, &mut now) {
+            now.choice.program = program;
+        }
         if step == Step::Review
             && let Some(next) = self.next_means.lock().expect("means").take()
         {

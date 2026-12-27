@@ -181,7 +181,7 @@ impl Script for World {
         })
     }
 
-    async fn renew(&self, _: &SavedWork, _: Step, job: StepJob) -> Result<StepJob, Failure> {
+    async fn renew(&self, _: &SavedWork, _: Step, job: StepJob) -> Result<StepJob, NoJob> {
         Ok(job)
     }
 

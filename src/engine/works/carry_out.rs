@@ -314,6 +314,14 @@ fn unknown(what: &str) -> Failure {
     }
 }
 
+/// Another try asks the right one.
+pub(super) fn other_agent() -> Failure {
+    Failure {
+        why: "Your settings name another agent for this step now".into(),
+        again: true,
+    }
+}
+
 /// Nobody reads this, since the step counts as stopped then.
 fn stopped() -> Failure {
     Failure {
@@ -357,6 +365,7 @@ async fn let_agent(task: &Task) -> Outcome {
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
+        Err(NoJob::OtherAgent) => return unspent(failed(other_agent())),
         Err(NoJob::Outdated) => return unspent(StepEnd::Done(Yield::Outdated)),
         Err(NoJob::Unreachable) => return unspent(StepEnd::Unreachable),
         Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
@@ -407,7 +416,12 @@ impl Task {
         place: &WorkPlace,
         conversation: Conversation,
     ) -> Result<(AgentEnd, Spent, Told), NoJob> {
-        let (end, told) = self.run_once(place, conversation).await?;
+        let (end, told) = match self.run_once(place, conversation).await {
+            // Nothing has failed yet. If the other one doesn't know the conversation, that is
+            // noticed below.
+            Err(NoJob::OtherAgent) => self.run_once(place, conversation).await?,
+            first => first?,
+        };
         let spent = end.spent_since(self.price);
         if !end.is_conversation_lost || !conversation.is_started || self.stop.is_cancelled() {
             return Ok((end, spent, told));
@@ -471,14 +485,15 @@ impl Task {
         &self,
         place: &AgentPlace,
         job: StepJob,
-    ) -> Result<AgentEnd, Failure> {
+    ) -> Result<AgentEnd, NoJob> {
         let outside = &self.hub.outside;
         let work = &self.saved.work;
         // Getting the place ready can take minutes, and the user may change something meanwhile.
-        let job = outside
-            .script
-            .renew(&self.saved, self.record.step, job)
-            .await;
+        let job = tokio::select! {
+            biased;
+            () = self.stop.cancelled() => Err(stopped().into()),
+            job = outside.script.renew(&self.saved, self.record.step, job) => job,
+        };
         let end = match job {
             Ok(job) => {
                 let run = outside.runner.run(&work.id, place, job, self.stop.clone());

@@ -520,14 +520,11 @@ impl Script for Words {
         })
     }
 
-    async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, Failure> {
+    async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob> {
         let means = self.sources.means(saved, step).await?;
         // The conversation belongs to the other one, and its answer would get the wrong name.
         if means.choice.program != job.choice.program {
-            return Err(Failure {
-                why: "Your settings name another agent for this step now".into(),
-                again: true,
-            });
+            return Err(NoJob::OtherAgent);
         }
         let limits = limits_of(&means, saved)?;
         let limits = match step {
