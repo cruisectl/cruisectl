@@ -17,7 +17,6 @@ use super::outside::{
     Settings, Written,
 };
 use super::readiness::{doubts, share_of};
-use super::reword::add_texts;
 use super::saying::Saying;
 use super::texts::PrMeans;
 use super::{fix, plan, review, test_run};
@@ -493,10 +492,7 @@ impl Script for Words {
             _ if step == Step::Plan => (plan::task(), plan::shape()),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
-                briefing.add_order(&fix.text);
-                if let Some(texts) = &fix.texts {
-                    add_texts(&mut briefing, texts);
-                }
+                fix.add_to(&mut briefing);
                 (fix::task(fix, &wanted.undo), fix::shape())
             }
         };

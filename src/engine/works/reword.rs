@@ -11,7 +11,6 @@ use super::review::shown_texts;
 use super::saying::Saying;
 use super::words::{Briefing, Words, unread};
 use crate::domain::work::{FixOrder, Open, Settled, StepEnd, StepRecord, Work, Yield};
-use crate::ports::PrTexts;
 use crate::store::{NoteKind, StepLine, StepPart, StepResult};
 
 const TEXTS: &str = "- `pull_request`: the title and the description of your pull request, as \
@@ -83,8 +82,12 @@ fn was_tried(steps: &[StepLine], now: &StepRecord) -> bool {
     })
 }
 
-/// Adds the texts of the pull request, which others can have changed.
-pub(super) fn add_texts(briefing: &mut Briefing, texts: &PrTexts) {
-    let texts = shown_texts(texts, briefing);
-    briefing.explain("pull_request", texts, TEXTS);
+impl Order {
+    pub(super) fn add_to(&self, briefing: &mut Briefing) {
+        briefing.add_order(&self.text);
+        if let Some(texts) = &self.texts {
+            let texts = shown_texts(texts, briefing);
+            briefing.explain("pull_request", texts, TEXTS);
+        }
+    }
 }
