@@ -59,6 +59,8 @@ The Review tab shows all comments of a pull request by conversation: first those
 - `c` writes an answer. A general comment has no conversation on GitHub, so the answer goes below the pull request. While you have a review on GitHub that you began and didn't send, GitHub takes no answers in conversations.
 - `a` resolves the conversation, or opens it again. It only resolves what you could read: if somebody has written there or changed a comment since, it changes nothing and tells you to look again. Opening a conversation again also takes back what you said here about its comments. If GitHub doesn't let you resolve it, or there is nothing to resolve, `a` marks a comment of a person or an overview by Copilot as seen, so that it no longer counts under "Needs you". Press `a` again to take that back.
 - `x` rejects a comment of an AI. You have to say why.
+- What an agent has fixed or rejected, you can take back: with `a`, or in a conversation at a line of code with `x` and then `Ctrl+x`, since `a` resolves it on GitHub there.
+- `s` gives a comment of a person to the agent that works on this pull request by itself, after a question that shows it. The [reference](reference.md#agents-that-work-by-themselves) says more.
 
 That you have seen or rejected a comment stays on your computer, and on GitHub nothing changes. Every comment of an AI but such an overview has to be resolved or rejected before the pull request is `clean`; to have seen it isn't enough. If the AI changes the text of a comment later, what you said about the old text no longer counts. In a conversation that is resolved on GitHub, such a change isn't noticed.
 
@@ -135,6 +137,16 @@ Without a note, `:ai` looks for stories that are missing: in the epic of the sto
 
 If a repo names `agents`, no other program gets its stories. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off.
 
+### Improve a story
+
+`:improve say what happens after a refund` lets the AI rewrite the title and the description of the story under the cursor, or of the one that is open. Without a note, it brings the story into your template and makes it clearer. A right click on the story has the same, and `:improve` once more stops it. The AI gets the title and the description, your note and your template. It doesn't see your code or the comments. cruisectl asks you before the first story goes there.
+
+You then see which lines would change. Nothing goes to Jira before you say yes to that. If you say no, the change is kept: edit the story to go on with it, or throw it away there. If somebody changed the same in Jira meanwhile, cruisectl asks which version counts. After saving, `u` takes the change back.
+
+The AI can't add pictures, links with other words than their address, or people to call with an `@`. Those that the story has stay if the AI keeps them. If it leaves out a picture or something else that an editor for text can't show, cruisectl names it and asks once more.
+
+An AI can't improve a story if you can't edit its description, or if that has more than 20,000 characters. If the story has a change of yours that Jira doesn't have yet, save it or throw it away first.
+
 ## Is a story ready?
 
 `:ready` checks the story under the cursor, or the one that is open: is it clear, can its criteria be tested, and is it small enough for one pull request? A right click on the story has the same. What cruisectl can tell by itself, such as missing criteria, costs nothing. Otherwise it asks the first AI program that may write your stories. That program gets the text of the story, its criteria and comments, the names of its files, and the titles of its subtasks and linked stories. It gets no tools, and it doesn't see your code. cruisectl asks you before the first story goes there. `:ready` once more stops the check.
@@ -146,6 +158,10 @@ If anything happened to the story in Jira after the check, also a comment or a m
 `:ready yes` says that the story is ready, whatever an AI thinks. That counts until its title, description or criteria change. If Jira has a newer version of the story than the one on your screen, cruisectl shows you its title and asks first. `:ready no` takes your word back, and then the last answer of an AI counts again.
 
 `:ready ask` opens a comment with the open questions. Change them as you like. When you send it, cruisectl first shows the whole text, and nothing goes to Jira before you say yes. If you send the questions just as they are, the story stays unclear until somebody answers or changes it. Any other text of yours could already be an answer, so the mark then says "check again".
+
+With stories selected by `v`, `:ready` checks all of them. `:ready sprint` checks the sprint of the story under the cursor, or else the active one. Both leave out stories that somebody has started, also if that happens during the checks, and `:ready sprint` also leaves out sub-tasks. cruisectl first reads the stories, which costs nothing, and then asks you: the question says how many checks an AI has to do, and how long one takes at most. If an answer can't be used, the AI is asked once more. How much each one costs, and how much of your usage is left, only the AI program knows. Stories with an answer that still holds aren't in that number. At most 50 stories can be checked at once.
+
+The checks run one after the other, and the top of the window shows how far they are. `:ready stop` ends them all, also from another window, and what is checked stays. If the AI program fails, for example at the end of your usage, the rest isn't tried. The same goes if it gives no useful answer twice in a row, or if an answer can't be saved. Type the same command again later: only the rest is checked then.
 
 cruisectl never checks a story by itself for these marks, and it checks one at a time.
 

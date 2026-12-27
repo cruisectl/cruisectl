@@ -271,6 +271,7 @@ impl State {
             sessions: self.own.with_others(&self.sessions),
             shells: self.own.shells(),
             works: self.works.clone(),
+            checks: self.new_stories.checks(),
             pending: self.pending(),
             putting_back: self.putting_back(),
             under_way: self.deeds.under_way(),

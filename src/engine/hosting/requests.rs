@@ -28,6 +28,7 @@ const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothin
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
 const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
+const GIVEN: &str = "The agent gets this comment.";
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
@@ -47,7 +48,11 @@ impl Engine {
                 host.works.move_to(work, place).await.map(nothing_to_say)
             }
             WorkRequest::Tell { work, seen, what } => {
-                let is_new = what.is_answer() && host.since(work).is_some_and(|now| now != seen);
+                let is_new = host.is_new(work, seen, &what);
+                let said = match &what {
+                    UserWish::Pick(_) => GIVEN,
+                    _ => "",
+                };
                 let may_act = match &what {
                     UserWish::GoAs(me) => self.lock().may_act(Some(me)),
                     _ => Ok(()),
@@ -55,7 +60,10 @@ impl Engine {
                 match may_act {
                     _ if is_new => Err(MOVED_ON.into()),
                     Err(why) => Err(why.into()),
-                    Ok(()) => host.pass_on(work, seen, what).await.map(nothing_to_say),
+                    Ok(()) => {
+                        let told = host.pass_on(work, seen, what).await;
+                        told.map(|()| said.into())
+                    }
                 }
             }
         };
@@ -179,10 +187,14 @@ impl Host {
         }
     }
 
-    fn since(&self, work: WorkId) -> Option<Timestamp> {
+    /// Whether this wish answers something else than what the user saw at `seen`.
+    fn is_new(&self, work: WorkId, seen: Timestamp, wish: &UserWish) -> bool {
         let mut states = self.works.states().into_iter();
         let state = states.find(|state| state.saved.work.id == work);
-        state.map(|state| state.saved.work.since)
+        state.is_some_and(|state| {
+            let work = &state.saved.work;
+            work.since != seen && wish.is_answer(work.hold.as_ref())
+        })
     }
 
     async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
@@ -212,6 +224,7 @@ impl Host {
             UserWish::AskCopilot => Wish::AskCopilot,
             UserWish::WithoutCopilot => Wish::WithoutCopilot,
             UserWish::SendBack(text) => Wish::SendBack(text),
+            UserWish::Pick(comment) => return self.works.pick(work, comment).await,
             UserWish::Drop => Wish::Drop,
             UserWish::Forget { left } => {
                 return self.works.forget(work, seen, left.as_ref()).await;

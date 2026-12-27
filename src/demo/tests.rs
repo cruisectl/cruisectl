@@ -63,6 +63,7 @@ async fn snapshot(ports: &Ports) -> Snapshot {
         sessions: ports.agents.sessions().await.expect("demo agents answer"),
         shells: Vec::new(),
         works: Some(Vec::new()),
+        checks: None,
         pending: Vec::new(),
         putting_back: Vec::new(),
         under_way: Vec::new(),

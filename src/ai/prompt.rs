@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{Candidate, Job, Shape};
-use crate::clean::clean_lines;
+use crate::clean::{clean_draft, clean_lines};
 
 /// Fixed, and so allowed in an argument.
 pub(super) const RULES: &str = "You write one answer as JSON for a program. \
@@ -58,7 +58,8 @@ pub(super) fn judge(candidate: &Candidate, shape: &Shape) -> Result<Value, Strin
 }
 
 fn cleaned(value: &Value) -> Value {
-    with_texts(value, clean_lines)
+    // One space for a tab would change the levels of code.
+    with_texts(value, clean_draft)
 }
 
 /// The same value with each of its texts changed, also the names of fields.
@@ -151,6 +152,12 @@ mod tests {
         let value = judge(&candidate(answer), &job(json!(null)).shape);
 
         assert_eq!(value, Ok(json!({"title": "[31mred\nline"})));
+
+        let code = judge(
+            &candidate(json!({"title": "a:\n\tb"})),
+            &job(json!(null)).shape,
+        );
+        assert_eq!(code, Ok(json!({"title": "a:\n    b"})));
     }
 
     #[test]

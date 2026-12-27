@@ -35,15 +35,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryRequest::Drop { .. }
             | StoryRequest::Shown { .. }
             | StoryRequest::SayReady { .. }
-            | StoryRequest::Ai(
-                AiRequest::Write { .. }
-                | AiRequest::Check { .. }
-                | AiRequest::Suggest { .. }
-                | AiRequest::Reject { .. }
-                | AiRequest::Restore { .. }
-                | AiRequest::Stop { .. }
-                | AiRequest::TakeBack { .. },
-            ) => {}
+            | StoryRequest::Ai(_) => {}
         }
         match answer {
             StoryAnswer::Partly { .. }
@@ -54,9 +46,11 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::WouldLose { .. }
             | StoryAnswer::HasChanged { .. }
             | StoryAnswer::NeedsAiConsent { .. }
+            | StoryAnswer::NeedsChecks { .. }
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
+            | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
             | StoryAnswer::Replaced(_)
@@ -123,6 +117,22 @@ fn check_that_the_sample_has_all_variants() {
     };
 }
 
+fn check_that_the_sample_has_all_ai_requests() {
+    let _ = |request: AiRequest| match request {
+        AiRequest::Write { .. }
+        | AiRequest::Check { .. }
+        | AiRequest::CountChecks { .. }
+        | AiRequest::CheckMany { .. }
+        | AiRequest::StopChecks
+        | AiRequest::Improve { .. }
+        | AiRequest::Suggest { .. }
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. } => {}
+    };
+}
+
 fn check_that_the_sample_has_all_drafts() {
     let _ = |draft: DraftRequest| match draft {
         DraftRequest::Read(_)
@@ -163,6 +173,7 @@ fn snapshot() -> Snapshot {
         sessions: sessions(),
         shells: vec![shell()],
         works: Some(work_views()),
+        checks: Some(ChecksUnderWay { done: 1, all: 3 }),
         pending: vec![key()],
         putting_back: vec![key()],
         under_way: vec![ItemRef::Pr(pr_id()), ItemRef::Run(7), ItemRef::Story(key())],
@@ -261,7 +272,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 7] {
+fn ai_requests() -> [AiRequest; 12] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -281,6 +292,26 @@ fn ai_requests() -> [AiRequest; 7] {
         AiRequest::Check {
             id,
             story: key(),
+            agreed: Some(target()),
+        },
+        AiRequest::CountChecks {
+            id,
+            of: ManyStories::Selected(vec![key()]),
+        },
+        AiRequest::CountChecks {
+            id,
+            of: ManyStories::Sprint(1),
+        },
+        AiRequest::CheckMany {
+            id,
+            stories: vec![key()],
+            agreed: target(),
+        },
+        AiRequest::StopChecks,
+        AiRequest::Improve {
+            id,
+            story: key(),
+            note: Some("Shorter".into()),
             agreed: Some(target()),
         },
         AiRequest::Reject {
@@ -373,8 +404,15 @@ fn ideas() -> AiIdeas {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 15] {
-    let id = Uuid::from_u128(1);
+fn needs_checks() -> StoryAnswer {
+    StoryAnswer::NeedsChecks {
+        question: "Check 1 story?".into(),
+        target: Box::new(target()),
+        stories: vec![key()],
+    }
+}
+
+fn story_form() -> StoryForm {
     let options = || {
         vec![Choice {
             via: "1".into(),
@@ -398,7 +436,7 @@ fn story_answers() -> [StoryAnswer; 15] {
         kind,
         is_required: true,
     };
-    let form = StoryForm {
+    StoryForm {
         project: "PAY".into(),
         kinds: vec!["Story".into()],
         kind: "Story".into(),
@@ -406,11 +444,15 @@ fn story_answers() -> [StoryAnswer; 15] {
         cannot: vec!["Region".into()],
         text: Some("## Why".into()),
         has_estimate: true,
-    };
+    }
+}
+
+fn story_answers() -> [StoryAnswer; 17] {
+    let id = Uuid::from_u128(1);
     let page = StoryPage {
         id,
         version: Uuid::from_u128(2),
-        form,
+        form: story_form(),
         input: input(),
         notes: vec!["A note.".into()],
         found: Some(FoundText {
@@ -432,6 +474,10 @@ fn story_answers() -> [StoryAnswer; 15] {
         StoryAnswer::Partly {
             page: Box::new(page.clone()),
             replaced: Some(notice()),
+        },
+        StoryAnswer::Improved {
+            question: "Save this in Jira?".into(),
+            page: Box::new(page.clone()),
         },
         StoryAnswer::Page(Box::new(page)),
         StoryAnswer::Kept {
@@ -461,6 +507,7 @@ fn story_answers() -> [StoryAnswer; 15] {
             target: Box::new(target()),
             unsaved: vec![id],
         },
+        needs_checks(),
         StoryAnswer::AiEnded(AiResult {
             made: vec![AiStory { id, key: key() }],
             text: "Created PAY-1.".into(),
@@ -630,6 +677,7 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
 #[test]
 fn a_changed_format_needs_a_new_sample() {
     check_that_the_sample_has_all_variants();
+    check_that_the_sample_has_all_ai_requests();
     check_that_the_sample_has_all_drafts();
     let acts = actions().map(|action| ToEngine::Act {
         id: 1,
