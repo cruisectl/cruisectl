@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::os::unix::net::UnixListener;
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, mpsc};
 
@@ -317,6 +319,53 @@ async fn an_answer_without_a_token_is_final() {
         assert!(!matches!(answer, Ok(Some(_))));
         assert!(reading.found_nothing());
     }
+}
+
+#[test]
+#[ignore = "started by the next test, in a process with a keyring of its own"]
+fn two_ask_the_keyring() {
+    let ask = || Keyring::new("made-up").get(Service::Jira);
+    thread::scope(|scope| {
+        for asking in [scope.spawn(ask), scope.spawn(ask)] {
+            let answer = asking.join().expect("no crash");
+            assert_eq!(answer.err(), Some(SecretError::Unreachable));
+        }
+    });
+}
+
+/// So the owner of a locked keyring gets one question at a time, and one that starts
+/// late is found.
+#[test]
+fn each_question_reaches_the_keyring_after_the_one_before() {
+    const PATIENCE: Duration = Duration::from_secs(30);
+    let folder = tempfile::tempdir().expect("a folder");
+    let bus = folder.path().join("bus");
+    let listener = UnixListener::bind(&bus).expect("a socket");
+    let (sender, connections) = mpsc::channel();
+    thread::spawn(move || listener.incoming().try_for_each(|x| sender.send(x)));
+    let mut asking = Command::new(std::env::current_exe().expect("this program"))
+        .args([
+            "--exact",
+            "secrets::tests::two_ask_the_keyring",
+            "--ignored",
+        ])
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}", bus.display()),
+        )
+        .spawn()
+        .expect("should start");
+
+    let first = connections.recv_timeout(PATIENCE).expect("a question");
+    let early = connections.recv_timeout(Duration::from_millis(300));
+    drop(first);
+    let second = connections.recv_timeout(PATIENCE);
+    let had_second = second.is_ok();
+    drop(second);
+
+    assert!(asking.wait().expect("should end").success());
+    assert!(early.is_err(), "both asked at once");
+    assert!(had_second, "the second one wasn't asked");
 }
 
 /// What is left in memory could end up in a crash dump.
