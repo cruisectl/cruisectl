@@ -3,8 +3,6 @@
 
 use serde_json::{Value, json};
 
-use super::super::people::{self, Below};
-use super::super::questions::Questions;
 use super::answer_tests::{fixed_in, pushed, said, until_asked};
 use super::fix_tests::*;
 use super::review_tests::*;
@@ -82,7 +80,7 @@ async fn question(stage: &Stage, id: WorkId) -> AskedPoint {
 
 fn answers(asked: &AskedPoint) -> Vec<(String, Answerer, String)> {
     let of = |one: &PersonsAnswer| (one.name.clone(), one.who, one.text.clone());
-    asked.answers.iter().map(of).collect()
+    asked.answers.shown.iter().map(of).collect()
 }
 
 fn answer(name: &str, who: Answerer, text: &str) -> (String, Answerer, String) {
@@ -339,15 +337,17 @@ async fn the_question_holds_no_secret_and_only_the_newest_answers() {
     let (stage, id) = office_with_secret(plan, [finds_nothing()]).await;
     until_asked(&stage, id).await;
     let asked = question(&stage, id).await;
-    assert_eq!((asked.answers.len(), asked.more_answers), (10, 2));
+    let shown = &asked.answers;
+    let counts = (shown.shown.len(), shown.more, shown.more_with_say);
+    assert_eq!(counts, (10, 2, 2));
     let finding = asked.finding.as_ref().expect("the comment");
     assert_eq!(finding.words.as_str(), "Shows ***.");
     assert!(
-        asked.answers[0].text.starts_with("2 *** a"),
+        shown.shown[0].text.starts_with("2 *** a"),
         "{:?}",
-        asked.answers[0].text
+        shown.shown[0].text
     );
-    assert_eq!(asked.answers[0].text.chars().count(), 2_001);
+    assert_eq!(shown.shown[0].text.chars().count(), 2_001);
     for note in notes(&stage, id) {
         let note = note.json.to_string();
         assert!(
@@ -510,37 +510,302 @@ async fn a_step_names_no_answers_below_comments_that_it_was_not_about() {
     assert_eq!(step_says(&stage, id).await, None);
 }
 
-/// Somebody has changed the comment, and GitHub shows its new text only a bit later.
+/// The comment "r1" and what the same AI says again in a new thread, as "r2".
+fn said_twice(answers: impl IntoIterator<Item = Remark>) -> Plan {
+    let mut plan = answered([]);
+    let talk = plan.talk.as_mut().expect("a talk");
+    talk.threads[0].about = Some((4, 4));
+    let mut again = talk.threads[0].clone();
+    again.id = crate::domain::ThreadId("r2".into());
+    again.remarks = vec![Remark {
+        at: fixtures::at(3),
+        ..remark("r2", "Rounds down.")
+    }];
+    talk.threads.push(again);
+    talk.threads[0].remarks.extend(answers);
+    assert_eq!(talk.repeats().len(), 1);
+    plan
+}
+
+/// Otherwise the agent would start without them.
 #[tokio::test(start_paused = true)]
-async fn a_question_that_nobody_could_read_is_read_again() {
-    let (stage, id) = office_in(answered([by("lena", LEAVE)]), [finds_nothing()]).await;
-    until_asked(&stage, id).await;
-    let (words, asked) = (stage.words(), stage.work(id));
-    let under_way = Work {
-        hold: None,
-        ..asked.clone()
-    };
-    let (comments, people) = ([RemarkId("r1".into())], people::People::default());
-    for work in [asked, under_way] {
-        let mut known = Questions::new();
-        for edited in [None, Some(fixtures::at(5))] {
-            let shown = {
-                let mut truth = stage.world.truth();
-                let talk = truth.plan.talk.as_mut().expect("a talk");
-                talk.threads[0].remarks[0].edited = edited;
-                talk.heads()
-            };
-            let mut heads = shown;
-            heads[0].edited = Some(fixtures::at(5));
-            let below = Below {
-                heads: &heads,
-                me: None,
-            };
-            let questions = words.questions(&work, &known, &comments, &below, &people);
-            known = questions.await.expect("the questions");
-            let question = json!(known.values().next().expect("a question"));
-            assert_eq!(question["is_read"], edited.is_some());
-            assert_eq!(question["words"].is_string(), edited.is_some());
+async fn an_answer_counts_for_what_the_ai_says_again_too() {
+    // Nobody asks about the first one any more if its thread is resolved.
+    for is_resolved in [false, true] {
+        let mut plan = said_twice([by("lena", LEAVE)]);
+        let first = &mut plan.talk.as_mut().expect("a talk").threads[0];
+        first.is_resolved = is_resolved;
+        first.remarks[0].open = !is_resolved;
+        first.remarks[0].answer = is_resolved.then_some(Answered::Resolved);
+        let (stage, id) = office_in(plan, fixed()).await;
+        let hold = stage.until_held(id).await;
+        assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+        let Hold::Needs(Need::Disputed(open)) = hold else {
+            panic!("{hold:?}");
+        };
+        let again = Open::Remark(RemarkId("r2".into()));
+        let expected = [comment(), again.clone()];
+        assert_eq!(open, expected[usize::from(is_resolved)..]);
+
+        let asked = stage.works.page(id).await.expect("a page").to_settle;
+        let Unsettled::Disputed(dispute) = asked.expect("a question").what else {
+            panic!("another question");
+        };
+        for asked in &dispute.points {
+            assert_eq!(answers(asked), [answer("lena", Answerer::Writer, LEAVE)]);
+        }
+        for point in open {
+            let wants = stage.works.decide(id, point, Decision::Wants).await;
+            assert_eq!(wants, Ok(()));
+        }
+        let is_told = |_: &WorkState| jobs(&stage).len() > 3;
+        stage.until(id, "the fix", is_told).await;
+        let told = fix(&stage).data["comments"].clone();
+        for told in told.as_array().expect("comments") {
+            assert_eq!(told["replies"], json!([LEAVE]), "{told}");
         }
     }
+}
+
+/// The user has answered the first of them, so there is nothing to ask.
+#[tokio::test(start_paused = true)]
+async fn the_word_of_the_user_counts_for_what_the_ai_says_again_too() {
+    let mine = Remark {
+        at: fixtures::at(2),
+        ..by(ME, "Use up.")
+    };
+    let mut plan = said_twice([by("lena", LEAVE), mine]);
+    let first = &mut plan.talk.as_mut().expect("a talk").threads[0];
+    first.is_resolved = true;
+    first.remarks[0].open = false;
+    first.remarks[0].answer = Some(Answered::Resolved);
+    let (stage, id) = office_in(plan, fixed()).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(told(&stage)["replies"], json!([LEAVE, "Use up."]));
+    let words = step_says(&stage, id).await.expect("words");
+    let both = "\"Rounds down.\", answered with \"Use up.\"";
+    assert!(words.contains(both), "{words}");
+}
+
+/// Both comments have the same answers.
+#[tokio::test(start_paused = true)]
+async fn an_answer_of_a_stranger_is_named_once_if_the_ai_says_it_twice() {
+    let plan = with(
+        People {
+            strangers: vec!["mallory".into()],
+            ..People::default()
+        },
+        said_twice([by("mallory", LEAVE)]),
+    );
+    let (stage, id) = office_in(plan, fixed()).await;
+    let is_over = |state: &WorkState| state.saved.work.phase != Phase::Doing(Step::Fix);
+    let is_told = |_: &WorkState| jobs(&stage).len() > 3;
+    stage.until(id, "the fix", is_told).await;
+    stage.until(id, "its end", is_over).await;
+    let words = step_says(&stage, id).await.expect("words");
+    assert_eq!(words.matches("mallory").count(), 1, "{words}");
+}
+
+/// Nobody has read who wrote them.
+#[tokio::test(start_paused = true)]
+async fn the_user_decides_if_a_thread_is_too_long_to_read() {
+    let plan = |answers| {
+        let mut plan = answered(answers);
+        plan.talk.as_mut().expect("a talk").threads[0].unread = 3;
+        plan.people.strangers = vec!["mallory".into()];
+        plan
+    };
+    // What the user has written there is older than what nobody has read.
+    for first in [None, Some(by("mallory", LEAVE)), Some(by(ME, "Use up."))] {
+        let (stage, id) = office_in(plan(first), fixed()).await;
+        until_asked(&stage, id).await;
+        assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+        assert_eq!(question(&stage, id).await.answers.unread, 3);
+
+        // There is one more once the user has decided, but not a second time.
+        stage
+            .world
+            .truth()
+            .plan
+            .talk
+            .as_mut()
+            .expect("a talk")
+            .threads[0]
+            .unread = 4;
+        for unread in [3, 4] {
+            until_asked(&stage, id).await;
+            assert_eq!(question(&stage, id).await.answers.unread, unread);
+            let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+            assert_eq!(wants, Ok(()));
+            let is_new = |state: &WorkState| state.saved.work.hold.is_none();
+            stage.until(id, "the next look", is_new).await;
+        }
+        stage.until_phase(id, Phase::Clean).await;
+        assert_eq!(told(&stage)["unread_replies"], 4);
+    }
+}
+
+/// In a public repo, everybody can write as much as they like.
+#[tokio::test(start_paused = true)]
+async fn strangers_never_push_the_answer_of_a_colleague_out_of_the_question() {
+    let many = |who: &'static str, count: usize| {
+        (0..count).map(move |number| Remark {
+            id: RemarkId(format!("{who}{number}")),
+            at: fixtures::at(5),
+            ..by(who, "Buy gold")
+        })
+    };
+    let known = [by("lena", LEAVE), by("sam", "Why?")].into_iter();
+    let plan = with(
+        People {
+            strangers: vec!["mallory".into()],
+            unknown: vec!["sam".into()],
+            ..People::default()
+        },
+        answered(known.chain(many("mallory", 12))),
+    );
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    let first = [
+        answer("lena", Answerer::Writer, LEAVE),
+        answer("sam", Answerer::Unknown, "Why?"),
+    ];
+    assert_eq!(answers(&asked)[..2], first);
+    let shown = &asked.answers;
+    let counts = (shown.shown.len(), shown.more, shown.more_with_say);
+    assert_eq!(counts, (10, 4, 0));
+}
+
+/// The agent gets the newest ones with words, so the user has to see these.
+#[tokio::test(start_paused = true)]
+async fn answers_without_words_never_push_out_others() {
+    let blank = (0..10).map(|number| Remark {
+        id: RemarkId(format!("a{number}")),
+        at: fixtures::at(5),
+        ..by("lena", "\u{200b}")
+    });
+    let plan = answered([by("lena", LEAVE)].into_iter().chain(blank));
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked)[0].2, LEAVE);
+    let shown = &asked.answers;
+    assert_eq!((shown.shown.len(), shown.more_with_say), (10, 1));
+}
+
+/// The page would say nothing, and what the user decides there would count as if they had
+/// read it.
+#[tokio::test(start_paused = true)]
+async fn nobody_is_asked_before_the_question_can_be_read() {
+    let plan = with(
+        People {
+            hides_talk: true,
+            ..People::default()
+        },
+        answered([by("lena", LEAVE)]),
+    );
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    let is_read = |_: &WorkState| !stage.world.truth().looked.is_empty();
+    stage.until(id, "a look at the talk", is_read).await;
+    let work = stage.work(id);
+    assert_eq!(work.hold, None);
+    assert!(notes(&stage, id).iter().all(|note| note.id != "asked"));
+    stage.world.truth().plan.people.hides_talk = false;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked), [answer("lena", Answerer::Writer, LEAVE)]);
+}
+
+/// It comes between the look at the pull request and the one at the talk.
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_the_user_has_read_is_not_asked_about_again() {
+    let nina = Remark {
+        at: fixtures::at(2),
+        ..by("nina", "Do change it.")
+    };
+    let plan = with(
+        People {
+            late: Some(nina),
+            ..People::default()
+        },
+        answered([by("lena", LEAVE)]),
+    );
+    let (stage, id) = office_in(plan, fixed()).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    let both = [
+        answer("lena", Answerer::Writer, LEAVE),
+        answer("nina", Answerer::Writer, "Do change it."),
+    ];
+    assert_eq!(answers(&asked), both);
+    let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+    assert_eq!(wants, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+}
+
+/// The page is open while the answer comes, so nobody knows whether the user has seen it.
+#[tokio::test(start_paused = true)]
+async fn an_answer_during_a_disagreement_is_asked_about_afterwards() {
+    let turns = [finds_nothing(), rejects(WHY), says("still_there")];
+    let turns = turns.into_iter().chain([Turn::fixes("+up"), says("gone")]);
+    let (stage, id) = office_in(answered([]), turns).await;
+    until_asked(&stage, id).await;
+    {
+        let mut truth = stage.world.truth();
+        let talk = truth.plan.talk.as_mut().expect("a talk");
+        talk.threads[0].remarks.push(by("lena", LEAVE));
+    }
+    sleep(LOOKS).await;
+    assert_eq!(answers(&question(&stage, id).await), []);
+    let started = jobs(&stage).len();
+    let is_new = |state: &WorkState| state.saved.work.hold.is_none();
+    let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+    assert_eq!(wants, Ok(()));
+    stage.until(id, "the next look", is_new).await;
+    until_asked(&stage, id).await;
+    assert_eq!(jobs(&stage).len(), started, "an agent was started for it");
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked), [answer("lena", Answerer::Writer, LEAVE)]);
+    let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+    assert_eq!(wants, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+}
+
+/// Without a trace of it, nobody would know why they are asked.
+#[tokio::test(start_paused = true)]
+async fn an_answer_without_words_is_part_of_the_question() {
+    let plan = with(
+        People {
+            strangers: vec!["mallory".into()],
+            ..People::default()
+        },
+        answered([by("mallory", " "), by("lena", "\u{200b}")]),
+    );
+    let (stage, id) = office_in(plan, fixed()).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    let both = [
+        answer("mallory", Answerer::Reader, ""),
+        answer("lena", Answerer::Writer, ""),
+    ];
+    assert_eq!(answers(&asked), both);
+    let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+    assert_eq!(wants, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(told(&stage).get("replies"), None);
+    let words = step_says(&stage, id).await.expect("words");
+    let expected = "answered by \"mallory\" with something that can't be shown here";
+    assert!(words.contains(expected), "{words}");
+}
+
+/// Nobody can tell which of the two was first.
+#[tokio::test(start_paused = true)]
+async fn an_answer_in_the_same_second_as_that_of_the_user_is_asked_about() {
+    let (stage, id) = office_in(
+        answered([by("lena", LEAVE), by(ME, "Use up.")]),
+        [finds_nothing()],
+    )
+    .await;
+    until_asked(&stage, id).await;
 }

@@ -109,7 +109,9 @@ impl GitHub for World {
                     is_cut: false,
                     is_refused: false,
                 };
-                Some(Content::Talk(plan.talk.clone().unwrap_or(nothing)))
+                let talk = plan.talk.clone();
+                let talk = talk.filter(|_| !plan.people.hides_talk);
+                Some(Content::Talk(talk.unwrap_or(nothing)))
             }
             Subject::Failure { run, .. } => plan.failures.get(run).cloned().map(Content::Failure),
             Subject::Log { job, .. } => plan.logs.get(job).cloned().map(Content::Log),

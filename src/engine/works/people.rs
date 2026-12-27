@@ -8,10 +8,11 @@
 use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use super::words::Words;
 use crate::domain::work::{Answerer, Open};
-use crate::domain::{Person, RemarkHead, RemarkId, SeenRemark, Talk};
+use crate::domain::{Person, RemarkHead, RemarkId, Repeat, SeenRemark, Talk, ThreadHead, same_as};
 use crate::ports::{GitHub, PortError};
 
 /// So many people hardly ever write below the open comments of one pull request. Each one
@@ -21,23 +22,50 @@ const MOST_PEOPLE: usize = 20;
 /// What was said about the comments of a pull request, without the texts.
 pub(super) struct Below<'a> {
     pub heads: &'a [RemarkHead],
+    /// An AI says the same again in a new thread, and what was answered to it still counts.
+    pub repeats: &'a [Repeat],
     /// The ID of the user, if it is known.
     pub me: Option<&'a str>,
 }
 
 impl<'a> Below<'a> {
-    /// What people have written below this comment of an AI, the oldest first.
-    fn answers(&self, comment: &RemarkId) -> Vec<&'a RemarkHead> {
-        // What a person has written before the comment doesn't answer it.
-        let mut all = self.heads.iter().skip_while(|head| head.id != *comment);
-        let Some(thread) = all.next().and_then(|head| head.thread.as_ref()) else {
-            return Vec::new();
-        };
-        let is_in = |head: &&RemarkHead| head.thread.as_ref().is_some_and(|it| it.id == thread.id);
-        all.filter(is_in).filter(|head| !head.from_ai).collect()
+    /// The comments that say the same as this one, and itself, each with its thread. A comment
+    /// without a thread has no answers.
+    fn threads(&self, comment: &RemarkId) -> Vec<(usize, &'a ThreadHead)> {
+        let mut same = same_as(self.repeats, comment);
+        same.insert(comment);
+        let known = self.heads.iter().enumerate();
+        let known = known.filter(|(_, head)| same.contains(&head.id));
+        let known = known.filter_map(|(at, head)| Some((at, head.thread.as_ref()?)));
+        known.collect()
     }
 
-    /// The comment and the answers below it, each with its author. `None` if it isn't there.
+    /// What people have written below this comment of an AI and below those that say the same,
+    /// the oldest first.
+    fn answers(&self, comment: &RemarkId) -> Vec<&'a RemarkHead> {
+        let answers = self.threads(comment).into_iter().flat_map(|(at, thread)| {
+            // What a person has written before the comment doesn't answer it.
+            let below = self.heads.iter().skip(at + 1);
+            let is_in = |head: &&RemarkHead| {
+                let its = head.thread.as_ref();
+                its.is_some_and(|its| its.id == thread.id) && !head.from_ai
+            };
+            below.filter(is_in)
+        });
+        let mut answers: Vec<_> = answers.collect();
+        answers.sort_by_key(|head| head.at);
+        answers
+    }
+
+    /// How many more answers there can be that nobody has read.
+    pub fn unread(&self, comment: &RemarkId) -> usize {
+        self.threads(comment)
+            .iter()
+            .map(|(_, thread)| thread.unread)
+            .sum()
+    }
+
+    /// The comment and its answers, each with its author. `None` if it isn't there.
     pub fn all_of(
         &self,
         comment: &RemarkId,
@@ -80,16 +108,30 @@ impl<'a> Below<'a> {
     pub fn asked(
         &self,
         comments: &[RemarkId],
-        heard: &HashMap<RemarkId, Vec<SeenRemark>>,
+        heard: &HashMap<RemarkId, Heard>,
         people: &People,
     ) -> Vec<RemarkId> {
         let is_asked = |comment: &&RemarkId| {
-            let heard = heard.get(*comment).map(Vec::as_slice);
-            let mut unheard = self.unheard(comment, heard.unwrap_or_default()).into_iter();
-            unheard.any(|head| people.who(&head.author) != Answerer::Reader)
+            let (answers, unread) = heard.get(*comment).map_or((&[][..], 0), |heard| {
+                (heard.answers.as_slice(), heard.unread)
+            });
+            let mut unheard = self.unheard(comment, answers).into_iter();
+            // Nobody knows who has written those that nobody has read.
+            self.unread(comment) > unread
+                || unheard.any(|head| people.who(&head.author) != Answerer::Reader)
         };
         comments.iter().filter(is_asked).cloned().collect()
     }
+}
+
+/// The answers that were there to read when the user has decided about a comment.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Heard {
+    #[serde(default, rename = "heard", skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<SeenRemark>,
+    /// How many more there were, which the user could only read on GitHub.
+    #[serde(default, rename = "heard_unread")]
+    pub unread: usize,
 }
 
 /// When it got the text that it has now.
@@ -142,23 +184,21 @@ pub(super) fn without_strangers(
     people: &People,
 ) -> (Talk, Vec<Withheld>) {
     let counts = |person: &Person| matches!(people.who(person), Answerer::User | Answerer::Writer);
-    let mut withheld = Vec::new();
+    let of_talk = talk.threads.iter().flat_map(|thread| &thread.remarks);
+    let told = of_talk.filter(|one| comments.contains(&one.id));
+    let withheld = told.flat_map(|comment| {
+        let answers = talk.answers_to(&comment.id).into_iter();
+        let strange = answers.filter(|answer| !counts(&answer.author));
+        strange.map(|answer| Withheld {
+            point: Open::Remark(comment.id.clone()),
+            comment: comment.text.clone(),
+            name: answer.author.name.clone(),
+            text: answer.text.clone(),
+        })
+    });
+    let withheld = withheld.collect();
     let mut threads = talk.threads;
     for thread in &mut threads {
-        let told = thread
-            .remarks
-            .iter()
-            .filter(|one| comments.contains(&one.id));
-        for comment in told {
-            let answers = thread.answers_of_people(&comment.id);
-            let strange = answers.filter(|answer| !counts(&answer.author));
-            withheld.extend(strange.map(|answer| Withheld {
-                point: Open::Remark(comment.id.clone()),
-                comment: comment.text.clone(),
-                name: answer.author.name.clone(),
-                text: answer.text.clone(),
-            }));
-        }
         (thread.remarks).retain(|remark| remark.from_ai || counts(&remark.author));
     }
     (Talk { threads, ..talk }, withheld)

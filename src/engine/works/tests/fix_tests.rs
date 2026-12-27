@@ -98,6 +98,7 @@ fn talk(remarks: Vec<Remark>) -> Talk {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,

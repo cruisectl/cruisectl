@@ -9,6 +9,7 @@ use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
 use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
+use crate::clean::clean;
 use crate::domain::work::{
     Answer, FixOrder, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord, Work,
     answers_shape, fix_order, read_answers,
@@ -208,13 +209,21 @@ impl Words {
     fn not_heard(&self, given: &Given) -> Option<String> {
         let withheld = given.withheld.iter();
         let withheld = withheld.filter(|one| given.asked.contains(&one.point));
-        let lines: Vec<String> = withheld
-            .map(|one| {
-                let quote = |text: &String| in_quotes(&self.hidden.redact(text));
-                let (comment, name) = (quote(&one.comment), quote(&one.name));
-                format!("{comment}, answered by {name} with {}", quote(&one.text))
-            })
-            .collect();
+        let mut lines: Vec<String> = Vec::new();
+        for one in withheld {
+            let quote = |text: &String| in_quotes(&self.hidden.redact(text));
+            let (comment, name) = (quote(&one.comment), quote(&one.name));
+            let text = if clean(&one.text).trim().is_empty() {
+                "something that can't be shown here".into()
+            } else {
+                quote(&one.text)
+            };
+            let line = format!("{comment}, answered by {name} with {text}");
+            // Two comments that say the same have the same answers.
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
         let more = lines.len().saturating_sub(MOST_WITHHELD);
         let mut text = format!("{WITHHELD}\n{}", lines[more..].join("\n"));
         if more > 0 {

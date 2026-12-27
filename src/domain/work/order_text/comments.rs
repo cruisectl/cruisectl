@@ -6,7 +6,7 @@ use super::{NotTold, PointFacts, Texts, is_small, needs_code};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{AiFinding, Decision, Found, ReviewAnswer};
 use crate::domain::work::{FindingId, Open, Picked};
-use crate::domain::{Remark, RemarkId, Thread};
+use crate::domain::{Remark, RemarkId, Talk};
 
 /// In characters. A longer one is hardly about one thing.
 const LONGEST: usize = 4_000;
@@ -151,7 +151,7 @@ pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result
         return Err(NotTold::NotRead);
     }
     let mut data = with_text(&text, is_whole && !remark.is_cut);
-    add_replies(&mut data, thread, remark, texts);
+    add_replies(&mut data, known.talk, remark, texts);
     if let Some(place) = &thread.place {
         add_place(&mut data, &place.path, place.line, texts);
         if thread.is_outdated {
@@ -185,8 +185,13 @@ fn with_text(text: &str, is_whole: bool) -> Value {
 }
 
 /// What people have answered since, which can speak against it.
-fn add_replies(data: &mut Value, thread: &Thread, remark: &Remark, texts: &Texts) {
-    let replies = thread.answers_of_people(&remark.id);
+fn add_replies(data: &mut Value, talk: Option<&Talk>, remark: &Remark, texts: &Texts) {
+    let unread = talk.map(|talk| talk.unread_answers_to(&remark.id));
+    if let Some(unread) = unread.filter(|unread| *unread > 0) {
+        data["unread_replies"] = unread.into();
+    }
+    let replies = talk.map(|talk| talk.answers_to(&remark.id));
+    let replies = replies.into_iter().flatten().filter(|one| one.has_words());
     let replies = replies.map(|one| texts.start(&one.text, LONGEST_REPLY).0);
     let replies: Vec<String> = replies.collect();
     if replies.is_empty() {

@@ -17,14 +17,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::answers::{Settlement, Texts, fixed_in};
+use super::people::Heard;
 use super::questions::{Question, Questions};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
 };
 use crate::domain::work::{
-    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, Rejection, Settled, Work,
-    settle_findings,
+    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
+    Rejection, Settled, Work, settle_findings,
 };
 use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
 use crate::store::{Loaded, Note};
@@ -83,8 +84,8 @@ struct Decided {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     seen: Option<SeenRemark>,
     /// The answers below it that were there to read then.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    heard: Vec<SeenRemark>,
+    #[serde(flatten)]
+    heard: Heard,
 }
 
 impl Decided {
@@ -95,7 +96,7 @@ impl Decided {
                 decision,
                 at: None,
                 seen: None,
-                heard: Vec::new(),
+                heard: Heard::default(),
             })
         };
         Self::deserialize(json).ok().or_else(old)
@@ -161,7 +162,7 @@ pub(super) struct Findings {
     /// What the user is asked about comments that a colleague has answered.
     questions: Questions,
     /// The answers that the user has read below the comments that they want fixed.
-    heard: HashMap<RemarkId, Vec<SeenRemark>>,
+    heard: HashMap<RemarkId, Heard>,
     /// Whether everything could be read.
     pub is_complete: bool,
 }
@@ -446,7 +447,7 @@ impl Findings {
     }
 
     /// See [`Decided::heard`].
-    pub fn heard(&self) -> &HashMap<RemarkId, Vec<SeenRemark>> {
+    pub fn heard(&self) -> &HashMap<RemarkId, Heard> {
         &self.heard
     }
 
@@ -659,8 +660,7 @@ impl Findings {
                 criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
                 reason: rejection.map(|old| old.reason.clone()),
                 is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
-                answers: Vec::new(),
-                more_answers: 0,
+                answers: PersonsAnswers::default(),
             };
             if let (Open::Remark(remark), Some(id)) = (point, id)
                 && let Some(question) = self.questions.get(remark)
@@ -878,7 +878,7 @@ mod tests {
             decision: decision.clone(),
             at: Some(fixtures::at(5)),
             seen: None,
-            heard: Vec::new(),
+            heard: Heard::default(),
         };
         note(&id.0, json!(decided))
     }
@@ -1483,8 +1483,8 @@ mod tests {
             edited: Some(fixtures::at(5)),
         };
         let question = json!({
-            "seen": newer, "is_read": true, "words": "Forgets yen", "place": null,
-            "heard": [], "answers": [], "more_answers": 0,
+            "seen": newer, "words": "Forgets yen", "place": null, "heard": [],
+            "answers": { "shown": [], "more": 0, "more_with_say": 0, "unread": 0 },
         });
         let asked = note(ASKED, json!({ "r1": question }));
         let known = Findings::of(&loaded(vec![review, asked]), &work(&[]));

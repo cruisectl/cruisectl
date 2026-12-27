@@ -193,6 +193,7 @@ fn a_talk_shows_the_answers_to_an_ai() {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -302,6 +303,7 @@ fn talk_with(from_ai: bool) -> Talk {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: false,
             resolve: false,

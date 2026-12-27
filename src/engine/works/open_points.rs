@@ -64,10 +64,11 @@ impl OnGitHub {
 
     /// The comments that the user has answered, each with the newest answer that the agent gets.
     pub fn answered(&self) -> Vec<(Open, [String; 2])> {
-        let threads = self.talk.iter().flat_map(|talk| &talk.threads);
-        let answered = threads.flat_map(|thread| {
-            thread.remarks.iter().filter_map(|remark| {
-                let answer = thread.answers_of_people(&remark.id).last()?;
+        let answered = self.talk.iter().flat_map(|talk| {
+            let remarks = talk.threads.iter().flat_map(|thread| &thread.remarks);
+            remarks.filter_map(|remark| {
+                let mut answers = talk.answers_to(&remark.id).into_iter().rev();
+                let answer = answers.find(|one| one.has_words())?;
                 let texts = [remark.text.clone(), answer.text.clone()];
                 Some((Open::Remark(remark.id.clone()), texts))
             })
@@ -131,6 +132,7 @@ impl Words {
         let comments: Vec<RemarkId> = comments.collect();
         let below = Below {
             heads: &talk.heads(),
+            repeats: &talk.repeats(),
             me: saved.beside.me.as_deref(),
         };
         let people = self.people(&*self.github, &work.repo, &below, &comments);

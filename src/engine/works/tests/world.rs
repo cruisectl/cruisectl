@@ -215,6 +215,8 @@ pub struct People {
     pub bad_rights: Vec<PortError>,
     /// Somebody writes this below the first comment just before the next look at them.
     pub late: Option<Remark>,
+    /// The talk lacks its threads for now, although the pull request has them.
+    pub hides_talk: bool,
 }
 
 #[derive(Default)]

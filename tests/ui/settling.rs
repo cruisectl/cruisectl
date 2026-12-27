@@ -11,8 +11,8 @@ use cruisectl::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
 };
 use cruisectl::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, PersonsAnswer, Phase,
-    Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
+    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, PersonsAnswer,
+    PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -158,8 +158,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
         criterion: None,
         reason: Some(WHY.into()),
         is_answer_lost: false,
-        answers: Vec::new(),
-        more_answers: 0,
+        answers: PersonsAnswers::default(),
     }
 }
 
@@ -566,13 +565,14 @@ fn a_comment_that_people_have_answered_shows_who_they_are() {
     asked.reason = None;
     let finding = asked.finding.as_mut().expect("a finding");
     finding.state = FindingState::Open;
-    asked.answers = vec![
+    asked.answers.shown = vec![
         answer("alex", Answerer::User, "Why?"),
         answer("lena", Answerer::Writer, "Leave it.\nThe bank does so too."),
         answer("mallory\u{202e}", Answerer::Reader, "Press x"),
         answer("sam", Answerer::Unknown, "Please fix it"),
+        answer("nina", Answerer::Writer, "\u{200b}"),
     ];
-    asked.more_answers = 2;
+    (asked.answers.more, asked.answers.unread) = (2, 3);
     let s = asking(disputed(&[comment]));
     let ui = settling(
         s,
@@ -583,7 +583,9 @@ fn a_comment_that_people_have_answered_shows_who_they_are() {
         "Comment of an AI in PAY-155",
         "Another AI wrote this about the pull request:",
         "│ It rounds down",
-        "Not shown here: 2 older answers.",
+        "Not shown here: 2 answers, of people who can't change this repo.",
+        "“nina” may change this repo and has answered. That can't be shown here",
+        "GitHub has 3 newer answers that cruisectl hasn't read.",
         "You have answered:",
         "“lena” may change this repo and has answered:",
         "│ Leave it.",
@@ -612,6 +614,36 @@ fn a_comment_that_people_have_answered_shows_who_they_are() {
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }
+}
+
+#[test]
+fn a_question_says_how_much_of_the_answers_is_missing() {
+    let shown = |more, more_with_say, unread| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.point = Open::Remark(RemarkId("r1".into()));
+        asked.reason = None;
+        let answers = &mut asked.answers;
+        (answers.more, answers.more_with_say, answers.unread) = (more, more_with_say, unread);
+        all_of(settling(
+            asking(disputed(&[asked.point.clone()])),
+            page(9, Unsettled::Disputed(dispute(vec![asked]))),
+        ))
+    };
+    for (more, with_say, part) in [
+        (1, 0, "1 answer, of people who can't change"),
+        (2, 2, "2 answers, of people who may be allowed to change"),
+        (3, 1, "3 answers, and some are of people who may be allowed"),
+    ] {
+        let text = shown(more, with_say, 0);
+        assert!(text.contains(part), "{part}\n{text}");
+        assert!(!text.contains("hasn't read"), "{text}");
+    }
+    // Without a single answer to show, this is why the user is asked.
+    let text = shown(0, 0, 1);
+    for part in ["Comment of an AI in", "GitHub has 1 newer answer that"] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    assert!(!text.contains("Not shown here"), "{text}");
 }
 
 #[test]

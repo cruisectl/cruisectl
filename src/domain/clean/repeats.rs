@@ -3,6 +3,8 @@
 //! Copilot reads all of a pull request anew each time, and forgets what became of its
 //! earlier remarks.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Answered, OwnAnswer, is_blank};
@@ -61,6 +63,44 @@ impl Talk {
         };
         firsts.iter().filter_map(repeat).collect()
     }
+
+    /// The threads of this remark and of those that say the same, each with what was said.
+    fn threads_about(&self, remark: &RemarkId) -> Vec<(&Thread, &Remark)> {
+        let repeats = self.repeats();
+        let mut same = same_as(&repeats, remark);
+        same.insert(remark);
+        let all = self.threads.iter().filter_map(|thread| {
+            let mut remarks = thread.remarks.iter();
+            Some((thread, remarks.find(|one| same.contains(&one.id))?))
+        });
+        all.collect()
+    }
+
+    /// What people have written below this remark of an AI and below those that say the same,
+    /// the oldest first.
+    pub fn answers_to(&self, remark: &RemarkId) -> Vec<&Remark> {
+        let threads = self.threads_about(remark).into_iter();
+        let answers = threads.flat_map(|(thread, one)| thread.answers_of_people(&one.id));
+        let mut answers: Vec<&Remark> = answers.collect();
+        answers.sort_by_key(|answer| answer.at);
+        answers
+    }
+
+    /// How many more there can be that nobody has read.
+    pub fn unread_answers_to(&self, remark: &RemarkId) -> usize {
+        let threads = self.threads_about(remark).into_iter();
+        threads.map(|(thread, _)| thread.unread).sum()
+    }
+}
+
+/// The remarks that say the same as this one, before or after it.
+pub fn same_as<'a>(repeats: &'a [Repeat], remark: &RemarkId) -> HashSet<&'a RemarkId> {
+    let all = |repeat: &'a Repeat| [&repeat.remark].into_iter().chain(&repeat.of);
+    let known = repeats
+        .iter()
+        .filter(|it| all(it).any(|one| one.id == *remark));
+    let same = known.flat_map(all).map(|one| &one.id);
+    same.filter(|id| *id != remark).collect()
 }
 
 /// What an AI began this thread with, if both its words and its line are known for sure.

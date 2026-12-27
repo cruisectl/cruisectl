@@ -242,6 +242,7 @@ impl Words {
 
         let below = Below {
             heads: remarks,
+            repeats: &pr.repeats,
             me: saved.beside.me.as_deref(),
         };
         let open = open_in(&with(&own));
@@ -276,9 +277,9 @@ impl Words {
         };
         let evidence = with(&own);
         let open = open_in(&evidence);
-        let old = findings.questions();
-        let questions = self.questions(work, old, &asked, &below, &people).await?;
-        if questions != *old {
+        let questions = self.questions(github, saved, &findings, &asked, (&below, &people));
+        let questions = questions.await?;
+        if questions != *findings.questions() {
             self.keep_finding(work, questions_note(&questions)).await?;
         }
         let standing = standing(findings, work, &evidence, &open, &asked, pushed);

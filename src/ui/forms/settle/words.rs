@@ -8,7 +8,7 @@ use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
-use crate::domain::work::{Answerer, AskedPoint, Dispute, Open};
+use crate::domain::work::{Answerer, AskedPoint, Dispute, Open, PersonsAnswers};
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
 use crate::ui::text::{chop, clean, wrap};
@@ -188,27 +188,50 @@ pub fn last_words(writer: &str, words: &str) -> Vec<Text> {
 
 /// Whether the user only has to decide because of what people have written.
 pub fn is_answered(asked: &AskedPoint) -> bool {
-    asked.reason.is_none() && !asked.answers.is_empty()
+    let answers = &asked.answers;
+    asked.reason.is_none() && !(answers.shown.is_empty() && answers.unread == 0)
 }
 
-fn of_persons(asked: &AskedPoint) -> Vec<Text> {
+fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
     let mut texts = Vec::new();
-    if asked.more_answers > 0 {
-        let more = count(asked.more_answers, "older answer", "older answers");
-        texts.extend([Text::Gap, ours(format!("Not shown here: {more}."))]);
+    if answers.more > 0 {
+        let more = count(answers.more, "answer", "answers");
+        let from = match answers.more_with_say {
+            0 => "of people who can't change this repo",
+            all if all == answers.more => "of people who may be allowed to change this repo",
+            _ => "and some are of people who may be allowed to change this repo",
+        };
+        let text = format!("Not shown here: {more}, {from}. Read them on GitHub.");
+        texts.extend([Text::Gap, ours(text)]);
     }
-    for answer in &asked.answers {
+    for answer in &answers.shown {
         let name = named_person(&clean(&answer.name));
         let start = match answer.who {
-            Answerer::User => "You have answered:".into(),
-            Answerer::Writer => format!("{name} may change this repo and has answered:"),
-            Answerer::Reader => format!("{name} can't change this repo and has answered:"),
+            Answerer::User => "You have answered".into(),
+            Answerer::Writer => format!("{name} may change this repo and has answered"),
+            Answerer::Reader => format!("{name} can't change this repo and has answered"),
             Answerer::Unknown => format!(
-                "{name} has answered, and GitHub doesn't tell whether they may change this repo:"
+                "{name} has answered, and GitHub doesn't tell whether they may change this repo"
             ),
         };
-        texts.extend([Text::Gap, ours(start)]);
-        texts.extend(quoted(&answer.text));
+        let words = quoted(&answer.text);
+        texts.push(Text::Gap);
+        if words.is_empty() {
+            let text = format!("{start}. That can't be shown here, so read it on GitHub.");
+            texts.push(ours(text));
+        } else {
+            texts.push(ours(format!("{start}:")));
+            texts.extend(words);
+        }
+    }
+    if answers.unread > 0 {
+        let unread = count(
+            answers.unread,
+            "newer answer that cruisectl hasn't read",
+            "newer answers that cruisectl hasn't read",
+        );
+        let text = format!("GitHub has {unread}. Read them there before you decide.");
+        texts.extend([Text::Gap, ours(text)]);
     }
     texts
 }
@@ -224,7 +247,7 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
             }
         })],
     };
-    texts.extend(of_persons(asked));
+    texts.extend(of_persons(&asked.answers));
     if let Some(reason) = &asked.reason {
         let start = format!("{} says why this is wrong:", agents.writer());
         texts.extend([Text::Gap, ours(start)]);

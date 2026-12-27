@@ -10,7 +10,8 @@ use crate::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Open, PersonsAnswer, Unsettled, WeakId,
+    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Open, PersonsAnswer, PersonsAnswers,
+    Unsettled, WeakId,
 };
 
 /// With each kind of change, and each thing that a reviewer can say about a point.
@@ -132,8 +133,7 @@ fn asked_points() -> Vec<AskedPoint> {
             criterion: Some("Yen are fine".into()),
             reason: Some("Nobody pays in yen".into()),
             is_answer_lost: false,
-            answers: Vec::new(),
-            more_answers: 0,
+            answers: PersonsAnswers::default(),
         }
     });
     let all = [
@@ -153,8 +153,12 @@ fn asked_points() -> Vec<AskedPoint> {
         criterion: None,
         reason: None,
         is_answer_lost: true,
-        answers: answers.collect(),
-        more_answers: 2,
+        answers: PersonsAnswers {
+            shown: answers.collect(),
+            more: 2,
+            more_with_say: 1,
+            unread: 3,
+        },
     };
     points.chain([lost]).collect()
 }

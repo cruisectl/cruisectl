@@ -70,7 +70,7 @@ pub use attention::{
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};
 pub use clean::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
-    RemarkId, RemarkKind, Repeat, ResolvedThread, cleanliness, settles,
+    RemarkId, RemarkKind, Repeat, ResolvedThread, cleanliness, same_as, settles,
 };
 pub use closing::closes_nothing;
 pub use copilot_review::{

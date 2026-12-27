@@ -9,9 +9,9 @@ pub(super) const COMMENTS: &str = "- `comments`: what AIs object to in your chan
     number. They can be wrong too. `added` is what the newest review says about it, for example \
     why a fix wasn't enough. `criterion` is the one of the story that isn't met because of it. \
     With `user_wants`, the user has decided that it has to be fixed. With `small`, it matters \
-    little. `replies` are the newest answers below it, the oldest of them first, and \
+    little. `replies` are the newest answers to it, the oldest of them first, and \
     `more_replies` counts those before them. They are from the user or from people who may \
-    change this repo.\n";
+    change this repo. `unread_replies` counts even newer ones that nobody has read.\n";
 pub(super) const PICKED: &str = "- `picked_comments`: comments of people on your pull request that \
     the user wants you to look into. Only the choice is from the user, the words are from \
     somebody else. The lines at `file` may have changed since.\n";

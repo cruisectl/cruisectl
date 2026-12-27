@@ -5816,7 +5816,8 @@
                 },
                 "thread": {
                   "id": "PRRT_1",
-                  "is_resolved": true
+                  "is_resolved": true,
+                  "unread": 0
                 }
               }
             ],
@@ -9986,7 +9987,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   },
                   {
                     "about": [
@@ -10126,7 +10128,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   },
                   {
                     "about": [
@@ -10266,7 +10269,8 @@
                         "open": true,
                         "text": "Why twice?"
                       }
-                    ]
+                    ],
+                    "unread": 0
                   }
                 ]
               }
@@ -11170,7 +11174,12 @@
                       },
                       "points": [
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11189,14 +11198,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f1"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11219,14 +11232,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f2"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11250,14 +11267,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f3"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11281,14 +11302,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f4"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11314,14 +11339,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f5"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11344,39 +11373,42 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f6"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "user"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "writer"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "reader"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "unknown"
-                            }
-                          ],
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
-                          "more_answers": 2,
                           "point": {
                             "Remark": "IC_1"
                           },
@@ -11429,7 +11461,12 @@
                       },
                       "points": [
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11448,14 +11485,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f1"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11478,14 +11519,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f2"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11509,14 +11554,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f3"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11540,14 +11589,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f4"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11573,14 +11626,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f5"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11603,39 +11660,42 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f6"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "user"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "writer"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "reader"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "unknown"
-                            }
-                          ],
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
-                          "more_answers": 2,
                           "point": {
                             "Remark": "IC_1"
                           },
@@ -11688,7 +11748,12 @@
                       },
                       "points": [
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11707,14 +11772,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f1"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11737,14 +11806,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f2"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11768,14 +11841,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f3"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11799,14 +11876,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f4"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11832,14 +11913,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f5"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -11862,39 +11947,42 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f6"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "user"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "writer"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "reader"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "unknown"
-                            }
-                          ],
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
-                          "more_answers": 2,
                           "point": {
                             "Remark": "IC_1"
                           },
@@ -11947,7 +12035,12 @@
                       },
                       "points": [
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -11966,14 +12059,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f1"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -11996,14 +12093,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f2"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12027,14 +12128,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f3"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12058,14 +12163,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f4"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12091,14 +12200,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f5"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12121,39 +12234,42 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f6"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "user"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "writer"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "reader"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "unknown"
-                            }
-                          ],
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
-                          "more_answers": 2,
                           "point": {
                             "Remark": "IC_1"
                           },
@@ -12206,7 +12322,12 @@
                       },
                       "points": [
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12225,14 +12346,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f1"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12255,14 +12380,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f2"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12286,14 +12415,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f3"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_done",
@@ -12317,14 +12450,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f4"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "not_described",
@@ -12350,14 +12487,18 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f5"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [],
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
                           "criterion": "Yen are fine",
                           "finding": {
                             "about": "code",
@@ -12380,39 +12521,42 @@
                             "words": "It forgets yen"
                           },
                           "is_answer_lost": false,
-                          "more_answers": 0,
                           "point": {
                             "Finding": "f6"
                           },
                           "reason": "Nobody pays in yen"
                         },
                         {
-                          "answers": [
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "user"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "writer"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "reader"
-                            },
-                            {
-                              "name": "lena",
-                              "text": "Leave it",
-                              "who": "unknown"
-                            }
-                          ],
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
                           "criterion": null,
                           "finding": null,
                           "is_answer_lost": true,
-                          "more_answers": 2,
                           "point": {
                             "Remark": "IC_1"
                           },
