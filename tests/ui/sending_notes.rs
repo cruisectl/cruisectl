@@ -394,3 +394,92 @@ fn an_answer_without_a_pull_request_asks_for_no_notes() {
     ui.keys("Go");
     assert_eq!(sent(&ui.ctrl('s')), UserWish::SendBack("Go".into()));
 }
+
+#[test]
+fn what_is_pasted_or_clicked_goes_into_the_text() {
+    let mut ui = form(notes_of(2));
+    ui.key(TAB);
+    ui.app.on_paste("Round down");
+    ui.keys(" now");
+    shows(&ui, &["Round down now", "2 of 2 go along"]);
+
+    ui.key(TAB);
+    ui.click("Round down now");
+    ui.keys("x ");
+    shows(&ui, &["x Round down now", "2 of 2 go along"]);
+}
+
+/// The place with the keys is where the terminal and a screen reader look.
+#[test]
+fn only_one_place_has_the_keys() {
+    let mut ui = form(notes_of(2));
+    let marked = |ui: &Ui| ui.lines().iter().any(|line| line.contains("▌[x]"));
+    assert!(!marked(&ui), "{}", ui.text());
+    shows(&ui, &["Tab Notes", "Ctrl+e Editor"]);
+    ui.key(TAB);
+    assert!(marked(&ui), "{}", ui.text());
+    shows(&ui, &["Space Leave out", "Tab Text"]);
+    ui.keys(" ");
+    shows(&ui, &["Space Take along"]);
+    ui.click("Take along");
+    shows(&ui, &["2 of 2 go along"]);
+}
+
+/// Another window can have sent all of them. Then the text has the keys again.
+#[test]
+fn a_list_that_is_empty_by_now_gives_the_keys_back() {
+    for left in [None, notes_of(1)] {
+        let mut ui = form(notes_of(3));
+        ui.keys("Go");
+        ui.key(TAB);
+        for _ in 0..3 {
+            ui.key(KeyCode::Down);
+        }
+        let (id, _) = asked_once(&ui.ctrl('s'));
+        let refused = ActionOutcome::Failed("Your notes have changed since.".into());
+        ui.app.on_message(outcome(id, refused));
+        let effects = ui.ctrl('s');
+        let is_empty = left.is_none();
+        has_notes(&mut ui, &effects, left);
+        ui.keys(" ");
+        if is_empty {
+            ui.keys("on");
+            shows(&ui, &["Go on"]);
+        } else {
+            shows(&ui, &["0 of 1 go along"]);
+        }
+    }
+}
+
+#[test]
+fn a_text_with_notes_is_not_longer_than_one_without() {
+    let mut ui = form(notes_of(1));
+    ui.app.on_paste(&"x".repeat(10_001));
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(&ui, &["An answer has at most 10,000 characters."]);
+}
+
+/// A long question, the notes and the text share a small window.
+#[test]
+fn a_question_leaves_room_for_the_notes_and_the_text() {
+    let s = one(|work| {
+        work.pr = Some(pr_id(NUMBER));
+        work.hold = Some(push_failed(&"word ".repeat(300)));
+        work.since = ago(9);
+    });
+    let mut ui = open_work(s, red_page());
+    ui.size = (80, 24);
+    let effects = ui.keys("C");
+    has_notes(&mut ui, &effects, notes_of(9));
+    ui.keys("Round down");
+    shows(
+        &ui,
+        &[
+            "Note 1",
+            "Note 4",
+            "Round down",
+            "PgDn Read on",
+            "Esc Cancel",
+        ],
+    );
+}

@@ -216,3 +216,28 @@ async fn notes_do_not_answer_a_question_that_nobody_has_read() {
     );
     assert_eq!(left(&office).await, ["One"]);
 }
+
+/// The agent has them, so the user must not send them again after a restart.
+#[tokio::test(start_paused = true)]
+async fn the_user_hears_that_the_list_of_notes_is_not_saved() {
+    let (office, id, notes) = with_notes(&["One"]).await;
+    let other = rusqlite::Connection::open(database(&office.t.dir)).expect("open");
+    let sql = "CREATE TRIGGER kept BEFORE DELETE ON review_drafts
+        BEGIN SELECT RAISE(ABORT, 'no'); END";
+    other.execute_batch(sql).expect("damage");
+
+    let outcome = office.tell(id, sends("", &notes)).await;
+
+    let text = "The agent has your note now. That isn't saved in your list of notes yet, so they \
+        can be there again after a restart.";
+    assert_eq!(outcome, done(text));
+}
+
+/// Everybody who looks at the changes sees at once that the note is gone.
+#[tokio::test(start_paused = true)]
+async fn a_given_note_is_gone_from_every_window() {
+    let (office, id, notes) = with_notes(&["One"]).await;
+    assert_eq!(office.t.now().reviews.len(), 1);
+    office.tell(id, sends("", &notes)).await;
+    assert_eq!(office.t.now().reviews, []);
+}
