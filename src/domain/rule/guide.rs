@@ -135,15 +135,21 @@ pub(super) fn entry_of(text: &str, lines: Range<usize>) -> Option<GuideEntry> {
     let can_go = match passage.mark {
         Some(Mark::Heading) => false,
         Some(Mark::Bullet | Mark::Number) => true,
-        // Further in, it goes on with the entry above it.
-        None => passage.indent == 0,
+        // Further in, it goes on with the entry above it. Above a list, it says what the list
+        // is about.
+        None => {
+            let mut below = passages[nth + 1..].iter();
+            let next = below.find(|it| it.lines.start >= lines.end);
+            let has_list = next.is_some_and(|it| it.mark.is_some_and(|it| it != Mark::Heading));
+            passage.indent == 0 && !has_list
+        }
     };
     let entry = GuideEntry::new(text, lines);
     let leads = entry
         .lines
         .last()
         .is_some_and(|it| it.trim().ends_with(':'));
-    (can_go && !leads).then_some(entry)
+    (can_go && !leads && !entry.has_odd_part()).then_some(entry)
 }
 
 /// The entry that this line belongs to. `None` for an empty line and for a heading.
@@ -162,6 +168,21 @@ impl GuideEntry {
             first: lines.start + 1,
             lines: own.map(String::from).collect(),
         }
+    }
+
+    /// Whether a line makes a heading of the one above it or closes the settings of the file, or
+    /// a comment only begins or only ends in here.
+    fn has_odd_part(&self) -> bool {
+        let is_line = |line: &String| {
+            let line = line.trim();
+            !line.is_empty()
+                && ["=", "-"]
+                    .iter()
+                    .any(|sign| line.replace(sign, "").is_empty())
+        };
+        let text = self.lines.join("\n");
+        let is_half = text.matches("<!--").count() != text.matches("-->").count();
+        is_half || self.lines.iter().any(is_line)
     }
 
     /// In one line, without its mark.

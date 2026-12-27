@@ -576,6 +576,60 @@ mod removing {
     }
 
     #[test]
+    fn what_leads_a_list_stays() {
+        for lead in ["**Never:**", "**Don't**", "Don't", "Never:"] {
+            for mark in ["-", "1."] {
+                let guide =
+                    format!("Always\n- Test first.\n\n{lead}\n\n{mark} Push to main.\n\nShort.");
+                let remove = |line: usize, text: &str| {
+                    read_beside(&guide, &[], &[removal(line, line, text, None)])
+                };
+                let found = remove(4, lead);
+                assert_eq!(found, dropped(WhyRuleDropped::NoWholeEntry), "{guide}");
+                let last = format!("{mark} Push to main.");
+                assert_eq!(remove(6, &last).good.len(), 1, "{guide}");
+                assert_eq!(remove(8, "Short.").good.len(), 1, "{guide}");
+            }
+        }
+        let guide = "Run this:\n\n```\nls\n```";
+        let found = read_beside(guide, &[], &[removal(1, 1, "Run this:", None)]);
+        assert_eq!(found, dropped(WhyRuleDropped::NoWholeEntry));
+        // What is above another paragraph or a heading leads nothing.
+        for guide in ["One.\n\nTwo.", "One.\n\n# Two"] {
+            let found = read_beside(guide, &[], &[removal(1, 1, "One.", None)]);
+            assert_eq!(found.good.len(), 1, "{guide}");
+        }
+    }
+
+    #[test]
+    fn what_other_lines_need_stays() {
+        for (guide, last) in [
+            ("Rules\n=====\nTest first.", 3),
+            ("Rules\n---\nTest first.", 3),
+            ("---\nname: rules\n---\n\nShort.", 3),
+            ("<!-- Not yet:\n\nPush to main. -->", 1),
+            ("<!-- Not yet:\n\nPush to main. -->", 3),
+        ] {
+            let first = if last == 3 && guide.starts_with("<!--") {
+                3
+            } else {
+                1
+            };
+            let lines: Vec<&str> = guide
+                .lines()
+                .skip(first - 1)
+                .take(last + 1 - first)
+                .collect();
+            let raw = removal(first, last, &lines.join("\n"), None);
+            let found = read_beside(guide, &[], &[raw]);
+            assert_eq!(found, dropped(WhyRuleDropped::NoWholeEntry), "{guide}");
+        }
+        let whole = "<!-- Old. -->";
+        let found = read_beside(whole, &[], &[removal(1, 1, whole, None)]);
+        assert_eq!(found.good.len(), 1);
+    }
+
+    #[test]
     fn a_block_of_code_is_no_list() {
         let guide = "Run this:\n```\n# all\n\n- one\n```\nand wait.\n\n~~~\na\n\nb\n~~~\n";
         let lines: Vec<&str> = guide.lines().collect();
