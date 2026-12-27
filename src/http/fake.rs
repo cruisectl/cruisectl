@@ -53,6 +53,15 @@ impl Reply {
         Self::text(status, body.to_string()).header("Content-Type", "application/json")
     }
 
+    /// With another body, if it has one in JSON.
+    pub(crate) fn changed(mut self, change: impl Fn(&mut Value)) -> Self {
+        if let Ok(mut body) = serde_json::from_slice(&self.body) {
+            change(&mut body);
+            self.body = body.to_string().into();
+        }
+        self
+    }
+
     pub(crate) fn header(mut self, name: &'static str, value: &str) -> Self {
         self.headers.push((name, value.to_string()));
         self

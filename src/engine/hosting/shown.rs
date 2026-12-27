@@ -2,16 +2,17 @@
 
 use std::time::Duration;
 
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::domain::proof::{CriterionId, ProofFile, ProofPage};
-use crate::domain::work::{Told, Wish, WorkId, WorkPage, WorkView};
+use crate::domain::work::{Wish, WorkId, WorkPage, WorkView};
 use crate::domain::{AboutWork, PrId, Snapshot};
 use crate::engine::Engine;
 use crate::engine::works::{Around, WorkState};
 
 /// Whoever sends something to the team waits for that.
 const LONGEST_LOOK: Duration = Duration::from_secs(20);
+const BEFORE_NEXT_TRY: Duration = Duration::from_secs(10);
 const NO_WORKS: &str = "The demo has no works of agents.";
 
 impl Engine {
@@ -30,16 +31,32 @@ impl Engine {
         Some(about)
     }
 
-    /// Tells the work that the team has its pull request now.
-    pub(in crate::engine) async fn work_was_sent(
-        &self,
-        work: WorkId,
-        told: Told,
-    ) -> Result<(), String> {
+    /// Lets nothing begin for the work before [`Self::end_of_sending`]. An error is for the
+    /// user, and then nothing may go out.
+    pub(in crate::engine) async fn stand_still(&self, work: WorkId) -> Result<(), String> {
+        let host = self.host().ok_or(NO_WORKS)?;
+        host.works.stand_still(work).await
+    }
+
+    /// Tells the work what became of its pull request: [`Wish::Sent`], [`Wish::NotSent`] or
+    /// [`Wish::MaybeSent`].
+    pub(in crate::engine) async fn end_of_sending(&self, work: WorkId, end: Wish) {
         let Some(host) = self.host() else {
-            return Ok(());
+            return;
         };
-        host.works.wish(work, Wish::Sent(told)).await
+        let Err(why) = host.works.wish(work, end.clone()).await else {
+            return;
+        };
+        tracing::warn!("a work didn't hear what became of its pull request: {why}");
+        // It would stand still until the next start.
+        tokio::spawn(async move {
+            while host.works.is_sending(work) {
+                sleep(BEFORE_NEXT_TRY).await;
+                if host.works.wish(work, end.clone()).await.is_ok() {
+                    return;
+                }
+            }
+        });
     }
 
     /// What shows that the criteria of its story are met. An error is for the user.

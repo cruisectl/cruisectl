@@ -12,12 +12,12 @@ use uuid::Uuid;
 use super::FormStep;
 use super::fields::one_row;
 use super::review::place;
-use super::start::list::CURSOR;
 use crate::domain::work::Noted;
 use crate::domain::{Changes, PrId, ReviewDraft, Sha, Subject};
 use crate::protocol::DraftRequest;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
+use crate::ui::signs::CURSOR;
 use crate::ui::text::fit;
 
 const MOST_ROWS: usize = 4;

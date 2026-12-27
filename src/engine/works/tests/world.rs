@@ -136,6 +136,8 @@ pub struct Plan {
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
+    /// How long each push takes, if not a moment.
+    pub push_takes: Option<Duration>,
     /// How long it takes to look for tests in a commit, if not a moment.
     pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
@@ -223,6 +225,8 @@ pub struct People {
     pub hides_talk: bool,
 }
 
+type AtPlace = Box<dyn FnMut(&str) + Send>;
+
 #[derive(Default)]
 pub struct Truth {
     pub plan: Plan,
@@ -252,6 +256,8 @@ pub struct Truth {
     pub runs: Vec<(WorkId, String)>,
     /// The places that agents got and that nobody has given back.
     pub places: usize,
+    /// Happens while an agent gets the folder with this name ready.
+    pub at_place: Option<AtPlace>,
     /// How often old things were cleaned up.
     pub cleaned: usize,
     pub agents: usize,

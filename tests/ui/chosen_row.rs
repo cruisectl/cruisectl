@@ -32,13 +32,13 @@ fn drawn(ui: &Ui) -> (Buffer, Option<Position>) {
 }
 
 /// Whether the user sees the cursor in a text.
-fn is_in_text(ui: &Ui) -> bool {
+pub fn is_in_text(ui: &Ui) -> bool {
     drawn(ui).1.is_some()
 }
 
 /// The rest of the screen from the cursor to the right, whether it's hidden or not.
 #[track_caller]
-fn read(ui: &Ui) -> String {
+pub fn read(ui: &Ui) -> String {
     let (buffer, seen) = drawn(ui);
     let place = seen.or(ui.app.chosen_place());
     let place = place.unwrap_or_else(|| panic!("nothing is chosen in\n{}", ui.text()));

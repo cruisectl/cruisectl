@@ -113,6 +113,11 @@ fn notes_are_refused_if_the_agent_can_do_nothing_about_them() {
         ..work.clone()
     };
     refuses(&without_pr, &one, NotNoted::NotNow);
+    let not_pushed = Work {
+        pushed: None,
+        ..work.clone()
+    };
+    refuses(&not_pushed, &one, NotNoted::NotNow);
 
     let most = u64::try_from(MOST_NOTED).expect("small");
     let many: Vec<Noted> = (0..most).map(noted_at).collect();

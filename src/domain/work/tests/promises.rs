@@ -24,9 +24,8 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
-    if *event == Event::Time {
-        assert_eq!(after.hold, before.hold, "time asks: {}", context());
-    }
+    assert_stands_still(before, next);
+    assert_time_is_quiet(before, event, after);
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
         assert_eq!(after.step.as_ref(), Some(record), "{}", context());
         assert_eq!(after.hold, None, "{}", context());
@@ -59,6 +58,27 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     }
     if after.phase == Phase::Clean && !is_user {
         assert_clean(before, event, after);
+    }
+}
+
+/// While the team gets it, nothing begins.
+fn assert_stands_still(before: &Work, next: &Next) {
+    let after = &next.work;
+    if !after.is_sending {
+        return;
+    }
+    let is_stop = matches!(next.order, None | Some(Order::Stop));
+    assert!(is_stop, "it stands still: {next:?}");
+    assert!(after.pr.is_some() && !after.phase.is_over(), "{after:?}");
+    assert!(before.is_sending || !after.is_pushing(), "{after:?}");
+}
+
+fn assert_time_is_quiet(before: &Work, event: &Event, after: &Work) {
+    // The engine ended before the next step had begun, and that step may ask.
+    let is_between =
+        matches!(before.phase, Phase::Doing(_)) && before.step.is_none() && before.wait.is_none();
+    if *event == Event::Time && !is_between {
+        assert_eq!(after.hold, before.hold, "time asks: {before:?}");
     }
 }
 

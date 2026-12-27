@@ -506,6 +506,29 @@ fn only_the_last_own_pull_request_of_the_repo_counts() {
     assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
 }
 
+/// The loop asks Copilot before the work is clean, and users answer comments themselves.
+#[test]
+fn whoever_was_not_asked_by_the_user_leaves_the_reviewers_of_the_last_one() {
+    let data = with(|s| {
+        pr_in(s, 85).reviewers = vec![reviewed_by("7", "mia", false)];
+        let its = pr_in(s, DRAFT);
+        let me = its.author.clone();
+        let mut bot = reviewed_by("10", "reviewer[bot]", false);
+        bot.ai = Some(AiReview {
+            effort: None,
+            first_line: "Fine".into(),
+        });
+        its.reviewers = vec![
+            reviewed_by("9", "copilot-pull-request-reviewer", false),
+            reviewed_by(&me.id, &me.name, false),
+            bot,
+        ];
+    });
+    let mut ui = detail(data, pr(DRAFT));
+    ui.keys("p");
+    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+}
+
 #[test]
 fn the_newest_answer_counts() {
     let mut ui = form_of(snapshot(), DRAFT, goes);

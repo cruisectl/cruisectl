@@ -32,8 +32,8 @@ pub enum Event {
     /// What GitHub and our reviewer say now.
     Facts(Box<Facts>),
     User(Wish),
-    /// Some time has passed. Once a minute is enough. It never leads to a
-    /// question, only to a new look.
+    /// Some time has passed. Once a minute is enough. It leads to a new look and never to a
+    /// question, unless the engine ended between two steps and the next one asks it.
     Time,
 }
 
@@ -166,8 +166,15 @@ pub enum Wish {
     },
     /// The agent has to look into this comment. While one is at work, the next one gets it.
     Pick(Picked),
+    /// The pull request is about to go to the team, with what is on GitHub now. Nothing
+    /// begins before one of the next three.
+    StandStill,
     /// The user has sent the pull request to the team.
     Sent(Told),
+    /// It surely didn't get there.
+    NotSent,
+    /// GitHub gave no answer, or none that is clear.
+    MaybeSent,
     Drop,
 }
 

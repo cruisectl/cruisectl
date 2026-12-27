@@ -144,6 +144,7 @@ impl Runner {
             args,
             folder: place.folder.clone(),
             env: place.env(&self.env),
+            more: place.variables.clone(),
             size: Size {
                 rows: 1,
                 columns: 1,
@@ -379,7 +380,9 @@ fn agent_for(job: &StepJob) -> Result<Agent, String> {
     match choice.program {
         ai::Program::Claude => Ok(Agent::Claude(Box::new(Claude::new(job)))),
         ai::Program::OpenCode => Ok(Agent::OpenCode(Box::new(OpenCode::new(job)?))),
-        ai::Program::Copilot => Err(format!("{name} can't work on a story by itself yet")),
+        ai::Program::Copilot | ai::Program::Codex => {
+            Err(format!("{name} can't work on a story by itself yet"))
+        }
     }
 }
 

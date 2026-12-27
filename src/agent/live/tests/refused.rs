@@ -51,6 +51,22 @@ fn copilot_can_not_start_before_the_rights_of_its_login_are_known() {
 }
 
 #[test]
+fn codex_is_refused_until_it_can_ask() {
+    let expected = LiveError::NotYet("Codex".into());
+    assert_eq!(
+        expected.to_string(),
+        "Codex can't work in a terminal of cruisectl yet. Choose another AI program."
+    );
+    for job in [job(Program::Codex), resumed(Program::Codex)] {
+        let result = live_start(&job, &places(), "0.180.0", None);
+        assert_eq!(result.err(), Some(expected.clone()));
+    }
+    for model in [None, Some("gpt-5")] {
+        assert_eq!(check_model(Program::Codex, model), Err(expected.clone()));
+    }
+}
+
+#[test]
 fn versions_that_nobody_looked_at_are_refused() {
     for (program, version, is_known) in [
         (Program::Copilot, "1.0.116", true),

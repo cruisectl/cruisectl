@@ -519,3 +519,21 @@ async fn a_push_that_keeps_failing_is_asked_about_with_its_reason() {
     stage.wish(ids[0], Wish::Go).await;
     stage.until_phase(ids[0], Phase::Clean).await;
 }
+
+/// They were read before the pull request may have gone to the team, so they can't tell.
+#[tokio::test(start_paused = true)]
+async fn facts_from_before_do_not_say_that_it_is_still_a_draft() {
+    let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
+    stage.until_phase(id, Phase::Clean).await;
+    stage.world.truth().plan.facts_take = Some(Duration::from_secs(20 * 60));
+    // By now, somebody reads them.
+    sleep(Duration::from_secs(12 * 60)).await;
+    stage.works.stand_still(id).await.expect("saved");
+    stage.wish(id, Wish::MaybeSent).await;
+    assert!(stage.work(id).is_ready);
+    sleep(Duration::from_secs(19 * 60 + 30)).await;
+    assert!(stage.work(id).is_ready, "from before");
+    sleep(Duration::from_secs(30 * 60)).await;
+    assert!(!stage.work(id).is_ready, "GitHub has said it since");
+}

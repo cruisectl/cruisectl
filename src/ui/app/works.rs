@@ -65,7 +65,7 @@ pub(super) struct Asked {
     request: WorkRequest,
     /// Where the story goes once it is handed over.
     way: Option<WayToWork>,
-    /// This work goes back to its agent, and the team had it.
+    /// This work goes back to its agent, and people can read it or the team had it.
     leaves_team: Option<WorkId>,
 }
 
@@ -323,9 +323,13 @@ impl App {
         else {
             return None;
         };
-        let mut works = self.snapshot.as_ref()?.works.iter().flatten();
-        let its = works.find(|its| its.id == *work)?;
-        (its.phase == Phase::WithTeam).then_some(its.id)
+        let s = self.snapshot.as_ref()?;
+        let its = s.works.iter().flatten().find(|its| its.id == *work)?;
+        // People can read it as soon as somebody has marked it as ready on GitHub.
+        let mut prs = s.prs.iter();
+        let pr = prs.find(|pr| Some(&pr.id) == its.pr.as_ref());
+        let is_ready = pr.is_some_and(|pr| pr.is_open() && !pr.draft);
+        (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
     }
 
     /// The form waits until the engine has its text.

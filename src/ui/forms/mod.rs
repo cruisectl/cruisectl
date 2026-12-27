@@ -10,6 +10,7 @@ pub mod link;
 pub mod merge;
 mod noted;
 pub mod open;
+pub mod posting;
 pub mod review;
 pub mod settle;
 pub mod start;

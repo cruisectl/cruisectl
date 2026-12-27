@@ -67,7 +67,11 @@ impl Life {
                 place: None,
                 is_cut: false,
             }),
+            Wish::StandStill,
+            Wish::StandStill,
             Wish::Sent(Told { left, points }),
+            Wish::NotSent,
+            Wish::MaybeSent,
         ];
         wishes[self.random.usize(..wishes.len())].clone()
     }

@@ -46,8 +46,7 @@ impl Work {
 impl Turn<'_> {
     /// Somebody marked it as ready.
     pub(super) fn became_ready(self, work: Work, facts: &Facts) -> Next {
-        let is_pushing = |record: &StepRecord| record.step == Step::Push && record.attempt > 0;
-        if work.step.as_ref().is_some_and(is_pushing) {
+        if work.is_pushing() {
             // Too late for a question. The next facts come after its end.
             return Next::rest(work);
         }
@@ -101,7 +100,7 @@ impl Turn<'_> {
     /// wasn't pushed stays in the folder.
     fn leave_it(self, work: Work) -> Next {
         let work = Work {
-            open: told_points(&work),
+            open: Vec::new(),
             carried_out: Vec::new(),
             ..work
         };
@@ -110,11 +109,17 @@ impl Turn<'_> {
 
     /// The user has sent it. What they didn't know is a question before it is left out.
     pub(super) fn sent(self, work: Work, told: &Told) -> Next {
+        let is_sending = false;
+        let work = Work { is_sending, ..work };
+        if work.pr.is_none() || work.hold == Some(Hold::TakenOver) {
+            return Next::rest(work);
+        }
         if work.phase == Phase::WithTeam {
             return Next::rest(heard(work, told));
         }
         let left = work.left_over();
-        if left.is_none() || left == told.left {
+        // What a push brings that still runs, nobody has seen.
+        if !work.is_pushing() && (left.is_none() || left == told.left) {
             let next = self.leave_it(work);
             let work = heard(next.work, told);
             Next { work, ..next }
@@ -143,19 +148,6 @@ fn heard(work: Work, told: &Told) -> Work {
 /// to be finished all the same.
 pub(super) fn needs_a_word(work: &Work) -> bool {
     work.is_ready && !work.is_finishing
-}
-
-/// The open points that the user has heard of. The others are news for them,
-/// also when the team has the work.
-fn told_points(work: &Work) -> Vec<Open> {
-    match &work.hold {
-        _ if work.phase == Phase::WithTeam => work.open.clone(),
-        Some(Hold::Needs(Need::NotFinished { points, .. })) => points.clone(),
-        Some(Hold::Needs(
-            Need::RoundsUsed(open) | Need::NoProgress { open, .. } | Need::Disputed(open),
-        )) => other_points(open),
-        _ => Vec::new(),
-    }
 }
 
 /// Those that aren't an order of the user.

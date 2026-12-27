@@ -1,4 +1,4 @@
-//! Saves an account or a repo in the settings, and leaves all the rest as it is.
+//! Saves an account, a repo or an agent for it in the settings, and leaves all the rest as it is.
 
 use std::fs::{self, File, TryLockError};
 use std::io;
@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::Duration;
 
-use toml::de::DeTable;
+use toml::Spanned;
+use toml::de::{DeTable, DeValue};
 
-use super::setup::{render_jira, render_repo, render_repo_in_list, shorten};
-use super::{Config, JiraConfig};
+use super::setup::{quoted, render_jira, render_repo, render_repo_in_list, shorten};
+use super::{AgentEntry, Config, JiraConfig, expand_home};
 use crate::files;
 use crate::paths::create_private_dir;
 
@@ -18,16 +19,13 @@ use crate::paths::create_private_dir;
 const TRIES: u32 = 150;
 const TRY_PAUSE: Duration = Duration::from_millis(20);
 
-/// Names the lines too, so that the user can add them.
+/// Says how the user can do it.
 #[derive(Debug, thiserror::Error)]
-#[error(
-    "Could not change {}: {why}. Make sure that it has these lines:\n{lines}",
-    file.display()
-)]
+#[error("Could not change {}: {why}. {instead}", file.display())]
 pub struct EditError {
     file: PathBuf,
     why: String,
-    lines: String,
+    instead: String,
 }
 
 /// What became of a repo.
@@ -38,6 +36,23 @@ pub enum Added {
     Before,
     /// There is no such folder any more.
     Gone,
+}
+
+/// What became of a yes for an agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Allowed {
+    Now,
+    /// All of the folders allowed it already.
+    Before,
+    /// The settings don't have all of the folders any more, so nothing was changed.
+    Gone,
+    /// They say something else than what the user has seen, so nothing was changed.
+    Changed,
+}
+
+fn add_lines(lines: &str) -> String {
+    let lines = lines.trim_end();
+    format!("Make sure that it has these lines:\n{lines}")
 }
 
 /// Adds what the file lacks of the account, and makes the file if there is none. Fails
@@ -55,7 +70,7 @@ pub fn complete(file: &Path, home: Option<&Path>, jira: &JiraConfig) -> Result<(
     try_it().map_err(|why| EditError {
         file: file.to_path_buf(),
         why,
-        lines: render_jira(jira).trim_end().to_string(),
+        instead: add_lines(&render_jira(jira)),
     })
 }
 
@@ -89,8 +104,91 @@ pub fn add_repo(
     try_it().map_err(|why| EditError {
         file: file.to_path_buf(),
         why,
-        lines: table.trim_end().to_string(),
+        instead: add_lines(&table),
     })
+}
+
+/// Lets an agent see the code in all of these folders, or changes nothing. A folder is a
+/// path as the settings have it, with the home folder filled in. It can be missing right now.
+/// `is_still` says whether the settings are as the user saw them before the yes. It gets
+/// what they say once no other setup can change them, as the same folder can have another
+/// repo by then.
+pub fn allow_agent(
+    file: &Path,
+    home: Option<&Path>,
+    folders: &[PathBuf],
+    agent: &AgentEntry,
+    is_still: impl FnOnce(&Config) -> bool,
+) -> Result<Allowed, EditError> {
+    let entry = render_agent(agent);
+    let try_it = || {
+        // Without settings there is no repo in them, and nothing to make a file for.
+        if files::is_missing(file) {
+            return Ok(Allowed::Gone);
+        }
+        let old = Old::read(file, home)?;
+        let repos = paths_of_repos(&old.text, home);
+        if folders.is_empty() || !folders.iter().all(|folder| repos.contains(folder)) {
+            return Ok(Allowed::Gone);
+        }
+        if !is_still(&old.config) {
+            return Ok(Allowed::Changed);
+        }
+        let (mut config, mut text) = (old.config.clone(), old.text.clone());
+        for (at, path) in repos.iter().enumerate() {
+            if !folders.contains(path) || !allow_in(&mut config, home, at, path, agent) {
+                continue;
+            }
+            text = fitting(with_agent(&text, at, &entry), &config, home)?;
+        }
+        if text == old.text {
+            return Ok(Allowed::Before);
+        }
+        old.write(&text).map(|()| Allowed::Now)
+    };
+    try_it().map_err(|why| {
+        let folders: Vec<_> = folders.iter().map(|path| shorten(path, home)).collect();
+        EditError {
+            file: file.to_path_buf(),
+            why,
+            instead: format!(
+                "Add {entry} to \"agents\" of the repo in {}, like this:\nagents = [{entry}]",
+                folders.join(" and in ")
+            ),
+        }
+    })
+}
+
+/// In what the settings mean. `false` if they allow it already.
+fn allow_in(
+    config: &mut Config,
+    home: Option<&Path>,
+    at: usize,
+    path: &Path,
+    agent: &AgentEntry,
+) -> bool {
+    // These have an entry for each repo, also for one whose folder is missing.
+    let project = config.ai.projects.get_mut(at);
+    let mut allowed = project.iter().flat_map(|project| &project.agents);
+    if allowed.any(|one| one.allows(agent)) {
+        return false;
+    }
+    if let Some(project) = project {
+        project.agents.push(agent.clone());
+    }
+    let there = config.repos.iter_mut().filter(|repo| repo.path == path);
+    there.for_each(|repo| repo.agents.push(agent.clone()));
+    let missing = config.missing_repos.iter_mut();
+    let missing = missing.filter(|repo| expand_home(&repo.folder, home) == path);
+    missing.for_each(|repo| repo.agents.push(agent.clone()));
+    true
+}
+
+fn render_agent(agent: &AgentEntry) -> String {
+    match &agent.model {
+        Some(model) => quoted(&format!("{}: {model}", agent.name)),
+        None => quoted(&agent.name),
+    }
 }
 
 /// Whether the settings have a repo in this folder, perhaps through a link.
@@ -149,32 +247,46 @@ impl Old {
         })
     }
 
-    /// There are several ways to write a table. Only what reads as wanted counts.
     fn change(
         &self,
         candidates: Vec<String>,
         wanted: &Config,
         home: Option<&Path>,
     ) -> Result<(), String> {
-        let is_right =
-            |new: &String| Config::parse(new, home).is_ok_and(|new| is_same(&new, wanted));
-        let new = candidates.into_iter().find(is_right);
-        let new = new.ok_or("it was edited in the meantime, or is written in an unusual way")?;
+        self.write(&fitting(candidates, wanted, home)?)
+    }
+
+    fn write(&self, new: &str) -> Result<(), String> {
         if self.is_missing {
-            return files::create(&self.file, &new).map_err(|error| kind(&error));
+            return files::create(&self.file, new).map_err(|error| kind(&error));
         }
         let metadata = self.file.metadata().map_err(|error| kind(&error))?;
         if metadata.permissions().readonly() {
             return Err("it is read-only".into());
         }
+        // In a folder of the user, even a file that only somebody else may write can be
+        // replaced.
+        let open = File::options().append(true).open(&self.file);
+        open.map_err(|error| kind(&error))?;
         // An editor knows nothing of the lock.
         let is_same = || Ok(fs::read_to_string(&self.file)? == self.text);
-        let replaced = files::replace_if(&self.file, &new, is_same);
+        let replaced = files::replace_if(&self.file, new, is_same);
         if !replaced.map_err(|error| kind(&error))? {
             return Err("it was edited in the meantime".into());
         }
         Ok(())
     }
+}
+
+/// There are several ways to write a table. Only what reads as wanted counts.
+fn fitting(
+    candidates: Vec<String>,
+    wanted: &Config,
+    home: Option<&Path>,
+) -> Result<String, String> {
+    let is_right = |new: &String| Config::parse(new, home).is_ok_and(|new| is_same(&new, wanted));
+    let new = candidates.into_iter().find(is_right);
+    new.ok_or_else(|| "it was edited in the meantime, or is written in an unusual way".into())
 }
 
 /// Waits until no other setup changes a file in this folder. The lock is on the folder
@@ -250,22 +362,68 @@ fn candidates(text: &str, jira: &JiraConfig) -> Vec<String> {
     let Some(board) = jira.board else {
         return Vec::new();
     };
-    let end = line_end(text);
-    let line_start = text[..email.start].rfind('\n').map_or(0, |at| at + 1);
-    let line = &text[line_start..];
-    let indent = &line[..line.len() - line.trim_start_matches([' ', '\t']).len()];
-    let in_a_line = |setting: &str| {
-        let setting = format!("{indent}{setting} = {board}");
-        match text[email.end..].find('\n') {
-            Some(at) => inserted(text, email.end + at + 1, &(setting + end)),
-            None => format!("{text}{end}{setting}"),
-        }
-    };
     vec![
-        in_a_line("board"),
-        in_a_line("jira.board"),
+        with_line(text, &email, &format!("board = {board}")),
+        with_line(text, &email, &format!("jira.board = {board}")),
         inserted(text, email.end, &format!(", board = {board}")),
     ]
+}
+
+/// The text with a line below the one that has `beside`, as far to the right.
+fn with_line(text: &str, beside: &Range<usize>, setting: &str) -> String {
+    let end = line_end(text);
+    let line_start = text[..beside.start].rfind('\n').map_or(0, |at| at + 1);
+    let line = &text[line_start..];
+    let indent = &line[..line.len() - line.trim_start_matches([' ', '\t']).len()];
+    match text[beside.end..].find('\n') {
+        Some(at) => inserted(
+            text,
+            beside.end + at + 1,
+            &format!("{indent}{setting}{end}"),
+        ),
+        None => format!("{text}{end}{indent}{setting}"),
+    }
+}
+
+/// Where each repo of the settings is, in their order.
+fn paths_of_repos(text: &str, home: Option<&Path>) -> Vec<PathBuf> {
+    let document = DeTable::parse(text).ok();
+    let paths = document.as_ref().and_then(|document| {
+        let repos = document.get_ref().get("repos")?.get_ref().as_array()?;
+        let path = |repo: &Spanned<DeValue<'_>>| {
+            let path = repo.get_ref().as_table()?.get("path")?.get_ref().as_str()?;
+            Some(expand_home(path, home))
+        };
+        repos.iter().map(path).collect()
+    });
+    paths.unwrap_or_default()
+}
+
+/// The text with one more agent for the repo at this place, as `[[repos]]` or in one piece.
+fn with_agent(text: &str, at: usize, entry: &str) -> Vec<String> {
+    let find = || {
+        let document = DeTable::parse(text).ok()?;
+        let repos = document.get_ref().get("repos")?.get_ref().as_array()?;
+        let repo = repos.get(at)?.get_ref().as_table()?;
+        let agents = repo.get("agents").and_then(|agents| {
+            let last = agents.get_ref().as_array()?.last().map(Spanned::span);
+            Some((agents.span(), last))
+        });
+        Some((repo.get("path")?.span(), agents))
+    };
+    let setting = format!("agents = [{entry}]");
+    match find() {
+        // A comma after the last one stays behind the new one.
+        Some((_, Some((_, Some(last))))) => {
+            vec![inserted(text, last.end, &format!(", {entry}"))]
+        }
+        Some((_, Some((list, None)))) => vec![inserted(text, list.end - 1, entry)],
+        Some((path, None)) => vec![
+            with_line(text, &path, &setting),
+            inserted(text, path.end, &format!(", {setting}")),
+        ],
+        None => Vec::new(),
+    }
 }
 
 fn place_of_email(text: &str) -> Option<Range<usize>> {

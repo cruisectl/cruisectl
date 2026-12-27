@@ -92,6 +92,9 @@ pub struct Launch {
     /// Variables of the user. The program only gets those that are on our list,
     /// so all of them may be handed over.
     pub env: Vec<(String, String)>,
+    /// Ours for this program, such as a port of its own. All of them reach it, but none
+    /// takes the place of a variable that it has anyway.
+    pub more: Vec<(String, String)>,
     /// Without a terminal it has no meaning.
     pub size: Size,
     pub limits: Limits,

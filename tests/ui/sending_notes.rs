@@ -6,6 +6,7 @@ use cruisectl::domain::*;
 use cruisectl::protocol::{ActionOutcome, DraftRequest, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
+use super::chosen_row::{is_in_text, read};
 use super::detail_support::*;
 use super::support::*;
 use super::works_support::*;
@@ -150,14 +151,14 @@ fn a_note_can_be_left_out_with_keys_and_mouse() {
     assert_eq!(notes.len(), 1);
 
     // A double click is one yes or no.
-    let mut ui = form(notes_of(1));
+    let mut ui = form(Some(notes_of(1)));
     ui.double_click("[x] src/pay.rs:11");
     shows(&ui, &["[ ] src/pay.rs:11"]);
 }
 
-fn notes_of(count: u128) -> Option<ReviewDraft> {
+fn notes_of(count: u128) -> ReviewDraft {
     let notes = (1..=count).map(|id| note(id, &format!("Note {id}")));
-    Some(draft(notes.collect(), vec![]))
+    draft(notes.collect(), vec![])
 }
 
 #[test]
@@ -167,10 +168,11 @@ fn without_a_note_only_the_text_goes() {
     assert!(!ui.shows("Tab"), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     shows(&ui, &["Write something first."]);
+    ui.key(TAB);
     ui.keys("Round down");
     assert_eq!(sent(&ui.ctrl('s')), UserWish::SendBack("Round down".into()));
 
-    let mut ui = form(notes_of(1));
+    let mut ui = form(Some(notes_of(1)));
     ui.click("[x] src/pay.rs:11");
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     shows(&ui, &["Write something first."]);
@@ -277,7 +279,7 @@ fn nothing_goes_before_the_notes_are_here() {
     ui.keys("Round down");
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     shows(&ui, &["Wait until your notes are here."]);
-    has_notes(&mut ui, &effects, notes_of(1));
+    has_notes(&mut ui, &effects, Some(notes_of(1)));
     assert!(matches!(sent(&ui.ctrl('s')), UserWish::SendNotes { .. }));
 }
 
@@ -302,7 +304,7 @@ fn notes_that_can_not_be_read_are_never_shown_as_none() {
 /// Another window was faster. The user has to see what goes before it does.
 #[test]
 fn notes_that_have_changed_are_read_again_before_they_go() {
-    let mut ui = form(notes_of(1));
+    let mut ui = form(Some(notes_of(1)));
     ui.keys("Round down");
     let (id, _) = asked_once(&ui.ctrl('s'));
     let refused = ActionOutcome::Failed("Your notes have changed since.".into());
@@ -311,7 +313,7 @@ fn notes_that_have_changed_are_read_again_before_they_go() {
 
     let effects = ui.ctrl('s');
     assert_eq!(asked_for(&effects), []);
-    let next = has_notes(&mut ui, &effects, notes_of(2));
+    let next = has_notes(&mut ui, &effects, Some(notes_of(2)));
     assert_eq!(asked_for(&next), []);
     shows(
         &ui,
@@ -323,18 +325,18 @@ fn notes_that_have_changed_are_read_again_before_they_go() {
     assert_eq!(notes.len(), 2);
 
     // If they are the same, something else was in the way, and nobody has to press it twice.
-    let mut ui = form(notes_of(1));
+    let mut ui = form(Some(notes_of(1)));
     let (id, _) = asked_once(&ui.ctrl('s'));
     let refused = ActionOutcome::Failed("The disk is full.".into());
     ui.app.on_message(outcome(id, refused));
     let effects = ui.ctrl('s');
-    let next = has_notes(&mut ui, &effects, notes_of(1));
+    let next = has_notes(&mut ui, &effects, Some(notes_of(1)));
     assert!(matches!(sent(&next), UserWish::SendNotes { .. }));
 }
 
 #[test]
 fn a_long_list_moves_with_the_cursor() {
-    let mut ui = form(notes_of(9));
+    let mut ui = form(Some(notes_of(9)));
     shows(&ui, &["9 of 9 go along", "Note 1", "Note 4"]);
     assert!(!ui.shows("Note 5"), "{}", ui.text());
     ui.key(TAB);
@@ -365,7 +367,7 @@ fn a_note_stays_in_its_row() {
 /// Notes stay on this computer, so only a text could get lost.
 #[test]
 fn leaving_the_form_keeps_the_notes_without_a_question() {
-    let mut ui = form(notes_of(1));
+    let mut ui = form(Some(notes_of(1)));
     ui.key(ESC);
     assert!(!ui.shows("go along"), "{}", ui.text());
     assert!(!ui.shows("Please confirm"), "{}", ui.text());
@@ -397,7 +399,7 @@ fn an_answer_without_a_pull_request_asks_for_no_notes() {
 
 #[test]
 fn what_is_pasted_or_clicked_goes_into_the_text() {
-    let mut ui = form(notes_of(2));
+    let mut ui = form(Some(notes_of(2)));
     ui.key(TAB);
     ui.app.on_paste("Round down");
     ui.keys(" now");
@@ -412,12 +414,17 @@ fn what_is_pasted_or_clicked_goes_into_the_text() {
 /// The place with the keys is where the terminal and a screen reader look.
 #[test]
 fn only_one_place_has_the_keys() {
-    let mut ui = form(notes_of(2));
+    let mut ui = form(Some(notes_of(2)));
     let marked = |ui: &Ui| ui.lines().iter().any(|line| line.contains("▌[x]"));
     assert!(!marked(&ui), "{}", ui.text());
     shows(&ui, &["Tab Notes", "Ctrl+e Editor"]);
+    assert!(is_in_text(&ui));
     ui.key(TAB);
     assert!(marked(&ui), "{}", ui.text());
+    assert!(!is_in_text(&ui));
+    ui.key(KeyCode::Down);
+    assert!(read(&ui).contains("Note 2"), "{}", read(&ui));
+    ui.key(KeyCode::Up);
     shows(&ui, &["Space Leave out", "Tab Text"]);
     ui.keys(" ");
     shows(&ui, &["Space Take along"]);
@@ -425,11 +432,42 @@ fn only_one_place_has_the_keys() {
     shows(&ui, &["2 of 2 go along"]);
 }
 
+/// Somebody has pushed since the page was drawn.
+#[test]
+fn the_changes_know_the_newest_commit() {
+    let (mut ui, _) = form_and_next(Some(notes_of(1)));
+    let old = ReviewDraft {
+        head: Sha("0ld".into()),
+        ..draft(vec![note(1, "Rename it")], vec![])
+    };
+    drop(ui.key(ESC));
+    let effects = ui.keys("C");
+    let next = has_notes(&mut ui, &effects, Some(old));
+    let mut looks = next.iter().filter_map(|effect| match effect {
+        Effect::Send(ToEngine::Look { ask, .. }) => Some(*ask),
+        _ => None,
+    });
+    let ask = looks.next().expect("a question about the changes");
+    let newer = Sha("newer".into());
+    let changes = Changes {
+        head: newer.clone(),
+        ..new_changes()
+    };
+    let answer = Ok(Box::new(Content::Changes(changes)));
+    let at = Subject::Changes(pr_id(NUMBER));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    shows(&ui, &["1 of 1 go along", "[x] src/pay.rs:41"]);
+    let UserWish::SendNotes { notes, .. } = sent(&ui.ctrl('s')) else {
+        panic!("no notes");
+    };
+    assert_eq!(notes[0].commit, Some(newer));
+}
+
 /// Another window can have sent all of them. Then the text has the keys again.
 #[test]
 fn a_list_that_is_empty_by_now_gives_the_keys_back() {
-    for left in [None, notes_of(1)] {
-        let mut ui = form(notes_of(3));
+    for left in [None, Some(notes_of(1))] {
+        let mut ui = form(Some(notes_of(3)));
         ui.keys("Go");
         ui.key(TAB);
         for _ in 0..3 {
@@ -453,7 +491,7 @@ fn a_list_that_is_empty_by_now_gives_the_keys_back() {
 
 #[test]
 fn a_text_with_notes_is_not_longer_than_one_without() {
-    let mut ui = form(notes_of(1));
+    let mut ui = form(Some(notes_of(1)));
     ui.app.on_paste(&"x".repeat(10_001));
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     shows(&ui, &["An answer has at most 10,000 characters."]);
@@ -470,7 +508,7 @@ fn a_question_leaves_room_for_the_notes_and_the_text() {
     let mut ui = open_work(s, red_page());
     ui.size = (80, 24);
     let effects = ui.keys("C");
-    has_notes(&mut ui, &effects, notes_of(9));
+    has_notes(&mut ui, &effects, Some(notes_of(9)));
     ui.keys("Round down");
     shows(
         &ui,

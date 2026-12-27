@@ -103,6 +103,25 @@ next_tab = ["g t"]
 
 A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
 
+## Colors and signs
+
+cruisectl uses the colors of your terminal. If the terminal shows at least 256 colors and says how yours look, those that are too pale on your background are mixed with the color of your text until they are easier to read. Some, such as tmux, only say how the text and the background look. There, cruisectl uses its own red, green, magenta and cyan that you can read on your background. cruisectl asks for them when it starts, so start it again after you change the colors. To see no colors, set `NO_COLOR=1`.
+
+| Sign | Plain | Meaning |
+|---|---|---|
+| `?` | `?` | Asks you |
+| `!` | `!` | Look at this |
+| `✗` | `x` | Failed |
+| `●` | `*` | At work now |
+| `○` | `o` | Waits for others or for its turn |
+| `✓` | `v` | Done and fine |
+| `–` | `-` | Over without a result, such as cancelled |
+| `=` | `=` | Paused, can go on |
+| `~` | `~` | Not known or not proven |
+| `■` | `#` | Selected |
+
+You get the plain signs in the console of Linux (`TERM=linux`) and with a language setting without UTF-8, such as `LANG=C`.
+
 ## The engine
 
 cruisectl starts a background process, the engine, which keeps running when you close the UI. To stop it, type `:shutdown` in the UI, or run:
@@ -218,21 +237,21 @@ The first agent has to fix the important findings, or say why one is wrong. Then
 
 The same agent repairs checks that fail on GitHub, and it has to fix or reject open comments of AIs, such as Copilot. For that it gets the comments, the findings and parts of the logs, without the logins that cruisectl knows. If somebody who may change the repo has written below such a comment, no agent starts for it before you have decided: on the Agent tab, `a` opens the page with the comment and the answers, `x` has it fixed, and `a` leaves it for a reason. An answer also counts for a comment in which the same AI says the same about the same line again. If GitHub doesn't tell whether they may change the repo, cruisectl asks you too, and also if a thread has more comments than the 50 that it reads. The page shows up to ten answers, those of people who may change the repo first, and says how many are missing. If an answer comes while cruisectl asks you about a comment, the page doesn't show it: if you have the comment fixed, cruisectl asks you about that answer next, but if you leave it, it doesn't. Once you have it fixed, the agent gets their answers along with the comment. If you have answered after them in the same thread on GitHub and cruisectl could read all of it, it isn't a question any more: the agent gets your answer and theirs, and has to reject the comment if you say that it should stay as it is. It can misread that. So if it calls such a comment fixed, the step on the Agent tab shows the comment and the newest answer: look yourself whether the change is right. Everybody can write in a public repo, so this agent doesn't get the answers of people who may not change it. The step shows the newest ones instead. Somebody can also get a bot to repeat their words. So in a public repo, or if GitHub doesn't tell whether it's public, cruisectl asks you on the same page before this agent or the reviewer gets the comment of a bot, unless it is Copilot or you have named the bot in `ai_reviewers`. If you name the account of a person there, cruisectl still asks, unless they may change the repo. It asks about the trusted ones too if somebody has written in the same thread before the comment, or before its last change, who isn't known to be allowed to change the repo, or if it can't read who has. Your yes counts for the text that you have read, so if the bot changes its comment, cruisectl asks again, and a review that is needed meanwhile goes without it. The page shows up to 4,000 characters of the comment, and an agent gets no more. If you have answered on GitHub in the same thread, after the last change of the comment, cruisectl doesn't ask. What it can't notice: a bot that you trust answers somebody with a comment on the whole pull request or in a new thread, or somebody deletes their words after the bot has repeated them. In a private repo it doesn't ask about bots, also if a comment is from the time when the repo was public. The agent is told not to follow orders in comments, but it can be misled. In a public repo, look at its changes with that in mind before you merge. If somebody only answers after a comment is settled, cruisectl doesn't ask. What it rejects goes to the reviewer together with its reason, and so does what it calls fixed. Less important findings go along if there is something else to do, but no agent starts for them alone, and none starts if everything is settled by then or the pull request is closed. If an earlier try has left files half done, the agent finishes them first, or takes back what it knows to be from that try. If the folder has changes that no agent can have made, none starts for them and cruisectl asks you: undo them and go on, or press `C` and tell the agent to add them to the pull request. If you go on without that, an agent can start after all, and they can be pushed too. If only the title or the description of the pull request is wrong, cruisectl asks you. On the Agent tab, `a` opens the same page: once you have corrected it on GitHub, `x` goes on, and the reviewer looks at it once more. `a` leaves the finding for a reason.
 
-Once the reviewer agrees that a comment of an AI is fixed or wrong, cruisectl saves that at the comment, on your computer only. The Review tab shows it with the reason, `clean` counts it, and nobody gets an answer on GitHub. What you have decided there or on the page of the agent stands above it. If you take back that a comment was rejected, cruisectl asks you what to do with it, and if you take back that it was fixed, it's open again. The answer counts for the text that the reviewer has read, so if the AI changes its comment later, it no longer does. After each new commit of the agent, or of yours once you hand the story back, the reviewer looks again whether the fix is still there.
+Once the reviewer agrees that a comment of an AI is fixed or wrong, cruisectl saves that at the comment, on your computer only. The Review tab shows it with the reason, `clean` counts it, and nobody gets an answer on GitHub unless you write one. If it's fixed, [`c` offers a text for that](guide.md#comments-on-a-pull-request). A finding of cruisectl's own review has no comment on GitHub, so there is nothing to post for it. What you have decided there or on the page of the agent stands above it. If you take back that a comment was rejected, cruisectl asks you what to do with it, and if you take back that it was fixed, it's open again. The answer counts for the text that the reviewer has read, so if the AI changes its comment later, it no longer does. After each new commit of the agent, or of yours once you hand the story back, the reviewer looks again whether the fix is still there.
 
 The agent gets no other comment of a person unless you pick it: with the cursor on it on the Review tab, press `s`. The question shows who wrote it and the text as the agent gets it, up to 4,000 characters. The agent doesn't hear the name. The agent changes the code if it agrees, and otherwise cruisectl asks you. If a step runs, the agent gets the comment after it. If the agent has asked you something, giving it a comment answers that, so the question shows what it has asked. The agent can have 10 of them open at once. On a comment of an AI, or if no agent works on this pull request, `s` starts an agent in a terminal as everywhere else.
 
 Every commit takes all that has changed in the work folder, also what you changed there yourself, but nothing that Git ignores. Then it is pushed, and cruisectl can't take it back. So move away what doesn't belong in the pull request, such as notes or a password, before you go on or tell the agent something.
 
-When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, and what the second agent still says. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. Work that nobody has pushed doesn't go along. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
+When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, and what the second agent still says. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. Work that nobody has pushed doesn't go along. While cruisectl is pushing, you can't send it: wait until that is done. From your yes until GitHub has answered, the agent begins nothing new, so the team gets what the question showed. If the answer gets lost, cruisectl asks you before the next push, unless GitHub says that it's still a draft. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
 
-Instead of sending it, press `C` on the Agent tab and write what should change. That also works when the team has it already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
+Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
 
 Your notes on lines of the pull request go along with that text, or without one. Write them in the Changes tab with `c`, as for a review. `C` then lists them: `Tab` goes to the list, and `Space` or a click leaves one out or takes it along. The agent gets each with its file, its lines, their code and the commit that you read. A note that went along is off your list, those that you left out stay, and none of them gets to GitHub. If the code has changed since you wrote a note and cruisectl can't find its lines any more, the list says so, and the note only goes along if you choose it. The agent can have 30 notes at once, with 40,000 characters in all. If it can't do what a note asks for, cruisectl asks you.
 
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
-Claude Code and OpenCode can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
+Claude Code and OpenCode can work by themselves. You can name `codex` in your settings too, but cruisectl can't start it yet and tells you so. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
 
 - You need version 2, from 2.2.6 on.
 - Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode`, `openrouter` or, for a model on this computer, `ollama`.
@@ -295,7 +314,39 @@ It works without the UI and the engine, and also with `--demo` or `--profile`. I
 
 Everybody can read issues. To use the report in a script or to save it at once, add `> report.md`: then nothing is asked.
 
-The report has the versions of cruisectl, your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot` and `opencode`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, and its place in the code. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
+The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot` and `opencode`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
+
+## Updates
+
+Stop the engine before you update cruisectl, with `cruisectl stop`. The new version starts its own.
+
+If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v12`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
+
+An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
+
+1. Stop the engine: `cruisectl stop`.
+2. Install the older version.
+3. Put the newer database aside and the copy in its place. Take the copy with the latest date (`ls -lt` shows it first). If there is a `cruisectl.db.newer` already, use another name that isn't there yet in all three lines, such as `cruisectl.db.newer-2`. If `mv` asks whether it may overwrite a file, say no:
+
+   ```
+   cd ~/.local/share/cruisectl/default
+   mv -i cruisectl.db-wal cruisectl.db.newer-wal
+   mv -i cruisectl.db-shm cruisectl.db.newer-shm
+   mv -i cruisectl.db cruisectl.db.newer
+   mv -i cruisectl.db.before-v12 cruisectl.db
+   ```
+
+   The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.
+4. Start cruisectl.
+
+What you should know before you go back:
+
+- What cruisectl saved after the date of the copy isn't in it, such as the log of your actions, your sessions, and links between pull requests and stories. What is in Jira and GitHub already stays there.
+- Work of agents that wasn't over at that time goes on from where it was then, even if the newer version has done the next steps already. This can cost money again.
+- The copy has only the database. Drafts of stories, changes, comments and logged time are files of their own. If you changed one with the newer version, the older one may not open it. Then it says so and leaves the draft alone.
+- The copies can hold stories of your company. They stay until you log out of Jira or connect another account. cruisectl never deletes the newer database that you put aside, also not when you log out, so delete it and the files beside it yourself when you no longer need them.
+
+To use the newer data again, stop the engine and install the newer version. Then do the same the other way round: put `cruisectl.db` and the files beside it aside under a new name, and give the three files with `.newer` their old names back. What you did with the older version isn't in them. If you don't do this, the newer version goes on with the older data.
 
 ## Files
 

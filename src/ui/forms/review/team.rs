@@ -309,15 +309,17 @@ fn name_of(review: &Review, pr: &PrId) -> String {
 /// somebody is asked for this one already.
 fn last_asked(pr: &Pr, s: &Snapshot) -> Option<(String, u32)> {
     let me = &s.github_me.as_ref()?.id;
-    if !pr.draft || !pr.reviewers.is_empty() || pr.author.id != *me {
+    // The loop asks Copilot by itself, and whoever answers a comment is among them too.
+    let is_asked = |review: &&Review| {
+        let is_ai = review.ai.is_some() || is_copilot(&review.person.name);
+        !is_ai && (review.is_team || review.person.id != pr.author.id)
+    };
+    let has_some = pr.reviewers.iter().any(|review| is_asked(&review));
+    if !pr.draft || has_some || pr.author.id != *me {
         return None;
     }
     let people = |other: &Pr| {
-        let is_person = |review: &&Review| {
-            let is_ai = review.ai.is_some() || is_copilot(&review.person.name);
-            !is_ai && (review.is_team || review.person.id != pr.author.id)
-        };
-        let people = other.reviewers.iter().filter(is_person);
+        let people = other.reviewers.iter().filter(is_asked);
         let mut people: Vec<_> = people.map(|review| name_of(review, &pr.id)).collect();
         people.dedup();
         people

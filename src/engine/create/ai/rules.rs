@@ -14,7 +14,7 @@ pub(super) struct Rules {
 
 impl Rules {
     fn of(config: &Config, project: &str) -> Self {
-        let usual = Program::ALL.map(Program::command);
+        let usual = Program::USUAL.map(Program::command);
         let allowed = config.ai.allowed(project, &usual).into_iter();
         let programs = allowed.filter_map(|entry| {
             let mut known = Program::ALL.into_iter();

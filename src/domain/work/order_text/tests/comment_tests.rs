@@ -601,6 +601,7 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
         }),
         noted(3, |one| {
             (one.commit, one.may_not_fit) = (None, true);
+            one.note.code = String::new();
         }),
     ];
     let order = Case::with_told(told).order();
@@ -627,7 +628,6 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
             "text": "Rename it, not ***.",
             "file": "src/card.rs",
             "line": 3,
-            "code": "pay();",
             "may_not_fit": true,
         },
     ]);

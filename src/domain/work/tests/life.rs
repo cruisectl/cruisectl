@@ -117,7 +117,7 @@ impl Life {
             (Wish::SendBack(_) | Wish::SendNotes { .. } | Wish::Pick(_), _)
                 if *after != self.work =>
             {
-                self.new_rounds(true)
+                self.new_rounds(true);
             }
             // A fix that was cut short goes on in the same round.
             (Wish::Go, Some(Hold::Needs(Need::NoProgress { sign, .. })))
@@ -410,6 +410,8 @@ impl Life {
                     self.now = t;
                     Event::Time
                 }
+                // The engine ended before the next step had begun.
+                None if matches!(work.phase, Phase::Doing(_)) => Event::Time,
                 _ => Event::Start,
             },
         }

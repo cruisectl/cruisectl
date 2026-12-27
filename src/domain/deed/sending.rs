@@ -2,11 +2,18 @@
 
 use super::question::{Ask, find, point};
 use super::{Deed, Errand};
-use crate::domain::work::{Hold, Open, Phase, Told, WorkId, WorkView, each_once, is_about_copilot};
+use crate::domain::work::{
+    Hold, Open, Phase, Step, Told, WorkId, WorkView, each_once, is_about_copilot,
+};
 use crate::domain::{AboutWork, Cleanliness, Flaw, PrId, Sha, Snapshot, quoted};
 
 /// The user types it, so that no single key sends what isn't clean.
 const OVERRIDE: &str = "override";
+/// Also why it can't go out now.
+pub const PUSHES: &str =
+    "cruisectl is pushing to it right now. Look at it again once that is done.";
+const NOT_READ: &str = "Nobody has looked yet which criteria lack a proof, and what was accepted or \
+    rejected. Look at it again in a moment.";
 
 /// The pull request, if the deed gives a draft to the team.
 fn sent(deed: &Deed) -> Option<(&PrId, &Sha)> {
@@ -20,13 +27,10 @@ fn sent(deed: &Deed) -> Option<(&PrId, &Sha)> {
     }
 }
 
-/// The work on it, as long as the team doesn't have it.
+/// The work on it, also if the team had it once.
 fn work_on<'a>(id: &PrId, s: &'a Snapshot) -> Option<&'a WorkView> {
     let mut works = s.works.iter().flatten();
-    works.find(|work| {
-        let is_open = !work.phase.is_over() && work.phase != Phase::WithTeam;
-        is_open && work.pr.as_ref() == Some(id)
-    })
+    works.find(|work| !work.phase.is_over() && work.pr.as_ref() == Some(id))
 }
 
 /// What the state on GitHub doesn't say, one line each.
@@ -41,8 +45,16 @@ pub(super) fn notes(errand: &Errand, s: &Snapshot) -> Vec<String> {
     if s.works.is_none() && !s.demo {
         notes.push("cruisectl doesn't know yet whether an agent works on it.".into());
     }
-    notes.extend(work_on(id, s).into_iter().flat_map(about));
+    if let Some(work) = work_on(id, s) {
+        notes.extend((!is_read(errand)).then(|| NOT_READ.into()));
+        notes.extend(about(work));
+    }
     notes
+}
+
+/// Whether somebody has looked what the work on it has left as it is.
+fn is_read(errand: &Errand) -> bool {
+    errand.team.as_ref().is_some_and(|team| team.work.is_some())
 }
 
 /// Why the work isn't done, if it isn't.
@@ -59,7 +71,8 @@ fn about(work: &WorkView) -> Vec<String> {
             lines.extend(hold.details().iter().map(|detail| point(&detail)));
             own_words.extend(hold.unsaid());
         }
-        (None, Phase::Clean) => {}
+        (None, Phase::Clean | Phase::WithTeam) => {}
+        (None, Phase::Doing(_)) if work.step == Some(Step::Push) => lines.push(PUSHES.into()),
         (None, Phase::Doing(step)) => {
             let step = work.step.unwrap_or(step);
             lines.push(format!(
@@ -85,10 +98,11 @@ fn about(work: &WorkView) -> Vec<String> {
 
 /// Only what the loop calls clean goes out with a single key. The question has every flaw by
 /// now.
-pub(super) fn with_word(ask: Ask, deed: &Deed, s: &Snapshot) -> Ask {
-    let work = sent(deed).and_then(|(id, head)| Some((id, head, work_on(id, s)?)));
+pub(super) fn with_word(ask: Ask, errand: &Errand, s: &Snapshot) -> Ask {
+    let work = sent(&errand.deed).and_then(|(id, head)| Some((id, head, work_on(id, s)?)));
+    let is_fine = |id, head, work| is_read(errand) && is_done(id, head, work, s);
     match (ask, work) {
-        (Ask::Yes(question), Some((id, head, work))) if !is_done(id, head, work, s) => Ask::Word {
+        (Ask::Yes(question), Some((id, head, work))) if !is_fine(id, head, work) => Ask::Word {
             question: format!("{question}\nType {OVERRIDE} to send it all the same."),
             word: OVERRIDE.into(),
         },
@@ -105,8 +119,12 @@ fn is_done(id: &PrId, head: &Sha, work: &WorkView, s: &Snapshot) -> bool {
                 Cleanliness::Unknown(gaps) => !gaps.is_empty() && gaps.iter().all(is_about_copilot),
             }
     });
-    // Whoever has the folder knows what is in it.
-    is_clean && (work.is_done() || work.hold == Some(Hold::TakenOver))
+    let is_settled = match &work.hold {
+        // Whoever has the folder knows what is in it.
+        Some(hold) => *hold == Hold::TakenOver,
+        None => matches!(work.phase, Phase::Clean | Phase::WithTeam) && work.left.is_none(),
+    };
+    is_clean && is_settled
 }
 
 /// The work on this pull request, and what the user has read about it in the question.
@@ -120,9 +138,10 @@ pub fn told_to(errand: &Errand, s: &Snapshot) -> Option<(WorkId, Told)> {
     });
     let about = errand.team.iter().flat_map(|team| &team.work);
     let known = about.flat_map(AboutWork::points).cloned();
+    let asked = work.hold.iter().flat_map(Hold::points);
     let told = Told {
         left: work.left.clone(),
-        points: each_once(flaws.iter().map(as_point).chain(known)),
+        points: each_once(flaws.iter().map(as_point).chain(known).chain(asked)),
     };
     Some((work.id, told))
 }
