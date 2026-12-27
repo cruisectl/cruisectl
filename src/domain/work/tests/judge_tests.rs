@@ -261,13 +261,19 @@ fn a_clean_pr_that_stops_being_clean_is_fixed() {
 #[test]
 fn a_changed_criterion_is_told_in_the_pull_request() {
     let with = |work: &Work, criteria: Option<&[&str]>| Facts {
-        criteria: criteria.map(|all| all.iter().map(|text| CriterionId::of(text)).collect()),
+        criteria: criteria.map(ids),
         ..facts(work)
+    };
+    // Whoever writes the text says at the end what it is about.
+    let written = |work: Work, about: Option<&[&str]>| Work {
+        described_criteria: about.map(ids),
+        ..checking(work)
     };
     let work = checking(queued());
     let next = told(&work, with(&work, Some(&["Visa works"])));
     assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
-    let described = checking(next.work);
+    assert_eq!(next.work.described_criteria, None);
+    let described = written(next.work, Some(&["Visa works"]));
     for same in [Some(&["Visa works"][..]), Some(&[" Visa\nworks "]), None] {
         let next = told(&described, with(&described, same));
         assert_eq!(next.work.phase, Phase::Clean, "{same:?}");
@@ -280,10 +286,24 @@ fn a_changed_criterion_is_told_in_the_pull_request() {
     for others in [&["Yen work"][..], &["Visa works", "Yen work"], &[]] {
         let next = told(&described, with(&described, Some(others)));
         assert_eq!(next.work.phase, Phase::Doing(Step::Describe), "{others:?}");
-        let again = checking(next.work);
+        let again = written(next.work, Some(others));
         let next = told(&again, with(&again, Some(others)));
         assert_eq!(next.work.phase, Phase::Clean, "{others:?}");
     }
+
+    // Nobody could read the story for the text.
+    let without = Work {
+        described_criteria: None,
+        ..described
+    };
+    let next = told(&without, with(&without, None));
+    assert_eq!(next.work.phase, Phase::Clean);
+    let next = told(&next.work, with(&without, Some(&["Visa works"])));
+    assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
+}
+
+fn ids(criteria: &[&str]) -> Vec<CriterionId> {
+    criteria.iter().map(|text| CriterionId::of(text)).collect()
 }
 
 /// Whoever reads the text then has the pull request already.

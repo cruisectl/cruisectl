@@ -15,13 +15,15 @@ use super::shelf::Hub;
 use super::test_run;
 use crate::agent::{AgentEnd, PriceBefore, Rights};
 use crate::clean::clean;
-use crate::domain::Sha;
+use crate::domain::proof::CriterionId;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::RunNotes;
 use crate::domain::work::{
     COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, Refusal, Spent, Step, StepEnd, StepRecord,
     WorkPlace, Yield,
 };
+use crate::domain::{PrState, Sha};
+use crate::ports::PortError;
 use crate::store::{Note, NoteKind, SavedWork, ToldStory};
 
 pub(super) struct Task {
@@ -40,6 +42,15 @@ type Notes = Vec<(NoteKind, Note)>;
 struct Extra {
     notes: Notes,
     story: Option<ToldStory>,
+    text: Option<TextNow>,
+}
+
+/// What became of our text in the description of the pull request.
+pub(super) enum TextNow {
+    /// It is about these criteria, or nobody could read the story.
+    About(Option<Vec<CriterionId>>),
+    /// It is still the one from before.
+    NotSent,
 }
 
 /// How a step ended, or that nobody can tell.
@@ -112,6 +123,7 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
     Outcome {
         notes: extra.notes,
         story: extra.story,
+        text: extra.text,
         weakened,
         ..event.into()
     }
@@ -261,11 +273,26 @@ impl Task {
         }
     }
 
+    /// Whether the text may still replace the one from before: writing it takes a while, and
+    /// people read it as soon as the pull request is ready.
+    async fn is_text_wanted(&self) -> Result<bool, PortError> {
+        let Some(id) = &self.saved.work.pr else {
+            return Ok(true);
+        };
+        let pr = self.hub.outside.github.pr(id).await?;
+        // Whoever sends it says so if there is none.
+        Ok(pr.is_none_or(|pr| {
+            pr.state == PrState::Open
+                && pr.draft
+                && Some(&pr.head) == self.record.before.head.as_ref()
+        }))
+    }
+
     async fn on_github(&self, extra: &mut Extra) -> Ending {
         let (hub, saved, record) = (&self.hub, &self.saved, &self.record);
         let asked = match record.step {
             Step::Open | Step::Describe | Step::Retitle => {
-                let prepared = prepare(hub, saved, record).await;
+                let prepared = prepare(hub, saved, record, &self.stop).await;
                 prepared.map(|(asked, kept)| (asked, Some(kept)))
             }
             _ => ask(hub, saved, record).await.map(|asked| (asked, None)),
@@ -288,12 +315,35 @@ impl Task {
             Ok(asked) => asked,
             Err(failure) => return Ending::Is(failed(failure)),
         };
-        let sent = hub.outside.hands.make(&asked.me, &asked.deed).await;
-        let answer = made(record, &saved.work.repo, sent);
+        let wanted = match record.step {
+            Step::Describe => self.is_text_wanted().await,
+            _ => Ok(true),
+        };
+        let was_sent = matches!(wanted, Ok(true));
+        let sent = match wanted {
+            Ok(true) => hub.outside.hands.make(&asked.me, &asked.deed).await,
+            // The next look at GitHub finds out what this means for the work.
+            Ok(false) => {
+                let note = kept.and_then(|kept| kept.after(&Answered::NotSent));
+                extra.notes.extend(note.map(|note| (NoteKind::Proof, note)));
+                extra.text = Some(TextNow::NotSent);
+                return Ending::Is(StepEnd::Done(Yield::Nothing));
+            }
+            Err(error) => Err(error),
+        };
+        let answer = match made(record, &saved.work.repo, sent) {
+            Answered::Unclear if !was_sent => Answered::NotSent,
+            answer => answer,
+        };
         let known = kept.and_then(|kept| kept.after(&answer));
         extra
             .notes
             .extend(known.map(|note| (NoteKind::Proof, note)));
+        if record.step == Step::Describe
+            && matches!(answer, Answered::Done(_) | Answered::Theirs(_))
+        {
+            extra.text = Some(TextNow::About(asked.criteria));
+        }
         match answer {
             Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
@@ -315,7 +365,7 @@ fn unknown(what: &str) -> Failure {
 }
 
 /// Nobody reads this, since the step counts as stopped then.
-fn stopped() -> Failure {
+pub(super) fn stopped() -> Failure {
     Failure {
         why: "it was stopped".into(),
         again: true,
@@ -395,6 +445,7 @@ async fn let_agent(task: &Task) -> Outcome {
         story: story.filter(|_| has_answered),
         weakened: None,
         checked: None,
+        text: None,
         notes,
     }
 }

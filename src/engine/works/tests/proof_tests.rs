@@ -29,10 +29,7 @@ pub(super) fn around(stage: &Stage, id: WorkId, checks: Vec<Check>) -> Around {
         clean: Cleanliness::Unknown(vec![Gap::MergeStatePending]),
         ..fixtures::pr(id.number)
     });
-    Around {
-        criteria: Some(vec![VISA.into()]),
-        pr,
-    }
+    Around { pr }
 }
 
 pub(super) async fn page(stage: &Stage, id: WorkId, around: Around) -> ProofPage {
@@ -339,12 +336,12 @@ async fn a_new_commit_makes_proofs_old() {
 #[tokio::test(start_paused = true)]
 async fn a_changed_criterion_loses_its_proof() {
     let (stage, id) = clean(with_test()).await;
-    let around = Around {
-        criteria: Some(vec!["Visa and Amex work".into(), " Visa \n works ".into()]),
-        ..around(&stage, id, Vec::new())
-    };
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| {
+        story.criteria = vec!["Visa and Amex work".into(), " Visa \n works ".into()];
+    });
 
-    let page = page(&stage, id, around).await;
+    let page = page(&stage, id, around(&stage, id, Vec::new())).await;
 
     let states: Vec<_> = page
         .criteria
@@ -360,11 +357,13 @@ async fn a_changed_criterion_loses_its_proof() {
 #[tokio::test(start_paused = true)]
 async fn without_the_story_nobody_knows_the_criteria() {
     let (stage, id) = clean(with_test()).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.is_silent.store(true, Ordering::Relaxed);
 
-    let page = page(&stage, id, Around::default()).await;
+    let page = page(&stage, id, around(&stage, id, Vec::new())).await;
 
     assert_eq!(page.criteria, None);
-    assert_eq!(page.unread.len(), 1);
+    assert_eq!(page.unread, ["Jira is silent."]);
 }
 
 fn against_visa(words: &str) -> serde_json::Value {
@@ -549,12 +548,8 @@ async fn all_words_of_a_proof_are_safe_to_show() {
     }));
     let (stage, id) = office_in(plan(), [turn]).await;
     stage.until_phase(id, Phase::Clean).await;
-    let around = Around {
-        criteria: Some(vec![VISA.into()]),
-        ..around(&stage, id, Vec::new())
-    };
 
-    let proof = only(page(&stage, id, around).await);
+    let proof = look(&stage, id, Vec::new()).await;
 
     let Some(Target::Test { path, name }) = &proof.target else {
         panic!("a test");

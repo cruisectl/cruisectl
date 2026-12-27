@@ -5,8 +5,12 @@
 
 use super::code::span;
 use super::confidential::without_secrets;
+use super::private::Private;
 use super::reviewed::{Shown, list};
 use crate::domain::proof::{Proof, ProofState, RunBy, Seen, Target, Why};
+
+const SEEN_THEN: &str = "This is what cruisectl saw when it wrote this. If a check runs again on \
+    this commit, its result isn't in here.\n";
 
 const RIGHT_THING: &str = "A test that passed can still test the wrong thing.\n";
 
@@ -15,8 +19,8 @@ const NOT_READ: &str = "cruisectl couldn't read the story, so these are the crit
 
 /// The proofs as the summary tells them.
 pub struct Proven {
-    /// How many criteria have none.
-    pub missing: usize,
+    /// Whether each criterion that the story has now has one.
+    pub is_whole: bool,
     pub text: String,
 }
 
@@ -29,14 +33,10 @@ pub struct Criteria<'a> {
     pub now: Option<&'a [String]>,
 }
 
-/// `None` if the story has no criteria. `told` takes out what only the engine knows, such as its
-/// logins.
-pub fn proven(
-    proofs: &[Proof],
-    criteria: Criteria<'_>,
-    told: &dyn Fn(&str) -> String,
-) -> Option<Proven> {
-    let word = |text: &str| span(&without_secrets(&told(text)));
+/// `None` if the story has no criteria.
+pub fn proven(proofs: &[Proof], criteria: Criteria<'_>, private: &Private<'_>) -> Option<Proven> {
+    let word = |text: &str| span(&without_secrets(&private.taken_out(text)));
+    let named = |name: &str| private.name(name).map(|name| span(&name));
     let missing = proofs.iter().filter(|proof| !proof.state.holds()).count();
     let has_words = criteria.shown == Shown::Words;
     let names = criteria.now.filter(|_| has_words);
@@ -46,17 +46,23 @@ pub fn proven(
     let lines = sorted.into_iter().map(|(at, proof)| {
         let name = names.map(|names| word(&names[at]));
         let name = name.unwrap_or_else(|| format!("Criterion {}", at + 1));
-        format!("{name}: {}", state(proof, has_words, &word))
+        format!("{name}: {}", state(proof, has_words, &named))
     });
     let mut title = title(proofs.len(), missing);
     if criteria.now.is_none() {
         title = format!("{title} {NOT_READ}");
     }
     let mut text = list(&title, lines, 0)?;
+    if missing < proofs.len() {
+        text = format!("{text}\n{SEEN_THEN}");
+    }
     if proofs.iter().any(is_test_that_passed) {
         text = format!("{text}\n{RIGHT_THING}");
     }
-    Some(Proven { missing, text })
+    Some(Proven {
+        is_whole: missing == 0 && criteria.now.is_some(),
+        text,
+    })
 }
 
 fn is_test_that_passed(proof: &Proof) -> bool {
@@ -83,21 +89,28 @@ fn title(all: usize, missing: usize) -> String {
     )
 }
 
-fn state(proof: &Proof, has_words: bool, word: &dyn Fn(&str) -> String) -> String {
+/// The name as everybody can find it, or `None` if it can't be shown.
+type Named<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+fn state(proof: &Proof, has_words: bool, named: Named<'_>) -> String {
     let target = proof.target.as_ref();
     let why = match &proof.state {
         ProofState::Holds { where_seen } => {
-            let what = target.map_or_else(|| "it".into(), |target| name(target, word));
+            let what = target.map_or_else(|| "it".into(), |target| name(target, named));
             return match where_seen {
                 Seen::Test { line, by } => {
                     let place = match by {
                         RunBy::Us => "on the computer of the person who started the agent".into(),
-                        RunBy::Ci(job) => format!("in the CI job {}", word(&job.check)),
+                        RunBy::Ci(job) => named(&job.check)
+                            .map_or_else(|| "in CI".into(), |job| format!("in the CI job {job}")),
                     };
                     format!("{what}, line {line}, passed {place}.")
                 }
                 Seen::Change => format!("the change adds {what}."),
-                Seen::Check(job) => format!("the check {} passed.", word(&job.check)),
+                Seen::Check(job) => match named(&job.check) {
+                    Some(check) => format!("the check {check} passed."),
+                    None => "a check passed.".into(),
+                },
             };
         }
         ProofState::Old => {
@@ -107,7 +120,7 @@ fn state(proof: &Proof, has_words: bool, word: &dyn Fn(&str) -> String) -> Strin
     };
     let what = target.map(|target| {
         if has_words {
-            return name(target, word);
+            return name(target, named);
         }
         let kind = match target {
             Target::Test { .. } => "test",
@@ -138,11 +151,18 @@ fn state(proof: &Proof, has_words: bool, word: &dyn Fn(&str) -> String) -> Strin
     format!("no proof. {why}")
 }
 
-fn name(target: &Target, word: &dyn Fn(&str) -> String) -> String {
+fn name(target: &Target, named: Named<'_>) -> String {
+    let at = |path: &str| named(path).unwrap_or_else(|| "a file whose name stays private".into());
     match target {
-        Target::Test { path, name } => format!("the test {} in {}", word(name), word(path)),
-        Target::Change { path, line } => format!("line {line} of {}", word(path)),
-        Target::Check { name } => format!("the check {}", word(name)),
+        Target::Test { path, name } => match named(name) {
+            Some(name) => format!("the test {name} in {}", at(path)),
+            None => format!("a test in {}", at(path)),
+        },
+        Target::Change { path, line } => format!("line {line} of {}", at(path)),
+        Target::Check { name } => match named(name) {
+            Some(name) => format!("the check {name}"),
+            None => "a check".into(),
+        },
     }
 }
 

@@ -14,6 +14,7 @@ use std::ops::Range;
 use icu_normalizer::ComposingNormalizerBorrowed;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 
+use super::confidential::without_secrets;
 use super::parts::{Which, is_phrase, parts};
 use crate::clean::clean_lines;
 
@@ -166,6 +167,15 @@ impl Private<'_> {
             None => text,
         };
         (self.without_logins)(&text)
+    }
+
+    /// A name of something in the commit or at GitHub, or `None` if a part of it must stay
+    /// here: nobody finds anything by a name that was changed. It may be like a text of the
+    /// story, since everybody can read it there.
+    pub fn name(&self, name: &str) -> Option<String> {
+        let shown = without_places(&clean_lines(name), self.places);
+        let shown = without_secrets(&(self.without_logins)(&shown));
+        (shown == name).then_some(shown)
     }
 
     /// Whether a title of the agent says nothing of its own, or what must stay here. Here a

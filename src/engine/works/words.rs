@@ -14,7 +14,7 @@ use tokio::time::timeout;
 use super::build::{self, Undo};
 use super::outside::{
     Answers, Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script,
-    Settings,
+    Settings, Written,
 };
 use super::readiness::doubts;
 use super::saying::Saying;
@@ -52,9 +52,10 @@ pub trait Sources: Send + Sync {
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
 
-    /// The criteria that the story has on the board now. `None` if the board doesn't show it.
-    /// This asks nobody, so it can be a moment old.
-    fn criteria(&self, saved: &SavedWork) -> Option<Vec<String>>;
+    /// The criteria of the story as the board knows it, which can be behind by one sync.
+    /// Unlike [`story`](Self::story), it only asks if the story has changed since the last
+    /// time. An error says in a whole sentence why nobody knows them.
+    async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String>;
 
     /// The work type of the story, such as "Bug", or nothing if its board doesn't have it
     /// any more.
@@ -580,10 +581,10 @@ impl Script for Words {
         self.commit_message(saved).await
     }
 
-    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
-        match record.step {
+    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<Written, Failure> {
+        let deed = match record.step {
             Step::Open => self.opened(saved, record).await,
-            Step::Describe => self.described(saved, record).await,
+            Step::Describe => return self.described(saved, record).await,
             Step::AskCopilot => self.request(saved, record).await,
             Step::Retitle => self.retitle(saved).await,
             Step::Rerun { run, attempt } => Ok(LoopDeed::Rerun {
@@ -595,7 +596,12 @@ impl Script for Words {
                 what: RerunWhat::All,
             }),
             _ => not_yet(),
-        }
+        };
+        deed.map(Written::from)
+    }
+
+    async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        self.sources.criteria(saved).await
     }
 
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {

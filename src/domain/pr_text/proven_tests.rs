@@ -1,3 +1,4 @@
+use super::super::{Places, StoryNames};
 use super::*;
 use crate::domain::proof::{CiJob, CriterionId, RunBy};
 
@@ -52,6 +53,15 @@ fn names() -> Vec<String> {
     STORY.map(String::from).into()
 }
 
+fn proven_with(proofs: &[Proof], criteria: Criteria<'_>) -> Option<Proven> {
+    let private = Private {
+        places: &Places::default(),
+        story: None,
+        without_logins: &|text| text.replace("Hunter22", "[hidden]"),
+    };
+    proven(proofs, criteria, &private)
+}
+
 fn told(proofs: &[Proof], names: Option<&[String]>) -> Proven {
     let shown = match names {
         Some(_) => Shown::Words,
@@ -62,10 +72,7 @@ fn told(proofs: &[Proof], names: Option<&[String]>) -> Proven {
         shown,
         now: Some(now),
     };
-    proven(proofs, criteria, &|text| {
-        text.replace("Hunter22", "[hidden]")
-    })
-    .expect("a text")
+    proven_with(proofs, criteria).expect("a text")
 }
 
 /// What it says about one criterion.
@@ -96,10 +103,13 @@ them, and cruisectl looked whether that is there and passed.
 person who started the agent.
 * `No log`: the change adds line 7 of `src/log.rs`.
 
+This is what cruisectl saw when it wrote this. If a check runs again on this commit, its result \
+isn't in here.
+
 A test that passed can still test the wrong thing.
 ";
     assert_eq!(told.text, expected);
-    assert_eq!(told.missing, 2);
+    assert!(!told.is_whole);
 }
 
 #[test]
@@ -260,7 +270,7 @@ fn a_story_without_criteria_has_nothing_to_prove() {
         shown: Shown::Words,
         now: Some(&[]),
     };
-    assert!(proven(&[], criteria, &|text| text.into()).is_none());
+    assert!(proven_with(&[], criteria).is_none());
 }
 
 /// The story can have others by now.
@@ -273,7 +283,7 @@ fn without_the_story_it_says_whose_criteria_these_are() {
         (Shown::Words, Some(&names()[..1]), false),
     ] {
         let criteria = Criteria { shown, now };
-        let told = proven(&proofs, criteria, &|text| text.into()).expect("a text");
+        let told = proven_with(&proofs, criteria).expect("a text");
         let says = "these are the criteria that the reviewing agent had.\n\n* ";
         assert_eq!(told.text.contains(says), is_told, "{}", told.text);
         assert_eq!(
@@ -313,4 +323,107 @@ fn a_single_criterion_is_no_criteria() {
         text.starts_with("The acceptance criterion has no proof at this commit.\n"),
         "{text}"
     );
+}
+
+#[test]
+fn only_with_the_story_all_criteria_have_a_proof() {
+    let proofs = [proof(0, Some(test()), passed(RunBy::Us))];
+    let now = names();
+    for (now, is_whole) in [(Some(&now[..1]), true), (None, false)] {
+        let shown = Shown::Words;
+        let told = proven_with(&proofs, Criteria { shown, now }).expect("a text");
+        assert_eq!(told.is_whole, is_whole);
+    }
+}
+
+/// Everybody can find them by these names, so the story gives nothing away here.
+#[test]
+fn names_that_the_story_has_too_stay_as_they_are() {
+    let titles = ["Pay by card".to_string()];
+    let texts = ["Refuses a card after three tries".to_string()];
+    let private = Private {
+        places: &Places::default(),
+        story: Some(StoryNames {
+            titles: &titles,
+            texts: &texts,
+            site: None,
+        }),
+        without_logins: &|text| text.into(),
+    };
+    let target = Some(Target::Test {
+        path: "tests/pay_by_card.rs".into(),
+        name: "refuses a card after three tries".into(),
+    });
+    let proofs = [proof(0, target, passed(RunBy::Us))];
+    let criteria = Criteria {
+        shown: Shown::Places,
+        now: Some(&texts),
+    };
+
+    let text = proven(&proofs, criteria, &private).expect("a text").text;
+
+    let expected = "the test `refuses a card after three tries` in `tests/pay_by_card.rs`, line 3";
+    assert!(text.contains(expected), "{text}");
+}
+
+/// Nobody finds anything by a name that was changed.
+#[test]
+fn a_name_with_a_login_is_left_out_as_a_whole() {
+    let odd = || "of Hunter22".to_string();
+    let test = |path: &str, name: String| {
+        let path = path.into();
+        Some(Target::Test { path, name })
+    };
+    let change = Some(Target::Change {
+        path: odd(),
+        line: 7,
+    });
+    let check = Some(Target::Check { name: odd() });
+    for (target, state, expected) in [
+        (
+            test("src/pay.rs", odd()),
+            passed(RunBy::Us),
+            "a test in `src/pay.rs`, line 3, passed on the computer of the person who started \
+             the agent.",
+        ),
+        (
+            test(&odd(), "pays".into()),
+            passed(RunBy::Ci(job(&odd()))),
+            "the test `pays` in a file whose name stays private, line 3, passed in CI.",
+        ),
+        (
+            change,
+            holds(Seen::Change),
+            "the change adds line 7 of a file whose name stays private.",
+        ),
+        (
+            check.clone(),
+            holds(Seen::Check(job(&odd()))),
+            "a check passed.",
+        ),
+        (
+            check,
+            ProofState::Missing(Why::NotThere),
+            "no proof. The commit doesn't have a check.",
+        ),
+    ] {
+        let expected = format!("`Visa works`: {expected}");
+        assert_eq!(line(target, state, Some(&names()[..1])), expected);
+    }
+}
+
+/// Such a one is in no list of logins, it only looks like one.
+#[test]
+fn what_looks_like_a_secret_is_never_told() {
+    let secret = format!("ghp_{}", "a1B2".repeat(9));
+    let criteria = [format!("Takes {secret}")];
+    let target = Some(Target::Check {
+        name: secret.clone(),
+    });
+    let state = holds(Seen::Check(job(&secret)));
+
+    let text = told(&[proof(0, target, state)], Some(&criteria)).text;
+
+    assert!(!text.contains(&secret), "{text}");
+    assert!(text.contains("a check passed."), "{text}");
 }

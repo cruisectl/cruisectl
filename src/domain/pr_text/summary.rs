@@ -80,7 +80,7 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
         points.push(NO_COPILOT.into());
     }
     // Neither small points nor missing proofs hold it up, so a clean one can have them.
-    let lacks_proof = facts.proven.is_some_and(|proven| proven.missing > 0);
+    let lacks_proof = facts.proven.is_some_and(|proven| !proven.is_whole);
     if facts.is_clean && open(facts.review) == 0 && !lacks_proof {
         points.push("cruisectl found nothing that is left to do.".into());
     }
@@ -274,9 +274,9 @@ Cards are checked by `@anna`.
     #[test]
     fn a_missing_proof_is_something_that_is_left() {
         let nothing = "cruisectl found nothing that is left to do.";
-        for (missing, is_told) in [(0, true), (1, false)] {
+        for is_whole in [true, false] {
             let proven = Proven {
-                missing,
+                is_whole,
                 text: "* `Visa works`: so it is\n".into(),
             };
             let commit = Sha("c1".into());
@@ -292,7 +292,7 @@ Cards are checked by `@anna`.
                 is_withheld: false,
             };
             let text = summary(&facts, &nothing_private());
-            assert_eq!(text.contains(nothing), is_told, "{text}");
+            assert_eq!(text.contains(nothing), is_whole, "{text}");
             let parts = "\n\n### Acceptance criteria\n\n* `Visa works`: so it is\n\n\
                 ### What the reviewing agent says\n\nIt has checked:\n";
             assert!(text.contains(parts), "{text}");

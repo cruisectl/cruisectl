@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tokio::sync::Mutex as TurnMutex;
 use tokio::task::spawn_blocking;
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 use tokio_util::task::AbortOnDropHandle;
 
 use super::findings::Findings;
@@ -39,8 +39,6 @@ const MOST_LOGS: usize = 12;
 /// A file of a proof has at most so many lines here, those around the proof.
 const MOST_LINES: usize = 20_000;
 
-const NO_STORY: &str =
-    "The story isn't on this board now, so nobody knows its acceptance criteria.";
 const NO_REVIEW: &str = "Some of what the review has said can't be read any more.";
 const NO_PROOF: &str = "Nobody knows any more where this proof is.";
 const NO_CHECKS: &str = "cruisectl hasn't read all checks of this commit.";
@@ -58,8 +56,7 @@ const CI_RUNS: &str = "CI still runs.";
 /// So many jobs are named for one proof. The others are counted.
 const MOST_NAMED: usize = 3;
 
-/// How long a text for people waits until everything is read, and the pause between two looks.
-const LONGEST_TEXT: Duration = Duration::from_secs(120);
+/// The pause between two looks for a text for people.
 const PAUSE: Duration = Duration::from_secs(5);
 /// So often it tries to read the same thing.
 const TRIES: u32 = 3;
@@ -93,8 +90,6 @@ struct Look {
 /// What the engine knows without asking anybody.
 #[derive(Clone, Default)]
 pub struct Around {
-    /// The criteria that the story has now, if it is known.
-    pub criteria: Option<Vec<String>>,
     /// The pull request of the work, as it was read last.
     pub pr: Option<Pr>,
 }
@@ -242,12 +237,15 @@ impl Works {
             github: outside.github.clone(),
         };
         let (head, unsure) = known.head(&eyes, work, around.pr.as_ref()).await;
-        let Some(criteria) = &around.criteria else {
-            return Ok(ProofPage {
-                criteria: None,
-                commit: head,
-                unread: vec![NO_STORY.into()],
-            });
+        let criteria = match outside.script.criteria(&saved).await {
+            Ok(criteria) => criteria,
+            Err(why) => {
+                return Ok(ProofPage {
+                    criteria: None,
+                    commit: head,
+                    unread: vec![clean(&why)],
+                });
+            }
         };
         let [findings, notes] = self.notes_for_proofs(id).await?;
         let findings = Findings::of(&findings, work);
@@ -258,7 +256,7 @@ impl Works {
             work,
             head: head.clone(),
             pr: around.pr.as_ref(),
-            criteria: criteria.iter().map(|text| CriterionId::of(text)).collect(),
+            criteria: CriterionId::of_all(&criteria),
             proposals,
             runs: &notes,
         };
@@ -270,7 +268,7 @@ impl Works {
 
         let is_lost = review.is_none() && !findings.is_complete;
         let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
-        let proofs = proofs.into_iter().zip(criteria);
+        let proofs = proofs.into_iter().zip(&criteria);
         let proofs = proofs.map(|(mut proof, text)| {
             if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
@@ -379,20 +377,22 @@ fn lacks_run(proof: &Proof, facts: &ProofFacts) -> bool {
 }
 
 /// All that can be told about these proofs now, for a text that nobody reads again soon. So it
-/// waits for what GitHub or the disk will have in a moment.
-pub(super) async fn proofs_for_text(eyes: &Eyes, wanted: &Wanted<'_>) -> Vec<Proof> {
+/// waits for what GitHub or the disk will have in a moment, but not past `end`.
+pub(super) async fn proofs_for_text(eyes: &Eyes, wanted: &Wanted<'_>, end: Instant) -> Vec<Proof> {
     let mut known = Known::default();
-    let began = Instant::now();
+    let mut last = None;
     let mut unread = 0;
     loop {
-        let look = known.look(eyes, wanted).await;
+        let Ok(look) = timeout_at(end, known.look(eyes, wanted)).await else {
+            return last.unwrap_or_else(|| known.proofs_without_ci(wanted));
+        };
         unread += u32::from(look.problems.commit.is_some());
         let waits_for_commit = look.problems.commit.is_some() && unread < TRIES;
-        let is_open = waits_for_commit || known.waits_for_logs;
-        if !is_open || began.elapsed() >= LONGEST_TEXT {
+        if !(waits_for_commit || known.waits_for_logs) {
             return look.proofs;
         }
-        sleep(PAUSE).await;
+        last = Some(look.proofs);
+        sleep_until(end.min(Instant::now() + PAUSE)).await;
     }
 }
 
@@ -403,21 +403,8 @@ impl Known {
             head, proposals, ..
         } = wanted;
         self.is_about(head.as_ref(), proposals);
-        let mut facts = ProofFacts {
-            head: head.clone().unwrap_or_else(|| Sha(String::new())),
-            criteria: wanted.criteria.clone(),
-            tests: None,
-            runs: Vec::new(),
-            has_all_runs: false,
-            has_unread_failure: false,
-            changes: None,
-            checks: checks(head.as_ref(), wanted.pr),
-        };
         let mut problems = self.read_commit(eyes, &wanted.work.place()).await;
-        if let Some(commit) = &self.commit {
-            facts.tests = Some(commit.tests.clone());
-            facts.changes = Some(commit.changes.clone());
-        }
+        let mut facts = self.facts(wanted);
         facts.has_all_runs = self.add_own_run(&mut facts, wanted.runs, &mut problems);
         let is_shown = proofs(proposals, &facts);
         let is_shown = !is_shown.iter().any(|proof| lacks_run(proof, &facts));
@@ -428,6 +415,30 @@ impl Known {
             facts,
             problems,
         }
+    }
+
+    /// What is known without any run of the tests.
+    fn facts(&self, wanted: &Wanted<'_>) -> ProofFacts {
+        let commit = self.commit.as_ref();
+        ProofFacts {
+            head: wanted.head.clone().unwrap_or_else(|| Sha(String::new())),
+            criteria: wanted.criteria.clone(),
+            tests: commit.map(|commit| commit.tests.clone()),
+            runs: Vec::new(),
+            has_all_runs: false,
+            has_unread_failure: false,
+            changes: commit.map(|commit| commit.changes.clone()),
+            checks: checks(wanted.head.as_ref(), wanted.pr),
+        }
+    }
+
+    /// As if no log of CI could be read. Each can have a test that failed.
+    fn proofs_without_ci(&self, wanted: &Wanted<'_>) -> Vec<Proof> {
+        let facts = ProofFacts {
+            has_unread_failure: true,
+            ..self.facts(wanted)
+        };
+        proofs(&wanted.proposals, &facts)
     }
 
     /// The commit that proofs have to be about, and why that isn't sure. Of a commit of

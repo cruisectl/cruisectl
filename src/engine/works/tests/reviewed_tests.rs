@@ -6,6 +6,7 @@ use super::draft_tests::{says as says_about, with_message};
 use super::proof_tests::{log, with_test};
 use super::review_tests::{finding, finds_nothing, finds_one, office_in, rejects, review, says};
 use super::*;
+use crate::domain::proof::CriterionId;
 use crate::secrets::Secret;
 
 /// Our part of the pull request once the work is clean after these turns.
@@ -159,6 +160,16 @@ async fn words_that_still_show_something_private_are_left_out() {
 
 /// What the description would say now about this work.
 async fn text_for(stage: &Stage, saved: &SavedWork) -> String {
+    match written_for(stage, saved).await {
+        Ok(Written {
+            deed: LoopDeed::Describe { part, .. },
+            ..
+        }) => part,
+        _ => panic!("no text"),
+    }
+}
+
+async fn written_for(stage: &Stage, saved: &SavedWork) -> Result<Written, Failure> {
     let steps = stage.steps(saved.work.id).into_iter();
     let mut steps = steps.filter_map(|line| match line.part {
         StepPart::Began(record) if record.step == Step::Describe => Some(record),
@@ -166,10 +177,7 @@ async fn text_for(stage: &Stage, saved: &SavedWork) -> String {
     });
     let mut record = steps.next_back().expect("a description");
     record.before.head.clone_from(&saved.work.pushed);
-    match stage.words().deed(saved, &record).await {
-        Ok(LoopDeed::Describe { part, .. }) => part,
-        _ => panic!("no text"),
-    }
+    stage.words().deed(saved, &record).await
 }
 
 /// Nobody may take a review that can't be read for one that found nothing, or for none.
@@ -240,6 +248,8 @@ async fn a_criterion_that_changed_after_the_review_has_no_proof() {
     );
     assert!(part.contains(&expected), "{part}");
 }
+
+const WHOSE: &str = "these are the criteria that the reviewing agent had.";
 
 const HERE: &str = "the test `pays` in `src/pay.rs`, line 3, passed on the computer of the person \
     who started the agent.\n";
@@ -367,8 +377,245 @@ async fn the_text_does_not_wait_long_for_the_story() {
 
     let part = text_for(&stage, &stage.saved(id)).await;
 
-    let whose = "these are the criteria that the reviewing agent had.";
-    assert!(part.contains(whose), "{part}");
+    assert!(part.contains(WHOSE), "{part}");
     assert!(part.contains("* Criterion 1: no proof."), "{part}");
     assert!(began.elapsed() < Duration::from_secs(60));
+}
+
+/// Whoever reads that nothing is left takes the change as it is.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_called_done_while_nobody_can_read_the_story() {
+    let (stage, id) = shown(false).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.is_silent.store(true, Ordering::Relaxed);
+
+    let part = text_for(&stage, &stage.saved(id)).await;
+
+    assert!(part.contains(&format!("* Criterion 1: {HERE}")), "{part}");
+    assert!(!part.contains("nothing that is left to do"), "{part}");
+}
+
+/// As long as the board tells of no change, these are the ones of now.
+#[tokio::test(start_paused = true)]
+async fn criteria_that_were_read_before_count_while_jira_is_silent() {
+    let (stage, id) = shown(false).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.is_silent.store(true, Ordering::Relaxed);
+    *team.known.lock().expect("criteria") = Some(vec!["Visa works".into()]);
+
+    let part = text_for(&stage, &stage.saved(id)).await;
+
+    assert!(part.contains(&format!("* `Visa works`: {HERE}")), "{part}");
+    assert!(part.contains("nothing that is left to do"), "{part}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_without_the_story_is_written_anew_once_jira_answers() {
+    let (stage, id) = shown(false).await;
+    part_of(&stage, id).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.is_silent.store(true, Ordering::Relaxed);
+    *team.known.lock().expect("criteria") = Some(vec!["Yen work".into()]);
+    stage.until_step(id, Step::Describe).await;
+    // Something changed again, and nobody can read what.
+    *team.known.lock().expect("criteria") = None;
+    let part = part_of(&stage, id).await;
+    assert!(part.contains(WHOSE), "{part}");
+    assert_eq!(stage.work(id).described_criteria, None);
+
+    team.change_story(|story| story.criteria = vec!["Yen work".into()]);
+    team.is_silent.store(false, Ordering::Relaxed);
+    stage.until_step(id, Step::Describe).await;
+    let part = part_of(&stage, id).await;
+
+    assert!(part.contains("* `Yen work`: no proof."), "{part}");
+    let now = Some(vec![CriterionId::of("Yen work")]);
+    assert_eq!(stage.work(id).described_criteria, now);
+}
+
+/// Each new text looks like news to those who read it.
+#[tokio::test(start_paused = true)]
+async fn a_text_that_is_still_right_is_not_written_again() {
+    let hour = Duration::from_secs(60 * 60);
+    let (stage, id) = shown(false).await;
+    let count = || {
+        let steps = stage.steps(id).into_iter();
+        let is_text = |part: &StepPart| matches!(part, StepPart::Began(record) if record.step == Step::Describe);
+        steps.filter(|line| is_text(&line.part)).count()
+    };
+    part_of(&stage, id).await;
+    sleep(hour).await;
+    let before = count();
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = vec!["Yen work".into()]);
+
+    sleep(3 * hour).await;
+
+    assert_eq!(count(), before + 1);
+}
+
+/// Without a review it names none of them, so it would be written again for ever.
+#[tokio::test(start_paused = true)]
+async fn a_text_without_a_review_is_right_for_the_criteria_of_now() {
+    let (stage, id) = shown(false).await;
+    part_of(&stage, id).await;
+    let mut saved = stage.saved(id);
+    saved.work.pushed = Some(Sha("newer".into()));
+
+    let written = written_for(&stage, &saved).await.expect("a text");
+
+    let now = vec![CriterionId::of("Visa works")];
+    assert_eq!(written.criteria, Some(now));
+}
+
+/// Everybody can find it by this name.
+#[tokio::test(start_paused = true)]
+async fn in_public_a_test_keeps_its_name_also_if_the_story_has_the_same() {
+    let plan = Plan {
+        is_public: true,
+        message: Some("Change by an agent".into()),
+        ..with_test()
+    };
+    let team = Team::new([Turn::plans(), Turn::builds("+form"), finds_nothing()]);
+    team.change_story(|story| story.title = "Src pay".into());
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+
+    let part = part_of(&stage, id).await;
+
+    assert!(part.contains(&format!("* Criterion 1: {HERE}")), "{part}");
+}
+
+/// A text that takes long, since GitHub doesn't show the logs yet.
+async fn waiting_text() -> (Stage, WorkId, String) {
+    let (stage, id) = only_in_ci().await;
+    let before = part_of(&stage, id).await;
+    let refused = || PortError::Refused("GitHub doesn't show it.".into());
+    stage.world.truth().plan.bad_logs = (0..5).map(|_| refused()).collect();
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = vec!["Visa works".into(), "Yen work".into()]);
+    stage.until_step(id, Step::Describe).await;
+    sleep(Duration::from_secs(4)).await;
+    (stage, id, before)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_that_people_read_by_now_stays_as_it_is() {
+    let (stage, id, before) = waiting_text().await;
+    stage.world.truth().plan.is_sent = true;
+
+    sleep(Duration::from_secs(600)).await;
+
+    let part = stage.world.truth().prs[0].part.clone();
+    assert_eq!(part.as_ref(), Some(&before));
+
+    // It isn't ready after all.
+    stage.world.truth().plan.is_sent = false;
+    assert_eq!(stage.work(id).described, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_that_came_too_late_is_not_sent() {
+    let push = |truth: &mut Truth| {
+        for commit in truth.remote.values_mut() {
+            commit.sha = Sha("of a colleague".into());
+        }
+    };
+    let close = |truth: &mut Truth| truth.prs[0].state = State::Closed(Timestamp::UNIX_EPOCH);
+    for change in [push as fn(&mut Truth), close] {
+        let (stage, id, before) = waiting_text().await;
+        change(&mut stage.world.truth());
+
+        sleep(Duration::from_secs(60)).await;
+
+        let part = stage.world.truth().prs[0].part.clone();
+        assert_eq!(part.as_ref(), Some(&before));
+        // Otherwise a later text would look for this one, and take an edit of somebody for it.
+        assert!(is_kept_as_unsent(&stage, id));
+    }
+}
+
+fn is_kept_as_unsent(stage: &Stage, id: WorkId) -> bool {
+    let store = stage.store.lock().expect("the store");
+    let notes = store.notes(NoteKind::Proof, id).expect("load").items;
+    let mut notes = notes.iter();
+    let kept = notes.find(|note| note.id == "pr-text").expect("our text");
+    kept.json["draft"]["is_unsent"] == true
+}
+
+/// The last look before it is sent got no answer, so it surely never went out.
+#[tokio::test(start_paused = true)]
+async fn a_text_whose_last_look_got_no_answer_is_sent_later() {
+    let (stage, id, _) = waiting_text().await;
+    stage.world.truth().plan.bad_read = Some(PortError::NoAnswer("GitHub is slow.".into()));
+
+    while !is_kept_as_unsent(&stage, id) {
+        sleep(SHORT / 10).await;
+        let part = stage.world.truth().prs[0].part.clone().expect("our part");
+        assert!(!part.contains("Yen work"), "nobody knew that it never left");
+    }
+
+    sleep(Duration::from_secs(10 * 60)).await;
+    let part = stage.world.truth().prs[0].part.clone().expect("our part");
+    assert!(part.contains("* `Yen work`: "), "{part}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_that_waits_holds_up_no_end() {
+    let (stage, id) = shown(false).await;
+    part_of(&stage, id).await;
+    stage.world.truth().plan.tests_take = Some(Duration::from_secs(3600));
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = vec!["Visa works".into(), "Yen work".into()]);
+    stage.until_step(id, Step::Describe).await;
+    let began = Instant::now();
+
+    stage.works.close().await;
+
+    assert!(began.elapsed() < Duration::from_secs(5));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_text_does_not_wait_long_for_a_commit_that_nobody_can_read() {
+    let (stage, id) = shown(false).await;
+    part_of(&stage, id).await;
+    stage.world.truth().plan.has_no_commits = true;
+    let began = Instant::now();
+
+    let part = text_for(&stage, &stage.saved(id)).await;
+
+    assert!(part.contains("couldn't find out about the test"), "{part}");
+    assert!(began.elapsed() < Duration::from_secs(30));
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_text_takes_longer_than_two_minutes() {
+    let (stage, id) = shown(false).await;
+    part_of(&stage, id).await;
+    stage.world.truth().plan.tests_take = Some(Duration::from_secs(3600));
+    let team = stage.team.as_ref().expect("a team");
+    // This time counts too.
+    *team.story_takes.lock().expect("a time") = Duration::from_secs(29);
+    let began = Instant::now();
+
+    let part = text_for(&stage, &stage.saved(id)).await;
+
+    assert!(part.contains("couldn't find out about the test"), "{part}");
+    assert!(began.elapsed() < Duration::from_secs(124));
+}
+
+/// Nobody writes it again later, so it would say for good that nobody knows.
+#[tokio::test(start_paused = true)]
+async fn there_is_no_text_while_github_does_not_show_the_checks() {
+    let (stage, id) = shown(false).await;
+    part_of(&stage, id).await;
+    stage.world.truth().plan.bad_read = Some(PortError::Offline);
+
+    let failure = written_for(&stage, &stage.saved(id)).await;
+
+    let failure = failure.err().expect("no text");
+    assert!(failure.again, "{failure:?}");
 }

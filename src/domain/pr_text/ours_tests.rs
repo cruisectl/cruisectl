@@ -185,7 +185,7 @@ fn the_longest_text_fits() {
     let line = format!("* `{}`\n", "a".repeat(60));
     let reviewed = line.repeat(66);
     let proven = Proven {
-        missing: 1,
+        is_whole: false,
         text: line.repeat(37),
     };
     let facts = SummaryFacts {

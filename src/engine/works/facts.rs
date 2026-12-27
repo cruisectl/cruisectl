@@ -85,7 +85,7 @@ impl Words {
             title,
             can_retitle: false,
             title_waits: None,
-            criteria: self.criteria_of(saved),
+            criteria: self.criteria_of(saved).await,
             since_push: self.since_push(work, &pushes),
             pr: state,
         };
@@ -98,9 +98,10 @@ impl Words {
         facts
     }
 
-    fn criteria_of(&self, saved: &SavedWork) -> Option<Vec<CriterionId>> {
-        let criteria = self.sources.criteria(saved)?;
-        Some(criteria.iter().map(|text| CriterionId::of(text)).collect())
+    /// `None` if nobody can tell them.
+    pub(super) async fn criteria_of(&self, saved: &SavedWork) -> Option<Vec<CriterionId>> {
+        let criteria = self.sources.criteria(saved).await.ok()?;
+        Some(CriterionId::of_all(&criteria))
     }
 
     /// The commits that this work has pushed, each with its time.

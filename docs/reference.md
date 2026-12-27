@@ -190,7 +190,7 @@ The Overview tab of such a story ends with the proof for each acceptance criteri
 - After a new commit, or if somebody changes the text of a criterion, there is no proof until the next review.
 - If something couldn't be read, it says so. `Nothing to open` means that no file or log is known.
 
-The pull request says the same for colleagues, as its text is written when nothing is left to do for the agent: for each criterion what shows it and where that was seen, those without a proof first. If the criteria of the story change after that, cruisectl writes this anew, but doesn't start another review. Once the pull request is ready for review, it leaves the text alone.
+The pull request says the same for colleagues, as its text is written when nothing is left to do for the agent: for each criterion what shows it and where that was seen, those without a proof first. It says what cruisectl saw at that moment, so a check that runs again later changes nothing there. If the criteria of the story change after that, cruisectl writes this anew, but doesn't start another review. If Jira doesn't answer, the text is about the criteria that the second agent had, and cruisectl writes it anew once Jira answers. Once the pull request is ready for review, it leaves the text alone. Tests, files and checks have the names that everybody can see on GitHub, also in a public repo. If such a name has something private in it, such as a secret, only the kind and the place are there.
 
 A proof only says that this test passed. Whether it tests the right thing, you have to judge.
 

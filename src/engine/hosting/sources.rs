@@ -1,11 +1,14 @@
 //! The story of a work and what its agent may use, both as they are now.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use jiff::Timestamp;
 use tokio::time::sleep;
 
 use super::ReadSettings;
+use super::criteria::Criteria;
 use super::folders::repo_in;
 use super::requests::{agent_of, model_of, program_of};
 use super::reviewer::reviewer_of;
@@ -13,8 +16,8 @@ use super::settings::{Reader, copilot_effort};
 use crate::ai::Choice;
 use crate::clean::clean;
 use crate::config::Config;
-use crate::domain::work::Step;
-use crate::domain::{JiraAccount, Snapshot, StoryDetails, StoryKey};
+use crate::domain::work::{Step, WorkId};
+use crate::domain::{JiraAccount, StoryDetails, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
@@ -30,9 +33,13 @@ const PAUSES: u32 = 6;
 const KIND_PAUSE: Duration = Duration::from_secs(1);
 const KIND_LOOKS: u32 = 5 * 60;
 
+const NOT_ON_BOARD: &str =
+    "The story isn't on this board now, so nobody knows its acceptance criteria.";
+
 pub(in crate::engine) struct Now {
     engine: WeakEngine,
     settings: Reader,
+    criteria: Criteria,
 }
 
 impl Now {
@@ -40,6 +47,7 @@ impl Now {
         Self {
             engine: engine.weak(),
             settings: Reader::new(settings),
+            criteria: Criteria::default(),
         }
     }
 
@@ -65,52 +73,71 @@ impl Now {
         // Only for this call, so that a wait keeps no engine alive.
         let engine = self.engine.upgrade().ok_or_else(stopping)?;
         let account = saved.beside.account.as_ref();
-        Ok(engine.story_of(saved.work.story.clone(), account).await)
+        let story = engine.story_of(saved.work.story.clone(), account).await;
+        if let Ok(story) = &story {
+            self.criteria.learn(saved.work.id, story);
+        }
+        Ok(story)
+    }
+
+    /// When the story changed for the last time, as far as the board knows. Another site can
+    /// have a story with the same key.
+    fn updated(&self, saved: &SavedWork) -> Result<Option<Timestamp>, String> {
+        let engine = self.engine.upgrade().ok_or_else(|| stopping().why)?;
+        let snapshot = engine.updates().borrow();
+        if let Some(works) = &snapshot.works {
+            let mut ids: HashSet<WorkId> = works.iter().map(|work| work.id).collect();
+            ids.insert(saved.work.id);
+            self.criteria.keep(&ids);
+        }
+        let mut stories = snapshot.stories.iter();
+        let story = stories.find(|story| story.key == saved.work.story);
+        let is_same_site = snapshot.is_same_site(saved.beside.account.as_ref());
+        let story = story.filter(|_| is_same_site);
+        story
+            .map(|story| story.updated)
+            .ok_or_else(|| NOT_ON_BOARD.into())
     }
 }
 
 #[async_trait]
 impl Sources for Now {
     async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
-        let key = &saved.work.story;
         let mut pauses = (0..PAUSES).map(|time| FIRST_PAUSE * 2_u32.pow(time));
         loop {
             let unread = match self.ask(saved).await? {
                 Ok(story) => return Ok(story),
                 Err(NoStory::Unread(unread)) => unread,
-                Err(NoStory::Elsewhere(now)) => {
-                    let why = match &saved.beside.account {
-                        Some(account) => format!(
-                            "{key} is a story on {site}, but you are logged in to {}. Log in to \
-                             {site} again, then go on",
-                            now.site,
-                            site = account.site
-                        ),
-                        None => {
-                            format!("Nobody knows on which Jira site {key} is. Drop this work")
-                        }
-                    };
-                    return Err(question(&why));
-                }
+                Err(NoStory::Elsewhere(now)) => return Err(question(&elsewhere(saved, &now))),
             };
             let pause = pauses.next().filter(|_| !unread.is_final);
             let Some(pause) = pause else {
                 return Err(Failure {
                     again: !unread.is_final,
-                    ..question(&format!(
-                        "The story can't be read from Jira: {}",
-                        unread.why
-                    ))
+                    ..question(&not_read(&unread))
                 });
             };
             sleep(pause).await;
         }
     }
 
-    fn criteria(&self, saved: &SavedWork) -> Option<Vec<String>> {
-        let engine = self.engine.upgrade()?;
-        let snapshot = engine.updates().borrow();
-        criteria_in(&snapshot, saved.beside.account.as_ref(), &saved.work.story)
+    async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        let id = saved.work.id;
+        let updated = self.updated(saved)?;
+        let turn = self.criteria.turn(id);
+        let _turn = turn.lock().await;
+        if let Some(known) = self.criteria.get(id, updated) {
+            return known;
+        }
+        let story = self.ask(saved).await.map_err(|failure| failure.why)?;
+        let why = match story {
+            Ok(story) => return Ok(story.criteria),
+            Err(NoStory::Elsewhere(now)) => elsewhere(saved, &now),
+            Err(NoStory::Unread(unread)) => not_read(&unread),
+        };
+        let why = format!("{}.", question(&why).why);
+        self.criteria.fail(id, why.clone());
+        Err(why)
     }
 
     async fn kind(&self, saved: &SavedWork) -> Result<String, Failure> {
@@ -191,16 +218,22 @@ impl Sources for Now {
     }
 }
 
-/// The criteria of a story of this site. Another site can have a story with the same key.
-pub(super) fn criteria_in(
-    snapshot: &Snapshot,
-    account: Option<&JiraAccount>,
-    key: &StoryKey,
-) -> Option<Vec<String>> {
-    let mut stories = snapshot.stories.iter();
-    let story = stories.find(|story| story.key == *key);
-    let story = story.filter(|_| snapshot.is_same_site(account))?;
-    Some(story.criteria.clone())
+/// The user is logged in to another site than the one of the story.
+fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
+    let key = &saved.work.story;
+    match &saved.beside.account {
+        Some(account) => format!(
+            "{key} is a story on {site}, but you are logged in to {}. Log in to {site} again, \
+             then go on",
+            now.site,
+            site = account.site
+        ),
+        None => format!("Nobody knows on which Jira site {key} is. Drop this work"),
+    }
+}
+
+fn not_read(unread: &Unread) -> String {
+    format!("The story can't be read from Jira: {}", unread.why)
 }
 
 /// The kind of the story at the handover, if the board had one.

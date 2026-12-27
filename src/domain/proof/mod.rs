@@ -298,6 +298,10 @@ impl CriterionId {
         let bytes = Sha256::digest(format!("{FORM}\n{}", words.join(" ")));
         Self(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
     }
+
+    pub fn of_all(texts: &[String]) -> Vec<Self> {
+        texts.iter().map(|text| Self::of(text)).collect()
+    }
 }
 
 /// One proof for each criterion that the story has now, in its order.

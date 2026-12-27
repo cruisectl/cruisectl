@@ -182,7 +182,6 @@ impl Turn<'_> {
             open: Vec::new(),
             waited: Vec::new(),
             described: work.pushed.clone(),
-            described_criteria: known.or(work.described_criteria.as_ref()).cloned(),
             ..work
         };
         if is_described {
@@ -192,6 +191,12 @@ impl Turn<'_> {
                 ..self.enter(work, Phase::Clean)
             })
         } else {
+            // Whoever writes it says at the end what it is about.
+            let described_criteria = None;
+            let work = Work {
+                described_criteria,
+                ..work
+            };
             self.go_to(work, Step::Describe)
         }
     }
