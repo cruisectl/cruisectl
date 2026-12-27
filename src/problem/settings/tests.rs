@@ -111,6 +111,27 @@ fn nothing_set_is_said_too() {
     }
 }
 
+#[test]
+fn a_choice_of_notifications_is_shown() {
+    let of = |text: &str| {
+        let lines = lines(text);
+        let line = lines.iter().find(|line| line.starts_with("Notifications"));
+        line.expect("a line").clone()
+    };
+    assert_eq!(of("notifications = false"), "Notifications: no");
+    let some = "[notifications]\nfinished = false\npipelines = false\n";
+    assert_eq!(
+        of(some),
+        "Notifications: only agents that need the user, agents that failed, reviews, comments"
+    );
+    let others = "[notifications]\nneeds_me = false\nfailed = false\nreviews = false\n\
+        comments = false\n";
+    assert_eq!(
+        of(others),
+        "Notifications: only agents that finished, pipelines"
+    );
+}
+
 /// Every setting has to be in this one, so that none is forgotten or shown wrong.
 /// The numbers differ, since two that are the same could be mixed up.
 #[test]

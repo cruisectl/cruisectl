@@ -172,6 +172,7 @@ fn every_other_setting_has_to_stay() {
         "leave_terminal = \"f11\"\n",
         "leave_terminal = \"f12\"\nmouse = false\n",
         "leave_terminal = \"f12\"\nnotifications = false\n",
+        "leave_terminal = \"f12\"\n[notifications]\ncomments = false\n",
         "leave_terminal = \"f12\"\ncontinue_after_limit = true\n",
         "leave_terminal = \"f12\"\n[keys]\nundo = [\"U\"]\n",
     ] {

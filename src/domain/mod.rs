@@ -68,8 +68,8 @@ pub use ai_story::{
     MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    Call, Caller, CallsNow, ItemRef, Reason, WorkItem, WorkList, calls, is_done, is_mergeable,
-    is_unstarted, newest_sessions, work_list,
+    Call, Caller, CallsNow, ItemRef, Kind, Reason, WorkItem, WorkList, calls, is_done,
+    is_mergeable, is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};
 pub use clean::{

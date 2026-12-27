@@ -14,6 +14,7 @@ use tokio::time::{Instant, sleep_until};
 
 pub use self::desktop::Desktop;
 use super::Engine;
+use crate::config::Notifications;
 use crate::domain::{Call, Caller, CallsNow, JiraAccount, Person, Reason, Snapshot, calls};
 
 /// How long an agent has to need the user before they hear of it. Some states only last
@@ -50,7 +51,7 @@ impl Engine {
         let mut updates = self.subscribe();
         let mut calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
         // Nobody knows before the settings were read once.
-        let mut is_wanted = false;
+        let mut wanted = Notifications::all(false);
         loop {
             let next = calls.next();
             let is_due = next.is_some_and(|due| due <= Instant::now());
@@ -74,11 +75,14 @@ impl Engine {
             let Ok(room) = room else {
                 return;
             };
-            let Some(text) = calls.take(Instant::now(), |call| self.is_seen(call)) else {
-                continue;
-            };
-            is_wanted = self.wants_notifications().await.unwrap_or(is_wanted);
-            if is_wanted {
+            wanted = self.wanted_notifications().await.unwrap_or(wanted);
+            // Reading the settings can take a while.
+            if updates.has_changed().unwrap_or(false) {
+                let now = updates.borrow_and_update().clone();
+                calls.look(&now, Instant::now());
+            }
+            let is_no_use = |call: &Call| self.is_seen(call) || !wanted.wants(call.why.kind());
+            if let Some(text) = calls.take(Instant::now(), is_no_use) {
                 room.send(text);
             }
         }
@@ -211,13 +215,13 @@ impl Calls {
         self.all.iter().filter_map(|known| known.due).min()
     }
 
-    /// The next message, about one call or about all if there are many. What the user
-    /// sees anyway is never told.
-    fn take(&mut self, now: Instant, is_seen: impl Fn(&Call) -> bool) -> Option<String> {
+    /// The next message, about one call or about all if there are many. What is of no use
+    /// now is never told, also not later.
+    fn take(&mut self, now: Instant, is_no_use: impl Fn(&Call) -> bool) -> Option<String> {
         let is_due = |known: &&mut Known| known.due.is_some_and(|due| due <= now);
         let mut due: Vec<_> = self.all.iter_mut().filter(is_due).collect();
         due.retain_mut(|known| {
-            let is_news = !is_seen(&known.call);
+            let is_news = !is_no_use(&known.call);
             if !is_news {
                 known.due = None;
             }

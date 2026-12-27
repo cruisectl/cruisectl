@@ -415,3 +415,20 @@ fn many_of_different_kinds_are_one_message() {
     assert_eq!(told(&[with(&[]), mixed(3)]), ["4 things need you"]);
     assert_eq!(told(&[with(&[]), mixed(2)]).len(), 3);
 }
+
+/// Or "4 things need you" would count what the user doesn't want to hear of.
+#[test]
+fn what_is_not_wanted_does_not_count() {
+    let mut s = commented(&[1001]);
+    s.sessions = with(&["PAY-1", "PAY-2", "PAY-3"].map(|story| (story, Stalled, 1))).sessions;
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    calls.look(&s, start);
+    let is_comment = |call: &Call| call.why.kind() == crate::domain::Kind::Comment;
+
+    let texts: Vec<_> = std::iter::from_fn(|| calls.take(start + SETTLES, is_comment)).collect();
+
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert!(!texts.contains(&COMMENTED.to_string()));
+    assert_eq!(calls.next(), None);
+}
