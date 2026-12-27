@@ -43,6 +43,7 @@ macro_rules! lists_of_said {
               id body createdAt publishedAt lastEditedAt state isCopilotCodeReview
               diffHunk
               author { ...Who }
+              editor { ...Who }
             }
           }
         }
@@ -50,7 +51,11 @@ macro_rules! lists_of_said {
       comments(first: $first, after: $comments) @include(if: $with_comments) {
         totalCount
         pageInfo { hasNextPage endCursor }
-        nodes { id body createdAt lastEditedAt author { ...Who } }
+        nodes {
+          id body createdAt lastEditedAt
+          author { ...Who }
+          editor { ...Who }
+        }
       }
       reviews(first: $first, after: $reviews) @include(if: $with_reviews) {
         totalCount
@@ -60,6 +65,7 @@ macro_rules! lists_of_said {
           isCopilotCodeReview copilotCodeReviewEffort
           commit { oid }
           author { ...Who }
+          editor { ...Who }
         }
       }"
     };
@@ -130,6 +136,7 @@ pub(in crate::github) struct Comment {
     created_at: Timestamp,
     last_edited_at: Option<Timestamp>,
     author: Option<Account>,
+    editor: Option<Account>,
     /// Only about lines, as is all that follows. A review brings all of its comments at
     /// once, which can be long after they were written.
     published_at: Option<Timestamp>,
@@ -153,6 +160,7 @@ pub(in crate::github) struct Written {
     copilot_code_review_effort: Option<String>,
     commit: Option<Oid>,
     author: Option<Account>,
+    editor: Option<Account>,
 }
 
 impl Written {
@@ -356,6 +364,7 @@ fn texts_of(
         let is_overtaken = is_replaced && kind != RemarkKind::Thread;
         let is_settled = review.state == "DISMISSED" || is_overtaken || is_void;
         let (text, is_cut) = first_lines(&review.body);
+        let edited_by = other_editor(review.last_edited_at, review.editor.as_ref(), &author);
         alone(
             Remark {
                 by_agent: false,
@@ -366,6 +375,7 @@ fn texts_of(
                 kind,
                 at: review.at(),
                 edited: review.last_edited_at,
+                edited_by,
                 text,
                 is_cut,
                 answer: is_settled.then_some(Answered::Resolved),
@@ -387,6 +397,7 @@ fn below(comment: Comment, around: &Around) -> crate::domain::Thread {
 fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
     let author = comment.author.as_ref();
     let (text, is_cut) = first_lines(&comment.body);
+    let edited = comment.last_edited_at;
     Remark {
         by_agent: false,
         id: RemarkId(comment.id),
@@ -395,12 +406,36 @@ fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
         is_bot: comment.is_copilot_code_review || author.is_some_and(Account::is_bot),
         kind: RemarkKind::Thread,
         at: comment.created_at,
-        edited: comment.last_edited_at,
+        edited,
+        edited_by: other_editor(edited, comment.editor.as_ref(), &person(author)),
         text,
         is_cut,
         answer: is_resolved.then_some(Answered::Resolved),
         open: true,
     }
+}
+
+/// The end of the name of each bot. No person can have it.
+const BOT: &str = "[bot]";
+
+/// See [`Remark::edited_by`].
+fn other_editor(
+    edited: Option<Timestamp>,
+    editor: Option<&Account>,
+    author: &Person,
+) -> Option<Person> {
+    edited?;
+    let mut who = person(editor);
+    // If the author is gone too, nobody knows that it was the same one.
+    let is_known = who.name != person(None).name;
+    if is_known && is_same(&who, author) {
+        return None;
+    }
+    // GitHub leaves this out, and a person can have the rest as their name.
+    if editor.is_some_and(Account::is_bot) && !who.name.ends_with(BOT) {
+        who.name.push_str(BOT);
+    }
+    Some(who)
 }
 
 /// A remark that can't be answered in a thread.

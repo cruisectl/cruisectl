@@ -49,8 +49,32 @@ pub struct PastStep {
     pub id: Uuid,
     pub step: Step,
     pub began: Timestamp,
+    /// `None` if it was no agent that had to settle something.
+    pub tried: Option<Tried>,
     /// `None` as long as nobody knows of an end.
     pub end: Option<PastEnd>,
+}
+
+/// What an agent had to settle in a step, and what it says about that.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tried {
+    /// Each in a few words of ours.
+    pub about: Vec<String>,
+    /// How many of the comments and findings among them it calls fixed. Only a claim, like the
+    /// next one. Nobody asks it about the checks.
+    pub fixed: usize,
+    pub rejected: usize,
+}
+
+/// It can have words of the user.
+impl fmt::Debug for Tried {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Tried")
+            .field("about", &self.about.len())
+            .field("fixed", &self.fixed)
+            .field("rejected", &self.rejected)
+            .finish()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
