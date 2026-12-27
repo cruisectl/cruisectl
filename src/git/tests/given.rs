@@ -463,10 +463,11 @@ async fn the_content_is_nowhere_else() {
 
     for text in [format!("{refused:?} {refused}"), format!("{given:?}")] {
         assert!(text.contains(".env.test") || text.contains("gone.log"));
-        assert!(!text.contains("4711"), "{text}");
+        assert!(!text.contains("made up"), "{text}");
     }
+    // More than digits, since any ID of Git can have those in it.
     let found = std::process::Command::new("grep")
-        .args(["-rl", "4711"])
+        .args(["-rl", "made up 4711"])
         .arg(&story.world.root)
         .output()
         .expect("grep");
