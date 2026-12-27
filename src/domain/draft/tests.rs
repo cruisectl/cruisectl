@@ -35,6 +35,7 @@ fn file(path: &str, hunks: &[Vec<Row>]) -> FileChange {
     };
     FileChange {
         path: path.into(),
+        has_odd_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,

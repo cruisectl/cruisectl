@@ -22,13 +22,16 @@ mod readiness;
 mod reading;
 mod review;
 mod rich;
+mod said;
 pub(super) mod search;
 pub(super) mod shorten;
+mod since;
 mod story;
 mod subject;
 mod tab;
 mod table;
 mod talk;
+mod to_editor;
 mod waiting;
 mod whole;
 mod work;
@@ -55,6 +58,7 @@ use picking::Picked;
 use prepared::{Basis, Prepared};
 use reading::Reading;
 use review::Reader;
+use since::New;
 use subject::{Subject, home};
 use tab::first_place;
 
@@ -92,6 +96,7 @@ pub struct Detail {
     /// Pull requests with other changes than the user last saw here.
     moved: BTreeSet<PrId>,
     picked: Picked,
+    new: New,
     /// The rows for the present data.
     prepared: Prepared,
     /// That data, without the whole story.
@@ -120,6 +125,7 @@ impl Detail {
             looks: Looks::default(),
             moved: BTreeSet::new(),
             picked: Picked::default(),
+            new: New::default(),
             prepared: Prepared::default(),
             facts: None,
         };
@@ -263,6 +269,7 @@ impl Detail {
                     tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
                 }
             }
+            Cmd::OnlyNew => self.turn_new(s),
             _ => {
                 if matches!(cmd, Cmd::NextMatch | Cmd::PreviousMatch) {
                     self.unfold_all();
@@ -293,6 +300,7 @@ impl Detail {
             Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab => "There is no such tab here.",
             Cmd::NextChange | Cmd::PreviousChange if self.tab == Tab::Changes => return None,
             Cmd::NextChange | Cmd::PreviousChange => "Use this in the Changes tab.",
+            Cmd::OnlyNew => return self.why_nothing_new(subject.snapshot).map(Into::into),
             Cmd::SelectLines | Cmd::Copy => self.why_not_picked(),
             Cmd::NextMatch | Cmd::PreviousMatch if !self.search.is_empty() => return None,
             Cmd::NextMatch | Cmd::PreviousMatch => "No search is on.",
@@ -425,7 +433,13 @@ impl Detail {
             (Cmd::Open, self.has_link(&subject)),
             (Cmd::Open, self.name_of_logs(s).is_some()),
             (Cmd::Reload, self.reading().is_some_and(Reading::lacks_text)),
-            (Cmd::Edit, subject.story.is_some()),
+            (
+                Cmd::Edit,
+                match self.code_at_cursor(s) {
+                    Some(code) => code.is_ok(),
+                    None => subject.story.is_some(),
+                },
+            ),
             (
                 Cmd::Comment,
                 !matches!(self.tab, Tab::Changes | Tab::Review) && may(|closed| &closed.comments),
@@ -435,6 +449,7 @@ impl Detail {
                 subject.story.is_some() || self.shown_page(&subject).is_some(),
             ),
             (Cmd::NextMatch, !self.search.is_empty()),
+            (Cmd::OnlyNew, self.name_of_new(s).is_some()),
             (Cmd::NextChange, self.tab == Tab::Changes && has_changes()),
             (
                 Cmd::Open,
@@ -518,9 +533,23 @@ impl Detail {
         let times = match self.tab {
             // These can be long, so they are kept as long as they look the same.
             Tab::Changes => {
-                let at = self.pr.clone().map(domain::Subject::Changes);
-                let state = at.and_then(|at| self.looks.state(&at, context.now, context.theme));
-                state.map(|(text, _)| text).into_iter().collect()
+                let of = |at: fn(PrId) -> domain::Subject| {
+                    let at = self.pr.clone().map(at)?;
+                    let state = self.looks.state(&at, context.now, context.theme)?;
+                    Some(state.0)
+                };
+                // The ages of the comments. A minute is as exact as they are.
+                let minute = (context.now.as_second() / 60).to_string();
+                let has_ages = self.pr.as_ref().is_some_and(|pr| self.has_comments(pr))
+                    || self.seen_before(subject.snapshot).is_some();
+                let since = self.wants_since();
+                let since = since.and_then(|at| self.looks.state(&at, context.now, context.theme));
+                let states = [of(domain::Subject::Changes), of(domain::Subject::Talk)];
+                states
+                    .into_iter()
+                    .chain([since.map(|(text, _)| text), has_ages.then_some(minute)])
+                    .flatten()
+                    .collect()
             }
             Tab::Story => story::times(subject.story, self.details(), context.now),
             Tab::Agent => {
@@ -567,13 +596,18 @@ impl Detail {
                 agent::draw_below(&mut doc, &subject.sessions, context);
             }
             (Tab::Changes, Some(pr)) => {
-                let folded = self.picked.folded(&pr.id);
                 let mut drafts = subject.snapshot.reviews.iter();
                 let reader = changes::Reader {
-                    folded,
+                    me: subject.snapshot.github_me.as_ref(),
+                    folds: self.picked.files(&pr.id),
                     draft: drafts.find(|draft| draft.pr == pr.id),
                 };
-                changes::draw(&mut doc, pr, &self.looks, &reader, context);
+                let state = changes::State {
+                    shown: self.shown_changes(),
+                    since: self.wants_since(),
+                    seen: self.seen_before(subject.snapshot),
+                };
+                changes::draw(&mut doc, (pr, &state), &self.looks, &reader, context);
             }
             (Tab::Review, Some(pr)) => {
                 let reader = Reader {

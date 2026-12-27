@@ -177,6 +177,9 @@ impl Engine {
                     state.empty_github();
                     self.publish(&mut state);
                 }
+                if let Some(files) = self.code_files() {
+                    tokio::spawn(async move { files.remove_all_copies().await });
+                }
             }
         }
     }

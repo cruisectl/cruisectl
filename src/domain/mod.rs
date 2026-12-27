@@ -13,6 +13,7 @@ mod attention;
 mod checks;
 mod clean;
 mod closing;
+mod code_file;
 mod copilot_review;
 mod criteria;
 mod deed;
@@ -20,6 +21,7 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+mod last_look;
 mod likeness;
 mod live;
 mod merging;
@@ -62,7 +64,8 @@ pub use account::JiraAccount;
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
-    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, LONGEST_NOTE, MOST_AI_STORIES,
+    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,
+    MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
     ItemRef, WorkItem, WorkList, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
@@ -73,6 +76,7 @@ pub use clean::{
     RemarkId, RemarkKind, Repeat, ResolvedThread, cleanliness, settles,
 };
 pub use closing::closes_nothing;
+pub use code_file::{FileWish, FoundFile};
 pub use copilot_review::{
     CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
 };
@@ -88,6 +92,7 @@ pub use edit::{
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
 };
 pub use entries::{Entries, valid_line, valid_row};
+pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
@@ -128,8 +133,8 @@ pub use story::{Comment, IssueId, Person, Readiness, Status, StatusId, Story, St
 pub use subject::{
     ChangeBody, ChangeKind, Changes, Content, Deployment, Deployments, FailedJob, FailedStep,
     Failure, FileChange, Inputs, Log, MergeMethod, MergePlan, MergeWay, NewPr, NoJobs, NoLog,
-    Remark, SeenRemark, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Workflow,
-    Workflows,
+    Remark, SeenRemark, Since, Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights,
+    Workflow, Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
 pub use unsaved::{

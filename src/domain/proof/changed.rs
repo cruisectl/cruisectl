@@ -30,6 +30,8 @@ pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
     };
     let mut change = FileChange {
         path: file.path.clone(),
+        // This one is the real path. Nobody shows it from here.
+        has_odd_path: false,
         old_path: file.old_path.clone(),
         kind,
         added: 0,
