@@ -27,7 +27,7 @@ pub(super) fn shown(text: &str) -> String {
 pub(super) fn without_code(title: &str) -> String {
     let parts: Vec<&str> = title.split('`').collect();
     // The last backtick can be alone.
-    let is_shown = |at: &usize| at % 2 == 0 || at + 1 == parts.len();
+    let is_shown = |at: &usize| at.is_multiple_of(2) || at + 1 == parts.len();
     let shown = (0..parts.len()).filter(is_shown).map(|at| parts[at]);
     shown.collect::<Vec<_>>().join(" ")
 }
