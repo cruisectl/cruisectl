@@ -91,15 +91,30 @@ fn failed(step: Step, why: &str) -> String {
     }
 }
 
+/// The limit for the price can't count what nobody knows, so the user has to.
+fn price_unknown(step: Step, why: &str) -> String {
+    let text = format!(
+        "{} ended early: {why}. Nobody knows what that cost, and another try can use up all the \
+         money that is left. Go on to try again, or drop the work.",
+        capital(step)
+    );
+    if step == Step::Review {
+        format!("{text} {OTHER_REVIEWER}")
+    } else {
+        text
+    }
+}
+
 /// Every question has its own arm here, so that none can lack its words.
 fn question(need: &Need) -> String {
     match need {
         Need::NotReady(answer) => not_ready(answer),
         Need::NotChecked(why) => not_checked(why),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
+        Need::PriceUnknown { step, why } => price_unknown(*step, &quoted(why)),
         Need::Stalled(step) => {
             let step = capital(*step);
-            format!("{step} stalled. Go on to try again, or drop the work.")
+            format!("{step} keeps stalling. Go on to try again, or drop the work.")
         }
         Need::StepLimit { step, kind } => {
             let (step, kind) = (capital(*step), limit(*kind));

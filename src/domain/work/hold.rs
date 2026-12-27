@@ -49,6 +49,11 @@ pub enum Need {
         why: String,
     },
     Stalled(Step),
+    /// An agent broke off and nobody knows what it cost, so the price limit can't count it.
+    PriceUnknown {
+        step: Step,
+        why: String,
+    },
     /// One step reached its limit.
     StepLimit {
         step: Step,

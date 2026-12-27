@@ -37,7 +37,6 @@ impl Turn<'_> {
             return self.left(work, &record, end);
         }
         let step = record.step;
-        // The limit can't count such a run, so each new one could spend all that is left.
         let is_unpriced = step.needs_agent() && spent.micro_dollars.is_none();
         let work = match end {
             StepEnd::Unreachable | StepEnd::Stopped => work,
@@ -57,15 +56,17 @@ impl Turn<'_> {
             }
             StepEnd::Failed { why, again } => {
                 let why = why.clone();
-                let need = Need::StepFailed { step, why };
                 if *again && is_unpriced {
-                    self.ask(closed(work), without_check(step, need))
+                    self.ask_for_price(work, step, why)
                 } else {
-                    self.failed(work, &record, need, *again)
+                    self.failed(work, &record, Need::StepFailed { step, why }, *again)
                 }
             }
             StepEnd::Stalled if is_unpriced => {
-                self.ask(closed(work), without_check(step, Need::Stalled(step)))
+                self.ask_for_price(work, step, "the agent stalled".into())
+            }
+            StepEnd::UsageLimit { .. } if is_unpriced => {
+                self.ask_for_price(work, step, "the agent reached its usage limit".into())
             }
             StepEnd::Stalled => self.failed(work, &record, Need::Stalled(step), true),
             StepEnd::Limit(kind) => {
@@ -192,6 +193,16 @@ impl Turn<'_> {
             open: conflict.into_iter().chain(work.open.clone()).collect(),
             ..work
         })
+    }
+
+    /// The limit can't count such a run, so each new one could spend all that is left.
+    fn ask_for_price(self, work: Work, step: Step, why: String) -> Next {
+        let work = Work {
+            step: None,
+            wait: None,
+            ..work
+        };
+        self.ask(work, without_check(step, Need::PriceUnknown { step, why }))
     }
 
     fn failed(self, work: Work, record: &StepRecord, need: Need, again: bool) -> Next {

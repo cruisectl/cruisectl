@@ -6,6 +6,22 @@ use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha, samples};
 
+/// Without that, it looks like any other failure, and nobody sees what going on can cost.
+#[test]
+fn a_question_about_an_unknown_price_says_so() {
+    let question = |step| {
+        let why = "the agent stalled".into();
+        Need::PriceUnknown { step, why }.to_string()
+    };
+    let text = "Building the story ended early: \"the agent stalled\". Nobody knows what that \
+        cost, and another try can use up all the money that is left. Go on to try again, or drop \
+        the work.";
+    assert_eq!(question(Step::Build), text);
+    assert!(
+        question(Step::Review).ends_with("another \"reviewer\" for this repo in your settings.")
+    );
+}
+
 fn questions() -> Vec<(Need, &'static str)> {
     let open = || vec![open_check("lint"), Open::Remark(RemarkId("r".into()))];
     let failed = Need::StepFailed {
@@ -24,7 +40,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::Stalled(Step::Build),
-            "Building the story stalled. Go on to try again, or drop the work.",
+            "Building the story keeps stalling. Go on to try again, or drop the work.",
         ),
         (
             limit,
@@ -133,8 +149,8 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
             "The story is too big for one pull request: \"It is two stories\". Tell the agent what to do, change the story and check again, or go on anyway.",
         ),
         (
-            Need::NotChecked("the agent stalled".into()),
-            "Nobody could check whether the story is ready: \"the agent stalled\". Check again, which costs something, go on without the check, or drop the work.",
+            Need::NotChecked("the agent kept stalling".into()),
+            "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
         ),
     ]
 }

@@ -102,7 +102,7 @@ fn a_check_that_broke_off_without_a_price_can_be_left_out_at_once() {
     let (end, spent) = (StepEnd::Stalled, Spent::default());
     let asked = send(&work, &Event::Ended { step, end, spent }).work;
 
-    let why = "the agent stalled";
+    let why = "the agent stalled, and nobody knows what that cost";
     assert_eq!(need(&asked), &Need::NotChecked(why.into()));
 }
 
@@ -117,7 +117,7 @@ fn a_check_that_keeps_stalling_can_be_left_out() {
         work = send(&work, &event).work;
     }
 
-    let why = "the agent stalled";
+    let why = "the agent kept stalling";
     assert_eq!(need(&work), &Need::NotChecked(why.into()));
 }
 

@@ -728,6 +728,33 @@ async fn a_new_conversation_gets_the_plan_too() {
     );
 }
 
+/// The first run cost nothing, but that says nothing about the second.
+#[tokio::test(start_paused = true)]
+async fn a_new_conversation_without_a_price_is_a_question_too() {
+    let failed = || StepEnd::Failed {
+        why: "it is gone".into(),
+        again: true,
+    };
+    let lost = Turn {
+        is_lost: true,
+        ..Turn::ends(failed())
+    };
+    let crash = Turn {
+        is_unpriced: true,
+        ..Turn::ends(failed())
+    };
+    let (stage, id) = office(plan(), [Turn::plans(), lost, crash]).await;
+
+    stage.until_held(id).await;
+
+    let need = Need::PriceUnknown {
+        step: Step::Build,
+        why: "it is gone".into(),
+    };
+    assert_eq!(stage.work(id).hold, Some(Hold::Needs(need)));
+    assert_eq!(jobs(&stage).len(), 3);
+}
+
 /// Nothing that is missing looks as if it had never been there.
 #[tokio::test(start_paused = true)]
 async fn an_agent_hears_that_the_plan_or_the_tests_can_not_be_read() {

@@ -23,6 +23,8 @@ pub struct Turn {
     pub is_lost: bool,
     /// What the conversation has cost by then. `None` if this step costs nothing.
     pub micro_dollars: Option<u64>,
+    /// It doesn't tell what it has cost.
+    pub is_unpriced: bool,
 }
 
 impl Turn {
@@ -34,6 +36,7 @@ impl Turn {
             end: StepEnd::Done(Yield::Nothing),
             is_lost: false,
             micro_dollars: None,
+            is_unpriced: false,
         }
     }
 
@@ -80,6 +83,7 @@ impl Turn {
             end,
             is_lost: false,
             micro_dollars: None,
+            is_unpriced: false,
         }
     }
 }
@@ -285,7 +289,7 @@ impl StepRunner for Crew {
         let spent = Spent {
             seconds: LONG.as_secs(),
             turns: Some(3),
-            micro_dollars: turn.micro_dollars.or(Some(0)),
+            micro_dollars: turn.micro_dollars.or(Some(0)).filter(|_| !turn.is_unpriced),
             ..Spent::default()
         };
         let price_of = match turn.micro_dollars {
