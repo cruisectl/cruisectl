@@ -138,6 +138,7 @@ pub fn to_ui() -> Vec<ToUi> {
         AgentAnswer::NotPrepared {
             run: Box::new(SeenTests {
                 command: Some("npm ci".into()),
+                is_setup: true,
                 how: TestsEnd::Code(1),
                 output: "1 failed".into(),
                 blocked: vec!["example.com".into()],

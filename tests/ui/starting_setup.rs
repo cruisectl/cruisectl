@@ -34,6 +34,7 @@ fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
     AgentAnswer::NotPrepared {
         run: Box::new(SeenTests {
             command: Some("npm ci".into()),
+            is_setup: true,
             how,
             output: output.into(),
             blocked: blocked.iter().map(ToString::to_string).collect(),

@@ -270,6 +270,11 @@ impl AgentSheet {
         }
     }
 
+    /// Whether what a setup wrote is shown.
+    fn has_written(&self) -> bool {
+        self.problem.as_ref().is_some_and(|x| x.written.is_some())
+    }
+
     /// The text below the instructions.
     fn reader(&self) -> &Reader {
         let written = self.problem.as_ref().and_then(|x| x.written.as_ref());
@@ -560,11 +565,11 @@ fn unprepared(run: &SeenTests) -> String {
         if more > 0 {
             blocked.push(format!("{more} more"));
         }
-        text.push_str(&format!(
+        text += &format!(
             " It could not reach everything: {}. Add the servers that it needs to \
              \"package_servers\" in your settings.",
             blocked.join(", ")
-        ));
+        );
     }
     text
 }

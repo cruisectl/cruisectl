@@ -256,6 +256,10 @@ impl AgentSheet {
     fn about(&self, columns: usize, with_how: bool) -> Vec<String> {
         let columns = columns.saturating_sub(1);
         if !self.is_alone {
+            // They have agreed to it already, and now what the setup wrote needs the room.
+            if self.has_written() {
+                return Vec::new();
+            }
             let texts = self
                 .repo()
                 .map_or_else(Vec::new, |repo| before(&repo.prepare));
@@ -418,8 +422,7 @@ impl AgentSheet {
         let area = indented(area);
         let columns = usize::from(area.width);
         let (rows, place) = self.reader().view(columns, usize::from(area.height));
-        let has_written = self.problem.as_ref().is_some_and(|x| x.written.is_some());
-        let name_of_text = if has_written {
+        let name_of_text = if self.has_written() {
             "The setup wrote this"
         } else {
             "It also gets this"

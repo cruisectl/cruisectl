@@ -269,9 +269,14 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 ## Prepare a repo
 
-`setup` is a command that installs what the tests need, such as packages. It runs in each copy before the tests, in the same sandbox and with the same programs and servers, so allow the servers that it needs as the next section says. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test. The setup runs again before each run of the tests, and the first line that fails ends it. So it has to work a second time too.
+`setup` is a command that installs what the tests need, such as packages. It runs in the same sandbox as the tests and with the same programs and servers, so allow the servers that it needs as the next section says. It runs:
 
-`copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied into each copy before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
+- In the copy for each run of the tests. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test.
+- In the work folder, before an agent that you start with `s` in a terminal. The form names the command and the files first, and if the setup fails, no agent starts and you see what it wrote. There it runs only once, until you change the command or one of the files.
+
+So it has to work a second time too. The first line that fails ends it. In the work folder it may only leave files that Git ignores. If it changes others, cruisectl names them and waits until you have undone that, because they would get into the pull request.
+
+`copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 
 - a file that Git doesn't ignore on the main branch or in the work folder
 - a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`

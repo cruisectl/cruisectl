@@ -1,5 +1,6 @@
 //! What a repo needs before an agent or the tests, with real commands in the sandbox.
 
+use super::super::live::given_in;
 use super::super::prepare::{place as place_for, setup_of};
 use super::*;
 use crate::engine::works::{Prepared, TestRun};
@@ -311,6 +312,22 @@ async fn what_the_tests_had_never_gets_into_a_commit_or_a_push() {
     let failure = site.folders.push(&place(), &head).await;
     let failure = failure.expect_err("a copy");
     assert!(failure.why.contains(FILE), "{failure:?}");
+
+    // After an agent in a terminal, the user pushes.
+    let (folders, folder) = site.folders.open(&place()).await.expect("open");
+    let told = async |commit: &Sha| {
+        let commit = commit_of(commit).expect("a commit");
+        given_in(&folders, &folder, &commit).await
+    };
+    let text = told(&head).await.expect("a warning");
+    assert!(
+        text.contains("Don't push them yet") && text.contains("(settings.txt)"),
+        "{text}"
+    );
+    assert_eq!(told(&base).await, None);
+    let nowhere = Sha("1".repeat(40));
+    let text = told(&nowhere).await.expect("nobody could look");
+    assert!(text.contains("look yourself"), "{text}");
 }
 
 /// Then nobody would run a command that could tell.

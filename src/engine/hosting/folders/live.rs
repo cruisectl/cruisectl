@@ -17,7 +17,7 @@ use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha};
 use crate::engine::works::{Cut, Failure, Folders, Prepared};
 use crate::git::{
-    AgentGit, Created, GitError, Imported, LostCommit, Trashed, WorkFolder, WorkFolders,
+    AgentGit, Commit, Created, GitError, Imported, LostCommit, Trashed, WorkFolder, WorkFolders,
 };
 
 /// Names in a text for the user.
@@ -195,8 +195,16 @@ impl LiveFolders for GitFolders {
         let imported = folders.import(&folder).await.map_err(failed)?;
         Ok(match imported {
             Imported::Nothing => None,
-            Imported::Commits { .. } => {
-                Some(format!("Its commits are on the branch {}.", work.branch))
+            Imported::Commits { to, .. } => {
+                let done = format!("Its commits are on the branch {}.", work.branch);
+                let copies = given_in(&folders, &folder, &to).await;
+                Some(
+                    [done]
+                        .into_iter()
+                        .chain(copies)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                )
             }
             Imported::Diverged { .. } => Some(format!(
                 "You and the agent both made commits, so its own are not on the branch {} yet. \
@@ -524,6 +532,32 @@ impl LiveFolders for Beside<GitFolders> {
     async fn leave(&self, place: &AgentPlace) {
         self.leave_place(place).await;
     }
+}
+
+/// The user pushes these commits themselves, and nothing else would stop them then.
+pub(super) async fn given_in(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    tip: &Commit,
+) -> Option<String> {
+    let found = match folders.given_in(folder, tip).await {
+        Ok(found) => found,
+        Err(error) => {
+            return Some(format!(
+                "cruisectl could not look whether they have one of your copied files: {}. So look \
+                 yourself before you push them.",
+                failed(error).why
+            ));
+        }
+    };
+    let files: Vec<PathBuf> = found.into_iter().map(|copy| copy.path).collect();
+    (!files.is_empty()).then(|| {
+        format!(
+            "Don't push them yet: they have copies of files that you let Git ignore, which may \
+             hold secrets ({}). Take these out of all of its commits first.",
+            names(folder.path(), &files)
+        )
+    })
 }
 
 /// What a work folder lacks for an agent. The user may have loaded files since.

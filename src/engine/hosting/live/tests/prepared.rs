@@ -19,6 +19,7 @@ const PREPARE: &str = "setup = \"npm ci\"\nsetup_minutes = 7\ncopy_files = [\".e
 fn run(code: i32) -> TestRun {
     TestRun {
         command: "npm ci".into(),
+        is_setup: true,
         end: TestEnd {
             how: TestStop::Ended,
             code: Some(code),

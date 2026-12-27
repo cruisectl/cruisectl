@@ -598,6 +598,7 @@ async fn an_agent_whose_setup_fails_now_does_not_go_on() {
     };
     let run = TestRun {
         command: "npm ci".into(),
+        is_setup: true,
         end,
     };
     stage.fake.now().prepared = Some(Ok(Prepared::Failed(run)));

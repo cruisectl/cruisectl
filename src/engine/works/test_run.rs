@@ -193,17 +193,17 @@ pub(super) fn seen(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
     let Some(kept) = last(notes)? else {
         return Ok(None);
     };
-    Ok(Some(show(kept)))
+    Ok(Some(show(&kept)))
 }
 
 /// A run that isn't kept, such as that of a setup before an agent in a terminal.
 pub fn seen_now(run: TestRun, at: Timestamp) -> SeenTests {
     // It is about no files in particular.
     let nowhere = Tree(String::new());
-    show(keep(nowhere, Some(run), at))
+    show(&keep(nowhere, Some(run), at))
 }
 
-fn show(kept: Kept) -> SeenTests {
+fn show(kept: &Kept) -> SeenTests {
     let how = match (kept.passed, kept.code) {
         (None, _) => TestsEnd::NotRun,
         (Some(true), _) => TestsEnd::Passed,

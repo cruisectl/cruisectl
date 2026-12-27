@@ -681,6 +681,31 @@ async fn the_commits_of_an_agent_get_onto_the_branch_after_its_end() {
     );
 }
 
+/// Git of the user pushes them, and that asks nobody.
+#[tokio::test]
+async fn copied_files_in_the_commits_of_an_agent_are_named() {
+    let site = Site::with("copy_files = [\"values.log\"]").await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.main_moves(".gitignore", "*.log\n");
+    site.world.write("repo/values.log", "VALUE=made up 4711\n");
+    let opening = site.open().await;
+    let stop = CancellationToken::new();
+    let prepared = LiveFolders::prepare(&site.folders, &place(), stop).await;
+    assert_eq!(prepared, Ok(Cut::Done(Prepared::Nothing)));
+    let agent = git_of(&opening.place);
+    let git = |words: &[&str]| site.world.agent_git(&agent, words);
+    git(&["add", "--force", "values.log"]);
+    git(&["commit", "--quiet", "-m", "all of it"]);
+
+    let told = site.folders.take_over(&place()).await;
+
+    let told = told.expect("takes over").expect("news");
+    assert!(told.starts_with("Its commits are on the branch"), "{told}");
+    assert!(told.contains("(values.log)"), "{told}");
+}
+
 /// The words tell what really helps.
 #[tokio::test]
 async fn commits_of_both_are_kept_and_the_user_can_merge_them() {
