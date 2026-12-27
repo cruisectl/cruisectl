@@ -81,11 +81,11 @@ impl Kept {
     }
 }
 
-/// What an agent has said about the checks. It gets into the list as it is when the end of
+/// What an agent has said about the checks, if anything. It gets into the list as it is when the end of
 /// the step is saved.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct AboutChecks {
-    /// Those that the agent saw. `None` if no agent and nobody else has looked.
+    /// Those of the story when the agent was asked. `None` if nobody has looked.
     criteria: Option<Vec<String>>,
     answers: Answers,
 }
@@ -127,10 +127,10 @@ pub(super) fn is_small(list: &Agreed) -> bool {
 }
 
 /// The end of a step that is about the checks, with what is left to do about them, and the
-/// list to save with it. `None` if the event isn't such an end.
+/// list to save with it. `None` if the event isn't such an end of the open step.
 pub(super) async fn settled(
     book: &dyn Book,
-    work: WorkId,
+    work: &Work,
     event: &Event,
     about: Option<&AboutChecks>,
 ) -> Result<Option<(Event, Option<Note>)>, StoreError> {
@@ -142,25 +142,28 @@ pub(super) async fn settled(
     else {
         return Ok(None);
     };
+    if work.step.as_ref().is_none_or(|record| record.id != *step) {
+        return Ok(None);
+    }
     let plan = match (result, about) {
         (Yield::Plan(text), _) => Some(text),
         (Yield::Nothing, Some(_)) => None,
         _ => return Ok(None),
     };
-    let kept = Kept::of(&book.notes(NoteKind::Proof, work).await?);
-    let has_answers = plan.is_some() && about.is_some();
-    let (left, list) = match kept {
-        Kept::Unread => (ChecksLeft::Unread, None),
-        Kept::Nothing if !has_answers => (ChecksLeft::Nothing, None),
-        kept => {
-            let list = kept.list().unwrap_or_default();
-            let list = about.map_or(list.clone(), |about| about.put_into(list));
-            let left = if is_small(&list) {
-                ChecksLeft::Nothing
-            } else {
-                ChecksLeft::of(&list)
+    let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
+    let is_new = matches!(kept, Kept::Nothing);
+    let (left, list) = match kept.list() {
+        None => (ChecksLeft::Unread, None),
+        Some(list) => {
+            let list = match about {
+                Some(about) => about.put_into(list),
+                None => list,
             };
-            (left, Some(list))
+            if is_small(&list) {
+                (ChecksLeft::Nothing, (!is_new).then_some(list))
+            } else {
+                (ChecksLeft::of(&list), Some(list))
+            }
         }
     };
     let result = match plan {
@@ -250,8 +253,8 @@ impl Words {
     }
 
     /// Asks the agent that plans for the checks that are missing. The list is the one that its
-    /// answer has to be read with, and `None` if nothing is missing. Those that build hear what
-    /// was settled.
+    /// answer has to be read with, also if nothing is missing. `None` if nobody can read it.
+    /// Those that build hear what was settled.
     pub(super) async fn add_criteria(
         &self,
         briefing: &mut Briefing,
@@ -268,8 +271,8 @@ impl Words {
             return Ok(nothing);
         };
         let list = list.for_story(criteria);
-        if is_small(&list) || list.left() != Left::Check {
-            return Ok(nothing);
+        if !needs_checks(&list) {
+            return Ok((Checks::NotAsked, Some(list)));
         }
         let checks = match record.attempt.cmp(&TRIES) {
             Ordering::Less => Checks::Whole,
@@ -289,6 +292,10 @@ impl Words {
     }
 }
 
+fn needs_checks(list: &Agreed) -> bool {
+    !is_small(list) && list.left() == Left::Check
+}
+
 /// `asked` is the list from [`Words::add_criteria`].
 pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> Reading {
     let (text, asked) = match (plan::read(answer), asked) {
@@ -296,6 +303,7 @@ pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> 
         (reading, _) => return reading,
     };
     let answers = match read_checks(&answer["checks"], asked) {
+        _ if !needs_checks(asked) => Answers::default(),
         Ok(answers) => answers,
         Err(why) if attempt < TRIES => return no_answer(&why.to_string()),
         Err(_) => unanswered(asked, Left::Check),

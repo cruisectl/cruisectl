@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::{at, pr_id};
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha};

@@ -502,7 +502,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         names.insert(name(&hold));
     }
     // All but the one that no question has.
-    assert_eq!(names.len(), 25, "{names:?}");
+    assert_eq!(names.len(), 26, "{names:?}");
     let other = serde_json::to_string(&StopKind::Other).expect("JSON");
     assert_eq!(other, r#""Other""#);
 }

@@ -2,6 +2,7 @@
 
 use super::answer_tests::asks_for_words;
 use super::support::*;
+use crate::domain::agreed::{Agreed, Left, unanswered};
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha, samples};

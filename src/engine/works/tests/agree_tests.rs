@@ -1,0 +1,453 @@
+//! Before an agent builds, another one reads how the criteria will be checked.
+
+use serde_json::{Value, json};
+
+use super::agreed_tests::{
+    AMEX, VISA, YEN, by_user, list, look, meanwhile, note, note_of, office, save, texts,
+    until_built,
+};
+use super::*;
+use crate::ai::Program;
+use crate::domain::agreed::{Agreed, State, Way};
+use crate::domain::review::Said;
+
+fn way(what: &str) -> Way {
+    Way::look(what).expect("a check")
+}
+
+fn said(words: &str) -> Said {
+    Said::of(words).expect("words")
+}
+
+/// A plan with something to look at for both criteria.
+fn plans() -> Turn {
+    Turn::plans_with(json!([look(1, "The form"), look(2, "The list")]))
+}
+
+fn judges(objections: &[Option<&str>]) -> Turn {
+    let checks = (1..).zip(objections);
+    let checks: Vec<Value> = checks
+        .map(|(number, objection)| json!({ "number": number, "objection": objection }))
+        .collect();
+    Turn::answers(json!({ "checks": checks }))
+}
+
+fn replies(checks: Value) -> Turn {
+    Turn::answers(json!({ "checks": checks }))
+}
+
+fn keeps(number: u64, reason: &str) -> Value {
+    json!({ "number": number, "check": null, "reason": reason })
+}
+
+fn changes(number: u64, what: &str) -> Value {
+    let check = json!({ "kind": "look", "what": what, "path": null });
+    json!({ "number": number, "check": check, "reason": null })
+}
+
+/// The one who reviews does these turns, and the one who writes the others.
+async fn office_with(
+    judges: impl IntoIterator<Item = Turn>,
+    turns: impl IntoIterator<Item = Turn>,
+) -> (Stage, Arc<Team>, WorkId) {
+    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+    team.judges.lock().expect("judges").extend(judges);
+    (stage, team, id)
+}
+
+/// The user is asked about the second criterion, and the first one is settled.
+async fn disputed(turns: impl IntoIterator<Item = Turn>) -> (Stage, Arc<Team>, WorkId) {
+    let first = [plans(), replies(json!([keeps(2, "It is long.")]))];
+    let turns = first.into_iter().chain(turns);
+    let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
+    let hold = stage.until_held(id).await;
+    assert!(matches!(hold, Hold::Needs(Need::ChecksOpen(_))), "{hold:?}");
+    (stage, team, id)
+}
+
+fn dispute() -> State {
+    State::Disputed {
+        way: way("The list"),
+        objection: said("Too short."),
+        reason: Some(said("It is long.")),
+    }
+}
+
+fn steps(stage: &Stage, id: WorkId) -> Vec<Step> {
+    let lines = stage.steps(id).into_iter();
+    let steps = lines.filter_map(|line| match line.part {
+        StepPart::Began(record) => Some(record.step),
+        StepPart::Ended { .. } => None,
+    });
+    steps.collect()
+}
+
+fn count(stage: &Stage, id: WorkId, step: Step) -> usize {
+    let steps = steps(stage, id).into_iter();
+    steps.filter(|begun| *begun == step).count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_agent_reads_the_checks_before_the_story_is_built() {
+    let (stage, team, id) = office_with([], [plans(), Turn::builds("+form")]).await;
+    until_built(&stage, id).await;
+
+    let [plan, build] = &team.jobs()[..] else {
+        panic!("a plan and a build")
+    };
+    let [judge] = &team.judge_jobs()[..] else {
+        panic!("one reads the checks")
+    };
+    assert_ne!(judge.conversation.id, plan.conversation.id);
+    assert!(!judge.conversation.is_started);
+    assert_eq!(judge.rights, Rights::Read);
+    let check = |what: &str| json!({ "kind": "look", "what": what, "path": null });
+    let checks = json!([
+        { "number": 1, "criterion": VISA, "check": check("The form") },
+        { "number": 2, "criterion": AMEX, "check": check("The list") },
+    ]);
+    assert_eq!(judge.data["checks"], checks);
+    assert_eq!(judge.data["story"]["criteria"], json!([VISA, AMEX]));
+    let plan = judge.data["plan"].as_str().expect("the plan");
+    assert!(plan.contains("Add a form"), "{plan}");
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), State::Settled(way("The form"))),
+            (AMEX.into(), State::Settled(way("The list"))),
+        ]
+    );
+    let agreed = json!([
+        { "criterion": VISA, "check": check("The form") },
+        { "criterion": AMEX, "check": check("The list") },
+    ]);
+    assert_eq!(build.data["agreed"], agreed);
+    assert!(build.instructions.contains("- `agreed`: "));
+}
+
+/// The text of a story comes from others, and so do the words of agents.
+#[tokio::test(start_paused = true)]
+async fn nothing_from_outside_is_an_instruction() {
+    let answers = replies(json!([changes(2, "The receipt")]));
+    let turns = [plans(), answers, Turn::builds("+form")];
+    let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
+    until_built(&stage, id).await;
+
+    let jobs = [team.jobs(), team.judge_jobs()].concat();
+    assert_eq!(jobs.len(), 4);
+    for job in jobs {
+        for words in [
+            VISA,
+            AMEX,
+            "The form",
+            "The list",
+            "Too short.",
+            "The receipt",
+        ] {
+            assert!(!job.instructions.contains(words), "{words}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_agent_that_plans_answers_an_objection_in_its_own_conversation() {
+    let answers = replies(json!([changes(2, "The receipt")]));
+    let turns = [plans(), answers, Turn::builds("+form")];
+    let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    let reply = &jobs[1];
+    assert_eq!(reply.conversation.id, jobs[0].conversation.id);
+    assert!(reply.conversation.is_started);
+    assert_eq!(reply.rights, Rights::Read);
+    let objections = json!([{
+        "number": 2,
+        "criterion": AMEX,
+        "check": { "kind": "look", "what": "The list", "path": null },
+        "objection": "Too short.",
+    }]);
+    assert_eq!(reply.data["objections"], objections);
+    // Nobody reads the new check, and nobody is asked about it.
+    assert_eq!(team.judge_jobs().len(), 1);
+    let changed = State::Changed {
+        way: way("The receipt"),
+        objection: said("Too short."),
+        reason: None,
+    };
+    assert_eq!(list(&stage, id)[1].1, changed);
+    assert_eq!(jobs[2].data["agreed"][1]["check"]["what"], "The receipt");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_stays_open_is_one_question_with_both_sides() {
+    let (stage, team, id) = disputed([Turn::builds("+form")]).await;
+
+    let Some(Hold::Needs(need)) = stage.work(id).hold else {
+        panic!("a question")
+    };
+    let words = need.to_string();
+    assert!(words.contains("how to check 1 criterion."), "{words}");
+    assert_eq!(list(&stage, id)[1].1, dispute());
+
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), State::Settled(way("The form"))),
+            (AMEX.into(), by_user("The list")),
+        ]
+    );
+    let build = &team.jobs()[2];
+    assert_eq!(build.data["agreed"].as_array().map(Vec::len), Some(2));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_users_own_words_become_a_check_that_nobody_discusses() {
+    let again = Turn::plans_with(json!([look(2, "The receipt")]));
+    let (stage, team, id) = disputed([again, Turn::builds("+form")]).await;
+    stage.wish(id, Wish::SendBack("Look at it".into())).await;
+    let told = State::Told {
+        way: Some(way("The list")),
+        objection: Some(said("Too short.")),
+    };
+    assert_eq!(list(&stage, id)[1].1, told);
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    let criteria = json!([{
+        "number": 2,
+        "text": AMEX,
+        "check_before": { "kind": "look", "what": "The list", "path": null },
+        "objection": "Too short.",
+    }]);
+    assert_eq!(jobs[2].data["criteria"], criteria);
+    assert_eq!(jobs[2].data["orders"], json!(["Look at it"]));
+    assert_eq!(team.judge_jobs().len(), 1);
+    assert_eq!(list(&stage, id)[1].1, State::AsTold(way("The receipt")));
+    assert_eq!(jobs[3].data["agreed"][1]["check"]["what"], "The receipt");
+}
+
+/// The programs refuse a wrong form as a whole, and nobody says why.
+#[tokio::test(start_paused = true)]
+async fn a_reader_without_a_good_answer_is_asked_once_more_and_then_the_user() {
+    for bad in [
+        json!({ "checks": [] }),
+        json!({ "checks": [{ "number": 1 }, { "number": 2 }] }),
+        json!({ "checks": "fine" }),
+        json!({}),
+    ] {
+        let turn = || Turn::answers(bad.clone()).with_checked_form();
+        let (stage, team, id) = office_with([turn(), turn()], [plans()]).await;
+        let hold = stage.until_held(id).await;
+
+        assert!(matches!(hold, Hold::Needs(Need::ChecksOpen(_))), "{hold:?}");
+        assert_eq!(team.judge_jobs().len(), 2, "{bad}");
+        assert_eq!(list(&stage, id)[0].1, State::NotRead(way("The form")));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_writer_without_a_good_answer_is_asked_once_more_and_then_the_user() {
+    let bad = || replies(json!([{ "number": 2, "check": null, "reason": null }]));
+    let judge = judges(&[None, Some("Too short.")]);
+    let (stage, team, id) = office_with([judge], [plans(), bad(), bad()]).await;
+    stage.until_held(id).await;
+
+    assert_eq!(team.jobs().len(), 3);
+    let open = State::Disputed {
+        way: way("The list"),
+        objection: said("Too short."),
+        reason: None,
+    };
+    assert_eq!(list(&stage, id)[1].1, open);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_program_that_reviews_reads_the_checks() {
+    let (stage, team, id) = office_with([], [plans(), Turn::builds("+form")]).await;
+    *team.reviewer.lock().expect("a program") = Some(Program::OpenCode);
+    until_built(&stage, id).await;
+
+    assert_eq!(team.judge_jobs()[0].choice.program, Program::OpenCode);
+    for job in team.jobs() {
+        assert_ne!(job.choice.program, Program::OpenCode);
+    }
+}
+
+/// The story is changed while the plan is being made.
+async fn story_changes(criteria: &[&str], turns: Vec<Turn>) -> (Stage, Arc<Team>, WorkId) {
+    let asks = Turn::answers(json!({
+        "steps": [], "tests": [], "risks": [], "checks": [], "cannot": "Which cards?",
+    }));
+    let turns = [asks, plans()].into_iter().chain(turns);
+    let (stage, team, id) = office_with([], turns).await;
+    stage.until_held(id).await;
+    let (writer, criteria) = (team.clone(), texts(criteria));
+    meanwhile(&stage, move || {
+        writer.change_story(|story| story.criteria = criteria);
+    });
+    stage.wish(id, Wish::SendBack("Only Visa".into())).await;
+    until_built(&stage, id).await;
+    (stage, team, id)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_criterion_gets_a_check_before_the_story_is_built() {
+    let turns = vec![
+        Turn::plans_with(json!([look(1, "The yen")])),
+        Turn::builds("+form"),
+    ];
+    let (stage, team, id) = story_changes(&[YEN, VISA, AMEX], turns).await;
+
+    let expected = json!([{ "number": 1, "text": YEN }]);
+    assert_eq!(team.jobs()[2].data["criteria"], expected);
+    // It is read together with the others.
+    assert_eq!(team.judge_jobs().len(), 1);
+    assert_eq!(
+        list(&stage, id),
+        [
+            (YEN.into(), State::Settled(way("The yen"))),
+            (VISA.into(), State::Settled(way("The form"))),
+            (AMEX.into(), State::Settled(way("The list"))),
+        ]
+    );
+}
+
+/// Else a plan would follow the other, since nobody is asked for the only check.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_shrinks_to_one_new_criterion_is_built() {
+    for criteria in [&[YEN][..], &[VISA], &[]] {
+        let turns = vec![Turn::builds("+form")];
+        let (_, team, _) = story_changes(criteria, turns).await;
+        assert_eq!(team.jobs().len(), 3);
+        assert_eq!(team.judge_jobs().len(), 0);
+    }
+}
+
+/// The list still has two, and one of them without a check, when the next plan begins.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_shrinks_before_the_next_plan_is_built() {
+    let (stage, team, id) = disputed([Turn::plans(), Turn::builds("+form")]).await;
+    team.change_story(|story| story.criteria = texts(&[AMEX]));
+    stage.wish(id, Wish::SendBack("Look at it".into())).await;
+    until_built(&stage, id).await;
+
+    assert_eq!(team.jobs().len(), 4);
+}
+
+/// It can hold what the user has decided, and an agent would build without it.
+#[tokio::test(start_paused = true)]
+async fn a_list_that_nobody_can_read_is_a_question_and_stays() {
+    let (stage, team, id) = disputed([Turn::plans(), Turn::builds("+form")]).await;
+    let kept = Note {
+        version: 2,
+        ..note(&stage, id).expect("a list")
+    };
+    save(&stage, id, kept.clone());
+    stage.wish(id, Wish::SendBack("Look at it".into())).await;
+
+    // The plan gets another end for it, so it is another question.
+    let is_unread =
+        |state: &WorkState| state.saved.work.hold == Some(Hold::Needs(Need::ChecksUnread));
+    stage.until(id, "unread", is_unread).await;
+    assert_eq!(note(&stage, id), Some(kept.clone()));
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+
+    assert_eq!(note(&stage, id), Some(kept));
+    assert_eq!(team.judge_jobs().len(), 1);
+    let build = team.jobs().pop().expect("a build");
+    assert!(build.data.get("agreed").is_none());
+    let left_out = build.data["left_out"].to_string();
+    assert!(
+        left_out.contains("how the criteria will be checked"),
+        "{left_out}"
+    );
+}
+
+/// Agents work for minutes, and what the user says meanwhile counts more.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_decides_while_the_checks_are_read_stays() {
+    let (stage, team, id) = disputed([
+        Turn::plans_with(json!([look(2, "The receipt")])),
+        Turn::builds("+form"),
+    ])
+    .await;
+    let decided = list_with(&[by_user("Mine"), by_user("Mine too")]);
+    let store = stage.store.clone();
+    meanwhile(&stage, move || {
+        let mut store = store.lock().expect("the store");
+        store
+            .save_notes(NoteKind::Proof, id, &[note_of(&decided)])
+            .expect("save");
+    });
+    stage.wish(id, Wish::SendBack("Look at it".into())).await;
+    until_built(&stage, id).await;
+
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), by_user("Mine")),
+            (AMEX.into(), by_user("Mine too")),
+        ]
+    );
+    assert_eq!(
+        team.jobs()[3].data["agreed"][1]["check"]["what"],
+        "Mine too"
+    );
+}
+
+fn list_with(states: &[State; 2]) -> Agreed {
+    let list = Agreed::of(&texts(&[VISA, AMEX]));
+    let ways = states.iter().map(|state| match state {
+        State::ByUser(way) => way.clone(),
+        other => panic!("not by the user: {other:?}"),
+    });
+    let criteria = [VISA, AMEX].map(crate::domain::proof::CriterionId::of);
+    criteria.iter().zip(ways).fold(list, |list, (id, way)| {
+        list.decided(id, way).expect("a list")
+    })
+}
+
+/// Without a yes of the settings, no story and no plan goes to a program.
+#[tokio::test(start_paused = true)]
+async fn nobody_reads_the_checks_once_the_user_forbids_agents() {
+    let (stage, team, id) = disputed([]).await;
+    let before = team.judge_jobs().len() + team.jobs().len();
+    let forbidden = Failure {
+        why: "Agents are off for this repo".into(),
+        again: false,
+    };
+    *team.means.lock().expect("means") = Err(forbidden);
+    stage.wish(id, Wish::SendBack("Look at it".into())).await;
+    let hold = stage.until_held(id).await;
+
+    assert!(
+        matches!(hold, Hold::Needs(Need::StepFailed { .. })),
+        "{hold:?}"
+    );
+    assert_eq!(team.judge_jobs().len() + team.jobs().len(), before);
+}
+
+/// A crash in the middle costs a step at most, and never the list.
+#[tokio::test(start_paused = true)]
+async fn after_a_crash_the_checks_are_read_again() {
+    for step in [Step::Agree, Step::Reply] {
+        let answers = || replies(json!([changes(2, "The receipt")]));
+        let turns = [plans(), answers(), answers(), Turn::builds("+form")];
+        let judge = || judges(&[None, Some("Too short.")]);
+        let (mut stage, team, id) = office_with([judge(), judge()], turns).await;
+        stage.until_step(id, step).await;
+        sleep(SHORT).await;
+        stage.restart().await;
+        until_built(&stage, id).await;
+
+        assert_eq!(count(&stage, id, Step::Plan), 1);
+        assert!(matches!(list(&stage, id)[1].1, State::Changed { .. }));
+        let jobs = team.jobs();
+        let build = jobs.last().expect("a build");
+        assert_eq!(build.data["agreed"][1]["check"]["what"], "The receipt");
+    }
+}

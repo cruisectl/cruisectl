@@ -259,7 +259,7 @@ impl Driver {
         let checks = match (event, outcome) {
             (Some(event), Some(outcome)) => {
                 let (book, about) = (&*self.hub.outside.book, outcome.about_checks.as_ref());
-                settled(book, before.work.id, event, about).await?
+                settled(book, &before.work, event, about).await?
             }
             _ => None,
         };

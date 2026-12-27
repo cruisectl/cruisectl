@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::contents::{Contents, Mark, mark};
 use super::support::{files, good, last_files};
+use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{CopilotReview, PrId, Readiness, Sha};
