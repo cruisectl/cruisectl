@@ -8,6 +8,7 @@ mod real_board;
 mod sending;
 mod sources;
 mod start_and_end;
+mod told;
 mod wishes;
 
 use std::sync::Mutex;

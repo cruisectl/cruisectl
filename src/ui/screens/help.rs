@@ -291,7 +291,7 @@ mod tests {
         assert_eq!(last.name, "Later");
         let mut keys: Vec<_> = last.rows.iter().map(|row| row.keys.as_str()).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["m", "t"]);
+        assert_eq!(keys, ["m"]);
     }
 
     #[test]

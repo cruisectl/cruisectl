@@ -76,11 +76,13 @@ fn an_agent_that_goes_on_during_a_question_keeps_its_slot() {
 
     // One that is being stopped still runs until its end.
     for wish in [Wish::Pause, Wish::TakeOver, Wish::Drop] {
+        let is_looked_up = wish == Wish::TakeOver;
         let stopping = super::support::wish(&fixing, wish).work;
         assert!(stopping.runs_agent());
         let stopped = send(&stopping, &ends(&stopping, StepEnd::Stopped)).work;
         assert!(!stopped.runs_agent());
-        assert!(!after_restart(&saved(&stopping)).work.runs_agent());
+        let restarted = after_restart(&saved(&stopping)).work;
+        assert_eq!(restarted.runs_agent(), is_looked_up);
     }
 }
 

@@ -13,7 +13,11 @@ impl Turn<'_> {
     /// Asks for a new look where one is due. Time alone never asks the user.
     pub(super) fn time(self, work: Work) -> Next {
         if work.hold.is_some() {
-            return Next::rest(work);
+            return match work.step.clone() {
+                // The user waits for the end of the program that may still be there.
+                Some(record) if work.may_be_in_folder() => Self::look(work, record),
+                _ => Next::rest(work),
+            };
         }
         match (work.phase, work.wait) {
             (_, Some(wait)) => self.waited(work, wait),
