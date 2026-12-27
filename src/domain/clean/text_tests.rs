@@ -276,3 +276,20 @@ fn every_reason_has_a_short_text_of_its_own() {
     texts.dedup();
     assert_eq!(texts.len(), all);
 }
+
+/// With "not proven: " before it, it still fits on a card of a window with 160 columns.
+#[test]
+fn every_gap_can_be_said_even_shorter() {
+    let gaps = gaps_with_texts();
+    let mut texts: Vec<_> = gaps.iter().map(|(gap, _, _)| gap.shorter()).collect();
+    for text in &texts {
+        assert!((5..=21).contains(&text.len()), "{text}");
+    }
+    let all = texts.len();
+    texts.sort_unstable();
+    texts.dedup();
+    assert_eq!(texts.len(), all);
+
+    let answer = Cleanliness::Unknown(vec![Gap::RequiredMissing("build".into())]);
+    assert_eq!(answer.shorter(), "not proven: checks missing");
+}

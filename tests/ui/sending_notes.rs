@@ -598,7 +598,7 @@ fn a_form_that_was_closed_while_it_read_the_notes_opens_again() {
     ui.keys("Yes");
     let effects = refused_once(&mut ui);
     now_asks(&mut ui, |work| work.hold = Some(Hold::TakenOver));
-    has_notes(&mut ui, &effects, Some(notes_of(1)));
+    has_notes(&mut ui, &effects, Some(notes_of(2)));
     shows(&ui, &["It takes no answer now."]);
     now_asks(&mut ui, |work| work.since = ago(0));
     shows(&ui, &["The question is another one now."]);

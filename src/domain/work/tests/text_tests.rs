@@ -187,6 +187,30 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
             "The check \"deploy\" needs you. Look at it on GitHub, then go on.",
         ),
         (
+            Need::CheckElsewhere {
+                name: "sonar".into(),
+                page: Some("https://sonar.example/1".into()),
+                more: Vec::new(),
+            },
+            "The check \"sonar\" failed. It isn't a run of GitHub Actions, so there is no log of it. Go on once it has passed, or tell the agent what to fix. Its page: https://sonar.example/1",
+        ),
+        (
+            Need::CheckElsewhere {
+                name: "sonar".into(),
+                page: None,
+                more: Vec::new(),
+            },
+            "The check \"sonar\" failed. It isn't a run of GitHub Actions, so there is no log of it. Go on once it has passed, or tell the agent what to fix.",
+        ),
+        (
+            Need::CheckElsewhere {
+                name: "sonar".into(),
+                page: Some("https://sonar.example/1".into()),
+                more: vec!["vercel".into(), "e2e".into()],
+            },
+            "The check \"sonar\" and 2 other checks failed. They aren't runs of GitHub Actions, so there are no logs of them. Go on once all have passed, or tell the agent what to fix. The page of the first: https://sonar.example/1",
+        ),
+        (
             Need::Unproven(vec![Gap::ChecksNotReadable]),
             "It isn't proven to be clean. The checks can't be read. Log in to GitHub with a token that may read them.",
         ),

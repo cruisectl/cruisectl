@@ -5,7 +5,7 @@ use jiff::{SignedDuration, Timestamp};
 use super::copilot::Missing;
 use super::files::Seen;
 use super::judge::{disputes, fingerprints, is_running, points};
-use super::points::{all_points, each_once};
+use super::points::{all_points, each_once, fixable_points};
 use super::rules::WaitKind;
 use super::turn::{Turn, remember_round};
 use super::waiting::forget;
@@ -109,7 +109,7 @@ impl Turn<'_> {
         let work = title::remember(with_review(work, facts), facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
-            return self.clean(work);
+            return self.clean(work, facts);
         }
         let work = self.enter(work, Phase::Checking);
         if verdict == Verdict::AskCopilot {
@@ -146,6 +146,11 @@ impl Turn<'_> {
                 Need::RoundsUsed(open) | Need::NoProgress { open, .. } => {
                     self.ask(with(open.clone()), need)
                 }
+                // If the user tells the agent what to fix, it has to know where.
+                Need::CheckElsewhere { .. } => {
+                    let open = points(&work, fixable_points(&work, facts));
+                    self.ask(Work { open, ..work }, need)
+                }
                 _ => self.ask(work, need),
             },
             Verdict::Wait(_) | Verdict::AskCopilot | Verdict::Clean => Next::rest(work),
@@ -177,9 +182,12 @@ impl Turn<'_> {
         self.follow(Work { copilot, ..work }, facts)
     }
 
-    /// The text of the pull request says it first, then the work is clean.
-    fn clean(self, work: Work) -> Next {
-        let is_described = work.described == work.pushed;
+    /// The text of the pull request says it first, then the work is clean. The text also has a
+    /// line for each criterion, so another one there needs another text.
+    fn clean(self, work: Work, facts: &Facts) -> Next {
+        let known = facts.criteria.as_ref();
+        let is_same = known.is_none_or(|now| work.described_criteria.as_ref() == Some(now));
+        let is_described = work.described == work.pushed && is_same;
         let work = Work {
             open: Vec::new(),
             waited: Vec::new(),
@@ -193,6 +201,12 @@ impl Turn<'_> {
                 ..self.enter(work, Phase::Clean)
             })
         } else {
+            // Whoever writes it says at the end what it is about.
+            let described_criteria = None;
+            let work = Work {
+                described_criteria,
+                ..work
+            };
             self.go_to(work, Step::Describe)
         }
     }

@@ -381,6 +381,10 @@ pub struct LogEntry {
     /// Where the action went. In a snapshot, only if it isn't the site of now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
+    /// For the undoing of a change, the ID of the action that it takes back. Older versions
+    /// didn't write it down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undoes: Option<Uuid>,
 }
 
 impl LogEntry {

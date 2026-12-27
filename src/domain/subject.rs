@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::proof::{CriterionId, ProofFile, ProofPage};
+use super::report::{Report, ReportOf};
 use super::work::{WorkId, WorkPage};
 use super::{Input, PrId, Sha, StoryKey, ToReview, ToTeam};
 
@@ -79,6 +80,8 @@ pub enum Subject {
         story: StoryKey,
         repo: String,
     },
+    /// What the user and their agents did. The engine puts it together.
+    Report(ReportOf),
     /// What the user has to know before this draft goes to the team. GitHub knows whom it
     /// asks for a review by itself, and the engine what an agent has left.
     ToTeam(PrId),
@@ -101,6 +104,7 @@ pub enum Content {
     Proofs(ProofPage),
     Proof(ProofFile),
     ToReview(ToReview),
+    Report(Box<Report>),
     ToTeam(Box<ToTeam>),
 }
 

@@ -8,6 +8,7 @@ use super::{
     FindingId, LeftOver, Noted, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId,
     Why, Work, Yield,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,6 +83,8 @@ pub struct Facts {
     pub can_retitle: bool,
     /// Why nobody can tell yet whether there is another title, if a check refuses this one.
     pub title_waits: Option<Why>,
+    /// The criteria that the story has now. `None` if nobody knows them.
+    pub criteria: Option<Vec<CriterionId>>,
     pub since_push: SignedDuration,
     pub pr: PrState,
 }

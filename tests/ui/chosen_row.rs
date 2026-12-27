@@ -139,12 +139,12 @@ fn on_the_board_it_is_the_chosen_card() {
     walk(
         &mut ui,
         &[
-            (Down, "┃ PAY-157"),
-            (Up, "┃ PAY-155"),
-            (Right, "┃ PAY-142"),
-            (Down, "┃ PAY-151"),
-            (Up, "┃ PAY-142"),
-            (Left, "┃ PAY-155"),
+            (Down, "▌ ! PAY-157"),
+            (Up, "▌ ○ PAY-155"),
+            (Right, "▌ ! PAY-142"),
+            (Down, "▌ ● PAY-151"),
+            (Up, "▌ ! PAY-142"),
+            (Left, "▌ ○ PAY-155"),
         ],
     );
 }

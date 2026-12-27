@@ -19,6 +19,24 @@ pub struct AgentOffer {
     pub task: String,
     /// `None` if no story can be handed over to an agent that works by itself.
     pub by_itself: Option<ByItself>,
+    /// About the models of these agents that should run on this computer.
+    pub local: Vec<LocalNote>,
+}
+
+/// What the user should know about a model that the settings name as one on this computer.
+/// It only counts for the moment, so nothing is refused because of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalNote {
+    /// As in [`AgentKind::id`].
+    pub agent: String,
+    /// As in the settings.
+    pub model: String,
+    /// Whether it really runs here. If nobody knows, it doesn't.
+    pub is_here: bool,
+    /// Why it isn't good enough for an agent, or can't work at all.
+    pub warning: Option<String>,
+    /// What helps, if the warning doesn't say it. Several models can have the same.
+    pub advice: Option<String>,
 }
 
 /// How far an agent goes with a story by itself before it asks the user.
@@ -146,6 +164,12 @@ pub enum AgentAnswer {
 }
 
 impl AgentOffer {
+    /// `None` if this model isn't meant to run on this computer.
+    pub fn local(&self, agent: &str, model: Option<&str>) -> Option<&LocalNote> {
+        let mut notes = self.local.iter();
+        notes.find(|note| note.agent == agent && Some(&*note.model) == model)
+    }
+
     pub fn repo(&self, name: &str) -> Option<&AgentRepo> {
         self.repos.iter().find(|repo| repo.name == name)
     }

@@ -25,7 +25,7 @@ async fn office_when(
     clean: impl Fn(&Sha) -> Cleanliness,
     is_there: impl Fn(&WorkView) -> bool,
 ) -> (Office, Arc<Hands>, Pr) {
-    let mut office = Office::closed(plan).await;
+    let mut office = Box::pin(Office::closed(plan)).await;
     let hands = Hands::new(database(&office.t.dir));
     let ports = Ports {
         hands: hands.clone(),
@@ -36,7 +36,7 @@ async fn office_when(
     office.t.engine.sync().await;
     office.run();
     office.until("loaded", |now| now.works.is_some()).await;
-    office.begin().await;
+    Box::pin(office.begin()).await;
     let work = office.until_work("there", is_there).await;
     let head = office.world.truth().remote[&work.branch].sha.clone();
     let draft = Pr {
@@ -221,12 +221,12 @@ async fn a_change_between_the_question_and_the_yes_is_asked_about_again() {
 /// Nobody has reviewed these, so none has a proof.
 #[tokio::test(start_paused = true)]
 async fn a_look_names_the_criteria_without_a_proof() {
-    let (office, _, pr) = office(Plan::default(), clean).await;
-    let now = office.t.now();
-    let key = &office.works()[0].story;
-    let story = now.stories.iter().find(|story| story.key == *key);
-    let criteria = &story.expect("on the board").criteria;
-    assert!(!criteria.is_empty());
+    let criteria = ["Visa works", "An empty number is refused"].map(String::from);
+    let plan = Plan {
+        criteria: criteria.to_vec(),
+        ..Plan::default()
+    };
+    let (office, _, pr) = office(plan, clean).await;
 
     let look = office.t.engine.look_at(Subject::ToTeam(pr.id)).await;
 

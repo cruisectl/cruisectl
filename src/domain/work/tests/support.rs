@@ -192,6 +192,7 @@ pub fn facts(work: &Work) -> Facts {
         title: "Pay by card".into(),
         can_retitle: false,
         title_waits: None,
+        criteria: None,
         since_push: SignedDuration::from_mins(5),
         pr: PrState::Draft,
     }

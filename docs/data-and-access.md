@@ -19,7 +19,7 @@ Agents that work by themselves aren't available yet. This page is about the agen
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 
-- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, and a log of every change you made. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes it, so delete it yourself.
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, what the last run of the tests and their setup has printed for a story that an agent works on by itself, and a log of every change you made. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes it, so delete it yourself.
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks.
@@ -89,10 +89,11 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 
 - `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code also works without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
+- `copy_files` is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, [as far as it can recognize them](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues.
 - `notifications = false` at the top turns off notifications.
 
-Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If the first program in your settings doesn't work, it asks again each time before it uses another one.
+Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking, but not if nobody knows where a model of Ollama runs. If the first program in your settings doesn't work, it asks again each time before it uses another one.
 
 ### Only models on your computer
 
@@ -108,7 +109,7 @@ agents = ["opencode: ollama/qwen3:8b"] # who may see the code
 ```
 
 - **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. It has to rely on the answer. The servers under `package_servers` can still receive data, so leave that empty. Agents that run already keep their AI until they end.
-- **`:ai`, `:improve` and `:ready`:** cruisectl doesn't ask Ollama here, and Ollama also has models that run on the internet. To turn those off, set `OLLAMA_NO_CLOUD=1` for Ollama and start it again, as [its documentation](https://docs.ollama.com/faq) says. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
+- **`:ai`, `:improve` and `:ready`:** cruisectl asks Ollama here too, before it asks you and again before each text. The question says where the model runs, or that nobody knows it. With only models of Ollama in `agents`, as above, the issues of that repo's project go to no model elsewhere. cruisectl has to rely on the answer. To turn off the models on the internet in Ollama itself, set `OLLAMA_NO_CLOUD=1` for it and start it again, as [its documentation](https://docs.ollama.com/faq) says. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
 
 cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review a pull request, it reads that too.
 

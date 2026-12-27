@@ -150,6 +150,8 @@ pub struct Plan {
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
     pub has_other_base: bool,
+    /// The criteria of every story, for pages of proofs.
+    pub criteria: Vec<String>,
     /// The message of all commits, if it isn't the usual one.
     pub message: Option<String>,
     /// Our tests fail until the files have this.
@@ -203,6 +205,8 @@ pub struct Plan {
     pub bad_looks: Vec<PortError>,
     /// The failed check is a whole run, not one of its jobs.
     pub is_check_whole_run: bool,
+    /// The check of another service.
+    pub elsewhere: Option<Check>,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
     /// What stands in the file of the work, if it matters.

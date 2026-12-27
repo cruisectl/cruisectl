@@ -14,6 +14,7 @@ mod deeds;
 mod drive;
 mod entries;
 mod facts;
+mod farewell;
 mod findings;
 mod fix;
 mod judged;
@@ -50,11 +51,12 @@ use uuid::Uuid;
 
 pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
+pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start,
-    TestRun, Tested,
+    Newest, Outside, Page, Prepared, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings,
+    Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
@@ -70,7 +72,7 @@ use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
     WeakId, Wish, Work, WorkId,
 };
-use crate::domain::{JiraAccount, StoryKey, push_first};
+use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
@@ -103,6 +105,8 @@ pub struct NewWork {
     pub story: StoryKey,
     pub repo: String,
     pub branch: String,
+    /// The branch that the settings would give it now, without what comes after the key.
+    pub up_to_key: String,
     pub beside: Beside,
 }
 
@@ -188,7 +192,7 @@ impl Works {
                 owner.story.0, owner.branch
             ));
         }
-        if let Some(branch) = self.hub.lost_branch(&work.place()) {
+        if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
                  it came. Look at that branch. If you want to begin anew, put something new before \
@@ -425,8 +429,10 @@ impl Works {
         if work.since != seen || work.left_over().as_ref() != left {
             return Err(MOVED_ON.into());
         }
-        let book = &self.hub.outside.book;
-        book.forget(id).await.map_err(|error| trouble(&error))?;
+        let outside = &self.hub.outside;
+        let lines = farewell(&state.saved, Actor::Me, outside.clock.now());
+        let forgotten = outside.book.forget(id, lines);
+        forgotten.await.map_err(|error| trouble(&error))?;
         self.hub.remove(id);
         Ok(())
     }
@@ -461,9 +467,9 @@ impl Works {
         self.hub.changed.subscribe()
     }
 
-    /// What the settings say about this repo now.
-    pub fn rules_of(&self, repo: &str) -> LoopRules {
-        self.hub.rules_of(repo)
+    /// What counts for this work now.
+    pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
+        self.hub.rules_for(saved)
     }
 
     pub fn set_settings(&self, settings: Settings) {

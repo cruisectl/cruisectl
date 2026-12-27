@@ -125,8 +125,14 @@ async fn a_note_without_a_line_goes_too() {
     let moved = office.t.engine.draft(DraftRequest::Move { was, now }).await;
     moved.expect("saves");
 
-    let outcome = office.tell(id, sends(&office, "", &notes)).await;
+    let mut wish = sends(&office, "", &notes);
+    let UserWish::SendNotes { notes, .. } = &mut wish else {
+        panic!("no notes");
+    };
+    (notes[0].commit, notes[0].may_not_fit) = (None, true);
+    let outcome = office.tell(id, wish).await;
 
+    // The user has seen the doubt, so nothing about it is new.
     assert_eq!(outcome, done("The agent has your note now."));
     assert_eq!(left(&office).await, [""; 0]);
 }

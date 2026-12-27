@@ -49,7 +49,7 @@ fn is_open(ui: &Ui) -> bool {
 
 /// Where the current row or card is.
 fn selected_place(ui: &Ui) -> (u16, u16) {
-    let card = ui.places_of("┃");
+    let card = ui.places_of("▌");
     let row = || {
         let row = cursor_row(ui);
         let text = row.trim();

@@ -4,7 +4,8 @@ pub(super) const CHECKS: &str = "- `failed_checks`: the checks on GitHub that fa
     newest commit of your pull request, with the jobs that failed and parts of the log of the \
     failed step. `left_out_before` counts the lines that are missing before a part (`null` if \
     nobody knows), and `more_jobs` the failed jobs that aren't named. `probably` is what a program takes for the reason: compare it with the log, \
-    since it can be wrong. `missing` says what isn't here and why.\n";
+    since it can be wrong. `missing` says what isn't here and why. A check that isn't a \
+    run of GitHub Actions has its reason only elsewhere: `page` is the address, if there is one.\n";
 pub(super) const COMMENTS: &str = "- `comments`: what AIs object to in your change, each with its \
     number. They can be wrong too. `added` is what the newest review says about it, for example \
     why a fix wasn't enough. `criterion` is the one of the story that isn't met because of it. \
@@ -32,7 +33,9 @@ pub(super) const TASK: &str = "Your change is in a pull request, and some points
 pub(super) const FIX_CHECKS: &str = "For each failed check, find the reason and repair it in the \
     code. Never change, skip or delete a test to make it pass, and never weaken a check. If the \
     reason isn't in the code, for example since a service didn't answer, change nothing for it, \
-    and say in `cannot` what is in the way.";
+    and say in `cannot` what is in the way. Never guess why a check failed that isn't a run \
+    of GitHub Actions: if neither the user nor its page tells you, leave it, settle the others, and don't name it in \
+    `cannot`. The user is asked about it afterwards.";
 pub(super) const FIX_CONFLICTS: &str = "Finish the merge: solve each conflict so that what both sides \
     wanted still works, and leave no marks of it in the files. Never take one side as a whole, and \
     drop nothing of the main branch unless the story asks for it. Don't end or undo the \

@@ -65,6 +65,7 @@ fn test_run(is_fine: bool, blocked: &str) -> TestRun {
     };
     TestRun {
         command: "just test".into(),
+        is_setup: false,
         end,
     }
 }
@@ -252,6 +253,10 @@ impl Folders for World {
 
     async fn clean_up(&self) {
         self.truth().cleaned += 1;
+    }
+
+    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Cut<Prepared>, Failure> {
+        Ok(Cut::Done(Prepared::Nothing))
     }
 
     async fn test(
