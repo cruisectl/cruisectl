@@ -15,7 +15,6 @@ use crate::domain::{
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
-use crate::ui::forms::posting::answer_to;
 use crate::ui::forms::review::{Seen, Wish};
 use crate::ui::forms::text::{Said, name};
 use crate::ui::forms::{self, Wanted};
@@ -212,7 +211,8 @@ impl Detail {
         let remark = remark
             .or_else(|| remarks.find(|remark| remark.open))
             .or(thread.remarks.first())?;
-        let (me, talk) = (s.github_me.as_ref(), self.talk()?);
+        let me = s.github_me.as_ref();
+        let posted = self.looks.posted(self.pr.as_ref()?, me)?;
         Some(Said {
             thread: thread.id.clone(),
             kind: thread.kind,
@@ -222,8 +222,8 @@ impl Detail {
             seen: thread.remarks.iter().map(Remark::as_seen).collect(),
             remark: remark.clone(),
             is_mine: me.is_some_and(|me| me.id == remark.author.id),
-            has_pending_review: talk.has_pending_review,
-            to_post: answer_to(remark, thread, talk, me),
+            has_pending_review: posted.talk.has_pending_review,
+            to_post: posted.answer_to(remark, thread),
         })
     }
 

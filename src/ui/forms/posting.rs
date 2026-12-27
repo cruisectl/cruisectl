@@ -4,30 +4,102 @@
 //! The reasons of an agent aren't offered. It wrote them for the user, and they can tell
 //! something about the story or this computer.
 
+use std::collections::HashMap;
+
 use pulldown_cmark::{Event, Options, Parser, TagEnd};
 
 use crate::clean::clean;
-use crate::domain::{Answered, Person, Remark, Sha, Talk, Thread, ThreadKind, in_quotes};
+use crate::domain::{Answered, Person, Remark, RemarkId, Sha, Talk, Thread, ThreadKind, in_quotes};
 
 /// So many characters of a remark are enough to find its first words.
 const READ: usize = 2_000;
 
-/// The answer to this remark as GitHub would get it. `None` if no agent has fixed it, or if
-/// the user may have answered already.
-pub fn answer_to(
-    remark: &Remark,
-    thread: &Thread,
-    talk: &Talk,
-    me: Option<&Person>,
-) -> Option<String> {
-    let fixed = fixed_by_agent(remark)?;
-    if may_be_answered(remark, thread, talk, me) {
-        return None;
+/// How the general comments of a talk are named, worked out once. Reading the Markdown of all
+/// of them takes too long to do it for each frame.
+#[derive(Debug)]
+pub struct Names(HashMap<RemarkId, General>);
+
+#[derive(Debug)]
+struct General {
+    /// See [`name`].
+    name: Option<String>,
+    /// All that it says, on one line.
+    text: String,
+}
+
+impl Names {
+    pub fn of(talk: &Talk) -> Self {
+        let general = |remark: &Remark| General {
+            name: name(remark),
+            text: one_line(&remark.text),
+        };
+        let remarks = general_ones(talk).map(|remark| (remark.id.clone(), general(remark)));
+        Self(remarks.collect())
     }
-    if thread.kind == ThreadKind::Lines {
-        return Some(fixed);
+
+    fn name(&self, remark: &Remark) -> Option<&str> {
+        self.0.get(&remark.id)?.name.as_deref()
     }
-    Some(format!("{}:\n\n{fixed}", name(remark)?))
+
+    fn text(&self, remark: &Remark) -> &str {
+        self.0.get(&remark.id).map_or("", |one| &one.text)
+    }
+}
+
+/// Those without a conversation on GitHub.
+fn general_ones(talk: &Talk) -> impl Iterator<Item = &Remark> {
+    let threads = talk.threads.iter();
+    let general = threads.filter(|thread| thread.kind != ThreadKind::Lines);
+    general.flat_map(|thread| &thread.remarks)
+}
+
+/// What there is on GitHub, and whose answers count.
+#[derive(Clone, Copy)]
+pub struct Posted<'a> {
+    pub talk: &'a Talk,
+    pub names: &'a Names,
+    pub me: Option<&'a Person>,
+}
+
+impl Posted<'_> {
+    /// The answer to this remark as GitHub would get it. `None` if no agent has fixed it, or
+    /// if the user may have answered already.
+    pub fn answer_to(&self, remark: &Remark, thread: &Thread) -> Option<String> {
+        let fixed = fixed_by_agent(remark)?;
+        if self.may_be_answered(remark, thread) {
+            return None;
+        }
+        if thread.kind == ThreadKind::Lines {
+            return Some(fixed);
+        }
+        Some(format!("{}:\n\n{fixed}", self.names.name(remark)?))
+    }
+
+    /// Whether the user has written something on GitHub since that can be an answer, also if
+    /// nobody knows.
+    pub fn may_be_answered(&self, remark: &Remark, thread: &Thread) -> bool {
+        let Some(me) = self.me else {
+            return true;
+        };
+        let is_mine = |one: &Remark| one.author.id == me.id && !one.from_ai;
+        if thread.kind == ThreadKind::Lines {
+            let mut below = thread.remarks.iter().skip_while(|one| one.id != remark.id);
+            return thread.unread > 0 || below.any(is_mine);
+        }
+        let Some(name) = self.names.name(remark) else {
+            return true;
+        };
+        let mut others = general_ones(self.talk).filter(|one| one.id != remark.id);
+        self.talk.is_cut
+            || others.any(|one| {
+                if is_mine(one) {
+                    self.names.text(one).contains(name)
+                } else {
+                    // An answer that names both could be about either of them.
+                    self.names.name(one) == Some(name)
+                }
+            })
+    }
 }
 
 /// The commit is the newest one in which a reviewer has seen the fix, and not always the one
@@ -41,35 +113,6 @@ fn fixed_by_agent(remark: &Remark) -> Option<String> {
         } => Some(format!("This is fixed as of {}.", short(commit))),
         _ => None,
     }
-}
-
-/// Whether the user has written something on GitHub since that can be an answer, also if
-/// nobody knows.
-pub fn may_be_answered(remark: &Remark, thread: &Thread, talk: &Talk, me: Option<&Person>) -> bool {
-    let Some(me) = me else {
-        return true;
-    };
-    let is_mine = |one: &Remark| one.author.id == me.id && !one.from_ai;
-    if thread.kind == ThreadKind::Lines {
-        let mut below = thread.remarks.iter().skip_while(|one| one.id != remark.id);
-        return thread.unread > 0 || below.any(is_mine);
-    }
-    let Some(name_of_it) = name(remark) else {
-        return true;
-    };
-    let general = talk.threads.iter().filter(|x| x.kind != ThreadKind::Lines);
-    let mut others = general
-        .flat_map(|thread| &thread.remarks)
-        .filter(|one| one.id != remark.id);
-    talk.is_cut
-        || others.any(|one| {
-            if is_mine(one) {
-                one_line(&one.text).contains(&name_of_it)
-            } else {
-                // An answer that names both could be about either of them.
-                one.author.name == remark.author.name && name(one).as_ref() == Some(&name_of_it)
-            }
-        })
 }
 
 /// Whether this text for the whole pull request names another remark than this one.

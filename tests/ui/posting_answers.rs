@@ -278,6 +278,24 @@ fn a_general_answer_is_offered_only_once() {
     assert!(is_offered(FIXED));
 }
 
+/// It has an answer of its own, below it.
+#[test]
+fn a_comment_at_a_line_with_the_same_words_does_not_count() {
+    let mut ui = among(snapshot(), &in_branch(), |all| {
+        let mut at_line = all[0].clone();
+        at_line.id = ThreadId("line".into());
+        at_line.remarks[0].id = RemarkId("line".into());
+        with_mine(&mut at_line, "About `First thing` by `some-bot`: done.");
+        all[0] = general_with(&all[0], "one", "First thing");
+        all[0].remarks[0].author.name = "some-bot".into();
+        at_line.remarks[0].text = "First thing".into();
+        at_line.remarks[0].author = all[0].remarks[0].author.clone();
+        all.push(at_line);
+    });
+    ui.click("General");
+    assert!(is_offered(&mut ui), "{}", ui.text());
+}
+
 /// One commit can fix what two comments ask for, and each of them gets an answer.
 #[test]
 fn an_answer_in_another_conversation_does_not_count() {
