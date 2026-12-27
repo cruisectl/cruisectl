@@ -137,4 +137,5 @@ mod ui {
     mod work_queue;
     mod works;
     mod works_support;
+    mod zellij;
 }
