@@ -11,7 +11,7 @@ use crate::ports::no_connection;
 use crate::protocol::ToEngine;
 use crate::ui::browser;
 use crate::ui::hits::{RowId, Target};
-use crate::ui::screens::detail::{Detail, Link};
+use crate::ui::screens::detail::{Detail, Link, Reading};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
@@ -72,19 +72,40 @@ impl App {
         story.into_iter().chain(look).collect()
     }
 
-    /// The next one waits for the next tick.
+    /// The engine answers only the last question about a story, so the next one waits for
+    /// the answer. Whoever has waited longest comes first, or a slow answer for one story
+    /// would keep the others from ever being read.
     fn ask_for_story(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
-        let mut stories = self.stories_in_view().into_iter();
-        let reading = stories.find_map(|x| x.reading_mut().filter(|x| x.is_due(now)))?;
+        let stories = self.stories_in_view();
+        let mut readings = stories.iter().filter_map(|detail| detail.reading());
+        if readings.any(Reading::is_waiting) {
+            return None;
+        }
+        let stories = self.stories_in_view().into_iter();
+        let readings = stories.filter_map(|detail| detail.reading_mut());
+        let due = readings.filter(|reading| reading.is_due(now));
+        let reading = due.min_by_key(|reading| reading.asked_at())?;
         let key = reading.key().clone();
         let known_comments = reading.ask(ask, now);
         self.last_ask = ask;
+        self.lose_hidden_question();
         Some(Effect::Send(ToEngine::Details {
             ask,
             key,
             known_comments,
         }))
+    }
+
+    /// Nobody will answer a story out of view any more, so it asks again once it shows.
+    fn lose_hidden_question(&mut self) {
+        let visible = self.panes.visible();
+        let stories = self.panes.stories.iter_mut();
+        let hidden = stories.filter(|(pane, _)| !visible.contains(pane));
+        let readings = hidden.filter_map(|(_, shelved)| shelved.detail.reading_mut());
+        for reading in readings.filter(|reading| reading.is_waiting()) {
+            reading.forget_question();
+        }
     }
 
     /// The open one first.
@@ -213,7 +234,7 @@ impl App {
         let others = others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]));
         let stories = self.way.iter_mut().chain(&mut self.detail).chain(others);
         let readings = stories.filter_map(|detail| detail.reading_mut());
-        for reading in readings.filter(|reading| key.is_none_or(|key| reading.key() == key)) {
+        for reading in readings.filter(|reading| key.is_none_or(|key| reading.is_of(key))) {
             reading.want_newer();
         }
     }

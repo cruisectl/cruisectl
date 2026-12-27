@@ -52,7 +52,7 @@ use facts::Facts;
 use pager::Pager;
 use picking::Picked;
 use prepared::{Basis, Prepared};
-use reading::Reading;
+pub(in crate::ui) use reading::Reading;
 use review::Reader;
 use subject::{Subject, home};
 use tab::first_place;

@@ -65,6 +65,12 @@ impl Reading {
         &self.key
     }
 
+    /// Whether this is its key, or the one that it got in another project.
+    pub fn is_of(&self, key: &StoryKey) -> bool {
+        let details = self.details.as_ref();
+        self.key == *key || details.is_some_and(|details| details.key == *key)
+    }
+
     pub fn details(&self) -> Option<&StoryDetails> {
         self.details.as_deref()
     }
@@ -82,6 +88,11 @@ impl Reading {
             !asked.is_open && !(SignedDuration::ZERO..REFRESH).contains(&waited)
         };
         !self.is_final && self.asked.is_none_or(is_time)
+    }
+
+    /// When it asked last, or `None` if it has to ask at once.
+    pub fn asked_at(&self) -> Option<Timestamp> {
+        self.asked.map(|asked| asked.at)
     }
 
     /// Returns the number of comments that are here, if the newest ones are
