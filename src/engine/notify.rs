@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use jiff::Timestamp;
+use jiff::{Timestamp, ZonedDateTime};
 use tokio::sync::mpsc::{Sender, UnboundedSender, channel, unbounded_channel};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
@@ -100,7 +100,10 @@ impl Engine {
             if updates.has_changed().is_ok_and(|has_changed| has_changed) {
                 look(&mut calls, &mut updates);
             }
-            let is_no_use = |call: &Call| self.is_seen(call) || !wanted.0.wants(call.why.kind());
+            let time = ZonedDateTime::now().time();
+            let is_quiet = wanted.0.quiet.is_some_and(|quiet| quiet.contains(time));
+            let is_no_use =
+                |call: &Call| is_quiet || self.is_seen(call) || !wanted.0.wants(call.why.kind());
             if let Some(Told { text, kinds }) = calls.take(Instant::now(), is_no_use) {
                 if let Some(sound) = wanted.1.for_all(&kinds) {
                     // Without a speaker, the message still counts.

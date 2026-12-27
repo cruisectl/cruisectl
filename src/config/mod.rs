@@ -15,6 +15,7 @@ mod loop_tests;
 mod notifications;
 #[cfg(test)]
 mod notifications_tests;
+mod quiet;
 pub mod setup;
 mod sounds;
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
 pub use notifications::Notifications;
+pub use quiet::Quiet;
 pub use sounds::{Play, Sound, Sounds, Tone};
 
 use crate::domain::Effort;
