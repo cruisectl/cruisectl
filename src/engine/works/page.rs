@@ -217,7 +217,7 @@ pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> 
     let answers = answers.iter().filter(|answer| told.contains(&answer.point));
     let (fixed, rejected): (Vec<_>, Vec<_>) =
         answers.partition(|answer| answer.how == Settled::Fixed);
-    (!about.is_empty()).then(|| Tried {
+    (!about.is_empty()).then_some(Tried {
         about,
         fixed: fixed.len(),
         rejected: rejected.len(),
