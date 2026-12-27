@@ -150,6 +150,10 @@ pub fn holds() -> Vec<Hold> {
         }),
         Need::NotChecked("The answer could not be read".into()),
         Need::WaitedTooLong(Why::CopilotReview),
+        Need::CheckElsewhere {
+            name: "sonar".into(),
+            page: Some("https://sonar.example/pay/1".into()),
+        },
     ];
     let others = [
         Hold::Paused,

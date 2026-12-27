@@ -1,8 +1,12 @@
 //! What is left to do at a pull request.
 
 use super::{Facts, Open, Work, title};
+use crate::clean::clean;
 use crate::domain::checks::Outcome;
 use crate::domain::{Check, CheckState, Cleanliness, Evidence, Flaw, cleanliness, newest};
+
+/// In bytes.
+const LONGEST_PAGE: usize = 300;
 
 /// The points that an agent can do something about, but no conflict.
 pub(super) fn fixable_points(work: &Work, facts: &Facts) -> Vec<Open> {
@@ -85,6 +89,21 @@ pub(super) fn places(e: &Evidence, name: &str, is_wanted: impl Fn(&Check) -> boo
     let all = checks.into_iter().chain(runs);
     all.filter(|check| check.name == name && is_wanted(check))
         .collect()
+}
+
+/// Whether an agent can find out what to do about it. Only runs on GitHub have a log, and no
+/// agent starts for the check of another service alone.
+pub(super) fn is_for_agent(point: &Open) -> bool {
+    !matches!(point, Open::Check { run: None, .. })
+}
+
+/// Where another service says more about its check. `None` if a user or an agent couldn't
+/// open that, or if it's too long to be shown as a whole.
+pub fn page_of(check: &Check) -> Option<String> {
+    let page = clean(check.url.as_deref()?);
+    let is_web = page.starts_with("https://") || page.starts_with("http://");
+    let is_whole = page.len() <= LONGEST_PAGE && !page.contains([' ', '"']);
+    (check.run.is_none() && is_web && is_whole).then_some(page)
 }
 
 fn as_point(check: &Check) -> Open {

@@ -79,7 +79,8 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::ReviewerLogin(text)
         | Need::GaveUp(text)
         | Need::NotChecked(text)
-        | Need::CheckNeedsYou(text) => vec![text.clone()],
+        | Need::CheckNeedsYou(text)
+        | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
         Need::NotReady(answer) => about_story(answer),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)

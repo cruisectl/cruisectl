@@ -63,6 +63,8 @@ pub struct PointFacts<'a> {
     /// ones have any, but an agent gets up to 200. So read each log by itself. A job
     /// that isn't here is told with the few lines, and that they are few.
     pub logs: &'a [(u64, Log)],
+    /// Where another service says more about its check. See [`page_of`](super::page_of).
+    pub pages: &'a [(Open, String)],
     /// `None` if nobody could read it.
     pub talk: Option<&'a Talk>,
     /// The newest review of our own.
@@ -135,10 +137,13 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         let comment = match point {
             Open::Check { .. } if checks.len() == MOST_CHECKS => Err(NotTold::TooMany),
             Open::Check { name, run, job } => {
+                let mut pages = known.pages.iter();
+                let page = pages.find(|(its, _)| its == point);
                 checks.push(FailedCheck {
                     name,
                     run: *run,
                     job: *job,
+                    page: page.map(|(_, page)| page.as_str()),
                 });
                 continue;
             }

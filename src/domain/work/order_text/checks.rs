@@ -22,6 +22,7 @@ const LONGEST_MESSAGE: usize = 4_000;
 const LONGEST_NAME: usize = 200;
 
 const NOT_READ: &str = "Nobody could read why it failed";
+const OTHER_SERVICE: &str = "It's the check of another service, so its log isn't on GitHub";
 const NOT_LISTED: &str = "Other jobs of the run may have failed too, but nobody could read them";
 const BROKEN: &str = "GitHub can't read the file of the workflow, so there are no jobs";
 const ELSEWHERE: &str = "Its failed jobs are at the other checks";
@@ -36,10 +37,13 @@ pub(super) struct FailedCheck<'a> {
     pub run: Option<u64>,
     /// `None` if it is a whole run, or the check of another service.
     pub job: Option<u64>,
+    /// Of another service.
+    pub page: Option<&'a str>,
 }
 
 struct Found<'a> {
     name: &'a str,
+    page: Option<&'a str>,
     jobs: Vec<&'a FailedJob>,
     /// How many of its jobs aren't named.
     more: usize,
@@ -96,6 +100,9 @@ pub(super) fn told(checks: &[FailedCheck], known: &PointFacts, texts: &Texts) ->
         let jobs: Vec<Value> = found.jobs.iter().map(|one| job(one)).collect();
         let name = texts.start_of_line(found.name, LONGEST_NAME);
         let mut told = json!({ "check": name, "jobs": jobs });
+        if let Some(page) = found.page {
+            told["page"] = texts.line(page).into();
+        }
         if found.more > 0 {
             told["more_jobs"] = found.more.into();
         }
@@ -116,12 +123,16 @@ fn look_up<'a>(
     let failure = failures.find(|(run, _)| Some(*run) == check.run);
     let mut found = Found {
         name: check.name,
+        page: check.page,
         jobs: Vec::new(),
         more: 0,
         missing: Vec::new(),
     };
     let Some((_, failure)) = failure else {
-        found.missing.push(NOT_READ);
+        let is_ours = check.run.is_some();
+        found
+            .missing
+            .push(if is_ours { NOT_READ } else { OTHER_SERVICE });
         return found;
     };
     let is_elsewhere = |job: &&FailedJob| all.iter().any(|other| other.job == Some(job.id));

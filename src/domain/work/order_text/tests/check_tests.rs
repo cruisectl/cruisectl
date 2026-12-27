@@ -233,6 +233,7 @@ fn another_log_is_not_taken_for_the_whole_one() {
         let known = PointFacts {
             wanted: &[],
             head: &head(),
+            pages: &[],
             failures: &case.failures,
             logs,
             talk: None,
@@ -266,6 +267,7 @@ fn the_whole_log_of_an_unread_job_is_told() {
         let known = PointFacts {
             wanted: &[],
             head: &head(),
+            pages: &[],
             failures: &[(7, failure(vec![few.clone()]))],
             logs: &[(9, log)],
             talk: None,
@@ -420,6 +422,14 @@ fn what_nobody_could_read_is_said() {
     assert_eq!(told(job)["missing"], json!([notes]));
 }
 
+fn of_other_service() -> Open {
+    Open::Check {
+        name: "sonar".into(),
+        run: None,
+        job: None,
+    }
+}
+
 #[test]
 fn a_check_that_nobody_could_look_into_is_still_told() {
     let nobody = json!([{
@@ -430,13 +440,20 @@ fn a_check_that_nobody_could_look_into_is_still_told() {
     let mut case = Case::with_job(job(5, log(3)));
     assert_eq!(case.data()["failed_checks"], nobody);
 
-    // Such as the check of another service.
-    case.told = vec![Open::Check {
-        name: "tests".into(),
-        run: None,
-        job: None,
-    }];
-    assert_eq!(case.data()["failed_checks"], nobody);
+    case.told = vec![of_other_service()];
+    let mut told = json!([{
+        "check": "sonar",
+        "jobs": [],
+        "missing": ["It's the check of another service, so its log isn't on GitHub"],
+    }]);
+    assert_eq!(case.data()["failed_checks"], told);
+    // Its page can have a login in its address.
+    case.pages = vec![
+        (check(), "https://other.example".into()),
+        (of_other_service(), format!("https://sonar.example/{TOKEN}")),
+    ];
+    told[0]["page"] = "https://sonar.example/***".into();
+    assert_eq!(case.data()["failed_checks"], told);
 }
 
 #[test]

@@ -112,6 +112,13 @@ pub enum Need {
     ConflictUnclear,
     /// A check that no agent can help with.
     CheckNeedsYou(String),
+    /// The check of another service failed. GitHub has no log of it, so an agent could only
+    /// guess why.
+    CheckElsewhere {
+        name: String,
+        /// Where the service says more.
+        page: Option<String>,
+    },
     /// Nobody can prove that it is clean.
     Unproven(Vec<Gap>),
     /// The team has the pull request, and these came up since.

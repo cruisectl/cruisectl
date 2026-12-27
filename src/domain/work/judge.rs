@@ -1,7 +1,9 @@
 //! What the state of a pull request means for its work.
 
 use super::copilot::is_about_copilot;
-use super::points::{checks_to_fix, fixable_points, places, startup_failures};
+use super::points::{
+    checks_to_fix, fixable_points, is_for_agent, page_of, places, startup_failures,
+};
 use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
 use super::{
@@ -82,28 +84,42 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     if facts.findings.is_none() {
         return Verdict::Wait(Why::OwnReview);
     }
+    // The others go along if an agent starts anyway.
+    let has_work = open.iter().any(is_for_agent);
     let of_title = || {
         let runs = title::stale_runs(work, facts).into_iter();
         // After a fix, all checks start anew by themselves.
         let mut again = runs
-            .filter(|_| open.is_empty())
+            .filter(|_| !has_work)
             .map(|run| start_again(work, e, run));
         again.find(|verdict| !matches!(verdict, Verdict::Ask(_)))
     };
     let rerun = rerun(work, e, &flaws, &gaps).or_else(of_title);
     match rerun {
         Some(verdict @ (Verdict::Rerun { .. } | Verdict::Wait(_))) => verdict,
-        _ if !open.is_empty() => fix(work, facts, open),
+        _ if has_work => fix(work, facts, open),
         Some(verdict) => verdict,
         None if facts.wants_review => Verdict::Review,
         None => match disputes(work, facts) {
             disputes if disputes.is_empty() => {
-                let copilot = copilot(work, facts, &gaps);
-                copilot.unwrap_or_else(|| without_points(work, e, &flaws, gaps))
+                let elsewhere = failed_elsewhere(work, facts).map(Verdict::Ask);
+                let copilot = || copilot(work, facts, &gaps);
+                let next = elsewhere.or_else(copilot);
+                next.unwrap_or_else(|| without_points(work, e, &flaws, gaps))
             }
             disputes => Verdict::Ask(Need::Disputed(disputes)),
         },
     }
+}
+
+/// The first failed check that only another service knows more about.
+fn failed_elsewhere(work: &Work, facts: &Facts) -> Option<Need> {
+    let failed = checks_to_fix(work, facts);
+    let check = failed.iter().find(|check| check.run.is_none())?;
+    Some(Need::CheckElsewhere {
+        name: check.name.clone(),
+        page: page_of(check),
+    })
 }
 
 /// What the review by Copilot still needs, if this commit was to get one. It is only looked at
