@@ -207,6 +207,19 @@ fn comment(body: &str) -> Deed {
 
 /// Why an agent has rejected the remark of an AI. The engine says that others may read this.
 fn with_reason(size: (u16, u16), reason: &str, change: impl Fn(&mut Thread)) -> Ui {
+    let reasons = |id| vec![(id, reason.into())];
+    let mut ui = with_reasons(snapshot(), reasons, change);
+    ui.size = size;
+    ui.click("Coverage is 85%.");
+    ui
+}
+
+/// `reasons` gets the ID of the remark.
+fn with_reasons(
+    data: Snapshot,
+    reasons: impl Fn(RemarkId) -> Vec<(RemarkId, String)>,
+    change: impl Fn(&mut Thread),
+) -> Ui {
     let to_threads = threads(|all: &mut Vec<Thread>| {
         let has = |thread: &Thread| thread.remarks[0].text.contains("to_zoned");
         let at = all.iter().position(has).expect("a thread");
@@ -218,18 +231,15 @@ fn with_reason(size: (u16, u16), reason: &str, change: impl Fn(&mut Thread)) -> 
         change(&mut thread);
         all.insert(0, thread);
     });
-    let mut ui = tab_with(snapshot(), pr(90), REVIEW, |content| {
+    let mut ui = tab_with(data, pr(90), REVIEW, |content| {
         to_threads(content);
         if let Content::Talk(talk) = content {
-            let id = talk.threads[0].remarks[0].id.clone();
-            talk.for_others = vec![(id, reason.into())];
+            talk.for_others = reasons(talk.threads[0].remarks[0].id.clone());
         }
     });
-    ui.size = size;
-    ui.click("Coverage is 85%.");
+    ui.size = (120, 40);
     ui
 }
-
 const WHY_NOTE: &str = "An agent wrote why. Check that everybody may read it, and change it as \
     you like. It gets public under your name.";
 
@@ -242,6 +252,33 @@ fn why_an_agent_has_rejected_it_is_posted_after_the_user_has_read_it() {
     assert!(!words(&ui).contains(NOTE), "{}", ui.text());
     let text = "This stays as it is.\n\nClocks don't matter.";
     assert_eq!(deed(&ui.ctrl('s')), reply(text));
+}
+
+#[test]
+fn the_reason_of_another_remark_is_never_offered() {
+    for has_own in [true, false] {
+        let reasons = |id| {
+            let other = (RemarkId("other".into()), "Of another one.".into());
+            let own = has_own.then(|| (id, "Its own.".into()));
+            [other].into_iter().chain(own).collect()
+        };
+        let mut ui = with_reasons(snapshot(), reasons, |_| {});
+        ui.click("Coverage is 85%.");
+        ui.keys("c");
+        assert!(!ui.shows("Of another one."), "{}", ui.text());
+        assert_eq!(ui.shows("Its own."), has_own, "{}", ui.text());
+    }
+}
+
+/// Those are words of the user.
+#[test]
+fn a_text_that_was_kept_is_not_called_the_reason_of_an_agent() {
+    let data = with_kept(reply("I'll look on Monday."));
+    let mut ui = with_reasons(data, |id| vec![(id, "Its own.".into())], |_| {});
+    ui.click("Coverage is 85%.");
+    ui.keys("c");
+    assert!(!words(&ui).contains("An agent wrote"), "{}", ui.text());
+    assert_eq!(deed(&ui.ctrl('s')), reply("I'll look on Monday."));
 }
 
 #[test]

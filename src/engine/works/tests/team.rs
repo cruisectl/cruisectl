@@ -183,6 +183,7 @@ pub struct Team {
     /// How long Jira takes for its answer.
     pub story_takes: Mutex<Duration>,
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
     /// The criteria that were read before and still count while Jira is silent.
@@ -218,6 +219,7 @@ impl Team {
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
+            reasons: ReasonTurn::default(),
             is_silent: AtomicBool::new(false),
             known: Mutex::default(),
             jira: Mutex::default(),
@@ -276,6 +278,7 @@ impl Team {
             answers: world.clone(),
             clock: outside.clock.clone(),
             hidden: self.hidden.clone(),
+            reasons: self.reasons.clone(),
         };
         Outside {
             runner: Arc::new(crew),

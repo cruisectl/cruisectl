@@ -85,6 +85,42 @@ async fn a_silent_github_holds_nobody_up_for_long() {
     assert!(took < Duration::from_secs(10), "{took:?}");
 }
 
+/// With a long story it takes a while, and the same thread answers all windows.
+#[test]
+fn the_engine_goes_on_while_the_reasons_are_written() {
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().start_paused(true);
+    let runtime = runtime.max_blocking_threads(1).build().expect("a runtime");
+    runtime.block_on(async {
+        let (stage, _, pr) = rejected(true).await;
+        // The only thread for slow things is busy.
+        let (go_on, wait) = std::sync::mpsc::channel::<()>();
+        let busy = tokio::task::spawn_blocking(move || wait.recv());
+        let mut shown = Box::pin(reasons(&stage, &pr, &[WHY]));
+        for _ in 0..1_000 {
+            tokio::select! {
+                biased;
+                early = &mut shown => panic!("it held up the engine: {early:?}"),
+                () = tokio::task::yield_now() => {}
+            }
+        }
+        go_on.send(()).expect("it waits");
+        busy.await.expect("it ends").expect("a word");
+        assert_eq!(shown.await, all_of(&[WHY]));
+    });
+}
+
+/// One that takes too long can't be stopped at once, and the window asks again and again.
+#[tokio::test(start_paused = true)]
+async fn reasons_are_never_written_twice_at_once() {
+    let (stage, _, pr) = rejected(true).await;
+    let turn = &stage.team.as_ref().expect("a team").reasons;
+    let first = turn.take().await;
+    assert_eq!(reasons(&stage, &pr, &[WHY]).await, [None]);
+    drop(first);
+    assert_eq!(reasons(&stage, &pr, &[WHY]).await, all_of(&[WHY]));
+}
+
 #[tokio::test(start_paused = true)]
 async fn without_the_work_nobody_knows_what_is_private() {
     let (mut stage, _, pr) = rejected(false).await;
