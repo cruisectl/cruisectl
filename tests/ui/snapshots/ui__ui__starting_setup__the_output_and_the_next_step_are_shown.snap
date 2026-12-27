@@ -1,0 +1,27 @@
+---
+source: tests/ui/starting_setup.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
+ │  Repo     ← shop/billing-api (1 of 2) →                                    │
+ │  Agent    Claude Code                                                      │
+ │  Story    ← goes from To Do to In Progress →                               │
+ │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │                                                                            │
+ │  You tell the agent (rows 2 to 2 of 2):                                    │
+ │  Don't push.                                                               │
+ │ ▌The setup wrote this (rows 38 to 40 of 40):                               │
+ │  npm says 38                                                               │
+ │  npm says 39                                                               │
+ │  npm says 40                                                               │
+ │ The setup "npm ci" failed with exit code 1, so no agent has started. It    │
+ │ could not reach everything: example.com isn't on the list of allowed       │
+ │ hosts. Add the servers that it needs to "package_servers" in your          │
+ │ settings.                                                                  │
+ │ The branch was on GitHub already.                                          │
+ │ Ctrl+s Start   Tab Next   Ctrl+e Editor   Esc Cancel                       │
+ └────────────────────────────────────────────────────────────────────────────┘
