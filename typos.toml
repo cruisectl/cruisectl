@@ -24,6 +24,8 @@ ist = "ist"
 reproduktion = "reproduktion"
 # French.
 sur = "sur"
+# A Linux.
+endeavour = "endeavour"
 # Jest skips the tests in it.
 xdescribe = "xdescribe"
 # TestNG runs tests of Java.
