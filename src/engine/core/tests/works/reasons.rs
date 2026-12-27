@@ -3,9 +3,14 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::domain::{Answered, Content, OwnAnswer, PrId, RemarkId, Subject, Talk, Thread, samples};
+use crate::domain::fixtures::pr;
+use crate::domain::{
+    Answered, Content, OwnAnswer, Pr, PrId, RemarkId, Repo, RepoRight, Subject, Talk, Thread,
+    samples,
+};
 use crate::engine::hosting::Here;
 use crate::engine::works::{AnswerChange, Answers as _};
+use crate::ports::{GitHubData, GitHubFetched};
 
 fn own(why: &str, by_agent: bool) -> OwnAnswer {
     OwnAnswer {
@@ -39,6 +44,32 @@ fn talk(names: &[&str]) -> Talk {
     }
 }
 
+/// The list with this pull request.
+fn listed(id: &PrId) -> GitHubFetched {
+    GitHubFetched {
+        data: Some(GitHubData {
+            me: None,
+            prs: vec![Pr {
+                id: id.clone(),
+                ..pr(1)
+            }],
+            repos: vec![Repo {
+                id: REPO.into(),
+                default_branch: Some("main".into()),
+                right: RepoRight::Write,
+                synced_at: None,
+                knows_prs: true,
+                quick_environments: Vec::new(),
+            }],
+            runs: Vec::new(),
+        }),
+        missing: Vec::new(),
+        cut: Vec::new(),
+        gone: Vec::new(),
+        problems: Vec::new(),
+    }
+}
+
 async fn look(office: &Office, pr: &PrId) -> Talk {
     let at = Subject::Talk(pr.clone());
     match *office.t.engine.look_at(at).await.expect("a talk") {
@@ -51,7 +82,7 @@ async fn look(office: &Office, pr: &PrId) -> Talk {
 async fn only_harmless_reasons_of_an_agent_come_with_the_comments() {
     let office = Office::open(Plan::default()).await;
     office.begin().await;
-    let pr = office
+    let id = office
         .until_phase(Phase::Clean)
         .await
         .pr
@@ -61,9 +92,9 @@ async fn only_harmless_reasons_of_an_agent_come_with_the_comments() {
         ("private", own("It is a secret.", true)),
         ("mine", own("I like it.", false)),
         (
-            "fixed",
+            "seen",
             OwnAnswer {
-                answer: Answered::Resolved,
+                answer: Answered::Seen,
                 ..own("", true)
             },
         ),
@@ -75,11 +106,13 @@ async fn only_harmless_reasons_of_an_agent_come_with_the_comments() {
         was: None,
         now: Some(own.clone()),
     });
+    office.t.fake.tell_github(listed(&id));
+    office.t.engine.sync().await;
     let here = Here::new(&office.t.engine);
-    let saved = here.change(&pr, changes.collect()).await;
+    let saved = here.change(&id, changes.collect()).await;
     assert_eq!(saved, Ok(()));
 
-    let seen = look(&office, &pr).await;
+    let seen = look(&office, &id).await;
 
     let expected = [(RemarkId("fine".into()), "NOBODY PAYS IN YEN.".to_string())];
     assert_eq!(seen.for_others, expected);

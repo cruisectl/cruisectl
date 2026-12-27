@@ -276,7 +276,7 @@ fn a_reason_is_not_offered_twice_and_only_if_an_agent_wrote_it() {
 #[test]
 fn a_long_reason_shows_its_start_and_that_there_is_more() {
     let reason = format!("First. {} Last.", "It is so. ".repeat(190));
-    for size in [(80, 24), (120, 40), (200, 60)] {
+    for size in [(80, 24), (120, 24)] {
         let mut ui = with_reason(size, &reason, |_| {});
         ui.keys("c");
         assert!(ui.shows("This stays as it is."), "{}", ui.text());

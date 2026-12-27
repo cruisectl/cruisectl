@@ -41,7 +41,12 @@ async fn a_reason_tells_the_story_only_where_not_everybody_reads_it() {
 
     let (stage, _, pr) = rejected(true).await;
     let shown = reasons(&stage, &pr, &texts).await;
-    assert_eq!(shown, [Some(WHY.into()), None]);
+    let without = "The story is \"the story\", so this stays.";
+    assert_eq!(shown, all_of(&[WHY, without]));
+
+    // In pieces, it can't be taken out, so nobody gets any of it.
+    let pieces = ["- Pay\n- by\n- card"];
+    assert_eq!(reasons(&stage, &pr, &pieces).await, [None]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -52,9 +57,12 @@ async fn a_reason_never_names_a_login_or_a_folder_of_this_computer() {
         "It is **Hunter**22.",
         "I looked into /home/alex/billing/a.rs.",
     ];
-    for text in reasons(&stage, &pr, &texts).await.into_iter().flatten() {
-        assert!(!text.contains(LOGIN) && !text.contains("alex"), "{text}");
-    }
+    let shown = reasons(&stage, &pr, &texts).await;
+    let shown = shown.iter().flatten();
+    let shown = shown.cloned().collect::<Vec<_>>().join("\n");
+    assert!(shown.contains("only for tests"), "{shown}");
+    assert!(!shown.replace('*', "").contains(LOGIN), "{shown}");
+    assert!(!shown.contains("alex"), "{shown}");
 }
 
 /// Nobody knows whether everybody can read it.
@@ -63,7 +71,7 @@ async fn a_repo_that_nobody_could_look_at_counts_as_public() {
     let (stage, _, pr) = rejected(false).await;
     stage.world.truth().plan.hides_repo = true;
     let shown = reasons(&stage, &pr, &[WHY, TITLE]).await;
-    assert_eq!(shown, [Some(WHY.into()), None]);
+    assert_eq!(shown, all_of(&[WHY, "the story"]));
 }
 
 /// Somebody waits for the comments.
