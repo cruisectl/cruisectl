@@ -1,4 +1,6 @@
-//! A made-up Codex in a terminal, where the user watches.
+//! A made-up Codex, first in a terminal, where the user watches.
+
+mod steps;
 
 use serde_json::{Value, json};
 
@@ -42,6 +44,7 @@ impl Codex {
              settings=\"$CODEX_HOME/config.toml\"
              grep -A1 -F \"[projects.\\\"$PWD\\\"]\" \"$settings\" |
                  grep -q 'trust_level = \"untrusted\"' && policy=UnlessTrusted
+             ! grep -qx 'approval_policy = \"never\"' \"$settings\" || policy=Never
              for part in PARTS; do
                  grep -q \"^$part = false\" \"$settings\" || parts=\"$parts$part, \"
              done

@@ -6,6 +6,7 @@
 
 mod about;
 mod account;
+mod answer;
 mod claude;
 mod codex;
 mod company;

@@ -1,4 +1,4 @@
-//! Codex in a terminal, and whether it asks the user there.
+//! Codex in a terminal, and whether it asks the user there, or nobody in a step.
 //!
 //! In a folder without trust it asks before each command and each change of a file. But a
 //! company can switch that off without a word, and so could a later version. So it is asked
@@ -10,8 +10,8 @@ use serde_json::Value;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
-use super::home::{self, StepHome};
-use super::settings::{ALWAYS, OFF};
+use super::home::{self, StepHome, Use};
+use super::settings::{ALWAYS, OFF, Questions};
 use crate::agent::home::HomeError;
 use crate::agent::refusal::Refusal;
 use crate::agent::start::crashed;
@@ -27,6 +27,8 @@ const AFTER: Version = Version(1, 0, 0);
 
 const ASKS_NOTHING: &str = "Codex doesn't say that it would ask you before it changes files or \
     runs commands, so the agent didn't start. Update cruisectl, or choose another AI program.";
+const REFUSES_ALL: &str = "Codex doesn't say that it would work without asking, and nobody could \
+    answer it in this step. Update cruisectl, or choose another AI program.";
 const CANT_GO_ON: &str = "Codex can't go on with an earlier conversation in a terminal yet. Start \
     a new agent for the story.";
 const ODD_FOLDER: &str = "The work folder has a name that isn't text, so Codex can't use it.";
@@ -40,18 +42,27 @@ impl Runner {
         place: &AgentPlace,
         conversation: Conversation,
     ) -> Result<(AgentHome, StepHome), Refusal> {
-        let unusable = |why: &str| Refusal::Home(HomeError::Unusable(why.into()));
         if conversation.is_started {
             return Err(unusable(CANT_GO_ON));
         }
         let stop = CancellationToken::new();
-        let version = self.ask_program(PROGRAM, &["--version"], place, None, &stop);
+        self.codex_home(place, Use::Terminal, &stop).await
+    }
+
+    /// Checks the version first, since others may not keep to our settings.
+    pub(super) async fn codex_home(
+        &self,
+        place: &AgentPlace,
+        how: Use,
+        stop: &CancellationToken,
+    ) -> Result<(AgentHome, StepHome), Refusal> {
+        let version = self.ask_program(PROGRAM, &["--version"], place, None, stop);
         check_version(&version.await?.whole()?).map_err(Refusal::Version)?;
 
         let folder = place.folder.to_str().ok_or_else(|| unusable(ODD_FOLDER))?;
         let (data_dir, folder) = (self.data_dir.clone(), folder.to_string());
         let company = self.company_folder(PROGRAM);
-        let opening = spawn_blocking(move || home::open(&data_dir, &folder, company));
+        let opening = spawn_blocking(move || home::open(&data_dir, &folder, how, company));
         let opened = opening.await.map_err(crashed)?.map_err(Refusal::Home);
         let (home, step, values) = opened?;
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -59,37 +70,57 @@ impl Runner {
         Ok((home, step))
     }
 
-    /// Asks Codex what it makes of the settings in its home. It has the key then, but no
-    /// network, and can change nothing in the folder.
+    /// Whether Codex would ask the user in this home.
     pub(in crate::agent) async fn codex_asks(
         &self,
         home: &AgentHome,
         place: &AgentPlace,
     ) -> Result<(), Refusal> {
         let stop = CancellationToken::new();
+        self.check_questions(home, place, Questions::User, &stop)
+            .await
+    }
+
+    /// Asks Codex what it makes of the settings in its home. It has the key then, but no
+    /// network, and can change nothing in the folder.
+    pub(super) async fn check_questions(
+        &self,
+        home: &AgentHome,
+        place: &AgentPlace,
+        questions: Questions,
+        stop: &CancellationToken,
+    ) -> Result<(), Refusal> {
         let question = ["doctor", "--json"];
-        let asked = self.ask_program(PROGRAM, &question, place, Some(home.clone()), &stop);
+        let asked = self.ask_program(PROGRAM, &question, place, Some(home.clone()), stop);
         // It ends with an error, because it looks for the network too.
         let answer = asked.await?.text;
         let about: Value = serde_json::from_str(&answer).map_err(|_| Refusal::Silent)?;
-        if asks(&about["checks"]) {
+        let (policy, why) = match questions {
+            Questions::User => ("UnlessTrusted", ASKS_NOTHING),
+            Questions::Never => ("Never", REFUSES_ALL),
+        };
+        if keeps_to(&about["checks"], policy) {
             Ok(())
         } else {
-            Err(Refusal::Home(HomeError::Unusable(ASKS_NOTHING.into())))
+            Err(unusable(why))
         }
     }
 }
 
+fn unusable(why: &str) -> Refusal {
+    Refusal::Home(HomeError::Unusable(why.into()))
+}
+
 /// Its own verdict is "ok" also if a company has changed how it asks, so only the values
 /// count. One that is missing is no yes.
-fn asks(checks: &Value) -> bool {
+fn keeps_to(checks: &Value, wanted: &str) -> bool {
     let policy = &checks["sandbox.helpers"]["details"]["approval policy"];
     let settings = &checks["config.load"]["details"];
     let Some(parts) = settings["enabled feature flags"].as_str() else {
         return false;
     };
     let parts: Vec<_> = parts.split(", ").collect();
-    policy == "UnlessTrusted"
+    policy == wanted
         && settings["mcp servers"] == "0"
         && parts.contains(&ALWAYS)
         && !OFF.iter().any(|part| parts.contains(part))

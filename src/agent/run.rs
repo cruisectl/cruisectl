@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::about::About;
 use super::claude::Claude;
+use super::codex::Codex;
 use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
@@ -379,9 +380,8 @@ fn agent_for(job: &StepJob) -> Result<Agent, String> {
     match choice.program {
         ai::Program::Claude => Ok(Agent::Claude(Box::new(Claude::new(job)))),
         ai::Program::OpenCode => Ok(Agent::OpenCode(Box::new(OpenCode::new(job)?))),
-        ai::Program::Copilot | ai::Program::Codex => {
-            Err(format!("{name} can't work on a story by itself yet"))
-        }
+        ai::Program::Codex => Ok(Agent::Codex(Box::new(Codex::new(job)))),
+        ai::Program::Copilot => Err(format!("{name} can't work on a story by itself yet")),
     }
 }
 
