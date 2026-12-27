@@ -18,7 +18,7 @@ pub enum AiError {
     )]
     NotInstalled(Program),
     #[error(
-        "{} isn't logged in. Run this in a terminal: {}{}",
+        "{} isn't logged in. Run \"{}\" in a terminal.{}",
         program.name(),
         program.login_command(),
         note(*program, left_out).map(|text| format!("\n{text}")).unwrap_or_default()
@@ -29,7 +29,7 @@ pub enum AiError {
     },
     #[error(
         "{} has to log in once for cruisectl, because it runs here with settings of its own. Run \
-         this in a terminal: {command}{}",
+         \"{command}\" in a terminal.{}",
         program.name(),
         note(*program, left_out).map(|text| format!("\n{text}")).unwrap_or_default()
     )]
@@ -122,7 +122,7 @@ pub enum AiError {
     #[error("{} gave no usable answer. Try again.", .0.name())]
     Unusable(Program),
     #[error(
-        "{} stopped with an error{}. To see why, run it in a terminal: {}",
+        "{} stopped with an error{}. To see why, run \"{}\" in a terminal.",
         program.name(),
         code.map(|code| format!(" (exit code {code})")).unwrap_or_default(),
         program.command()
@@ -197,5 +197,43 @@ pub(super) fn explain(program: Program, text: &str, code: Option<i32>) -> AiErro
         AiError::UnknownModel(program)
     } else {
         AiError::Failed { program, code }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Another sentence can follow, and the user has to see where the command ends.
+    #[test]
+    fn a_command_to_type_has_a_clear_end() {
+        let program = Program::Copilot;
+        let left_out = Vec::new();
+        let login = AiError::NotLoggedIn { program, left_out };
+        assert!(
+            login
+                .to_string()
+                .ends_with("Run \"copilot login\" in a terminal.")
+        );
+
+        let once = AiError::LogInOnce {
+            program,
+            command: "COPILOT_HOME='/home/alex/a b' copilot login".into(),
+            left_out: vec!["GH_TOKEN"],
+        };
+        let once = once.to_string();
+        let first = once.lines().next().expect("a line");
+        let run = "Run \"COPILOT_HOME='/home/alex/a b' copilot login\" in a terminal.";
+        assert!(first.ends_with(run), "{first}");
+
+        let failed = AiError::Failed {
+            program,
+            code: None,
+        };
+        let failed = failed.to_string();
+        assert!(
+            failed.ends_with("run \"copilot\" in a terminal."),
+            "{failed}"
+        );
     }
 }

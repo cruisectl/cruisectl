@@ -14,7 +14,7 @@ use crate::secrets::{SecretError, SecretStore};
 const NEW_LOGIN: &str = "example.atlassian.net\nalex@example.com\n";
 const AFTER_LOGIN: &str = "Your Jira account is saved, but not your board.";
 
-fn make_repo(world: &World, name: &str) {
+pub(super) fn make_repo(world: &World, name: &str) {
     let git = world.temp.path().join("work").join(name).join(".git");
     std::fs::create_dir_all(&git).expect("create");
     let config = format!("[remote \"origin\"]\n\turl = git@github.com:shop/{name}.git\n");

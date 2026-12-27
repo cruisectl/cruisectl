@@ -150,7 +150,7 @@ impl Place {
         Ok(start)
     }
 
-    fn file(&self, path: &Path) -> io::Result<fs::File> {
+    pub fn file(&self, path: &Path) -> io::Result<fs::File> {
         let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
         let folder = self.below(path.parent().unwrap_or(Path::new("")))?;
         // A pipe that was put there by now would let us wait forever.

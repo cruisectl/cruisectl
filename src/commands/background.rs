@@ -299,7 +299,7 @@ fn may_interrupt(
     Ok(["y", "yes"].contains(&answer.trim().to_lowercase().as_str()))
 }
 
-pub(super) fn ask(context: &mut Context, question: &str) -> io::Result<String> {
+fn ask(context: &mut Context, question: &str) -> io::Result<String> {
     write!(context.output, "{question}")?;
     context.output.flush()?;
     let mut answer = String::new();

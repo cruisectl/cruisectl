@@ -166,6 +166,17 @@ impl World {
         input: &str,
         work: impl FnOnce(&mut Context) -> Result<(), String>,
     ) -> Outcome {
+        self.with_talk(None, flags, input, work)
+    }
+
+    /// The same with something else than lines of text for the setup.
+    pub fn with_talk(
+        &self,
+        talk: Option<&mut dyn Talk>,
+        flags: String,
+        input: &str,
+        work: impl FnOnce(&mut Context) -> Result<(), String>,
+    ) -> Outcome {
         let mut output = Vec::new();
         let mut input = Cursor::new(input);
         let reads = Cell::new(0);
@@ -202,6 +213,7 @@ impl World {
             input: &mut input,
             output: &mut output,
             hidden: &hidden,
+            other_talk: talk.map(|talk| talk as &mut dyn Talk),
             store: self.keyring.clone().unwrap_or(self.store.clone()),
             keyring_limit: self.keyring_limit,
             tell_limit: self.tell_limit,

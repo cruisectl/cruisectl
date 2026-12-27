@@ -11,11 +11,13 @@ use super::error::Failed;
 use super::line::{WHOLE_READ_OF_USER, Whose};
 use super::reader::{Hands, Reader};
 use super::repos::{Lists, Watched};
+use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
     changes, deeds, deployments, failure, file, merge_plan, now, repos, talk, texts, workflows,
+    writers,
 };
-use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Sha, Subject};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT,
     LoginProblem, PortError, PrTexts, Sent, other_login,
@@ -30,12 +32,17 @@ const _: () = assert!(WHOLE_READ_OF_USER.as_secs() < LOOK_LIMIT.as_secs());
 pub struct GitHubCloud {
     client: Client,
     lists: Lists,
+    tests: TestHistory,
 }
 
 impl GitHubCloud {
     pub fn new(client: Client, watched: Watched) -> Self {
         let lists = Lists::new(watched);
-        Self { client, lists }
+        Self {
+            client,
+            lists,
+            tests: TestHistory::default(),
+        }
     }
 
     /// The settings changed, and the login is still the same.
@@ -71,7 +78,7 @@ impl GitHubCloud {
                 plan.map(Content::NewPr)
             }
             Subject::Failure { repo, run, attempt } => {
-                let read = failure::read(on, repo, *run, *attempt).await;
+                let read = failure::read(on, &self.tests, repo, *run, *attempt).await;
                 read.map(Content::Failure)
             }
             Subject::Log {
@@ -126,6 +133,10 @@ impl GitHub for GitHubCloud {
 
     async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
+    }
+
+    async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
+        Ok(writers::read(&self.reader().for_user(), repo, person).await?)
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {

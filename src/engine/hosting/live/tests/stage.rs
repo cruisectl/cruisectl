@@ -65,6 +65,9 @@ pub struct Now {
     pub before: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
+    /// What the agent gets there: servers with packages, and folders with programs.
+    pub servers: Vec<String>,
+    pub tools: Vec<PathBuf>,
     pub login_opens: Result<(), NotOpened>,
     pub looks: Result<Look, Failure>,
     /// What isn't saved while an agent works.
@@ -98,6 +101,8 @@ impl Fake {
             before: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
+            servers: Vec::new(),
+            tools: Vec::new(),
             login_opens: Ok(()),
             looks: Ok(Look {
                 commit: Some(commit()),
@@ -180,9 +185,12 @@ impl LiveFolders for Fake {
                 git: "/git".into(),
                 covered: Vec::new(),
                 reads: Vec::new(),
-                tools: Vec::new(),
+                tools: now.tools.clone(),
                 temp: "/temp".into(),
-                network: Network::default(),
+                network: Network {
+                    hosts: now.servers.clone(),
+                    ..Network::default()
+                },
             },
             commit: commit(),
             notes: now.notes.clone(),
@@ -303,11 +311,11 @@ impl Stage {
             std::fs::create_dir(dir.path().join(name)).expect("folder");
         }
         let folder = dir.path().canonicalize().expect("a path").join("folder");
-        let plan = Plan {
-            me: Some("github-alex".into()),
+        let mut plan = Plan {
             is_endless: true,
             ..Plan::default()
         };
+        plan.people.me = Some("github-alex".into());
         let stage = Self {
             engine: engine(&dir),
             fake: Arc::new(Fake::new(folder)),
@@ -353,6 +361,35 @@ impl Stage {
         };
         let outside = outside(&self.world, Arc::new(self.engine.book()));
         Host::new(outside, Arc::new(NoLogins), Arc::new(read))
+    }
+
+    /// The settings and the folders give an agent all that they can. Returns the lines that
+    /// do it.
+    pub fn give_all(&self) -> [&'static str; 3] {
+        let lines = [
+            "continue_after_limit = true\n",
+            "package_servers = [\"registry.npmjs.org\"]\n",
+            "tools = [\"~/tools\"]\n",
+        ];
+        let [on_top, of_the_repo @ ..] = lines;
+        *self.settings.lock().expect("no panic") =
+            format!("{on_top}{}", of_repo(&of_the_repo.concat()));
+        let tools = self.dir.path().join("tools");
+        std::fs::create_dir(&tools).expect("folder");
+        let mut now = self.fake.now();
+        now.servers = vec!["registry.npmjs.org".into()];
+        now.tools = vec![tools.canonicalize().expect("it is there")];
+        lines
+    }
+
+    /// The user takes this out of the settings while an agent starts.
+    pub fn take_out_meanwhile(&self, line: &'static str) {
+        let settings = self.settings.clone();
+        self.fake.now().meanwhile = Some(Box::new(move || {
+            let mut settings = settings.lock().expect("no panic");
+            assert!(settings.contains(line));
+            *settings = settings.replace(line, "");
+        }));
     }
 
     /// From now on, the engine does what it does by itself.

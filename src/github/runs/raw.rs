@@ -38,6 +38,28 @@ pub struct RawRun {
     head_repository: Option<Place>,
 }
 
+/// What a single attempt says about where it comes from. All of it can be missing.
+#[derive(Debug, Deserialize)]
+pub struct RawOrigin {
+    head_branch: Option<String>,
+    created_at: Option<Timestamp>,
+    run_started_at: Option<Timestamp>,
+    repository: Option<Place>,
+    head_repository: Option<Place>,
+}
+
+impl RawOrigin {
+    /// See [`RawRun::branch`].
+    pub fn branch(&self) -> Option<String> {
+        let (from, repo) = (self.head_repository.as_ref(), self.repository.as_ref()?);
+        Some(branch(self.head_branch.as_deref(), from, repo))
+    }
+
+    pub fn started(&self) -> Option<Timestamp> {
+        self.run_started_at.or(self.created_at)
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct Place {
     id: u64,
@@ -74,6 +96,18 @@ fn file(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+fn branch(name: Option<&str>, from: Option<&Place>, repo: &Place) -> String {
+    let branch = name.unwrap_or(NO_BRANCH);
+    match from {
+        Some(place) if place.id == repo.id => branch.into(),
+        Some(place) => {
+            let owner = place.full_name.split('/').next().unwrap_or(UNKNOWN);
+            format!("{owner}:{branch}")
+        }
+        None => format!("{UNKNOWN}:{branch}"),
+    }
+}
+
 impl RawRun {
     pub fn file(&self) -> &str {
         file(&self.path)
@@ -93,15 +127,8 @@ impl RawRun {
 
     /// The branch, with its owner if it is one of a fork: a fork has a `main` too.
     fn branch(&self) -> String {
-        let branch = self.head_branch.as_deref().unwrap_or(NO_BRANCH);
-        match &self.head_repository {
-            Some(place) if place.id == self.repository.id => branch.into(),
-            Some(place) => {
-                let owner = place.full_name.split('/').next().unwrap_or(UNKNOWN);
-                format!("{owner}:{branch}")
-            }
-            None => format!("{UNKNOWN}:{branch}"),
-        }
+        let from = self.head_repository.as_ref();
+        branch(self.head_branch.as_deref(), from, &self.repository)
     }
 
     /// What only runs share that can replace each other. The ID of a workflow stays the
@@ -128,6 +155,7 @@ impl RawRun {
             pr: None,
             state: state(self.status.as_deref(), self.conclusion.as_deref()),
             jobs: None,
+            waits_for: None,
             at: self.run_started_at.unwrap_or(self.created_at),
         }
     }

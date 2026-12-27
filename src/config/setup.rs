@@ -8,7 +8,7 @@ use std::io;
 use std::path::Path;
 
 pub use find::{FoundRepo, find_repos, github_remote};
-pub use talk::Talk;
+pub use talk::{Lines, Talk, Wait, wait_for};
 
 use super::edit::{Added, EditError, add_repo, has_repo};
 use super::{Config, JiraConfig, cloud_site, expand_home, is_email};
@@ -20,6 +20,9 @@ pub enum SetupError {
     /// Only the caller knows what is saved by then.
     #[error("Setup was cancelled.")]
     Cancelled,
+    /// The user wants to go on without the step of this question.
+    #[error("This step was left out.")]
+    Skipped,
     #[error("Setup failed: {0}. Try again.")]
     Io(#[from] io::Error),
     #[error(transparent)]
@@ -33,8 +36,12 @@ pub struct Target<'a> {
 }
 
 /// Asks for a folder and saves each of its repos as soon as its projects are known.
-/// `settings` are those of now, whose repos are left out.
-pub fn add_repos(target: &Target, settings: &Config, talk: &mut Talk) -> Result<(), SetupError> {
+/// `settings` are those of now, whose repos are left out. Returns whether one was saved.
+pub fn add_repos(
+    target: &Target,
+    settings: &Config,
+    talk: &mut dyn Talk,
+) -> Result<bool, SetupError> {
     let found = ask_repos(talk, target.home, !settings.repos.is_empty())?;
     add_found(target, settings, &found, talk)
 }
@@ -43,26 +50,40 @@ fn add_found(
     target: &Target,
     settings: &Config,
     found: &[FoundRepo],
-    talk: &mut Talk,
-) -> Result<(), SetupError> {
+    talk: &mut dyn Talk,
+) -> Result<bool, SetupError> {
     let is_new = |repo: &&FoundRepo| !has_repo(settings, &repo.path);
     let new: Vec<_> = found.iter().filter(is_new).collect();
     if new.is_empty() && !found.is_empty() {
         talk.say("All repos there are in your settings already.")?;
     }
+    let named = new.iter().map(|repo| {
+        let short = shorten(&repo.path, target.home);
+        (expand_home(&short, target.home) == repo.path).then_some(short)
+    });
+    let named: Vec<_> = named.collect();
+    let ticked = tick_repos(talk, named.iter().flatten().cloned().collect())?;
     let mut has_added = false;
-    for FoundRepo { path, .. } in new {
-        let short = shorten(path, target.home);
-        if expand_home(&short, target.home) != *path {
+    for (FoundRepo { path, .. }, named) in new.into_iter().zip(named) {
+        let Some(short) = named else {
+            let short = shorten(path, target.home);
             talk.say(&format!(
                 "{short} is left out, as its name isn't valid UTF-8. \
                  Rename the folder to add it."
             ))?;
             continue;
+        };
+        if !ticked.contains(&short) {
+            continue;
         }
-        let projects = talk.ask(&format!(
-            "Jira projects for {short}, such as PAY, OPS (Enter for none)"
-        ))?;
+        let question = format!("Jira projects for {short}, such as PAY, OPS (Enter for none)");
+        let projects = match talk.ask(&question, None) {
+            Err(SetupError::Skipped) => {
+                talk.say(&format!("{short} is left out."))?;
+                continue;
+            }
+            projects => projects?,
+        };
         let projects = projects.split([',', ' ']).filter(|x| !x.is_empty());
         let projects: Vec<_> = projects.map(str::to_string).collect();
         let said = match add_repo(target.file, target.home, path, &projects)? {
@@ -78,14 +99,31 @@ fn add_found(
     if has_added {
         talk.say("No agent may see their code yet. List agents for a repo to allow them.")?;
     }
-    Ok(())
+    Ok(has_added)
+}
+
+/// Those of the repos that the user wants.
+fn tick_repos(talk: &mut dyn Talk, mut repos: Vec<String>) -> Result<Vec<String>, SetupError> {
+    if repos.is_empty() {
+        return Ok(repos);
+    }
+    let ticked = match talk.tick("Repos to add", &repos, true) {
+        Err(SetupError::Skipped) => Vec::new(),
+        ticked => ticked?,
+    };
+    let mut at = 0..;
+    repos.retain(|_| at.next().is_some_and(|at| ticked.contains(&at)));
+    Ok(repos)
 }
 
 /// Asks for the site and the email. Enter takes the one from `before`.
-pub fn ask_account(talk: &mut Talk, before: Option<&JiraConfig>) -> Result<JiraConfig, SetupError> {
+pub fn ask_account(
+    talk: &mut dyn Talk,
+    before: Option<&JiraConfig>,
+) -> Result<JiraConfig, SetupError> {
     let site = loop {
         let question = "Your Jira site, such as example.atlassian.net";
-        let site = talk.ask_again(question, before.map(|jira| &*jira.site))?;
+        let site = talk.ask(question, before.map(|jira| &*jira.site))?;
         if let Some(site) = cloud_site(&site) {
             break site;
         }
@@ -96,7 +134,7 @@ pub fn ask_account(talk: &mut Talk, before: Option<&JiraConfig>) -> Result<JiraC
         )?;
     };
     let email = loop {
-        let email = talk.ask_again("Your Jira email", before.map(|jira| &*jira.email))?;
+        let email = talk.ask("Your Jira email", before.map(|jira| &*jira.email))?;
         if is_email(&email) {
             break email;
         }
@@ -110,15 +148,18 @@ pub fn ask_account(talk: &mut Talk, before: Option<&JiraConfig>) -> Result<JiraC
 }
 
 fn ask_repos(
-    talk: &mut Talk,
+    talk: &mut dyn Talk,
     home: Option<&Path>,
     has_some: bool,
 ) -> Result<Vec<FoundRepo>, SetupError> {
     let which = if has_some { "more" } else { "your" };
     let folder = loop {
-        let answer = talk.ask(&format!(
-            "Folder to search for {which} repos, such as ~/work (Enter to skip)"
-        ))?;
+        let question =
+            format!("Folder to search for {which} repos, such as ~/work (Enter to skip)");
+        let answer = match talk.ask(&question, None) {
+            Err(SetupError::Skipped) => String::new(),
+            answer => answer?,
+        };
         if answer.is_empty() {
             talk.say("You can add [[repos]] to the file later.")?;
             return Ok(Vec::new());

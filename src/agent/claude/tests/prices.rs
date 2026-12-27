@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::agent::PriceBefore;
+use crate::domain::work::Spent;
 
 #[test]
 fn a_price_of_a_whole_conversation_is_not_that_of_the_step() {
@@ -87,5 +88,39 @@ fn work_after_the_result_has_no_known_price() {
         assert_eq!(end.conversation_micro_dollars, None);
         assert_eq!(end.spent.micro_dollars, None);
         assert!(!end.spent.is_price_complete);
+    }
+}
+
+/// Its price of zero can be believed then, unlike that of a crash.
+#[test]
+fn a_start_that_failed_has_cost_nothing() {
+    let end = |price: Value, turns: u64, job: &StepJob, before: &str| {
+        let lines = result(&json!({
+            "subtype": "error_during_execution",
+            "is_error": true,
+            "num_turns": turns,
+            "startup_failure_reason": "org_verify_failed",
+            "total_cost_usd": price,
+        }));
+        let last = lines.lines().last().expect("a result");
+        let (_, end) = read(job, format!("{before}{last}\n").as_bytes(), Some(1));
+        end
+    };
+    for (job, before) in [
+        (job(), PriceBefore::New),
+        (going_on(), PriceBefore::Known(100_000)),
+    ] {
+        let free = end(json!(0), 0, &job, "");
+        assert_eq!(free.spent_since(before), Spent::NO_AGENT);
+        assert_eq!(free.price_after(before), before);
+        let answer = BUILD.lines().find(|line| line.contains("\"assistant\""));
+        let answer = format!("{}\n", answer.expect("an answer"));
+        for other in [
+            end(json!(null), 0, &job, ""),
+            end(json!(0), 1, &job, ""),
+            end(json!(0), 0, &job, &answer),
+        ] {
+            assert_eq!(other.spent_since(before).micro_dollars, None);
+        }
     }
 }

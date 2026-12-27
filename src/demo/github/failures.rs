@@ -1,8 +1,11 @@
 //! Why the runs failed, and the logs of their jobs.
 
+use jiff::SignedDuration;
+
+use super::MAIN;
 use crate::domain::{
-    FailedJob, FailedStep, Failure, FilePlace, Finding, Job, LineKind, Log, LogLine, NoLog, Run,
-    RunState, Source,
+    FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, FilePlace, Finding, Job,
+    LineKind, Log, LogLine, NoLog, Run, RunState, Source,
 };
 
 /// The log of a step that failed.
@@ -12,6 +15,8 @@ struct Made {
     message: (&'static str, usize),
     place: (&'static str, u32),
     is_sure: bool,
+    /// The failed test, and the run of the main branch in which it failed as well.
+    test: (&'static str, Option<u64>),
 }
 
 const DATES: Made = Made {
@@ -38,6 +43,7 @@ test result: FAILED. 47 passed; 1 failed; 0 ignored
     message: ("parse_date_utc FAILED", 3),
     place: ("src/date.rs", 41),
     is_sure: true,
+    test: ("parse_date_utc", None),
 };
 
 const CHECKOUT: Made = Made {
@@ -57,7 +63,23 @@ Timed out waiting for #pay-button
     message: ("Timed out waiting for #pay-button", 2),
     place: ("checkout.spec.ts", 88),
     is_sure: false,
+    test: ("checkout.spec.ts › pays by card", Some(9)),
 };
+
+const ALL_PASSED: &str = "\
+##[group]Run cargo test --locked
+cargo test --locked
+##[endgroup]
+   Compiling billing-api v2.14.0
+    Finished `test` profile in 40.75s
+     Running unittests src/lib.rs
+running 48 tests
+audit::keeps_every_entry ... ok
+export::names_all_columns ... ok
+invoice::adds_up_the_lines ... ok
+refund::never_exceeds_the_payment ... ok
+webhook::is_sent_again_after_a_timeout ... ok
+test result: ok. 48 passed; 0 failed; 0 ignored";
 
 const SO_FAR: &str = "\
 ##[group]Set up job
@@ -66,12 +88,48 @@ Image: ubuntu-24.04
 HEAD is now at 9b27e4d Rename export columns";
 
 pub(super) fn of(run: &Run) -> Failure {
-    let failed = run.known_jobs().iter().filter(|job| job.state.has_failed());
+    let has_failed = |job: &&Job| job.state.has_failed();
+    let (failed, rest): (Vec<&Job>, Vec<&Job>) = run.known_jobs().iter().partition(has_failed);
+    let rest = rest.into_iter().filter(|_| !run.state.has_failed());
     Failure {
-        jobs: failed.map(failed_job).collect(),
+        jobs: failed.into_iter().map(failed_job).collect(),
+        rest: rest.map(in_short).collect(),
+        tests: tests(run),
         is_workflow_broken: false,
-        is_running: run.state == RunState::Running,
+        state: run.state,
         missing: None,
+    }
+}
+
+/// As if two other runs with failed tests had been read before.
+fn tests(run: &Run) -> FailedTests {
+    let failed = run.known_jobs().iter().filter_map(made);
+    let shown = failed.map(|made| {
+        let (name, other) = made.test;
+        let elsewhere = other.map(|other| FailedIn {
+            run: other,
+            attempt: 1,
+            branch: MAIN.into(),
+            at: run.at - SignedDuration::from_hours(24),
+        });
+        FailedTest {
+            name: name.into(),
+            elsewhere: elsewhere.into_iter().collect(),
+            more: 0,
+        }
+    });
+    FailedTests {
+        shown: shown.collect(),
+        more: 0,
+        compared: 2,
+        in_part: 0,
+    }
+}
+
+fn in_short(job: &Job) -> Job {
+    Job {
+        steps: Vec::new(),
+        ..job.clone()
     }
 }
 
@@ -120,7 +178,7 @@ fn made(job: &Job) -> Option<Made> {
     }
 }
 
-/// Only the logs of jobs that failed or still run are made up.
+/// Only the logs of jobs that failed, still run or test something are made up.
 pub(super) fn log(job: &Job) -> Log {
     let of = |text: &str, missing| Log {
         lines: text.lines().map(line).collect(),
@@ -129,6 +187,7 @@ pub(super) fn log(job: &Job) -> Log {
     };
     match made(job) {
         Some(made) => of(made.log, None),
+        None if job.state == RunState::Passed && job.name == "unit tests" => of(ALL_PASSED, None),
         None if job.state == RunState::Running => of(SO_FAR, Some(NoLog::StillRunning)),
         None => Log {
             missing: Some(NoLog::Gone),

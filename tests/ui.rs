@@ -78,6 +78,7 @@ mod ui {
     mod prompt;
     mod pull_requests;
     mod questions;
+    mod read_after_change;
     mod reading;
     mod reading_looks;
     mod ready;

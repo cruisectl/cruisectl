@@ -17,6 +17,7 @@ mod login_tests;
 mod look_tests;
 mod old_tests;
 mod page_tests;
+mod people_tests;
 mod pick_tests;
 mod private_tests;
 mod readiness_tests;
