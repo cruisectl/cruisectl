@@ -54,6 +54,8 @@ fn failed(answer: StoryAnswer) -> String {
     }
 }
 
+type Change = fn(&mut SavedWork);
+
 const LOOKED: &str = "Claude Code has looked at shop/billing-api#91.";
 const KNOWN: &str = "Nothing has changed since Claude Code looked at shop/billing-api#91.";
 
@@ -870,7 +872,7 @@ async fn a_promise_about_something_else_stops_nobody() {
         saved.work.branch = "x".into();
         saved.work.pr = None;
     };
-    let changes: [(&str, fn(&mut SavedWork)); 4] = [
+    let changes: [(&str, Change); 4] = [
         // It is about the same story, but nobody promised anything.
         (STORY, |saved| saved.beside.only_here = false),
         ("PAY-1", |_| {}),
