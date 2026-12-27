@@ -24,7 +24,7 @@ use super::proof::CriterionId;
 use super::review::Said;
 pub use answers::{
     Answers, NoAnswer, checks_shape, objections_shape, read_checks, read_objections, read_replies,
-    replies_shape,
+    replies_shape, unanswered,
 };
 pub use way::{NoWay, Way};
 
@@ -139,28 +139,16 @@ impl Agreed {
 
     /// Takes in what an agent has answered. A point that has changed since the agent was asked
     /// stays as it is.
-    pub fn with(self, answers: &Answers) -> Self {
+    pub fn with(mut self, answers: &Answers) -> Self {
         let answers = answers.0.iter();
         let answers: BTreeMap<_, _> = answers.map(|answer| (&answer.criterion, answer)).collect();
-        self.each(|point| match answers.get(&point.id()) {
-            Some(answer) if answer.was == point.state => answer.now.clone(),
-            _ => point.state,
-        })
-    }
-
-    /// Leaves to the user what an agent should have done and didn't. The points say what is
-    /// missing.
-    pub fn left_to_user(self, left: Left) -> Self {
-        self.each(|point| match point.state {
-            State::Open if left == Left::Check => State::NotProposed,
-            State::Proposed(way) if left == Left::Reading => State::NotRead(way),
-            State::Objected { way, objection } if left == Left::Reply => State::Disputed {
-                way,
-                objection,
-                reason: None,
-            },
-            state => state,
-        })
+        for point in &mut self.points {
+            let answer = answers.get(&point.id());
+            if let Some(answer) = answer.filter(|answer| answer.was == point.state) {
+                point.state = answer.now.clone();
+            }
+        }
+        self
     }
 
     /// The check that the user wants, whatever the agents say. `None` if the story doesn't have
@@ -170,17 +158,6 @@ impl Agreed {
         let point = points.find(|point| point.id() == *criterion)?;
         point.state = State::ByUser(way);
         Some(self)
-    }
-
-    fn each(self, state: impl Fn(Point) -> State) -> Self {
-        let points = self.points.into_iter().map(|point| Point {
-            criterion: point.criterion.clone(),
-            state: state(point),
-        });
-        Self {
-            points: points.collect(),
-            ..self
-        }
     }
 }
 

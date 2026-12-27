@@ -77,6 +77,12 @@ fn replied(reply: &Value) -> Agreed {
     list.with(&replies)
 }
 
+/// The agent has failed to do this.
+fn given_up(list: Agreed, left: Left) -> Agreed {
+    let failed = unanswered(&list, left);
+    list.with(&failed)
+}
+
 fn kept() -> Value {
     json!([{ "number": 2, "check": null, "reason": "The log is a file of the repo." }])
 }

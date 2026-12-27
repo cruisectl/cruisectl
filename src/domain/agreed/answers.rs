@@ -204,6 +204,33 @@ pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> 
     })
 }
 
+/// Leaves to the user what the agent should have done, if it gave no answer the second time
+/// either. `list` is the one that it got, so what is new since still waits for an agent.
+pub fn unanswered(list: &Agreed, left: Left) -> Answers {
+    let points = list.waiting_for(left).into_iter();
+    let answers = points.filter_map(|(_, point)| {
+        let was = point.state.clone();
+        let now = match was.clone() {
+            State::Open => State::NotProposed,
+            State::Proposed(way) => State::NotRead(way),
+            State::Objected { way, objection } => State::Disputed {
+                way,
+                objection,
+                reason: None,
+            },
+            // Nobody waits for an agent here.
+            _ => return None,
+        };
+        let criterion = point.id();
+        Some(Answer {
+            criterion,
+            was,
+            now,
+        })
+    });
+    Answers(answers.collect())
+}
+
 /// The entries, if there is an object wherever one belongs. A list would be read as its parts
 /// in their order.
 fn entries<T: DeserializeOwned>(answer: &Value) -> Result<Vec<T>, NoAnswer> {

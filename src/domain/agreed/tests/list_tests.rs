@@ -80,7 +80,7 @@ fn the_user_decides_with_both_sides_when_the_agents_do_not_agree() {
 
 #[test]
 fn an_objection_without_an_answer_goes_to_the_user() {
-    let list = objected().left_to_user(Left::Reply);
+    let list = given_up(objected(), Left::Reply);
     let disputed = State::Disputed {
         way: run("Secrets"),
         objection: words("It never reads a log."),
@@ -96,13 +96,13 @@ fn an_objection_without_an_answer_goes_to_the_user() {
 /// Otherwise the list would wait for an agent for ever.
 #[test]
 fn what_no_agent_did_goes_to_the_user() {
-    let nobody_proposed = list().left_to_user(Left::Check);
+    let nobody_proposed = given_up(list(), Left::Check);
     assert_eq!(states(&nobody_proposed), vec![State::NotProposed; 3]);
     assert_eq!(numbers(&nobody_proposed, Left::Decision), [1, 2, 3]);
     assert_eq!(nobody_proposed.left(), Left::Decision);
     assert_eq!(nobody_proposed.points()[0].way(), None);
 
-    let nobody_read = proposed().left_to_user(Left::Reading);
+    let nobody_read = given_up(proposed(), Left::Reading);
     assert_eq!(state(&nobody_read, LOG), State::NotRead(run("Secrets")));
     assert_eq!(numbers(&nobody_read, Left::Decision), [1, 2, 3]);
     assert_eq!(nobody_read.points()[1].way(), Some(&run("Secrets")));
@@ -114,18 +114,44 @@ fn what_no_agent_did_goes_to_the_user() {
     assert_eq!(nobody_read.clone().with(&late), nobody_read);
 }
 
+/// The story can change and the user can decide while an agent works.
+#[test]
+fn only_what_an_agent_was_asked_about_goes_to_the_user() {
+    let mine = look("the log");
+    let four = criteria(&["Amex works", VISA, LOG, LOOKS]);
+    for (asked, left) in [
+        (list(), Left::Check),
+        (proposed(), Left::Reading),
+        (objected(), Left::Reply),
+    ] {
+        let failed = unanswered(&asked, left);
+        let now = decided(asked, LOG, mine.clone()).for_story(&four);
+        let now = now.with(&failed);
+        assert_eq!(state(&now, "Amex works"), State::Open, "{left:?}");
+        assert_eq!(state(&now, LOG), State::ByUser(mine.clone()), "{left:?}");
+    }
+
+    // Nobody has read the new check of a criterion that came back.
+    let failed = unanswered(&proposed(), Left::Reading);
+    let mut other = checks();
+    other[1]["check"]["what"] = "Another run".into();
+    let now = list_with(&other).with(&failed);
+    assert_eq!(state(&now, LOG), State::Proposed(run("Another run")));
+    assert_eq!(numbers(&now, Left::Decision), [1, 3]);
+}
+
 #[test]
 fn only_what_an_agent_failed_to_do_goes_to_the_user() {
     let others = [Left::Check, Left::Reading, Left::Reply, Left::Decision];
     for list in [list(), proposed(), objected()] {
         for left in others.into_iter().filter(|left| *left != list.left()) {
-            assert_eq!(list.clone().left_to_user(left), list, "{left:?}");
+            assert_eq!(given_up(list.clone(), left), list, "{left:?}");
         }
     }
 
     let four = criteria(&[VISA, LOG, LOOKS, "Amex works"]);
     let list = replied(&kept()).for_story(&four);
-    let list = list.left_to_user(Left::Check);
+    let list = given_up(list, Left::Check);
     assert_eq!(numbers(&list, Left::Decision), [2, 4]);
     assert_eq!(list.left(), Left::Decision);
 }
@@ -157,9 +183,9 @@ fn the_check_of_the_user_counts_in_every_state() {
     let better = json!([{ "number": 2, "check": a_test("reads the log"), "reason": null }]);
     for list in [
         list(),
-        list().left_to_user(Left::Check),
+        given_up(list(), Left::Check),
         proposed(),
-        proposed().left_to_user(Left::Reading),
+        given_up(proposed(), Left::Reading),
         objected(),
         replied(&kept()),
         replied(&better),
@@ -169,7 +195,7 @@ fn the_check_of_the_user_counts_in_every_state() {
         for left in [Left::Check, Left::Reading, Left::Reply, Left::Decision] {
             assert!(!numbers(&list, left).contains(&2), "{left:?}");
         }
-        let list = list.left_to_user(Left::Nothing);
+        let list = given_up(list, Left::Nothing);
         assert_eq!(list.points()[1].way(), Some(&mine()));
     }
     let twice = decided(decided(list(), LOG, mine()), LOG, run("Logs"));
