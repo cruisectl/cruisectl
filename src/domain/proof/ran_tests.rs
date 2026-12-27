@@ -16,15 +16,34 @@ fn found(files: &[(&str, &str)]) -> HeadTests {
         commit: Sha("a1b2c3".into()),
         found: files.iter().map(test).collect(),
         unread: Vec::new(),
+        confused: Vec::new(),
+    }
+}
+
+/// As the usual runner of this file writes it.
+fn written(file: &str, name: &str, end: TestEnd) -> Written {
+    let form = match file.rsplit('.').next() {
+        Some("rs") if name.contains(' ') => Form::Nextest,
+        Some("rs") => Form::Cargo,
+        Some("go") => Form::Go,
+        Some("ts") => Form::Mark,
+        Some("bats") => Form::Tap,
+        _ => Form::Word,
+    };
+    Written {
+        form,
+        name: name.into(),
+        time: 0,
+        end,
     }
 }
 
 /// The file and the case of the only result for this test.
-fn read(file: &str, name: &str, written: &str) -> Option<(Option<String>, Option<String>)> {
+fn read(file: &str, name: &str, line: &str) -> Option<(Option<String>, Option<String>)> {
     let tests = found(&[(file, name)]);
-    let mut all = test_results([(written, PASSED)].into_iter(), &tests);
+    let mut all = test_results(&[written(file, line, PASSED)], &tests);
     let result = all.pop()?;
-    assert_eq!(all, [], "{written}");
+    assert_eq!(all, [], "{line}");
     assert_eq!((&*result.name, result.end), (name, PASSED));
     Some((result.path, result.case))
 }
@@ -107,21 +126,26 @@ fn a_part_of_a_longer_name_is_another_test() {
 fn a_part_that_was_left_out_belongs_to_its_test() {
     let tests = found(&[("pay_test.go", "TestPay")]);
     let names = [("TestPay", PASSED), ("TestPay/takes_visa", SKIPPED)];
+    let names = names.map(|(name, end)| written("pay_test.go", name, end));
 
-    let results = test_results(names.into_iter(), &tests);
+    let results = test_results(&names, &tests);
 
     let cases: Vec<_> = results
         .iter()
         .map(|it| (it.case.as_deref(), it.end))
         .collect();
-    assert_eq!(cases, [(None, PASSED), (Some("takes_visa"), SKIPPED)]);
+    assert_eq!(cases, [(None, PASSED), (Some("/takes_visa"), SKIPPED)]);
 }
 
 #[test]
 fn a_path_that_can_be_that_of_another_file_says_nothing() {
-    let written = [("tests/test_pay.py::test_pays", PASSED)];
+    let names = [written(
+        "test_pay.py",
+        "tests/test_pay.py::test_pays",
+        PASSED,
+    )];
     let path = |tests: &HeadTests| {
-        let mut results = test_results(written.into_iter(), tests);
+        let mut results = test_results(&names, tests);
         results.pop().expect("a result").path
     };
     let here = ("tests/test_pay.py", "test_pays");
@@ -149,11 +173,12 @@ fn a_path_that_can_be_that_of_another_file_says_nothing() {
 fn one_name_can_mean_tests_of_two_runners() {
     let tests = found(&[("src/pay.rs", "pays"), ("pay.test.ts", "pays")]);
 
-    assert_eq!(
-        test_results([("pay::pays", PASSED)].into_iter(), &tests).len(),
-        1
-    );
-    let both = test_results([("pays", PASSED)].into_iter(), &tests);
-    assert_eq!(both.len(), 1);
-    assert_eq!(both[0].path, None);
+    // Each of them writes it in its own way.
+    for line in ["pay::pays", "pays"] {
+        let rust = test_results(&[written("src/pay.rs", line, PASSED)], &tests);
+        assert_eq!(rust.len(), 1, "{line}");
+        assert_eq!(rust[0].path, None);
+    }
+    let script = |line| test_results(&[written("pay.test.ts", line, PASSED)], &tests).len();
+    assert_eq!((script("pays"), script("pay::pays")), (1, 0));
 }

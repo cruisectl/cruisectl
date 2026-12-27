@@ -17,6 +17,7 @@ mod look_tests;
 mod old_tests;
 mod page_tests;
 mod private_tests;
+mod proof_ci_tests;
 mod proof_tests;
 mod readiness_tests;
 mod review_tests;

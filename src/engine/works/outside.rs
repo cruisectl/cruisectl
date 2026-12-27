@@ -200,6 +200,10 @@ pub trait Folders: Send + Sync {
         path: &str,
     ) -> Result<Option<Text>, Failure>;
 
+    /// Whether `new`, a commit of the work, comes after `old`. `false` for one that the
+    /// repo doesn't have, since our own ones are all there.
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure>;
+
     /// Deletes what a step that is over has left in the folder for itself, and the copy if
     /// it had one. If that isn't possible now, the next start of the engine does it.
     async fn leave_place(&self, place: &AgentPlace);

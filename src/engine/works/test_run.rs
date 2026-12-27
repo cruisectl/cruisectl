@@ -5,9 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::outside::Tested;
-use crate::agent::TestStop;
+use crate::agent::{TestStop, names_of_passed};
 use crate::clean::{clean, clean_lines};
 use crate::domain::pr_text::TestsRun;
+use crate::domain::proof::Written;
 use crate::domain::work::{SeenTests, TestsEnd, Tree};
 use crate::store::{Loaded, Note};
 
@@ -29,11 +30,15 @@ struct Kept {
     is_time_up: bool,
     code: Option<i32>,
     output: String,
-    /// The tests that passed, by their names.
+    /// Only in older notes: the tests that passed, by their names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     names: Vec<String>,
-    /// Those that were left out. `None` if nobody knows all of them.
+    /// All that the output names, however they ended.
     #[serde(default)]
-    skipped: Option<Vec<String>>,
+    tests: Vec<Written>,
+    /// Whether nothing is missing in `tests`.
+    #[serde(default)]
+    is_whole: bool,
     blocked: Vec<String>,
     is_memory_open: bool,
     at: Timestamp,
@@ -48,7 +53,8 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
         code: None,
         output: String::new(),
         names: Vec::new(),
-        skipped: None,
+        tests: Vec::new(),
+        is_whole: false,
         blocked: Vec::new(),
         is_memory_open: false,
         at,
@@ -61,8 +67,8 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
             is_time_up: run.end.how == TestStop::TimeUp,
             code: run.end.code,
             output: run.end.output,
-            names: run.end.passed,
-            skipped: run.end.skipped,
+            tests: run.end.tests,
+            is_whole: run.end.is_whole,
             blocked: run.end.blocked,
             is_memory_open: run.end.is_memory_open,
             ..nothing
@@ -103,25 +109,26 @@ pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
         size += name.len();
         size <= MOST_NAMES
     };
-    let names: Vec<&String> = kept.names.iter().take_while(fits).collect();
+    let all = [kept.names, names_of_passed(&kept.tests)].concat();
+    let names: Vec<&String> = all.iter().take_while(fits).collect();
     Some(json!({
         "command": kept.command,
         "passed": kept.passed,
         "names": names,
-        "more_names": kept.names.len() - names.len(),
+        "more_names": all.len() - names.len(),
     }))
 }
 
 /// What our own tests say about single tests.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Named {
-    Passed {
-        names: Vec<String>,
-        /// `None` if nobody knows all of them.
-        skipped: Option<Vec<String>>,
+    Ran {
+        /// Whether the command ended well. A test can have failed all the same.
+        has_passed: bool,
+        tests: Vec<Written>,
+        /// Whether these are all.
+        is_whole: bool,
     },
-    /// They ran and didn't pass.
-    Failed,
     /// The settings name no command.
     NoCommand,
     /// Nobody has run them on these files.
@@ -135,10 +142,10 @@ pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
         Err(()) => Named::Unread,
         Ok(Some(kept)) if kept.tree == *files => match kept.passed {
             None => Named::NoCommand,
-            Some(false) => Named::Failed,
-            Some(true) => Named::Passed {
-                names: kept.names,
-                skipped: kept.skipped,
+            Some(has_passed) => Named::Ran {
+                has_passed,
+                tests: kept.tests,
+                is_whole: kept.is_whole,
             },
         },
         Ok(_) => Named::NotRun,
@@ -215,7 +222,17 @@ mod tests {
     use super::*;
     use crate::agent::TestEnd;
     use crate::domain::fixtures::at;
+    use crate::domain::proof::{self, Form};
     use crate::engine::works::outside::TestRun;
+
+    fn pays() -> Written {
+        Written {
+            form: Form::Cargo,
+            name: "pays".into(),
+            time: 0,
+            end: proof::TestEnd::Failed,
+        }
+    }
 
     fn kept(end: Option<(TestStop, i32)>) -> Loaded<Note> {
         let run = end.map(|(how, code)| TestRun {
@@ -224,8 +241,8 @@ mod tests {
                 how,
                 code: Some(code),
                 output: String::new(),
-                passed: vec!["pays".into()],
-                skipped: Some(vec!["refunds".into()]),
+                tests: vec![pays()],
+                is_whole: true,
                 is_memory_open: false,
                 blocked: Vec::new(),
             },
@@ -258,25 +275,35 @@ mod tests {
         assert_eq!(state(&newer, Some(&now)), TestsRun::Unknown);
     }
 
-    /// Notes of an older version don't say which tests were left out.
+    /// Notes of an older version only name those that passed, and not how they are written.
     #[test]
     fn single_tests_are_known_from_a_run_on_the_same_files() {
         let (now, before) = (Tree("now".into()), Tree("before".into()));
         let mut passed = kept(Some((TestStop::Ended, 0)));
-        let names = |skipped| Named::Passed {
-            names: vec!["pays".into()],
-            skipped,
+        let ran = |has_passed| Named::Ran {
+            has_passed,
+            tests: vec![pays()],
+            is_whole: true,
         };
-        assert_eq!(named(&passed, &now), names(Some(vec!["refunds".into()])));
+        assert_eq!(named(&passed, &now), ran(true));
         assert_eq!(named(&passed, &before), Named::NotRun);
         for end in [(TestStop::Ended, 1), (TestStop::TimeUp, 0)] {
-            assert_eq!(named(&kept(Some(end)), &now), Named::Failed);
+            assert_eq!(named(&kept(Some(end)), &now), ran(false));
         }
         assert_eq!(named(&kept(None), &now), Named::NoCommand);
 
         let old = passed.items[0].json.as_object_mut().expect("an object");
-        old.remove("skipped");
-        assert_eq!(named(&passed, &now), names(None));
+        old.remove("tests");
+        old.remove("is_whole");
+        old.insert("names".into(), json!(["pays"]));
+        let unknown = Named::Ran {
+            has_passed: true,
+            tests: Vec::new(),
+            is_whole: false,
+        };
+        assert_eq!(named(&passed, &now), unknown);
+        let said = said_about(&passed, &now).expect("it is about these files");
+        assert_eq!(said["names"], json!(["pays"]));
         passed.items[0].version += 1;
         assert_eq!(named(&passed, &now), Named::Unread);
         passed.items.clear();

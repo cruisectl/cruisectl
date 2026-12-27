@@ -66,6 +66,19 @@ impl GitFolders {
         }
     }
 
+    pub(super) async fn comes_before(
+        &self,
+        work: &WorkPlace,
+        old: &Sha,
+        new: &Sha,
+    ) -> Result<bool, Failure> {
+        let folders = self.linked.folders(&work.repo).await?;
+        let folder = folder_of(&folders, work).await?;
+        let (old, new) = (commit_of(old)?, commit_of(new)?);
+        let is_before = folders.is_before(&folder, &old, &new).await;
+        is_before.map_err(failed)
+    }
+
     async fn list(&self, work: &WorkPlace, commit: &Sha) -> Result<Listed, Failure> {
         let folders = self.linked.folders(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;

@@ -34,7 +34,7 @@ use crate::clean::clean;
 pub use changed::added_lines;
 pub use head::WantedFiles;
 pub use page::{Opens, ProofFile, ProofPage, SeenDispute, SeenProof};
-pub use ran::test_results;
+pub use ran::{CUT, Form, Written, is_duration, split_time, test_results};
 pub use verify::verify;
 
 /// Changes with how the ID is made. All saved proofs become old then.
@@ -177,6 +177,9 @@ pub struct ProofFacts {
     pub runs: Vec<TestRun>,
     /// Whether `runs` has all runs of `head`, also those that nobody could read.
     pub has_all_runs: bool,
+    /// Whether a run of `head` failed or was stopped, and nobody could read all that it
+    /// said. It may have been about any test, so none counts as passed.
+    pub has_unread_failure: bool,
     /// All changes of the pull request, and not only those of the last push.
     pub changes: Option<Changes>,
     /// `None` if some could not be read.
@@ -197,6 +200,17 @@ pub struct HeadTests {
     pub commit: Sha,
     pub found: Vec<HeadTest>,
     pub unread: Vec<Unread>,
+    /// The names that a run can write just like those of another test in these files.
+    pub confused: Vec<(String, Confused)>,
+}
+
+/// Why a run doesn't surely mean a test with a name that it writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Confused {
+    /// `waits 5ms` is `waits` with its time, and there may be a test with this name.
+    ByTime,
+    /// `sums > adds` is `adds` in a group, and there may be a test with this name.
+    ByGroup,
 }
 
 /// A file that may have a test with this name, and nobody can tell: it is too
@@ -254,7 +268,7 @@ pub struct TestResult {
     pub end: TestEnd,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TestEnd {
     Passed,
     Skipped,

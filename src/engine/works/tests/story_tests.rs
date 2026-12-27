@@ -233,7 +233,8 @@ async fn repaired_tests_are_committed_with_what_they_said() {
     assert_eq!(saved["command"], "just test");
     assert_eq!(saved["passed"], true);
     assert_eq!(saved["code"], 0);
-    assert_eq!(saved["names"], json!(["pays", "refunds"]));
+    let test = |name: &str| json!({ "form": "Cargo", "name": name, "end": "Passed" });
+    assert_eq!(saved["tests"], json!([test("pays"), test("refunds")]));
     assert_eq!(saved["output"], "2 passed");
 }
 

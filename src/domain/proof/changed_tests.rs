@@ -38,6 +38,7 @@ fn prove(file: FilePair, line: u32) -> ProofState {
         tests: None,
         runs: Vec::new(),
         has_all_runs: false,
+        has_unread_failure: false,
         changes: Some(added_lines(&head, &[file], &["src/pay.rs"])),
         checks: None,
         head,

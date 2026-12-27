@@ -9,6 +9,7 @@ use super::differ::{LINK, SUBMODULE};
 use super::error::GitError;
 use super::repo::Commit;
 use super::stand_in::StandIn;
+use super::state::leads_to;
 use super::work_folder::{WorkFolder, WorkFolders};
 
 const MB: u64 = 1024 * 1024;
@@ -29,11 +30,7 @@ impl WorkFolders {
     ) -> Result<Vec<FileSide>, GitError> {
         self.check(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
-        let name = format!("{commit}^{{commit}}");
-        let call = own.call(["cat-file", "-e", &name]);
-        if own.answer(&call).await?.code != Some(0) {
-            return Err(GitError::NoCommit(commit.to_string()));
-        }
+        must_have(&own, commit).await?;
         let words = ["ls-tree", "-r", "-z", "--full-tree", commit.as_str()];
         let files = own.ask(&own.call(words).long()).await?;
         let files = files
@@ -41,6 +38,19 @@ impl WorkFolders {
             .filter(|file| !file.is_empty());
         let unknown = || GitError::Failed("the files of a commit can't be read".to_string());
         files.map(|file| listed(file).ok_or_else(unknown)).collect()
+    }
+
+    /// Whether `new` comes after `old`. `false` if `old` isn't here, but `new` has to be.
+    pub async fn is_before(
+        &self,
+        folder: &WorkFolder,
+        old: &Commit,
+        new: &Commit,
+    ) -> Result<bool, GitError> {
+        self.check(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        must_have(&own, new).await?;
+        Ok(old != new && leads_to(&own, old, new).await?)
     }
 
     /// The same files with their texts, as far as there is room. What is a submodule or too
@@ -58,6 +68,16 @@ impl WorkFolders {
         Ok(files
             .map(|(file, text)| FileSide { text, ..file })
             .collect())
+    }
+}
+
+async fn must_have(own: &StandIn<'_>, commit: &Commit) -> Result<(), GitError> {
+    let name = format!("{commit}^{{commit}}");
+    let call = own.call(["cat-file", "-e", &name]);
+    if own.answer(&call).await?.code == Some(0) {
+        Ok(())
+    } else {
+        Err(GitError::NoCommit(commit.to_string()))
     }
 }
 

@@ -50,3 +50,20 @@ async fn a_commit_that_is_not_there_has_no_files() {
     let files = story.world.folders.files_at(&story.folder, &nowhere).await;
     assert!(matches!(files, Err(GitError::NoCommit(_))));
 }
+
+#[tokio::test]
+async fn the_history_says_which_commit_came_first() {
+    let story = Story::new().await;
+    story.write("src/pay.rs", "ours\n");
+    let head = story.commit(&story.start).await;
+    let nowhere = crate::git::Commit::parse(&"1".repeat(40)).expect("a commit");
+    let folders = &story.world.folders;
+    let is_before = async |old, new| folders.is_before(&story.folder, old, new).await;
+
+    assert!(is_before(&story.start, &head).await.expect("an answer"));
+    for (old, new) in [(&head, &story.start), (&head, &head), (&nowhere, &head)] {
+        assert!(!is_before(old, new).await.expect("an answer"));
+    }
+    let lost = is_before(&head, &nowhere).await;
+    assert!(matches!(lost, Err(GitError::NoCommit(_))));
+}

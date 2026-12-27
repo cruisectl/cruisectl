@@ -1,78 +1,75 @@
 //! Finds the names of the tests in what a test program writes, and how they ended.
 
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 
-use super::words::name;
+use super::lines::MOST_LINE;
+use super::words::start_of;
+use crate::clean::clean;
+use crate::domain::LogLine;
+use crate::domain::proof::{CUT, Form, TestEnd, Written, is_duration, split_time};
 
-/// More names than that help nobody.
+/// More names than that help nobody. It is the limit for each way to end.
 const MOST: usize = 10_000;
+/// In bytes, for a name.
+const MOST_NAME: usize = 500;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum End {
-    Passed,
-    Failed,
-    /// It didn't run, or its result doesn't count.
-    Skipped,
-}
-
-/// The tests that a run names, each as the program writes it.
+/// The tests that a run names, in the order in which it names them.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Ran {
-    /// Those that passed and never failed. None if more have failed than we can remember,
-    /// since any of them could be among those.
-    pub passed: Vec<String>,
-    pub failed: Vec<String>,
-    /// Those that were left out, or whose result doesn't count.
-    pub skipped: Vec<String>,
-    /// Whether there were more than we can remember.
+    /// Safe to show.
+    pub tests: Vec<Written>,
+    /// Whether a line about a test was lost: there were more than we can remember, or
+    /// nobody could read it to its end.
     pub is_cut: bool,
 }
 
 /// The names of tests in the output of one run.
 #[derive(Clone, Default)]
 pub(super) struct Names {
-    passed: Vec<String>,
-    failed: BTreeSet<String>,
-    skipped: Vec<String>,
-    is_cut: bool,
+    ran: Ran,
+    passed: usize,
+    failed: usize,
+    skipped: usize,
 }
 
 impl Names {
     pub fn add(&mut self, line: &str) {
-        let Some((name, end)) = verdict(line) else {
+        let is_long = line.len() > MOST_LINE;
+        let line = without_codes(line);
+        let line = line.trim();
+        let Some(test) = verdict(line) else {
+            self.ran.is_cut |= is_lost(line, is_long);
             return;
         };
-        let known = match end {
-            End::Passed => self.passed.len(),
-            End::Failed => self.failed.len(),
-            End::Skipped => self.skipped.len(),
+        let known = match test.end {
+            TestEnd::Passed => &mut self.passed,
+            TestEnd::Failed => &mut self.failed,
+            TestEnd::Skipped => &mut self.skipped,
         };
-        if known >= MOST {
-            self.is_cut = true;
+        if *known >= MOST {
+            self.ran.is_cut = true;
             return;
         }
-        match end {
-            End::Passed => self.passed.push(name),
-            End::Failed => {
-                self.failed.insert(name);
-            }
-            End::Skipped => self.skipped.push(name),
-        }
+        *known += 1;
+        self.ran.tests.push(test);
     }
 
     pub fn ran(self) -> Ran {
-        let mut passed = self.passed;
-        if self.failed.len() >= MOST {
-            passed.clear();
-        }
-        passed.retain(|name| !self.failed.contains(name));
-        Ran {
-            passed,
-            failed: self.failed.into_iter().collect(),
-            skipped: self.skipped,
-            is_cut: self.is_cut,
-        }
+        self.ran
     }
+}
+
+/// The names of those that passed and never failed. None if more have failed than we can
+/// remember, since any of them could be among those.
+pub fn names_of_passed(tests: &[Written]) -> Vec<String> {
+    let of = |end| tests.iter().filter(move |test| test.end == end);
+    let failed: HashSet<&str> = of(TestEnd::Failed).map(Written::short).collect();
+    if of(TestEnd::Failed).count() >= MOST {
+        return Vec::new();
+    }
+    let passed = of(TestEnd::Passed).map(Written::short);
+    let passed = passed.filter(|name| !failed.contains(name));
+    passed.map(Into::into).collect()
 }
 
 /// The tests that the lines of a log name.
@@ -82,142 +79,345 @@ pub fn tests_in<'a>(lines: impl Iterator<Item = &'a str>) -> Ran {
     names.ran()
 }
 
+/// What a line says about a test.
+struct Said<'a> {
+    form: Form,
+    name: &'a str,
+    /// What looks like a time behind the name.
+    time: &'a str,
+    end: TestEnd,
+}
+
+impl<'a> Said<'a> {
+    fn new(form: Form, name: &'a str, end: TestEnd) -> Self {
+        let time = "";
+        Self {
+            form,
+            name,
+            time,
+            end,
+        }
+    }
+}
+
 /// The test that this line is about, and how it ended. It knows Cargo, nextest, pytest,
-/// Go, Gradle, Jest, Vitest, Mocha and TAP. Mocha numbers those that failed, and that
-/// looks like any other list.
-fn verdict(line: &str) -> Option<(String, End)> {
-    let line = without_codes(line);
-    let line = line.trim();
-    let (found, end) = cargo(line)
+/// Go, Gradle, Jest, Vitest, Mocha, Node and TAP.
+fn verdict(line: &str) -> Option<Written> {
+    let said = cargo(line)
         .or_else(|| nextest(line))
         .or_else(|| go(line))
         .or_else(|| word(line))
         .or_else(|| mark(line))
+        .or_else(|| numbered(line))
         .or_else(|| tap(line))?;
-    let found = name(found);
-    (!found.is_empty()).then_some((found, end))
+    let name = said.name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    let is_cut = name.len() >= MOST_NAME;
+    let mut shown = clean(start_of(name, MOST_NAME)).trim().to_string();
+    if said.form == Form::Tap {
+        // Else it would begin a note.
+        shown = shown.replace("\\#", "#");
+    }
+    let time = clean(said.time);
+    if is_cut {
+        shown.push(CUT);
+    } else {
+        shown.push_str(&time);
+    }
+    Some(Written {
+        form: said.form,
+        name: shown,
+        time: if is_cut { 0 } else { time.len() },
+        end: said.end,
+    })
 }
 
-/// `test money::adds ... ok`
-fn cargo(line: &str) -> Option<(&str, End)> {
-    let (name, end) = line.strip_prefix("test ")?.rsplit_once(" ... ")?;
+/// Whether the line surely was about a test, but nobody can tell how it ended or which one
+/// is meant.
+fn is_lost(line: &str, is_long: bool) -> bool {
+    let is_cut = is_long || line.ends_with(LogLine::CUT);
+    let start = start_of(line, MOST_NAME);
+    let has_name = start.starts_with("test ") || start.contains("::") || start.contains(" > ");
+    let mut words = without_worker(line).split([' ', '[', '(']);
+    let is_part = words.any(|word| PARTS.iter().any(|(part, _)| *part == word));
+    is_cut && has_name || is_part && line.contains(".py")
+}
+
+/// `test money::adds ... ok`, and with times `test money::adds ... ok <0.005s>`. What the
+/// test itself writes can come before the word.
+fn cargo(line: &str) -> Option<Said<'_>> {
+    let (name, end) = line.strip_prefix("test ")?.split_once(" ... ")?;
     let end = match end {
-        "ok" => End::Passed,
-        "FAILED" => End::Failed,
-        _ if end == "ignored" || end.starts_with("ignored, ") => End::Skipped,
+        "ok" => TestEnd::Passed,
+        _ if end.starts_with("ok <") && end.ends_with('>') => TestEnd::Passed,
+        _ if end.contains("FAILED") => TestEnd::Failed,
+        _ if end.starts_with("ignored") => TestEnd::Skipped,
         _ => return None,
     };
-    Some((name, end))
+    Some(Said::new(Form::Cargo, name, end))
 }
 
-/// `PASS [   0.005s] (1/3) shop money::adds`, or `SIGSEGV [` and other words
-fn nextest(line: &str) -> Option<(&str, End)> {
-    let (word, line) = line.split_once(' ')?;
-    let end = match word {
-        "PASS" => End::Passed,
-        "SKIP" => End::Skipped,
-        "FAIL" | "ABORT" | "TIMEOUT" => End::Failed,
-        _ if word.starts_with("SIG") => End::Failed,
-        _ => return None,
-    };
-    let (_, name) = line.trim_start().strip_prefix('[')?.split_once(']')?;
+/// `PASS [   0.005s] (1/3) shop money::adds`, `TRY 2 TMT [   1.005s] shop money::adds`, or
+/// `SIGSEGV [` and other words. A word that nobody knows is no pass.
+fn nextest(line: &str) -> Option<Said<'_>> {
+    let again = line.strip_prefix("TRY ").and_then(|line| {
+        let (number, line) = line.split_once(' ')?;
+        number.parse::<u32>().ok()?;
+        Some(line.trim_start())
+    });
+    let (word, line) = again.unwrap_or(line).split_once(' ')?;
+    let (time, name) = line.trim_start().strip_prefix('[')?.split_once(']')?;
     let name = name.trim_start();
     let counted = name
         .strip_prefix('(')
         .and_then(|name| name.split_once(") "));
-    Some((counted.map_or(name, |(_, name)| name), end))
+    let name = counted.map_or(name, |(_, name)| name);
+    let end = match word {
+        "PASS" => TestEnd::Passed,
+        "SKIP" => TestEnd::Skipped,
+        // It passed, but left something running, or was allowed to take too long.
+        "LEAK" | "TMPASS" => return None,
+        "FAIL" | "ABORT" | "TIMEOUT" => TestEnd::Failed,
+        _ if word.starts_with("SIG") => TestEnd::Failed,
+        _ => {
+            let mut letters = word.chars();
+            let is_word = letters.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
+            // As long as it runs, there is a `>` before the time.
+            let is_over = is_duration(time.trim()) && (again.is_some() || name.contains("::"));
+            (is_word && is_over).then_some(TestEnd::Failed)?
+        }
+    };
+    Some(Said::new(Form::Nextest, name, end))
 }
 
-/// `--- PASS: TestMoney/adds (0.00s)`
-fn go(line: &str) -> Option<(&str, End)> {
-    let (word, rest) = line.strip_prefix("--- ")?.split_once(": ")?;
-    let end = match word {
-        "PASS" => End::Passed,
-        "FAIL" => End::Failed,
-        "SKIP" => End::Skipped,
-        _ => return None,
-    };
+/// `--- PASS: TestMoney/adds (0.00s)`. What a test has written before it failed can stand in
+/// the same line. gotestsum writes `=== FAIL: shop/money TestMoney/adds (0.00s)`.
+fn go(line: &str) -> Option<Said<'_>> {
+    let ends = [
+        ("--- FAIL: ", TestEnd::Failed),
+        ("--- SKIP: ", TestEnd::Skipped),
+        ("=== FAIL: ", TestEnd::Failed),
+        ("=== SKIP: ", TestEnd::Skipped),
+    ];
+    let open = ends
+        .into_iter()
+        .find_map(|(word, end)| Some((line.split_once(word)?.1, end)));
+    let passed = || Some((line.strip_prefix("--- PASS: ")?, TestEnd::Passed));
+    let (rest, end) = open.or_else(passed)?;
     let (name, _) = rest.rsplit_once(" (")?;
-    Some((name, end))
+    // The name of a test has no spaces, but there can be a package before it.
+    let name = name.rsplit(' ').next().unwrap_or(name);
+    Some(Said::new(Form::Go, name, end))
 }
+
+const WORDS: [(&str, TestEnd); 6] = [
+    ("PASSED", TestEnd::Passed),
+    ("FAILED", TestEnd::Failed),
+    ("ERROR", TestEnd::Failed),
+    ("SKIPPED", TestEnd::Skipped),
+    ("XFAIL", TestEnd::Skipped),
+    ("XPASS", TestEnd::Skipped),
+];
+/// About a part of a test in pytest, which calls the test passed all the same.
+const PARTS: [(&str, TestEnd); 5] = [
+    ("SUBFAILED", TestEnd::Failed),
+    ("SUBFAIL", TestEnd::Failed),
+    ("SUBSKIPPED", TestEnd::Skipped),
+    ("SUBSKIP", TestEnd::Skipped),
+    ("SUBXFAIL", TestEnd::Skipped),
+];
 
 /// `money.py::adds PASSED [ 50%]`, `PASSED money.py::adds` and
-/// `MoneyTest > adds() PASSED`. The same with `FAILED`, which pytest follows with
-/// the reason, with `ERROR` and with the words for those that were left out.
-fn word(line: &str) -> Option<(&str, End)> {
-    let words = [
-        ("PASSED", End::Passed),
-        ("FAILED", End::Failed),
-        ("ERROR", End::Failed),
-        ("SKIPPED", End::Skipped),
-        ("XFAIL", End::Skipped),
-        ("XPASS", End::Skipped),
-    ];
-    words.into_iter().find_map(|(word, end)| {
-        if let Some(name) = line
-            .strip_prefix(word)
-            .and_then(|rest| rest.strip_prefix(' '))
-        {
-            let name = match end {
-                End::Passed => name,
-                _ => name.split(" - ").next().unwrap_or(name),
-            };
-            let is_name = name.contains("::") && !name.starts_with('[');
-            return is_name.then_some((name, end));
+/// `MoneyTest > adds() PASSED`. The same with the other words, and for a part of a test
+/// `SUBFAILED[a b] (i=1) money.py::adds`.
+fn word(line: &str) -> Option<Said<'_>> {
+    let line = without_worker(line);
+    // First where the word comes first: a reason can end with any other word.
+    let mut words = WORDS.into_iter();
+    let first = words.find_map(|(word, end)| before(line.strip_prefix(word)?, end));
+    let mut parts = PARTS.into_iter();
+    let of_part = || parts.find_map(|(word, end)| part(line, word, end));
+    let mut words = WORDS.into_iter();
+    let last = || words.find_map(|(word, end)| after(line, word, end));
+    first.or_else(of_part).or_else(last)
+}
+
+/// The rest of a line that begins with such a word.
+fn before(rest: &str, end: TestEnd) -> Option<Said<'_>> {
+    let rest = rest.strip_prefix(' ')?;
+    if let Some(said) = unnamed(rest, false).filter(|_| end == TestEnd::Skipped) {
+        return Some(said);
+    }
+    let name = match end {
+        TestEnd::Passed => rest,
+        _ => rest.split(" - ").next().unwrap_or(rest),
+    };
+    let is_name = name.contains("::") && !name.starts_with('[');
+    is_name.then(|| Said::new(Form::Word, name, end))
+}
+
+/// `[1] tests/test_money.py:3: no bank`
+fn unnamed(rest: &str, is_part: bool) -> Option<Said<'_>> {
+    let (count, rest) = rest.strip_prefix('[')?.split_once("] ")?;
+    let (path, line) = rest.split_once(".py:")?;
+    let file = &rest[..path.len() + ".py".len()];
+    // Else it is a name.
+    line.starts_with(|c: char| c.is_ascii_digit())
+        .then_some(())?;
+    let count = count.parse().ok()?;
+    let form = Form::Unnamed { count, is_part };
+    Some(Said::new(form, file, TestEnd::Skipped))
+}
+
+/// `SUBFAILED[a b] (i=1) money.py::adds`, `money.py::adds SUBFAILED(i=1)`, or with the older
+/// plugin `[a b] (i=1) SUBFAIL money.py::adds`
+fn part<'a>(line: &'a str, word: &str, end: TestEnd) -> Option<Said<'a>> {
+    let mut places = line.match_indices(word);
+    let (at, _) = places.find(|(at, _)| {
+        let (before, after) = (&line[..*at], &line[at + word.len()..]);
+        let is_end = after.is_empty() || after.starts_with(['[', '(', ' ']);
+        is_end && (before.is_empty() || before.ends_with(' '))
+    })?;
+    let (before, after) = (&line[..at], &line[at + word.len()..]);
+    if let Some(name) = node(before) {
+        return Some(Said::new(Form::Word, name, end));
+    }
+    // If several were left out for one reason, only their file is named.
+    let mut counts = after.match_indices(" [");
+    let of_file = counts.find_map(|(at, _)| unnamed(&after[at + 1..], true));
+    of_file.or_else(|| Some(Said::new(Form::Word, node(after)?, end)))
+}
+
+/// The first word that can be the name of a test in pytest. A space in brackets belongs to
+/// a case, or to what pytest writes about a part.
+fn node(text: &str) -> Option<&str> {
+    let mut depth = 0_usize;
+    let is_space = |c: char| {
+        match c {
+            '[' | '(' => depth += 1,
+            ']' | ')' => depth = depth.saturating_sub(1),
+            _ => {}
         }
-        let (name, rest) = line.rsplit_once(word)?;
-        let name = name.strip_suffix(' ')?;
-        let rest = rest.trim_start();
-        let has_reason = end == End::Skipped && rest.starts_with('(');
-        (rest.is_empty() || rest.starts_with('[') || has_reason).then_some((name, end))
+        c == ' ' && depth == 0
+    };
+    let mut words = text.split(is_space);
+    words.find(|word| word.contains("::") && !word.starts_with(['[', '(']))
+}
+
+/// A line in which such a word comes last.
+fn after<'a>(line: &'a str, word: &str, end: TestEnd) -> Option<Said<'a>> {
+    let (name, rest) = line.rsplit_once(word)?;
+    let name = name.strip_suffix(' ')?;
+    let rest = rest.trim_start();
+    let has_reason = end != TestEnd::Passed && rest.starts_with('(');
+    let is_end = rest.is_empty() || rest.starts_with('[') || has_reason;
+    // Else it can be about a whole build.
+    let is_name = name.contains("::") || name.contains(" > ");
+    (is_end && is_name).then(|| Said::new(Form::Word, name, end))
+}
+
+/// The line without `[gw0] [ 50%] `, which several workers of pytest write before it.
+fn without_worker(line: &str) -> &str {
+    let rest = line.strip_prefix("[gw").and_then(|line| {
+        let (_, line) = line.split_once("] [")?;
+        line.split_once("%] ")
+    });
+    rest.map_or(line, |(_, rest)| rest)
+}
+
+/// `✓ adds money (5 ms)`, and `✖ adds money (5 ms) # later` for one that doesn't count
+fn mark(line: &str) -> Option<Said<'_>> {
+    let marks = [
+        ("○ skipped ", TestEnd::Skipped),
+        ("↓", TestEnd::Skipped),
+        ("﹣", TestEnd::Skipped),
+        ("✓", TestEnd::Passed),
+        ("✔", TestEnd::Passed),
+        ("✕", TestEnd::Failed),
+        ("✗", TestEnd::Failed),
+        ("×", TestEnd::Failed),
+        ("✖", TestEnd::Failed),
+    ];
+    let mut marks = marks.into_iter();
+    let marked = marks.find_map(|(mark, end)| Some((line.strip_prefix(mark)?.trim(), end)));
+    let of_vitest = || {
+        let name = line.strip_prefix("FAIL  ")?.trim();
+        name.contains(" > ").then_some((name, TestEnd::Failed))
+    };
+    // Jest writes the groups around it: `● sums › adds money`.
+    let of_jest = || {
+        let name = line.strip_prefix("● ")?;
+        Some((name.rsplit(" › ").next()?, TestEnd::Failed))
+    };
+    let (line, end) = marked.or_else(of_vitest).or_else(of_jest)?;
+    // Node writes why it doesn't count, or only `SKIP`.
+    let reason = line.rsplit_once(" # ").filter(|(name, reason)| {
+        is_directive(reason) || name.ends_with(')') && !split_time(name).1.is_empty()
+    });
+    let (line, end) = reason.map_or((line, end), |(name, _)| (name, TestEnd::Skipped));
+    let (name, time) = split_time(without_tries(line));
+    Some(Said {
+        time,
+        ..Said::new(Form::Mark, name, end)
     })
 }
 
-/// `✓ adds money (5 ms)`
-fn mark(line: &str) -> Option<(&str, End)> {
-    let left_out = line
-        .strip_prefix("○ skipped ")
-        .or_else(|| line.strip_prefix('↓'));
-    if let Some(name) = left_out {
-        return Some((name.trim(), End::Skipped));
-    }
-    let passed = line
-        .strip_prefix(['✓', '✔'])
-        .map(|name| (name, End::Passed));
-    let failed = || Some((line.strip_prefix(['✕', '✗', '×', '✖'])?, End::Failed));
-    let (name, end) = passed.or_else(failed)?;
-    let name = name.trim();
-    let in_brackets = name
+/// Vitest writes behind the time how often it has tried: ` (retry x2)`, and among those that
+/// failed ` (initial run, 1st retry)`.
+fn without_tries(line: &str) -> &str {
+    let tries = line
         .strip_suffix(')')
-        .and_then(|name| name.rsplit_once(" ("));
-    let (short, time) = in_brackets
-        .or_else(|| name.rsplit_once(' '))
-        .unwrap_or((name, ""));
-    let name = if is_duration(time) { short } else { name };
-    Some((name, end))
+        .and_then(|line| line.rsplit_once(" ("));
+    let is_count = |text: &str| {
+        let count = text
+            .strip_prefix("retry x")
+            .or_else(|| text.strip_prefix("repeat x"));
+        count.is_some_and(|count| count.parse::<u32>().is_ok()) || text.starts_with("initial run")
+    };
+    tries
+        .filter(|(_, tries)| is_count(tries))
+        .map_or(line, |(name, _)| name)
 }
 
-/// Such as `5ms` or `1.2 s`.
-fn is_duration(text: &str) -> bool {
-    let number = text.strip_suffix("ms").or_else(|| text.strip_suffix('s'));
-    number.is_some_and(|number| number.trim().parse::<f64>().is_ok())
+/// `1) adds money`, as Mocha counts those that failed. It can be any other list too.
+fn numbered(line: &str) -> Option<Said<'_>> {
+    let (number, name) = line.split_once(") ")?;
+    number.parse::<u32>().ok()?;
+    Some(Said::new(Form::Numbered, name, TestEnd::Failed))
 }
 
 /// `ok 1 - adds money`, with `# SKIP` or `# TODO` behind one that doesn't count
-fn tap(line: &str) -> Option<(&str, End)> {
+fn tap(line: &str) -> Option<Said<'_>> {
     let failed = line.strip_prefix("not ");
     let line = failed.unwrap_or(line).strip_prefix("ok ")?;
-    let (number, name) = line.split_once(" - ")?;
+    let (number, name) = line.split_once(' ')?;
     number.parse::<u64>().ok()?;
-    if let Some((name, _)) = name.split_once(" # ") {
-        return Some((name, End::Skipped));
-    }
+    // Some leave out the dash.
+    let name = name.strip_prefix("- ").unwrap_or(name);
     let end = if failed.is_some() {
-        End::Failed
+        TestEnd::Failed
     } else {
-        End::Passed
+        TestEnd::Passed
     };
-    Some((name, end))
+    let Some((short, note)) = name.split_once(" # ") else {
+        return Some(Said::new(Form::Tap, name, end));
+    };
+    if is_directive(note) {
+        return Some(Said::new(Form::Tap, short, TestEnd::Skipped));
+    }
+    let is_note = failed.is_some() || note.starts_with("time=");
+    Some(Said::new(
+        Form::Tap,
+        if is_note { short } else { name },
+        end,
+    ))
+}
+
+fn is_directive(note: &str) -> bool {
+    let word = note.split([' ', ':']).next().unwrap_or_default();
+    word.eq_ignore_ascii_case("skip") || word.eq_ignore_ascii_case("todo")
 }
 
 /// The text without the codes for colors, of which [`crate::clean`] would leave
@@ -236,6 +436,17 @@ pub(super) fn without_codes(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PASSED: TestEnd = TestEnd::Passed;
+    const FAILED: TestEnd = TestEnd::Failed;
+    const SKIPPED: TestEnd = TestEnd::Skipped;
+
+    /// The name without a time.
+    fn read(line: &str) -> Option<(String, TestEnd)> {
+        let line = without_codes(line);
+        let test = verdict(line.trim())?;
+        Some((test.short().into(), test.end))
+    }
 
     #[test]
     fn names_of_passed_tests_are_found() {
@@ -271,7 +482,7 @@ mod tests {
             ("MoneyTest > adds() PASSED", "MoneyTest > adds()"),
             ("ok 1 - adds money", "adds money"),
         ] {
-            assert_eq!(verdict(line), Some((name.into(), End::Passed)), "{line}");
+            assert_eq!(read(line), Some((name.into(), PASSED)), "{line}");
         }
     }
 
@@ -312,7 +523,7 @@ mod tests {
             ("MoneyTest > adds() FAILED", "MoneyTest > adds()"),
             ("not ok 1 - adds money", "adds money"),
         ] {
-            assert_eq!(verdict(line), Some((name.into(), End::Failed)), "{line}");
+            assert_eq!(read(line), Some((name.into(), FAILED)), "{line}");
         }
     }
 
@@ -349,7 +560,7 @@ mod tests {
             ("ok 3 - adds money # TODO later", "adds money"),
             ("not ok 4 - adds money # TODO later", "adds money"),
         ] {
-            assert_eq!(verdict(line), Some((name.into(), End::Skipped)), "{line}");
+            assert_eq!(read(line), Some((name.into(), SKIPPED)), "{line}");
         }
     }
 
@@ -386,13 +597,44 @@ mod tests {
             "",
             "test result: ok. 3 passed; 0 failed",
             "ok  \tshop/money\t0.003s",
-            "SKIPPED [1] tests/test_money.py:3: no a::b",
+            "BUILD FAILED",
+            "> Task :shop:test FAILED",
+            "pays PASSED",
             " PASSED",
             " FAILED",
             "PASS",
             "ok",
         ] {
-            assert_eq!(verdict(line), None, "{line}");
+            assert_eq!(read(line), None, "{line}");
         }
+    }
+
+    #[test]
+    fn what_looks_like_a_time_stays_apart() {
+        for (line, name, short) in [
+            ("✔ waits 5ms", "waits 5ms", "waits"),
+            ("✔ waits (1.2 s)", "waits (1.2 s)", "waits"),
+            ("✔ waits 5ms (0.88ms)", "waits 5ms (0.88ms)", "waits 5ms"),
+            ("✓ waits 5ms (retry x2)", "waits 5ms", "waits"),
+            ("✔ waits 5", "waits 5", "waits 5"),
+        ] {
+            let test = verdict(line).expect(line);
+            assert_eq!((&*test.name, test.short()), (name, short), "{line}");
+        }
+    }
+
+    /// Any of the passed ones could be among those that nobody remembers.
+    #[test]
+    fn with_too_many_failures_nobody_has_surely_passed() {
+        let ran = |failures: usize| {
+            let failures = (0..failures).map(|n| format!("test a{n} ... FAILED"));
+            let lines: Vec<String> = ["test a0 ... ok".into(), "test pays ... ok".into()]
+                .into_iter()
+                .chain(failures)
+                .collect();
+            tests_in(lines.iter().map(String::as_str)).tests
+        };
+        assert_eq!(names_of_passed(&ran(3)), ["pays"]);
+        assert!(names_of_passed(&ran(MOST)).is_empty());
     }
 }

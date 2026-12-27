@@ -138,6 +138,12 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        let (work, old, new) = (work.clone(), old.clone(), new.clone());
+        self.run(|inner| async move { inner.is_before(&work, &old, &new).await })
+            .await
+    }
+
     async fn leave_place(&self, place: &AgentPlace) {
         let place = place.clone();
         let left = self.run(|inner| async move {

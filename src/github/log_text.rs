@@ -19,7 +19,7 @@ const MAX_BYTES: usize = 64 * 1024;
 const MAX_TIME: usize = 40;
 /// Of a text that keeps its lines.
 const MAX_TEXT_LINES: usize = 100;
-const CUT_MARK: &str = " [cut]";
+const CUT_MARK: &str = LogLine::CUT;
 const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 
 /// All lines, or the last [`MAX_LINES`]: a job ends soon after it failed.

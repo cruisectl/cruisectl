@@ -119,3 +119,19 @@ async fn a_submodule_may_have_the_same_test() {
     let text = site.folders.text_at(&place(), &base, "libs/tax").await;
     assert_eq!(text.expect("a look"), Some(Text::Submodule(String::new())));
 }
+
+/// GitHub can still show the commit from before our push.
+#[tokio::test]
+async fn an_older_commit_of_the_work_is_known() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("src/pay.rs", PAY).await;
+    let commit = site.commit(&base).await;
+    let foreign = Sha("5".repeat(40));
+    let is_before = async |old, new| site.folders.is_before(&place(), old, new).await;
+
+    assert_eq!(is_before(&base, &commit).await, Ok(true));
+    assert_eq!(is_before(&commit, &base).await, Ok(false));
+    assert_eq!(is_before(&foreign, &commit).await, Ok(false));
+    assert!(is_before(&base, &foreign).await.is_err(), "ours is gone");
+}

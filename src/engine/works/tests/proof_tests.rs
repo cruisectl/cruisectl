@@ -13,7 +13,7 @@ use crate::engine::works::Around;
 const CODE: &str = "pub fn pay() {}\n#[test]\nfn pays() { assert!(pay()); }\n";
 const VISA: &str = "Visa works";
 
-fn with_test() -> Plan {
+pub(super) fn with_test() -> Plan {
     Plan {
         code: Some(CODE.into()),
         ..plan()
@@ -21,7 +21,7 @@ fn with_test() -> Plan {
 }
 
 /// What the engine knows of the story and of the pull request.
-fn around(stage: &Stage, id: WorkId, checks: Vec<Check>) -> Around {
+pub(super) fn around(stage: &Stage, id: WorkId, checks: Vec<Check>) -> Around {
     let work = stage.work(id);
     let pr = work.pr.clone().map(|id| Pr {
         head: work.pushed.clone().expect("a push"),
@@ -35,34 +35,34 @@ fn around(stage: &Stage, id: WorkId, checks: Vec<Check>) -> Around {
     }
 }
 
-async fn page(stage: &Stage, id: WorkId, around: Around) -> ProofPage {
+pub(super) async fn page(stage: &Stage, id: WorkId, around: Around) -> ProofPage {
     stage.works.proofs(id, around).await.expect("a page")
 }
 
-fn only(page: ProofPage) -> SeenProof {
+pub(super) fn only(page: ProofPage) -> SeenProof {
     let criteria = page.criteria.expect("criteria");
     let [proof] = <[SeenProof; 1]>::try_from(criteria).expect("one");
     proof
 }
 
 /// A clean work, whose reviewer says that the test `pays` shows the only criterion.
-async fn clean(plan: Plan) -> (Stage, WorkId) {
+pub(super) async fn clean(plan: Plan) -> (Stage, WorkId) {
     let (stage, id) = office_in(plan, [finds_nothing()]).await;
     stage.until_phase(id, Phase::Clean).await;
     (stage, id)
 }
 
-async fn look(stage: &Stage, id: WorkId, checks: Vec<Check>) -> SeenProof {
+pub(super) async fn look(stage: &Stage, id: WorkId, checks: Vec<Check>) -> SeenProof {
     only(page(stage, id, around(stage, id, checks)).await)
 }
 
-fn seen_by(by: RunBy) -> ProofState {
+pub(super) fn seen_by(by: RunBy) -> ProofState {
     let where_seen = Seen::Test { line: 3, by };
     ProofState::Holds { where_seen }
 }
 
 /// A job with this name, whose log is under this number.
-fn job(name: &str, state: CheckState, number: u64) -> Check {
+pub(super) fn job(name: &str, state: CheckState, number: u64) -> Check {
     Check {
         name: name.into(),
         workflow: None,
@@ -80,7 +80,7 @@ fn job(name: &str, state: CheckState, number: u64) -> Check {
     }
 }
 
-fn log(lines: &[&str]) -> Log {
+pub(super) fn log(lines: &[&str]) -> Log {
     let line = |text: &&str| LogLine {
         at: None,
         kind: LineKind::Plain,
@@ -93,7 +93,7 @@ fn log(lines: &[&str]) -> Log {
     }
 }
 
-fn logs_read(stage: &Stage) -> usize {
+pub(super) fn logs_read(stage: &Stage) -> usize {
     let truth = stage.world.truth();
     let logs = truth.looked.iter();
     logs.filter(|at| matches!(at, Subject::Log { .. })).count()
@@ -147,7 +147,8 @@ async fn a_skipped_test_is_no_proof() {
 #[tokio::test(start_paused = true)]
 async fn a_run_whose_skipped_tests_are_unknown_proves_nothing() {
     let (stage, id) = clean(with_test()).await;
-    stage.damage(r#"UPDATE proofs SET json = replace(json, '"skipped":[]', '"skipped":null')"#);
+    stage
+        .damage(r#"UPDATE proofs SET json = replace(json, '"is_whole":true', '"is_whole":false')"#);
 
     let proof = look(&stage, id, Vec::new()).await;
 

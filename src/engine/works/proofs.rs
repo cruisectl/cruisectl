@@ -21,7 +21,7 @@ use crate::clean::{clean, clean_code};
 use crate::domain::proof::{
     Answer, CiJob, CriterionId, HeadChecks, HeadTests, Opens, Proof, ProofFacts, ProofFile,
     ProofPage, ProofState, Proposal, RunBy, SeenDispute, SeenProof, Target, TestEnd, TestResult,
-    TestRun, WantedFiles, Why, added_lines, proofs, test_results,
+    TestRun, WantedFiles, Why, Written, added_lines, proofs, test_results,
 };
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::domain::weakened::Text;
@@ -55,6 +55,8 @@ const MORE_LOGS: &str = "CI has more logs than cruisectl reads.";
 const STILL_READS: &str = "cruisectl is still reading the commit.";
 const MISTAKE: &str = "Something went wrong in cruisectl. Please report this.";
 const CI_RUNS: &str = "CI still runs.";
+/// So many jobs are named for one proof. The others are counted.
+const MOST_NAMED: usize = 3;
 
 /// What the engine knows without asking anybody.
 #[derive(Clone, Default)]
@@ -83,6 +85,8 @@ impl Memory {
 struct Known {
     head: Option<Sha>,
     proposals: Vec<Proposal>,
+    /// A commit that GitHub had, the one that we had then, and whether it came before ours.
+    older: Option<(Sha, Sha, bool)>,
     reading: Option<AbortOnDropHandle<Result<Commit, String>>>,
     commit: Option<Commit>,
     logs: HashMap<u64, ReadLog>,
@@ -96,25 +100,97 @@ struct Commit {
 }
 
 struct ReadLog {
-    /// How often nobody could read it.
+    /// How often nobody could read it to its end.
     failed: u32,
-    /// Whether all of it was read, and what it says. `None` if nobody could.
-    said: Option<(bool, Vec<TestResult>)>,
+    /// Whether another question would bring nothing new.
+    is_final: bool,
+    /// `None` if nobody could read anything of it.
+    said: Option<Said>,
+}
+
+/// What a log says about the proposed tests.
+#[derive(Clone)]
+struct Said {
+    is_whole: bool,
+    /// Whether it surely names a test that failed, be it another one.
+    has_failure: bool,
+    results: Vec<TestResult>,
 }
 
 /// What couldn't be read, each in a whole sentence.
 #[derive(Default)]
 struct Problems {
     commit: Option<String>,
-    /// About the runs of the tests, here and in CI.
+    /// About the runs of the tests, here and in CI. It says why nobody has seen a test.
     runs: Vec<String>,
+    /// About those that failed, and that nobody could read to their end.
+    unread_failures: Vec<String>,
+    /// What somebody has to know who sees that a test has passed all the same.
+    beside: Vec<String>,
 }
 
-/// A job of CI that is over.
+impl Problems {
+    fn add_run(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        if !self.runs.contains(&text) {
+            self.runs.push(text);
+        }
+    }
+
+    fn add(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        self.beside.push(text.clone());
+        self.add_run(text);
+    }
+}
+
+/// The first of these sentences, and how many more there are.
+fn some_of(sentences: &[String]) -> Option<String> {
+    let shown = sentences.iter().take(MOST_NAMED);
+    let shown = shown.map(String::as_str).collect::<Vec<_>>().join(" ");
+    match sentences.len() {
+        0 => None,
+        count if count <= MOST_NAMED => Some(shown),
+        count => Some(format!("{shown} There are {} more.", count - MOST_NAMED)),
+    }
+}
+
+/// A job of CI that is over, and whose log can name tests.
 struct Job {
     run: u64,
     id: u64,
     ci: CiJob,
+    /// `None` if it ended well.
+    failure: Option<How>,
+}
+
+/// How a job ended that can have a test that failed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum How {
+    Failed,
+    TookTooLong,
+    WasCancelled,
+}
+
+impl How {
+    fn of(state: CheckState) -> Option<Self> {
+        match state {
+            CheckState::Failed => Some(Self::Failed),
+            CheckState::TimedOut => Some(Self::TookTooLong),
+            CheckState::Cancelled => Some(Self::WasCancelled),
+            _ => None,
+        }
+    }
+
+    /// The start of a sentence about this job.
+    fn about(self, check: &str) -> String {
+        let how = match self {
+            Self::Failed => "failed",
+            Self::TookTooLong => "took too long",
+            Self::WasCancelled => "was cancelled",
+        };
+        format!("The CI job \"{}\" {how}", clean(check))
+    }
 }
 
 impl Works {
@@ -123,7 +199,11 @@ impl Works {
     pub async fn proofs(&self, id: WorkId, around: Around) -> Result<ProofPage, String> {
         let saved = self.saved(id)?;
         let work = &saved.work;
-        let head = head(work, around.pr.as_ref());
+        let works = self.states().into_iter().map(|state| state.saved.work.id);
+        let known = self.proofs.of(id, &works.collect());
+        let mut known = known.lock().await;
+        let outside = &self.hub.outside;
+        let (head, unsure) = known.head(outside, work, around.pr.as_ref()).await;
         let Some(criteria) = &around.criteria else {
             return Ok(ProofPage {
                 criteria: None,
@@ -136,9 +216,6 @@ impl Works {
         let review = findings.review();
         let answers = review.iter().flat_map(|review| &review.criteria);
         let proposals: Vec<Proposal> = answers.map(|answer| answer.proposal.clone()).collect();
-        let works = self.states().into_iter().map(|state| state.saved.work.id);
-        let known = self.proofs.of(id, &works.collect());
-        let mut known = known.lock().await;
         known.is_about(head.as_ref(), &proposals);
         let mut facts = ProofFacts {
             head: head.clone().unwrap_or_else(|| Sha(String::new())),
@@ -146,10 +223,10 @@ impl Works {
             tests: None,
             runs: Vec::new(),
             has_all_runs: false,
+            has_unread_failure: false,
             changes: None,
             checks: checks(head.as_ref(), around.pr.as_ref()),
         };
-        let outside = &self.hub.outside;
         let mut problems = known.read_commit(outside, &work.place()).await;
         if let Some(commit) = &known.commit {
             facts.tests = Some(commit.tests.clone());
@@ -163,16 +240,14 @@ impl Works {
             .await;
 
         let is_lost = review.is_none() && !findings.is_complete;
+        let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
         let proofs = proofs(&proposals, &facts).into_iter().zip(criteria);
         let proofs = proofs.map(|(mut proof, text)| {
-            if is_lost {
+            if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
             }
-            let doubt = if is_lost {
-                Some(NO_REVIEW.into())
-            } else {
-                doubt(&proof, &facts, &problems)
-            };
+            let known = || doubt(&proof, &facts, &problems);
+            let doubt = nobody_knows.clone().or_else(known);
             seen(proof, text, doubt, review, &facts, &work.repo)
         });
         Ok(ProofPage {
@@ -244,13 +319,12 @@ impl Works {
     }
 }
 
-/// The commit that proofs have to be about. Of a commit on GitHub that isn't from here,
-/// nobody has proven anything yet.
-fn head(work: &Work, pr: Option<&Pr>) -> Option<Sha> {
+/// The newest commit of the work that we know, and the one on GitHub if it is none of ours.
+fn heads<'a>(work: &'a Work, pr: Option<&'a Pr>) -> (Option<&'a Sha>, Option<&'a Sha>) {
     let ours = [work.head.as_ref(), work.pushed.as_ref()];
     let theirs = pr.map(|pr| &pr.head);
     let theirs = theirs.filter(|head| !head.0.is_empty() && !ours.contains(&Some(head)));
-    theirs.or(ours[0]).or(ours[1]).cloned()
+    (ours[0].or(ours[1]), theirs)
 }
 
 /// `None` as long as there may be some that nobody has read.
@@ -276,9 +350,47 @@ fn lacks_run(proof: &Proof, facts: &ProofFacts) -> bool {
 }
 
 impl Known {
+    /// The commit that proofs have to be about, and why that isn't sure. Of a commit of
+    /// somebody else, nobody has proven anything yet. But GitHub can still show the one from
+    /// before our last push.
+    async fn head(
+        &mut self,
+        outside: &Outside,
+        work: &Work,
+        pr: Option<&Pr>,
+    ) -> (Option<Sha>, Option<String>) {
+        let (ours, theirs) = heads(work, pr);
+        let (Some(ours), Some(theirs)) = (ours, theirs) else {
+            return (theirs.or(ours).cloned(), None);
+        };
+        let known = self.older.as_ref();
+        let known = known.filter(|(old, new, _)| old == theirs && new == ours);
+        let is_older = if let Some((.., is_older)) = known {
+            Ok(*is_older)
+        } else {
+            let place = work.place();
+            let asked = outside.folders.is_before(&place, theirs, ours);
+            let asked = timeout(LONGEST_READ, asked).await;
+            asked.unwrap_or_else(|_| Err(slow()))
+        };
+        match is_older {
+            Ok(is_older) => {
+                self.older = Some((theirs.clone(), ours.clone(), is_older));
+                let head = if is_older { ours } else { theirs };
+                (Some(head.clone()), None)
+            }
+            Err(failure) => {
+                let why = clean(&failure.why);
+                let why = format!("Nobody can tell which one is the newest commit: {why}.");
+                (Some(theirs.clone()), Some(why))
+            }
+        }
+    }
+
     fn is_about(&mut self, head: Option<&Sha>, proposals: &[Proposal]) {
         if self.head.as_ref() != head || self.proposals != proposals {
             *self = Self {
+                older: self.older.take(),
                 head: head.cloned(),
                 proposals: proposals.to_vec(),
                 ..Self::default()
@@ -336,39 +448,45 @@ impl Known {
         let Some(commit) = &self.commit else {
             return false;
         };
-        let (names, skipped) = match named(notes, &commit.tree) {
-            Named::Passed { names, skipped } => (names, skipped),
+        let (has_passed, tests, is_whole) = match named(notes, &commit.tree) {
+            Named::Ran {
+                has_passed,
+                tests,
+                is_whole,
+            } => (has_passed, tests, is_whole),
             other => {
-                problems.runs.push(
-                    match other {
-                        Named::Failed => NOT_PASSED,
-                        Named::NoCommand => NO_COMMAND,
-                        Named::Unread => RUN_LOST,
-                        Named::NotRun | Named::Passed { .. } => NOT_RUN,
-                    }
-                    .into(),
-                );
+                let why = match other {
+                    Named::NoCommand => NO_COMMAND,
+                    Named::Unread => RUN_LOST,
+                    Named::NotRun | Named::Ran { .. } => NOT_RUN,
+                };
+                problems.add_run(why);
                 return other != Named::Unread;
             }
         };
-        let is_whole = skipped.is_some();
-        problems
-            .runs
-            .push(if is_whole { NOT_NAMED } else { NOT_ALL_NAMED }.into());
-        let passed = names.iter().map(|name| (&**name, TestEnd::Passed));
-        let skipped = skipped.iter().flatten();
-        let skipped = skipped.map(|name| (&**name, TestEnd::Skipped));
+        let mut results = test_results(&tests, &commit.tests);
+        if has_passed {
+            let why = if is_whole { NOT_NAMED } else { NOT_ALL_NAMED };
+            problems.add_run(why);
+        } else {
+            problems.add(NOT_PASSED);
+            // The others say nothing, since the run may have ended early.
+            results.retain(|result| result.end == TestEnd::Failed);
+            if results.is_empty() {
+                return true;
+            }
+        }
         facts.runs.push(TestRun {
             commit: facts.head.clone(),
             by: RunBy::Us,
-            is_whole,
-            results: test_results(passed.chain(skipped), &commit.tests),
+            is_whole: has_passed && is_whole,
+            results,
         });
         true
     }
 
-    /// Looks for the tests in the logs of CI. If our own run shows all of them, only those
-    /// of failed jobs are read, which could speak against it.
+    /// Looks for the tests in the logs of CI, first in those of jobs that failed: they can
+    /// speak against a proof. If our own run shows all of them, the others say nothing new.
     async fn add_ci(
         &mut self,
         outside: &Outside,
@@ -382,70 +500,145 @@ impl Known {
             return;
         };
         let Some(checks) = &facts.checks else {
-            problems.runs.push(NO_CHECKS.into());
+            problems.add(NO_CHECKS);
             facts.has_all_runs = false;
             return;
         };
         let all = newest(checks.all.clone());
-        let runs = |check: &Check| matches!(check.state, CheckState::Waiting | CheckState::Running);
-        if all.iter().any(runs) {
-            problems.runs.push(CI_RUNS.into());
+        let mut jobs = Vec::new();
+        for check in &all {
+            let failure = How::of(check.state);
+            match (check.run.zip(check.job), failure) {
+                (Some((run, id)), _) if failure.is_some() || check.state == CheckState::Passed => {
+                    jobs.push(Job {
+                        run,
+                        id,
+                        ci: CiJob {
+                            check: check.name.clone(),
+                            job: Some(id),
+                            url: check.url.clone(),
+                        },
+                        failure,
+                    });
+                }
+                (None, Some(how)) => {
+                    let about = how.about(&check.name);
+                    let why = format!("{about}, and it has no log that cruisectl can read.");
+                    problems.unread_failures.push(why);
+                }
+                _ => {}
+            }
+        }
+        if let Some(open) = unfinished(&all) {
+            problems.add(open);
             facts.has_all_runs = false;
         }
-        let mut jobs: Vec<Job> = all
-            .iter()
-            .filter_map(|check| job(check, is_shown))
-            .collect();
-        if jobs.len() > MOST_LOGS {
-            jobs.truncate(MOST_LOGS);
-            problems.runs.push(MORE_LOGS.into());
+        jobs.retain(|job| !is_shown || job.failure.is_some());
+        jobs.sort_by_key(|job| job.failure.is_none());
+        let left_out = jobs.split_off(jobs.len().min(MOST_LOGS));
+        if !left_out.is_empty() {
+            problems.add_run(MORE_LOGS);
             facts.has_all_runs = false;
         }
-        let is_new = |job: &&Job| self.logs.get(&job.id).is_none_or(|log| log.said.is_none());
+        for job in left_out {
+            if let Some(how) = job.failure {
+                let about = how.about(&job.ci.check);
+                let why = format!("{about}, and CI has more logs than cruisectl reads.");
+                problems.unread_failures.push(why);
+            }
+        }
+        self.read_logs(outside, repo, &jobs, &tests).await;
+        for job in jobs {
+            self.add_job(job, facts, problems);
+        }
+        facts.has_unread_failure = !problems.unread_failures.is_empty();
+    }
+
+    /// Reads some that nobody has read to their end.
+    async fn read_logs(&mut self, outside: &Outside, repo: &str, jobs: &[Job], tests: &HeadTests) {
+        let is_new = |job: &&Job| self.logs.get(&job.id).is_none_or(|log| !log.is_final);
         let mut new: Vec<&Job> = jobs.iter().filter(is_new).collect();
         new.sort_by_key(|job| self.logs.get(&job.id).map_or(0, |log| log.failed));
         for job in new.into_iter().take(LOGS_AT_ONCE) {
-            let said = read_log(outside, repo, job, &tests).await;
+            let (is_final, said) = read_log(outside, repo, job, tests).await;
             let log = self.logs.entry(job.id).or_insert(ReadLog {
                 failed: 0,
+                is_final,
                 said: None,
             });
-            log.failed += u32::from(said.is_none());
-            log.said = said;
+            log.failed += u32::from(!is_final);
+            log.is_final = is_final;
+            log.said = said.or(log.said.take());
         }
-        let mut is_coming = false;
-        for job in jobs {
-            let name = clean(&job.ci.check);
-            match self.logs.get(&job.id) {
-                Some(ReadLog {
-                    said: Some((is_whole, results)),
-                    ..
-                }) => {
-                    if !is_whole {
-                        let note = format!("Not all of the log of {name} could be read.");
-                        problems.runs.push(note);
-                    }
-                    facts.runs.push(TestRun {
-                        commit: facts.head.clone(),
-                        by: RunBy::Ci(job.ci),
-                        is_whole: *is_whole,
-                        results: results.clone(),
-                    });
+    }
+
+    /// Adds what the log of this job says, and what nobody could read of it.
+    fn add_job(&self, job: Job, facts: &mut ProofFacts, problems: &mut Problems) {
+        let log = self.logs.get(&job.id);
+        let said = log.and_then(|log| log.said.as_ref());
+        let is_whole = said.is_some_and(|said| said.is_whole);
+        let name = clean(&job.ci.check);
+        if let Some(how) = job.failure {
+            let about = how.about(&job.ci.check);
+            let unread = match (log, said) {
+                (None, _) => Some("cruisectl is still reading its log"),
+                (_, None) => Some("its log can't be read"),
+                _ if !is_whole => Some("not all of its log could be read"),
+                _ => None,
+            };
+            if let Some(why) = unread {
+                problems
+                    .unread_failures
+                    .push(format!("{about}, and {why}."));
+            } else if how != How::Failed {
+                problems.add(format!(
+                    "{about}, so nobody knows how all of its tests end."
+                ));
+            } else if said.is_some_and(|said| !said.has_failure) {
+                let why = "and its log doesn't clearly name a test that failed";
+                problems.add(format!("{about}, {why}."));
+            }
+        } else {
+            match (log, said) {
+                (None, _) => problems.add_run(LOGS_COME),
+                (_, None) => problems.add_run(format!("The log of {name} can't be read.")),
+                _ if !is_whole => {
+                    problems.add_run(format!("Not all of the log of {name} could be read."));
                 }
-                Some(_) => {
-                    problems
-                        .runs
-                        .push(format!("The log of {name} can't be read."));
-                    facts.has_all_runs = false;
-                }
-                None => {
-                    is_coming = true;
-                    facts.has_all_runs = false;
-                }
+                _ => {}
             }
         }
-        problems.runs.extend(is_coming.then(|| LOGS_COME.into()));
+        let Some(said) = said else {
+            facts.has_all_runs = false;
+            return;
+        };
+        facts.runs.push(TestRun {
+            commit: facts.head.clone(),
+            by: RunBy::Ci(job.ci),
+            // One that was stopped didn't run to its end.
+            is_whole: is_whole && matches!(job.failure, None | Some(How::Failed)),
+            results: said.results.clone(),
+        });
     }
+}
+
+/// What CI hasn't told yet, for the user.
+fn unfinished(checks: &[Check]) -> Option<String> {
+    let runs = |check: &Check| matches!(check.state, CheckState::Waiting | CheckState::Running);
+    if checks.iter().any(runs) {
+        return Some(CI_RUNS.into());
+    }
+    let says = checks.iter().filter_map(|check| {
+        let name = clean(&check.name);
+        match check.state {
+            CheckState::StartupFailure => Some(format!("The CI job \"{name}\" couldn't start.")),
+            CheckState::Stale | CheckState::Other | CheckState::ActionRequired => {
+                Some(format!("Nobody knows how the CI job \"{name}\" ended."))
+            }
+            _ => None,
+        }
+    });
+    some_of(&says.collect::<Vec<_>>())
 }
 
 async fn read_commit(
@@ -474,34 +667,14 @@ async fn read_commit(
     })
 }
 
-/// The job whose log can name tests. If it `only` matters what failed, the others have
-/// nothing to say.
-fn job(check: &Check, only_failed: bool) -> Option<Job> {
-    let is_wanted = match check.state {
-        CheckState::Passed => !only_failed,
-        CheckState::Failed | CheckState::TimedOut => true,
-        _ => false,
-    };
-    let (run, id) = check.run.zip(check.job).filter(|_| is_wanted)?;
-    Some(Job {
-        run,
-        id,
-        ci: CiJob {
-            check: check.name.clone(),
-            job: Some(id),
-            url: check.url.clone(),
-        },
-    })
-}
-
-/// Whether all of a log was read, and what it says about these tests. `None` if nobody can
-/// read it now.
+/// Whether another look would bring nothing new, and what the log says about these tests.
+/// `None` if nobody can read it now.
 async fn read_log(
     outside: &Outside,
     repo: &str,
     job: &Job,
     tests: &HeadTests,
-) -> Option<(bool, Vec<TestResult>)> {
+) -> (bool, Option<Said>) {
     let subject = Subject::Log {
         repo: repo.into(),
         run: job.run,
@@ -510,26 +683,30 @@ async fn read_log(
     };
     let read = timeout(LOOK_LIMIT, outside.github.look(&subject)).await;
     let Ok(Ok(Content::Log(log))) = read else {
-        return None;
+        return (false, None);
     };
     let tests = tests.clone();
     let read = move || {
         let ran = tests_in(log.lines.iter().map(|line| line.text.as_str()));
-        let is_whole = log.missing.is_none() && log.before == Some(0) && !ran.is_cut;
-        let all = [
-            (&ran.passed, TestEnd::Passed),
-            (&ran.failed, TestEnd::Failed),
-            (&ran.skipped, TestEnd::Skipped),
-        ];
-        let all = all.into_iter();
-        let all = all.flat_map(|(names, end)| names.iter().map(move |name| (&**name, end)));
-        (is_whole, test_results(all, &tests))
+        // Just after the end of a job, GitHub often has none yet.
+        let is_ready = log.is_final() || !log.lines.is_empty();
+        let said = is_ready.then(|| Said {
+            is_whole: log.missing.is_none() && log.before == Some(0) && !ran.is_cut,
+            has_failure: ran.tests.iter().any(Written::is_failure),
+            results: test_results(&ran.tests, &tests),
+        });
+        (log.is_final(), said)
     };
-    spawn_blocking(read).await.ok()
+    spawn_blocking(read).await.unwrap_or((false, None))
 }
 
-/// Why nobody can tell more about a proof, for the user.
+/// Why nobody can tell more about a proof, or what stands against one that holds, for the
+/// user.
 fn doubt(proof: &Proof, facts: &ProofFacts, problems: &Problems) -> Option<String> {
+    if matches!(proof.state, ProofState::Holds { .. }) {
+        let is_test = matches!(proof.target, Some(Target::Test { .. }));
+        return some_of(&problems.beside).filter(|_| is_test);
+    }
     let ProofState::Missing(Why::NotRead | Why::NotSeen | Why::SeveralTests) = proof.state else {
         return None;
     };
@@ -558,7 +735,9 @@ fn doubt(proof: &Proof, facts: &ProofFacts, problems: &Problems) -> Option<Strin
                 let other = other.or_else(|| unread.next().map(|it| &it.path))?;
                 return Some(format!("{} may have it too.", clean(other)));
             }
-            Some(problems.runs.join(" ")).filter(|text| !text.is_empty())
+            // Our own run may have seen it, so nothing else is the reason then.
+            some_of(&problems.unread_failures)
+                .or_else(|| Some(problems.runs.join(" ")).filter(|text| !text.is_empty()))
         }
     }
 }
@@ -645,8 +824,18 @@ fn opens(target: Option<&Target>, facts: &ProofFacts, repo: &str) -> Option<Open
     };
     let checks = newest(facts.checks.as_ref()?.all.clone());
     let named = checks.iter().filter(|check| check.name == *name);
-    let mut jobs = named.filter_map(|check| Some((check.run?, check.job?, &check.url)));
-    let (run, job, url) = jobs.next()?;
+    // Of several, the one that the state is about: see `verify`.
+    let check = named.min_by_key(|check| match check.state {
+        CheckState::Failed
+        | CheckState::TimedOut
+        | CheckState::Cancelled
+        | CheckState::ActionRequired
+        | CheckState::StartupFailure => 0,
+        CheckState::Skipped | CheckState::Neutral => 1,
+        CheckState::Passed => 3,
+        _ => 2,
+    })?;
+    let ((run, job), url) = (check.run.zip(check.job)?, &check.url);
     Some(Opens::Log {
         repo: repo.into(),
         run,
@@ -753,5 +942,7 @@ fn short(commit: &Sha) -> String {
     clean(&commit.0).chars().take(7).collect()
 }
 
+#[cfg(test)]
+mod log_tests;
 #[cfg(test)]
 mod tests;

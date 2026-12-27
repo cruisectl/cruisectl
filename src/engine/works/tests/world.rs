@@ -235,6 +235,8 @@ pub struct Truth {
     pub looks: usize,
     /// How often somebody looked for tests in the files of a commit.
     pub test_looks: usize,
+    /// How often somebody asked which commit came first.
+    pub history_looks: usize,
     pub most_looks: usize,
 }
 

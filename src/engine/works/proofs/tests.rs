@@ -29,28 +29,27 @@ fn on_github(head: &str) -> Pr {
 }
 
 #[test]
-fn a_commit_of_somebody_else_is_the_one_to_prove() {
+fn a_commit_that_is_none_of_ours_is_only_on_github() {
     let shown = |work: &Work, pr: Option<&str>| {
         let pr = pr.map(on_github);
-        head(work, pr.as_ref()).map(|head| head.0)
+        let (ours, theirs) = heads(work, pr.as_ref());
+        (ours.cloned(), theirs.cloned())
     };
     let ours = work(Some("two"), Some("one"));
-    for (pr, expected) in [
-        (None, "two"),
+    for (pr, theirs) in [
+        (None, None),
         // GitHub doesn't have our newest one yet.
-        (Some("one"), "two"),
-        (Some("two"), "two"),
-        (Some("three"), "three"),
+        (Some("one"), None),
+        (Some("two"), None),
+        (Some("three"), Some("three")),
         // Nobody has read which one it is.
-        (Some(""), "two"),
+        (Some(""), None),
     ] {
-        assert_eq!(shown(&ours, pr).as_deref(), Some(expected), "{pr:?}");
+        let expected = (Some(sha("two")), theirs.map(sha));
+        assert_eq!(shown(&ours, pr), expected, "{pr:?}");
     }
-    assert_eq!(
-        shown(&work(None, Some("one")), None).as_deref(),
-        Some("one")
-    );
-    assert_eq!(shown(&work(None, None), None), None);
+    assert_eq!(shown(&work(None, Some("one")), None).0, Some(sha("one")));
+    assert_eq!(shown(&work(None, None), None), (None, None));
 }
 
 /// Green checks of the commit before say nothing about this one.

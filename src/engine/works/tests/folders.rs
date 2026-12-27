@@ -2,6 +2,7 @@
 
 use super::world::*;
 use super::*;
+use crate::domain::proof::{self, Form, Written};
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
@@ -42,17 +43,23 @@ fn main_branch() -> Sha {
 }
 
 fn test_run(is_fine: bool, blocked: &str) -> TestRun {
-    let (code, output, passed) = if is_fine {
-        (0, "2 passed", vec!["pays".into(), "refunds".into()])
+    let (code, output, names) = if is_fine {
+        (0, "2 passed", vec!["pays", "refunds"])
     } else {
-        (101, "the form is missing", vec!["refunds".into()])
+        (101, "the form is missing", vec!["refunds"])
+    };
+    let passed = |name: &str| Written {
+        form: Form::Cargo,
+        name: name.into(),
+        time: 0,
+        end: proof::TestEnd::Passed,
     };
     let end = TestEnd {
         how: TestStop::Ended,
         code: Some(code),
         output: output.into(),
-        passed,
-        skipped: Some(Vec::new()),
+        tests: names.into_iter().map(passed).collect(),
+        is_whole: true,
         is_memory_open: false,
         blocked: vec![format!("It wanted to reach {blocked}")],
     };
@@ -209,6 +216,19 @@ impl Folders for World {
         let mut commits = truth.folder(work).commits.iter();
         let its = commits.find(|one| one.sha == *commit).ok_or_else(missing)?;
         Ok((path == PAY).then(|| text_of(code.as_ref(), &its.files)))
+    }
+
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        sleep(SHORT).await;
+        let mut truth = self.truth();
+        truth.history_looks += 1;
+        if truth.plan.has_no_commits {
+            return Err(missing());
+        }
+        let commits = &truth.folder(work).commits;
+        let place = |sha: &Sha| commits.iter().position(|one| one.sha == *sha);
+        let new = place(new).ok_or_else(missing)?;
+        Ok(place(old).is_some_and(|old| old < new))
     }
 
     async fn leave_place(&self, place: &AgentPlace) {

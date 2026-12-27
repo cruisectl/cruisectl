@@ -6,41 +6,170 @@
 
 use std::collections::BTreeSet;
 
-use super::{HeadTests, TestEnd, TestResult};
+use serde::{Deserialize, Serialize};
 
-/// The results for the tests that `tests` has found. `names` are those of one run, as it
-/// writes them.
-pub fn test_results<'a>(
-    names: impl Iterator<Item = (&'a str, TestEnd)>,
-    tests: &HeadTests,
-) -> Vec<TestResult> {
+use super::{Confused, HeadTests, TestEnd, TestResult};
+
+/// How a program writes the names of its tests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Form {
+    /// `test money::adds ... ok`
+    Cargo,
+    /// `PASS [   0.005s] shop money::adds`
+    Nextest,
+    /// `--- PASS: TestMoney`
+    Go,
+    /// `PASSED` or another word beside the name, as pytest and Gradle write it.
+    Word,
+    /// The same, but it only names the file, for so many tests that were left out.
+    Unnamed {
+        count: u32,
+        /// Whether it can be about a part of a test that has passed otherwise.
+        is_part: bool,
+    },
+    /// `✓ adds money`
+    Mark,
+    /// `1) adds money`, which can be any other list too.
+    Numbered,
+    /// `ok 1 - adds money`
+    Tap,
+}
+
+/// A test as a run names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Written {
+    pub form: Form,
+    /// With all that can belong to it.
+    pub name: String,
+    /// How many bytes at the end of the name look like a time, such as ` 5ms`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub time: usize,
+    pub end: TestEnd,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for it")]
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+impl Written {
+    /// The name without what looks like a time.
+    pub fn short(&self) -> &str {
+        let end = self.name.len().saturating_sub(self.time);
+        self.name.get(..end).unwrap_or(&self.name)
+    }
+
+    /// Whether it leaves no doubt that a test has failed. Other tools put the same marks
+    /// before a sum of what they found.
+    pub fn is_failure(&self) -> bool {
+        let is_test = match self.form {
+            Form::Numbered => false,
+            Form::Mark => self.time > 0 || self.name.contains(" > "),
+            _ => true,
+        };
+        is_test && self.end == TestEnd::Failed
+    }
+}
+
+/// Splits what looks like a time from the end, such as ` 5ms` or ` (1.2 s)`. It is empty if
+/// there is none.
+pub fn split_time(text: &str) -> (&str, &str) {
+    let in_brackets = text
+        .strip_suffix(')')
+        .and_then(|text| text.rsplit_once(" ("));
+    let split = in_brackets.or_else(|| text.rsplit_once(' '));
+    let split = split.filter(|(_, time)| is_duration(time));
+    split.map_or((text, ""), |(name, _)| text.split_at(name.len()))
+}
+
+/// Such as `5ms` or `1.2 s`.
+pub fn is_duration(text: &str) -> bool {
+    let number = text.strip_suffix("ms").or_else(|| text.strip_suffix('s'));
+    number.is_some_and(|number| number.trim().parse::<f64>().is_ok())
+}
+
+/// Whether the tests of this file can have any text as their name.
+pub(super) fn has_free_names(path: &str) -> bool {
+    matches!(Runner::of(path), Runner::Script | Runner::Java)
+}
+
+/// The results for the tests that `tests` has found. `written` are the names of one run.
+pub fn test_results(written: &[Written], tests: &HeadTests) -> Vec<TestResult> {
     let wanted = tests.found.iter().map(|test| Wanted {
         name: &test.name,
         runner: Runner::of(&test.path),
     });
     let wanted: BTreeSet<Wanted> = wanted.collect();
+    let unnamed = Unnamed::of(written);
     let mut results = Vec::new();
-    for (written, end) in names {
-        let mut meant: Vec<TestResult> = Vec::new();
-        for test in &wanted {
-            let Some(found) = test.runner.read(written, test.name, end) else {
-                continue;
-            };
+    for test in &wanted {
+        let found = written.iter().filter_map(|it| {
+            let around = test.read(it, tests)?;
+            Some((around, it.end))
+        });
+        let mut found: Vec<(Around, TestEnd)> = found.collect();
+        if test.runner == Runner::Python {
+            found.retain(|(around, end)| *end != TestEnd::Passed || !unnamed.may_have(around));
+        }
+        for (around, end) in found {
+            let path = around.path;
             let result = TestResult {
-                path: found
-                    .path
-                    .and_then(|path| sure_path(path, test.name, tests)),
+                path: path.and_then(|path| sure_path(path, test.name, tests)),
                 name: test.name.into(),
-                case: found.case.map(Into::into),
+                case: around.case.map(Into::into),
                 end,
             };
-            if !meant.contains(&result) {
-                meant.push(result);
-            }
+            results.push(result);
         }
-        results.append(&mut meant);
     }
     results
+}
+
+/// The files with tests that pytest left out without saying which ones.
+struct Unnamed<'a> {
+    /// Each with whether it can be a part of any test in it.
+    files: Vec<(&'a str, bool)>,
+}
+
+impl<'a> Unnamed<'a> {
+    fn of(written: &'a [Written]) -> Self {
+        let left_out = |it: &&Written| it.end == TestEnd::Skipped;
+        let named = written.iter().filter(left_out);
+        let named = named.filter(|it| it.form == Form::Word && it.name.contains(".py::"));
+        let named: BTreeSet<&str> = named.map(|it| &*it.name).collect();
+        let mut count = 0_usize;
+        let mut files = Vec::new();
+        for it in written {
+            if let Form::Unnamed {
+                count: of_line,
+                is_part,
+            } = it.form
+            {
+                let of_line = usize::try_from(of_line).unwrap_or(usize::MAX);
+                count = count.saturating_add(of_line);
+                files.push((&*it.name, is_part));
+            }
+        }
+        // With `-v` each of them has a name as well.
+        if count <= named.len() {
+            files.clear();
+        }
+        Self { files }
+    }
+
+    /// Whether a case or a part of this test can be among them.
+    fn may_have(&self, around: &Around) -> bool {
+        self.files.iter().any(|(file, is_part)| {
+            let is_file = around.path == Some(*file) || !is_file_of_tests(file);
+            is_file && (*is_part || around.case.is_some())
+        })
+    }
+}
+
+/// Whether pytest looks for tests in it by itself. A helper leaves out those of others.
+fn is_file_of_tests(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.starts_with("test_") || name.ends_with("_test.py")
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -49,11 +178,35 @@ struct Wanted<'a> {
     runner: Runner,
 }
 
+impl Wanted<'_> {
+    /// `None` if it isn't this test, or if it passed and could be another one.
+    fn read<'a>(&self, written: &'a Written, tests: &HeadTests) -> Option<Around<'a>> {
+        if !self.runner.writes(written.form) {
+            return None;
+        }
+        let is_pass = written.end == TestEnd::Passed;
+        let is_confused = |how: Confused| {
+            let mut confused = tests.confused.iter();
+            is_pass && confused.any(|(name, its)| name == self.name && *its == how)
+        };
+        if written.time > 0 && is_confused(Confused::ByTime) {
+            return None;
+        }
+        let read = |name| self.runner.read(name, self.name, is_pass);
+        // What looks like a time can be the end of the name.
+        let found = read(&written.name).or_else(|| read(written.short()))?;
+        let is_open = found.is_in_group && is_confused(Confused::ByGroup);
+        (!is_open).then_some(found)
+    }
+}
+
 /// What stands around the name of a test.
 #[derive(Default)]
 struct Around<'a> {
     path: Option<&'a str>,
     case: Option<&'a str>,
+    /// Whether the end of a longer name was taken for its own.
+    is_in_group: bool,
 }
 
 /// Who runs a file, as far as that says how names are written.
@@ -80,30 +233,40 @@ impl Runner {
         }
     }
 
-    /// `None` if `written` isn't the test `name`.
-    fn read<'a>(self, written: &'a str, name: &str, end: TestEnd) -> Option<Around<'a>> {
-        if written == name {
-            return Some(Around::default());
-        }
+    /// Whether the programs that run such files write so. A tool for builds writes
+    /// `✓ build` as well.
+    fn writes(self, form: Form) -> bool {
         match self {
-            Self::Rust => rust(written, name),
-            Self::Python => python(written, name),
-            Self::Go => go(written, name, end),
+            Self::Rust => matches!(form, Form::Cargo | Form::Nextest),
+            Self::Python | Self::Java => form == Form::Word,
+            Self::Go => form == Form::Go,
+            Self::Script => matches!(form, Form::Mark | Form::Numbered | Form::Tap),
+            Self::Other => form == Form::Tap,
+        }
+    }
+
+    /// `None` if it isn't the test `name`. What didn't pass is also one if it is only a
+    /// case of that test.
+    fn read<'a>(self, written: &'a str, name: &str, is_pass: bool) -> Option<Around<'a>> {
+        match self {
+            Self::Rust => rust(written, name, is_pass),
+            Self::Python => python(written, name, is_pass),
+            Self::Go => go(written, name, is_pass),
             Self::Script => script(written, name),
-            Self::Java => java(written, name),
-            Self::Other => None,
+            Self::Java => java(written, name, is_pass),
+            Self::Other => (written == name).then(Around::default),
         }
     }
 }
 
 /// `money::adds`, `money::adds - should panic`, and with the program of the tests before it
 /// `shop::pay money::adds`
-fn rust<'a>(written: &str, name: &str) -> Option<Around<'a>> {
+fn rust<'a>(written: &str, name: &str, is_pass: bool) -> Option<Around<'a>> {
     let written = written.split(" - should panic").next().unwrap_or(written);
     let test = match written.rsplit_once(' ') {
         Some((program, test)) => {
             // Else it could be a sentence.
-            let is_program = !program.contains(' ') && written.contains("::");
+            let is_program = !program.contains(' ') && (!is_pass || written.contains("::"));
             is_program.then_some(test)?
         }
         None => written,
@@ -117,47 +280,90 @@ fn rust<'a>(written: &str, name: &str) -> Option<Around<'a>> {
     is_it.then(Around::default)
 }
 
-/// `tests/test_money.py::TestMoney::test_adds[a b]`
-fn python<'a>(written: &'a str, name: &str) -> Option<Around<'a>> {
+/// `tests/test_money.py::TestMoney::test_adds[a b]`. A long case has lost its end.
+fn python<'a>(written: &'a str, name: &str, is_pass: bool) -> Option<Around<'a>> {
     let (test, case) = match written.split_once('[') {
-        Some((test, case)) => (test, Some(case.strip_suffix(']')?)),
+        Some((test, case)) => {
+            let whole = case.strip_suffix(']');
+            let is_known = whole.is_some() || !is_pass || case.ends_with(CUT);
+            (test, Some(is_known.then(|| whole.unwrap_or(case))?))
+        }
         None => (written, None),
     };
     let (path, inside) = test.split_once("::")?;
     let is_it = Runner::of(path) == Runner::Python && inside.split("::").last() == Some(name);
-    let path = Some(path);
-    is_it.then_some(Around { path, case })
+    let (path, is_in_group) = (Some(path), false);
+    is_it.then_some(Around {
+        path,
+        case,
+        is_in_group,
+    })
 }
 
-/// `TestMoney/takes_visa`. A test passes although a part of it was left out, so that part
-/// is a case of it.
-fn go<'a>(written: &'a str, name: &str, end: TestEnd) -> Option<Around<'a>> {
-    let as_written = name.replace(' ', "_");
-    let outer = written.strip_suffix(&as_written);
-    if outer.is_some_and(|outer| outer.ends_with('/') && outer.starts_with("Test")) {
+/// Ends a name that was too long.
+pub const CUT: char = '…';
+
+/// `TestMoney/takes_visa`. A test passes although a part of it was left out, and of several
+/// parts with one name each has a number: `TestMoney/takes_visa#01`. So these are its cases.
+fn go<'a>(written: &'a str, name: &str, is_pass: bool) -> Option<Around<'a>> {
+    let name = name.replace(' ', "_");
+    let is_test = |text: &str| {
+        let mut starts = ["Test", "Fuzz", "Example"].iter();
+        starts.any(|start| text.starts_with(start))
+    };
+    if name.is_empty() || !is_test(written) {
+        return None;
+    }
+    let mut places = written.match_indices(&name).filter(|(at, _)| {
+        let outer = &written[..*at];
+        outer.is_empty() || outer.ends_with('/')
+    });
+    places.find_map(|(at, _)| {
+        let case = &written[at + name.len()..];
+        if case.is_empty() {
+            return Some(Around::default());
+        }
+        let is_case = case.starts_with(['/', '#']) && !is_pass;
+        is_case.then(|| Around {
+            case: Some(case),
+            ..Around::default()
+        })
+    })
+}
+
+/// `src/money.test.ts > sums > adds money`, or only `adds money`
+fn script<'a>(written: &'a str, name: &str) -> Option<Around<'a>> {
+    if written == name {
         return Some(Around::default());
     }
-    let part = written.strip_prefix(&as_written)?.strip_prefix('/')?;
-    let case = Some(part);
-    (end != TestEnd::Passed).then_some(Around { path: None, case })
-}
-
-/// `src/money.test.ts > sums > adds money`
-fn script<'a>(written: &'a str, name: &str) -> Option<Around<'a>> {
     let (path, title) = written.split_once(" > ")?;
-    let is_it = Runner::of(path) == Runner::Script
-        && title
-            .strip_suffix(name)
-            .is_some_and(|outer| outer.is_empty() || outer.ends_with(" > "));
-    let path = Some(path);
-    is_it.then_some(Around { path, case: None })
+    let outer = title.strip_suffix(name)?;
+    let is_it = Runner::of(path) == Runner::Script && (outer.is_empty() || outer.ends_with(" > "));
+    is_it.then_some(Around {
+        path: Some(path),
+        case: None,
+        is_in_group: !outer.is_empty(),
+    })
 }
 
-/// `MoneyTest > Sums > adds()`
-fn java<'a>(written: &str, name: &str) -> Option<Around<'a>> {
-    let (_, test) = written.rsplit_once(" > ")?;
-    let test = test.strip_suffix("()").unwrap_or(test);
-    (test == name).then(Around::default)
+/// `MoneyTest > Sums > adds()`, and `MoneyTest > adds(String) > [1] yen` for a case, of
+/// which only a failure says something about the test.
+fn java<'a>(written: &'a str, name: &str, is_pass: bool) -> Option<Around<'a>> {
+    let (_, inside) = written.split_once(" > ")?;
+    let whole = inside.strip_suffix("()").unwrap_or(inside);
+    let outer = whole.strip_suffix(name);
+    if let Some(outer) = outer.filter(|outer| outer.is_empty() || outer.ends_with(" > ")) {
+        return Some(Around {
+            is_in_group: !outer.is_empty(),
+            ..Around::default()
+        });
+    }
+    let mut parts = inside.split(" > ");
+    let is_case = parts.any(|part| part.split('(').next() == Some(name));
+    (is_case && !is_pass).then(|| Around {
+        case: Some(inside),
+        ..Around::default()
+    })
 }
 
 /// A run starts the path at a folder of its own, which needn't be the top of the repo. So

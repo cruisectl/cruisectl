@@ -210,6 +210,10 @@ impl Folders for GitFolders {
         self.read_text(work, commit, path).await
     }
 
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        self.comes_before(work, old, new).await
+    }
+
     async fn leave_place(&self, place: &AgentPlace) {
         // Only what lies among the temporary folders is deleted: a copy, but never the
         // work folder.
