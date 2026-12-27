@@ -107,6 +107,20 @@ impl Data {
         self
     }
 
+    /// After this many answers to the question of this name, GitHub has a problem.
+    pub(crate) fn fail_after(&mut self, name: &str, count: usize) {
+        let mut answer = self.answers.remove(name).expect("an answer");
+        let mut left = count;
+        let answer = move |asked: &Value| {
+            if left == 0 {
+                return Reply::text(500, "");
+            }
+            left -= 1;
+            answer(asked)
+        };
+        self.answers.insert(name.into(), Box::new(answer));
+    }
+
     /// GitHub looks for fields in the text of a question, whether the answer would
     /// have one of them or not.
     fn lacks_scope(&self, token: &str, question: &str) -> Option<Reply> {

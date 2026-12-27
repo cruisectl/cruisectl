@@ -51,7 +51,8 @@ fn in_prs(repos: &BTreeMap<String, Repo>, asked: &Value) -> Reply {
         .expect("a time");
     assert!(search.contains("is:pr "), "{search}");
     assert!(search.contains("(involves:@me OR reviewed-by:@me)"));
-    let is_new = |pr: &&Value| is_found && time(&pr["updatedAt"]) >= since;
+    // GitHub gives `null` for something that it doesn't want to show.
+    let is_new = |pr: &&Value| is_found && (pr.is_null() || time(&pr["updatedAt"]) >= since);
     let prs: Vec<Value> = repo.mine.iter().filter(is_new).cloned().collect();
     let data = json!({
         "viewer": {"id": "U_alex"},

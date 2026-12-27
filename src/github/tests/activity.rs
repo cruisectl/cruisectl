@@ -994,3 +994,155 @@ async fn texts_of_others_can_hide_nothing() {
     assert_eq!(done.facts.items.len(), 4);
     assert_eq!(text.matches("Fix[31m it").count(), 5, "{text}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_page_that_fails_takes_nothing_else_with_it() {
+    let prs = (1..31).map(|x| with(pr(x, me()), "createdAt", json!(NOON)));
+    let repo = Repo {
+        commits: vec![on_main(made("b1", &me(), NOON), &[])],
+        ..mine(prs.collect())
+    };
+    let mut data = with_repos(alex(), &[(SHOP, repo)]);
+    data.fail_after("DoneInPrs", 1);
+    let (fake, cloud) = cloud(data, &[SHOP]).await;
+
+    let facts = cloud.activity(day()).await.expect("facts").facts;
+
+    assert_eq!(facts.items.len(), 11, "ten pull requests and the commit");
+    assert_eq!(gaps(&facts), [(Lacks::Something, SHOP)]);
+    assert_eq!(asked(&fake).len(), 3, "the page isn't asked for again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_on_two_pages_is_given_once() {
+    let opened = |x| with(pr(x, me()), "createdAt", json!(NOON));
+    // Somebody opened another one after the first page.
+    let mut prs: Vec<Value> = (1..11).map(opened).collect();
+    prs.push(opened(10));
+
+    let done = read_all(&[(SHOP, mine(prs))]).await;
+
+    assert_eq!((done.facts.items.len(), done.prs.len()), (10, 10));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_missing_without_a_reason_is_named() {
+    let why = "GitHub left out a part of its answer.";
+    for (field, lacks) in [
+        ("commits", &[Lacks::Commits][..]),
+        ("reviews", &[Lacks::Reviews, Lacks::Answers]),
+        ("comments", &[Lacks::Answers]),
+    ] {
+        let facts = read_one(mine(vec![with(pr(7, me()), field, Value::Null)])).await;
+        let expected: Vec<_> = lacks.iter().map(|what| (*what, "shop/pay#7")).collect();
+        assert_eq!(gaps(&facts), expected);
+        assert!(facts.unread.iter().all(|unread| unread.why == why));
+    }
+
+    let facts = read_one(mine(vec![pr(7, me()), Value::Null])).await;
+    assert_eq!(gaps(&facts), [(Lacks::PullRequests, SHOP)]);
+    assert_eq!(facts.unread[0].why, why);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_full_of_keys_is_no_burden() {
+    let keys = |all: Range<u32>| all.map(|x| format!("PAY-{x} ")).collect::<String>();
+    let own = with(pr(7, me()), "createdAt", json!(NOON));
+    let own = with(own, "title", json!("PAY-1"));
+    let few = with(own.clone(), "body", json!(keys(1..4)));
+    let many = with(own, "body", json!(keys(1..400)));
+
+    let names = async |pr: Value| {
+        let done = read_all(&[(SHOP, mine(vec![pr]))]).await;
+        done.prs[0].names.len()
+    };
+
+    // The branch is called `change-7`.
+    assert_eq!((names(few).await, names(many).await), (4, 100));
+}
+
+#[tokio::test(start_paused = true)]
+async fn deployments_are_read_down_to_that_day() {
+    let old = |run| waited("a", run, BEFORE, None);
+    let mut all = vec![waited("a", 1, NOON, None)];
+    all.extend((2..300).map(old));
+    let repo = Repo {
+        deployments: all,
+        ..Repo::default()
+    };
+    let (fake, cloud) = cloud(with_repos(alex(), &[(SHOP, repo)]), &[SHOP]).await;
+
+    cloud.activity(day()).await.expect("facts");
+
+    assert_eq!(asked(&fake).len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deployment_that_still_waits_was_not_approved() {
+    let mut waiting = waited("a", 1, NOON, None);
+    // GitHub notes that before it waits.
+    let earlier = json!({
+        "state": "PENDING",
+        "createdAt": "2026-12-23T11:59:00Z",
+        "logUrl": "https://github.com/shop/pay/actions/runs/1/job/5",
+    });
+    let waits = waiting["statuses"]["nodes"][0].clone();
+    waiting["statuses"] = list(vec![earlier, waits]);
+    let repo = Repo {
+        deployments: vec![waiting],
+        ..Repo::default()
+    };
+    let (fake, cloud) = cloud(with_repos(alex(), &[(SHOP, repo)]), &[SHOP]).await;
+
+    let facts = cloud.activity(day()).await.expect("facts").facts;
+
+    assert_eq!((facts, asked(&fake).len()), (Facts::default(), 2));
+}
+
+/// Two runs that waited, and what GitHub says when it is asked about the first one.
+async fn with_first_run(reply: Reply) -> (Fake, Result<GitHubActivity, PortError>) {
+    let repo = Repo {
+        deployments: vec![
+            waited("a", 1, NOON, Some(NOON)),
+            waited("a", 2, NOON, Some(NOON)),
+        ],
+        ..Repo::default()
+    };
+    let data = with_repos(alex(), &[(SHOP, repo)]).page(&approvals_path(2), json!([]));
+    let (fake, cloud) = cloud(data, &[SHOP]).await;
+    fake.on("GET", API, &approvals_path(1), reply);
+    let done = cloud.activity(day()).await;
+    (fake, done)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_limit_for_approvals_stops_only_them() {
+    let limit = Reply::says(403, "API rate limit exceeded").left("core", 0, 1200);
+    let (fake, done) = with_first_run(limit).await;
+    let facts = done.expect("facts").facts;
+    assert_eq!(gaps(&facts), [(Lacks::Deployments, SHOP)]);
+    assert!(facts.unread[0].why.starts_with("GitHub is busy."));
+    assert_eq!(asked(&fake).len(), 3, "the second run isn't asked for");
+
+    // A run that is gone says nothing about the other one.
+    let (fake, done) = with_first_run(Reply::says(404, "Not Found")).await;
+    assert_eq!(done.expect("facts").facts.unread.len(), 1);
+    assert_eq!(asked(&fake).len(), 4);
+
+    let refused = Reply::says(401, "Bad credentials");
+    let (_fake, done) = with_first_run(refused).await;
+    assert!(matches!(done, Err(PortError::Login { .. })), "{done:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn approvals_that_an_organization_hides_are_named() {
+    let link = "partial-results; organizations=21955855";
+    let some = json!([approval("approved", 101, &["a"])]);
+    let some = Reply::json(200, &some).header("X-GitHub-SSO", link);
+
+    let (_fake, done) = with_first_run(some).await;
+
+    let facts = done.expect("facts").facts;
+    assert_eq!(words(&facts), ["deployed 1 to a"]);
+    assert_eq!(gaps(&facts), [(Lacks::Deployments, SHOP)]);
+}
