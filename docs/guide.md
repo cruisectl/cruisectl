@@ -262,7 +262,7 @@ cruisectl sends a notification to your desktop, even while no window of it is op
 
 It only names the story and says why, such as "PAY-1: claude asks you" or "PAY-1: a colleague commented". Without a story, you see the repo, such as "pay#88" for a pull request or "pay" for a pipeline on the default branch. **Needs you** and the pull request show the rest.
 
-cruisectl reads GitHub every 20 seconds while a window of it is open, and every 2 minutes otherwise, so news from there takes that long. What happened before the engine started isn't sent.
+cruisectl reads GitHub every 20 seconds while a window of it is open, and every 2 minutes otherwise, so news from there takes that long. What happened before the engine started isn't sent, and neither is what happened before cruisectl read a repo for the first time.
 
 This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, nothing is sent. To turn notifications off, put this at the top of your [settings file](reference.md#files):
 
@@ -282,7 +282,7 @@ comments = false   # A colleague commented on your pull request
 pipelines = false  # A pipeline failed
 ```
 
-The same news about the same agent or pull request comes at most every two minutes, and pipelines that belong to one push are one notification. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
+The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 
 ### Usage limits
 

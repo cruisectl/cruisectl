@@ -1,16 +1,17 @@
 //! What colleagues and pipelines did that the user wants to hear of.
 
-use std::collections::HashSet;
-
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use super::agents::reason_of_work;
-use super::calls::{Call, Caller, Reason};
+use super::calls::{Call, Caller, Pipeline, Reason};
 use super::index::Index;
 use super::is_approved;
-use super::runs::failed_on_default_branch;
+use super::runs::{agent_works_on, is_on_default_branch};
 use super::works::open_works;
-use crate::domain::{Pr, Review, Run, Verdict};
+use crate::domain::{Pr, RemarkHead, Review, Verdict};
+
+/// So much later, a comment is still a part of the answer that it was sent with.
+const SENT_TOGETHER: SignedDuration = SignedDuration::from_secs(10);
 
 pub(super) fn news(s: &Index) -> Vec<Call> {
     let open = s.prs.iter().filter(|pr| pr.is_open());
@@ -28,93 +29,111 @@ pub(super) fn news(s: &Index) -> Vec<Call> {
             since,
         })
     });
-    of_prs.chain(failed_commits(s)).collect()
+    of_prs.collect()
 }
 
-/// One call for all workflows that failed on the same commit.
-fn failed_commits(s: &Index) -> Vec<Call> {
-    let mut all: Vec<Call> = Vec::new();
-    for run in failed_on_default_branch(s) {
-        let from = commit(run);
-        if let Some(known) = all.iter_mut().find(|call| call.from == from) {
-            known.since = known.since.max(run.at);
-            continue;
-        }
-        all.push(Call {
-            from,
-            about: short(&run.repo).into(),
-            agent: None,
-            why: Reason::Pipeline,
-            since: run.at,
-        });
-    }
-    all
-}
-
-fn commit(run: &Run) -> Caller {
-    Caller::Commit(run.repo.clone(), run.head.clone())
-}
-
-/// Whose pipelines go on. Commits of all branches are among them, which does no harm.
-pub(super) fn pipelines_under_way(s: &Index) -> HashSet<Caller> {
+/// Those that the user wants to hear of when they fail. While an agent takes care of one, it
+/// is left out.
+pub(super) fn pipelines(s: &Index) -> Vec<Pipeline> {
     let own = s
         .prs
         .iter()
         .filter(|pr| pr.is_open() && s.is_me(&pr.author));
-    let goes_on = |pr: &&Pr| {
-        let states = s.run_index.check_states(pr);
-        states.iter().any(|(state, _)| state.is_going_on())
-    };
-    let prs = own.filter(goes_on).map(|pr| Caller::Pr(pr.id.clone()));
-    let runs = s.runs.iter().filter(|run| run.state.is_going_on());
-    prs.chain(runs.map(commit)).collect()
+    let own = own.filter(|pr| !is_with_agent(s, pr));
+    let mut all: Vec<Pipeline> = own.filter_map(|pr| of_newest_commit(s, pr)).collect();
+    let on_default = s.runs.iter().filter(|run| is_on_default_branch(s, run));
+    for run in on_default.filter(|run| !agent_works_on(s, run)) {
+        let has_failed = run.state.has_failed() && !s.run_index.is_superseded(run);
+        let new = Pipeline {
+            from: Caller::DefaultBranch(run.repo.clone()),
+            about: short(&run.repo).into(),
+            what: run.series.clone(),
+            commit: run.head.clone(),
+            has_failed,
+            since: has_failed.then_some(run.at),
+        };
+        let is_same = |x: &&mut Pipeline| (&x.from, &x.what) == (&new.from, &new.what);
+        match all.iter_mut().find(is_same) {
+            // The newest failure says the most, and a run beside it can be fine.
+            Some(known) if new.since > known.since => *known = new,
+            Some(_) => {}
+            None => all.push(new),
+        }
+    }
+    all
 }
 
-/// GitHub doesn't always say when the user was asked, but not after the last change.
+/// `None` as long as nothing is known to run for it.
+fn of_newest_commit(s: &Index, pr: &Pr) -> Option<Pipeline> {
+    let all = s.run_index.newest_check_states(pr);
+    let failed = all.iter().filter(|(state, _)| state.has_failed());
+    let since = failed.clone().filter_map(|(_, at)| *at).max();
+    let has_failed = failed.count() > 0;
+    (!all.is_empty()).then(|| Pipeline {
+        from: Caller::Pr(pr.id.clone()),
+        about: name(pr),
+        what: pr.head.0.clone(),
+        commit: pr.head.clone(),
+        has_failed,
+        since,
+    })
+}
+
+/// GitHub's first answer doesn't say yet when the user was asked. Until then nobody knows
+/// whether that is news.
 fn wanted_review(s: &Index, pr: &Pr) -> Option<(Reason, Timestamp)> {
     let review = pr.reviewers.iter().find(|x| s.waits_for_my_review(x))?;
-    Some((Reason::YourReview, review.asked.unwrap_or(pr.updated)))
+    Some((Reason::YourReview, review.asked?))
 }
 
 fn of_own_pr(s: &Index, pr: &Pr) -> Vec<(Reason, Timestamp)> {
-    let is_with_agent = is_with_agent(s, pr);
-    let answer = answer(s, pr).filter(|(why, _)| *why != Reason::Changes || !is_with_agent);
-    // Comments come together with the answer that they belong to.
-    let is_told = |at: Timestamp| answer.is_some_and(|(_, answered)| at <= answered);
-    let comment = newest_comment(s, pr).filter(|at| !is_told(*at));
-    let failed = failed_pipeline(s, pr).filter(|_| !is_with_agent);
-    let comment = comment.map(|at| (Reason::Comment, at));
-    let failed = failed.map(|at| (Reason::Pipeline, at));
-    answer.into_iter().chain(comment).chain(failed).collect()
+    let answers = answers(s, pr);
+    let newest = answers.iter().filter_map(|review| review.asked).max();
+    let answer = newest.map(|at| match answers[0].verdict {
+        Verdict::Approved => (Reason::Approved, at),
+        _ => (Reason::Changes, at),
+    });
+    let comment = newest_comment(s, pr, &answers).map(|at| (Reason::Comment, at));
+    answer.into_iter().chain(comment).collect()
 }
 
-/// What the reviews of colleagues say together.
-fn answer(s: &Index, pr: &Pr) -> Option<(Reason, Timestamp)> {
-    let newest = |verdict| {
-        let is_of_colleague = |r: &&Review| r.ai.is_none() && !s.is_me(&r.person);
-        let theirs = pr.reviewers.iter().filter(is_of_colleague);
-        let such = theirs.filter(|r| r.verdict == verdict);
-        such.map(|r| r.asked.unwrap_or(pr.updated)).max()
+/// The reviews of colleagues that want changes, or else those that said yes if nobody still
+/// has to answer. Changes are the turn of an agent if there is one.
+fn answers<'a>(s: &Index, pr: &'a Pr) -> Vec<&'a Review> {
+    let of = |verdict| {
+        let theirs = pr.reviewers.iter();
+        let theirs = theirs.filter(|x| x.ai.is_none() && !s.is_me(&x.person));
+        let such = theirs.filter(|x| x.verdict == verdict);
+        such.collect::<Vec<_>>()
     };
-    if let Some(at) = newest(Verdict::ChangesRequested) {
-        return Some((Reason::Changes, at));
+    let changes = of(Verdict::ChangesRequested);
+    if !changes.is_empty() {
+        return if is_with_agent(s, pr) {
+            Vec::new()
+        } else {
+            changes
+        };
     }
-    let approved = newest(Verdict::Approved).filter(|_| is_approved(pr))?;
-    Some((Reason::Approved, approved))
+    if is_approved(pr) {
+        of(Verdict::Approved)
+    } else {
+        Vec::new()
+    }
 }
 
-/// Of those that wait for an answer. What bots write comes in masses.
-fn newest_comment(s: &Index, pr: &Pr) -> Option<Timestamp> {
+/// Of those that wait for an answer and didn't come with one of these reviews. What bots
+/// write comes in masses.
+fn newest_comment(s: &Index, pr: &Pr, answers: &[&Review]) -> Option<Timestamp> {
+    let sent = |x: &RemarkHead| x.sent.unwrap_or(x.at);
+    let is_part = |x: &RemarkHead| {
+        let mut own = answers
+            .iter()
+            .filter(|review| review.person.id == x.author.id);
+        own.any(|review| review.asked.is_some_and(|at| sent(x) <= at + SENT_TOGETHER))
+    };
     let open = pr.remarks.iter().flatten().filter(|x| x.open);
     let of_people = open.filter(|x| !x.from_ai && !x.is_bot && !s.is_me(&x.author));
-    of_people.map(|x| x.at).max()
-}
-
-/// When the last one of those that failed has started. One without a time never did.
-fn failed_pipeline(s: &Index, pr: &Pr) -> Option<Timestamp> {
-    let states = s.run_index.check_states(pr).into_iter();
-    let failed = states.filter(|(state, _)| state.has_failed());
-    failed.filter_map(|(_, at)| at).max()
+    of_people.filter(|x| !is_part(x)).map(sent).max()
 }
 
 /// Whether an agent looks after changes and pipelines by itself, or stands still until the

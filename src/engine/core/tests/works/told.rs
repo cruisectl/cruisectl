@@ -5,12 +5,16 @@ use tokio::sync::mpsc::{Receiver, channel};
 use super::super::github::{of_demo, tell};
 use super::*;
 use crate::domain::fixtures::{at, jonas, pr, remark};
-use crate::domain::{Pr, Sha};
+use crate::domain::{Pr, Repo, Sha};
 use crate::ports::GitHubData;
 
 /// What GitHub says once a colleague has commented at this second.
 async fn commented(office: &Office, number: u32, second: i64) -> GitHubData {
     let mut data = of_demo(&office.t).await;
+    data.repos.push(Repo {
+        knows_prs: true,
+        ..crate::domain::samples::repo()
+    });
     data.prs.push(Pr {
         author: data.me.clone().expect("a login"),
         remarks: Some(vec![remark(jonas(), second)]),
