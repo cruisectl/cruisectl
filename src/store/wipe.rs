@@ -1,5 +1,6 @@
 //! Deletes what a service told, so that nothing of it stays in the files.
 
+use std::cell::Cell;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -118,6 +119,21 @@ impl Store {
         self.finish_github_logout()
     }
 
+    /// Does the same if GitHub told any of it to somebody else than this person. The
+    /// copies count too: an upgrade empties the database, and then only they know
+    /// whose it was.
+    pub fn forget_github_of_others(&mut self, me: &Person) -> Result<(), StoreError> {
+        let is_found = Cell::new(is_of_others(&self.conn, me).unwrap_or(true));
+        let looked = self.for_each_copy(|copy| {
+            is_found.set(is_found.get() || is_copy_of_others(copy, me));
+            Ok(())
+        });
+        if is_found.get() || looked.is_err() {
+            self.forget_github()?;
+        }
+        Ok(())
+    }
+
     /// What of a logout is still to be done, also of one before the last start.
     pub fn old_github(&self) -> Option<OldGitHub> {
         self.old_github
@@ -230,6 +246,25 @@ fn delete_copy(copy: &Path) -> Result<(), StoreError> {
         remove_if_there(&path).map_err(|source| StoreError::OldCopy { path, source })?;
     }
     Ok(())
+}
+
+/// Whether GitHub told anything of this to somebody else, or nobody knows to whom.
+fn is_of_others(conn: &Connection, me: &Person) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM cache WHERE kind IN (?1, ?2, ?3, ?4))
+        AND NOT EXISTS (SELECT 1 FROM cache WHERE kind = ?5 AND id = ?6)";
+    let [a, b, c, d] = GITHUB;
+    let me = me.cache_id();
+    conn.query_row(sql, [a, b, c, d, Person::KIND, &me], |row| row.get(0))
+}
+
+/// In doubt, it is: at worst, the next sync loads it again.
+fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
+    let look = || {
+        let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        conn.busy_timeout(BUSY_LIMIT)?;
+        is_of_others(&conn, me)
+    };
+    !files::is_missing(copy) && look().unwrap_or(true)
 }
 
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone

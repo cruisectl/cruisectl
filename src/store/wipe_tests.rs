@@ -422,3 +422,83 @@ fn of_a_copy_only_what_github_told_can_go() {
     assert_eq!(copy.links().expect("links").items, [link]);
     assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
 }
+
+fn person(id: &str) -> Person {
+    Person {
+        id: id.into(),
+        name: "Alex".into(),
+    }
+}
+
+/// What GitHub told `U_alex`, in the database and in a copy, if they know it.
+fn of_alex(path: &Path, is_known: [bool; 2]) -> Store {
+    let prs = [Pr {
+        title: TITLE.into(),
+        ..samples::pr()
+    }];
+    let alex = [person("U_alex")];
+    let save = |store: &mut Store, is_known: bool| {
+        let me = if is_known { alex.as_slice() } else { &[] };
+        store.save_github(me, &[], &prs, &[]).expect("save");
+    };
+    save(&mut Store::open(path).expect("open"), is_known[0]);
+    let mut store = open_next(path);
+    save(&mut store, is_known[1]);
+    store
+}
+
+#[test]
+fn what_github_told_the_same_person_stays() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = of_alex(&path, [true, true]);
+
+    let forgot = store.forget_github_of_others(&person("U_alex"));
+
+    forgot.expect("look");
+    assert_eq!(pr_titles(&store), [TITLE]);
+    assert_eq!(store.old_github(), None);
+    drop(store);
+    let copy = Store::open(&copy_of(&path)).expect("open");
+    assert_eq!(pr_titles(&copy), [TITLE]);
+}
+
+/// Either the database or its copy is enough, also if nobody knows whose it is.
+#[test]
+fn what_github_told_somebody_else_goes_everywhere() {
+    let cases = [
+        ("U_sam", [true, true]),
+        ("U_alex", [false, true]),
+        ("U_alex", [true, false]),
+    ];
+    for (me, is_known) in cases {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.db");
+        let mut store = of_alex(&path, is_known);
+
+        let forgot = store.forget_github_of_others(&person(me));
+
+        forgot.expect("forget");
+        assert!(!files_hold(dir.path(), TITLE), "{me} {is_known:?}");
+        assert!(copy_of(&path).exists());
+        assert_eq!(store.old_github(), None);
+    }
+}
+
+/// Nobody can tell whose it is, so the user hears of it, and a later sync goes on.
+#[test]
+fn a_copy_that_can_not_be_read_counts_as_somebody_elses() {
+    for broken in [".before-v2", ".before-v2.partial"] {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.db");
+        let mut store = of_alex(&path, [true, true]);
+        let broken = suffixed(&path, broken);
+        fs::create_dir(&broken).expect("create");
+
+        let error = store.forget_github_of_others(&person("U_alex"));
+
+        let text = error.expect_err("the user has to know").to_string();
+        assert!(text.contains(&broken.display().to_string()), "{text}");
+        assert_eq!(store.old_github(), Some(OldGitHub::Copies));
+    }
+}
