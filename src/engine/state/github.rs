@@ -74,7 +74,7 @@ impl State {
         let was_read = |deed: &&SavedDeed| answer.as_ref().is_ok_and(|new| is_told(new, deed));
         let doubtful: Vec<SavedDeed> = doubtful.iter().filter(was_read).cloned().collect();
         let old = without_ages(&self.github.data);
-        let me = self.github.data.me.clone();
+        let me = self.github.data.me.as_ref().map(|me| me.id.clone());
         let answer = answer.and_then(|new| self.github.take(ask, new, Timestamp::now()));
         let Some(problems) = self.trouble.accept(Source::GitHub, "GitHub", answer) else {
             return;
@@ -83,14 +83,9 @@ impl State {
         if self.trouble.is_in(Source::OldGitHub) {
             self.finish_github_logout();
         }
-        let is_other = |me: Person| {
-            self.github
-                .data
-                .me
-                .as_ref()
-                .is_some_and(|now| now.id != me.id)
-        };
-        if me.is_some_and(is_other) {
+        let now = self.github.data.me.as_ref().map(|me| &me.id);
+        let is_other = me.as_ref().zip(now).is_some_and(|(old, now)| old != now);
+        if is_other {
             self.empty_hints();
         }
         self.drop_old_hints();
