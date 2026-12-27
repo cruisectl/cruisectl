@@ -215,6 +215,10 @@ impl App {
             is_foreign,
             ..
         } = self.sent.remove(index);
+        if matches!(action, Action::Undo { .. }) {
+            // The number of the change doesn't say which story it was.
+            self.read_changed(None);
+        }
         match outcome {
             ActionOutcome::Done(text) if text.is_empty() => {}
             ActionOutcome::Done(text) => {

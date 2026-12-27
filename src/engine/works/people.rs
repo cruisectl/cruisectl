@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::bots::{NotKnown, Readers};
 use super::words::Words;
 use crate::domain::work::{Answerer, Open};
 use crate::domain::{Person, RemarkHead, RemarkId, Same, SeenRemark, Talk, ThreadId};
@@ -68,7 +69,7 @@ impl<'a> Below<'a> {
         Some((as_seen(found), answers.collect()))
     }
 
-    fn is_me(&self, person: &Person) -> bool {
+    pub fn is_me(&self, person: &Person) -> bool {
         self.me == Some(person.id.as_str())
     }
 
@@ -92,13 +93,16 @@ impl<'a> Below<'a> {
         answers
     }
 
-    /// Everybody but the user who has written below these comments, in the order of the pull
+    /// Everybody but the user whose words count for these comments, in the order of the pull
     /// request: whoever is among the first ones of all comments is it of a part of them too.
-    pub fn others(&self, comments: &[RemarkId]) -> Vec<&'a Person> {
+    pub fn others(&self, comments: &[RemarkId], readers: &Readers) -> Vec<&'a Person> {
         let answers = comments.iter().flat_map(|comment| self.answers(comment));
-        let answers: HashSet<&RemarkId> = answers.map(|head| &head.id).collect();
+        let mut words: HashSet<&RemarkId> = answers.map(|head| &head.id).collect();
+        if matches!(readers, Readers::Everybody { .. }) {
+            words.extend(self.people_in(comments).map(|head| &head.id));
+        }
         let mut known = HashSet::new();
-        let heads = self.heads.iter().filter(|head| answers.contains(&head.id));
+        let heads = self.heads.iter().filter(|head| words.contains(&head.id));
         let authors = heads.map(|head| &head.author);
         authors
             .filter(|person| !self.is_me(person) && known.insert(person.id.as_str()))
@@ -106,21 +110,24 @@ impl<'a> Below<'a> {
     }
 
     /// The comments that the user has to decide about, since somebody has answered them who
-    /// may have a say in it.
+    /// may have a say in it, or since they can hold the words of a stranger.
     pub fn asked(
         &self,
         comments: &[RemarkId],
         heard: &HashMap<RemarkId, Heard>,
         people: &People,
     ) -> Vec<RemarkId> {
+        let echoes = self.unread_echoes(comments, heard, people);
         let is_asked = |comment: &&RemarkId| {
-            let (answers, unread) = heard.get(*comment).map_or((&[][..], 0), |heard| {
+            let heard = heard.get(*comment);
+            let (answers, unread) = heard.map_or((&[][..], 0), |heard| {
                 (heard.answers.as_slice(), heard.unread)
             });
             let mut unheard = self.unheard(comment, answers).into_iter();
             // Nobody knows who has written those that nobody has read.
             self.unread(comment) > unread
                 || unheard.any(|head| people.who(&head.author) != Answerer::Reader)
+                || echoes.contains(comment)
         };
         comments.iter().filter(is_asked).cloned().collect()
     }
@@ -134,14 +141,17 @@ pub(super) struct Heard {
     /// How many more there were, which the user could only read on GitHub.
     #[serde(default, rename = "heard_unread")]
     pub unread: usize,
+    /// The comment itself, which is saved beside this.
+    #[serde(skip)]
+    pub comment: Option<SeenRemark>,
 }
 
 /// When it got the text that it has now.
-fn newest(head: &RemarkHead) -> Timestamp {
+pub(super) fn newest(head: &RemarkHead) -> Timestamp {
     head.edited.map_or(head.at, |edited| edited.max(head.at))
 }
 
-fn as_seen(head: &RemarkHead) -> SeenRemark {
+pub(super) fn as_seen(head: &RemarkHead) -> SeenRemark {
     SeenRemark {
         id: head.id.clone(),
         edited: head.edited,
@@ -154,6 +164,7 @@ pub(super) struct People {
     me: Option<String>,
     /// `None` if GitHub hasn't told, or if there were too many to ask.
     known: HashMap<String, Option<bool>>,
+    pub readers: Readers,
 }
 
 impl People {
@@ -209,8 +220,8 @@ pub(super) fn without_strangers(
 }
 
 impl Words {
-    /// Asks GitHub about everybody who has written below these comments and isn't in `known`.
-    /// An error says nothing about them, but another try may help.
+    /// Asks GitHub about everybody whose words count for these comments and who isn't in
+    /// `known`. An error says nothing about them, but another try may help.
     pub(super) async fn people(
         &self,
         github: &dyn GitHub,
@@ -218,16 +229,18 @@ impl Words {
         below: &Below<'_>,
         comments: &[RemarkId],
         known: People,
-    ) -> Result<People, PortError> {
+    ) -> Result<People, NotKnown> {
+        let readers = self.readers(github, repo, below, comments, known.readers);
+        let readers = readers.await?;
         let mut known = known.known;
-        let mut others = below.others(comments);
+        let mut others = below.others(comments, &readers);
         others.retain(|person| !known.contains_key(&person.id));
         for (number, person) in others.into_iter().enumerate() {
             let may_write = if number < MOST_PEOPLE {
                 match github.may_write(repo, person).await {
                     Ok(may_write) => Some(may_write),
                     Err(PortError::Refused(_)) => None,
-                    Err(error) => return Err(error),
+                    Err(error) => return Err(error.into()),
                 }
             } else {
                 None
@@ -235,6 +248,6 @@ impl Words {
             known.insert(person.id.clone(), may_write);
         }
         let me = below.me.map(Into::into);
-        Ok(People { me, known })
+        Ok(People { me, known, readers })
     }
 }

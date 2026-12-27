@@ -37,6 +37,8 @@ pub const MOST_FINDINGS: usize = 50;
 pub const MOST_CHECKED: usize = 30;
 /// In characters.
 pub const LONGEST_WORDS: usize = 2_000;
+/// The same for the comment of another AI. An agent gets no more of it, and the user no less.
+pub const LONGEST_COMMENT: usize = 4_000;
 
 /// What the reviewer was given. Its answer names criteria and earlier findings by
 /// their number in these lists, from 1.
@@ -223,8 +225,24 @@ impl Said {
         Self::cut_at(text, LONGEST_WORDS)
     }
 
+    /// The words of a comment, which can be longer. `is_cut` says that it goes on.
+    pub fn of_comment(text: &str, is_cut: bool) -> Option<Self> {
+        let Self(words) = Self::cut_at(text, LONGEST_COMMENT)?;
+        let is_marked = !is_cut || words.ends_with('…');
+        Some(Self(if is_marked {
+            words
+        } else {
+            format!("{words}…")
+        }))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// Whether there can be more of it than this. Its author can have written the sign too.
+    pub fn can_go_on(&self) -> bool {
+        self.0.ends_with('…')
     }
 
     fn cut_at(text: &str, most: usize) -> Option<Self> {

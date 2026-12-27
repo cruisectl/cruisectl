@@ -130,6 +130,7 @@ pub struct Team {
     /// The settings change to these once a review has read them.
     pub next_means: Mutex<Option<Means>>,
     pub pr: Mutex<PrMeans>,
+    pub ai_reviewers: Mutex<Result<Vec<String>, Failure>>,
     /// `None` as long as the board isn't loaded.
     pub kind: Mutex<Option<String>>,
     /// How long Jira takes for its answer.
@@ -160,6 +161,7 @@ impl Team {
                 copilot: Some(Effort::Lite),
                 ..PrMeans::default()
             }),
+            ai_reviewers: Mutex::new(Ok(Vec::new())),
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
@@ -246,6 +248,10 @@ impl Sources for Team {
 
     async fn pr(&self, _: &SavedWork) -> Result<PrMeans, Failure> {
         Ok(self.pr.lock().expect("means").clone())
+    }
+
+    async fn ai_reviewers(&self) -> Result<Vec<String>, Failure> {
+        self.ai_reviewers.lock().expect("names").clone()
     }
 }
 
