@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -297,6 +298,14 @@ fn it_works_beside_a_running_engine() {
     assert!(!report.contains("PAY"), "{report}");
     // It understands what the engine has really written.
     assert_line(&report, "- none in the last two files of the log");
+    // Also which build it is, so an error of it needs no version.
+    let folder = home.paths(&Profile::demo()).log_dir;
+    let log = fs::read_dir(folder).expect("list").next();
+    let log = log.expect("a log").expect("a file").path();
+    let mut log = fs::File::options().append(true).open(log).expect("open");
+    writeln!(log, "2026-12-01T10:20:00Z ERROR src/a.rs:1: x").expect("write");
+    let report = text(&home.run(&["bug-report", "--demo"]).stdout);
+    assert_line(&report, "- 2026-12-01 10:20 UTC, error at src/a.rs:1");
     assert_eq!(home.engine(), engine, "it goes on");
     ui.quit();
 }

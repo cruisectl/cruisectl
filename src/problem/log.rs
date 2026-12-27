@@ -42,7 +42,7 @@ struct Trouble {
 
 enum Line {
     Trouble(Trouble),
-    /// This build has written what follows.
+    /// This build has written what follows, or one that isn't known.
     Build(Option<Build>),
     /// Nothing went wrong.
     Quiet,
@@ -139,7 +139,7 @@ fn entry(line: &str) -> Option<Line> {
     let kind = match level {
         "ERROR" => "error",
         "WARN" => "warning",
-        "INFO" => return Some(build_of(rest).map_or(Line::Quiet, Line::Build)),
+        "INFO" => return Some(build_of(rest).unwrap_or(Line::Quiet)),
         _ => return None,
     };
     let (place, message) = place_and_message(rest)?;
@@ -160,14 +160,13 @@ fn entry(line: &str) -> Option<Line> {
     }))
 }
 
-/// Which build goes on from here, if the entry is about that. `Some(None)` if it doesn't
-/// say it in a way that we know.
-fn build_of(entry: &str) -> Option<Option<Build>> {
+/// Which build goes on from here, if the entry is about that.
+fn build_of(entry: &str) -> Option<Line> {
     let (place, message) = place_and_message(entry)?;
     let is_ours = BUILD_FILES.iter().any(|file| place.is_in(file));
     let rest = message.strip_prefix(ENGINE).filter(|_| is_ours)?;
     let build = rest.strip_suffix(STARTED).or(rest.strip_suffix(GOES_ON))?;
-    Some(Build::read(build))
+    Some(Line::Build(Build::read(build)))
 }
 
 fn place_and_message(text: &str) -> Option<(Place, &str)> {
