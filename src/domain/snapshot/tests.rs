@@ -44,6 +44,7 @@ fn log_entry() -> LogEntry {
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     }
 }
 

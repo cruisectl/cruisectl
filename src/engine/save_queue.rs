@@ -224,6 +224,11 @@ impl SaveQueue {
         self.parts.contains_key(&source) || self.unsaved.contains_key(&source)
     }
 
+    /// Whether an entry of the log is not saved: it waits, is on its way or failed.
+    pub fn lacks_entry(&self) -> bool {
+        !self.log.is_empty()
+    }
+
     pub fn is_closed(&self) -> bool {
         self.is_closed
     }

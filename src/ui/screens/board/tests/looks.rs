@@ -83,10 +83,10 @@ fn just_below_100_columns_there_is_one_column() {
 }
 
 #[test]
-fn the_line_at_the_cursor_is_never_dimmed() {
+fn the_name_of_the_open_column_is_never_dimmed() {
     for size in [SMALL, LARGE] {
         let buffer = Ui::showing(demo_sprint(), size).buffer();
-        let place = find(&buffer, "━").expect("one column has the cursor");
+        let place = find(&buffer, "[").expect("one column has the cursor");
 
         assert!(!buffer[place].modifier.contains(Modifier::DIM), "{size:?}");
     }

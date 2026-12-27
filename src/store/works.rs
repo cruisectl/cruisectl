@@ -9,6 +9,7 @@ use rusqlite::{Row, Transaction};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::log;
 use super::{Loaded, Store, StoreError};
 use crate::agent::PriceBefore;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
@@ -16,7 +17,7 @@ use crate::domain::work::{
     CheckWord, Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId,
     WorkPlace, Yield,
 };
-use crate::domain::{Fingerprint, JiraAccount, PrId, ReadyRecord, Sha, StoryKey};
+use crate::domain::{Fingerprint, JiraAccount, LogEntry, PrId, ReadyRecord, Sha, StoryKey};
 
 mod beside;
 mod notes;
@@ -334,14 +335,30 @@ impl Store {
         Ok(lost)
     }
 
-    /// Deletes a work with its notes. Its steps stay, with the plan and the words of the
-    /// agent, since nothing deletes those.
-    pub fn forget_work(&mut self, work: WorkId) -> Result<(), StoreError> {
+    /// Deletes a work with its notes once these lines are in the action log, or does nothing.
+    /// Its steps stay, with the plan and the words of the agent, since nothing deletes those.
+    pub fn forget_work(&mut self, work: WorkId, lines: &[LogEntry]) -> Result<(), StoreError> {
         let id = work.0.to_string();
         let tx = self.conn.transaction()?;
+        for line in lines {
+            log::append(&tx, line)?;
+        }
         notes::delete_all(&tx, &id)?;
         tx.execute("DELETE FROM works WHERE id = ?1", [id])?;
         Ok(tx.commit()?)
+    }
+
+    /// The works of which only the steps are left.
+    pub fn works_with_only_steps(&self) -> Result<Vec<WorkId>, StoreError> {
+        let sql = "SELECT DISTINCT work FROM work_steps WHERE work NOT IN (SELECT id FROM works)";
+        let mut query = self.conn.prepare(sql)?;
+        let mut rows = query.query([])?;
+        let mut works = Vec::new();
+        while let Some(row) = rows.next()? {
+            // Nobody has ever saved another ID.
+            works.extend(Uuid::parse_str(&text(row, 0)?).map(WorkId));
+        }
+        Ok(works)
     }
 
     /// The steps of a work, the oldest first.

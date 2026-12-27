@@ -12,6 +12,7 @@ mod deeds;
 mod every_variant;
 mod github;
 mod hints;
+mod report;
 mod settling;
 mod works;
 
@@ -19,6 +20,7 @@ pub use contents::*;
 pub use deeds::*;
 pub use github::*;
 pub use hints::*;
+pub use report::*;
 pub use works::*;
 
 /// Fails to compile when a variant is added. Then add it below, and also to the
@@ -256,6 +258,7 @@ pub fn log() -> Vec<LogEntry> {
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     };
     [Actor::Me, Actor::Engine, Actor::Agent("claude".into())]
         .map(entry)
@@ -306,6 +309,7 @@ pub fn sprint_facts() -> SprintFacts {
         state: SprintState::Active,
         starts: Some(at(1)),
         ends: Some(at(2)),
+        closed: Some(at(3)),
     }
 }
 

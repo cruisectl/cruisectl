@@ -1,9 +1,9 @@
-//! The text of a card: key, title, pull requests, points, person and status.
+//! The text of a card: sign, key, title, pull requests, points, person and status.
 
 use ratatui::text::{Line, Span};
 
 use super::facts::Facts;
-use super::status;
+use super::status::{self, Whose};
 use crate::domain::Story;
 use crate::ui::screens::words::story_title;
 use crate::ui::text::{clean, fit, pad, width, wrap};
@@ -16,6 +16,10 @@ const LEAST_TITLE_WIDTH: usize = 20;
 const MOST_TITLE_LINES: usize = 2;
 const PENDING: &str = " …";
 const GAP: &str = "  ";
+const NARROW_GAP: &str = " ";
+
+/// The sign and the space after it. Everything else begins in the same column.
+const SIGN_WIDTH: usize = 2;
 
 /// The lines of a card, each at most `room` wide.
 pub(super) fn lines(
@@ -26,6 +30,7 @@ pub(super) fn lines(
     theme: Theme,
     room: usize,
 ) -> Vec<Line<'static>> {
+    let room = room.saturating_sub(SIGN_WIDTH);
     let pending = if is_pending { PENDING } else { "" };
     let key = fit(&clean(key), room.saturating_sub(width(pending)));
     let indent = width(&key) + width(pending) + width(GAP);
@@ -51,28 +56,35 @@ pub(super) fn lines(
         Span::styled(numbers, theme.dim()),
     ]);
     let left = if is_wide { indent } else { 0 };
-    let person = story.assignee.as_ref().map(|person| clean(&person.name));
-    let below = titles.into_iter().map(|line| " ".repeat(left) + &line);
-    [top]
+    let whose = match &story.assignee {
+        Some(person) if facts.is_me(person) => Whose::Mine,
+        Some(person) => Whose::Of(clean(&person.name)),
+        None => Whose::Nobodys,
+    };
+    let about = facts.about(story, theme);
+    let status = status::lines(&whose, &about, theme, room.saturating_sub(left));
+    let below = titles.into_iter().map(Line::raw).chain(status);
+    let below = below.map(|line| with_start(Span::raw(" ".repeat(SIGN_WIDTH + left)), line));
+    [with_start(facts.sign(story, theme), top)]
         .into_iter()
-        .chain(below.map(Line::raw))
-        .chain(status::lines(
-            person.as_deref(),
-            &facts.about(story, theme),
-            theme,
-            room,
-        ))
+        .chain(below)
         .collect()
 }
 
-/// The pull requests and the points. Without room for both, the pull requests
-/// go first.
+fn with_start(start: Span<'static>, mut line: Line<'static>) -> Line<'static> {
+    line.spans.insert(0, start);
+    line
+}
+
+/// The pull requests and the points. Without room for both, they move closer together, and
+/// then the pull requests go first.
 fn numbers(story: &Story, facts: &Facts, room: usize) -> String {
     let points = story.points.map(points);
     let all = [facts.numbers(story), points.clone()];
     let all: Vec<String> = all.into_iter().flatten().collect();
-    [all.join(GAP), points.unwrap_or_default()]
-        .into_iter()
+    let both = [GAP, NARROW_GAP].map(|gap| all.join(gap));
+    both.into_iter()
+        .chain(points)
         .find(|text| width(text) <= room)
         .unwrap_or_default()
 }

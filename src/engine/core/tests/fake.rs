@@ -1,6 +1,7 @@
 //! The demo ports with delays and errors that a test chooses.
 
 use std::collections::VecDeque;
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,6 +12,7 @@ use tokio::time::{Instant, sleep};
 use uuid::Uuid;
 
 use crate::demo;
+use crate::domain::report::Facts;
 use crate::domain::samples::status;
 use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
@@ -20,9 +22,10 @@ use crate::domain::{
 };
 use crate::engine::call::Call;
 use crate::ports::{
-    AboutRepo, Agents, Ask, Fetched, GitHub, GitHubAsk, GitHubFetched, Jira, JiraData, LostPost,
-    Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place, PortError, Ports, Posted,
-    PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays, Unplanned,
+    AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
+    JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place, PortError,
+    Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
+    Unplanned,
 };
 
 /// The statuses of the demo.
@@ -138,6 +141,15 @@ pub struct Fake {
     github: Mutex<Reply>,
     /// How long a look takes.
     look: Mutex<Duration>,
+    /// What the user did in Jira and on GitHub, after this time.
+    pub jira_did: Mutex<(Duration, Result<Facts, PortError>)>,
+    /// The stories that somebody has read.
+    pub details_of: Mutex<Vec<StoryKey>>,
+    /// A story that has another key now.
+    pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// Changes when a sprint was.
+    pub sprint_dates: Mutex<fn(&mut SprintFacts)>,
+    pub github_did: Mutex<(Duration, Result<GitHubActivity, PortError>)>,
     /// Told instead of what the demo has.
     github_news: Mutex<Option<GitHubFetched>>,
     /// The texts of every pull request, if they aren't those of the demo.
@@ -233,6 +245,11 @@ impl Fake {
             stories: Mutex::default(),
             github: Mutex::default(),
             look: Mutex::default(),
+            jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
+            details_of: Mutex::default(),
+            new_key: Mutex::default(),
+            sprint_dates: Mutex::new(|_| ()),
+            github_did: Mutex::new((Duration::ZERO, Ok(GitHubActivity::default()))),
             github_news: Mutex::default(),
             pr_texts: Mutex::default(),
             pr_changes: Mutex::default(),
@@ -287,6 +304,16 @@ impl Fake {
             hands: self.world.hands.clone(),
             agents: self.clone(),
         }
+    }
+
+    /// What the user did in Jira.
+    pub fn did_in_jira(&self, facts: Facts) {
+        self.jira_did.lock().expect("lock").1 = Ok(facts);
+    }
+
+    /// The same on GitHub.
+    pub fn did_on_github(&self, did: GitHubActivity) {
+        self.github_did.lock().expect("lock").1 = Ok(did);
     }
 
     pub fn become_someone_else(&self, id: &'static str) {
@@ -722,6 +749,10 @@ impl Jira for Fake {
     }
 
     async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
+        self.details_of.lock().expect("lock").push(key.clone());
+        let moved = self.new_key.lock().expect("lock").clone();
+        let moved = moved.filter(|(old, _)| old == key).map(|(_, now)| now);
+        let key = moved.as_ref().unwrap_or(key);
         let mut details = self.world.jira.details(key, known).await?;
         if self.no_details.load(SeqCst) {
             details.title.clear();
@@ -923,7 +954,15 @@ impl Jira for Fake {
     }
 
     async fn sprint(&self, id: u64) -> Result<SprintFacts, PortError> {
-        self.world.jira.sprint(id).await
+        let mut sprint = self.world.jira.sprint(id).await?;
+        self.sprint_dates.lock().expect("lock")(&mut sprint);
+        Ok(sprint)
+    }
+
+    async fn activity(&self, _: Range<Timestamp>) -> Result<Facts, PortError> {
+        let (takes, did) = self.jira_did.lock().expect("lock").clone();
+        sleep(takes).await;
+        did
     }
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
@@ -1041,6 +1080,12 @@ impl GitHub for Fake {
             (Subject::Changes(_), Some(changes)) => Ok(Content::Changes(changes)),
             _ => self.world.github.look(at).await,
         }
+    }
+
+    async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        let (takes, did) = self.github_did.lock().expect("lock").clone();
+        sleep(takes).await;
+        did
     }
 
     async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {

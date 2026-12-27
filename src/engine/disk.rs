@@ -177,6 +177,11 @@ impl Disk {
         self.queue().lacks(source)
     }
 
+    /// See [`SaveQueue::lacks_entry`].
+    pub fn lacks_entry(&self) -> bool {
+        self.queue().lacks_entry()
+    }
+
     /// If something waits and nobody saves it, the caller has to call
     /// [`Disk::save_waiting`] now, and then [`Saving::end`].
     pub fn begin(&self) -> Option<Saving> {

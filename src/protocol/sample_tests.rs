@@ -145,6 +145,10 @@ fn check_that_the_sample_has_all_drafts() {
 }
 
 fn snapshot() -> Snapshot {
+    let undo = LogEntry {
+        undoes: sent_entry().id,
+        ..log()[0].clone()
+    };
     Snapshot {
         revision: 3,
         demo: true,
@@ -193,7 +197,7 @@ fn snapshot() -> Snapshot {
             attempt: 2,
             at: at(5),
         }],
-        log: [vec![sent_entry(), entry_elsewhere()], log()].concat(),
+        log: [vec![undo, sent_entry(), entry_elsewhere()], log()].concat(),
         synced_at: Some(at(7)),
         problems: vec!["You're offline.".into()],
         pauses: [Some(at(8)), None].map(pause).into(),

@@ -5,7 +5,7 @@ use jiff::{SignedDuration, Timestamp};
 use super::copilot::Missing;
 use super::files::Seen;
 use super::judge::{disputes, fingerprints, is_running, points};
-use super::points::{all_points, each_once};
+use super::points::{all_points, each_once, fixable_points};
 use super::rules::WaitKind;
 use super::turn::{Turn, remember_round};
 use super::waiting::forget;
@@ -140,6 +140,11 @@ impl Turn<'_> {
             Verdict::Ask(need) => match &need {
                 Need::RoundsUsed(open) | Need::NoProgress { open, .. } => {
                     self.ask(with(open.clone()), need)
+                }
+                // If the user tells the agent what to fix, it has to know where.
+                Need::CheckElsewhere { .. } => {
+                    let open = points(&work, fixable_points(&work, facts));
+                    self.ask(Work { open, ..work }, need)
                 }
                 _ => self.ask(work, need),
             },
