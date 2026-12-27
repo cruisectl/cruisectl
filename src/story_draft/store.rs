@@ -27,6 +27,7 @@ use super::posts::PostStore;
 use super::record::{LARGEST, Unread, encode, read, write_through};
 use super::wait::{Lock, PATIENCE, Wait, show_turn};
 use crate::clean::clean;
+use crate::files::{remove_folder_if_there, remove_if_there};
 use crate::paths::{Paths, create_private_dir};
 
 const LOCK_PAUSE: Duration = Duration::from_millis(20);
@@ -198,10 +199,7 @@ impl DraftStore {
         self.editing.clear()?;
         self.edits.clear()?;
         self.posts.clear()?;
-        match fs::remove_dir_all(&self.folder) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        remove_folder_if_there(&self.folder)
     }
 
     /// The time that counts for the tries of a draft.
@@ -371,10 +369,7 @@ impl DraftStore {
     /// Writes a file that may be lost in a crash, but never half written.
     /// `partial` is always the same one, so this needs the lock.
     pub(super) fn replace(&self, target: &Path, partial: &Path, bytes: &[u8]) -> io::Result<()> {
-        match fs::remove_file(partial) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
+        remove_if_there(partial)?;
         self.write_as(target, partial, bytes)
     }
 
