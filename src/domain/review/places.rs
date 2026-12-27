@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::Number;
 use sha2::{Digest, Sha256};
 
-use super::{About, AiFinding, Found, Place, Said};
+use super::{About, AiFinding, FindingPlace, FoundPlace, Said};
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::FindingId;
 
@@ -54,7 +54,7 @@ impl<'a> Files<'a> {
     }
 
     /// `None` without a path.
-    pub fn place(&mut self, path: &str, line: Option<&Number>) -> Option<Place> {
+    pub fn place(&mut self, path: &str, line: Option<&Number>) -> Option<FindingPlace> {
         let path = from_root(path);
         let path = match self.renamed.get(path) {
             Some(new) if !self.by_path.contains_key(path) => new,
@@ -62,19 +62,19 @@ impl<'a> Files<'a> {
         };
         let number = line.and_then(line_number);
         let Some(file) = self.by_path.get_mut(path) else {
-            return Some(Place {
+            return Some(FindingPlace {
                 path: Said::cut_at(path, LONGEST_PATH)?.0,
                 line: number,
-                found: Found::NoFile,
+                found: FoundPlace::NoFile,
             });
         };
         let found = match (line, file.unread()) {
-            (None, _) => Found::Yes,
-            (Some(_), Some(_)) => Found::Unread,
-            (Some(_), _) if number.is_some_and(|it| file.line(it).is_some()) => Found::Yes,
-            (Some(_), _) => Found::NoLine,
+            (None, _) => FoundPlace::Yes,
+            (Some(_), Some(_)) => FoundPlace::Unread,
+            (Some(_), _) if number.is_some_and(|it| file.line(it).is_some()) => FoundPlace::Yes,
+            (Some(_), _) => FoundPlace::NoLine,
         };
-        Some(Place {
+        Some(FindingPlace {
             path: path.into(),
             line: number,
             found,
@@ -82,7 +82,7 @@ impl<'a> Files<'a> {
     }
 
     /// What the ID of a finding knows about its line.
-    fn line_for_id(&mut self, place: &Place) -> Vec<String> {
+    fn line_for_id(&mut self, place: &FindingPlace) -> Vec<String> {
         let number = place.line.map(|line| line.to_string()).unwrap_or_default();
         let by_number = |content: &str| vec!["number".into(), number.clone(), content.into()];
         let Some(file) = self.by_path.get_mut(place.path.as_str()) else {
