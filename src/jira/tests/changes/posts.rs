@@ -92,6 +92,7 @@ fn lost(kind: PostKind, since: Timestamp) -> LostPost {
         started: (kind == PostKind::Time).then(|| begun().timestamp()),
         kind,
         mark: MARK,
+        text: String::new(),
         since,
         audience: None,
     }
