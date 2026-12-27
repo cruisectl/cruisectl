@@ -108,8 +108,8 @@ impl WorkFolders {
     }
 
     /// Whether the work folder has had the files with these names already, and if so, whether
-    /// the copies are just these, and like the originals in `from`. `None` if one is new. A file of somebody
-    /// else in its place isn't: that stays, so nobody gets to see the original.
+    /// the copies are just these, and like the originals in `from`. `None` if one is new. A file
+    /// of somebody else in its place isn't: that stays, so nobody gets to see the original.
     pub(super) async fn has_given(
         &self,
         folder: &WorkFolder,
