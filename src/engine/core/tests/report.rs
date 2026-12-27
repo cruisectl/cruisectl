@@ -4,6 +4,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, civil::Date};
 
 use super::fake::after;
+use super::hanging_disk::hang;
 use super::login::{Two, other_site};
 use super::noted::{BREAK, run_sql};
 use super::*;
@@ -14,9 +15,11 @@ use crate::domain::report::{
 use crate::domain::samples::account;
 use crate::domain::work::{Phase, Step as LoopStep, Yield};
 use crate::domain::{
-    Actor, Content, JiraAccount, LogEntry, PrId, SprintState, Stage, StatusId, Subject, Verdict,
+    Actor, Content, JiraAccount, LogEntry, PrId, SprintFacts, SprintState, Stage, StatusId,
+    Subject, Verdict,
 };
 use crate::engine::report::tests::*;
+use crate::engine::text::Label;
 use crate::engine::works::farewell;
 use crate::ports::{GitHubActivity, LoginProblem};
 use crate::store::{PrLink, SavedWork, StepLine, StepPart};
@@ -125,7 +128,59 @@ async fn what_was_done_just_now_is_in_the_report() {
 
         assert_eq!((before, facts.items.len()), (1, 1 + count), "{lag}");
         assert!(start.elapsed() < Duration::from_secs(40), "{lag}");
+        let is_named = |unread: &Unread| {
+            let why = "What was done just now isn't saved yet.";
+            unread.what == Missing::Something && unread.why == why
+        };
+        let is_named = facts.unread.iter().any(is_named);
+        assert_eq!(is_named, count == 0, "{lag}: {:?}", facts.unread);
     }
+}
+
+/// Such as on a full disk.
+#[tokio::test(start_paused = true)]
+async fn what_can_not_be_saved_is_named() {
+    let t = synced_engine().await;
+    run_sql(
+        &t,
+        "CREATE TRIGGER full BEFORE INSERT ON action_log
+         BEGIN SELECT RAISE(FAIL, 'the disk is full'); END",
+    );
+    let label = Label::new(&[key(STORY)], "to Done");
+    t.engine.change(|state| state.log_action(&label, "ok"));
+
+    let facts = t.today().await;
+
+    assert_eq!(missing(&facts), [Missing::Something]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_disk_that_hangs_does_not_hold_up_the_report() {
+    let t = synced_engine().await;
+    t.fake.did_in_jira(moves([moved(later(0), "Done")]));
+    let release = hang(&t).await;
+    let engine = t.engine.clone();
+    let asked = tokio::spawn(async move { engine.look_at(Subject::Report(days())).await });
+
+    // The clock does not go on by itself while something waits for the disk.
+    for _ in 0..40 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    assert!(asked.is_finished(), "the report still waits");
+    drop(release);
+    let Ok(Ok(content)) = asked.await else {
+        panic!("no report");
+    };
+    let Content::Report(report) = *content else {
+        panic!("another content");
+    };
+    assert_eq!(report.facts.items, [moved(later(0), "Done")]);
+    let all = [Missing::Something, Missing::WhoDidIt, Missing::RunningTime];
+    assert_eq!(missing(&report.facts), all);
 }
 
 #[tokio::test(start_paused = true)]
@@ -301,7 +356,36 @@ async fn an_open_sprint_ends_today() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_closed_sprint_ends_when_it_was_to_end() {
+async fn a_closed_sprint_ends_when_somebody_closed_it() {
+    let closed = |day: &str| at(&format!("2026-12-{day}T12:00:00Z"));
+    let ends = async |change: fn(&mut SprintFacts)| {
+        let t = synced_engine().await;
+        *t.fake.sprint_dates.lock().expect("lock") = change;
+        let report = t.try_report(ReportOf::Sprint(42)).await;
+        report.expect("a report").period.ends()
+    };
+    let late = ends(|sprint| {
+        sprint.state = SprintState::Closed;
+        sprint.starts = Some(at(NOON));
+        sprint.ends = Some(at("2026-12-11T12:00:00Z"));
+        sprint.closed = Some(at("2026-12-14T12:00:00Z"));
+    });
+    let early = ends(|sprint| {
+        sprint.state = SprintState::Closed;
+        sprint.starts = Some(at(NOON));
+        sprint.ends = Some(at("2026-12-18T12:00:00Z"));
+        sprint.closed = Some(at("2026-12-10T12:00:00Z"));
+    });
+
+    for (ends, day) in [(late.await, "14"), (early.await, "10")] {
+        let end = closed(day);
+        assert!(ends > end && ends <= end + SignedDuration::from_hours(25));
+    }
+}
+
+/// Jira doesn't have the day for every old one.
+#[tokio::test(start_paused = true)]
+async fn a_sprint_closed_nobody_knows_when_ends_as_planned() {
     let t = synced_engine().await;
     *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
         sprint.state = SprintState::Closed;

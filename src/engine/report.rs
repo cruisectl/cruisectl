@@ -23,8 +23,7 @@ use super::linking::Links;
 use super::text::one_line;
 use crate::domain::report::{Done, Facts, Item, Missing, Period, Report, ReportOf, Unread, Who};
 use crate::domain::{Link, PrId, SprintState, StoryKey};
-use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT};
-use crate::store::StoreError;
+use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, PortError};
 
 mod board;
 mod from_log;
@@ -36,6 +35,8 @@ pub mod tests;
 
 const NOT_STARTED: &str = "This sprint hasn't started yet, so there is nothing to tell about it.";
 const NO_END: &str = "Jira doesn't say when this sprint ended. Choose the days instead.";
+const MAYBE_TWICE: &str = "Nobody could look up whether these stories have another key now. If so, \
+    what was done is there twice.";
 /// Of stories that only the log knows. Each is a question to Jira.
 const MOST_KEYS: usize = 5;
 const KEY_LIMIT: Duration = Duration::from_secs(8);
@@ -86,17 +87,25 @@ impl Engine {
         let mut parts = Parts {
             logged: from_log::read(&past.log, &board, &time),
             works: from_works::read(&past, &board, &time),
-            unread: unread_past(&past, past_problem),
+            unread: unread_past(&past, past_problem.as_ref()),
             in_jira,
             on_github,
             board,
         };
-        let keys = self.keys_of_now(&jira, login, parts.unknown_keys()).await;
+        let (keys, unknown) = self.keys_of_now(&jira, login, parts.unknown_keys()).await;
         let state = self.lock();
         if !is_same_login() {
             return Err(LOGIN_CHANGED.into());
         }
         parts.renew_keys(&keys);
+        if !unknown.is_empty() {
+            let unknown: Vec<String> = unknown.iter().map(ToString::to_string).collect();
+            parts.unread.push(Unread {
+                what: Missing::Moves,
+                place: Some(unknown.join(", ")),
+                why: MAYBE_TWICE.into(),
+            });
+        }
         Ok(Report::new(period, parts.facts(&state.links)))
     }
 
@@ -118,42 +127,55 @@ impl Engine {
         let ends = match sprint.state {
             SprintState::Future => return Err(NOT_STARTED.into()),
             SprintState::Active => now,
-            // Somebody can have closed it before the end that was planned.
-            SprintState::Closed => sprint.ends.ok_or(NO_END)?.min(now),
+            // Jira doesn't have the day for every old one.
+            SprintState::Closed => sprint.closed.or(sprint.ends).ok_or(NO_END)?.min(now),
         };
         let period = Period::around(starts.ok_or(NOT_STARTED)?, ends, &TimeZone::system());
         period.map_err(|why| why.to_string())
     }
 
-    /// The keys that these stories have now, if they have others. A story that moved to
-    /// another project gets a new one.
+    /// The keys that these stories have now, and the stories of which nobody knows. A story that moved to another project gets a new one.
     async fn keys_of_now(
         &self,
         jira: &Arc<dyn Jira>,
         login: u64,
         old: BTreeSet<StoryKey>,
-    ) -> BTreeMap<StoryKey, StoryKey> {
+    ) -> (BTreeMap<StoryKey, StoryKey>, BTreeSet<StoryKey>) {
         let mut asking = JoinSet::new();
-        for old in old.into_iter().take(MOST_KEYS) {
+        let mut unknown = BTreeSet::new();
+        for (count, old) in old.into_iter().enumerate() {
+            if count >= MOST_KEYS {
+                unknown.insert(old);
+                continue;
+            }
             let (engine, jira) = (self.clone(), jira.clone());
             asking.spawn(async move {
                 let key = old.clone();
                 let ask = async move { jira.details(&key, None).await };
-                // One that is gone keeps the name that the user knows.
                 let story = engine.read_jira_within(KEY_LIMIT, login, ask).await;
-                Some((old, story.ok()?.key))
+                (old, story)
             });
         }
-        let found = asking.join_all().await;
-        let found = found.into_iter().flatten();
-        found.filter(|(old, now)| old != now).collect()
+        let mut keys = BTreeMap::new();
+        for (old, story) in asking.join_all().await {
+            match story {
+                Ok(story) => {
+                    keys.insert(old, story.key);
+                }
+                // One that is gone keeps the name that the user knows.
+                Err(PortError::Refused(_)) => {}
+                Err(_) => {
+                    unknown.insert(old);
+                }
+            }
+        }
+        (keys, unknown)
     }
 }
 
-fn unread_past(past: &Past, problem: Option<StoreError>) -> Vec<Unread> {
-    let problem = problem.map(|why| why.to_string());
+fn unread_past(past: &Past, problem: Option<&String>) -> Vec<Unread> {
     let of = |what: Missing, problems: &[String]| {
-        let all = problems.iter().chain(&problem);
+        let all = problems.iter().chain(problem);
         let all = all.map(|why| Unread {
             what,
             place: None,

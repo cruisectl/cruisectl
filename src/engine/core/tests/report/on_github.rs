@@ -122,18 +122,64 @@ async fn an_approval_gets_its_time_from_the_log() {
     assert_eq!(facts.items, [known]);
 }
 
+/// GitHub only gives runs that waited during these days, so this is about another attempt.
 #[tokio::test(start_paused = true)]
-async fn an_approval_from_before_the_period_is_left_out() {
+async fn an_approval_from_before_the_period_tells_no_day() {
     let t = synced_engine().await;
     let before = at("2026-12-01T12:00:00Z");
     let what = "GitHub: approve production";
     t.write_log(&[line(before, what, "run 9 of shop/pay, attempt 1")]);
+    let approved = [approval(REPO, &["production"])];
+    t.fake.did_on_github(github(REPO, BRANCH, approved.clone()));
+
+    let facts = t.report().await;
+
+    assert_eq!(facts.items, approved);
+}
+
+/// The run waited during these days, and got its yes afterwards.
+#[tokio::test(start_paused = true)]
+async fn an_approval_from_after_the_period_is_left_out() {
+    let t = synced_engine().await;
+    let what = "GitHub: approve production";
+    let after = at("2026-12-10T12:00:00Z");
+    t.write_log(&[line(after, what, "run 9 of shop/pay, attempt 1")]);
     let approved = [approval(REPO, &["production"])];
     t.fake.did_on_github(github(REPO, BRANCH, approved));
 
     let facts = t.report().await;
 
     assert_eq!(facts.items, []);
+}
+
+/// New repos can easily have the same numbers at about the same time.
+#[tokio::test(start_paused = true)]
+async fn a_repo_that_could_not_be_read_keeps_its_name() {
+    let t = synced_engine().await;
+    t.write_log(&[
+        line(later(0), "GitHub: merge", "shop/web#7 at abc1234"),
+        line(later(1), "GitHub: merge", "shop/pay#7 at abc1234"),
+        line(later(60), "GitHub: approve", "shop/web#9 at abc1234"),
+    ]);
+    let merged = Did::Merged {
+        pr: pr_of(REPO),
+        title: "Add card form".into(),
+    };
+    let mut did = github(REPO, BRANCH, [item(later(1), None, merged)]);
+    did.facts.unread = vec![Unread {
+        place: Some("shop/web".into()),
+        ..gap(Missing::Something)
+    }];
+    t.fake.did_on_github(did);
+
+    let facts = t.report().await;
+
+    let prs = facts.items.iter().map(|item| match &item.done {
+        Did::Merged { pr, .. } | Did::Reviewed { pr, .. } => pr.to_string(),
+        other => panic!("{other:?}"),
+    });
+    let prs: Vec<_> = prs.collect();
+    assert_eq!(prs, ["shop/web#7", "shop/pay#7", "shop/web#9"]);
 }
 
 #[tokio::test(start_paused = true)]

@@ -9,11 +9,13 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use jiff::Timestamp;
+use uuid::Uuid;
 
 use super::board::Board;
 use crate::domain::report::{Done, Item, Missing, Place, Source, To, Unread, Who};
 use crate::domain::{Actor, LogEntry, PrId, Stage, StoryKey, Verdict};
 use crate::engine::deeds::{is_open_end, on_github};
+use crate::engine::text::NOTHING_CHANGED;
 
 const NO_SITE: &str = "An older version has written this down without its site in Jira.";
 const UNSURE: &str = "It's unclear whether this worked.";
@@ -44,7 +46,7 @@ pub struct Live {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum End {
     Worked,
-    Failed,
+    ChangedNothing,
     Unsure,
 }
 
@@ -52,6 +54,8 @@ fn end(entry: &LogEntry) -> End {
     let result = entry.result.as_str();
     if entry.stage == Stage::Sent {
         End::Unsure
+    } else if result == NOTHING_CHANGED {
+        End::ChangedNothing
     // A comment can be there although nobody knows who sees it.
     } else if result == "ok" || result.starts_with("ok, ") {
         End::Worked
@@ -59,7 +63,7 @@ fn end(entry: &LogEntry) -> End {
     {
         End::Unsure
     } else {
-        End::Failed
+        End::ChangedNothing
     }
 }
 
@@ -75,6 +79,8 @@ fn who(actor: &Actor) -> Who {
 pub fn read(log: &[LogEntry], board: &Board, time: &Range<Timestamp>) -> Logged {
     let mut logged = Logged::default();
     let mut moves = Moves::default();
+    // The sessions of nobody knows which site.
+    let mut nowhere = Logged::default();
     for entry in log {
         if let Some(what) = on_github(&entry.what) {
             logged.add_deed(what, entry, time);
@@ -89,6 +95,8 @@ pub fn read(log: &[LogEntry], board: &Board, time: &Range<Timestamp>) -> Logged 
         };
         if is_here {
             logged.add_act(act, entry, board, time, &mut moves);
+        } else if entry.site.is_none() && matches!(act, Act::Start(_) | Act::End(_)) {
+            nowhere.add_act(act, entry, board, time, &mut moves);
         } else if entry.site.is_none()
             && time.contains(&entry.at)
             && let Some(what) = act.missing(board)
@@ -97,6 +105,16 @@ pub fn read(log: &[LogEntry], board: &Board, time: &Range<Timestamp>) -> Logged 
         }
     }
     moves.tell(&mut logged, time);
+    for live in nowhere.live {
+        let is_later = live.until.is_none_or(|until| until > time.start);
+        if live.from < time.end && is_later {
+            logged.unread.push(Unread {
+                what: Missing::WhoDidIt,
+                place: Some(live.story.to_string()),
+                why: format!("{NO_SITE} The log says: start {}.", live.agent),
+            });
+        }
+    }
     logged
 }
 
@@ -135,10 +153,10 @@ impl<'a> Act<'a> {
             let is_undo = true;
             return Some(Self::Move { place, is_undo });
         }
-        // "a sprint" isn't an agent, but its target isn't a story either.
         let start = after("start ").or_else(|| after("resume "));
         let end = || after("end ").or_else(|| after("stop "));
-        start.map(Self::Start).or_else(|| end().map(Self::End))
+        let act = start.map(Self::Start).or_else(|| end().map(Self::End));
+        act.filter(|act| !matches!(act, Self::Start("a sprint")))
     }
 
     /// What a report lacks without this. `None` if it wouldn't have it anyway.
@@ -157,6 +175,8 @@ fn column(place: &str, board: &Board) -> Option<To> {
 
 /// A move of one story.
 struct Moved {
+    /// The one of its entry.
+    id: Option<Uuid>,
     story: StoryKey,
     at: Timestamp,
     who: Who,
@@ -168,7 +188,9 @@ struct Moved {
 #[derive(Default)]
 struct Moves {
     all: Vec<Moved>,
-    /// The places in `all` of what can still be undone, with the newest one last.
+    /// The places in `all` of what can still be undone, with the newest one last. An old undo
+    /// doesn't say which one it takes back, so it's the newest one of its kind: a story can
+    /// also have moved into a sprint or in the list since then.
     open: HashMap<StoryKey, Vec<usize>>,
 }
 
@@ -183,11 +205,22 @@ impl Moves {
     ) {
         let mut to = column(place, board);
         let open = self.open.entry(story.clone()).or_default();
-        // The engine undoes a move only while the story is where that move has put it.
-        let before = if is_undo { open.pop() } else { None };
-        if !is_undo {
+        let before = if is_undo {
+            let is_it = |place: &usize| {
+                let moved = &self.all[*place];
+                match entry.undoes {
+                    Some(undone) => moved.id == Some(undone),
+                    None => moved.to.is_some() == to.is_some(),
+                }
+            };
+            // An old entry can have the name of a column that nobody knows any more.
+            let newest = || open.len().checked_sub(1).filter(|_| entry.undoes.is_none());
+            let found = open.iter().rposition(is_it).or_else(newest);
+            found.map(|place| open.remove(place))
+        } else {
             open.push(self.all.len());
-        }
+            None
+        };
         if let Some(before) = before.map(|before| &mut self.all[before]) {
             before.is_undone = true;
             // One of the two can have a name that nobody knows any more.
@@ -202,6 +235,7 @@ impl Moves {
             }
         }
         self.all.push(Moved {
+            id: entry.id,
             story,
             at: entry.at,
             who: who(&entry.actor),
@@ -249,7 +283,7 @@ impl Logged {
             Act::Move { .. } | Act::Answer => end(entry),
         };
         match (act, end) {
-            (_, End::Failed) => {}
+            (_, End::ChangedNothing) => {}
             (Act::Move { is_undo, .. }, End::Unsure) => {
                 let is_lacking = time.contains(&entry.at);
                 if let Some(what) = act.missing(board).filter(|_| is_lacking) {
@@ -310,10 +344,12 @@ impl Logged {
             (Some(Done::Opened { .. }), _) => End::Worked,
             (_, end) => end,
         };
-        // GitHub doesn't say when something was approved, so an old entry can be the one.
+        // GitHub doesn't say when something was approved. It can have been after the time, but
+        // not before, since GitHub gives only what waited then: that was another attempt.
         let is_approval = missing == Missing::Deployments;
+        let is_later = entry.at >= time.end;
         match end {
-            End::Worked if is_approval || time.contains(&entry.at) => {
+            End::Worked if time.contains(&entry.at) || (is_approval && is_later) => {
                 self.items.extend(done.map(|done| Item {
                     at: Some(entry.at),
                     who: who(&entry.actor),

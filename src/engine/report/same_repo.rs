@@ -1,17 +1,16 @@
 //! Finds out which repo has another name now than in our log. GitHub only tells the new one,
 //! and then the same thing would count twice.
+//!
+//! Only what no two repos share tells that. The same number at the same time doesn't: new
+//! repos often have it, and GitHub also doesn't name a repo that couldn't be read. Something
+//! that is there twice is better than something in the wrong repo.
 
 use std::collections::{HashMap, HashSet};
-
-use jiff::SignedDuration;
 
 use super::from_works::Trace;
 use crate::domain::report::{Done, Item, Place};
 use crate::domain::{PrId, Sha};
 use crate::ports::{ActivePr, GitHubActivity};
-
-/// How far the same thing can be apart in our log and at GitHub.
-const NEAR: SignedDuration = SignedDuration::from_mins(2);
 
 /// The names of today, by the old ones in small letters.
 pub struct Names(HashMap<String, String>);
@@ -47,11 +46,12 @@ impl Names {
                 note(&trace.repo, &pr.id.repo);
             }
         }
-        for our in ours {
-            let same = theirs.iter().find(|their| is_same_elsewhere(our, their));
-            let repos = same.and_then(|same| repo_of(&our.done).zip(repo_of(&same.done)));
-            if let Some((old, new)) = repos {
-                note(old, new);
+        // GitHub gives each run a number that no other repo has.
+        let runs = theirs.iter().filter_map(|item| run_of(&item.done));
+        let runs: HashMap<u64, &str> = runs.collect();
+        for (run, repo) in ours.iter().filter_map(|item| run_of(&item.done)) {
+            if let Some(now) = runs.get(&run) {
+                note(repo, now);
             }
         }
         names
@@ -102,21 +102,9 @@ pub fn pr_of(done: &Done) -> Option<&PrId> {
     }
 }
 
-/// Whether both can be the same but for the name of the repo.
-fn is_same_elsewhere(our: &Item, their: &Item) -> bool {
-    let is_near = our
-        .at
-        .zip(their.at)
-        .is_some_and(|(one, other)| one.duration_since(other).abs() <= NEAR);
-    match (&our.done, &their.done) {
-        // GitHub gives each run a number that no other repo has.
-        (Done::Deployed { run, .. }, Done::Deployed { run: other, .. }) => run == other,
-        (Done::Opened { pr, .. }, Done::Opened { pr: other, .. })
-        | (Done::Merged { pr, .. }, Done::Merged { pr: other, .. })
-        | (Done::Reviewed { pr, .. }, Done::Reviewed { pr: other, .. })
-        | (Done::Answered(Place::Pr(pr)), Done::Answered(Place::Pr(other))) => {
-            is_near && pr.number == other.number
-        }
-        _ => false,
+fn run_of(done: &Done) -> Option<(u64, &str)> {
+    match done {
+        Done::Deployed { repo, run, .. } => Some((*run, repo)),
+        _ => None,
     }
 }

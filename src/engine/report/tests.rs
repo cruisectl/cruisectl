@@ -59,6 +59,7 @@ pub fn line(at: Timestamp, what: &str, target: &str) -> LogEntry {
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     }
 }
 
@@ -286,8 +287,9 @@ fn the_log_is_read_as_it_is_written() {
 }
 
 #[test]
-fn only_an_approval_counts_from_any_time() {
+fn only_an_approval_counts_from_a_later_time() {
     let day_before = at("2026-12-06T12:00:00Z");
+    let day_after = at("2026-12-08T12:00:00Z");
     let unclear = |line| LogEntry {
         result: LogEntry::UNKNOWN.into(),
         ..line
@@ -319,7 +321,8 @@ fn only_an_approval_counts_from_any_time() {
     };
 
     assert_eq!(count(later(0)), (4, 2, [1, 2, 1]));
-    assert_eq!(count(day_before), (1, 0, [0, 0, 0]));
+    assert_eq!(count(day_before), (0, 0, [0, 0, 0]));
+    assert_eq!(count(day_after), (1, 0, [0, 0, 0]));
 }
 
 /// Any other result means that nothing was changed.
@@ -525,18 +528,25 @@ fn a_new_name_of_a_repo_is_found_by_what_is_the_same() {
         facts: moves([commit(later(0), NEW, "a1")]),
     };
     let by_pr = github(NEW, BRANCH, []);
-    let by_item = GitHubActivity {
-        prs: Vec::new(),
-        facts: moves([opened(later(1), NEW)]),
+    let approved = |repo: &str| {
+        let done = Did::Deployed {
+            repo: repo.into(),
+            run: 9,
+            environments: vec!["test".into()],
+        };
+        item(later(0), None, done)
     };
-    let ours = [opened(later(0), REPO)];
-    let too_late = [opened(later(9), REPO)];
+    let by_run = GitHubActivity {
+        prs: Vec::new(),
+        facts: moves([approved(NEW), opened(later(0), "shop/web")]),
+    };
 
-    assert_eq!(name_now(&nothing, &ours, &trace), REPO);
+    assert_eq!(name_now(&nothing, &[approved(REPO)], &trace), REPO);
     assert_eq!(name_now(&by_commit, &[], &trace), NEW);
     assert_eq!(name_now(&by_pr, &[], &trace), NEW);
-    assert_eq!(name_now(&by_item, &ours, &[]), NEW);
-    assert_eq!(name_now(&by_item, &too_late, &[]), REPO);
+    assert_eq!(name_now(&by_run, &[approved(REPO)], &[]), NEW);
+    // Two repos can have the same number at the same time.
+    assert_eq!(name_now(&by_run, &[opened(later(0), REPO)], &[]), REPO);
     // Many repos have a pull request with this number, or a branch with this name.
     let other_branch = github(NEW, "patch-1", []);
     assert_eq!(name_now(&other_branch, &[], &trace), REPO);
@@ -548,8 +558,13 @@ fn a_new_name_of_a_repo_is_found_by_what_is_the_same() {
 /// Two repos can have the same number and the same branch.
 #[test]
 fn a_repo_that_github_still_names_has_no_new_name() {
-    let ours = [opened(later(0), REPO)];
-    let same = opened(later(0), NEW);
+    let trace = Trace {
+        repo: REPO.into(),
+        commits: [Sha("a1".into())].into(),
+        ..Trace::default()
+    };
+    let trace = [trace];
+    let same = commit(later(0), NEW, "a1");
     let with_item = GitHubActivity {
         prs: Vec::new(),
         facts: moves([same.clone(), commit(later(0), "Shop/Pay", "b2")]),
@@ -559,6 +574,6 @@ fn a_repo_that_github_still_names_has_no_new_name() {
         ..github("Shop/Pay", BRANCH, [])
     };
 
-    assert_eq!(name_now(&with_item, &ours, &[]), REPO);
-    assert_eq!(name_now(&with_pr, &ours, &[]), REPO);
+    assert_eq!(name_now(&with_item, &[], &trace), REPO);
+    assert_eq!(name_now(&with_pr, &[], &trace), REPO);
 }

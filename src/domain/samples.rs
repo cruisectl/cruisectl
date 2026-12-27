@@ -256,6 +256,7 @@ pub fn log() -> Vec<LogEntry> {
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     };
     [Actor::Me, Actor::Engine, Actor::Agent("claude".into())]
         .map(entry)
@@ -306,6 +307,7 @@ pub fn sprint_facts() -> SprintFacts {
         state: SprintState::Active,
         starts: Some(at(1)),
         ends: Some(at(2)),
+        closed: Some(at(3)),
     }
 }
 

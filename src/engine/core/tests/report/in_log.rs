@@ -396,3 +396,100 @@ async fn a_move_in_jira_beside_an_undone_sprint_move_stays() {
 
     assert_eq!(facts.items, [moved(later(1), "Done")]);
 }
+
+fn just_moved(to: &str) -> Item {
+    moved(Timestamp::now(), to)
+}
+
+/// Another window can change the same story in between.
+#[tokio::test(start_paused = true)]
+async fn an_undo_takes_back_its_own_move_and_not_the_newest_change() {
+    let t = synced_engine().await;
+    t.act(move_to(STORY, "Done")).await;
+    let other = Uuid::new_v4();
+    let ranked = t.engine.act(other, 0, rank(STORY, Some("PAY-155")), true);
+    assert!(matches!(ranked.await, Done(_)));
+    assert!(matches!(t.undo().await, Done(_)));
+    let both = [just_moved("Done"), just_moved("In Progress")];
+    t.fake.did_in_jira(moves(both));
+
+    let facts = t.today().await;
+
+    assert_eq!(facts.items, []);
+    let log = &t.now().log;
+    assert_eq!(log[2].what, "move to Done");
+    assert!(log[2].id.is_some());
+    assert_eq!(log[0].undoes, log[2].id);
+}
+
+/// The second one had nothing to do.
+#[tokio::test(start_paused = true)]
+async fn a_repeated_move_is_none() {
+    let t = synced_engine().await;
+    let times = async |undo: bool| {
+        if undo {
+            assert!(matches!(t.undo().await, Done(_)));
+        }
+        t.today().await.items.len()
+    };
+    t.act(move_to(STORY, "Done")).await;
+    t.act(move_to(STORY, "Done")).await;
+
+    assert_eq!(times(false).await, 1);
+    assert_eq!(times(true).await, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_that_a_colleague_made_is_not_mine() {
+    let t = synced_engine().await;
+    t.moved_elsewhere(STORY, "In Progress", "Released").await;
+    let action = Action::move_exactly(key(STORY), status("In Progress"), status("Released"));
+    assert!(matches!(t.act(action).await, Done(_)));
+
+    let facts = t.today().await;
+
+    assert_eq!(facts.items, []);
+    assert_eq!(missing(&facts), []);
+}
+
+/// Older versions didn't write down which one it was.
+#[tokio::test(start_paused = true)]
+async fn an_old_undo_takes_back_a_change_of_its_kind() {
+    let t = synced_engine().await;
+    t.write_log(&[
+        line(later(0), "move to Done", STORY),
+        line(later(1), "move before PAY-155", STORY),
+        line(later(2), "undo: move to In Progress", STORY),
+    ]);
+    let both = [moved(later(0), "Done"), moved(later(2), "In Progress")];
+    t.fake.did_in_jira(moves(both));
+
+    let facts = t.report().await;
+
+    assert_eq!(facts.items, []);
+}
+
+/// So nobody may guess that it was another one.
+#[tokio::test(start_paused = true)]
+async fn an_undone_move_that_was_unclear_leaves_the_others_alone() {
+    let t = synced_engine().await;
+    let id = |number, line| LogEntry {
+        id: Some(Uuid::from_u128(number)),
+        ..line
+    };
+    let undo = LogEntry {
+        undoes: Some(Uuid::from_u128(2)),
+        ..line(later(9), "undo: move to In Review", STORY)
+    };
+    t.write_log(&[
+        id(1, line(later(0), "move to In Review", STORY)),
+        id(2, unclear(line(later(5), "move to Done", STORY))),
+        undo,
+    ]);
+    let first = moved(later(0), "In Review");
+    t.fake.did_in_jira(moves([first.clone()]));
+
+    let facts = t.report().await;
+
+    assert_eq!(facts.items, [first]);
+}

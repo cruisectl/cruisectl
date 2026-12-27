@@ -2,6 +2,8 @@
 //! an agent did would look as if the user had done it.
 
 use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
 
 use crate::domain::work::WorkId;
 use crate::domain::{Actor, LogEntry, PrId, Stage, StoryKey};
@@ -9,6 +11,8 @@ use crate::store::SavedWork;
 
 /// How the line begins. It is found again by this, also in old entries, so it can't change.
 const WHAT: &str = "forget the work of ";
+const ENDED: &str = ", ended ";
+const MINUTE: &str = "%Y-%m-%d %H:%M UTC";
 /// If nobody knows which one it was.
 const NOBODY: &str = "an agent";
 
@@ -20,6 +24,8 @@ pub struct Farewell {
     pub repo: String,
     pub branch: String,
     pub pr: Option<PrId>,
+    /// The minute in which the work ended. `None` if nobody knows.
+    pub ended: Option<Timestamp>,
 }
 
 impl Farewell {
@@ -32,6 +38,8 @@ impl Farewell {
             repo: work.repo.clone(),
             branch: work.branch.clone(),
             pr: work.pr.clone(),
+            // A time that can't be read counts as this one.
+            ended: Some(work.since).filter(|at| *at != Timestamp::UNIX_EPOCH),
         }
     }
 
@@ -41,6 +49,10 @@ impl Farewell {
         let (story, rest) = line.target.as_deref()?.split_once(": ")?;
         // Neither a branch nor a repo can have a space.
         let (branch, rest) = rest.split_once(" in ")?;
+        let (rest, ended) = match rest.split_once(ENDED) {
+            Some((rest, at)) => (rest, Some(read_minute(at)?)),
+            None => (rest, None),
+        };
         let (repo, pr) = match rest.split_once(", ") {
             Some((repo, pr)) => (repo, Some(read_pr(pr)?)),
             None => (rest, None),
@@ -52,6 +64,7 @@ impl Farewell {
             repo: repo.into(),
             branch: branch.into(),
             pr,
+            ended,
         })
     }
 
@@ -66,8 +79,16 @@ impl Farewell {
             .pr
             .as_ref()
             .map_or(String::new(), |pr| format!(", {pr}"));
-        format!("{story}: {branch} in {repo}{pr}")
+        let ended = self.ended.map_or(String::new(), |at| {
+            format!("{ENDED}{}", at.strftime(MINUTE))
+        });
+        format!("{story}: {branch} in {repo}{pr}{ended}")
     }
+}
+
+fn read_minute(text: &str) -> Option<Timestamp> {
+    let minute = DateTime::strptime(MINUTE, text).ok()?;
+    Some(minute.to_zoned_datetime(TimeZone::UTC).ok()?.timestamp())
 }
 
 fn read_pr(text: &str) -> Option<PrId> {
@@ -94,6 +115,7 @@ pub fn farewell(saved: &SavedWork, actor: Actor, at: Timestamp) -> Vec<LogEntry>
             .account
             .as_ref()
             .map(|account| account.site.clone()),
+        undoes: None,
     };
     let sent = LogEntry {
         result: String::new(),

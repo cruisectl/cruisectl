@@ -156,6 +156,39 @@ async fn my_commits_beside_a_session_name_its_agent() {
     assert_eq!(who(&facts), [with_claude(), Who::Me, Who::Me]);
 }
 
+/// The keys of two sites can be the same, so nobody knows whether it was beside my commits.
+#[tokio::test(start_paused = true)]
+async fn a_session_without_a_site_is_named() {
+    let two = Two::new().await;
+    let night = |hour| at(&format!("2026-12-06T{hour}:00:00Z"));
+    two.t.write_log(&[
+        line(night("08"), "start codex", "PAY-155"),
+        line(night("09"), "end codex", "PAY-155"),
+        line(night("20"), "start claude", STORY),
+        line(later(15), "end claude", STORY),
+        line(later(16), "start a sprint", "Sprint 42"),
+        line(at("2026-12-20T12:00:00Z"), "start codex", STORY),
+        LogEntry {
+            site: Some(other_site().site),
+            ..line(later(0), "start codex", STORY)
+        },
+    ]);
+    let commits = [commit(later(5), REPO, "a1")];
+    two.t.fake.did_on_github(github(REPO, BRANCH, commits));
+
+    let facts = two.t.report().await;
+
+    assert_eq!(who(&facts), [Who::Me]);
+    let why = "An older version has written this down without its site in Jira. The log says: \
+        start claude.";
+    let named = Unread {
+        what: Missing::WhoDidIt,
+        place: Some(STORY.into()),
+        why: why.into(),
+    };
+    assert_eq!(facts.unread, [named]);
+}
+
 /// Jira knows them under their new keys.
 #[tokio::test(start_paused = true)]
 async fn an_agent_on_a_story_with_a_new_key_is_found() {
@@ -194,6 +227,16 @@ async fn an_undone_move_and_a_session_get_the_new_key_too() {
     assert_eq!(who(&facts), [with_claude()]);
 }
 
+fn maybe_twice(stories: &str) -> Unread {
+    let why = "Nobody could look up whether these stories have another key now. If so, what was \
+        done is there twice.";
+    Unread {
+        what: Missing::Moves,
+        place: Some(stories.into()),
+        why: why.into(),
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn only_a_few_unknown_stories_are_looked_up() {
     let t = synced_engine().await;
@@ -209,6 +252,8 @@ async fn only_a_few_unknown_stories_are_looked_up() {
     let mut asked = t.fake.details_of.lock().expect("lock").clone();
     asked.sort();
     assert_eq!(asked, [1, 2, 3, 4, 5].map(|x| key(&format!("ZIP-{x}"))));
+    // Jira doesn't have the ones that were asked for.
+    assert_eq!(facts.unread, [maybe_twice("ZIP-6, ZIP-7, ZIP-8, ZIP-9")]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -223,6 +268,7 @@ async fn nobody_waits_long_for_a_new_key() {
 
     assert!(start.elapsed() < Duration::from_secs(10));
     assert_eq!(stories(&facts), [Some(key("OLD-1"))]);
+    assert_eq!(facts.unread, [maybe_twice("OLD-1")]);
 }
 
 /// Such as one of another board.
@@ -312,14 +358,14 @@ async fn a_session_on_another_story_says_nothing() {
 async fn a_work_that_ended_before_says_nothing() {
     let before = at("2026-12-01T12:00:00Z");
     let mut is_with = Vec::new();
-    let mut try_one = async |change: &dyn Fn(&mut SavedWork), is_forgotten: bool| {
+    let mut try_one = async |change: &dyn Fn(&mut SavedWork), forgotten: Option<Timestamp>| {
         let t = synced_engine().await;
         let mut saved = work(None);
         saved.work.since = before;
         change(&mut saved);
         t.save_work(&saved, &[]);
-        if is_forgotten {
-            let lines = farewell(&saved, Actor::Me, before);
+        if let Some(at) = forgotten {
+            let lines = farewell(&saved, Actor::Me, at);
             let mut store = open_store(&t.dir);
             store.forget_work(saved.work.id, &lines).expect("forget");
         }
@@ -328,20 +374,29 @@ async fn a_work_that_ended_before_says_nothing() {
         is_with.push(who(&t.report().await) == [with_claude()]);
     };
 
-    try_one(&|_| (), false).await;
-    try_one(&|_| (), true).await;
-    try_one(&|saved| saved.work.phase = Phase::WithTeam, false).await;
+    try_one(&|_| (), None).await;
+    try_one(&|_| (), Some(before)).await;
+    // That comes some weeks after the end.
+    try_one(&|_| (), Some(later(0))).await;
+    try_one(&|saved| saved.work.since = later(-1), Some(later(0))).await;
+    try_one(&|saved| saved.work.phase = Phase::WithTeam, None).await;
     // Nobody could read when it was.
-    try_one(&|saved| saved.work.since = Timestamp::UNIX_EPOCH, false).await;
+    try_one(&|saved| saved.work.since = Timestamp::UNIX_EPOCH, None).await;
+    try_one(
+        &|saved| saved.work.since = Timestamp::UNIX_EPOCH,
+        Some(later(0)),
+    )
+    .await;
     let running = |saved: &mut SavedWork| {
         let [began, _] = step(before, LoopStep::Fix, Yield::Nothing, 0);
         if let StepPart::Began(record) = began.part {
             saved.work.step = Some(*record);
         }
     };
-    try_one(&running, false).await;
+    try_one(&running, None).await;
 
-    assert_eq!(is_with, [false, false, true, true, true]);
+    let known = [false, false, false, true, true, true, true, true];
+    assert_eq!(is_with, known);
 }
 
 #[tokio::test(start_paused = true)]

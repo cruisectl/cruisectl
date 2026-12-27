@@ -10,11 +10,14 @@ use crate::domain::LogEntry;
 use crate::domain::work::WorkId;
 use crate::engine::Engine;
 use crate::engine::works::Farewell;
+use crate::ports::LOOK_LIMIT;
 use crate::store::{SavedWork, StepLine, Store, StoreError};
 
 /// How long the newest entries may take to get into the log.
 const SAVE_LIMIT: Duration = Duration::from_secs(3);
 
+const UNSAVED: &str = "What was done just now isn't saved yet.";
+const NO_ANSWER: &str = "The disk of this computer didn't answer in time.";
 const UNREAD_WORK: &str = "Not everything that is saved about the works of agents could be read.";
 
 #[derive(Default)]
@@ -63,7 +66,8 @@ impl Past {
                 continue;
             };
             told.insert(farewell.work);
-            if line.at >= start {
+            // The line itself can be some weeks later than the end.
+            if farewell.ended.unwrap_or(line.at) >= start {
                 past.farewells.push((farewell, line.site.clone()));
             }
         }
@@ -81,11 +85,20 @@ impl Past {
 }
 
 impl Engine {
-    /// All that can matter for what was done since then.
-    pub(super) async fn past(&self, start: Timestamp) -> Result<Past, StoreError> {
-        // If the disk is too slow, the log says what it has, and the user knows of the disk.
-        let _ = timeout(SAVE_LIMIT, self.saved()).await;
-        let book = self.book();
-        book.call(move |store| Past::read(store, start)).await
+    /// All that can matter for what was done since then. The error is for the user.
+    pub(super) async fn past(&self, start: Timestamp) -> Result<Past, String> {
+        let read = async {
+            let _ = timeout(SAVE_LIMIT, self.saved()).await;
+            let is_whole = !self.lock().store.lacks_entry();
+            let book = self.book();
+            let past = book.call(move |store| Past::read(store, start)).await;
+            let mut past = past.map_err(|why| why.to_string())?;
+            if !is_whole {
+                past.log_problems.push(UNSAVED.into());
+            }
+            Ok(past)
+        };
+        let read = timeout(LOOK_LIMIT, read).await;
+        read.unwrap_or_else(|_| Err(NO_ANSWER.into()))
     }
 }
