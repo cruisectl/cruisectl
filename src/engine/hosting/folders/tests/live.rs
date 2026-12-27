@@ -403,7 +403,7 @@ fn the_question_names_what_the_branch_lacks() {
     let (why, instead) = ask(Found::Other, None);
     assert!(why.ends_with("Nobody can tell which commits the branch lacks."));
     assert_eq!(instead, "");
-    let (why, _) = ask(Found::Unusable("It is too big.".into()), Some(&[]));
+    let (why, _) = ask(Found::Unusable("It is \u{202e}too big.".into()), Some(&[]));
     assert!(why.ends_with("It is too big."), "{why}");
     let (_, instead) = ask(Found::Submodules("libs/tax".into()), Some(&[]));
     assert!(instead.contains(MERGE), "{instead}");

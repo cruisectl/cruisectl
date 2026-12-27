@@ -98,8 +98,7 @@ impl AgentSheet {
             LEAST
         };
         let used = least + values_height + self.branch(columns).len();
-        let asked = self.asked(columns).len();
-        let must = asked.max(usize::from(!reasons.is_empty()));
+        let must = self.asked(columns).max(usize::from(!reasons.is_empty()));
         let free = usize::from(inside.height).checked_sub(used + must);
         self.is_cut.set(free.is_none());
         let Some(free) = free else {
@@ -412,17 +411,22 @@ impl AgentSheet {
         );
     }
 
-    /// The question about a fresh Git folder. All of it, since the user agrees to it.
-    fn asked(&self, columns: usize) -> Vec<String> {
+    /// Rows of the question about a fresh Git folder. All of it has to be there, since the user
+    /// agrees to it.
+    fn asked(&self, columns: usize) -> usize {
+        let is_asked = self.problem.as_ref().is_some_and(|x| x.fresh.is_some());
+        if is_asked { self.why(columns).len() } else { 0 }
+    }
+
+    fn why(&self, columns: usize) -> Vec<String> {
         let problem = self.problem.as_ref();
-        let problem = problem.filter(|problem| problem.fresh.is_some());
-        problem.map_or_else(Vec::new, |problem| wrap(&clean(&problem.why), columns))
+        let why = problem.map(|problem| &*problem.why).or(self.why_not());
+        why.map_or_else(Vec::new, |why| wrap(&clean(why), columns))
     }
 
     fn reasons(&self, columns: usize) -> Vec<String> {
         let problem = self.problem.as_ref();
-        let why = problem.map(|problem| &*problem.why).or(self.why_not());
-        let rows = why.map_or_else(Vec::new, |why| wrap(&clean(why), columns));
+        let rows = self.why(columns);
         let must_read = |x: &&Problem| x.command.is_some() || x.fresh.is_some();
         let Some(problem) = problem.filter(must_read) else {
             return cut_rows(rows, MOST_REASONS, columns);

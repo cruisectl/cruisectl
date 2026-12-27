@@ -143,6 +143,11 @@ fn the_user_agrees_to_a_fresh_git_folder_with_a_key_of_its_own() {
         answer(&mut ui, ask, needs_fresh(LEFT));
         if !is_click {
             assert_snapshot!(ui.text());
+            // To the row of the repo, which has a key more.
+            ui.key(KeyCode::Tab);
+            ui.key(KeyCode::Tab);
+            assert!(ui.shows("Ctrl+f Start fresh"), "{}", ui.text());
+            assert!(ui.shows("Esc Cancel"), "{}", ui.text());
         }
 
         // A usual start agrees to nothing.
