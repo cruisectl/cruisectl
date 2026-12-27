@@ -144,7 +144,18 @@ async fn no_way_says_so() {
 /// A workflow can let a story go nearly everywhere.
 #[tokio::test(start_paused = true)]
 async fn of_many_other_ways_only_some_are_named() {
-    let (reader, _) = Reader::once(Data::scrum()).await;
+    let column = |id: &str, name: &str| json!({"name": name, "statuses": [{"id": id}]});
+    let mut data = Data::scrum();
+    data.columns = json!([
+        column("1", "To Do"),
+        column("61", "Blocked"),
+        column("63", "Planned"),
+        column("64", "Testing"),
+        column("65", "On hold"),
+        column("66", "Dropped"),
+        column("4", "Done"),
+    ]);
+    let (reader, _) = Reader::once(data).await;
     let gone = Way {
         looped: true,
         ..way("60", "Hidden", None, ("60", "Nowhere"))
@@ -179,6 +190,66 @@ async fn of_many_other_ways_only_some_are_named() {
     assert_eq!(many, refused(text));
 }
 
+/// No key and no mouse moves a card inside its column, or to a status without a column.
+#[tokio::test(start_paused = true)]
+async fn what_the_board_cannot_do_is_named_only_if_there_is_nothing_else() {
+    let (reader, _) = Reader::once(Data::scrum()).await;
+    let review = json!({"id": "3", "name": "In Review"});
+    let ways = vec![
+        way("31", "Back", None, ("2", "In Progress")),
+        way("61", "Block", None, ("61", "Blocked")),
+        way("62", "Drop", None, ("62", "Dropped")),
+        way("63", "Wait", None, ("63", "Waiting")),
+    ];
+    reader.fake.edit(|data| {
+        data.set(1, "status", review);
+        data.writes.ways = ways;
+    });
+    let change = to_status(1, "3", &["4"]);
+
+    let none = reader.jira.move_story(&change).await;
+    // The last one in Jira's answer.
+    let stop = way("11", "Stop", None, ("1", "To Do"));
+    reader.fake.edit(|data| add_way(data, stop));
+    let one = reader.jira.move_story(&change).await;
+
+    let text = "Jira's workflow has no way from In Review to Done. In Jira, it can go to \
+        In Progress, Blocked, Dropped or Waiting.";
+    assert_eq!(none, refused(text));
+    let text = "Jira's workflow has no way from In Review to Done. From In Review, it can go to \
+        To Do.";
+    assert_eq!(one, refused(text));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_status_is_named_with_its_column_if_that_has_another_name() {
+    let mut data = Data::scrum();
+    data.columns = json!([
+        {"name": "TO DO", "statuses": [{"id": "1"}]},
+        {"name": "Doing", "statuses": [{"id": "2"}, {"id": "3"}]},
+        {"name": "Closed", "statuses": [{"id": "4"}]},
+    ]);
+    // Only stories tell what a status is called.
+    data.set(2, "status", json!({"id": "4", "name": "Done"}));
+    let (reader, _) = Reader::once(data).await;
+    let only = |ways: Vec<Way>| reader.fake.edit(|data| data.writes.ways = ways);
+
+    only(vec![way("41", "Finish", None, ("4", "Done"))]);
+    let doing = reader
+        .jira
+        .move_story(&to_status(1, TO_DO, &IN_PROGRESS))
+        .await;
+    only(vec![way("21", "Start", None, ("2", "In Progress"))]);
+    let done = reader.jira.move_story(&to_status(1, TO_DO, &["4"])).await;
+
+    let text = "Jira's workflow has no way from To Do to Doing. From To Do, it can go to Done \
+        (column Closed).";
+    assert_eq!(doing, refused(text));
+    let text = "Jira's workflow has no way from To Do to Done (column Closed). From To Do, it can \
+        go to In Progress (column Doing).";
+    assert_eq!(done, refused(text));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_way_that_is_not_available_is_neither_taken_nor_named() {
     let (reader, _) = Reader::once(Data::scrum()).await;
@@ -198,7 +269,7 @@ async fn a_way_that_is_not_available_is_neither_taken_nor_named() {
 
     let moved = reader.jira.move_story(&to_status(1, TO_DO, &["4"])).await;
 
-    let text = "Jira's workflow has no way from To Do to Done. From To Do, it can go to Planned.";
+    let text = "Jira's workflow has no way from To Do to Done. In Jira, it can go to Planned.";
     assert_eq!(moved, refused(text));
 }
 

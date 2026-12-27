@@ -167,7 +167,8 @@ async fn a_story_that_is_gone_or_closed_to_the_user_is_told() {
     );
 
     reader.fake.edit(|data| data.remove(1));
-    let gone = "PAY-1 isn't in Jira any more, or you may not see it now. Look for it there.";
+    let gone = "PAY-1 isn't in Jira any more, or you may not see it now. Look for it in your \
+                browser.";
     assert_eq!(reader.jira.edit_story(&mine).await, refused(gone));
     assert_eq!(
         reader.jira.find_change(&mine).await.err(),

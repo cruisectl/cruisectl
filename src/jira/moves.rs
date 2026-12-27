@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 pub(super) use self::fields::options;
 use self::fields::{Field, fields, fill, is_field_id};
 use super::client::NotDone;
+use super::outline::Outline;
 use super::wire::{list, text};
 use super::writer::{Rounds, Writer};
 use crate::domain::{Choice, Status, StatusId};
@@ -83,13 +84,18 @@ impl Writer<'_> {
             return Ok(Plan::Stay(now));
         }
         if ways.is_empty() {
-            let target = self.outline().await?.target_name(&change.to);
+            let outline = self.outline().await?;
             if all.is_empty() {
                 return Err(no_way_out(&now));
             }
             let others = all.iter().filter_map(usable).map(|way| way.to);
             let others = others.filter(|to| to.id != now.id);
-            return Err(no_way(&now, &target, others.map(|to| to.name)));
+            return Err(no_way(
+                &outline,
+                &now,
+                &change.to,
+                &others.collect::<Vec<_>>(),
+            ));
         }
         let way = choose(ways, change, &now)?;
         let fields = fill(&way.fields, &change.fields, &story["fields"])?;
@@ -175,11 +181,34 @@ fn no_way_out(from: &Status) -> PortError {
     ))
 }
 
-/// `others` are where the story can go instead. Several ways can lead to the same.
-fn no_way(from: &Status, to: &str, others: impl Iterator<Item = String>) -> PortError {
+/// `others` are where the story can go instead. The user can only move it to another
+/// column, so the rest is named only if there is nothing else.
+fn no_way(outline: &Outline, from: &Status, to: &[StatusId], others: &[Status]) -> PortError {
+    let here = outline.column_of(&from.id);
+    let is_elsewhere = |to: &&Status| {
+        let column = outline.column_of(&to.id);
+        column.is_some() && column != here
+    };
+    let name = |to: &Status| outline.status_name(&to.id, &to.name);
+    let on_board = others.iter().filter(is_elsewhere).map(name);
     let from = &from.name;
+    let next = if let Some(names) = one_of(on_board) {
+        format!("From {from}, it can go to {names}.")
+    } else if let Some(names) = one_of(others.iter().map(|to| to.name.clone())) {
+        format!("In Jira, it can go to {names}.")
+    } else {
+        "Look at the story in Jira.".into()
+    };
+    let to = outline.target_name(to);
+    PortError::Refused(format!(
+        "Jira's workflow has no way from {from} to {to}. {next}"
+    ))
+}
+
+/// Such as `A, B or C`. Several ways can lead to the same status. `None` without any.
+fn one_of(all: impl Iterator<Item = String>) -> Option<String> {
     let mut names: Vec<String> = Vec::new();
-    for name in others {
+    for name in all {
         if !names.contains(&name) {
             names.push(name);
         }
@@ -189,16 +218,11 @@ fn no_way(from: &Status, to: &str, others: impl Iterator<Item = String>) -> Port
         let left = names.split_off(MOST_NAMED).len();
         names.push(format!("{left} others"));
     }
-    let next = match names.split_last() {
-        None => "Look at the story in Jira.".to_string(),
-        Some((only, [])) => format!("From {from}, it can go to {only}."),
-        Some((last, names)) => {
-            format!("From {from}, it can go to {} or {last}.", names.join(", "))
-        }
-    };
-    PortError::Refused(format!(
-        "Jira's workflow has no way from {from} to {to}. {next}"
-    ))
+    let last = names.pop()?;
+    Some(match names.as_slice() {
+        [] => last,
+        names => format!("{} or {last}", names.join(", ")),
+    })
 }
 
 /// What the user gets to pick. The same way can start from several statuses, so
