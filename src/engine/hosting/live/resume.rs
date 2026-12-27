@@ -76,7 +76,7 @@ impl Engine {
                 is_started: true,
             },
             brief: None,
-            continues_after_limit: false,
+            continues_after_limit: config.continue_after_limit,
         };
         let ready = Ready {
             work: place,
