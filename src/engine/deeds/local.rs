@@ -1,13 +1,15 @@
 //! What stays on this computer: answers to remarks, links, and the notes of a
 //! review that isn't sent yet.
 
+use std::collections::HashMap;
+
 use jiff::Timestamp;
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::unchanged;
 use crate::domain::{
-    Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, ReviewDraft, Sha,
+    Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, RemarkId, ReviewDraft, Sha,
 };
 use crate::engine::Engine;
 use crate::engine::action_log::NOTE_LIMIT;
@@ -16,6 +18,7 @@ use crate::engine::linking::keep_link;
 use crate::engine::state::State;
 use crate::engine::text::STOPPING;
 use crate::engine::trouble::Source;
+use crate::engine::works::AnswerChange;
 use crate::protocol::{ActionOutcome, DraftRequest};
 use crate::store::{DeedState, Store};
 
@@ -72,6 +75,50 @@ impl Engine {
         }
     }
 
+    /// What was said here about the remarks of this pull request. `None` if a part of that
+    /// isn't on the disk, also not after one more try: it would be lost at the next start.
+    pub(in crate::engine) async fn saved_answers(
+        &self,
+        pr: &PrId,
+    ) -> Option<HashMap<RemarkId, OwnAnswer>> {
+        let read = || {
+            let state = self.lock();
+            let is_there = !state.store.lacks(Source::SavedAnswers);
+            is_there.then(|| state.github.own_answers(pr))
+        };
+        if let Some(answers) = read() {
+            return Some(answers);
+        }
+        let disk = {
+            let mut state = self.lock();
+            state.save_answers();
+            self.publish(&mut state);
+            state.store.clone()
+        };
+        is_saved(&disk, Source::SavedAnswers).await;
+        read()
+    }
+
+    /// Changes what was said here about these remarks, if nobody has changed it meanwhile.
+    /// Returns whether it is saved.
+    pub(in crate::engine) async fn change_answers(
+        &self,
+        pr: &PrId,
+        changes: Vec<AnswerChange>,
+    ) -> bool {
+        let disk = {
+            let mut state = self.lock();
+            for AnswerChange { remark, was, now } in changes {
+                if state.github.own_answers(pr).get(&remark) == was.as_ref() {
+                    state.keep_answer(pr.clone(), remark, now);
+                }
+            }
+            self.publish(&mut state);
+            state.store.clone()
+        };
+        is_saved(&disk, Source::SavedAnswers).await
+    }
+
     /// Returns the disk that saves it now.
     fn keep_here(&self, me: Option<&str>, deed: Deed) -> Result<Disk, String> {
         let mut state = self.lock();
@@ -98,6 +145,7 @@ impl Engine {
                     answer,
                     at: Timestamp::now(),
                     edited,
+                    by_agent: false,
                 };
                 state.keep_answer(pr, remark, Some(own));
                 state.store.clone()

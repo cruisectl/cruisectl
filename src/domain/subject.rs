@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::work::{WorkId, WorkPage};
-use super::{Input, PrId};
+use super::{Input, PrId, StoryKey, ToReview};
 
 mod changes;
 mod deployments;
@@ -56,8 +56,14 @@ pub enum Subject {
         repo: String,
         run: u64,
     },
-    /// The only one that isn't on GitHub: the engine itself has it.
+    /// The engine itself has it.
     Work(WorkId),
+    /// Where the story goes once a pull request of this repo is with the team. The engine
+    /// asks Jira.
+    ToReview {
+        story: StoryKey,
+        repo: String,
+    },
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -73,6 +79,7 @@ pub enum Content {
     Inputs(Inputs),
     Deployments(Deployments),
     Work(Box<WorkPage>),
+    ToReview(ToReview),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

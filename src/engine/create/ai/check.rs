@@ -293,7 +293,7 @@ fn ask_about_newer(key: &StoryKey, now: &StoryDetails) -> StoryAnswer {
     }
 }
 
-fn needs_yes(question: String, target: AiTarget) -> StoryAnswer {
+pub(super) fn needs_yes(question: String, target: AiTarget) -> StoryAnswer {
     StoryAnswer::NeedsAiConsent {
         question,
         target: Box::new(target),

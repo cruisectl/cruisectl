@@ -250,6 +250,7 @@ fn thread(remarks: Vec<Remark>) -> Thread {
 /// Of an AI.
 fn remark(id: &str, text: &str) -> Remark {
     Remark {
+        by_agent: false,
         id: RemarkId(id.into()),
         author: Person {
             id: "copilot".into(),

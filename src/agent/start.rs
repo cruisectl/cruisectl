@@ -287,6 +287,7 @@ impl Runner {
         let network = Network {
             hosts,
             local_port: None,
+            model: None,
         };
         let limits = place.limits(Some(home), may_write, network);
         let launch = self.launch(program, args, place, limits);

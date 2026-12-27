@@ -123,7 +123,9 @@ impl State {
             }
             Progress::Failed(failure) => failure,
         };
-        let is_made = change.steps.is_empty() || self.worked(&change, &failure, checked);
+        let is_made = change.steps.is_empty()
+            || self.worked(&change, &failure, checked)
+            || self.is_there(&change, &failure, checked);
         let outcome = if change.steps.is_empty() {
             self.complete(&change)
         } else {
@@ -169,10 +171,20 @@ impl State {
         unclear && checked && change.steps.iter().all(|step| step.holds(stories))
     }
 
+    /// Whether somebody or a rule in Jira has brought the story to the one status that the
+    /// user wanted. For other moves, that is a surprise.
+    fn is_there(&self, change: &Change, failure: &Failure, checked: bool) -> bool {
+        let checked = checked && !self.is_in_doubt(change);
+        let stories = &self.board.stories;
+        let is_meant = change.is_exact && failure.is_changed();
+        is_meant && checked && change.steps.iter().all(|step| step.holds(stories))
+    }
+
     fn fail(&mut self, change: &Change, failure: &Failure, checked: bool) -> ActionOutcome {
         // An answered sync says more than an earlier offline error.
         self.offline |= !checked && matches!(failure, Failure::Port(PortError::Offline));
         let worked = self.worked(change, failure, checked);
+        let is_there = self.is_there(change, failure, checked);
         let checked = checked && !self.is_in_doubt(change);
         let step = change.steps.front();
         let unclear = failure.is_unclear();
@@ -191,6 +203,9 @@ impl State {
                 follow(&mut self.wishes, key, &to.shown, &story.status);
             }
             return outcome_of(change);
+        }
+        if is_there && let Some(Step::Move { key, to, .. }) = step {
+            return ActionOutcome::Done(text::there_already(key, &to.name));
         }
         let why = step.map_or_else(String::new, |step| {
             self.reason(change, step, failure, unclear, checked)
@@ -280,6 +295,7 @@ impl State {
             (Step::Move { from, .. }, _) if change.undoes.is_some() => {
                 text::not_undoable(key, &from.name, now)
             }
+            (_, Some(was)) if change.is_exact => text::elsewhere(key, &was, now),
             (_, Some(was)) => text::moved_between(key, &was, now),
             (_, None) => text::moved_by_someone(key, now),
         });

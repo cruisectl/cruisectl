@@ -26,8 +26,8 @@ use super::screens::detail::Tab;
 use super::screens::{View, failure};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
-    Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, Run,
-    RunIndex, RunState, Sha, Snapshot, StoryKey, Subject, newest,
+    Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, ReviewTrip,
+    Run, RunIndex, RunState, Sha, Snapshot, StoryKey, Subject, newest,
 };
 use crate::protocol::DraftRequest;
 
@@ -62,6 +62,8 @@ pub enum FormStep {
     Tell(Box<WorkRequest>),
     /// All that was written is among those notes now, so it closes without a question.
     Done,
+    /// GitHub has nothing to do, so only the story moves, like on the board.
+    Move(Box<ReviewTrip>),
 }
 
 /// What the app offers once a deed was done. The user can still say no.

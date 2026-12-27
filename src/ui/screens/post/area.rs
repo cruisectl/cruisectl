@@ -9,7 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::ui::screens::prompt::input::typed_character;
 use crate::ui::text::{clean, width};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::ui) struct Area {
     text: String,
     /// The byte that the cursor is on, always between two characters.
