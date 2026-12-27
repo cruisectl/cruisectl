@@ -18,11 +18,11 @@ fn account(site: &str) -> JiraAccount {
     JiraAccount {
         site: site.into(),
         email: "alex@shop.example".into(),
-        board: 7,
+        board: cruisectl::domain::BoardId::Jira(7),
     }
 }
 
-fn of(site: &str) -> Snapshot {
+pub fn of(site: &str) -> Snapshot {
     Snapshot {
         account: Some(account(site)),
         ..real_snapshot()

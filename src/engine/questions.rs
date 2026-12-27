@@ -93,7 +93,7 @@ impl State {
         }
         let place = question.story.as_ref().and_then(|seen| {
             let place = self.new_place(seen)?;
-            Some(text::moved(&seen.key, &place))
+            Some(text::look_first(&text::moved(&seen.key, &place)))
         });
         match (&question.undo, place) {
             (Some(undo), Some(why)) => {

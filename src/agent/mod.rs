@@ -6,9 +6,10 @@
 
 mod about;
 mod account;
+mod answer;
 mod claude;
-mod codex;
-mod company;
+pub(crate) mod codex;
+pub(crate) mod company;
 mod copy;
 mod disks;
 mod ending;
@@ -33,6 +34,7 @@ mod runner;
 #[cfg(test)]
 pub(crate) mod samples;
 mod start;
+mod steps;
 mod task;
 mod test_run;
 #[cfg(test)]

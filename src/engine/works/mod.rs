@@ -5,6 +5,7 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod agreed;
 mod answers;
 mod book;
 mod bots;
@@ -18,6 +19,7 @@ mod farewell;
 mod findings;
 mod fix;
 mod judged;
+mod left;
 mod look_up;
 mod old;
 mod open_points;
@@ -71,7 +73,7 @@ use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotPicked, Open, Picked, WeakId, Wish, Work,
     WorkId,
 };
-use crate::domain::{Actor, JiraAccount, StoryKey};
+use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
@@ -269,6 +271,23 @@ impl Works {
         Ok(())
     }
 
+    /// Lets nothing begin before the work hears what became of its pull request. An error is
+    /// for the user, and then the work goes on.
+    pub async fn stand_still(&self, id: WorkId) -> Result<(), String> {
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        if work.is_pushing() {
+            return Err(push_first(work.hold.is_some()).into());
+        }
+        self.wish(id, Wish::StandStill).await
+    }
+
+    pub fn is_sending(&self, id: WorkId) -> bool {
+        let is_it = |state: &WorkState| state.saved.work.id == id && state.saved.work.is_sending;
+        self.states().iter().any(is_it)
+    }
+
     /// Lets these weakened checks pass. The reason is saved with them, and others read it
     /// in the pull request.
     pub async fn accept(
@@ -339,10 +358,15 @@ impl Works {
         let place = work.place();
         // The step that the user has cut short can still be at its end.
         let _folder = self.hub.folder(&place).await;
-        let tree = self.hub.outside.folders.tree(&place).await;
+        let since = work
+            .head
+            .as_ref()
+            .or(work.base.as_ref())
+            .ok_or(NOTHING_CHANGED)?;
+        let tree = self.hub.outside.folders.given_back(&place, since).await;
         let tree = tree.map_err(|failure| {
             let why = clean(&failure.why);
-            format!("Could not look at the work folder: {why}. Nothing was changed.")
+            format!("{why}. You still have the work. Put that right, then hand it back again.")
         })?;
         self.wish(id, Wish::HandBack(tree)).await
     }

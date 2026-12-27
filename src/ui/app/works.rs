@@ -6,9 +6,9 @@ use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
 use crate::domain::work::{
-    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkPage, WorkRequest, WorkView,
+    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest, WorkView,
 };
-use crate::domain::{Person, Snapshot, Subject};
+use crate::domain::{Person, PrId, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::command::{Cmd, ScreenId};
 use crate::ui::forms::{answer, settle};
@@ -18,7 +18,27 @@ use crate::ui::screens::words::POINT;
 use crate::ui::text::clean;
 
 const OVER: &str = "This work is over.";
-const WITH_USER: &str = "You have taken over. The agent waits until you hand it back.";
+const NO_PR: &str = "The agent hasn't opened a pull request yet.";
+const WITH_USER: &str = "You have taken over. {take_over} hands it back to the agent.";
+const IS_PAUSED: &str = "It is paused already. {approve} lets it go on.";
+const WAITS_FOR_YOU: &str = "It waits for you already.";
+const NOTHING_RUNS: &str = "Nothing runs here that could wait.";
+const NO_FOLDER_YET: &str =
+    "There is no work folder yet that you could take over. Try again in a moment.";
+const NOTHING_MORE: &str = "The agent does nothing more here until you hand it back.";
+const STEP_IS_CUT: &str = "The step that runs is cut short.";
+const PUSH_MAY_GO_OUT: &str = "The push that runs may still go out.";
+const STEP_MAY_END: &str = "The step that runs may still come to its end.";
+const ONLY_ADD: &str =
+    "Add commits there if you like, but don't amend, rebase or remove those that are there.";
+const CLOSE_FIRST: &str = "Save and close what you have open in the work folder first: the agent can \
+    change the same files from then on.";
+const LEFT_OUT: &str = "Files that look like a key or a login are left out.";
+const TAKEN_BACK: &str = "cruisectl tests and commits all that is in the work folder now, looks \
+    whether a check was weakened, and goes on from there as before, up to the push and the \
+    reviews.";
+const NO_PLAN: &str = "The agent doesn't go on with its plan. Finish what is missing first, or tell \
+    the agent once it has nothing left to do.";
 const MAY_BE_HERE: &str = "Commits that were never pushed may be only here.";
 const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
@@ -32,6 +52,7 @@ const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
     agent reads it, which costs something.";
+const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
@@ -43,7 +64,10 @@ const OPEN_TO_FORGET: &str =
 const STILL_ENDS: &str = "Its last step is still ending. Try again in a moment.";
 const STILL_READS: &str = "Its page isn't there yet. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
+const NOBODY_SAW: &str = "Nobody could look for its work folder.";
 const NOBODY_LOOKED: &str = "Nobody could look for its work folder. If there is one, it stays.";
+const LOOK_THERE: &str = "Its page says where the work folder is.";
+const HAS_NO_FOLDER: &str = "It has no work folder.";
 const SOMEWHERE: &str = "If it has a work folder, that stays. Its page says where.";
 const UNKNOWN_RESULT: &str =
     "The engine stopped before it answered about a work. Look at the work again.";
@@ -64,11 +88,13 @@ pub(super) struct Asked {
     request: WorkRequest,
     /// Where the story goes once it is handed over.
     way: Option<WayToWork>,
+    /// This work goes back to its agent, and people can read it or the team had it.
+    leaves_team: Option<WorkId>,
 }
 
 impl App {
     /// The work under the cursor, wherever the user is.
-    fn work_at_cursor(&self) -> Option<(&WorkView, &Snapshot)> {
+    pub(super) fn work_at_cursor(&self) -> Option<(&WorkView, &Snapshot)> {
         let snapshot = self.snapshot.as_ref().filter(|_| !self.shows_no_item())?;
         let work = match &self.detail {
             Some(detail) => detail.work(snapshot),
@@ -82,13 +108,34 @@ impl App {
         work.map(|work| (work, snapshot))
     }
 
+    /// The pull request of the work under the cursor.
+    pub(super) fn pr_of_work(&self) -> Option<&PrId> {
+        self.work_at_cursor()?.0.pr.as_ref()
+    }
+
+    /// Whether the header says that the work under the cursor can go to the team.
+    pub(super) fn offers_team(&self) -> bool {
+        self.work_at_cursor()
+            .is_some_and(|(work, _)| work.is_done())
+    }
+
     /// Whether the key is for the work under the cursor and for nothing else there.
     pub(super) fn is_for_work(&self, cmd: Cmd) -> bool {
-        let is_for_one = matches!(
-            cmd,
-            Cmd::Approve | Cmd::Answer | Cmd::Stop | Cmd::Rerun | Cmd::WithoutCopilot
-        );
-        is_for_one && self.work_at_cursor().is_some()
+        let Some((work, _)) = self.work_at_cursor() else {
+            return false;
+        };
+        match cmd {
+            Cmd::Approve
+            | Cmd::Answer
+            | Cmd::Stop
+            | Cmd::Rerun
+            | Cmd::WithoutCopilot
+            | Cmd::Pause
+            | Cmd::TakeOver => true,
+            // The list doesn't know where the folder is.
+            Cmd::Shell => self.detail.is_some() && work.can_be_handed_back(),
+            _ => false,
+        }
     }
 
     /// What the key does with the work under the cursor, for a hint.
@@ -104,13 +151,17 @@ impl App {
             Cmd::Stop => Some("Drop"),
             Cmd::Rerun => Some("Ask Copilot"),
             Cmd::WithoutCopilot => Some("Skip Copilot"),
+            Cmd::Pause => Some("Pause"),
+            Cmd::TakeOver if work.can_be_handed_back() => Some("Hand back"),
+            Cmd::TakeOver => Some("Take over"),
+            Cmd::Shell if self.is_for_work(cmd) => Some("Shell there"),
             _ => None,
         }
     }
 
     /// `None` if the command has nothing to do with a work here.
     pub(super) fn run_on_works(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
-        if let Some(why) = self.why_no_work(cmd) {
+        if let Some(why) = self.why_no_work(cmd).or_else(|| self.why_no_pr(cmd)) {
             self.messages.inform(why);
             return Some(Vec::new());
         }
@@ -127,6 +178,8 @@ impl App {
             Cmd::Rerun if work.can_check_again() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Rerun => why_not_copilot(work, |it| it.can_ask, COPILOT_IS_ON),
             Cmd::WithoutCopilot => why_not_copilot(work, |it| it.can_skip, COPILOT_IS_OFF),
+            Cmd::Pause => why_not_paused(work),
+            Cmd::TakeOver => why_not_taken(work),
             _ => None,
         };
         if let Some(why) = refused {
@@ -158,6 +211,20 @@ impl App {
             Cmd::Approve if work.hold == Some(Hold::Paused) => {
                 let request = tell(UserWish::Go);
                 return Some(self.ask_works(request));
+            }
+            Cmd::Pause => {
+                let request = tell(UserWish::Pause);
+                return Some(self.ask_works(request));
+            }
+            Cmd::TakeOver => {
+                let story = clean(&snapshot.story_of_work(work));
+                let (lines, wish) = if work.can_be_handed_back() {
+                    (ask_to_hand_back(work, &story), UserWish::HandBack)
+                } else {
+                    let place = self.place_of(work);
+                    (ask_to_take_over(work, &story, &place), UserWish::TakeOver)
+                };
+                Question::new(lines, Answer::Tell(Box::new(tell(wish))))
             }
             Cmd::Approve => {
                 let (lines, wish) = ask_to_go_on(work, snapshot.github_me.as_ref());
@@ -197,6 +264,34 @@ impl App {
         Some(Vec::new())
     }
 
+    /// Opens a shell in the folder that the user has taken over, once it is free.
+    pub(super) fn open_shell_for_work(&mut self) -> Vec<Effect> {
+        let Some((work, _)) = self.work_at_cursor() else {
+            return Vec::new();
+        };
+        let folder = match self.place_of(work) {
+            _ if work.step.is_some() => Err(STILL_ENDS),
+            Place::Page(page) => match &page.folder {
+                Some(folder) => Ok(folder.into()),
+                None if page.is_folder_unread => Err(NOBODY_SAW),
+                None => Err(HAS_NO_FOLDER),
+            },
+            Place::Unread => Err(NOBODY_SAW),
+            Place::List | Place::Loading => Err(STILL_READS),
+        };
+        match folder {
+            Ok(_) if self.engine != Engine::Connected => {
+                self.note = Some(Note::NoEngine);
+                Vec::new()
+            }
+            Ok(folder) => self.start_shell(folder),
+            Err(why) => {
+                self.messages.inform(why);
+                Vec::new()
+            }
+        }
+    }
+
     /// The question whether to forget a work that is over, with all that nobody tells the
     /// user afterwards. The error is why it has to wait.
     fn ask_to_forget(&self, work: &WorkView, s: &Snapshot) -> Result<Question, &'static str> {
@@ -234,14 +329,31 @@ impl App {
 
     /// What to say to a key for a work in the list of works, if there is none.
     fn why_no_work(&self, cmd: Cmd) -> Option<&'static str> {
-        let is_for_one = matches!(cmd, Cmd::Approve | Cmd::Answer | Cmd::Stop);
+        let is_for_one = matches!(
+            cmd,
+            Cmd::Approve | Cmd::Answer | Cmd::Stop | Cmd::Pause | Cmd::TakeOver
+        );
         let page = self.pages.get(self.open)?;
         let is_list = self.detail.is_none() && page.id == ScreenId::Queue;
         if !is_for_one || !is_list || self.shows_no_item() || self.work_at_cursor().is_some() {
             return None;
         }
         let works = self.snapshot.as_ref()?.works.as_ref();
-        Some(works.map_or(UNKNOWN, |_| NOTHING_HERE))
+        let nothing = match cmd {
+            Cmd::Pause | Cmd::TakeOver => NOTHING_TO_TAKE,
+            _ => NOTHING_HERE,
+        };
+        Some(works.map_or(UNKNOWN, |_| nothing))
+    }
+
+    /// Why the work under the cursor can't go to the team, if it is about that.
+    fn why_no_pr(&self, cmd: Cmd) -> Option<&'static str> {
+        if cmd != Cmd::SendToTeam || self.form_place().pr.is_some() {
+            return None;
+        }
+        let (work, _) = self.work_at_cursor()?;
+        let why = if work.phase.is_over() { OVER } else { NO_PR };
+        work.pr.is_none().then_some(why)
     }
 
     /// Without an engine nothing is sent, and the user hears why.
@@ -276,15 +388,35 @@ impl App {
         if is_move(&request) && asked.any(|asked| is_move(&asked.request)) {
             return None;
         }
+        let leaves_team = self.leaves_team(&request);
         self.last_id += 1;
         let id = self.last_id;
         self.works_asked.push(Asked {
             id,
             request: request.clone(),
             way: None,
+            leaves_team,
         });
         let request = Box::new(request);
         Some(Effect::Send(ToEngine::Work { id, request }))
+    }
+
+    fn leaves_team(&self, request: &WorkRequest) -> Option<WorkId> {
+        let WorkRequest::Tell {
+            work,
+            what: UserWish::SendBack(_),
+            ..
+        } = request
+        else {
+            return None;
+        };
+        let s = self.snapshot.as_ref()?;
+        let its = s.works.iter().flatten().find(|its| its.id == *work)?;
+        // People can read it as soon as somebody has marked it as ready on GitHub.
+        let mut prs = s.prs.iter();
+        let pr = prs.find(|pr| Some(&pr.id) == its.pr.as_ref());
+        let is_ready = pr.is_some_and(|pr| pr.is_open() && !pr.draft);
+        (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
     }
 
     /// The form waits until the engine has its text.
@@ -301,13 +433,21 @@ impl App {
         let Some(index) = self.works_asked.iter().position(|asked| asked.id == id) else {
             return self.on_deed_outcome(id, outcome);
         };
-        let Asked { request, way, .. } = self.works_asked.remove(index);
+        let Asked {
+            request,
+            way,
+            leaves_team,
+            ..
+        } = self.works_asked.remove(index);
         if let WorkRequest::Start(order) = request {
             return self.on_handed_over(id, &order, way, outcome);
         }
         match outcome {
             ActionOutcome::Done(text) => {
                 self.finish_told(id);
+                if let Some(work) = leaves_team {
+                    self.offer_way_back(work);
+                }
                 if !text.is_empty() {
                     self.messages.inform(&text);
                 }
@@ -356,7 +496,7 @@ impl App {
             if form.form.on_works(&works) {
                 form.shown = Shown::default();
                 // What it has read was about something else.
-                if let Some(at) = &form.wanted {
+                for at in &form.wanted {
                     form.looks.read_again(at);
                 }
             }
@@ -461,6 +601,40 @@ fn ask_to_skip(work: &WorkView) -> Vec<String> {
     lines
 }
 
+fn ask_to_take_over(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<String> {
+    let mut lines = vec![format!("Take over {story} in {}?", clean(&work.repo))];
+    lines.extend(work.step.map(|step| what_becomes_of(step).into()));
+    lines.push(NOTHING_MORE.into());
+    lines.push(match place {
+        Place::Page(page) => match &page.folder {
+            Some(folder) => format!("The work folder is {}", clean(folder)),
+            None if page.is_folder_unread => NOBODY_SAW.into(),
+            None => HAS_NO_FOLDER.into(),
+        },
+        Place::Unread => NOBODY_SAW.into(),
+        Place::List | Place::Loading => LOOK_THERE.into(),
+    });
+    lines.push(ONLY_ADD.into());
+    lines
+}
+
+/// Only a program can be stopped. All else that has begun comes to its end.
+fn what_becomes_of(step: Step) -> &'static str {
+    match step {
+        Step::Build | Step::Fix | Step::Test => CUT_SHORT,
+        _ if step.needs_agent() => STEP_IS_CUT,
+        Step::Push => PUSH_MAY_GO_OUT,
+        _ => STEP_MAY_END,
+    }
+}
+
+fn ask_to_hand_back(work: &WorkView, story: &str) -> Vec<String> {
+    let question = format!("Hand {story} in {} back?", clean(&work.repo));
+    let lines = [CLOSE_FIRST, TAKEN_BACK, LEFT_OUT, NO_PLAN];
+    let lines = lines.map(String::from);
+    std::iter::once(question).chain(lines).collect()
+}
+
 /// What happens to all that there is of a work if it is dropped.
 fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
     if work.phase == Phase::Queued {
@@ -468,9 +642,10 @@ fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
     }
     let mut lines =
         vec!["The agent stops for good. Its branch stays, and so does what is on GitHub.".into()];
-    if work.step.is_some_and(Step::changes_files) {
-        lines.push(CUT_SHORT.into());
-    }
+    let step = work
+        .step
+        .filter(|step| step.changes_files() || *step == Step::Push);
+    lines.extend(step.map(|step| what_becomes_of(step).into()));
     lines.extend(what_is_left(work));
     lines.push(where_it_was(place));
     lines
@@ -527,7 +702,7 @@ fn where_it_was(place: &Place<'_>) -> String {
         Place::Page(page) => match &page.folder {
             Some(folder) => format!("The work folder stays: {}", clean(folder)),
             None if page.is_folder_unread => NOBODY_LOOKED.into(),
-            None => "It has no work folder.".into(),
+            None => HAS_NO_FOLDER.into(),
         },
         Place::Unread => NOBODY_LOOKED.into(),
         Place::List | Place::Loading => SOMEWHERE.into(),
@@ -550,6 +725,28 @@ fn why_not_go(work: &WorkView) -> Option<String> {
         _ => NO_QUESTION,
     };
     Some(or_trouble(work, why))
+}
+
+fn why_not_paused(work: &WorkView) -> Option<String> {
+    if work.can_pause() {
+        return None;
+    }
+    let why = match &work.hold {
+        _ if work.phase.is_over() => OVER,
+        Some(Hold::Paused) => IS_PAUSED,
+        Some(Hold::TakenOver) => WITH_USER,
+        Some(_) => WAITS_FOR_YOU,
+        None => NOTHING_RUNS,
+    };
+    Some(why.into())
+}
+
+fn why_not_taken(work: &WorkView) -> Option<String> {
+    if work.can_be_taken_over() || work.can_be_handed_back() {
+        return None;
+    }
+    let is_over = work.phase.is_over();
+    Some(if is_over { OVER } else { NO_FOLDER_YET }.into())
 }
 
 fn why_not_copilot(

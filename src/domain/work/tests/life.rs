@@ -148,7 +148,8 @@ impl Life {
         assert_eq!(restarted.work.hold, self.work.hold);
         assert_eq!(restarted.work.phase, self.work.phase);
         assert!(!matches!(restarted.order, Some(Order::Do(_))));
-        assert!(restarted.order.is_none() || self.work.hold.is_none());
+        let is_for_user = restarted.work.may_be_in_folder();
+        assert!(restarted.order.is_none() || self.work.hold.is_none() || is_for_user);
         self.work = restarted.work;
         self.order = restarted.order;
     }
@@ -178,6 +179,7 @@ impl Life {
                     why: "no login".into(),
                     again: self.random.bool(),
                 },
+                3 if record.step == Step::Push && self.work.pr.is_some() => Found::ReadyPr,
                 _ => self.world.look_up(&self.work, &record),
             };
             let step = record.id;
@@ -381,7 +383,7 @@ impl Life {
                 is_wanted: self.random.bool(),
             }),
             (Some(_), _) => Event::User(Wish::Go),
-            (None, Phase::Clean) => Event::User(Wish::Sent),
+            (None, Phase::Clean) => Event::User(Wish::Sent(Told::default())),
             // It waits for a look at the step.
             (None, _) if work.step.is_some() => Event::Time,
             (None, Phase::Checking) => {
@@ -401,6 +403,8 @@ impl Life {
                     self.now = t;
                     Event::Time
                 }
+                // The engine ended before the next step had begun.
+                None if matches!(work.phase, Phase::Doing(_)) => Event::Time,
                 _ => Event::Start,
             },
         }

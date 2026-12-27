@@ -155,5 +155,6 @@ fn blank(
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }

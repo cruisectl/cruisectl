@@ -88,7 +88,7 @@ fn going_on_finishes_it_and_then_the_team_has_it() {
 fn leaving_it_drops_the_wish_and_keeps_the_commit() {
     let work = until(renaming(), Step::Inspect);
     let asked = is_ready(&work).work;
-    let left = wish(&asked, Wish::Sent).work;
+    let left = send_knowingly(&asked).work;
     assert_eq!((left.phase, &left.hold), (Phase::WithTeam, &None));
     assert_eq!(left.open, []);
     assert_ne!(left.head, left.pushed);
@@ -106,7 +106,7 @@ fn a_wish_that_waits_in_checking_is_a_question() {
     asks_about(&asked, "rename x");
     let more = wish(&asked, Wish::Go).work;
     assert_eq!(more.phase, Phase::Doing(Step::Fix));
-    let left = wish(&asked, Wish::Sent).work;
+    let left = send_knowingly(&asked).work;
     assert_eq!((left.phase, left.open), (Phase::WithTeam, vec![]));
 }
 
@@ -116,9 +116,9 @@ fn sending_it_with_an_open_wish_asks_once() {
         open: vec![order(1, "rename x")],
         ..until_clean(&checking(queued()))
     };
-    let asked = wish(&work, Wish::Sent).work;
+    let asked = wish(&work, Wish::Sent(Told::default())).work;
     asks_about(&asked, "rename x");
-    assert_eq!(wish(&asked, Wish::Sent).work.phase, Phase::WithTeam);
+    assert_eq!(send_knowingly(&asked).work.phase, Phase::WithTeam);
 }
 
 #[test]
@@ -126,7 +126,29 @@ fn sending_it_does_not_accept_weakened_checks() {
     let work = until(renaming(), Step::Inspect);
     let weak = vec![WeakId("a".into())];
     let held = send(&work, &ends(&work, StepEnd::Done(Yield::Inspected(weak)))).work;
-    let asked = wish(&held, Wish::Sent).work;
+    let asked = wish(&held, Wish::Sent(Told::default())).work;
     assert!(matches!(need(&asked), Need::NotFinished { .. }));
     assert_eq!(does(&wish(&asked, Wish::Go)), Step::Inspect);
+}
+
+/// Nobody reads the facts in the middle of a step, so the look before the push may be the first
+/// to see it.
+#[test]
+fn a_push_that_finds_people_reading_waits_for_the_user() {
+    let pushing = until(renaming(), Step::Push);
+    let found = |work: &Work| send(work, &finds(work, Found::ReadyPr));
+    let asked = found(&pushing);
+    assert_eq!(asked.order, None);
+    assert!(matches!(need(&asked.work), Need::NotFinished { .. }));
+    assert!(asked.work.is_ready);
+    let work = until(wish(&asked.work, Wish::Go).work, Step::Push);
+    assert!(work.is_finishing);
+
+    let paused = wish(&pushing, Wish::Pause).work;
+    let paused = found(&paused);
+    assert_eq!(paused.order, None);
+    assert_eq!(
+        (paused.work.hold, paused.work.is_ready),
+        (Some(Hold::Paused), true)
+    );
 }

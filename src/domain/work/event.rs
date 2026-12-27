@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield,
+    FindingId, LeftOver, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why,
+    Work, Yield,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
@@ -32,8 +33,8 @@ pub enum Event {
     /// What GitHub and our reviewer say now.
     Facts(Box<Facts>),
     User(Wish),
-    /// Some time has passed. Once a minute is enough. It never leads to a
-    /// question, only to a new look.
+    /// Some time has passed. Once a minute is enough. It leads to a new look and never to a
+    /// question, unless the engine ended between two steps and the next one asks it.
     Time,
 }
 
@@ -54,6 +55,9 @@ pub enum Found {
     ForeignCommit,
     /// The branch has a pull request that somebody closed or merged.
     ClosedPr(PrId),
+    /// It was no push yet, and somebody has marked the pull request as ready for review
+    /// since the last facts.
+    ReadyPr,
 }
 
 /// All that is known about the pull request of a work.
@@ -113,6 +117,15 @@ impl FirstError {
     }
 }
 
+/// What the user knew of a work when they sent it to the team. Anything else is news for
+/// them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Told {
+    pub left: Option<LeftOver>,
+    /// What stood in the way of "clean".
+    pub points: Vec<Open>,
+}
+
 /// What the user wants from a work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Wish {
@@ -154,8 +167,15 @@ pub enum Wish {
     SendBack(String),
     /// The agent has to look into this comment. While one is at work, the next one gets it.
     Pick(Picked),
+    /// The pull request is about to go to the team, with what is on GitHub now. Nothing
+    /// begins before one of the next three.
+    StandStill,
     /// The user has sent the pull request to the team.
-    Sent,
+    Sent(Told),
+    /// It surely didn't get there.
+    NotSent,
+    /// GitHub gave no answer, or none that is clear.
+    MaybeSent,
     Drop,
 }
 

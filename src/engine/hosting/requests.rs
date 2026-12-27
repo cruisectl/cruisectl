@@ -33,7 +33,7 @@ const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
 /// The programs that can do a step of a work without anybody beside them.
-const ABLE: [Program; 2] = [Program::Claude, Program::OpenCode];
+const ABLE: [Program; 3] = [Program::Claude, Program::OpenCode, Program::Codex];
 
 impl Engine {
     /// Counts once this returns, also after a crash. The user sees it by then.
@@ -357,10 +357,18 @@ pub(super) fn agent_of(
             ));
         }
     };
+    may_work(config, repo, agent)?;
+    program_of(agent).map(|program| program.command().into())
+}
+
+/// Whether every folder of the repo allows this agent, also one that only works in a terminal.
+pub(super) fn may_work(config: &Config, repo: &RepoConfig, agent: &str) -> Result<(), String> {
+    let name = repo.github.as_deref().unwrap_or_default();
+    let folders = folders_of(config, name);
     let Some((folder, _)) = folders.iter().find(|folder| !may_see(folder, agent)) else {
-        return program_of(agent).map(|program| program.command().into());
+        return Ok(());
     };
-    let (agent, folder) = (clean(agent), clean(folder));
+    let (agent, folder, github) = (clean(agent), clean(folder), clean(name));
     let place = if folders.len() == 1 {
         github
     } else {
@@ -376,7 +384,8 @@ pub(super) fn program_of(agent: &str) -> Result<Program, String> {
     let mut able = ABLE.into_iter();
     able.find(|program| program.command() == agent)
         .ok_or_else(|| {
-            let able = ABLE.map(Program::command).join(" or ");
+            let [first @ .., last] = ABLE.map(Program::command);
+            let able = format!("{} or {last}", first.join(", "));
             let agent = clean(agent);
             format!("{agent} can't work on a story by itself yet, only {able} can.")
         })

@@ -76,11 +76,13 @@ fn an_agent_that_goes_on_during_a_question_keeps_its_slot() {
 
     // One that is being stopped still runs until its end.
     for wish in [Wish::Pause, Wish::TakeOver, Wish::Drop] {
+        let is_looked_up = wish == Wish::TakeOver;
         let stopping = super::support::wish(&fixing, wish).work;
         assert!(stopping.runs_agent());
         let stopped = send(&stopping, &ends(&stopping, StepEnd::Stopped)).work;
         assert!(!stopped.runs_agent());
-        assert!(!after_restart(&saved(&stopping)).work.runs_agent());
+        let restarted = after_restart(&saved(&stopping)).work;
+        assert_eq!(restarted.runs_agent(), is_looked_up);
     }
 }
 
@@ -100,7 +102,7 @@ fn the_question_names_the_failed_check_too() {
     let asked = is_ready(&work).work;
     let text = text(&asked);
     assert!(text.contains("rename x") && text.contains("lint"), "{text}");
-    let left = wish(&asked, Wish::Sent).work;
+    let left = send_knowingly(&asked).work;
     let bad = ready(failing(&left, "lint", "bad"));
     assert_eq!(told(&left, bad.clone()).work.hold, None, "it is known");
 
@@ -109,7 +111,7 @@ fn the_question_names_the_failed_check_too() {
         open: vec![order],
         ..work
     };
-    let left = wish(&is_ready(&silent).work, Wish::Sent).work;
+    let left = send_knowingly(&is_ready(&silent).work).work;
     let open = vec![open_check("lint")];
     assert_eq!(need(&told(&left, bad).work), &Need::NotCleanWithTeam(open));
 }
@@ -119,7 +121,7 @@ fn a_failed_check_is_told_after_sending() {
     let work = checking(queued());
     let bad = failing(&work, "lint", "bad");
     let fixing = until(told(&work, bad.clone()).work, Step::Fix);
-    let sent = wish(&fixing, Wish::Sent).work;
+    let sent = wish(&fixing, Wish::Sent(Told::default())).work;
     let sent = send(&sent, &well(&sent)).work;
     let asked = told(&sent, ready(bad)).work;
     assert!(matches!(need(&asked), Need::NotCleanWithTeam(_)));
@@ -145,7 +147,7 @@ fn old_facts_do_not_repeat_the_question() {
         open: vec![order(1, "rename x")],
         ..clean
     };
-    let asked = wish(&work, Wish::Sent).work;
+    let asked = wish(&work, Wish::Sent(Told::default())).work;
     let old = |work: &Work| told(work, facts(work)).work;
 
     let before = wish(&old(&asked), Wish::Go).work;

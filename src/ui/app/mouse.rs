@@ -300,6 +300,16 @@ impl App {
                 ideas.select(id);
                 Vec::new()
             }
+            (Target::Input { text, limit }, Some(Dialog::All(all))) => {
+                all.point(text, *limit, column(hit, place));
+                Vec::new()
+            }
+            (Target::Choice(id), Some(Dialog::All(all))) => {
+                if all.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
             (Target::Choice(id), Some(Dialog::Menu(menu))) => {
                 if menu.select(id) {
                     return self.on_dialog_key(KeyCode::Enter.into(), now);
@@ -377,7 +387,7 @@ impl App {
     }
 
     /// One click is too little for a command that ends the work of others.
-    fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
+    pub(super) fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
         match command::parse(text) {
             Ok(Cmd::Shutdown) => {}
             Ok(Cmd::Improve) => return self.run(Cmd::Improve),

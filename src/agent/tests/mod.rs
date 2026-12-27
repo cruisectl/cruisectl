@@ -1,6 +1,7 @@
 //! Steps of made-up agents that really run in the sandbox. A shell script plays
 //! the program, so nothing here talks to a provider.
 
+mod codex;
 mod company;
 mod home;
 mod leftover;

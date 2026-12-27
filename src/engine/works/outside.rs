@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
+use crate::domain::agreed;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
@@ -210,6 +211,11 @@ pub trait Folders: Send + Sync {
     /// The files that are there now.
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure>;
 
+    /// The files that are there once the user gives the folder back. Fails, with what to do
+    /// about it, as long as no step can go on from there: a program of the user is still open
+    /// in it, Git is in the middle of something, or `since` isn't part of the branch any more.
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
+
     /// What an agent gets to see, with an empty folder for this step. Give it back with
     /// [`Folders::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
@@ -315,8 +321,11 @@ pub trait Folders: Send + Sync {
 /// What an agent has said, as far as its step needs it.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Reading {
-    /// The text of the plan.
-    Plan(String),
+    Plan {
+        text: String,
+        /// The checks that it names, which are saved together with the end of the step.
+        checks: Option<Note>,
+    },
     Built(Built),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
@@ -384,6 +393,8 @@ pub struct Assignment {
 /// What an agent was given, if its answer can only be read with it.
 #[derive(Clone)]
 pub enum Given {
+    /// The criteria that need a check.
+    Plan(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
 }

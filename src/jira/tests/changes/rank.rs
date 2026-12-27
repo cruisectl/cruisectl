@@ -120,7 +120,10 @@ async fn a_207_with_a_failure_is_a_refusal() {
 
     let ranked = reader.jira.rank(&up()).await;
 
-    assert_eq!(ranked, refused("Jira can't rank this now."));
+    assert_eq!(
+        ranked,
+        refused("Jira can't rank this now. Look at the story in Jira.")
+    );
     assert_eq!(reader.really(None), ["PAY-4", "PAY-5", "PAY-6", "PAY-7"]);
 }
 
@@ -132,7 +135,7 @@ async fn a_207_is_read_story_by_story() {
         (json!({"entries": [entry(10_006, 200)]}), Ok(())),
         (
             json!({"entries": [entry(10_006, 503)]}),
-            refused("Jira refused this (error 503)."),
+            refused("Jira refused this (error 503). Look at the story in Jira."),
         ),
         (
             json!({"entries": [entry(10_007, 200)]}),

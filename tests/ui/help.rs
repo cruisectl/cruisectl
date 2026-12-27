@@ -44,9 +44,9 @@ fn the_help_names_commands_of_two_words() {
     let help = whole_help(&mut ui);
 
     for (name, what) in [
-        (":ready ask", "Ask its open questions"),
-        (":ready yes", "Call it ready"),
-        (":ready no", "Don't call it ready any more"),
+        (":ready ask", "Ask a story's open questions"),
+        (":ready yes", "Call a story ready"),
+        (":ready no", "Don't call a story ready"),
         (":sprint create", "Create a sprint"),
         (":sprint start", "Start a sprint"),
         (":sprint close", "Complete a sprint"),
@@ -154,10 +154,8 @@ fn the_help_says_which_keys_come_later() {
     let lines = ui.lines();
     let later = lines.iter().position(|line| line.contains("Later"));
     let later = lines[later.expect("a heading")..].join("\n");
-    for text in ["Take over", "Change status"] {
-        assert!(later.contains(text), "{text}\n{}", ui.text());
-    }
-    for text in ["Undo", "Start an agent", "Open in the browser"] {
+    assert!(later.contains("Change status"), "{}", ui.text());
+    for text in ["Undo", "Take over", "Start an agent", "Open in the browser"] {
         assert!(!later.contains(text), "{text}\n{}", ui.text());
     }
 }

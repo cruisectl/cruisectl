@@ -26,6 +26,31 @@ pub enum Turn {
     End(ActionOutcome),
 }
 
+/// What to say about changes that are dropped, and about undos. Another try of an undo
+/// could undo an older change instead.
+#[derive(Clone, Copy)]
+pub struct Unsent {
+    pub change: fn(&[StoryKey]) -> String,
+    pub undo: fn(&[StoryKey]) -> String,
+}
+
+/// If the change before them wasn't confirmed.
+pub const AFTER: Unsent = Unsent {
+    change: text::not_sent_after,
+    undo: text::undo_not_sent_after,
+};
+
+impl Unsent {
+    pub fn of(self, change: &Change) -> String {
+        let why = if change.undoes.is_some() {
+            self.undo
+        } else {
+            self.change
+        };
+        why(&change.keys)
+    }
+}
+
 pub struct Wish {
     /// How the board should look after it. An undo of an unfinished change has
     /// no steps yet: the board just does not show that change.
@@ -105,7 +130,15 @@ pub fn unique<'a>(keys: impl Iterator<Item = &'a StoryKey>) -> Vec<StoryKey> {
 }
 
 /// Ends all of them. Each client hears why only once, for all of its stories.
-pub fn end_all(wishes: Vec<Wish>, why: impl Fn(&[StoryKey]) -> String) {
+pub fn end_all(wishes: Vec<Wish>, why: Unsent) {
+    let (undos, changes): (Vec<Wish>, Vec<Wish>) = wishes
+        .into_iter()
+        .partition(|wish| wish.change.undoes.is_some());
+    end_alike(changes, why.change);
+    end_alike(undos, why.undo);
+}
+
+fn end_alike(wishes: Vec<Wish>, why: fn(&[StoryKey]) -> String) {
     let mut left = wishes;
     while let Some(first) = left.first() {
         let client = first.change.client;
@@ -213,7 +246,7 @@ impl State {
     /// An undo that knows its way back does not need what failed.
     pub fn drop_after(&mut self, keys: &[StoryKey]) {
         let dropped = self.take_after(keys, |_| false);
-        self.end_unsent(dropped, text::not_sent_after);
+        self.end_unsent(dropped, AFTER);
     }
 
     /// Takes out what `drop_after` drops, and also those that `is_meant` and
@@ -246,7 +279,7 @@ impl State {
             .extract_if(.., |wish| is_dropped(&wish.change, client, keys, &mut all));
         let (mut ours, others): (Vec<_>, Vec<_>) =
             dropped.partition(|wish| wish.change.client == client);
-        self.end_unsent(others, text::not_sent_after);
+        self.end_unsent(others, AFTER);
         let keys = unique(ours.iter().flat_map(|wish| &wish.change.keys));
         let is_told = told.is_empty() || keys.iter().all(|key| told.contains(key));
         if let Some(last) = ours.pop_if(|_| !is_told) {
@@ -261,14 +294,18 @@ impl State {
     /// Drops all that waits, because the engine stops.
     pub fn drop_waiting(&mut self) {
         let dropped = mem::take(&mut self.wishes);
-        self.end_unsent(dropped, text::not_sent);
+        let why = Unsent {
+            change: text::not_sent,
+            undo: text::undo_not_sent,
+        };
+        self.end_unsent(dropped, why);
     }
 
     /// If the client has left, only the log can still tell of its change.
-    pub fn end_unsent(&mut self, wishes: Vec<Wish>, why: impl Fn(&[StoryKey]) -> String) {
+    pub fn end_unsent(&mut self, wishes: Vec<Wish>, why: Unsent) {
         let changes = wishes.iter().map(|wish| &wish.change);
         for change in changes.filter(|change| change.client.is_none()) {
-            self.log_action(&change.label, &why(&change.keys));
+            self.log_action(&change.label, &why.of(change));
         }
         end_all(wishes, why);
     }

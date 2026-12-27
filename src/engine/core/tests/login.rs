@@ -7,16 +7,17 @@ use super::fake::{Reply, after, failing};
 use super::noted::rows;
 use super::*;
 use crate::domain::samples::account;
-use crate::domain::{JiraAccount, LogEntry, Stage, StoryDetails};
+use crate::domain::{BoardId, JiraAccount, LogEntry, Stage, StoryDetails};
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, Part, Ports, RankMove, Refusal, SprintMove, Unplanned,
 };
 use crate::store::wipe_tests::files_hold;
 use jiff::{SignedDuration, Timestamp};
 
-const NOT_SENT: &str = "This wasn't sent to Jira, because the account changed.";
+const NOT_SENT: &str = "This wasn't sent to Jira, because the account changed. Log in as before \
+    if you still want it.";
 const UNCLEAR: &str = "The account changed before Jira had answered, so it's unclear whether this \
-    worked.";
+    worked. Look at it in Jira.";
 
 const NOT_PINNED: &str = "the engine has to use the login that it looked at";
 
@@ -157,7 +158,7 @@ fn log_of(engine: &Engine) -> Vec<LogEntry> {
 #[tokio::test(start_paused = true)]
 async fn after_a_start_only_data_of_the_same_account_is_shown() {
     let board = JiraAccount {
-        board: 8,
+        board: BoardId::Jira(8),
         ..account()
     };
     let email = JiraAccount {

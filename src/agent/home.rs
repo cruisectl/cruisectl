@@ -16,8 +16,8 @@ use uuid::Uuid;
 use super::about;
 use super::account;
 use super::copy::StepCopy;
-use super::opencode;
 use super::plain::{self, is_file_with_text};
+use super::{codex, opencode};
 use crate::ai::Program;
 use crate::domain::work::WorkId;
 use crate::files;
@@ -107,11 +107,14 @@ impl From<io::Error> for HomeError {
 pub fn login_command(data_dir: &Path, program: Program) -> String {
     let folder = Folders::new(data_dir, program).sign_in;
     let folder = folder.display().to_string().replace('\'', r"'\''");
-    if program == Program::OpenCode {
-        return opencode::login_command(&folder);
+    match program {
+        Program::OpenCode => opencode::login_command(&folder),
+        Program::Codex => codex::login_command(&folder),
+        Program::Claude | Program::Copilot => {
+            let command = program.login_command();
+            format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
+        }
     }
-    let command = program.login_command();
-    format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
 }
 
 /// Whether there is a login for agents that work by themselves. It isn't read.
@@ -253,7 +256,11 @@ pub(super) fn is_conversation_gone(
     work: &WorkId,
     conversation: Uuid,
 ) -> bool {
-    let own = Folders::new(data_dir, program).own(work, conversation);
+    let folders = Folders::new(data_dir, program);
+    if program == Program::Codex {
+        return codex::has_forgotten(&folders, work, conversation);
+    }
+    let own = folders.own(work, conversation);
     let name = format!("{conversation}.jsonl");
     // The program names a folder in there after the one that it works in.
     let Ok(mut folders) = own.join("projects").read_dir() else {

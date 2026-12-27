@@ -3,7 +3,7 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    EditStage, JiraAccount, Notice, StoryAnswer, StoryKey, StoryRequest, quoted,
+    BoardId, EditStage, JiraAccount, Notice, StoryAnswer, StoryKey, StoryRequest, quoted,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -239,7 +239,7 @@ fn change_the_account(ui: &mut Ui) {
     data.account = Some(JiraAccount {
         site: "other.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
 }

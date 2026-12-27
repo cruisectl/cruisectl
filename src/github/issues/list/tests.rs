@@ -51,7 +51,9 @@ async fn an_issue_becomes_a_story() {
             "title": "Round\u{1b}[2J the\ntotals",
             "issueType": {"name": "Bug\u{202e}"},
             "parent": {"number": 3, "repository": {"nameWithOwner": "shop/my-web"}},
-            "assignedActors": {"nodes": [user(102, "lena")]},
+            "assignedActors": {"nodes": [user(102, "lena"), user(103, "noa")]},
+            "labels": {"nodes": [{"name": "tax\u{202e}"}, {"name": "good first issue"}]},
+            "milestone": {"title": "Spring\n2027"},
             "status": planning("S3", "In progress", "started", "OPEN"),
         }),
     );
@@ -77,6 +79,14 @@ async fn an_issue_becomes_a_story() {
         readiness: Readiness::Unknown,
         updated: one["updatedAt"].as_str().and_then(|at| at.parse().ok()),
         mark: None,
+        on_github: Some(Box::new(crate::domain::IssueParts {
+            labels: vec!["tax".into(), "good first issue".into()],
+            milestone: Some("Spring 2027".into()),
+            also_assigned: vec![Person {
+                id: "103".into(),
+                name: "noa".into(),
+            }],
+        })),
     };
     assert_eq!(story(&fetched), &expected);
     assert!(!expected.title.contains(['\u{1b}', '\n']));
@@ -89,6 +99,25 @@ async fn an_issue_becomes_a_story() {
         missing.is_empty() && cut.is_empty() && problems.is_empty(),
         "{problems:?}"
     );
+}
+
+/// Without a question, no answer says that they were never asked for.
+#[tokio::test(start_paused = true)]
+async fn labels_and_the_milestone_are_asked_for() {
+    let world = World::pay(vec![issue(1)]).await;
+    world.all().await;
+    let lists = questions(&world.fake).into_iter();
+    let texts = lists.map(|seen| seen.json()["query"].to_string());
+    let lists: Vec<_> = texts
+        .filter(|text| text.contains("query Issues("))
+        .collect();
+    assert!(!lists.is_empty());
+    for part in [
+        "labels(first: 100) { nodes { name } }",
+        "milestone { title }",
+    ] {
+        assert!(lists.iter().all(|text| text.contains(part)), "{part}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -294,6 +323,36 @@ async fn an_issue_that_github_leaves_out_is_missed() {
     let fetched = world.all().await;
     assert_eq!(fetched.cut, [ALL]);
     assert!(fetched.problems[0].ends_with("Open the repo on GitHub to see all of them."));
+}
+
+/// Otherwise the rest would look like all of them.
+#[tokio::test(start_paused = true)]
+async fn labels_and_assignees_that_github_leaves_out_are_missed() {
+    for part in [
+        json!({"labels": null}),
+        json!({"labels": {"nodes": [null, {"name": "tax"}]}}),
+        json!({"assignedActors": {"nodes": [null, user(103, "noa")]}}),
+    ] {
+        let fetched = World::pay(vec![with(issue(1), &part)]).await.all().await;
+        assert_eq!(keys(&fetched), ["shop/pay#1"], "{part}");
+        assert_eq!(fetched.cut, [ALL], "{part}");
+        assert!(fetched.problems[0].contains("left out something"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_issue_stays_without_its_refused_labels_or_milestone() {
+    for (part, path) in [
+        ("labels", "repository.issues.nodes.0.labels"),
+        ("milestone", "repository.issues.nodes.0.milestone"),
+    ] {
+        let world = World::pay(vec![with(issue(1), &json!({part: null}))]).await;
+        world.edit(|repo| repo.errors = vec![("FORBIDDEN", path)]);
+        let fetched = world.all().await;
+        assert_eq!(keys(&fetched), ["shop/pay#1"], "{part}");
+        assert_eq!(fetched.cut, [ALL], "{part}");
+        assert!(fetched.problems[0].contains("Something is FORBIDDEN"));
+    }
 }
 
 /// GitHub says only in a header that an organization wants another login.

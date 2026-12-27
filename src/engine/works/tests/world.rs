@@ -136,6 +136,8 @@ pub struct Plan {
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
+    /// How long each push takes, if not a moment.
+    pub push_takes: Option<Duration>,
     /// How long it takes to look for tests in a commit, if not a moment.
     pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
@@ -148,6 +150,10 @@ pub struct Plan {
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
     pub has_other_base: bool,
+    /// The criteria of every story, for pages of proofs.
+    pub criteria: Vec<String>,
+    /// It takes a moment to find the message of a commit.
+    pub has_slow_messages: bool,
     /// The message of all commits, if it isn't the usual one.
     pub message: Option<String>,
     /// Our tests fail until the files have this.
@@ -252,6 +258,10 @@ pub struct Truth {
     pub efforts: Vec<Effort>,
     /// What each conversation has cost.
     pub prices: HashMap<Uuid, u64>,
+    /// The user has a rebase under way in each folder.
+    pub is_rebasing: bool,
+    /// The user has a terminal open in each folder.
+    pub has_visitor: bool,
     /// The steps that agents did.
     pub runs: Vec<(WorkId, String)>,
     /// The places that agents got and that nobody has given back.

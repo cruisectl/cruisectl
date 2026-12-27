@@ -47,7 +47,8 @@ fn own(program: Program) -> &'static [&'static str] {
             // It can use the login of the GitHub CLI.
             "GH_CONFIG_DIR",
         ],
-        Program::OpenCode | Program::Codex => &[],
+        Program::OpenCode => &[],
+        Program::Codex => &["CODEX_HOME"],
     }
 }
 
@@ -94,26 +95,33 @@ fn risky(program: Program) -> &'static [&'static str] {
             "OPENCODE_CONFIG_CONTENT",
             "OPENCODE_PERMISSION",
         ],
-        Program::Codex => &[],
+        Program::Codex => &[
+            "CODEX_API_KEY",
+            "OPENAI_API_KEY",
+            "CODEX_ACCESS_TOKEN",
+            "OPENAI_BASE_URL",
+        ],
     }
 }
 
 /// Only these of a program's own variables may be passed on because the user
 /// says so. Others would take safeguards away.
-const LOGINS: [&str; 6] = [
+const LOGINS: [&str; 7] = [
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_SKIP_",
     "CLAUDE_CODE_USE_",
+    "CODEX_API_KEY",
     "COPILOT_GITHUB_TOKEN",
     "COPILOT_PROVIDER_",
     "OPENCODE_API_KEY",
 ];
 /// The start of names that change how a program or its helpers run.
-const NEVER: [&str; 13] = [
+const NEVER: [&str; 14] = [
     "CRUISECTL_",
     "BASH_",
     "BUN_",
     "CLAUDE_",
+    "CODEX_",
     "COPILOT_",
     "DYLD_",
     "ENV",
@@ -151,7 +159,7 @@ impl Environment {
     }
 
     /// The folder that a variable names, or else this one in the home folder.
-    pub(super) fn folder(&self, variable: &str, or: &str) -> PathBuf {
+    pub(crate) fn folder(&self, variable: &str, or: &str) -> PathBuf {
         let path = |name| self.get(name).map(PathBuf::from);
         let named = path(variable).filter(|path| path.is_absolute());
         named.unwrap_or_else(|| path("HOME").unwrap_or_default().join(or))

@@ -15,6 +15,10 @@ use crate::domain::{PrId, Sha, StoryKey};
 /// A work and how far it is. [`Work::read`] reads what any version has saved,
 /// so a new field needs a default there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, each saved under its own name"
+)]
 pub struct Work {
     pub id: WorkId,
     pub story: StoryKey,
@@ -43,6 +47,9 @@ pub struct Work {
     pub is_ready: bool,
     /// The user knows that it is ready and still wants the rest to be finished.
     pub is_finishing: bool,
+    /// The pull request goes to the team at this moment, so nothing may begin.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_sending: bool,
     /// What is left to do, as far as we know.
     pub open: Vec<Open>,
     /// Orders that an agent has carried out in the folder. GitHub doesn't have
@@ -216,6 +223,7 @@ impl Work {
             pr: None,
             is_ready: false,
             is_finishing: false,
+            is_sending: false,
             open: Vec::new(),
             carried_out: Vec::new(),
             begun: Vec::new(),
@@ -261,11 +269,39 @@ impl Work {
         ![&self.story.0, &self.repo, &self.branch].contains(&&String::new())
     }
 
+    /// Whether a push has begun that nobody has seen the end of.
+    pub fn is_pushing(&self) -> bool {
+        let is_push = |record: &StepRecord| record.step == Step::Push && record.attempt > 0;
+        self.step.as_ref().is_some_and(is_push)
+    }
+
     /// Whether an agent runs for it or may still run, also while the user is
     /// asked or while it is being stopped.
     pub fn runs_agent(&self) -> bool {
         let may_run = |record: &StepRecord| record.step.needs_agent() && !record.is_gone;
         self.step.as_ref().is_some_and(may_run)
+    }
+
+    /// Whether the user has the work folder while a program of the last step may still be
+    /// in it.
+    pub fn may_be_in_folder(&self) -> bool {
+        let may_be = |record: &StepRecord| {
+            let is_there = !record.step.needs_login() && record.step != Step::Push;
+            is_there && !record.is_gone
+        };
+        self.hold == Some(Hold::TakenOver) && self.step.as_ref().is_some_and(may_be)
+    }
+
+    /// The files with the marks of a conflict that the user has to solve while they have the
+    /// folder.
+    pub fn conflict_for_user(&self) -> Vec<String> {
+        let files = |open: &Open| match open {
+            Open::Conflict(files) => files.clone(),
+            _ => Vec::new(),
+        };
+        let open = self.open.iter();
+        let open = open.filter(|_| self.hold == Some(Hold::TakenOver));
+        open.flat_map(files).collect()
     }
 
     /// Whether it could go on at once if it had an agent.

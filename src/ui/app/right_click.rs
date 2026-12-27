@@ -9,7 +9,6 @@ use super::hints::Hint;
 use super::menu::Menu;
 use super::subject::Subject;
 use super::{App, Effect};
-use crate::domain::PrId;
 use crate::ui::Cmd;
 use crate::ui::forms::Wanted;
 use crate::ui::forms::review::Wish;
@@ -86,12 +85,12 @@ impl App {
     }
 
     /// It has no key of its own, so the header can't offer it.
-    fn link_entry(&self) -> Option<(String, Target)> {
+    pub(super) fn link_entry(&self) -> Option<(String, Target)> {
         (!self.shows_no_item() && self.can_link()).then(|| (LINK.into(), Target::Cmd(Cmd::Link)))
     }
 
     /// What can be done with runs. The header doesn't offer it.
-    fn run_entries(&self) -> Vec<(String, Target)> {
+    pub(super) fn run_entries(&self) -> Vec<(String, Target)> {
         let entry = |(cmd, what): (Cmd, &str)| {
             let keys = match cmd {
                 Cmd::StartRun => Some(":run".into()),
@@ -119,21 +118,18 @@ impl App {
 
     /// What can be done with the code of a pull request. The header has room for little of
     /// it.
-    fn pr_entries(&self) -> Vec<(String, Target)> {
-        let snapshot = self.snapshot.as_ref();
-        let me = snapshot.and_then(|s| s.github_me.as_ref());
-        let is_mine = |id: &PrId| {
-            let prs = snapshot.map(|s| &s.prs[..]).unwrap_or_default();
-            let mut prs = prs.iter().filter(|pr| pr.id == *id);
-            prs.any(|pr| me.is_some_and(|me| me.id == pr.author.id))
-        };
+    pub(super) fn pr_entries(&self) -> Vec<(String, Target)> {
         let entry = |(cmd, keys): (Cmd, Option<&str>)| {
             let what = match self.wants_on_pr(cmd)? {
-                Wanted::Review(id, Wish::Approve, _) if is_mine(&id) => "Comment on the code",
-                Wanted::Review(id, Wish::RequestChanges, _) if is_mine(&id) => return None,
+                Wanted::Review(id, Wish::Approve, _) if self.is_own_pr(&id) => {
+                    "Comment on the code"
+                }
+                Wanted::Review(id, Wish::RequestChanges, _) if self.is_own_pr(&id) => return None,
                 Wanted::Review(_, Wish::Approve, _) => "Approve the code",
                 Wanted::Review(_, Wish::RequestChanges, _) => "Request changes",
                 Wanted::Review(_, Wish::Note, _) => "Write a note on these lines",
+                // The header has it already.
+                Wanted::Review(_, Wish::SendToTeam, _) if self.offers_team() => return None,
                 Wanted::Review(_, Wish::SendToTeam, _) => "Send to the team",
                 Wanted::Merge(..) => "Merge",
                 Wanted::Open(Some(_)) => "Open a pull request",

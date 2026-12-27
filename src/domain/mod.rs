@@ -15,6 +15,7 @@ mod checks;
 mod clean;
 mod closing;
 mod code_file;
+pub mod code_owners;
 mod copilot_review;
 mod criteria;
 mod deed;
@@ -29,6 +30,7 @@ mod live;
 mod merging;
 mod new_story;
 pub mod noticed;
+pub mod numbers;
 mod plain;
 mod post;
 mod pr;
@@ -52,9 +54,9 @@ mod sprints;
 mod story;
 mod subject;
 mod to_review;
+mod to_team;
 mod unsaved;
 mod waiting;
-pub mod weakened;
 pub mod work;
 mod work_time;
 
@@ -63,7 +65,9 @@ pub(crate) mod fixtures;
 #[cfg(test)]
 pub(crate) mod samples;
 
-pub use account::JiraAccount;
+pub use cruisectl_weakened as weakened;
+
+pub use account::{BoardId, IssueBoard, JiraAccount};
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
@@ -71,10 +75,10 @@ pub use ai_story::{
     MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    AgentCall, Caller, IN_PROGRESS, ItemRef, Reason, WorkItem, WorkList, agent_calls, is_done,
-    is_mergeable, is_unstarted, newest_sessions, work_list,
+    Call, Caller, CallsNow, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem, WorkList,
+    calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
 };
-pub use checks::{Check, CheckState, Need, Required, Sha, newest};
+pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
     RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,
@@ -87,7 +91,8 @@ pub use copilot_review::{
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
-    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, question, question_about,
+    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, push_first, question,
+    question_about, told_to,
 };
 pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
 pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
@@ -136,7 +141,9 @@ pub use sprints::{
     SprintAnswer, SprintContents, SprintFacts, SprintItem, SprintReport, SprintRequest,
     SprintState, is_same_name,
 };
-pub use story::{Comment, IssueId, Person, Readiness, Status, StatusId, Story, StoryKey};
+pub use story::{
+    Comment, IssueId, IssueParts, Person, Readiness, Status, StatusId, Story, StoryKey,
+};
 pub use subject::{
     ChangeBody, ChangeKind, Changes, Content, Deployment, Deployments, FailedIn, FailedJob,
     FailedStep, FailedTest, FailedTests, Failure, FileChange, Inputs, Log, MergeMethod, MergePlan,
@@ -145,6 +152,7 @@ pub use subject::{
     Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
+pub use to_team::{AboutWork, Left, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,

@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::address::Address;
+use super::all_actions::{AllActions, Step};
 use super::choices::{Choices, Reaction};
 use super::deeds::OpenForm;
 use super::ideas::Ideas;
@@ -44,6 +45,8 @@ pub(super) enum Dialog {
     Address(Address),
     /// What can be done with an item.
     Menu(Menu),
+    /// Everything that can be done, to search in.
+    All(Box<AllActions>),
     /// A new story that is being written.
     Story(Box<Writing>),
     /// A comment that is being written, or time.
@@ -107,6 +110,7 @@ impl Dialog {
             Self::Choices(choices) => choices.draw(frame, body, theme, now, waiting, hits),
             Self::Address(address) => address.draw(frame, body, theme, now, waiting, hits),
             Self::Menu(menu) => menu.draw(frame, body, theme, now, hits),
+            Self::All(all) => all.draw(frame, body, theme, now, hits),
             Self::Story(writing) => writing.draw(frame, body, theme, now, waiting, hits),
             Self::Post(posting) => posting.draw(frame, body, theme, now, hits),
             Self::Ideas(ideas) => ideas.draw(frame, body, theme, now, hits),
@@ -125,6 +129,7 @@ impl Dialog {
             Self::Choices(choices) => choices.takes_answers(now),
             Self::Address(address) => address.takes_answers(now),
             Self::Menu(menu) => menu.takes_answers(now),
+            Self::All(all) => all.takes_answers(now),
             Self::Story(writing) => writing.takes_answers(now),
             Self::Post(posting) => posting.takes_answers(now),
             Self::Ideas(ideas) => ideas.takes_answers(now),
@@ -205,6 +210,7 @@ impl Dialog {
             Self::Choices(_)
             | Self::Address(_)
             | Self::Menu(_)
+            | Self::All(_)
             | Self::Ideas(_)
             | Self::Sprint(_)
             | Self::Agent(_) => true,
@@ -310,6 +316,17 @@ impl App {
                 Picked::Target(target, subject) => {
                     self.dialogs.pop_front();
                     self.on_chosen(target, &subject)
+                }
+            },
+            Some(Dialog::All(all)) => match all.on_key(event, now) {
+                Step::Nothing => Vec::new(),
+                Step::Closed => {
+                    self.dialogs.pop_front();
+                    Vec::new()
+                }
+                Step::Chosen(chosen) => {
+                    self.dialogs.pop_front();
+                    self.on_action(*chosen)
                 }
             },
             Some(Dialog::Story(_)) => self.on_story_key(event),

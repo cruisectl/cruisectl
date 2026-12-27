@@ -96,6 +96,8 @@ impl LiveAgents for Runner {
 impl Runner {
     async fn open_live(&self, place: &AgentPlace, job: LiveJob) -> Result<Opened, Refusal> {
         let (program, conversation) = (job.choice.program, job.conversation.id);
+        self.check_company(program).await?;
+        let place = &self.place_for(program, place).await?;
         let own = OwnHome {
             folders: Folders::new(&self.data_dir, program),
             conversation,
@@ -155,7 +157,6 @@ impl Runner {
         } = job;
         // It is the only conversation of this home, so its name says it all.
         let work = WorkId(conversation.id);
-        self.check_company(choice.program).await?;
         match choice.program {
             Program::Claude => {
                 let opened = self.open_home(&work, choice.program, conversation.id).await;
@@ -173,7 +174,10 @@ impl Runner {
                 opened.map(|(home, step)| (home, Care::Key(step)))
             }
             Program::Copilot => Err(unusable(&LiveError::UnknownRights(choice.program))),
-            Program::Codex => Err(unusable(&LiveError::NotYet(choice.program.name().into()))),
+            Program::Codex => {
+                let opened = self.codex_in_terminal(place, *conversation).await;
+                opened.map(|(home, step)| (home, Care::Codex(step, None)))
+            }
         }
     }
 
@@ -198,8 +202,10 @@ impl Runner {
             care,
         )?;
         add_variables(&mut home, environment)?;
-        if let Care::Key(_) = care {
-            self.asks_the_user(&home, place).await?;
+        match care {
+            Care::Login(_) => {}
+            Care::Key(_) => self.asks_the_user(&home, place).await?,
+            Care::Codex(..) => self.codex_asks(&home, place).await?,
         }
         if let Some(task) = task {
             let saved = spawn_blocking(move || task.save()).await.map_err(crashed)?;
@@ -246,7 +252,7 @@ fn describe(
         temp: place.temp.clone(),
     };
     let local = match care {
-        Care::Login(_) => None,
+        Care::Login(_) | Care::Codex(..) => None,
         Care::Key(step) => step.local(),
     };
     live_start(job, &places, version, local).map_err(|error| unusable(&error))

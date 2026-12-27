@@ -7,7 +7,6 @@
 //! nothing about the price of that. So we ask for the price of the whole conversation
 //! before and after a step.
 
-mod answer;
 mod command;
 mod company;
 mod events;
@@ -16,6 +15,7 @@ mod home;
 mod key;
 mod live;
 mod local;
+mod only;
 mod service;
 mod session;
 mod start;
@@ -25,6 +25,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use serde_json::Value;
 
+use super::answer;
 use super::ending::micro_dollars;
 use super::program::Program;
 use super::words::Words;
@@ -35,9 +36,10 @@ pub(super) use company::COMPANY;
 #[cfg(test)]
 pub(super) use company::FORBIDDEN;
 use fault::Fault;
-pub(super) use home::{KEY, login_command, tidy_up};
+pub(super) use home::{KEY, login_command};
 pub(super) use local::{Local, Source};
 pub use local::{local_model, quiet_here};
+pub(super) use only::NO_OTHERS;
 pub(super) use service::Service;
 use session::Total;
 pub(super) use start::OpenStep;
