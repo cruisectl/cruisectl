@@ -42,6 +42,7 @@ pub mod report;
 pub mod review;
 pub mod review_column;
 mod rich;
+pub mod rule;
 mod run;
 mod run_index;
 mod running;
