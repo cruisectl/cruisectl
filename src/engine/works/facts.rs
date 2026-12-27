@@ -37,6 +37,7 @@ impl Words {
             None => None,
         };
         let is_read = read.is_some();
+        let base = read.as_ref().map(|(pr, _)| pr.base.clone());
         let (title, pr, copilot, evidence) = match read {
             Some((pr, evidence)) => {
                 let (title, state) = (pr.title.clone(), state_of(&pr));
@@ -62,6 +63,8 @@ impl Words {
             since_push: self.since_push(work).await,
             pr,
         };
+        self.add_judged(github, saved, base.as_deref(), &mut facts)
+            .await;
         if is_read && needs_errors(work, &facts.evidence) {
             self.add_errors(github, work, &mut facts).await;
             self.add_title(saved, &mut facts).await;
