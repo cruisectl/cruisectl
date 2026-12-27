@@ -193,6 +193,10 @@ fn what_nobody_knows_is_said() {
     let (text, _) = asks(&errand(), &s);
     let unknown = "cruisectl doesn't know yet whether an agent works on it.";
     assert!(text.contains(unknown), "{text}");
+    // A demo never has any.
+    let demo = Snapshot { demo: true, ..s };
+    let (text, _) = asks(&errand(), &demo);
+    assert!(!text.contains(unknown), "{text}");
 
     let nobody_looked = Errand {
         team: None,

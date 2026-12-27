@@ -38,7 +38,7 @@ pub(super) fn notes(errand: &Errand, s: &Snapshot) -> Vec<String> {
         Some(team) => team.lines(),
         None => vec!["Nobody has looked whom GitHub also asks by itself.".into()],
     };
-    if s.works.is_none() {
+    if s.works.is_none() && !s.demo {
         notes.push("cruisectl doesn't know yet whether an agent works on it.".into());
     }
     notes.extend(work_on(id, s).into_iter().flat_map(about));
