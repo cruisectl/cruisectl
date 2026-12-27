@@ -36,6 +36,15 @@ pub struct Target<'a> {
 /// `settings` are those of now, whose repos are left out.
 pub fn add_repos(target: &Target, settings: &Config, talk: &mut Talk) -> Result<(), SetupError> {
     let found = ask_repos(talk, target.home, !settings.repos.is_empty())?;
+    add_found(target, settings, &found, talk)
+}
+
+fn add_found(
+    target: &Target,
+    settings: &Config,
+    found: &[FoundRepo],
+    talk: &mut Talk,
+) -> Result<(), SetupError> {
     let is_new = |repo: &&FoundRepo| !has_repo(settings, &repo.path);
     let new: Vec<_> = found.iter().filter(is_new).collect();
     if new.is_empty() && !found.is_empty() {
@@ -44,6 +53,13 @@ pub fn add_repos(target: &Target, settings: &Config, talk: &mut Talk) -> Result<
     let mut has_added = false;
     for FoundRepo { path, .. } in new {
         let short = shorten(path, target.home);
+        if expand_home(&short, target.home) != *path {
+            talk.say(&format!(
+                "{short} is left out, as its name isn't valid UTF-8. \
+                 Rename the folder to add it."
+            ))?;
+            continue;
+        }
         let projects = talk.ask(&format!(
             "Jira projects for {short}, such as PAY, OPS (Enter for none)"
         ))?;

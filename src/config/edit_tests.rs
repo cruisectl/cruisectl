@@ -380,3 +380,60 @@ fn a_full_disk_names_the_lines_to_add() {
     let error = complete(&missing, None, &account()).expect_err("should fail");
     assert!(error.to_string().ends_with(&lines), "{error}");
 }
+
+/// Two setups at once. Each one says "is saved" only if it stays.
+#[test]
+fn repos_of_two_setups_at_once_are_all_kept() {
+    let settings = Settings::new(JIRA);
+    let link = settings.folder.path().join("link.toml");
+    symlink(&settings.file, &link).expect("link");
+    let repos: Vec<_> = (0..40).map(|at| settings.repo(&format!("r{at}"))).collect();
+    let (odd, even) = repos.split_at(20);
+
+    std::thread::scope(|scope| {
+        for (file, repos) in [(&settings.file, odd), (&link, even)] {
+            scope.spawn(move || {
+                for repo in repos {
+                    let added = add_repo(file, None, repo, &[]).expect("should succeed");
+                    assert_eq!(added, Added::Now);
+                }
+            });
+        }
+    });
+
+    assert_eq!(settings.config().repos.len(), repos.len());
+    assert_eq!(settings.files(), repos.len() + 2, "nothing else is left");
+}
+
+/// It holds the lock for a moment only, so something is wrong.
+#[test]
+fn another_setup_that_never_ends_is_not_waited_for_forever() {
+    let settings = Settings::new(JIRA);
+    let other = fs::File::open(settings.folder.path()).expect("open");
+    other.lock().expect("lock");
+
+    let error = settings.complete().expect_err("should fail").to_string();
+
+    assert!(error.contains("another setup is changing it"), "{error}");
+    assert_eq!(settings.text(), JIRA);
+}
+
+#[test]
+fn settings_that_another_setup_makes_first_are_completed() {
+    let folder = TempDir::new().expect("temp dir");
+    let file = folder.path().join("default.toml");
+    let other = fs::File::open(folder.path()).expect("open");
+    other.lock().expect("lock");
+
+    std::thread::scope(|scope| {
+        let ours = scope.spawn(|| complete(&file, None, &account()));
+        // Long enough to begin, and it makes no difference if it isn't.
+        std::thread::sleep(Duration::from_millis(100));
+        fs::write(&file, "mouse = false\n").expect("write");
+        drop(other);
+        ours.join().expect("no panic").expect("should succeed");
+    });
+
+    let text = fs::read_to_string(&file).expect("read");
+    assert_eq!(text, format!("mouse = false\n\n{JIRA}board = 42\n"));
+}

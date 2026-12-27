@@ -1,9 +1,11 @@
 //! Saves an account or a repo in the settings, and leaves all the rest as it is.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::Duration;
 
 use toml::de::DeTable;
 
@@ -11,6 +13,10 @@ use super::setup::{render_jira, render_repo, render_repo_in_list, shorten};
 use super::{Config, JiraConfig};
 use crate::files;
 use crate::paths::create_private_dir;
+
+/// How often to ask for the lock. Its holder writes one small file.
+const TRIES: u32 = 150;
+const TRY_PAUSE: Duration = Duration::from_millis(20);
 
 /// Names the lines too, so that the user can add them.
 #[derive(Debug, thiserror::Error)]
@@ -102,8 +108,9 @@ fn has(old: &JiraConfig, wanted: &JiraConfig) -> bool {
     is_same && (wanted.board.is_none() || old.board == wanted.board)
 }
 
-/// The settings as they are right now.
+/// The settings as they are right now. No other setup changes them until this is gone.
 struct Old {
+    _lock: Option<File>,
     file: PathBuf,
     is_missing: bool,
     text: String,
@@ -116,17 +123,25 @@ fn kind(error: &io::Error) -> String {
 
 impl Old {
     fn read(file: &Path, home: Option<&Path>) -> Result<Self, String> {
-        let is_missing = files::is_missing(file);
-        let (file, text) = if is_missing {
-            (file.to_path_buf(), String::new())
+        let folder = |file: &Path| file.parent().unwrap_or(Path::new("/")).to_path_buf();
+        let file = if files::is_missing(file) {
+            create_private_dir(&folder(file)).map_err(|error| kind(&error))?;
+            file.to_path_buf()
         } else {
             // A link has to stay one.
-            let file = file.canonicalize().map_err(|error| kind(&error))?;
-            let text = fs::read_to_string(&file).map_err(|error| kind(&error))?;
-            (file, text)
+            file.canonicalize().map_err(|error| kind(&error))?
+        };
+        let lock = lock(&folder(&file))?;
+        // Another setup may have made it by now.
+        let is_missing = files::is_missing(&file);
+        let text = if is_missing {
+            String::new()
+        } else {
+            fs::read_to_string(&file).map_err(|error| kind(&error))?
         };
         let config = Config::parse(&text, home).map_err(|_| "it has a mistake")?;
         Ok(Self {
+            _lock: lock,
             file,
             is_missing,
             text,
@@ -146,20 +161,37 @@ impl Old {
         let new = candidates.into_iter().find(is_right);
         let new = new.ok_or("it was edited in the meantime, or is written in an unusual way")?;
         if self.is_missing {
-            let folder = self.file.parent().unwrap_or(Path::new("/"));
-            create_private_dir(folder).map_err(|error| kind(&error))?;
             return files::create(&self.file, &new).map_err(|error| kind(&error));
         }
         let metadata = self.file.metadata().map_err(|error| kind(&error))?;
         if metadata.permissions().readonly() {
             return Err("it is read-only".into());
         }
-        // Looking at the folders of all repos can take a while.
-        if fs::read_to_string(&self.file).map_err(|error| kind(&error))? != self.text {
+        // An editor knows nothing of the lock.
+        let is_same = || Ok(fs::read_to_string(&self.file)? == self.text);
+        let replaced = files::replace_if(&self.file, &new, is_same);
+        if !replaced.map_err(|error| kind(&error))? {
             return Err("it was edited in the meantime".into());
         }
-        files::replace(&self.file, &new).map_err(|error| kind(&error))
+        Ok(())
     }
+}
+
+/// Waits until no other setup changes a file in this folder. The lock is on the folder
+/// itself, so no file is left behind. Some file systems have no locks, and there it
+/// goes on without one.
+fn lock(folder: &Path) -> Result<Option<File>, String> {
+    let Ok(folder) = File::open(folder) else {
+        return Ok(None);
+    };
+    for _ in 0..TRIES {
+        match folder.try_lock() {
+            Ok(()) => return Ok(Some(folder)),
+            Err(TryLockError::WouldBlock) => sleep(TRY_PAUSE),
+            Err(TryLockError::Error(_)) => return Ok(None),
+        }
+    }
+    Err("another setup is changing it".into())
 }
 
 fn with_account(old: &Config, jira: &JiraConfig) -> Config {

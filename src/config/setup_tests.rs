@@ -193,6 +193,37 @@ fn each_repo_is_saved_before_the_next_question() {
     assert!(!output.contains("web is saved"), "{output}");
 }
 
+/// The settings are text, so they would name another folder.
+#[test]
+fn a_repo_whose_path_is_no_text_is_left_out() {
+    use std::os::unix::ffi::OsStringExt;
+    let home = Home::new();
+    let odd = std::ffi::OsString::from_vec(b"caf\xe9".to_vec());
+    let odd = home.home.path().join(odd);
+    fs::create_dir(&odd).expect("create");
+    let found = FoundRepo {
+        path: odd,
+        github: "acme/web".into(),
+    };
+    let mut output = Vec::new();
+    let mut talk = Talk {
+        input: &mut Cursor::new("PAY\n"),
+        output: &mut output,
+    };
+    let target = Target {
+        file: &home.file(),
+        home: Some(home.home.path()),
+    };
+
+    add_found(&target, &Config::default(), &[found], &mut talk).expect("should succeed");
+
+    let output = String::from_utf8(output).expect("utf-8");
+    let why = "is left out, as its name isn't valid UTF-8. Rename the folder to add it.";
+    assert!(output.contains(why), "{output}");
+    assert!(!output.contains("Jira projects"), "{output}");
+    assert!(!home.file().exists());
+}
+
 #[test]
 fn wrong_answers_are_asked_again() {
     let home = Home::new();

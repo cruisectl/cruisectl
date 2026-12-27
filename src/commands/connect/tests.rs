@@ -229,6 +229,7 @@ fn setup_without_a_terminal_names_what_is_missing() {
 fn a_complete_setup_changes_nothing() {
     let settings = format!("{JIRA}board = 7\n");
     let world = with_settings(&settings);
+    world.save("old-token");
 
     let outcome = world.run(&["setup"], "\n");
 

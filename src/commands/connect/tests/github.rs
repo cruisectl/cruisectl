@@ -317,6 +317,7 @@ fn setup_does_not_call_a_locked_keyring_empty() {
 #[test]
 fn setup_with_a_board_checks_github() {
     let mut world = with_repos("", &["shop/pay", "shop/web"]);
+    world.save("old-token");
     world.gh = Some("typed-by-gh");
     world
         .github

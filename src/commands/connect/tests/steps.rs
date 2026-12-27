@@ -2,7 +2,14 @@
 
 use std::os::unix::fs::symlink;
 
+use std::io::{BufReader, Cursor, Read};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use super::super::super::background::tests::engine_of;
 use super::*;
+use crate::protocol::{PROTOCOL, ToEngine};
+use crate::secrets::{SecretError, SecretStore};
 
 const NEW_LOGIN: &str = "example.atlassian.net\nalex@example.com\n";
 const AFTER_LOGIN: &str = "Your Jira account is saved, but not your board.";
@@ -58,7 +65,7 @@ fn setup_goes_on_where_it_stopped() {
     assert_eq!(
         failure(second),
         "Setup was cancelled. Your Jira account, your board and 1 repo are saved. \
-         To add more repos, run: cruisectl setup"
+         To go on, run: cruisectl setup"
     );
 
     let third = world.run(&["setup"], "~/work\n\n\n");
@@ -149,7 +156,7 @@ fn a_token_that_could_not_be_saved_is_said_at_once_and_at_every_end() {
     let world = World { store, ..known() };
     let error = failure(world.run(&["setup"], &format!("{NEW_LOGIN}pay\n")));
     let ends = "Your Jira account and your board are saved. The token isn't. \
-                To add repos, run: cruisectl setup";
+                To go on, run: cruisectl setup";
     assert!(error.ends_with(ends), "{error}");
 
     let world = World {
@@ -194,6 +201,7 @@ fn repos_can_be_added_to_settings_that_are_complete() {
     let settings = format!("# mine\n{JIRA}board = 7\n\n[keys]\nundo = [\"U\"] # vim\n");
     let world = with_settings(&settings);
     make_repo(&world, "pay");
+    world.save("old-token");
 
     let outcome = world.run(&["setup"], "~/work\nPAY, OPS\n");
 
@@ -213,6 +221,7 @@ fn a_complete_setup_without_a_terminal_asks_nothing() {
     let settings = format!("{JIRA}board = 7\n");
     let mut world = with_settings(&settings);
     world.interactive = false;
+    world.save("old-token");
 
     let outcome = world.run(&["setup"], "~/work\n");
 
@@ -250,4 +259,259 @@ fn a_board_that_another_window_has_chosen_meanwhile_is_taken() {
     assert_eq!(outcome.result, Ok(()));
     assert_eq!(world.settings(), settings);
     assert!(world.jira.paths().is_empty());
+}
+
+/// Another window logs in with another account while this one asks for the token.
+struct OtherAccount {
+    store: Arc<MemoryStore>,
+    settings: PathBuf,
+}
+
+impl SecretStore for OtherAccount {
+    fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
+        std::fs::write(&self.settings, JIRA.replace("alex", "sam")).expect("write");
+        self.store.get(service)
+    }
+
+    fn set(&self, service: Service, secret: &Secret) -> Result<(), SecretError> {
+        self.store.set(service, secret)
+    }
+
+    fn delete(&self, service: Service) -> Result<bool, SecretError> {
+        self.store.delete(service)
+    }
+}
+
+#[test]
+fn the_token_of_an_account_that_came_meanwhile_stays() {
+    let mut world = with_settings(JIRA);
+    world.save_for("other.atlassian.net", "token-of-sam");
+    world.keyring = Some(Arc::new(OtherAccount {
+        store: world.store.clone(),
+        settings: world.paths().config_file,
+    }));
+
+    let error = failure(world.run(&["setup"], "pay\n\n"));
+
+    assert!(
+        error.starts_with("Your Jira token is not saved. Could not change "),
+        "{error}"
+    );
+    assert_eq!(world.token(Service::Jira).as_deref(), Some("token-of-sam"));
+    assert_eq!(world.settings(), JIRA.replace("alex", "sam"));
+}
+
+/// The first run has saved the account already.
+#[test]
+fn without_a_keyring_the_next_setup_goes_on_too() {
+    let mut world = with_settings(JIRA);
+    world.store = Arc::new(MemoryStore::broken());
+
+    let outcome = world.run(&["setup"], "pay\n\n");
+
+    assert_eq!(outcome.hidden_reads, 1);
+    assert!(world.settings().contains("board = 7\n"));
+    let said = outcome.output.find("Could not reach your keyring.");
+    let question = outcome.output.find("Jira API token");
+    assert!(said.expect("said") < question.expect("asked"));
+    assert!(failure(outcome).starts_with("Your Jira token is not saved."));
+}
+
+#[test]
+fn a_missing_token_is_asked_for_although_there_is_a_board() {
+    for foreign in [false, true] {
+        let world = with_settings(&format!("{JIRA}board = 7\n"));
+        if foreign {
+            world.save_for("other.atlassian.net", "other-token");
+        }
+
+        let outcome = world.run(&["setup"], "\n");
+
+        assert_eq!(outcome.result, Ok(()), "{}", outcome.output);
+        assert_eq!(outcome.hidden_reads, 1);
+        assert_eq!(world.token(Service::Jira).as_deref(), Some("typed-token"));
+        assert_eq!(world.settings(), format!("{JIRA}board = 7\n"));
+        assert!(
+            !outcome.output.contains("Key of your"),
+            "{}",
+            outcome.output
+        );
+        assert!(!outcome.output.contains("Saved your board"));
+        let text = "There is no token for your Jira account yet.";
+        assert_eq!(
+            outcome.output.contains(text),
+            !foreign,
+            "{}",
+            outcome.output
+        );
+    }
+}
+
+/// Typing a token would not help, but the repos can be added.
+#[test]
+fn a_keyring_that_can_not_be_read_does_not_look_fine() {
+    let mut world = with_settings(&format!("{JIRA}board = 7\n"));
+    world.store = Arc::new(MemoryStore::broken());
+    make_repo(&world, "pay");
+
+    let outcome = world.run(&["setup"], "~/work\n\n");
+
+    assert_eq!(outcome.hidden_reads, 0);
+    let text = "Could not reach your keyring.";
+    assert!(outcome.output.contains(text), "{}", outcome.output);
+    assert_eq!(repos_in(&world.settings()), 1);
+    assert_eq!(
+        failure(outcome),
+        "Your Jira token can't be read. Without a keyring, set CRUISECTL_JIRA_TOKEN. \
+         With one, unlock it and run: cruisectl setup"
+    );
+
+    let error = failure(world.run(&["setup"], ""));
+    let text = "Your Jira account, your board and 1 repo are saved. The token can't be read.";
+    assert!(error.contains(text), "{error}");
+}
+
+#[test]
+fn without_a_terminal_a_missing_token_is_named() {
+    let mut world = with_settings(&format!("{JIRA}board = 7\n"));
+    world.interactive = false;
+
+    let outcome = world.run(&["setup"], "");
+
+    assert_eq!(outcome.hidden_reads, 0);
+    assert_eq!(
+        failure(outcome),
+        "There is no token for your Jira account yet. Run: cruisectl login jira"
+    );
+}
+
+/// Someone else changes the settings before the setup reads the rest of its answers.
+struct Meddler {
+    settings: PathBuf,
+    text: Option<&'static str>,
+    rest: Cursor<&'static str>,
+}
+
+impl Read for Meddler {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if let Some(text) = self.text.take() {
+            std::fs::write(&self.settings, text)?;
+        }
+        self.rest.read(buffer)
+    }
+}
+
+fn set_up_with_a_change(
+    world: &World,
+    before: &'static str,
+    text: &'static str,
+    rest: &'static str,
+) -> String {
+    let meddler = Meddler {
+        settings: world.paths().config_file,
+        text: Some(text),
+        rest: Cursor::new(rest),
+    };
+    let input = BufReader::new(Cursor::new(before).chain(meddler));
+    let outcome = world.with(String::new(), "", |context| {
+        context.input = Box::leak(Box::new(input));
+        set_up(context)
+    });
+    failure(outcome)
+}
+
+const BROKEN: &str = "[jira\n";
+
+#[test]
+fn a_board_that_can_not_be_saved_does_not_hide_what_is_missing() {
+    let other =
+        "[jira]\nsite = \"example.atlassian.net\"\nemail = \"alex@example.com\"\nboard = 9\n";
+    for (is_broken, saved) in [
+        (false, "Your Jira account and your board are saved."),
+        (
+            true,
+            "Your Jira account and your board are saved. The token isn't.",
+        ),
+    ] {
+        let mut world = known();
+        if is_broken {
+            world.store = Arc::new(MemoryStore::broken());
+        }
+
+        let error = set_up_with_a_change(&world, NEW_LOGIN, other, "pay\n");
+
+        let start = format!("{saved} Could not change ");
+        assert!(error.starts_with(&start), "{error}");
+        assert!(error.ends_with("Then run: cruisectl setup"), "{error}");
+        assert_eq!(world.settings(), other);
+    }
+
+    let error = set_up_with_a_change(&known(), NEW_LOGIN, BROKEN, "pay\n");
+    let start = "It isn't clear what is saved, as your settings can't be read. \
+                 There is a mistake in ";
+    assert!(error.starts_with(start), "{error}");
+    assert!(error.contains("board = 7"), "{error}");
+}
+
+#[test]
+fn a_repo_that_can_not_be_saved_does_not_hide_what_is_missing() {
+    let world = known();
+    make_repo(&world, "pay");
+    let before = "example.atlassian.net\nalex@example.com\npay\n~/work\n";
+
+    let error = set_up_with_a_change(&world, before, BROKEN, "PAY\n");
+
+    let start = "It isn't clear what is saved, as your settings can't be read. ";
+    assert!(error.starts_with(start), "{error}");
+    assert!(
+        error.contains("[[repos]]\npath = \"~/work/pay\""),
+        "{error}"
+    );
+}
+
+/// A cancelled step must not call them saved either.
+#[test]
+fn settings_that_can_not_be_read_are_not_called_saved() {
+    let gone = "Your settings have changed meanwhile, so look at what they say.";
+    let unreadable = "It isn't clear what is saved, as your settings can't be read. ";
+    for (text, said) in [(BROKEN, unreadable), ("mouse = false\n", gone)] {
+        for before in [
+            NEW_LOGIN,
+            "example.atlassian.net\nalex@example.com\npay\n~/work\n",
+        ] {
+            let world = known();
+            make_repo(&world, "pay");
+
+            let error = set_up_with_a_change(&world, before, text, "");
+
+            let start = format!("Setup was cancelled. {said}");
+            assert!(error.starts_with(&start), "{error}");
+            assert!(!error.contains("Your Jira account"), "{error}");
+        }
+    }
+}
+
+#[test]
+fn a_running_engine_hears_of_new_repos() {
+    for (answers, is_done) in [("~/work\n\n\n", true), ("~/work\n\n", false)] {
+        let world = with_settings(&format!("{JIRA}board = 7\n"));
+        world.save("old-token");
+        make_repo(&world, "pay");
+        make_repo(&world, "web");
+        let engine = engine_of(&world, PROTOCOL, 0, Duration::ZERO);
+
+        let outcome = world.run(&["setup"], answers);
+
+        assert_eq!(outcome.result.is_ok(), is_done);
+        let heard = engine.join().expect("engine");
+        assert_eq!(heard, Some(ToEngine::LoginChanged(Service::Github)));
+        let next = "If cruisectl is open, start it again to open shells in the new repos.";
+        assert!(outcome.output.contains(next), "{}", outcome.output);
+    }
+
+    let world = with_settings(&format!("{JIRA}board = 7\n"));
+    world.save("old-token");
+    make_repo(&world, "pay");
+    let output = world.run(&["setup"], "~/work\n\n").output;
+    assert!(!output.contains("start it again"), "none runs: {output}");
 }
