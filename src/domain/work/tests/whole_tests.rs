@@ -143,3 +143,16 @@ fn a_question_about_the_story_has_its_reason_and_every_question() {
     assert_eq!(Hold::Needs(need).unsaid(), expected);
     assert_eq!(Hold::Needs(Need::NotChecked(long.clone())).unsaid(), [long]);
 }
+
+/// Whoever reads what an agent had to do needs all of it.
+#[test]
+fn what_an_agent_had_to_do_names_the_wishes_too() {
+    let long = "y".repeat(300);
+    let mut points = many();
+    points.push(order(2, &long));
+    let mut all = named();
+    all.push("your words \"Use the mock\"".into());
+    all.push(format!("your words \"{}…\"", "y".repeat(100)));
+
+    assert_eq!(in_few_words(&points), all);
+}

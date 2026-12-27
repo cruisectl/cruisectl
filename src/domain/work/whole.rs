@@ -131,6 +131,22 @@ fn details(left: &LeftOver, points: &[Open]) -> Vec<String> {
     all
 }
 
+/// In characters, of what the user wants.
+const LONGEST_WISH: usize = 100;
+
+/// All of these points, also what the user wants in their own words.
+pub fn in_few_words(points: &[Open]) -> Vec<String> {
+    let wishes = points.iter().filter_map(|point| match point {
+        Open::Wish { text, .. } => Some(without_quotes(text)),
+        _ => None,
+    });
+    let wishes = wishes.map(|text| match text.char_indices().nth(LONGEST_WISH) {
+        Some((end, _)) => format!("your words \"{}…\"", &text[..end]),
+        None => format!("your words \"{text}\""),
+    });
+    named(points.iter()).into_iter().chain(wishes).collect()
+}
+
 /// The checks by their names. Of the others only an ID is known here, so they are counted.
 fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
     let points: Vec<&Open> = points.collect();

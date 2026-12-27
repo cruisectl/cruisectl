@@ -13,8 +13,8 @@ use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
 use crate::domain::Readiness;
 use crate::domain::work::{
-    HowEnded, LimitKind, Merged, PastEnd, PastStep, SeenPlan, StepEnd, Unsettled, WorkId, WorkPage,
-    Yield,
+    HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent, StepEnd, Tried,
+    Unsettled, WorkId, WorkPage, Yield, in_few_words,
 };
 use crate::store::{Beside, Loaded, Note, NoteKind, StepLine, StepPart, StepResult};
 
@@ -138,6 +138,7 @@ fn empty_looks(lines: &[StepLine]) -> HashSet<Uuid> {
 fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
     let mut steps: Vec<PastStep> = Vec::new();
     let mut places: HashMap<Uuid, usize> = HashMap::new();
+    let mut told: HashMap<Uuid, Vec<Open>> = HashMap::new();
     for line in lines {
         let known = places.get(&line.step).copied();
         match (line.part, known) {
@@ -147,10 +148,14 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
                     id: line.step,
                     step: record.step,
                     began: record.began,
+                    tried: tried(&record.before.told, None),
                     end: None,
                 });
+                told.insert(line.step, record.before.told);
             }
             (StepPart::Ended { result, spent, at }, Some(place)) => {
+                let told = told.get(&line.step).map_or(&[][..], Vec::as_slice);
+                steps[place].tried = tried(told, Some((&result, spent.as_ref())));
                 let how = how_ended(result);
                 steps[place].end = Some(PastEnd { at, how, spent });
             }
@@ -159,6 +164,35 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
         }
     }
     steps
+}
+
+/// What an agent tried in a step that was about these points. `None` if there were none, or
+/// if no agent began.
+pub(super) fn tried(told: &[Open], end: Option<(&StepResult, Option<&Spent>)>) -> Option<Tried> {
+    let (result, spent) = end.unzip();
+    if spent.flatten() == Some(&Spent::NO_AGENT) {
+        return None;
+    }
+    let (answers, not_told) = match result {
+        Some(
+            StepResult::Said(StepEnd::Done(Yield::Files {
+                answers, not_told, ..
+            }))
+            | StepResult::Seen(Yield::Files {
+                answers, not_told, ..
+            }),
+        ) => (&answers[..], &not_told[..]),
+        _ => (&[][..], &[][..]),
+    };
+    let told = told.iter().filter(|point| !not_told.contains(point));
+    let about = in_few_words(&told.cloned().collect::<Vec<_>>());
+    let fixed = answers.iter().filter(|answer| answer.how == Settled::Fixed);
+    let fixed = fixed.count();
+    (!about.is_empty()).then(|| Tried {
+        about: about.iter().map(|text| clean(text)).collect(),
+        fixed,
+        rejected: answers.len() - fixed,
+    })
 }
 
 pub(super) fn how_ended(result: StepResult) -> HowEnded {

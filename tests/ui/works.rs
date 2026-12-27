@@ -1,8 +1,8 @@
 //! What an agent does with a story by itself, in the tab Agent.
 
 use cruisectl::domain::work::{
-    Change, Hold, HowEnded, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, TestsEnd,
-    Waiting, Why, WorkPage,
+    Change, Hold, HowEnded, LeftOver, Need, Open, OrderId, PastStep, Phase, Standstill, Step,
+    TestsEnd, Tried, Waiting, Why, WorkPage,
 };
 use cruisectl::domain::{JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use jiff::SignedDuration;
@@ -581,6 +581,104 @@ fn all_that_is_open_is_named() {
     for text in ["the check \"lint\"", "the check \"deploy\""] {
         assert!(ui.shows(&format!("│ - {text}")), "{text}\n{}", ui.text());
     }
+}
+
+/// The steps between two tries are many, so whoever decides would have to look for them.
+#[test]
+fn at_the_end_of_the_rounds_the_question_says_what_was_tried() {
+    let after = |number, about: &[&str], fixed, rejected, how| PastStep {
+        tried: Some(Tried {
+            about: about.iter().map(ToString::to_string).collect(),
+            fixed,
+            rejected,
+        }),
+        ..past(number, Step::Fix, Some(how))
+    };
+    let gave_up = HowEnded::Failed("the agent gave up: Which currency?".into());
+    let mut page = red_page();
+    let checks = ["the check \"lint\"", "2 comments of AIs"];
+    page.steps.push(after(4, &checks, 2, 1, HowEnded::Done));
+    page.steps
+        .push(after(5, &["the check \"deploy\""], 0, 0, gave_up));
+    let check = |name: &str| Open::Check {
+        name: name.into(),
+        run: None,
+        job: None,
+    };
+    let sign = Standstill::SameFailure;
+    let open = vec![check("deploy")];
+    let used = Need::RoundsUsed(open.clone());
+    for need in [used, Need::NoProgress { sign, open }] {
+        let ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), page.clone());
+        let title = line_of(&ui, "What was tried");
+        assert!(title < line_of(&ui, "Work folder"), "{}", ui.text());
+        let lines = ui.lines();
+        let part: Vec<&str> = lines[title..title + 8]
+            .iter()
+            .map(|line| line.trim())
+            .collect();
+        let part = part.join("\n");
+        let about_new = part.find("It was about the check \"deploy\".");
+        let about_old = part.find("It was about the check \"lint\" and 2 comments of AIs.");
+        assert!(about_new.is_some() && about_new < about_old, "{part}");
+        assert!(part.contains("Which currency?"), "{part}");
+        assert!(
+            part.contains("The agent says that it fixed 2 points and rejected 1."),
+            "{part}"
+        );
+    }
+}
+
+/// It is there for whoever looks later, too.
+#[test]
+fn each_step_says_what_the_agent_had_to_settle() {
+    let mut page = red_page();
+    let try_of = |fixed, rejected| Tried {
+        about: vec!["a comment of an AI".into()],
+        fixed,
+        rejected,
+    };
+    page.steps[1].tried = Some(try_of(0, 1));
+    let ui = open_work(one(|_| {}), page.clone());
+    assert!(!ui.shows("What was tried"), "{}", ui.text());
+    assert!(
+        ui.shows("It was about a comment of an AI."),
+        "{}",
+        ui.text()
+    );
+    let says = "The agent says that it rejected 1 point.";
+    assert!(ui.shows(says), "{}", ui.text());
+
+    page.steps[1].tried = Some(try_of(1, 0));
+    let ui = open_work(one(|_| {}), page.clone());
+    let says = "The agent says that it fixed 1 point.";
+    assert!(ui.shows(says), "{}", ui.text());
+
+    // It has answered nothing.
+    page.steps[1].tried = Some(try_of(0, 0));
+    let ui = open_work(one(|_| {}), page);
+    assert!(!ui.shows("The agent says that it"), "{}", ui.text());
+}
+
+#[test]
+fn a_question_names_only_the_newest_tries() {
+    let mut page = red_page();
+    let nth = |number: u128| PastStep {
+        tried: Some(Tried {
+            about: vec![format!("the check \"c{number}\"")],
+            fixed: 0,
+            rejected: 0,
+        }),
+        ..past(3, Step::Fix, Some(HowEnded::Done))
+    };
+    page.steps = (1..=8).map(nth).collect();
+    let need = Need::RoundsUsed(Vec::new());
+    let ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), page);
+
+    assert!(ui.shows("3 earlier tries"), "{}", ui.text());
+    // Once at the question and once among the steps.
+    assert_eq!(ui.places_of("\"c4\"").len(), 2, "{}", ui.text());
+    assert_eq!(ui.places_of("\"c3\"").len(), 1, "{}", ui.text());
 }
 
 /// What a program wrote could look like the parts of our page.

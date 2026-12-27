@@ -49,8 +49,20 @@ pub struct PastStep {
     pub id: Uuid,
     pub step: Step,
     pub began: Timestamp,
+    /// `None` if it was no agent that had to settle something.
+    pub tried: Option<Tried>,
     /// `None` as long as nobody knows of an end.
     pub end: Option<PastEnd>,
+}
+
+/// What an agent had to settle in a step, and what it says about that.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tried {
+    /// Each in a few words of ours.
+    pub about: Vec<String>,
+    /// Only a claim, like the next one.
+    pub fixed: usize,
+    pub rejected: usize,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

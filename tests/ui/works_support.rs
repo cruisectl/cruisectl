@@ -55,6 +55,7 @@ pub fn past(number: u128, step: Step, end: Option<HowEnded>) -> PastStep {
         id: Uuid::from_u128(1000 + number),
         step,
         began,
+        tried: None,
         end,
     }
 }

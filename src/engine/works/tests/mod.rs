@@ -35,6 +35,7 @@ pub(in crate::engine) mod team;
 mod text_tests;
 mod title_tests;
 mod together_tests;
+mod tried_tests;
 mod unfinished_tests;
 mod user_tests;
 pub(in crate::engine) mod world;
