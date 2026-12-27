@@ -13,6 +13,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags};
 
 use super::look::{Look, NEWEST, look};
+use super::wipe::OldGitHub;
 use super::{BUSY_LIMIT, is_damaged, suffixed};
 use crate::clean::clean;
 use crate::files::is_missing;
@@ -247,6 +248,11 @@ fn command(database: &Path, copy: &Path) -> Option<String> {
         if !is_missing(&from) {
             steps.push(command_to_move(&from, &suffixed(&aside, side))?);
         }
+    }
+    // A logout from GitHub didn't get to the copies, and soon one of them is the database.
+    let rest = OldGitHub::Copies.note(database);
+    if !is_missing(&rest) {
+        steps.push(command_to_move(&rest, &OldGitHub::All.note(database))?);
     }
     steps.push(command_to_move(copy, database)?);
     let command = steps.join(" && ");
