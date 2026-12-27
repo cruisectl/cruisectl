@@ -14,8 +14,9 @@ use super::repos::{Lists, Watched};
 use super::writing::WHOLE;
 use super::{
     changes, deeds, deployments, failure, file, merge_plan, now, repos, talk, texts, workflows,
+    writers,
 };
-use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Sha, Subject};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT,
     LoginProblem, PortError, PrTexts, Sent, other_login,
@@ -126,6 +127,10 @@ impl GitHub for GitHubCloud {
 
     async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
+    }
+
+    async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
+        Ok(writers::read(&self.reader().for_user(), repo, person).await?)
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
