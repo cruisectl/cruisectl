@@ -63,20 +63,13 @@ impl App {
                 self.ask_yes(&text, Yes::TakeBack(id));
             }
             (
-                StoryAnswer::NeedsAiConsent {
-                    question,
-                    target,
-                    unsaved,
-                },
+                answer @ (StoryAnswer::NeedsAiConsent { .. }
+                | StoryAnswer::NeedsChecks { .. }
+                | StoryAnswer::Improved { .. }
+                | StoryAnswer::Ideas(_)
+                | StoryAnswer::AiEnded(_)),
                 _,
-            ) => {
-                self.on_ai_consent(ai, &question, *target, &unsaved);
-            }
-            (StoryAnswer::Improved { question, page }, _) => {
-                self.on_improved(ai, &question, page);
-            }
-            (StoryAnswer::Ideas(ideas), _) => self.on_ideas(ai.and_then(|one| one.account), ideas),
-            (StoryAnswer::AiEnded(result), _) => self.on_ai_ended(ai.as_ref(), result),
+            ) => self.on_ai_answer(ai, answer),
             (StoryAnswer::Stays(why), what) => {
                 if let What::Back(id) = what {
                     self.settle_made(id);
@@ -339,6 +332,7 @@ fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
     match answer {
         StoryAnswer::WouldLose { .. }
         | StoryAnswer::HasChanged { .. }
+        | StoryAnswer::NeedsChecks { .. }
         | StoryAnswer::Improved { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,

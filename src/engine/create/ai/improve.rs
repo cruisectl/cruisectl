@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
 use super::notes::check_length;
-use super::suggest::unless_stopped;
+use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Choice, ImproveAsk, Improved, improve_job, read_improved};
 use crate::domain::{AiTarget, OpenStory, StoryAnswer, StoryKey};
@@ -38,7 +38,7 @@ impl Engine {
     ) -> Result<StoryAnswer, String> {
         let note = wanted.note.map(str::trim).filter(|note| !note.is_empty());
         check_length(note.unwrap_or_default())?;
-        let cancel = self.begin_look(wanted.id)?;
+        let cancel = self.begin_look(wanted.id, LookKind::Improve)?;
         let wanted = Wanted { note, ..wanted };
         let improved = self.improve(client, account, &wanted, &cancel).await;
         let id = wanted.id;
@@ -71,16 +71,16 @@ impl Engine {
                 .await
         };
         // Whoever has to say yes first doesn't wait for other stories.
-        if let Chosen::Ask(question, target) = unless_stopped(cancel, choose()).await? {
-            return Ok(needs_yes(question, target));
+        if let Chosen::Ask(first) = unless_stopped(cancel, choose()).await? {
+            return Ok(needs_yes(first));
         }
-        let turn = async { Ok(ai.turn.lock().await) };
+        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
         let _turn = unless_stopped(cancel, turn).await?;
         // It can have waited for long: the story and the settings may be others by now.
         let story = unless_stopped(cancel, read()).await?;
         let choice = match unless_stopped(cancel, choose()).await? {
             Chosen::Go(choice) => choice,
-            Chosen::Ask(question, target) => return Ok(needs_yes(question, target)),
+            Chosen::Ask(first) => return Ok(needs_yes(first)),
         };
         let template = self.template_for(account, &story);
         let (template, remarks) = unless_stopped(cancel, template).await?;

@@ -55,6 +55,10 @@ pub enum ReadyCmd {
     Yes,
     /// Takes that back.
     No,
+    /// Checks every story of a sprint that nobody has started.
+    Sprint,
+    /// Ends all checks.
+    Stop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +94,8 @@ pub enum Cmd {
     Pane(PaneCmd),
     NextChange,
     PreviousChange,
+    /// Shows only what is new since the last look, or everything again.
+    OnlyNew,
     Help,
     ToggleSprint,
     /// Lists the sprints and the backlog to move the story to one of them.
@@ -195,6 +201,7 @@ impl Cmd {
                 | Cmd::PaneRight
                 | Cmd::NextChange
                 | Cmd::PreviousChange
+                | Cmd::OnlyNew
                 | Cmd::Help
                 | Cmd::Reload
                 | Cmd::Browser
@@ -267,6 +274,8 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask its open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call it ready"),
     command(Cmd::Ready(ReadyCmd::No), &["ready no"], "Don't call it ready any more"),
+    command(Cmd::Ready(ReadyCmd::Sprint), &["ready sprint"], "Check the whole sprint"),
+    command(Cmd::Ready(ReadyCmd::Stop), &["ready stop"], "Stop all checks"),
     command(Cmd::Sprints, &["sprint"], "What you can do with sprints"),
     command(Cmd::Sprint(SprintCmd::Create), &["sprint create"], "Create a sprint"),
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
@@ -390,6 +399,8 @@ mod tests {
             (":ready", Cmd::Ready(ReadyCmd::Check)),
             (":ready ask", Cmd::Ready(ReadyCmd::Ask)),
             (":ready no", Cmd::Ready(ReadyCmd::No)),
+            (":ready sprint", Cmd::Ready(ReadyCmd::Sprint)),
+            (":ready stop", Cmd::Ready(ReadyCmd::Stop)),
             (":ready yes", Cmd::Ready(ReadyCmd::Yes)),
             (":q", Cmd::Quit),
             (":quit", Cmd::Quit),

@@ -19,9 +19,9 @@ use crate::cli::Service;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
     Action, AgentAnswer, AgentRequest, Ages, Choice, Consent, Content, Deed, DeedId, Errand,
-    FieldAsk, ItemRef, JiraAccount, LineRemark, MadeItem, Notice, PostAnswer, PostRequest, PrId,
-    ReviewDraft, Sha, Snapshot, SprintAnswer, SprintRequest, StoryAnswer, StoryDetails, StoryKey,
-    StoryRequest, Subject, TextRef, Unread,
+    FieldAsk, FileWish, FoundFile, ItemRef, JiraAccount, LineRemark, MadeItem, Notice, PostAnswer,
+    PostRequest, PrId, ReviewDraft, Sha, Snapshot, SprintAnswer, SprintRequest, StoryAnswer,
+    StoryDetails, StoryKey, StoryRequest, Subject, TextRef, Unread,
 };
 use crate::terminal::{Changes, Colors, Page, Size};
 
@@ -227,6 +227,17 @@ pub enum ToEngine {
         ask: u64,
         request: DraftRequest,
     },
+    /// The user wants this file in their editor. Every wish gets an answer with the same
+    /// number.
+    OpenFile {
+        ask: u64,
+        wish: Box<FileWish>,
+    },
+    /// The changes of the pull request up to this commit are in front of the user.
+    Seen {
+        pr: PrId,
+        head: Sha,
+    },
     /// What the user has in front of them now, so that it is kept new.
     OnScreen(Option<ItemRef>),
     Sync,
@@ -377,6 +388,11 @@ pub enum ToUi {
     Draft {
         ask: u64,
         answer: Result<Option<Box<ReviewDraft>>, String>,
+    },
+    /// Where the file is. The error is for the user.
+    File {
+        ask: u64,
+        answer: Result<FoundFile, String>,
     },
     Bye,
 }
