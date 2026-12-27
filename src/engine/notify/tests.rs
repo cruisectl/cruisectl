@@ -236,7 +236,7 @@ fn what_happened_before_the_start_is_no_news() {
 fn what_is_missing_once_is_not_told_again() {
     let (none, some) = (with(&[]), commented(&[1001]));
     let long = vec![some.clone(); 5];
-    let all = [&[none.clone()], &long[..], &[none], &long[..]].concat();
+    let all = [vec![none.clone()], long.clone(), vec![none], long.clone()].concat();
     assert_eq!(told(&all), [COMMENTED]);
     // Neither is an older one, once the newest is settled.
     let two = vec![commented(&[1001, 1002]); 5];
