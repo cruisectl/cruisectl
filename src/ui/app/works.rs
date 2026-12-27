@@ -161,15 +161,7 @@ impl App {
 
     /// `None` if the command has nothing to do with a work here.
     pub(super) fn run_on_works(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
-        if let Some(why) = self.why_no_work(cmd) {
-            self.messages.inform(why);
-            return Some(Vec::new());
-        }
-        if cmd == Cmd::SendToTeam && self.form_place().pr.is_none() {
-            let (work, _) = self
-                .work_at_cursor()
-                .filter(|(work, _)| work.pr.is_none())?;
-            let why = if work.phase.is_over() { OVER } else { NO_PR };
+        if let Some(why) = self.why_no_work(cmd).or_else(|| self.why_no_pr(cmd)) {
             self.messages.inform(why);
             return Some(Vec::new());
         }
@@ -352,6 +344,16 @@ impl App {
             _ => NOTHING_HERE,
         };
         Some(works.map_or(UNKNOWN, |_| nothing))
+    }
+
+    /// Why the work under the cursor can't go to the team, if it is about that.
+    fn why_no_pr(&self, cmd: Cmd) -> Option<&'static str> {
+        if cmd != Cmd::SendToTeam || self.form_place().pr.is_some() {
+            return None;
+        }
+        let (work, _) = self.work_at_cursor()?;
+        let why = if work.phase.is_over() { OVER } else { NO_PR };
+        work.pr.is_none().then_some(why)
     }
 
     /// Without an engine nothing is sent, and the user hears why.
