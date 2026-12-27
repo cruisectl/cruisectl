@@ -378,6 +378,7 @@ impl App {
             Cmd::Sprint(cmd) if self.can_change_sprints() => no_sprint(cmd),
             Cmd::Sprints | Cmd::Sprint(_) => "Jira doesn't allow it here",
             Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
+            Cmd::Answer if self.is_at_session() => "it can't get your notes now",
             Cmd::Answer | Cmd::EditComment if self.is_on_work() => NOT_THIS,
             Cmd::Answer | Cmd::EditComment => "go to a comment first",
             Cmd::Browser | Cmd::Reload if has_item && !is_open => OPEN_IT,

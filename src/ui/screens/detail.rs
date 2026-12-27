@@ -46,7 +46,9 @@ use super::looks::Looks;
 use super::queue::keys_for;
 use super::{View, words};
 use crate::domain::work::WorkView;
-use crate::domain::{self, Closed, ItemRef, Pr, PrId, Snapshot, StoryDetails, StoryKey, Unread};
+use crate::domain::{
+    self, Closed, ItemRef, Pr, PrId, Session, Snapshot, StoryDetails, StoryKey, Unread,
+};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::text::clean;
@@ -421,6 +423,12 @@ impl Detail {
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
             (
+                Cmd::Answer,
+                self.session(s)
+                    .is_some_and(|session| !session.state.is_over())
+                    && self.pr_to_tell(s).is_some(),
+            ),
+            (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
             ),
@@ -507,6 +515,28 @@ impl Detail {
         }
         let is_at = |work: &&&WorkView| part.starts_with(&work::part(work.id));
         works.iter().find(is_at).or(works.first()).copied()
+    }
+
+    /// The terminal under the cursor on the tab of agents. Above the first one it is the newest.
+    pub(in crate::ui) fn session<'a>(&self, s: &'a Snapshot) -> Option<&'a Session> {
+        if self.tab != Tab::Agent || self.work(s).is_some() {
+            return None;
+        }
+        let sessions = Subject::find(&self.item, s)?.sessions;
+        let part = self.row(s).map(|row| row.part).unwrap_or_default();
+        let is_at = |session: &&&Session| part == format!("session {}", session.id);
+        sessions.iter().find(is_at).or(sessions.last()).copied()
+    }
+
+    /// The pull request whose notes the agent in this terminal can get: the one that was shown
+    /// last, then one that has any.
+    pub(in crate::ui) fn pr_to_tell<'a>(&self, s: &'a Snapshot) -> Option<&'a Pr> {
+        let prs = Subject::find(&self.item, s)?.prs;
+        let open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
+        let has_notes = |pr: &&&Pr| s.reviews.iter().any(|draft| draft.pr == pr.id);
+        let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
+        let noted = open.iter().find(has_notes);
+        shown.or(noted).or(open.first()).copied()
     }
 
     /// The pull request whose page the browser opens here. In front of the texts

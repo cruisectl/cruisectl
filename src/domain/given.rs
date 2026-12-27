@@ -15,6 +15,8 @@ mod tests;
 pub const MOST_GIVEN: usize = 100;
 /// In lines, of the code of one note. The agent has the file, so it only has to find the place.
 const MOST_CODE: usize = 20;
+/// In characters, of one line of it.
+const LONGEST_LINE: usize = 200;
 const START: &str = "Here are my notes on lines of your changes. Do what each one asks. If you \
     don't, tell me why.";
 
@@ -88,7 +90,10 @@ fn in_words(one: &Noted, number: usize) -> String {
     let code = code_without_secrets(&note.code);
     let count = code.lines().count();
     let code = code.lines().take(MOST_CODE);
-    let code = code.map(|line| format!("   > {line}"));
+    let code = code.map(|line| match line.char_indices().nth(LONGEST_LINE) {
+        Some((end, _)) => format!("   > {}...", &line[..end]),
+        None => format!("   > {line}"),
+    });
     let more = (count > MOST_CODE).then(|| "   > ...".to_owned());
     let body = code_without_secrets(note.body.trim());
     let body = body.lines().map(|line| format!("   {line}"));

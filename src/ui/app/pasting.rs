@@ -9,13 +9,22 @@ use super::questions::Question;
 use super::terminals::NEW_SHELL;
 use super::{App, Effect, Engine};
 use crate::protocol::MAX_INPUT;
-use crate::terminal::{Modes, Paste, encode_paste};
+use crate::terminal::{Modes, Paste, encode_paste, shown_paste};
 use crate::ui::Cmd;
 use crate::ui::hits::Target;
+use crate::ui::text::clean;
 
 const TOO_LONG: &str = "This text is too long to paste. Put it into a file instead.";
 const NOT_PASTED: &str = "A text was not pasted. Please paste it again.";
 const NOT_IN_LIST: &str = "a session that is not in the list";
+
+/// A text as it would be pasted, in lines, and whether it has signs that nobody can see. These
+/// have a name such as `<U+202E>` there.
+pub(super) fn with_hidden_shown(text: &str) -> (Vec<String>, bool) {
+    let shown = shown_paste(text);
+    let lines = shown.lines().map(clean).collect();
+    (lines, shown.contains("<U+"))
+}
 
 impl App {
     pub(super) fn paste_into_pane(&mut self, text: &str) -> Vec<Effect> {

@@ -23,6 +23,7 @@ use super::sprints;
 use super::stopping::Unsaved;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
+use crate::ui::forms::tell_session::Giving;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::text::{clean, wrap_changed, wrap_quoted};
 use crate::ui::theme::Theme;
@@ -55,6 +56,8 @@ pub(super) enum Answer {
     Sprint(sprints::Yes),
     /// Give this text to the programs that the question names.
     Paste(Texts),
+    /// Give these notes to the agent in this terminal.
+    Give(Box<Giving>),
     /// Let this session copy, from now on without a question. The text is the
     /// first one.
     Copy(Uuid, String),

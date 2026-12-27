@@ -9,9 +9,10 @@ use super::App;
 use super::dialogs::Dialog;
 use super::pane_input::{amount, judged};
 use super::pasted::Texts;
+use super::pasting::with_hidden_shown;
 use super::questions::{Answer, Question};
 use super::stopping::about_stop;
-use crate::terminal::{link_host, shown_paste};
+use crate::terminal::link_host;
 use crate::ui::text::clean;
 
 impl Question {
@@ -85,9 +86,7 @@ fn with_text(first: String, lines: Vec<String>) -> Vec<String> {
 
 /// Whether the text has hidden signs comes with it.
 fn about_paste(texts: &Texts, names: &[String]) -> (Vec<String>, bool) {
-    let shown = shown_paste(&texts.text);
-    let lines: Vec<String> = shown.lines().map(clean).collect();
-    let is_odd = shown.contains("<U+");
+    let (lines, is_odd) = with_hidden_shown(&texts.text);
     let (into, who) = match names {
         [] => (String::new(), "The program"),
         [name] => (format!(" into {name}"), "The program"),

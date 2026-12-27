@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::FormStep;
 use super::fields::one_row;
 use crate::domain::work::Noted;
-use crate::domain::{Changes, PrId, ReviewDraft, Sha, Subject};
+use crate::domain::{Changes, GivenNote, PrId, ReviewDraft, Sha, Subject};
 use crate::protocol::DraftRequest;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -20,6 +20,7 @@ use crate::ui::screens::detail::shorten::fit_path;
 use crate::ui::signs::CURSOR;
 use crate::ui::text::{fit, width};
 
+/// Beside a text of the user.
 const MOST_ROWS: usize = 4;
 const UNREAD: &str = "Your notes on lines can't be read, so they stay here.";
 /// So many columns of a note are always there, so that no two rows look the same.
@@ -38,6 +39,15 @@ pub struct NoteList {
     choices: HashMap<Uuid, bool>,
     cursor: usize,
     top: Cell<usize>,
+    /// Whether it is for an agent in a terminal: it also has those that one got, and all the
+    /// room.
+    is_for_terminal: bool,
+}
+
+struct Entry {
+    one: Noted,
+    /// What is known about a note that an agent got already.
+    given: Option<&'static str>,
 }
 
 #[derive(Debug, Default)]
@@ -59,6 +69,14 @@ impl NoteList {
                 State::Here(None)
             },
             ..Self::default()
+        }
+    }
+
+    /// With those that an agent in a terminal got already.
+    pub fn for_terminal(pr: &PrId, head: Option<&Sha>) -> Self {
+        Self {
+            is_for_terminal: true,
+            ..Self::new(Some(pr), head)
         }
     }
 
@@ -87,7 +105,9 @@ impl NoteList {
         self.find_places();
         self.cursor = self.cursor.min(self.all().len().saturating_sub(1));
         match self.draft() {
-            Some(draft) if !self.is_placed() => FormStep::Look(Subject::Changes(draft.pr.clone())),
+            Some(draft) if !self.is_placed() || self.has_older_given() => {
+                FormStep::Look(Subject::Changes(draft.pr.clone()))
+            }
             _ => FormStep::Stay,
         }
     }
@@ -117,8 +137,44 @@ impl NoteList {
             .is_none_or(|draft| Some(&draft.head) == self.head.as_ref())
     }
 
-    /// Those with a line first.
-    fn all(&self) -> Vec<Noted> {
+    /// Only the newest changes can tell what became of their lines.
+    fn has_older_given(&self) -> bool {
+        let given = self.draft().map_or(&[][..], |draft| &draft.given);
+        self.is_for_terminal && given.iter().any(|given| given.commit != self.head)
+    }
+
+    /// The newest first.
+    fn given(&self) -> Vec<Entry> {
+        let given = self.draft().filter(|_| self.is_for_terminal);
+        let given = given.map_or(&[][..], |draft| &draft.given);
+        let entry = |given: &GivenNote| {
+            let is_here = given.commit.is_some() && given.commit == self.head;
+            let changes = self.changes.as_ref().filter(|_| !is_here);
+            let is_unchanged = changes.and_then(|changes| given.is_unchanged_in(changes));
+            Entry {
+                one: Noted {
+                    note: given.note.clone(),
+                    commit: given.commit.clone(),
+                    may_not_fit: !is_here,
+                },
+                given: Some(match is_unchanged {
+                    None => " (given)",
+                    Some(true) => " (given, its lines are the same)",
+                    Some(false) => " (given, its lines have changed)",
+                }),
+            }
+        };
+        given.iter().rev().map(entry).collect()
+    }
+
+    /// Those with a line first, and at the end those that an agent got already.
+    fn all(&self) -> Vec<Entry> {
+        let new = self.new_ones().into_iter();
+        let new = new.map(|one| Entry { one, given: None });
+        new.chain(self.given()).collect()
+    }
+
+    fn new_ones(&self) -> Vec<Noted> {
         let Some(draft) = self.draft() else {
             return Vec::new();
         };
@@ -136,9 +192,10 @@ impl NoteList {
         lines.chain(lost).collect()
     }
 
-    fn goes(&self, one: &Noted) -> bool {
-        let choice = self.choices.get(&one.note.id);
-        choice.copied().unwrap_or(!one.may_not_fit)
+    fn goes(&self, entry: &Entry) -> bool {
+        let choice = self.choices.get(&entry.one.note.id);
+        let is_new = entry.given.is_none() && !entry.one.may_not_fit;
+        choice.copied().unwrap_or(is_new)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -147,14 +204,20 @@ impl NoteList {
 
     /// Those that go along.
     pub fn chosen(&self) -> Vec<Noted> {
-        let mut all = self.all();
-        all.retain(|one| self.goes(one));
-        all
+        let chosen = self.all().into_iter().filter(|entry| self.goes(entry));
+        chosen.map(|entry| entry.one).collect()
     }
 
-    fn toggle(&mut self, one: &Noted) {
-        let goes = self.goes(one);
-        self.choices.insert(one.note.id, !goes);
+    fn toggle(&mut self, entry: &Entry) {
+        let goes = self.goes(entry);
+        self.choices.insert(entry.one.note.id, !goes);
+    }
+
+    /// The one at the cursor, if an agent got it already.
+    pub fn given_at_cursor(&self) -> Option<Uuid> {
+        let all = self.all();
+        let entry = all.get(self.cursor).filter(|entry| entry.given.is_some());
+        entry.map(|entry| entry.one.note.id)
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
@@ -173,7 +236,10 @@ impl NoteList {
 
     pub fn on_choice(&mut self, id: &str) {
         let all = self.all();
-        if let Some(at) = all.iter().position(|one| one.note.id.to_string() == id) {
+        if let Some(at) = all
+            .iter()
+            .position(|entry| entry.one.note.id.to_string() == id)
+        {
             self.cursor = at;
             self.toggle(&all[at]);
         }
@@ -193,6 +259,7 @@ impl NoteList {
         match (&self.state, self.all().len()) {
             (State::Unread, _) => 2,
             (_, 0) => 0,
+            (_, count) if self.is_for_terminal => count + 2,
             (_, count) => count.min(MOST_ROWS) + 2,
         }
     }
@@ -216,10 +283,15 @@ impl NoteList {
         let count = all.iter().filter(|one| self.goes(one)).count();
         let title = format!("Your notes on lines, {count} of {} go along:", all.len());
         next(Line::styled(fit(&title, columns), view.theme.dim()));
+        let most = if self.is_for_terminal {
+            usize::from(area.height).saturating_sub(1).max(1)
+        } else {
+            MOST_ROWS
+        };
         let first = self.top.get().min(self.cursor);
-        let first = first.max((self.cursor + 1).saturating_sub(MOST_ROWS));
+        let first = first.max((self.cursor + 1).saturating_sub(most));
         self.top.set(first);
-        for (at, one) in all.iter().enumerate().skip(first).take(MOST_ROWS) {
+        for (at, one) in all.iter().enumerate().skip(first).take(most) {
             let is_chosen = has_focus && at == self.cursor;
             let text = self.row(one, columns.saturating_sub(1));
             let line = if is_chosen {
@@ -229,18 +301,20 @@ impl NoteList {
                 Line::raw(format!(" {text}"))
             };
             let Some(row) = next(line) else { return };
-            view.hits.add(row, Target::Choice(one.note.id.to_string()));
+            view.hits
+                .add(row, Target::Choice(one.one.note.id.to_string()));
             if is_chosen {
                 view.hits.choose(row);
             }
         }
     }
 
-    fn row(&self, one: &Noted, columns: usize) -> String {
-        let mark = if self.goes(one) { "[x]" } else { "[ ]" };
+    fn row(&self, entry: &Entry, columns: usize) -> String {
+        let one = &entry.one;
+        let mark = if self.goes(entry) { "[x]" } else { "[ ]" };
         let room = columns.saturating_sub(mark.len() + 1);
         let body = one_row(&one.note.body, room);
-        let doubt = one.doubt();
+        let doubt = entry.given.unwrap_or_else(|| one.doubt());
         let place = one.note.place();
         let (path, line) = place.rsplit_once(':').unwrap_or((&place, ""));
         // The end of a path tells more than its start.

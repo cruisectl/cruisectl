@@ -113,6 +113,7 @@ impl App {
     pub(super) fn settle_for_pane(&mut self, answer: Answer) -> Vec<Effect> {
         match answer {
             Answer::Paste(texts) => self.paste_confirmed(&texts),
+            Answer::Give(giving) => self.give_notes(&giving),
             Answer::Copy(session, text) => {
                 self.panes.may_copy.insert(session, true);
                 self.messages.inform(&format!("Copied {}.", amount(&text)));

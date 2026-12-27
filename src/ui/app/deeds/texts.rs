@@ -148,7 +148,7 @@ impl App {
     }
 
     /// Returns the number of the question too.
-    fn ask_draft(&mut self, request: DraftRequest) -> Option<(u64, Effect)> {
+    pub(in crate::ui::app) fn ask_draft(&mut self, request: DraftRequest) -> Option<(u64, Effect)> {
         if self.engine != Engine::Connected {
             self.note = Some(Note::NoEngine);
             return None;

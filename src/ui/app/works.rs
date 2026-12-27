@@ -165,6 +165,9 @@ impl App {
             self.messages.inform(why);
             return Some(Vec::new());
         }
+        if cmd == Cmd::Answer && self.is_at_session() {
+            return Some(self.tell_session());
+        }
         if !self.is_for_work(cmd) {
             return None;
         }
