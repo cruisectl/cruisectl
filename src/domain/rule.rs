@@ -9,12 +9,12 @@
 //! repo, everybody else could plant one.
 
 mod answer;
+mod guide;
 #[cfg(test)]
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::ops::Range;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -34,8 +34,12 @@ pub const MOST_COMMENTS: usize = 200;
 pub const MOST_SUGGESTIONS: usize = 5;
 /// In characters. A guide with long rules is one that nobody reads.
 pub const LONGEST_SENTENCE: usize = 200;
-/// In characters, of what a linter or a test should do, and of each reason.
+/// In characters, of what a linter or a test should do. [`Likeness`] compares no more.
+pub const LONGEST_TASK: usize = 250;
+/// In characters, of each reason.
 pub const LONGEST_WORDS: usize = 500;
+/// In characters. The user has to read what goes.
+pub const LONGEST_ENTRY: usize = 2_000;
 
 /// A comment about code of the repo.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,18 +124,25 @@ pub enum RuleWay {
     },
 }
 
-/// Lines of the guide that can go.
+/// An entry of the guide that can go.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuideRemoval {
     pub file: String,
-    /// The number of the first line, from 1. The guide can have changed since, so look for the
-    /// lines before you take any out.
+    /// The guide can have changed since, so look for it before you take it out.
+    pub entry: GuideEntry,
+    /// The entry of the same file that says the same, as the AI claims. Nothing checks that, so
+    /// show both.
+    pub same_as: Option<GuideEntry>,
+    pub why: Said,
+}
+
+/// A whole entry of a list or a paragraph, with all that belongs to it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GuideEntry {
+    /// The number of its first line, from 1.
     pub first: usize,
     /// As they stand in the file, so clean them before you show them.
     pub lines: Vec<String>,
-    /// The line of the same file that says the same.
-    pub same_as: Option<(usize, String)>,
-    pub why: Said,
 }
 
 /// What an answer is good for.
@@ -147,6 +158,8 @@ pub struct RuleSuggestions {
 pub enum WhyRuleDropped {
     /// It names a comment or a line that isn't there.
     MadeUp,
+    /// It takes out a heading, a part of an entry, or more than one entry.
+    NoWholeEntry,
     /// It comes from too few comments or pull requests.
     TooFew,
     /// The guide has this sentence already.
@@ -166,20 +179,32 @@ impl RuleComment {
     }
 }
 
-/// How many comments that count are new since somebody asked last.
+/// How many comments are new since somebody asked last, of those that a question now would be
+/// about.
 pub fn how_many_new(comments: &[RuleComment], asked: Option<Timestamp>) -> usize {
     let is_new = |it: &&RuleComment| asked.is_none_or(|asked| it.kept > asked);
-    let new = that_count(comments).into_iter().filter(is_new);
+    let new = newest(comments).0.into_iter().filter(is_new);
     new.count()
 }
 
-/// Each of them once, the oldest first.
-fn that_count(comments: &[RuleComment]) -> Vec<&RuleComment> {
-    let mut known = BTreeSet::new();
-    let counting = comments.iter().filter(|it| it.counts());
-    let mut counting: Vec<&RuleComment> = counting.filter(|it| known.insert(&it.from)).collect();
-    counting.sort_by_key(|it| (it.at, &it.from));
-    counting
+/// Those that count, each of them once and the oldest first, and how many more there are.
+fn newest(comments: &[RuleComment]) -> (Vec<&RuleComment>, usize) {
+    // One can be there twice. The stricter copy decides, since a rule steers agents.
+    let others = comments.iter().filter(|it| !it.counts());
+    let mut known: BTreeSet<_> = others.map(|it| it.from.key()).collect();
+    let all = comments.iter();
+    let mut newest: Vec<&RuleComment> = all.filter(|it| known.insert(it.from.key())).collect();
+    newest.sort_by_key(|it| (it.at, &it.from));
+    let left_out = newest.len().saturating_sub(MOST_COMMENTS);
+    newest.drain(..left_out);
+    (newest, left_out)
+}
+
+impl CommentSource {
+    /// GitHub doesn't tell `shop/pay` from `Shop/Pay`.
+    fn key(&self) -> (String, u32, &CommentSourceId) {
+        (self.pr.repo.to_lowercase(), self.pr.number, &self.id)
+    }
 }
 
 impl<'a> RuleQuestion<'a> {
@@ -189,9 +214,7 @@ impl<'a> RuleQuestion<'a> {
         guide: &'a [GuideFile],
         declined: &'a [RuleSuggestion],
     ) -> Self {
-        let mut comments = that_count(comments);
-        let left_out = comments.len().saturating_sub(MOST_COMMENTS);
-        comments.drain(..left_out);
+        let (comments, left_out) = newest(comments);
         Self {
             comments,
             left_out,
@@ -223,8 +246,9 @@ impl<'a> RuleQuestion<'a> {
 
 /// `comments` has each of them once.
 fn are_enough<'a>(comments: impl Iterator<Item = &'a CommentSource>) -> bool {
-    let prs: Vec<&PrId> = comments.map(|it| &it.pr).collect();
-    let different: BTreeSet<&PrId> = prs.iter().copied().collect();
+    let prs = comments.map(|it| (it.pr.repo.to_lowercase(), it.pr.number));
+    let prs: Vec<_> = prs.collect();
+    let different: BTreeSet<_> = prs.iter().collect();
     prs.len() >= LEAST_COMMENTS && different.len() >= LEAST_PRS
 }
 
@@ -251,68 +275,52 @@ impl SuggestedRule {
         Likeness::of(self.words.as_str(), words).is_same()
     }
 
-    /// Whether it is a sentence that the guide has. A linter for one is welcome.
+    /// Whether it is a sentence that the guide has. A linter for one is welcome. In another
+    /// order, the same words can ask for the opposite, and that has to be seen.
     fn is_in(&self, guide: &[GuideFile]) -> bool {
         let is_sentence = matches!(self.way, RuleWay::Sentence { .. });
-        let mut passages = guide.iter().flat_map(|file| passages(&file.text));
-        is_sentence && passages.any(|passage| self.is_same(&passage))
+        let mut passages = guide.iter().flat_map(|file| guide::passages(&file.text));
+        let is_known = |words: &str| Likeness::of(self.words.as_str(), words).is_same_in_order();
+        is_sentence && passages.any(|passage| is_known(&passage.words))
     }
 
-    /// Whether the user has decided about this already: nearly the same words, or mostly the
-    /// same comments. Better hide one too many than ask again and again, since the user sees
-    /// how many were hidden.
+    /// Whether the user has decided about this already: the same words, similar ones that a
+    /// comment has led to before, or mostly the same comments. Similar words alone say little,
+    /// since rules begin alike.
     fn is_again(&self, declined: &Self) -> bool {
         let words = Likeness::of(self.words.as_str(), declined.words.as_str());
-        let known = self
-            .comments
-            .iter()
-            .filter(|it| declined.comments.contains(it));
-        words.is_similar() || known.count() * 2 > self.comments.len()
+        let old: Vec<_> = declined.comments.iter().map(CommentSource::key).collect();
+        let known = self.comments.iter().filter(|it| old.contains(&it.key()));
+        let known = known.count();
+        words.is_same() || words.is_similar() && known > 0 || known * 2 > self.comments.len()
     }
 }
 
 impl GuideRemoval {
-    /// The numbers of its lines.
-    fn numbers(&self) -> Range<usize> {
-        self.first..self.first + self.lines.len()
-    }
-
-    /// Whether it takes out a line of the other one, or the one because of which the other
-    /// one can go.
+    /// Whether the other one can't go if this one does: it has a line of it, takes away the
+    /// reason for it, or says the same.
     fn is_against(&self, other: &Self) -> bool {
-        let (own, others) = (self.numbers(), other.numbers());
-        let has_same_line = own.start < others.end && others.start < own.end;
-        let is_other_file = self.file != other.file;
-        let stays = other.same_as.as_ref().map(|(number, _)| number);
-        let takes_reason = stays.is_some_and(|number| own.contains(number));
-        !is_other_file && (takes_reason || has_same_line && !std::ptr::eq(self, other))
+        let own = self.entry.numbers();
+        let has_line_of = |entry: &GuideEntry| {
+            let others = entry.numbers();
+            own.start < others.end && others.start < own.end
+        };
+        let is_same = || has_line_of(&other.entry) || self.entry.words() == other.entry.words();
+        let takes_reason = other.same_as.as_ref().is_some_and(has_line_of);
+        self.file == other.file && (takes_reason || !std::ptr::eq(self, other) && is_same())
     }
 
-    /// The lines can have moved since.
+    /// Whether it has all lines of the declined one. They can have moved since.
     fn is_again(&self, declined: &Self) -> bool {
         let lines = |it: &Self| -> Vec<String> {
-            let lines = it.lines.iter();
-            lines.map(|line| line.trim().to_owned()).collect()
+            let lines = it.entry.lines.iter().map(|line| line.trim());
+            let lines = lines.filter(|line| !line.is_empty());
+            lines.map(String::from).collect()
         };
-        self.file == declined.file && lines(self) == lines(declined)
+        let (own, old) = (lines(self), lines(declined));
+        let mut parts = own.windows(old.len().max(1));
+        self.file == declined.file && parts.any(|part| part == old)
     }
-}
-
-/// What belongs together in a text in Markdown, each in one line: an entry of a list, or lines
-/// without an empty one between them.
-fn passages(text: &str) -> Vec<String> {
-    let mut passages: Vec<String> = Vec::new();
-    for line in text.lines().map(str::trim) {
-        let begins = ["- ", "* ", "+ ", "#"]
-            .iter()
-            .any(|mark| line.starts_with(mark));
-        // An empty line begins one too, and the next line goes on with that.
-        match passages.last_mut().filter(|_| !begins) {
-            Some(passage) if !line.is_empty() => passage.extend([" ", line]),
-            _ => passages.push(line.into()),
-        }
-    }
-    passages
 }
 
 /// Leaves out the path, because it can come from an agent.
@@ -334,11 +342,19 @@ impl fmt::Debug for GuideFile {
     }
 }
 
-/// Leaves out the lines, which come from the repo.
 impl fmt::Debug for GuideRemoval {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("GuideRemoval")
             .field("file", &self.file)
+            .field("entry", &self.entry)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Leaves out the lines, which come from the repo.
+impl fmt::Debug for GuideEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GuideEntry")
             .field("first", &self.first)
             .finish_non_exhaustive()
     }

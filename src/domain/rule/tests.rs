@@ -98,6 +98,17 @@ fn sentence(words: &str, comments: &[(u32, &str)]) -> RuleSuggestion {
     })
 }
 
+/// What holds of an answer about a repo with this guide.
+fn read_beside(text: &str, rules: &[Value], removals: &[Value]) -> RuleSuggestions {
+    let guide = [GuideFile {
+        name: "AGENTS.md".into(),
+        text: text.into(),
+    }];
+    let comments = comments();
+    let asked = RuleQuestion::new(&comments, &guide, &[]);
+    read_suggestions(&answer(rules, removals), &asked).expect("the right form")
+}
+
 fn only(good: RuleSuggestion) -> RuleSuggestions {
     RuleSuggestions {
         good: vec![good],
@@ -168,6 +179,55 @@ mod asking {
         assert_eq!(how_many_new(&comments, None), 4);
     }
 
+    /// Who may steer agents is decided by the stricter one of two copies.
+    #[test]
+    fn a_comment_does_not_count_through_a_copy() {
+        for is_last in [true, false] {
+            let mut stranger = comment(2, "d", 4);
+            stranger.speaker = CommentSpeaker::Stranger;
+            let mut rejected = comment(2, "d", 9);
+            rejected.is_rejected = true;
+            for copy in [stranger, rejected] {
+                let mut comments = comments();
+                comments.insert(if is_last { 4 } else { 0 }, copy);
+                let asked = RuleQuestion::new(&comments, &[], &[]);
+                assert_eq!(asked.comments().count(), 3);
+                assert_eq!(how_many_new(&comments, None), 3);
+            }
+        }
+    }
+
+    #[test]
+    fn a_repo_is_the_same_in_capitals() {
+        let in_capitals = |mut comment: RuleComment| {
+            comment.from.pr.repo = comment.from.pr.repo.to_uppercase();
+            comment
+        };
+        let mut all = comments();
+        all.truncate(3);
+        all.push(in_capitals(comment(1, "d", 4)));
+        assert!(!RuleQuestion::new(&all, &[], &[]).has_enough());
+
+        all.push(in_capitals(comment(1, "a", 1)));
+        assert_eq!(RuleQuestion::new(&all, &[], &[]).comments().count(), 4);
+    }
+
+    #[test]
+    fn a_comment_that_is_too_old_to_be_asked_about_is_not_new() {
+        let most = i64::try_from(MOST_COMMENTS).expect("small");
+        let comments: Vec<RuleComment> = (1..=most + 2)
+            .map(|second| {
+                let mut comment = comment(1, &second.to_string(), second);
+                // The oldest ones were read last.
+                comment.kept = at(1_000 - second);
+                comment
+            })
+            .collect();
+        assert_eq!(how_many_new(&comments, None), MOST_COMMENTS);
+        assert_eq!(how_many_new(&comments, Some(at(997))), 0);
+        assert_eq!(how_many_new(&comments, Some(at(996))), 1);
+    }
+
     #[test]
     fn a_comment_is_new_from_when_it_was_kept() {
         let mut comments = comments();
@@ -229,6 +289,26 @@ mod rules_from_comments {
     }
 
     #[test]
+    fn an_odd_number_only_drops_its_own_rule() {
+        for odd in [json!(-1), json!(1.5), json!(1e300), json!(-0.5)] {
+            let mut raw = rule("linter", RULE, &[1, 2, 4]);
+            raw["comments"][0] = odd.clone();
+            let good = rule("test", "Every key has a line in the docs", &[1, 2, 4]);
+            let found = rules(&[raw, good]);
+            assert_eq!(found.good.len(), 1, "{odd}");
+            let dropped = BTreeMap::from([(WhyRuleDropped::MadeUp, 1)]);
+            assert_eq!(found.dropped, dropped, "{odd}");
+        }
+    }
+
+    #[test]
+    fn a_number_can_be_written_with_a_point() {
+        let mut raw = rule("linter", RULE, &[]);
+        raw["comments"] = json!([1.0, 2.0, 4.0]);
+        assert_eq!(rules(&[raw]).good.len(), 1);
+    }
+
+    #[test]
     fn three_comments_of_one_pull_request_are_no_pattern() {
         let found = rules(&[rule("linter", RULE, &[1, 2, 3])]);
         assert_eq!(found, dropped(WhyRuleDropped::TooFew));
@@ -252,8 +332,8 @@ mod rules_from_comments {
         };
         assert!(is_good("sentence", &long(LONGEST_SENTENCE)));
         assert!(!is_good("sentence", &long(LONGEST_SENTENCE + 1)));
-        assert!(is_good("test", &long(LONGEST_WORDS)));
-        assert!(!is_good("test", &long(LONGEST_WORDS + 1)));
+        assert!(is_good("test", &long(LONGEST_TASK)));
+        assert!(!is_good("test", &long(LONGEST_TASK + 1)));
         assert!(!is_good("linter", " ... "));
     }
 
@@ -291,6 +371,52 @@ mod rules_from_comments {
         // A linter that watches over a rule of the guide is what we want.
         let found = rules(&[rule("linter", "Keep the README short", &[1, 2, 4])]);
         assert_eq!(found.good.len(), 1);
+    }
+
+    #[test]
+    fn a_sentence_is_known_in_every_kind_of_entry() {
+        let first = "Write the test first";
+        for guide in [
+            "1. Write the test first.",
+            "1. Write the test first.\n2. Keep it short.",
+            "1. Keep it short.\n12. Write the test first.",
+            "Rules:\n1) Write the test first.",
+            "# Rules\nWrite the test first.",
+            "# Rules\nKeep it short.\n## Tests ##\n  * Write the\ntest first.",
+        ] {
+            let found = read_beside(guide, &[rule("sentence", first, &[1, 2, 4])], &[]);
+            assert_eq!(found, dropped(WhyRuleDropped::InGuide), "{guide}");
+        }
+        for guide in [
+            "We do it so since\n2024. Write the test first.",
+            "#1 Write the test first.",
+            "3. Write the test first 3 times.",
+        ] {
+            let found = read_beside(guide, &[rule("sentence", first, &[1, 2, 4])], &[]);
+            assert_eq!(found.good.len(), 1, "{guide}");
+        }
+    }
+
+    #[test]
+    fn the_opposite_of_a_line_in_the_guide_is_shown() {
+        for (line, words) in [
+            ("- Use tabs, not spaces.", "Use spaces, not tabs"),
+            ("- Prefer enums over flags.", "Prefer flags over enums"),
+            (
+                "- Call the store before the engine.",
+                "Call the engine before the store",
+            ),
+        ] {
+            let found = read_beside(line, &[rule("sentence", words, &[1, 2, 4])], &[]);
+            assert_eq!(found.good.len(), 1, "{line} / {words}");
+        }
+    }
+
+    #[test]
+    fn long_rules_are_compared_to_their_end() {
+        let long = |end: &str| format!("{} {end}", "names ".repeat(40).trim());
+        let both = [long("alpha"), long("beta")].map(|words| rule("linter", &words, &[1, 2, 4]));
+        assert_eq!(rules(&both).good.len(), 2);
     }
 
     #[test]
@@ -335,6 +461,41 @@ mod declined {
     }
 
     #[test]
+    fn a_declined_rule_hides_no_other_one() {
+        for (old, new) in [
+            (
+                "Never call println in the engine",
+                "Never call unwrap in the engine",
+            ),
+            (
+                "Write a test for every new function",
+                "Write a comment for every new function",
+            ),
+            ("Never log a token", "Never log a password in an error"),
+            (
+                "Every action works with a key",
+                "Every action works with the mouse",
+            ),
+            (
+                "Keep functions under 50 lines",
+                "Keep files under 500 lines",
+            ),
+            (
+                "Do not add new dependencies without asking",
+                "Do not change migrations without asking",
+            ),
+            ("Don't use unwrap in tests", "Use unwrap in tests"),
+        ] {
+            let declined = sentence(old, &[(8, "x"), (8, "y"), (9, "z")]);
+            assert_eq!(again(new, &[1, 2, 4], declined).good.len(), 1, "{new}");
+            // One comment that both have, and it is the same thing in other words.
+            let declined = sentence(old, &[(1, "a"), (8, "y"), (9, "z")]);
+            let found = again(new, &[1, 2, 4], declined);
+            assert_eq!(found, dropped(WhyRuleDropped::Declined), "{new}");
+        }
+    }
+
+    #[test]
     fn a_declined_rule_does_not_come_back_from_the_same_comments() {
         let old = || sentence(RULE, &[(1, "a"), (1, "b"), (2, "d")]);
         let words = "Pass a timestamp to each function";
@@ -353,19 +514,148 @@ mod declined {
             panic!("a removal");
         };
         // The lines have moved since, also to the side.
-        old.first = 40;
-        old.lines[0].insert_str(0, "  ");
+        old.entry.first = 40;
+        old.entry.lines[0].insert_str(0, "  ");
+        old.entry.lines.push(String::new());
         let found = read_with(&raw(), &comments(), &[RuleSuggestion::Removal(old.clone())]);
         assert_eq!(found, dropped(WhyRuleDropped::Declined));
 
+        // With something new below it.
+        let more = "- Begin with a test.\n  - Always.";
+        let guide = [GuideFile {
+            name: "AGENTS.md".into(),
+            text: more.into(),
+        }];
+        let comments = comments();
+        let declined = [RuleSuggestion::Removal(old.clone())];
+        let asked = RuleQuestion::new(&comments, &guide, &declined);
+        let whole = answer(&[], &[removal(1, 2, more, None)]);
+        let found = read_suggestions(&whole, &asked).expect("the right form");
+        assert_eq!(found, dropped(WhyRuleDropped::Declined));
+
         old.file = "CLAUDE.md".into();
-        let found = read_with(&raw(), &comments(), &[RuleSuggestion::Removal(old)]);
+        let found = read_with(&raw(), &comments, &[RuleSuggestion::Removal(old)]);
         assert_eq!(found.good.len(), 1);
     }
 }
 
 mod removing {
     use super::*;
+
+    const NESTED: &str = "# Rules\n\n- Never push to main,\n  except for the docs.\n- In tests:\n  \
+                          - Use unwrap.\n\n    Not in the engine.\n- Short.\n\nSee also:\n- The docs.\n";
+
+    fn part(first: usize, last: usize) -> Value {
+        let lines = NESTED.lines().skip(first - 1).take(last + 1 - first);
+        removal(first, last, &lines.collect::<Vec<_>>().join("\n"), None)
+    }
+
+    #[test]
+    fn an_entry_goes_as_a_whole_or_not_at_all() {
+        for (first, last) in [(3, 4), (5, 8), (6, 8), (9, 9), (12, 12)] {
+            let found = read_beside(NESTED, &[], &[part(first, last)]);
+            assert_eq!(found.good.len(), 1, "{first} to {last}");
+        }
+        for (first, last) in [
+            (1, 1), // A heading
+            (3, 3), // Half an entry
+            (4, 4),
+            (5, 5), // Without what belongs to it
+            (6, 6),
+            (8, 8), // The second half of an entry
+            (8, 9),
+            (3, 8), // Two entries
+            (1, 12),
+            (11, 11), // What comes next belongs to it
+        ] {
+            let found = read_beside(NESTED, &[], &[part(first, last)]);
+            let expected = dropped(WhyRuleDropped::NoWholeEntry);
+            assert_eq!(found, expected, "{first} to {last}");
+        }
+    }
+
+    #[test]
+    fn a_block_of_code_is_no_list() {
+        let guide = "Run this:\n```\n# all\n\n- one\n```\nand wait.\n\n~~~\na\n\nb\n~~~\n";
+        let lines: Vec<&str> = guide.lines().collect();
+        let remove = |first: usize, last: usize| {
+            let text = lines[first - 1..last].join("\n");
+            read_beside(guide, &[], &[removal(first, last, &text, None)])
+        };
+        for (first, last) in [(1, 7), (9, 13)] {
+            assert_eq!(remove(first, last).good.len(), 1, "{first} to {last}");
+        }
+        for (first, last) in [(3, 3), (5, 5), (5, 6), (10, 10), (12, 13)] {
+            let expected = dropped(WhyRuleDropped::NoWholeEntry);
+            assert_eq!(remove(first, last), expected, "{first} to {last}");
+        }
+    }
+
+    #[test]
+    fn empty_lines_around_an_entry_are_left_out() {
+        let text = "- One.\n\n- Two.\n\n- Three.\n";
+        let found = read_beside(text, &[], &[removal(2, 4, "- Two.", None)]);
+        let [RuleSuggestion::Removal(removal)] = &found.good[..] else {
+            panic!("a removal, but got {found:?}");
+        };
+        let entry = GuideEntry {
+            first: 3,
+            lines: vec!["- Two.".into()],
+        };
+        assert_eq!(removal.entry, entry);
+    }
+
+    #[test]
+    fn a_very_long_entry_does_not_go() {
+        let long = |length| format!("- {}", "a".repeat(length - 2));
+        for (length, is_good) in [(LONGEST_ENTRY, true), (LONGEST_ENTRY + 1, false)] {
+            let text = long(length);
+            let found = read_beside(&text, &[], &[removal(1, 1, &text, None)]);
+            assert_eq!(found.good.len() == 1, is_good, "{length}");
+        }
+    }
+
+    #[test]
+    fn what_is_the_reason_stays_as_a_whole() {
+        // Line 4 belongs to the entry that says the same, and the entry at line 6 is a part of it.
+        for (same_as, first, last) in [(4, 3, 4), (3, 3, 4), (5, 6, 8)] {
+            let mut short = part(9, 9);
+            short["same_as"] = json!(same_as);
+            let found = read_beside(NESTED, &[], &[short, part(first, last)]);
+            assert_eq!(found.good.len(), 1);
+            let dropped = BTreeMap::from([(WhyRuleDropped::Twice, 1)]);
+            assert_eq!(found.dropped, dropped, "{same_as}");
+        }
+    }
+
+    #[test]
+    fn two_equal_entries_never_both_go() {
+        let guide = "- Test first.\n- Short.\n1. test first\n";
+        let both = [
+            removal(1, 1, "- Test first.", None),
+            removal(3, 3, "1. test first", None),
+        ];
+        let found = read_beside(guide, &[], &both);
+        assert_eq!(found.good.len(), 1);
+        let dropped = BTreeMap::from([(WhyRuleDropped::Twice, 1)]);
+        assert_eq!(found.dropped, dropped);
+    }
+
+    #[test]
+    fn an_odd_number_only_drops_its_own_removal() {
+        let good = || removal(6, 6, "- Begin with a test.", None);
+        for name in ["first", "last", "same_as"] {
+            for odd in [json!(-1), json!(6.5)] {
+                let mut raw = good();
+                raw[name] = odd;
+                let short = removal(7, 7, "- Keep the README short.", None);
+                let found = removals(&[raw, short]);
+                assert_eq!(found.good.len(), 1, "{name}");
+                let dropped = BTreeMap::from([(WhyRuleDropped::MadeUp, 1)]);
+                assert_eq!(found.dropped, dropped, "{name}");
+            }
+        }
+    }
 
     const LONG: &str = "Never call `unwrap` in the engine, since it ends everything.";
 
@@ -375,8 +665,10 @@ mod removing {
         let lines = GUIDE.lines().skip(3).take(2).map(String::from);
         let expected = GuideRemoval {
             file: "AGENTS.md".into(),
-            first: 4,
-            lines: lines.collect(),
+            entry: GuideEntry {
+                first: 4,
+                lines: lines.collect(),
+            },
             same_as: None,
             why: said("Line 3 says it."),
         };
@@ -389,7 +681,10 @@ mod removing {
         let [RuleSuggestion::Removal(removal)] = &found.good[..] else {
             panic!("a removal, but got {found:?}");
         };
-        let same = (3, String::from("- Write the test first."));
+        let same = GuideEntry {
+            first: 3,
+            lines: vec!["- Write the test first.".into()],
+        };
         assert_eq!(removal.same_as, Some(same));
     }
 
@@ -441,8 +736,8 @@ mod removing {
 
     #[test]
     fn no_line_goes_twice() {
-        let part = removal(5, 5, "since it ends everything.", None);
-        let found = removals(&[removal(4, 5, &format!("- {LONG}"), None), part]);
+        let entry = || removal(4, 5, &format!("- {LONG}"), None);
+        let found = removals(&[entry(), entry()]);
         assert_eq!(found.good.len(), 1);
         assert_eq!(found.dropped, BTreeMap::from([(WhyRuleDropped::Twice, 1)]));
     }
@@ -459,11 +754,16 @@ mod removing {
 
     #[test]
     fn the_same_line_of_two_files_can_go() {
-        let mut other = removal(1, 1, "@AGENTS.md", None);
+        let guide = ["AGENTS.md", "CLAUDE.md"].map(|name| GuideFile {
+            name: name.into(),
+            text: "- Short.".into(),
+        });
+        let mut other = removal(1, 1, "- Short.", None);
         other["file"] = json!("CLAUDE.md");
-        let guide = guide();
-        let title = guide[1].text.lines().next().expect("a line");
-        let found = removals(&[removal(1, 1, title, None), other]);
+        let comments = comments();
+        let asked = RuleQuestion::new(&comments, &guide, &[]);
+        let raw = answer(&[], &[removal(1, 1, "- Short.", None), other]);
+        let found = read_suggestions(&raw, &asked).expect("the right form");
         assert_eq!(found.good.len(), 2, "{found:?}");
     }
 
@@ -472,11 +772,11 @@ mod removing {
         let names = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
         let guide = [GuideFile {
             name: "AGENTS.md".into(),
-            text: names.join("\n"),
+            text: names.join("\n\n"),
         }];
         let all = (1..).zip(names);
         let all: Vec<Value> = all
-            .map(|(nth, name)| removal(nth, nth, name, None))
+            .map(|(nth, name)| removal(2 * nth - 1, 2 * nth - 1, name, None))
             .collect();
         let comments = comments();
         let asked = RuleQuestion::new(&comments, &guide, &[]);

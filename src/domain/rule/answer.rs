@@ -2,13 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Number, Value, json};
 
+use super::guide::{entry_at, entry_of, in_one_line, says_something, without_empty};
 use super::{
-    CommentSource, GuideRemoval, LONGEST_SENTENCE, LONGEST_WORDS, MOST_SUGGESTIONS, RuleQuestion,
-    RuleSuggestion, RuleSuggestions, RuleWay, SuggestedRule, WhyRuleDropped, are_enough,
+    CommentSource, GuideRemoval, LONGEST_ENTRY, LONGEST_SENTENCE, LONGEST_TASK, LONGEST_WORDS,
+    MOST_SUGGESTIONS, RuleQuestion, RuleSuggestion, RuleSuggestions, RuleWay, SuggestedRule,
+    WhyRuleDropped, are_enough,
 };
 use crate::domain::review::Said;
 
@@ -111,7 +113,7 @@ struct RawRule {
     way: RawWay,
     words: String,
     why: Option<String>,
-    comments: Vec<u64>,
+    comments: Vec<RawNumber>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -126,11 +128,33 @@ enum RawWay {
 #[serde(deny_unknown_fields)]
 struct RawRemoval {
     file: String,
-    first: usize,
-    last: usize,
+    first: RawNumber,
+    last: RawNumber,
     text: String,
-    same_as: Option<usize>,
+    same_as: Option<RawNumber>,
     why: String,
+}
+
+/// `None` if nothing can have this number, such as -1. That only speaks against the suggestion
+/// that names it.
+#[derive(Clone, Copy)]
+struct RawNumber(Option<usize>);
+
+impl<'de> Deserialize<'de> for RawNumber {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let number = Number::deserialize(deserializer)?.to_string();
+        // For JSON, this is the same number.
+        let whole = number.strip_suffix(".0").unwrap_or(&number);
+        Ok(Self(whole.parse().ok().filter(|number| *number > 0)))
+    }
+}
+
+impl RawNumber {
+    /// Its place, from 0.
+    fn index(self) -> Result<usize, WhyRuleDropped> {
+        let index = self.0.map(|number| number - 1);
+        index.ok_or(WhyRuleDropped::MadeUp)
+    }
 }
 
 /// The entries, if each of them is an object. A list would be read as its parts in their order.
@@ -155,7 +179,7 @@ impl RawRule {
         }
         let longest = match self.way {
             RawWay::Sentence => LONGEST_SENTENCE,
-            RawWay::Linter | RawWay::Test => LONGEST_WORDS,
+            RawWay::Linter | RawWay::Test => LONGEST_TASK,
         };
         let words = said(&self.words, longest)?;
         let way = match self.way {
@@ -187,12 +211,10 @@ impl RawRule {
 
     /// Each comment once.
     fn sources(&self, asked: &RuleQuestion<'_>) -> Result<Vec<CommentSource>, WhyRuleDropped> {
-        let numbers: BTreeSet<u64> = self.comments.iter().copied().collect();
-        let source = |number: u64| {
-            let index = usize::try_from(number.checked_sub(1)?).ok()?;
-            Some(asked.comments.get(index)?.from.clone())
-        };
-        let sources: Option<Vec<CommentSource>> = numbers.into_iter().map(source).collect();
+        let places = self.comments.iter().map(|number| number.index());
+        let places: BTreeSet<usize> = places.collect::<Result<_, _>>()?;
+        let source = |place: usize| Some(asked.comments.get(place)?.from.clone());
+        let sources: Option<Vec<CommentSource>> = places.into_iter().map(source).collect();
         sources.ok_or(WhyRuleDropped::MadeUp)
     }
 }
@@ -213,25 +235,29 @@ impl RawRemoval {
     ) -> Result<GuideRemoval, WhyRuleDropped> {
         let mut files = asked.guide.iter();
         let file = files.find(|file| file.name == self.file);
-        let all: Vec<&str> = file.ok_or(WhyRuleDropped::MadeUp)?.text.lines().collect();
-        let first = self.first.checked_sub(1).ok_or(WhyRuleDropped::MadeUp)?;
-        let lines = all.get(first..self.last).ok_or(WhyRuleDropped::MadeUp)?;
-        let has_text = lines.iter().any(|line| says_something(line));
-        if !has_text || in_one_line(lines) != in_one_line(&[&self.text]) {
+        let guide = file.ok_or(WhyRuleDropped::MadeUp)?.text.as_str();
+        let all: Vec<&str> = guide.lines().collect();
+        let lines = self.first.index()?..self.last.index()? + 1;
+        let named = all.get(lines.clone()).ok_or(WhyRuleDropped::MadeUp)?;
+        let text = in_one_line(named.iter().copied());
+        if !says_something(&text) || text != in_one_line([self.text.as_str()]) {
             return Err(WhyRuleDropped::MadeUp);
+        }
+        let entry = entry_of(guide, without_empty(guide, lines));
+        let entry = entry.ok_or(WhyRuleDropped::NoWholeEntry)?;
+        if text.chars().count() > LONGEST_ENTRY {
+            return Err(WhyRuleDropped::Unclear);
         }
         let same_as = match self.same_as {
             Some(number) => {
-                let index = number.checked_sub(1).ok_or(WhyRuleDropped::MadeUp)?;
-                let line = all.get(index).filter(|line| says_something(line));
-                Some((number, line.ok_or(WhyRuleDropped::MadeUp)?.to_string()))
+                let same = entry_at(guide, number.index()?);
+                Some(same.ok_or(WhyRuleDropped::MadeUp)?)
             }
             None => None,
         };
         let removal = GuideRemoval {
             file: self.file.clone(),
-            first: self.first,
-            lines: lines.iter().map(ToString::to_string).collect(),
+            entry,
             same_as,
             why: said(&self.why, LONGEST_WORDS)?,
         };
@@ -249,13 +275,4 @@ impl RawRemoval {
             Ok(removal)
         }
     }
-}
-
-fn says_something(line: &str) -> bool {
-    line.contains(char::is_alphanumeric)
-}
-
-fn in_one_line(lines: &[&str]) -> String {
-    let words = lines.iter().flat_map(|line| line.split_whitespace());
-    words.collect::<Vec<_>>().join(" ")
 }
