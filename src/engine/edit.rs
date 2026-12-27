@@ -237,6 +237,8 @@ impl Engine {
             let next = StoryEdit {
                 state: EditState::Writing,
                 to_show: None,
+                // Jira has all that an AI wrote. The text that is left is the user's.
+                ai: None,
                 ..rebased(edit, story, &[])
             };
             return self.replace_edit(edit, &next).await;

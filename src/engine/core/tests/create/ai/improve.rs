@@ -6,7 +6,9 @@ use serde_json::json;
 use super::consent::consent;
 use super::*;
 use crate::domain::{Base, EditStage, OpenStory, StoryKey, TEXT, TITLE};
+use crate::engine::core::tests::edit::lost;
 use crate::engine::core::tests::edit::support::{keep, send};
+use crate::story_draft::EditedText;
 
 const RUN: Uuid = Uuid::from_u128(9);
 /// It has a picture in its description.
@@ -127,11 +129,11 @@ async fn the_user_sees_the_change_before_jira_gets_it() {
 
     let (question, page) = improved(a.improve(Some(" Say how fast. ")).await);
 
-    let title = format!("│ - {}\n│ + {NEW_TITLE}", before.title);
+    let title = format!("┃ - {}\n┃ + {NEW_TITLE}", before.title);
     for part in [
         "Claude Code has rewritten PAY-142.",
         &title,
-        &format!("│ + {LINE}"),
+        &format!("┃ + {LINE}"),
         "Save this in Jira?",
     ] {
         assert!(question.contains(part), "{part} in {question}");
@@ -191,7 +193,7 @@ async fn after_another_word_the_change_is_shown_again() {
 
     let question = asks(a.window(send(&page, true)).await);
 
-    assert!(question.contains("│ + Mine"), "{question}");
+    assert!(question.contains("┃ + Mine"), "{question}");
     assert_eq!(a.w.count("edit"), 0);
     a.window(send(&page, true)).await;
     assert_eq!(a.now().await.input().title, "Mine");
@@ -216,7 +218,7 @@ async fn a_picture_that_the_ai_left_out_needs_another_yes() {
     failed(a.improve(None).await);
     a.ai.say(Ok(answer(NEW_TITLE, &text.replace(PICTURE, ""))));
     let (question, page) = improved(a.improve(None).await);
-    assert!(question.contains(&format!("│ - {PICTURE}")), "{question}");
+    assert!(question.contains(&format!("┃ - {PICTURE}")), "{question}");
 
     let question = asks(a.window(send(&page, true)).await);
 
@@ -481,4 +483,70 @@ async fn the_log_has_no_word_of_the_story_or_the_note() {
     for word in ["bargain", "webhook", "customers"] {
         assert!(!text.contains(word), "{text}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_names_the_ai_after_a_lost_answer_too() {
+    for is_taken in [0, 1] {
+        let a = editor().await;
+        a.adds_a_line().await;
+        let (_, page) = improved(a.improve(None).await);
+        a.w.t.fake.on_edit(lost(is_taken));
+        a.window(send(&page, true)).await;
+        a.window(send(&page, true)).await;
+        let log = a.w.t.now().log.clone();
+        let edits: Vec<_> = log
+            .iter()
+            .filter(|one| one.what.starts_with("edit"))
+            .collect();
+        assert!(!edits.is_empty());
+        for one in edits {
+            assert!(
+                one.what.starts_with("edit, written by Claude Code."),
+                "{}",
+                one.what
+            );
+        }
+    }
+}
+
+/// Jira has the change of the AI, and the next one comes from the user alone.
+#[tokio::test(start_paused = true)]
+async fn a_text_that_was_left_in_an_editor_is_the_users() {
+    const MINE: &str = "All my own words\n";
+    let a = editor().await;
+    a.adds_a_line().await;
+    improved(a.improve(None).await);
+    let page = a.open().await;
+    let about = EditedText {
+        draft: page.id,
+        account: None,
+        edits: page.edit.as_ref().map(|edit| edit.key.clone()),
+        field: None,
+        input: page.input.clone(),
+    };
+    let store = drafts(&a.w.t.dir);
+    let file = store.editing().lend(&about, "old").expect("a file");
+    std::fs::write(file.path(), MINE).expect("written");
+    drop(file);
+    let page = a.open().await;
+    assert!(page.found.is_some());
+    asks(a.window(send(&page, false)).await);
+    let saved = a.window(send(&page, true)).await;
+    assert!(
+        matches!(saved, StoryAnswer::Done(_) | StoryAnswer::Replaced(_)),
+        "{saved:?}"
+    );
+
+    let mut page = a.open().await;
+    page.input.text += MINE;
+    let saved = a.window(send(&page, false)).await;
+
+    assert!(matches!(saved, StoryAnswer::Done(_)), "{saved:?}");
+    let log = a.w.t.now().log.clone();
+    let own = log
+        .iter()
+        .filter(|one| one.what.starts_with("edit. Description"))
+        .count();
+    assert_eq!(own, 1, "{log:?}");
 }

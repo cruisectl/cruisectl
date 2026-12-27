@@ -23,7 +23,7 @@ use super::sprints;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
-use crate::ui::text::{clean, wrap_quoted};
+use crate::ui::text::{clean, wrap_changed, wrap_quoted};
 use crate::ui::theme::Theme;
 
 const NO_TEXT: &str = "This needs your OK. Go ahead?";
@@ -351,7 +351,8 @@ impl Question {
     /// With the blank lines.
     fn wrapped(&self) -> Vec<String> {
         let rows = self.paragraphs.iter().flat_map(|paragraph| {
-            let rows = wrap_quoted(paragraph, INNER);
+            let rows = wrap_changed(paragraph, INNER);
+            let rows = rows.unwrap_or_else(|| wrap_quoted(paragraph, INNER));
             if rows.is_empty() {
                 vec![String::new()]
             } else {

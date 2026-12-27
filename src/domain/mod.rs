@@ -101,7 +101,7 @@ pub use post::{
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
-pub use quote::{BAR, in_line, in_quotes, named, quoted};
+pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
 };

@@ -11,14 +11,14 @@ expression: ui.text()
    PAY-157│ Jira:                                                    │
    PAY-158│                                                          │
    PAY-142│ “Title”                                                  │
-   PAY-151│ │ - Retry webhooks                                       │
-   PAY-148│ │ + Retry failed webhooks                                │
+   PAY-151│ ┃ - Retry webhooks                                       │
+   PAY-148│ ┃ + Retry failed webhooks                                │
    PAY-139│                                                          │
    PAY-133│ “Description”                                            │
    PAY-129│ 4 lines stay as they are.                                │
-   PAY-130│ │ - [ ] It works                                         │
-          │ │ + - [ ] A shop sees within a minute that a webhook     │
- Sprint 43│ │ failed, and which one it was                           │
+   PAY-130│ ┃   - [ ] It works                                       │
+          │ ┃ + - [ ] A shop sees within a minute that a webhook     │
+ Sprint 43│ ┃ + failed, and which one it was                         │
    PAY-163│ 3 lines stay as they are.                                │
    PAY-164│                                                          │
           │ Save this in Jira?                                       │

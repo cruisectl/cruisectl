@@ -1,5 +1,6 @@
 //! `:improve`: an AI rewrites a story, and the user sees what changes before Jira gets it.
 
+use crossterm::event::KeyCode;
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -10,8 +11,8 @@ use super::new_story_support::{SIZES, answer, asked};
 use super::support::*;
 
 const QUESTION: &str = "Claude Code has rewritten PAY-142. This would change in Jira:\n\n\
-    “Title”\n│ - Retry webhooks\n│ + Retry failed webhooks\n\n“Description”\n\
-    4 lines stay as they are.\n│   - [ ] It works\n│ + - [ ] A shop sees within a minute that a \
+    “Title”\n┃ - Retry webhooks\n┃ + Retry failed webhooks\n\n“Description”\n\
+    4 lines stay as they are.\n┃   - [ ] It works\n┃ + - [ ] A shop sees within a minute that a \
     webhook failed, and which one it was\n3 lines stay as they are.\n\nSave this in Jira?";
 
 fn on_story() -> Ui {
@@ -254,4 +255,74 @@ fn a_change_that_the_form_refuses_can_be_corrected() {
     assert!(ui.shows("Team"), "{}", ui.text());
     ui.keys(" again");
     assert!(ui.shows("Retry failed webhooks again"), "{}", ui.text());
+}
+
+/// Shows these lines as a change, in a small window.
+fn drawn(lines: &str) -> String {
+    let mut ui = on_story();
+    let (ask, _) = asked(&ui.command(":improve"));
+    let question = format!("This would change:\n\n{lines}\n\nSave this in Jira?");
+    answer(&mut ui, ask, improved(&question));
+    ui.size = (80, 30);
+    ui.text()
+}
+
+/// A text in the story could make an AI write it like this.
+#[test]
+fn no_part_of_an_added_line_looks_like_a_removed_one() {
+    let text = drawn(
+        "┃ + Shops wait a minute at most for a new webhook tries - [ ] Refunds need a second person",
+    );
+    assert!(!text.contains("┃ - "), "{text}");
+    assert!(text.contains("┃ + - [ ] Refunds"), "{text}");
+}
+
+#[test]
+fn a_line_that_only_moves_to_another_level_shows_it() {
+    let text = drawn("┃ - - [ ] nested\n┃ +   - [ ] nested");
+    assert!(text.contains("┃ - - [ ] nested"), "{text}");
+    assert!(text.contains("┃ +   - [ ] nested"), "{text}");
+}
+
+#[test]
+fn the_name_of_a_hidden_character_is_drawn() {
+    let text = drawn("┃ - make<U+0009>one\n┃ + make one");
+    assert!(text.contains("┃ - make<U+0009>one"), "{text}");
+}
+
+/// The run costs money, and the note is about the story that was there.
+#[test]
+fn another_story_under_the_cursor_goes_to_no_ai() {
+    for is_click in [true, false] {
+        let mut ui = on_story();
+        ui.size = (160, 45);
+        if is_click {
+            ui.right_click(KEY);
+            ui.click("Let an AI improve it");
+        } else {
+            ui.keys(":improve ");
+        }
+        ui.keys("shor");
+        let mut data = snapshot();
+        data.account = Some(account());
+        data.stories.retain(|story| story.key.0 != KEY);
+        ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+        ui.keys("ter");
+        assert_eq!(ui.key(ENTER), []);
+        assert!(
+            ui.shows("PAY-142 isn't under the cursor any more"),
+            "{}",
+            ui.text()
+        );
+        ui.keys(":");
+        ui.key(KeyCode::Up);
+        assert!(ui.shows(":improve shorter"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn the_message_names_the_story() {
+    let mut ui = on_story();
+    ui.command(":improve");
+    assert!(ui.shows("The AI rewrites PAY-142."), "{}", ui.text());
 }

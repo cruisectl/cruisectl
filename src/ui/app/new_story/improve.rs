@@ -13,6 +13,8 @@ use crate::ui::screens::prompt::{Kind, Prompt};
 const NO_STORY: &str = "Open a story first, or go to one in a list.";
 const ONE_AT_A_TIME: &str = "Only one story at a time can be improved. Press Esc to end the \
                              selection, and go to the story.";
+const ANOTHER: &str = "so nothing was sent. Go to the story, and press : and then Up for \
+                       your note.";
 const NOT_HERE: &str = "Close this first.";
 const KEPT: &str = "Not saved in Jira. The change is kept: edit the story to go on with it or to \
                     throw it away.";
@@ -26,10 +28,24 @@ const STOP: &str = "Stop improving it (:improve)";
 
 impl App {
     /// The same command again stops it. Without a note, the story only becomes clearer.
-    pub(in crate::ui::app) fn improve_story(&mut self, note: String) -> Vec<Effect> {
+    /// `meant` is the story that the user began to type about: the AI costs money, and
+    /// the note is about no other one.
+    pub(in crate::ui::app) fn improve_story(
+        &mut self,
+        note: String,
+        meant: Option<&StoryKey>,
+    ) -> Vec<Effect> {
         let Some(key) = self.story_to_improve() else {
             return Vec::new();
         };
+        if meant != Some(&key) {
+            let why = match meant {
+                Some(meant) => format!("{meant} isn't under the cursor any more"),
+                None => "There was no story under the cursor before".into(),
+            };
+            self.messages.inform(&format!("{why}, {ANOTHER}"));
+            return Vec::new();
+        }
         if let Some(id) = self.rewrite_under_way(&key) {
             return self.stop_ai(id);
         }
@@ -48,12 +64,13 @@ impl App {
         let Some(key) = self.story_to_improve() else {
             return Vec::new();
         };
-        if self.rewrite_under_way(&key).is_some() {
-            return self.improve_story(String::new());
+        if let Some(id) = self.rewrite_under_way(&key) {
+            return self.stop_ai(id);
         }
         let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
         prompt.fill_in("improve ");
         prompt.is_clicked = true;
+        prompt.story = Some(key);
         self.prompt = Some(prompt);
         Vec::new()
     }

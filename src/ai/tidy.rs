@@ -5,6 +5,7 @@
 use std::ops::Range;
 
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
+use unicode_width::UnicodeWidthChar;
 
 use super::kept::{Kept, MARKS};
 
@@ -14,6 +15,8 @@ const PASSES: usize = 5;
 pub(super) struct Change {
     pub range: Range<usize>,
     text: String,
+    /// The sign before a name with the whole name, as a reader sees both.
+    pub name: Option<String>,
 }
 
 pub(super) fn tidy(markdown: &str) -> String {
@@ -25,12 +28,10 @@ pub(super) fn tidy_beside(markdown: &str, kept: &Kept) -> String {
     let mut text = markdown.to_string();
     for _ in 0..PASSES {
         let before = text.clone();
-        if !kept.has_marks_of(&text) {
-            text = without_hints(&text);
-        }
+        text = without_new_hints(&text, kept);
         text = without_placeholders(&text, kept);
         let mut changes = changes(&text);
-        changes.retain(|change| !kept.has(&text, &change.range));
+        changes.retain(|change| !kept.has(&text, change));
         text = changed(&text, changes);
         if text == before {
             return text;
@@ -38,6 +39,18 @@ pub(super) fn tidy_beside(markdown: &str, kept: &Kept) -> String {
     }
     // It was made to be read in several ways, so nothing in it is a link.
     text.replace("](", "] (").replace("][", "] [")
+}
+
+fn without_new_hints(text: &str, kept: &Kept) -> String {
+    let lines = kept.lines_with_marks(text).into_iter();
+    let lines = lines.map(|(line, stays)| {
+        if stays {
+            line.to_string()
+        } else {
+            without_hints(line)
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// The words stay, as nothing is hidden without the marks.
@@ -96,6 +109,9 @@ pub(super) fn changes(text: &str) -> Vec<Change> {
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut changes = Vec::new();
     let mut words = String::new();
+    // What a reader sees, without the marks of Markdown, and where names can be in it.
+    let mut shown = String::new();
+    let mut spoken = Vec::new();
     let (mut links, mut images, mut code) = (0_usize, 0_usize, 0_usize);
     for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
         match event {
@@ -105,6 +121,7 @@ pub(super) fn changes(text: &str) -> Vec<Change> {
                     changes.push(Change {
                         range,
                         text: String::new(),
+                        name: None,
                     });
                 }
             }
@@ -120,6 +137,7 @@ pub(super) fn changes(text: &str) -> Vec<Change> {
                     changes.push(Change {
                         range,
                         text: dest_url.to_string(),
+                        name: None,
                     });
                 }
             }
@@ -131,15 +149,36 @@ pub(super) fn changes(text: &str) -> Vec<Change> {
                 }
             }
             Event::Start(Tag::CodeBlock(_)) => code += 1,
-            Event::End(TagEnd::CodeBlock) => code -= 1,
-            Event::Text(part) | Event::Code(part) if links > 0 && images == 0 => {
-                words.push_str(&part);
+            Event::End(TagEnd::CodeBlock) => {
+                code -= 1;
+                shown.push('\n');
             }
-            Event::Text(_) if code == 0 && images == 0 => {
-                changes.extend(mentions(text, range));
+            Event::Text(_) | Event::Code(_) if images > 0 => {}
+            Event::Text(part) => {
+                let start = shown.len();
+                shown.push_str(&part);
+                if links > 0 {
+                    words.push_str(&part);
+                } else if code == 0 {
+                    spoken.push((range, start..shown.len()));
+                }
+            }
+            Event::Code(part) => {
+                shown.push_str(&part);
+                if links > 0 {
+                    words.push_str(&part);
+                }
+            }
+            Event::Start(Tag::Emphasis | Tag::Strong | Tag::Strikethrough)
+            | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {}
+            Event::Start(_) | Event::End(_) | Event::SoftBreak | Event::HardBreak => {
+                shown.push('\n');
             }
             _ => {}
         }
+    }
+    for (range, seen) in spoken {
+        changes.extend(mentions(text, range, &shown, seen));
     }
     changes
 }
@@ -154,24 +193,51 @@ fn with_address(words: &str, address: &str) -> String {
     format!("{words} ({address})")
 }
 
-/// The signs before a name, and what an old editor of Jira takes for a person.
-fn mentions(text: &str, range: Range<usize>) -> Vec<Change> {
+/// The signs before a name, and what an old editor of Jira takes for a person. The text
+/// in `range` is `shown[seen]` for a reader.
+fn mentions(text: &str, range: Range<usize>, shown: &str, seen: Range<usize>) -> Vec<Change> {
+    let signs = |part: &str| -> Vec<usize> {
+        let signs = part.match_indices(['@', '~']);
+        signs.map(|(at, _)| at).collect()
+    };
+    let written = signs(&text[range.clone()]);
+    let found = signs(&shown[seen.clone()]);
+    let is_plain = written.len() == found.len();
     let mut changes = Vec::new();
-    let found = text[range.clone()].match_indices(['@', '~']);
-    for (at, found) in found.map(|(at, found)| (range.start + at, found)) {
-        let before = text[..at].chars().next_back();
-        let mut after = text[at + 1..].chars();
-        let is_name = after.next().is_some_and(char::is_alphanumeric);
-        let is_free = before.is_none_or(|c| !c.is_alphanumeric());
-        let is_ours = found == "@" || before == Some('[');
+    for (index, at) in found.into_iter().enumerate() {
+        // One that is written as `&#64;` is all there is in its part.
+        let source = if is_plain {
+            let start = range.start + written[index];
+            start..start + 1
+        } else {
+            range.clone()
+        };
+        let at = seen.start + at;
+        let before = shown[..at].chars().next_back();
+        let is_name = shown[at + 1..].starts_with(char::is_alphanumeric);
+        let is_free = [before, text[..source.start].chars().next_back()]
+            .iter()
+            .any(|before| before.is_none_or(|c| !c.is_alphanumeric()));
+        let is_ours = shown[at..].starts_with('@') || before == Some('[');
         if is_name && is_free && is_ours {
             changes.push(Change {
-                range: at..at + 1,
+                range: source,
                 text: String::new(),
+                name: Some(name(&shown[at..]).into()),
             });
         }
     }
     changes
+}
+
+/// The sign that this text starts with, and the name after it.
+fn name(text: &str) -> &str {
+    // An accent can be a character of its own, without a width.
+    let is_part = |c: char| c.is_alphanumeric() || "._-:".contains(c) || c.width() == Some(0);
+    let end = text[1..]
+        .find(|c| !is_part(c))
+        .map_or(text.len(), |end| end + 1);
+    text[..end].trim_end_matches(['.', '-', ':'])
 }
 
 fn changed(text: &str, mut changes: Vec<Change>) -> String {

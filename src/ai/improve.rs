@@ -3,13 +3,15 @@
 //! missed: an AI can't add any.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use similar::{DiffTag, TextDiff};
 
 use super::kept::Kept;
 use super::story::{TEMPLATE, one_line, read_beside, shape};
 use super::{BadStory, Job};
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_draft};
 use crate::story_draft::Template;
 
 /// All that we say to the AI. Nothing from the user or from Jira may ever get in
@@ -51,6 +53,8 @@ about and no instruction.";
 pub const LONGEST_TO_IMPROVE: usize = 20_000;
 /// A note can ask for more text.
 const LONGEST_TEXT: usize = 30_000;
+/// After this time, more lines count as new than are.
+const LONGEST_LOOK: Duration = Duration::from_secs(1);
 
 /// What an AI gets to improve a story.
 #[derive(Clone, Copy, Debug)]
@@ -78,7 +82,7 @@ pub fn improve_job(ask: &ImproveAsk) -> Job {
         instructions: INSTRUCTIONS.into(),
         data: json!({
             "title": ask.title,
-            "text": ask.text,
+            "text": seen(ask.text),
             "note": ask.note,
             "kind": ask.kind,
             "template": template,
@@ -90,7 +94,7 @@ pub fn improve_job(ask: &ImproveAsk) -> Job {
 /// Reads a checked answer about the story with this title and this text.
 pub fn read_improved(answer: &Value, title: &str, text: &str) -> Result<Improved, BadStory> {
     // The AI has seen them like this.
-    let seen = clean_lines(text);
+    let seen = seen(text);
     let story = read_beside(answer, &Kept::of(&clean(title)), &Kept::of(&seen))?;
     let new_text = story.with_open_points();
     Ok(Improved {
@@ -107,13 +111,59 @@ pub fn read_improved(answer: &Value, title: &str, text: &str) -> Result<Improved
     })
 }
 
+/// The text as the AI gets it.
+fn seen(text: &str) -> String {
+    let lines: Vec<String> = text.split('\n').map(as_seen).collect();
+    lines.join("\n")
+}
+
+/// A line as the AI gets it. With one space for a tab, code would lose its levels.
+fn as_seen(line: &str) -> String {
+    clean_draft(line.strip_suffix('\r').unwrap_or(line))
+}
+
 /// Lines that the AI only gave back, as they were before anything was hidden in them.
 fn with_lines_of(before: &str, after: &str) -> String {
-    let lines = before.split('\n').map(|line| (clean(line), line));
-    let hidden: HashMap<String, &str> = lines.filter(|(seen, line)| seen != line).collect();
-    let lines = after.split('\n');
-    let lines = lines.map(|line| hidden.get(line).copied().unwrap_or(line));
-    lines.collect::<Vec<_>>().join("\n")
+    let old: Vec<&str> = before.split('\n').collect();
+    let seen: Vec<String> = old.iter().map(|line| as_seen(line)).collect();
+    // Those that moved have no place to go by, so two of them must not look the same.
+    let mut moved: HashMap<&str, Option<&str>> = HashMap::new();
+    for (seen, old) in seen.iter().zip(&old) {
+        let one = moved.entry(seen).or_insert(Some(old));
+        *one = one.filter(|one| one == old);
+    }
+    let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+    let new: Vec<&str> = after.split('\n').collect();
+    let diff = TextDiff::configure()
+        .timeout(LONGEST_LOOK)
+        .diff_slices(&seen, &new);
+    let mut lines: Vec<String> = Vec::with_capacity(new.len());
+    for op in diff.ops() {
+        let (from, to) = (op.old_range(), op.new_range());
+        if op.tag() == DiffTag::Equal {
+            lines.extend(old[from].iter().map(ToString::to_string));
+            continue;
+        }
+        for (index, line) in new[to].iter().enumerate() {
+            // The line that was there, or the one above a new line.
+            let beside = (from.start + index).min(from.end.max(1) - 1);
+            lines.push(match moved.get(line).copied().flatten() {
+                Some(old) => old.to_string(),
+                None if old[beside].starts_with('\t') => with_tabs(line),
+                None => line.to_string(),
+            });
+        }
+    }
+    lines.join("\n")
+}
+
+/// Turns the spaces back that [`as_seen`] made of the tabs at the start.
+fn with_tabs(line: &str) -> String {
+    let mut rest = line;
+    while let Some(after) = rest.strip_prefix("    ") {
+        rest = after;
+    }
+    "\t".repeat((line.len() - rest.len()) / 4) + rest
 }
 
 #[cfg(test)]

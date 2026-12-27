@@ -22,14 +22,14 @@ expression: ui.text()
    PAY-163    Export to CSV                     un│ Jira:                                                    │
    PAY-164    Remove old login page             re│                                                          │
                                                   │ “Title”                                                  │
- Backlog  2 stories, 11 points                    │ │ - Retry webhooks                                       │
-   PAY-160    Refund webhook event              re│ │ + Retry failed webhooks                                │
+ Backlog  2 stories, 11 points                    │ ┃ - Retry webhooks                                       │
+   PAY-160    Refund webhook event              re│ ┃ + Retry failed webhooks                                │
    PAY-161    Invoice PDF is slow               to│                                                          │
                                                   │ “Description”                                            │
                                                   │ 4 lines stay as they are.                                │
-                                                  │ │ - [ ] It works                                         │
-                                                  │ │ + - [ ] A shop sees within a minute that a webhook     │
-                                                  │ │ failed, and which one it was                           │
+                                                  │ ┃   - [ ] It works                                       │
+                                                  │ ┃ + - [ ] A shop sees within a minute that a webhook     │
+                                                  │ ┃ + failed, and which one it was                         │
                                                   │ 3 lines stay as they are.                                │
                                                   │                                                          │
                                                   │ Save this in Jira?                                       │

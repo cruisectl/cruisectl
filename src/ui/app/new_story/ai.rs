@@ -22,8 +22,6 @@ const NOTE_IS_THERE: &str = "Nothing was sent. Your note is a draft in :backlog.
 const NOTES_ARE_THERE: &str = "Nothing was sent. Your notes are drafts in :backlog.";
 const LOOKS: &str = "The AI looks for stories that are missing. Type :ai again to stop it.";
 const CHECKS: &str = "The story is being checked. Type :ready on it again to stop that.";
-const IMPROVES: &str = "The AI rewrites the story. You see the change before Jira gets it. Type \
-                        :improve on it again to stop.";
 const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
                              ask again.";
 const LOST_CHECK: &str =
@@ -98,12 +96,15 @@ impl App {
             self.note = Some(Note::NoEngine);
             return Vec::new();
         }
-        self.messages.inform(match request {
-            AiRequest::Suggest { .. } => LOOKS,
-            AiRequest::Check { .. } => CHECKS,
-            AiRequest::Improve { .. } => IMPROVES,
-            _ => STARTS,
-        });
+        match &request {
+            AiRequest::Suggest { .. } => self.messages.inform(LOOKS),
+            AiRequest::Check { .. } => self.messages.inform(CHECKS),
+            AiRequest::Improve { story, .. } => self.messages.inform(&format!(
+                "The AI rewrites {story}. You see the change before Jira gets it. Type :improve on \
+                 it again to stop."
+            )),
+            _ => self.messages.inform(STARTS),
+        }
         let story = StoryRequest::Ai(request.clone());
         let effect = self.ask(account.clone(), story, What::Ai, "The story");
         self.ai.asked.push(Request {

@@ -25,9 +25,6 @@ impl App {
             self.help = None;
             return self.ask_ai(command);
         }
-        if let Some(note) = command::improve(text) {
-            return self.improve_story(note);
-        }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
             Ok(cmd) => self.run(cmd),
@@ -45,7 +42,9 @@ impl App {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
             Cmd::CommandPrompt => {
-                self.prompt = Some(Prompt::new(Kind::Command, &self.typed_commands));
+                let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
+                prompt.story = self.story_to_comment();
+                self.prompt = Some(prompt);
             }
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {

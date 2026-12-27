@@ -68,7 +68,19 @@ fn an_ai_can_not_add_what_the_story_did_not_have() {
         ("Ask @eve.", "Ask eve."),
         // A longer name is another one.
         ("Ask @bobby.", "Ask bobby."),
+        ("Ask @bob\\_smith.", "Ask bob\\_smith."),
+        ("Ask @bob&#95;smith.", "Ask bob&#95;smith."),
+        ("Ask @bob**by**.", "Ask bob**by**."),
+        ("Ask @bob\\-x.", "Ask bob\\-x."),
+        ("Ask @bob_.", "Ask bob_."),
+        ("Ask @bob\u{301}.", "Ask bob\u{301}."),
+        ("Ask @**eve**.", "Ask **eve**."),
+        ("Ask &#64;eve.", "Ask eve."),
         ("Ask @bob.", "Ask @bob."),
+        (
+            "Ask **@bob**, _@bob_ and @bob\\.",
+            "Ask **@bob**, _@bob_ and @bob\\.",
+        ),
         ("{{mention 7: @Eve}}", ""),
         ("{{image 3}}", ""),
         ("![x](https://a.example/x)", ""),
@@ -129,4 +141,83 @@ fn open_questions_come_below_the_text() {
 fn an_answer_without_a_text_is_none() {
     let read = read_improved(&answer(TITLE, " \n", &[]), TITLE, TEXT);
     assert_eq!(read, Err(BadStory));
+}
+
+fn text_after(before: &str, after: &str) -> String {
+    let read = read_improved(&answer(TITLE, after, &[]), TITLE, before);
+    read.expect("a story").text
+}
+
+#[test]
+fn a_part_of_a_name_that_was_there_is_another_name() {
+    let before = "Ask @bob\\_smith.\n";
+    assert_eq!(text_after(before, "Ask @bob."), "Ask bob.\n");
+    let same = "Please ask @bob\\_smith.\n";
+    assert_eq!(text_after(before, same), same);
+}
+
+/// The AI sees four spaces for a tab, and nothing of a character without a width.
+#[test]
+fn only_the_line_with_something_hidden_gets_it_back() {
+    for (before, after, wanted) in [
+        (
+            "same\u{200b}\n\nsame\n\nX\n",
+            "same\n\nsame\n\nY\n",
+            "same\u{200b}\n\nsame\n\nY\n",
+        ),
+        (
+            "a\tb\n\na    b\n\nX\n",
+            "a    b\n\na    b\n\nY\n",
+            "a\tb\n\na    b\n\nY\n",
+        ),
+        // It has moved, so nothing says which of the two it is.
+        ("x\u{200b}\nx\none\ntwo\n", "one\ntwo\nx\n", "one\ntwo\nx\n"),
+        (
+            "x\u{200b}\none\ntwo\n",
+            "one\ntwo\nx\n",
+            "one\ntwo\nx\u{200b}\n",
+        ),
+        ("one\r\ntwo\r\n", "one\nthree\n", "one\r\nthree\n"),
+    ] {
+        assert_eq!(text_after(before, after), wanted, "{before:?}");
+    }
+}
+
+#[test]
+fn a_changed_line_of_code_keeps_its_tabs() {
+    let before = "```\nall:\n\tmake one\n\t\tmake two\n```\n";
+    let after = "```\nall:\n    make 1\n        make 2\n    make 3\n```\n";
+    let wanted = "```\nall:\n\tmake 1\n\t\tmake 2\n\tmake 3\n```\n";
+    assert_eq!(text_after(before, after), wanted);
+    let spaces = "```\n    make one\n```\n";
+    let after = "```\n    make 1\n```\n";
+    assert_eq!(text_after(spaces, after), after);
+}
+
+#[test]
+fn the_levels_of_code_get_to_the_ai() {
+    let job = improve_job(&ImproveAsk {
+        title: "Build",
+        text: "all:\n\tmake\r\n",
+        note: None,
+        kind: "Story",
+        template: &Template::default(),
+    });
+    assert_eq!(job.data["text"], "all:\n    make\n");
+}
+
+#[test]
+fn a_new_mark_takes_none_out_of_the_other_lines() {
+    let before = "In code `<!-- a -->`.\n\nX\n";
+    let after = "In code `<!-- a -->`.\n\nY uses <!-- too\n";
+    assert_eq!(
+        text_after(before, after),
+        "In code `<!-- a -->`.\n\nY uses  too\n"
+    );
+    // Twice is more than there was.
+    let after = "In code `<!-- a -->`.\nIn code `<!-- a -->`.\n";
+    assert_eq!(
+        text_after(before, after),
+        "In code `<!-- a -->`.\nIn code ` a `.\n"
+    );
 }
