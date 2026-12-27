@@ -279,6 +279,14 @@ async fn a_folder_with_two_names_is_no_other_one() {
     let name = folder.path().strip_prefix(owner).expect("below");
     let shell = variables_for_shell(root, &link.join(name)).await;
     assert_eq!(both_of(&shell.variables), before);
+
+    // The other way round, a story still has the same name in both.
+    fs::remove_file(&link).expect("remove");
+    fs::rename(owner, &link).expect("rename");
+    symlink(&link, owner).expect("link");
+    let shell = variables_for_shell(root, folder.path()).await;
+    let own = both(&world, &folder, &[]).await;
+    assert_eq!(both_of(&shell.variables), own);
 }
 
 /// Nobody can say that such a shell is in no work folder.
