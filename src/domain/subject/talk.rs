@@ -3,6 +3,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::clean::clean;
 use crate::domain::{
     AiRemark, Answered, FilePlace, Person, RemarkHead, RemarkId, RemarkKind, Row, ThreadHead,
     settles,
@@ -138,6 +139,10 @@ pub enum ThreadKind {
     Review,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, and any of them go together"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Remark {
     pub id: RemarkId,
@@ -153,6 +158,9 @@ pub struct Remark {
     pub is_cut: bool,
     /// What the user said about it here, or that the thread is resolved.
     pub answer: Option<Answered>,
+    /// Whether that answer is from an agent, and not from the user.
+    #[serde(default)]
+    pub by_agent: bool,
     /// Whether it still waits for somebody to do or say something.
     pub open: bool,
 }
@@ -164,6 +172,15 @@ pub struct SeenRemark {
     pub id: RemarkId,
     /// See [`Remark::edited`].
     pub edited: Option<Timestamp>,
+}
+
+impl Thread {
+    /// What people have written below this remark, the oldest first.
+    pub fn answers_of_people(&self, remark: &RemarkId) -> impl Iterator<Item = &Remark> {
+        let below = self.remarks.iter().skip_while(move |one| one.id != *remark);
+        let of_people = below.skip(1).filter(|one| !one.from_ai);
+        of_people.filter(|one| !clean(&one.text).trim().is_empty())
+    }
 }
 
 impl Remark {

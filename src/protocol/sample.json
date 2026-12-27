@@ -2051,6 +2051,28 @@
           "request": {
             "Tell": {
               "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "Pick": {
+                  "is_cut": false,
+                  "place": {
+                    "line": 4,
+                    "path": "src/pay.rs"
+                  },
+                  "remark": "IC_2",
+                  "text": "Name it after the card."
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
               "what": "Drop",
               "work": "00000000-0000-0000-0000-000000000001"
             }
@@ -9884,6 +9906,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9899,6 +9922,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9919,6 +9943,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9936,6 +9961,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -9951,6 +9977,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10019,6 +10046,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10034,6 +10062,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10054,6 +10083,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10071,6 +10101,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10086,6 +10117,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10154,6 +10186,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10169,6 +10202,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10189,6 +10223,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10206,6 +10241,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
@@ -10221,6 +10257,7 @@
                           "id": "a1",
                           "name": "Alex"
                         },
+                        "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
                         "from_ai": true,
                         "id": "IC_1",
