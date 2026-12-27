@@ -149,18 +149,20 @@ fn the_same_command_changes_nothing_the_second_time() {
         files.sort();
         files
     };
+    // Without showing whole files if this fails.
+    let is_same = |before: &[_]| files() == before;
     let before = files();
     assert!(suffixed(&path, "-wal").exists());
 
     let again = || Command::new("sh").args(["-c", command]).status();
     assert!(!again().expect("a shell").success());
-    assert!(files() == before);
+    assert!(is_same(&before));
 
     // Nor once there is another copy with the same name.
     fs::copy(&path, suffixed(&path, ".before-v2")).expect("copy");
     let before = files();
     assert!(!again().expect("a shell").success());
-    assert!(files() == before);
+    assert!(is_same(&before));
     drop(old);
 }
 
