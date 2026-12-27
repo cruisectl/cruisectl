@@ -75,8 +75,10 @@ mod ui {
     mod posts_mouse;
     mod posts_support;
     mod prompt;
+    mod proofs;
     mod pull_requests;
     mod questions;
+    mod read_after_change;
     mod reading;
     mod reading_looks;
     mod ready;

@@ -131,6 +131,7 @@ fn an_open_comment_on_my_pr_needs_you() {
 fn some_comments_do_not_need_you() {
     let ai = RemarkHead {
         from_ai: true,
+        is_bot: true,
         ..remark(lena(), 7)
     };
     let answered = RemarkHead {
@@ -243,6 +244,28 @@ fn a_run_waiting_for_approval_needs_you() {
 
     let expected = work_item(ItemRef::Run(4), "deployment waits", at(1));
     assert_eq!(list.needs_you, [expected]);
+}
+
+#[test]
+fn a_deployment_that_waits_names_its_environment() {
+    for (names, expected) in [
+        (&["production"][..], "deploy to production waits"),
+        (
+            &["staging", "production"],
+            "deploy to staging and 1 more waits",
+        ),
+        (&["a", "b", "c"], "deploy to a and 2 more waits"),
+        // Nothing is known, and that is what it says.
+        (&[], "deployment waits"),
+    ] {
+        let names = names.iter().map(|name| (*name).into()).collect();
+        let list = with_run(Run {
+            waits_for: Some(names),
+            ..run(4, RunState::WaitingForApproval)
+        });
+
+        assert_eq!(list.needs_you[0].reason, expected);
+    }
 }
 
 /// Its run isn't among the known ones, so only the pull request can be named.

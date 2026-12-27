@@ -349,6 +349,7 @@ fn texts_of(
                 id: RemarkId(review.id.clone()),
                 author,
                 from_ai,
+                is_bot: is_copilot || review.author.as_ref().is_some_and(Account::is_bot),
                 kind,
                 at: review.at(),
                 edited: review.last_edited_at,
@@ -378,6 +379,7 @@ fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
         id: RemarkId(comment.id),
         author: person(author),
         from_ai: around.is_ai(author, comment.is_copilot_code_review),
+        is_bot: comment.is_copilot_code_review || author.is_some_and(Account::is_bot),
         kind: RemarkKind::Thread,
         at: comment.created_at,
         edited: comment.last_edited_at,
@@ -404,12 +406,14 @@ fn alone(remark: Remark, kind: ThreadKind) -> crate::domain::Thread {
             reopen: false,
         },
         remarks: vec![remark],
+        unread: 0,
     }
 }
 
 /// `None` if there is nothing but a draft in it.
 fn of_lines(thread: Thread, around: &Around) -> Option<crate::domain::Thread> {
     let about = thread.about();
+    let unread = thread.comments.unread();
     let comments = thread.comments.nodes.into_iter().flatten();
     // Nobody but its author sees a draft.
     let is_sent = |comment: &Comment| comment.state.as_deref() != Some("PENDING");
@@ -434,6 +438,7 @@ fn of_lines(thread: Thread, around: &Around) -> Option<crate::domain::Thread> {
             reopen: thread.viewer_can_unresolve,
         },
         remarks: remarks.collect(),
+        unread,
     })
 }
 

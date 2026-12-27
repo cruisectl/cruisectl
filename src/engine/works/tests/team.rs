@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::agent::PriceOf;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
 
@@ -20,8 +21,12 @@ pub struct Turn {
     pub end: StepEnd,
     /// It doesn't know the conversation any more.
     pub is_lost: bool,
-    /// What the conversation has cost by then.
+    /// What the conversation has cost by then. `None` if this step costs nothing.
     pub micro_dollars: Option<u64>,
+    /// It doesn't tell what it has cost.
+    pub is_unpriced: bool,
+    /// The program didn't start, so no agent did anything.
+    pub has_no_start: bool,
 }
 
 impl Turn {
@@ -33,6 +38,8 @@ impl Turn {
             end: StepEnd::Done(Yield::Nothing),
             is_lost: false,
             micro_dollars: None,
+            is_unpriced: false,
+            has_no_start: false,
         }
     }
 
@@ -79,6 +86,8 @@ impl Turn {
             end,
             is_lost: false,
             micro_dollars: None,
+            is_unpriced: false,
+            has_no_start: false,
         }
     }
 }
@@ -121,6 +130,7 @@ pub struct Team {
     /// The settings change to these once a review has read them.
     pub next_means: Mutex<Option<Means>>,
     pub pr: Mutex<PrMeans>,
+    pub ai_reviewers: Mutex<Result<Vec<String>, Failure>>,
     /// `None` as long as the board isn't loaded.
     pub kind: Mutex<Option<String>>,
     /// How long Jira takes for its answer.
@@ -151,6 +161,7 @@ impl Team {
                 copilot: Some(Effort::Lite),
                 ..PrMeans::default()
             }),
+            ai_reviewers: Mutex::new(Ok(Vec::new())),
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
@@ -238,6 +249,10 @@ impl Sources for Team {
     async fn pr(&self, _: &SavedWork) -> Result<PrMeans, Failure> {
         Ok(self.pr.lock().expect("means").clone())
     }
+
+    async fn ai_reviewers(&self) -> Result<Vec<String>, Failure> {
+        self.ai_reviewers.lock().expect("names").clone()
+    }
 }
 
 struct Crew {
@@ -270,6 +285,7 @@ impl StepRunner for Crew {
         } else {
             &team.jobs
         };
+        let is_new = !job.conversation.is_started;
         jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
@@ -284,13 +300,25 @@ impl StepRunner for Crew {
         let spent = Spent {
             seconds: LONG.as_secs(),
             turns: Some(3),
-            micro_dollars: turn.micro_dollars,
+            micro_dollars: match turn.micro_dollars {
+                _ if turn.is_unpriced => None,
+                Some(all) => is_new.then_some(all),
+                None => Some(0),
+            },
             ..Spent::default()
+        };
+        let (spent, price_of) = match turn.micro_dollars {
+            _ if turn.has_no_start => (Spent::NO_AGENT, PriceOf::Step),
+            Some(_) => (spent, PriceOf::Conversation),
+            None => (spent, PriceOf::Step),
         };
         let is_lost = turn.is_lost;
         AgentEnd {
             answer: turn.answer,
             spent,
+            price_of,
+            conversation_micro_dollars: turn.micro_dollars,
+            is_total_saved: turn.micro_dollars.is_some(),
             is_conversation_lost: is_lost,
             ..Act::ending(turn.end).end
         }

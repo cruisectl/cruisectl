@@ -5,7 +5,8 @@ use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
-    AskedChange, AskedPoint, Dispute, Hold, Need, Open, ToSettle, Unsettled, WeakId,
+    AskedChange, AskedPoint, Dispute, Echo, Hold, Need, Open, PersonsAnswer, PersonsAnswers,
+    ToSettle, Unsettled, WeakId,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -85,6 +86,14 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         finding: asked.finding.and_then(safe_finding),
         criterion: asked.criterion.as_deref().map(clean_lines),
         reason: asked.reason.as_deref().map(clean),
+        answers: PersonsAnswers {
+            shown: asked.answers.shown.iter().map(safe_answer).collect(),
+            ..asked.answers
+        },
+        echo: Echo {
+            bot: asked.echo.bot.as_deref().map(clean),
+            stranger: asked.echo.stranger.as_deref().map(clean),
+        },
         ..asked
     });
     Dispute {
@@ -95,11 +104,20 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
     }
 }
 
+fn safe_answer(answer: &PersonsAnswer) -> PersonsAnswer {
+    PersonsAnswer {
+        name: clean(&answer.name),
+        text: clean_lines(&answer.text),
+        who: answer.who,
+    }
+}
+
 /// `None` if it says nothing.
 fn safe_finding(finding: AiFinding) -> Option<AiFinding> {
     let safe = |said: &Said| Said::of(said.as_str());
     Some(AiFinding {
-        words: safe(&finding.words)?,
+        // It can be a comment, which can be longer than what our reviewer writes.
+        words: Said::of_comment(finding.words.as_str(), false)?,
         more: finding.more.as_ref().and_then(safe),
         place: finding.place.map(|place| Place {
             path: clean_code(&place.path),

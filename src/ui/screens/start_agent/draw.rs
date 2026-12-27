@@ -7,7 +7,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::{AgentSheet, Row};
+use super::{AgentSheet, Problem, Row};
 use crate::domain::{AgentKind, ByItself, Reviewer};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
@@ -23,6 +23,9 @@ const MOST_REASONS: usize = 6;
 /// The least rows of a text: its name and one of its own.
 const LEAST_OF_TEXT: usize = 2;
 const TOO_SMALL: &str = "Make the window larger to see all that you agree to.";
+/// In the place of what the user can do besides. Whoever follows only its first half can lose
+/// something, so it is there as a whole or not at all.
+const CUT: &str = "Make the window larger to see what else you can do.";
 /// Before a row of the task in what a click names. The rows of the instructions come
 /// before.
 const TASK: usize = usize::MAX;
@@ -93,27 +96,25 @@ impl AgentSheet {
         let reasons = self.reasons(columns);
         let fixed = 1 + values_height + self.branch(columns).len();
         let texts = if self.is_alone { 1 } else { 2 };
-        let used = |about: &Vec<String>| fixed + about.len() + texts * LEAST_OF_TEXT;
-        let about = self.about(columns, How::Whole);
-        let about = if reasons.is_empty() {
-            Some(about)
-                .filter(|about| used(about) <= usize::from(inside.height))
-                .unwrap_or_else(|| self.about(columns, How::Short))
-        } else {
-            // The user has read how it works before there was a reason.
-            Some(about)
-                .filter(|about| used(about) + reasons.len() <= usize::from(inside.height))
-                .unwrap_or_else(|| self.about(columns, How::Nothing))
-        };
-        let used = used(&about);
-        let free = usize::from(inside.height).checked_sub(used + usize::from(!reasons.is_empty()));
+        let fixed = fixed + texts * LEAST_OF_TEXT;
+        let height = usize::from(inside.height);
+        let about = self.about_in(columns, height.saturating_sub(fixed), reasons.len());
+        let used = fixed + about.len();
+        let asked = self.asked(columns);
+        let must = asked.len().max(usize::from(!reasons.is_empty()));
+        let free = height.checked_sub(used + must);
         self.is_cut.set(free.is_none());
         let Some(free) = free else {
             return draw_alone(frame, inside, hits, (TOO_SMALL, theme.warning()), theme);
         };
+        let room = must + free;
+        let reasons = if !asked.is_empty() && reasons.len() > room {
+            asked
+        } else {
+            cut_rows(reasons, room, columns)
+        };
         // A reason needs the row more.
-        let gap = usize::from(free > 0 && reasons.len() <= free);
-        let reasons = cut_rows(reasons, 1 + free - gap, columns);
+        let gap = usize::from(reasons.len() < room);
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
         // The one that has the keys gets more room.
         let share = |row| Constraint::Fill(if self.focus == row { 2 } else { 1 });
@@ -252,6 +253,21 @@ impl AgentSheet {
             });
         }
         values
+    }
+
+    /// The longest text that has room in so many rows, with so many rows of reasons below it.
+    fn about_in(&self, columns: usize, room: usize, reasons: usize) -> Vec<String> {
+        let whole = self.about(columns, How::Whole);
+        if whole.len() + reasons <= room {
+            return whole;
+        }
+        // The user has read how it works before there was a reason.
+        let less = if reasons == 0 {
+            How::Short
+        } else {
+            How::Nothing
+        };
+        self.about(columns, less)
     }
 
     /// What the user agrees to if the agent works by itself, and who sees the code if its
@@ -449,16 +465,37 @@ impl AgentSheet {
         );
     }
 
-    fn reasons(&self, columns: usize) -> Vec<String> {
+    /// The question about a fresh Git folder, if there is one. All of it has to be there, since
+    /// the user agrees to it.
+    fn asked(&self, columns: usize) -> Vec<String> {
+        let problem = self.problem.as_ref().filter(|x| x.fresh.is_some());
+        let Some(problem) = problem else {
+            return Vec::new();
+        };
+        let mut rows = self.why(columns);
+        if !problem.more.is_empty() {
+            rows.extend(wrap(CUT, columns));
+        }
+        rows
+    }
+
+    fn why(&self, columns: usize) -> Vec<String> {
         let problem = self.problem.as_ref();
         let why = problem.map(|problem| &*problem.why).or(self.why_not());
-        let rows = why.map_or_else(Vec::new, |why| wrap(&clean(why), columns));
-        let Some((problem, command)) = problem.and_then(|x| Some((x, x.command.as_ref()?))) else {
+        why.map_or_else(Vec::new, |why| wrap(&clean(why), columns))
+    }
+
+    fn reasons(&self, columns: usize) -> Vec<String> {
+        let problem = self.problem.as_ref();
+        let rows = self.why(columns);
+        let must_read = |x: &&Problem| x.command.is_some() || x.fresh.is_some();
+        let Some(problem) = problem.filter(must_read) else {
             return cut_rows(rows, MOST_REASONS, columns);
         };
         // All of it, for those who can't copy it. So it comes before the rest, which is cut
         // first.
-        let command = wrap(&clean(command), columns);
+        let command = problem.command.as_ref();
+        let command = command.map_or_else(Vec::new, |command| wrap(&clean(command), columns));
         let more = Some(clean(&problem.more)).filter(|more| !more.is_empty());
         let more = more.map_or_else(Vec::new, |more| wrap(&more, columns));
         rows.into_iter().chain(command).chain(more).collect()
@@ -477,10 +514,13 @@ impl AgentSheet {
         let start = self.why_not().is_none().then(|| with_ctrl('s', "Start"));
         let problem = self.problem.as_ref();
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
+        let is_asked = problem.is_some_and(|problem| problem.fresh.is_some());
         let others = [
+            is_asked.then(|| with_ctrl('f', "Start fresh")),
             has_command.then(|| with_ctrl('y', "Copy command")),
             Some(key("Tab", "Next", KeyCode::Tab)),
-            is_choice.then(|| key("\u{2192}", "Change", KeyCode::Right)),
+            // Together they would be too wide for a small window.
+            (is_choice && !is_asked).then(|| key("\u{2192}", "Change", KeyCode::Right)),
             Some(with_ctrl('e', "Editor")),
             Some(key("Esc", "Cancel", KeyCode::Esc)),
         ];

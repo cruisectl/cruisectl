@@ -211,7 +211,7 @@ async fn a_lost_answer_is_found_after_two_other_logins_and_a_restart() {
     lose_answer(&stage, id, true).await;
     stage.world.truth().plan.has_other_login = true;
     assert_asked(&stage, id, "as somebody else now").await;
-    stage.world.truth().plan.me = Some("b2".into());
+    stage.world.truth().plan.people.me = Some("b2".into());
     stage.wish(id, go_as(&stage, id, "b2")).await;
     let is_free = |state: &WorkState| state.saved.work.hold.is_none();
     stage.until(id, "free", is_free).await;

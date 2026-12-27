@@ -17,6 +17,7 @@ fn check_that_the_sample_has_all_variants() {
             | AgentAnswer::Started(_)
             | AgentAnswer::OpenWork(_)
             | AgentAnswer::NeedsLogin { .. }
+            | AgentAnswer::NeedsFresh { .. }
             | AgentAnswer::Failed(_) => {}
         }
     };
@@ -86,6 +87,7 @@ pub fn to_engine() -> Vec<ToEngine> {
         branch: "feat/PAY-1-pay-by-card".into(),
         instructions: "Build it.".into(),
         task: "# Rules".into(),
+        fresh: Some("The agent before has a commit.".into()),
     };
     let requests = [
         AgentRequest::Look(key()),
@@ -120,6 +122,10 @@ pub fn to_ui() -> Vec<ToUi> {
             why: "There is no login.".into(),
             command: "claude auth login".into(),
             notes: vec!["The branch was there already.".into()],
+        },
+        AgentAnswer::NeedsFresh {
+            why: "The agent before has a commit.".into(),
+            instead: "Merge it.".into(),
         },
         AgentAnswer::Failed("Not now.".into()),
     ];

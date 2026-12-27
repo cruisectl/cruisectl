@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::ai::Program;
+use crate::domain::Remark;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -135,6 +136,8 @@ pub struct Plan {
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
+    /// How long it takes to look for tests in a commit, if not a moment.
+    pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
     pub bad_look: Option<PortError>,
     /// The next look at a pull request gets this answer.
@@ -145,8 +148,6 @@ pub struct Plan {
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
     pub has_other_base: bool,
-    /// The login that the works act for, if it isn't [`ME`].
-    pub me: Option<String>,
     /// The message of all commits, if it isn't the usual one.
     pub message: Option<String>,
     /// Our tests fail until the files have this.
@@ -187,6 +188,7 @@ pub struct Plan {
     pub is_sent: bool,
     /// What was said about the pull request.
     pub talk: Option<Talk>,
+    pub people: Box<People>,
     /// Nobody can read or save what was said here about comments.
     pub hides_answers: bool,
     /// Why runs failed, by their ID. Nobody may read the others.
@@ -201,6 +203,24 @@ pub struct Plan {
     pub is_check_whole_run: bool,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
+    /// What stands in the file of the work, if it matters.
+    pub code: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct People {
+    /// The login that the works act for, if it isn't [`ME`].
+    pub me: Option<String>,
+    /// Who can't write to the repo, by their IDs. All others can.
+    pub strangers: Vec<String>,
+    /// Of whom GitHub doesn't tell that.
+    pub unknown: Vec<String>,
+    /// How the next questions about that end, the last one first.
+    pub bad_rights: Vec<PortError>,
+    /// Somebody writes this below the first comment just before the next look at them.
+    pub late: Option<Remark>,
+    /// The talk lacks its threads for now, although the pull request has them.
+    pub hides_talk: bool,
 }
 
 #[derive(Default)]
@@ -218,6 +238,8 @@ pub struct Truth {
     pub seen_titles: BTreeMap<u64, String>,
     /// What was read of GitHub because it is too long for the facts.
     pub looked: Vec<Subject>,
+    /// Whose rights were asked for, by their IDs.
+    pub rights: Vec<String>,
     /// What was sent to GitHub, in its order.
     pub deeds: Vec<String>,
     /// Our requests to Copilot: the pull request, the login and the time.
@@ -235,6 +257,10 @@ pub struct Truth {
     pub agents: usize,
     pub most_agents: usize,
     pub looks: usize,
+    /// How often somebody looked for tests in the files of a commit.
+    pub test_looks: usize,
+    /// How often somebody asked which commit came first.
+    pub history_looks: usize,
     pub most_looks: usize,
 }
 

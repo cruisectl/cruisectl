@@ -61,6 +61,63 @@ pub struct AskedPoint {
     pub reason: Option<String>,
     /// The user has decided about it, but nobody can read any more what.
     pub is_answer_lost: bool,
+    pub answers: PersonsAnswers,
+    pub echo: Echo,
+}
+
+/// Why the comment of an AI can hold the words of a stranger. Everybody can get a bot to
+/// answer in a public repo, so elsewhere this is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Echo {
+    /// Its author, if that is a bot that the settings don't name, or a person that they name
+    /// and who isn't known to be allowed to change the repo. Only a bot has `[bot]` at the end.
+    pub bot: Option<String>,
+    /// The first one whose words it can have read in its thread, or in another one where it has
+    /// said the same, and who isn't known to be allowed to change the repo.
+    pub stranger: Option<String>,
+}
+
+impl Echo {
+    pub fn is_possible(&self) -> bool {
+        self.bot.is_some() || self.stranger.is_some()
+    }
+}
+
+/// What people have written below the comment of an AI, and below those in which it has said
+/// the same.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonsAnswers {
+    /// The oldest first.
+    pub shown: Vec<PersonsAnswer>,
+    /// Those that have no room.
+    pub more: usize,
+    /// The ones among them that aren't from people who may only read the repo.
+    pub more_with_say: usize,
+    /// How many newer ones nobody has read, since a thread is too long. AIs can have written
+    /// them too.
+    pub unread: usize,
+}
+
+/// What a person has written below the comment of an AI.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonsAnswer {
+    pub name: String,
+    pub who: Answerer,
+    pub text: String,
+}
+
+/// Who a person is for the repo of a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answerer {
+    /// The one whose login the work acts with.
+    User,
+    /// May change the repo.
+    Writer,
+    /// May only read it. In a public repo that is everybody.
+    Reader,
+    /// GitHub doesn't tell.
+    Unknown,
 }
 
 /// Its texts must not get into a log.

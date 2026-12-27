@@ -14,7 +14,7 @@ use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};
-use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Sha, Subject, in_quotes};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, in_quotes};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
     AboutRepo, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, PortError, PrTexts, Sent,
@@ -462,6 +462,13 @@ impl GitHub for GitHubAccount {
     async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         let login = self.login_now();
         login.read(async |cloud| cloud.about_repo(repo).await).await
+    }
+
+    async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
+        let login = self.login_now();
+        login
+            .read(async |cloud| cloud.may_write(repo, person).await)
+            .await
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {

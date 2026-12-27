@@ -73,6 +73,7 @@ pub(super) fn remark(author: Person, at: Timestamp, text: &str) -> Remark {
         id: RemarkId(String::new()),
         author,
         from_ai: false,
+        is_bot: false,
         kind: RemarkKind::Thread,
         at,
         edited: None,
@@ -96,6 +97,7 @@ fn thread(author: Person, at: Timestamp, (path, line): (&str, u32), text: &str) 
         about: Some((line, line)),
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -132,6 +134,7 @@ pub(super) fn below(remark: Remark, kind: ThreadKind) -> Thread {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: false,
             resolve: false,
@@ -144,6 +147,7 @@ pub(super) fn below(remark: Remark, kind: ThreadKind) -> Thread {
 fn from_ai(thread: Thread) -> Thread {
     let remarks = thread.remarks.into_iter().map(|remark| Remark {
         from_ai: true,
+        is_bot: true,
         ..remark
     });
     Thread {

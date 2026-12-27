@@ -4,12 +4,12 @@ use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
 use crate::domain::proof::CriterionId;
-use crate::domain::review::{AiFinding, Decision, Found, ReviewAnswer};
+use crate::domain::review::{AiFinding, Decision, Found, LONGEST_COMMENT, ReviewAnswer};
 use crate::domain::work::{FindingId, Open, Picked};
-use crate::domain::{Remark, RemarkId, Thread};
+use crate::domain::{Remark, RemarkId, TalkAnswers};
 
 /// In characters. A longer one is hardly about one thing.
-const LONGEST: usize = 4_000;
+const LONGEST: usize = LONGEST_COMMENT;
 /// The newest ones say how it stands.
 const MOST_REPLIES: usize = 5;
 /// In characters.
@@ -136,7 +136,13 @@ fn criterion<'a>(finding: &AiFinding, criteria: &'a [String]) -> Option<&'a str>
     found.map(String::as_str)
 }
 
-pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result<Comment, NotTold> {
+/// `answers` are those in the same talk.
+pub(super) fn remark(
+    id: &RemarkId,
+    known: &PointFacts,
+    answers: Option<&TalkAnswers>,
+    texts: &Texts,
+) -> Result<Comment, NotTold> {
     let threads = known.talk.iter().flat_map(|talk| &talk.threads);
     let mut all = threads.flat_map(|thread| thread.remarks.iter().map(move |one| (thread, one)));
     let (thread, remark) = all.find(|(_, one)| one.id == *id).ok_or(NotTold::NotRead)?;
@@ -151,7 +157,9 @@ pub(super) fn remark(id: &RemarkId, known: &PointFacts, texts: &Texts) -> Result
         return Err(NotTold::NotRead);
     }
     let mut data = with_text(&text, is_whole && !remark.is_cut);
-    add_replies(&mut data, thread, remark, texts);
+    if let Some(answers) = answers {
+        add_replies(&mut data, answers, remark, texts);
+    }
     if let Some(place) = &thread.place {
         add_place(&mut data, &place.path, place.line, texts);
         if thread.is_outdated {
@@ -185,8 +193,13 @@ fn with_text(text: &str, is_whole: bool) -> Value {
 }
 
 /// What people have answered since, which can speak against it.
-fn add_replies(data: &mut Value, thread: &Thread, remark: &Remark, texts: &Texts) {
-    let replies = thread.answers_of_people(&remark.id);
+fn add_replies(data: &mut Value, answers: &TalkAnswers, remark: &Remark, texts: &Texts) {
+    let unread = answers.unread(&remark.id);
+    if unread > 0 {
+        data["unread_replies"] = unread.into();
+    }
+    let replies = answers.to(&remark.id).into_iter();
+    let replies = replies.filter(|one| one.has_words());
     let replies = replies.map(|one| texts.start(&one.text, LONGEST_REPLY).0);
     let replies: Vec<String> = replies.collect();
     if replies.is_empty() {

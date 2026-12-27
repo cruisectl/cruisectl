@@ -13,7 +13,8 @@ use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::pr_text::Places;
-use crate::domain::weakened::{Agreed, FilePair, WeakChange};
+use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
     WorkPlace,
@@ -183,6 +184,26 @@ pub trait Folders: Send + Sync {
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure>;
+
+    /// The tests that these proposals name, as the files of the commit have them.
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure>;
+
+    /// A file as the commit has it. `None` if it has none with this path.
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure>;
+
+    /// Whether `new`, a commit of the work, comes after `old`. `false` for one that the
+    /// repo doesn't have, since our own ones are all there.
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure>;
 
     /// Deletes what a step that is over has left in the folder for itself, and the copy if
     /// it had one. If that isn't possible now, the next start of the engine does it.

@@ -54,6 +54,7 @@ impl World {
             id: id(name),
             author: lena(),
             from_ai: true,
+            is_bot: true,
             kind: RemarkKind::Thread,
             at: Timestamp::now(),
             place: None,
@@ -62,6 +63,7 @@ impl World {
             thread: Some(ThreadHead {
                 id: thread(),
                 is_resolved,
+                unread: 0,
             }),
         };
         let heads: Vec<_> = names.iter().map(head).collect();

@@ -13,6 +13,7 @@ mod quiet;
 mod review;
 mod temp;
 mod template;
+mod tests_at;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,7 +28,7 @@ pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
-pub(super) use self::live::{LiveFolders, Look, Opening};
+pub(super) use self::live::{LiveFolders, Look, NotOpen, Opening};
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, Runner, TestEnd, TestStop};
@@ -35,7 +36,8 @@ use crate::clean::clean;
 use crate::config::{HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
-use crate::domain::weakened::WeakChange;
+use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
@@ -188,6 +190,28 @@ impl Folders for GitFolders {
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         self.changed_by(work, commit).await
+    }
+
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure> {
+        self.find_tests(work, commit, proposals).await
+    }
+
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure> {
+        self.read_text(work, commit, path).await
+    }
+
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        self.comes_before(work, old, new).await
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
@@ -383,7 +407,7 @@ fn names_of(folder: &Path) -> Vec<String> {
 
 /// The folders with programs that the user has named. Without one of them the tests could
 /// only fail, and an agent would try to repair that in the code.
-async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+pub(super) async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
     let tools = repo.tools.clone();
     let home = std::env::home_dir();
     let find = move || {

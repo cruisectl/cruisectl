@@ -58,6 +58,9 @@ pub trait Sources: Send + Sync {
 
     /// What matters for the pull request.
     async fn pr(&self, saved: &SavedWork) -> Result<PrMeans, Failure>;
+
+    /// The accounts that the settings call an AI.
+    async fn ai_reviewers(&self) -> Result<Vec<String>, Failure>;
 }
 
 /// What a work may use.
@@ -436,7 +439,7 @@ impl Script for Words {
         let story = self.sources.story(saved).await?;
         // The story can take minutes, and until then a check can have passed.
         let fix = if step == Step::Fix {
-            let known = self.on_github(&saved.work, open).await?;
+            let known = self.on_github(saved, open).await?;
             Some(self.order(&saved.work, record, &story, &known).await?)
         } else {
             None

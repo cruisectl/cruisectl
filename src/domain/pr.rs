@@ -144,6 +144,10 @@ pub struct RemarkHead {
     pub id: RemarkId,
     pub author: Person,
     pub from_ai: bool,
+    /// Whether GitHub calls its author a bot. A person can have the name of one, and an older
+    /// copy doesn't tell.
+    #[serde(default)]
+    pub is_bot: bool,
     pub kind: RemarkKind,
     pub at: Timestamp,
     /// `None` if it is about the whole pull request.
@@ -162,6 +166,9 @@ pub struct RemarkHead {
 pub struct ThreadHead {
     pub id: ThreadId,
     pub is_resolved: bool,
+    /// See [`Thread::unread`](super::Thread::unread).
+    #[serde(default)]
+    pub unread: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

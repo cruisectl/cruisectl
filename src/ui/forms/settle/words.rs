@@ -4,12 +4,12 @@
 //! has one, or it could pass for a sentence of ours that asks for a yes.
 
 use crate::clean::clean_code;
-use crate::domain::BAR;
 use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
-use crate::domain::work::{AskedPoint, Dispute, Open};
+use crate::domain::work::{Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswers};
+use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
 use crate::ui::text::{chop, clean, wrap};
 
@@ -186,6 +186,89 @@ pub fn last_words(writer: &str, words: &str) -> Vec<Text> {
         .collect()
 }
 
+/// Whether the user only has to decide because of what people have written, there or in the
+/// comment itself.
+pub fn is_answered(asked: &AskedPoint) -> bool {
+    let answers = &asked.answers;
+    let has_answers = !answers.shown.is_empty() || answers.unread > 0;
+    asked.reason.is_none() && (has_answers || asked.echo.is_possible())
+}
+
+fn of_echo(echo: &Echo) -> Vec<Text> {
+    let named = |name: &String| named_person(&clean(name));
+    let mut texts = Vec::new();
+    if let Some(bot) = &echo.bot {
+        texts.push(if bot.ends_with("[bot]") {
+            format!(
+                "In a public repo, everybody can get a bot to repeat their words, and {} isn't in \
+                 your settings. Look whether an agent should do what it says. If you trust this bot, \
+                 add its name to ai_reviewers there, and you aren't asked about each of its comments.",
+                named(bot)
+            )
+        } else {
+            format!(
+                "Your settings count {} as an AI, but this is the account of a person, and GitHub \
+                 doesn't confirm that they may change this repo. Look whether an agent should do \
+                 what they say.",
+                named(bot)
+            )
+        });
+    }
+    if let Some(stranger) = &echo.stranger {
+        texts.push(format!(
+            "{} wrote in this thread before the AI did, or in another one where it said the same. \
+             GitHub doesn't confirm that they may change this repo. The AI can have repeated their \
+             words. Look whether an agent should do what it says.",
+            named(stranger)
+        ));
+    }
+    let texts = texts.into_iter().map(ours);
+    texts.flat_map(|text| [Text::Gap, text]).collect()
+}
+
+fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
+    let mut texts = Vec::new();
+    if answers.more > 0 {
+        let more = count(answers.more, "answer", "answers");
+        let from = match answers.more_with_say {
+            0 => "of people who can't change this repo",
+            all if all == answers.more => "of people who may be allowed to change this repo",
+            _ => "and some are of people who may be allowed to change this repo",
+        };
+        let text = format!("Not shown here: {more}, {from}. Read them on GitHub.");
+        texts.extend([Text::Gap, ours(text)]);
+    }
+    for answer in &answers.shown {
+        let name = named_person(&clean(&answer.name));
+        let start = match answer.who {
+            Answerer::User => "You have answered".into(),
+            Answerer::Writer => format!("{name} may change this repo and has answered"),
+            Answerer::Reader => format!("{name} can't change this repo and has answered"),
+            Answerer::Unknown => format!(
+                "{name} has answered, and GitHub doesn't tell whether they may change this repo"
+            ),
+        };
+        texts.push(Text::Gap);
+        if clean(&answer.text).trim().is_empty() {
+            let text = format!("{start}. That can't be shown here, so read it on GitHub.");
+            texts.push(ours(text));
+        } else {
+            texts.push(ours(format!("{start}:")));
+            texts.extend(quoted(&answer.text));
+        }
+    }
+    if answers.unread > 0 {
+        let unread = count(
+            answers.unread,
+            "newer answer that cruisectl hasn't read",
+            "newer answers that cruisectl hasn't read",
+        );
+        let text = format!("GitHub has {unread}. Read them there before you decide.");
+        texts.extend([Text::Gap, ours(text)]);
+    }
+    texts
+}
+
 pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = match &asked.finding {
         Some(finding) => of_finding(asked, finding, agents),
@@ -197,6 +280,8 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
             }
         })],
     };
+    texts.extend(of_echo(&asked.echo));
+    texts.extend(of_persons(&asked.answers));
     if let Some(reason) = &asked.reason {
         let start = format!("{} says why this is wrong:", agents.writer());
         texts.extend([Text::Gap, ours(start)]);
@@ -206,7 +291,10 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
         texts.extend(of_reply(finding, agents));
     }
     texts.extend(of_answer(asked));
-    texts.extend(of_review(dispute, agents));
+    // It says nothing about a comment that it wasn't given.
+    if !is_answered(asked) {
+        texts.extend(of_review(dispute, agents));
+    }
     texts
 }
 
@@ -241,6 +329,10 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
     };
     let mut texts = vec![ours(start)];
     texts.extend(quoted(finding.words.as_str()));
+    if matches!(asked.point, Open::Remark(_)) && finding.words.can_go_on() {
+        let more = "There can be more of it on GitHub, but an agent gets no more than this.";
+        texts.push(ours(more));
+    }
     let about = match finding.about {
         About::Code => None,
         About::NotDone => {

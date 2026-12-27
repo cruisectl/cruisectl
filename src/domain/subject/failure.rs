@@ -1,8 +1,9 @@
 //! Why a run failed, and the log of a job.
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{Finding, LogLine, Source};
+use crate::domain::{Finding, Job, LogLine, RunState, Source};
 
 /// So many lines are shown before the message, and as many after it.
 const AROUND: usize = 10;
@@ -12,21 +13,76 @@ pub struct Failure {
     /// The cause comes first. Of too many, the last ones have neither a finding nor
     /// a log, because nobody read them. Empty if no job failed.
     pub jobs: Vec<FailedJob>,
+    /// Those that didn't fail, without their steps. Only of a run that hasn't failed
+    /// itself: what matters about the others are the jobs above.
+    pub rest: Vec<Job>,
+    /// The tests that the logs above name, and where else they failed.
+    pub tests: FailedTests,
     /// Whether the workflow file is broken, so that there are no jobs.
     pub is_workflow_broken: bool,
-    /// Whether the run isn't over, so that more jobs can fail.
-    pub is_running: bool,
+    /// How the attempt stood when GitHub was asked, which can be newer than the list
+    /// of runs.
+    pub state: RunState,
     /// Why some jobs of the run are missing. One of them may have failed first.
     pub missing: Option<NoJobs>,
 }
 
 impl Failure {
+    /// Whether the run isn't over, so that more jobs can fail.
+    pub fn is_running(&self) -> bool {
+        self.state.is_going_on()
+    }
+
+    /// Whether the run is over and there is nothing to explain.
+    pub fn has_ended_well(&self) -> bool {
+        !self.is_running() && !self.state.has_failed()
+    }
+
     /// Whether another question would bring nothing new: an attempt that is over
-    /// never fails in another way.
+    /// never fails in another way. But its tests can fail in other runs.
     pub fn is_final(&self) -> bool {
         let is_final = |job: &FailedJob| !job.lacks_notes && job.log.is_final();
-        !self.is_running && self.missing != Some(NoJobs::Failed) && self.jobs.iter().all(is_final)
+        !self.is_running()
+            && self.tests.shown.is_empty()
+            && self.missing != Some(NoJobs::Failed)
+            && self.jobs.iter().all(is_final)
     }
+}
+
+/// Tests that failed in one run, compared with the other runs of its repo whose
+/// failures were read before. Nobody reads old logs only for this.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FailedTests {
+    /// Those that failed elsewhere too come first.
+    pub shown: Vec<FailedTest>,
+    /// So many more have failed.
+    pub more: usize,
+    /// With so many other runs they were compared.
+    pub compared: usize,
+    /// Of so many of these, not everything that failed is known. So a test that is
+    /// missing there can have failed all the same.
+    pub in_part: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FailedTest {
+    /// As the log has it.
+    pub name: String,
+    /// The newest one of each branch, and the newest first.
+    pub elsewhere: Vec<FailedIn>,
+    /// On so many more branches it failed.
+    pub more: usize,
+}
+
+/// A run in which a test failed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FailedIn {
+    pub run: u64,
+    pub attempt: u32,
+    /// With its owner, if it is one of a fork.
+    pub branch: String,
+    /// When it started.
+    pub at: Timestamp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -96,6 +96,7 @@ fn hub_with(remarks: Vec<RemarkHead>) -> Hub {
 fn of_ai(number: i64) -> RemarkHead {
     RemarkHead {
         from_ai: true,
+        is_bot: true,
         ..remark(lena(), number)
     }
 }
@@ -157,6 +158,7 @@ fn talk_of(head: &RemarkHead) -> Talk {
         id: head.id.clone(),
         author: head.author.clone(),
         from_ai: head.from_ai,
+        is_bot: head.is_bot,
         kind: head.kind,
         at: head.at,
         edited: head.edited,
@@ -173,6 +175,7 @@ fn talk_of(head: &RemarkHead) -> Talk {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -235,6 +238,7 @@ fn the_plan_for_a_merge_sees_a_remark_that_the_list_lacks() {
         thread: Some(ThreadHead {
             id: ThreadId("PRRT_1".into()),
             is_resolved: true,
+            unread: 0,
         }),
         ..of_ai(number)
     };

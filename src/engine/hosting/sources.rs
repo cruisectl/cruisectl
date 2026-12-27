@@ -178,6 +178,15 @@ impl Sources for Now {
             model,
         })
     }
+
+    async fn ai_reviewers(&self) -> Result<Vec<String>, Failure> {
+        let read = self.settings.read(true).await;
+        let (config, _) = read.map_err(|why| Failure {
+            again: true,
+            ..question(&why)
+        })?;
+        Ok(config.github.ai_reviewers)
+    }
 }
 
 /// The kind of the story at the handover, if the board had one.

@@ -109,7 +109,8 @@ async fn work_that_can_not_be_imported_stops_the_next_agent() {
     );
 
     let aside = world.folders.put_agent_aside(folder.branch()).await;
-    assert_eq!(aside, Ok(()));
+    let aside = aside.expect("aside").expect("where it is now");
+    assert!(aside.join("HEAD").exists());
     assert!(!agent.git.exists());
     world.prepare(&folder).await;
 }

@@ -21,6 +21,7 @@ fn thread(name: &str, second: i64) -> Thread {
         id: id(name),
         author: lena(),
         from_ai: true,
+        is_bot: true,
         kind: RemarkKind::Thread,
         at: at(second),
         edited: None,
@@ -40,6 +41,7 @@ fn thread(name: &str, second: i64) -> Thread {
         about: Some((8, 8)),
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -188,5 +190,47 @@ fn only_a_rejection_counts_for_a_repeat() {
         let later = own(later, None);
         assert_eq!(after(&[("A", old.clone()), ("B", later.clone())]), None);
         assert_eq!(after(&[("A", old.clone()), ("C", later)]), None);
+    }
+}
+
+/// Both ways, since the user can be asked about any of them.
+#[test]
+fn an_answer_to_one_of_them_is_one_to_all_that_say_the_same() {
+    let answer = |name: &str, second| Remark {
+        from_ai: false,
+        is_bot: false,
+        ..thread(name, second).remarks.remove(0)
+    };
+    let mut threads = vec![thread("A", 1), thread("B", 3), thread("C", 5)];
+    threads[0].remarks.push(answer("late", 6));
+    threads[1].remarks.push(answer("early", 4));
+    (threads[0].unread, threads[2].unread) = (1, 2);
+    let mut other = thread("D", 3);
+    other.place.as_mut().expect("a place").line = Some(11);
+    other.remarks.push(answer("other", 4));
+    threads.push(other);
+    let talk = Talk {
+        threads,
+        has_pending_review: false,
+        is_cut: false,
+        is_refused: false,
+    };
+    for (name, same, answers, unread) in [
+        ("A", "BC", ["early", "late"].as_slice(), 3),
+        ("B", "AC", &["early", "late"], 3),
+        ("C", "AB", &["early", "late"], 3),
+        ("D", "", &["other"], 0),
+        ("nobody", "", &[], 0),
+    ] {
+        let (known, id) = (Same::of(&talk.repeats()), id(name));
+        let others = ["A", "B", "C", "D"]
+            .into_iter()
+            .filter(|other| *other != name);
+        let others = others.filter(|other| known.are(&id, &RemarkId((*other).into())));
+        assert_eq!(others.collect::<String>(), same, "{name}");
+        let found = talk.answers().to(&id).into_iter();
+        let found: Vec<&str> = found.map(|one| &*one.id.0).collect();
+        assert_eq!(found, answers, "{name}");
+        assert_eq!(talk.answers().unread(&id), unread, "{name}");
     }
 }

@@ -42,7 +42,7 @@ fn every_row_says_why_and_for_how_long() {
         ),
         (
             "Deploy production  billin… v2.14.0",
-            ["deployment waits", "25m"],
+            ["deploy to production waits", "25m"],
         ),
         ("Add rate limit", ["claude works", "12m"]),
         ("Audit log endpoint", ["waiting for Lena", "5d!"]),
@@ -223,7 +223,8 @@ fn a_waiting_deployment_loses_its_repo_before_its_version() {
         data.runs[2].repo = repo.into();
         data.runs[2].workflow = workflow.into();
         let ui = open(":work", data);
-        ui.lines().swap_remove(line_of(&ui, "deployment waits"))
+        ui.lines()
+            .swap_remove(line_of(&ui, "deploy to production waits"))
     };
 
     let full = row("billing", "Deploy production");

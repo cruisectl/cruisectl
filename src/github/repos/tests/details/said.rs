@@ -339,6 +339,8 @@ async fn all_three_kinds_are_shown() {
     assert_eq!(first.remarks[0].answer, Some(Answered::Resolved));
     let is_ai: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].from_ai).collect();
     assert_eq!(is_ai, [true, false, false]);
+    let is_bot: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].is_bot).collect();
+    assert_eq!(is_bot, [true, false, false]);
     let open: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].open).collect();
     assert_eq!(open, [false, true, true]);
     assert!(!talk.is_cut);
@@ -419,6 +421,8 @@ async fn a_thread_with_too_many_comments_is_a_doubt() {
     let mut long = thread(false, &[comment("1", &jonas(), EARLY)]);
     long["comments"]["totalCount"] = json!(60);
     let pr = read(with(&json!({"threads": [long.clone()]}))).await;
+    let heads = pr.remarks.as_deref().expect("the heads");
+    assert_eq!(heads[0].thread.as_ref().expect("a thread").unread, 59);
     assert_eq!(unproven(&pr), [Gap::MoreThanWeRead("comments".into())]);
 
     long["isResolved"] = json!(true);
@@ -466,6 +470,7 @@ async fn a_remark_about_lines_names_its_thread() {
         let its = ThreadHead {
             id: ThreadId("PRRT_1".into()),
             is_resolved,
+            unread: 0,
         };
         assert_eq!(threads, [Some(its), None]);
     }

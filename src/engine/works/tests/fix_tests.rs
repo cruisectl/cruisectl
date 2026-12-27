@@ -8,14 +8,14 @@ use super::*;
 use crate::domain::review::{Decision, FindingState};
 use crate::domain::samples;
 use crate::domain::{
-    Answered, FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId,
-    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    Answered, FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, LogLine, Remark,
+    RemarkId, RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::hosting::seen;
 use crate::secrets::Secret;
 
 const ERROR: &str = "error: no fix";
-const TOKEN: &str = "ghp_0123456789";
+pub const TOKEN: &str = "ghp_0123456789";
 const RUN: u64 = 1;
 
 fn log(count: usize) -> Log {
@@ -62,12 +62,14 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
     WhyFailed {
         jobs,
         is_workflow_broken: false,
-        is_running: false,
+        state: crate::domain::RunState::Failed,
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: None,
     }
 }
 
-fn remark(id: &str, text: &str) -> Remark {
+pub fn remark(id: &str, text: &str) -> Remark {
     Remark {
         by_agent: false,
         id: RemarkId(id.into()),
@@ -76,6 +78,7 @@ fn remark(id: &str, text: &str) -> Remark {
             name: "Copilot".into(),
         },
         from_ai: true,
+        is_bot: true,
         kind: RemarkKind::Thread,
         at: fixtures::at(1),
         edited: None,
@@ -98,6 +101,7 @@ fn talk(remarks: Vec<Remark>) -> Talk {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,
@@ -992,7 +996,7 @@ async fn only_checks_that_have_failed_by_now_are_told() {
     let (stage, id) = office([finds_nothing()]).await;
     stage.until_phase(id, Phase::Clean).await;
     let words = stage.words();
-    let work = stage.saved(id).work;
+    let saved = stage.saved(id);
     let told = |name: &str, run, job| Open::Check {
         name: name.into(),
         run,
@@ -1022,7 +1026,7 @@ async fn only_checks_that_have_failed_by_now_are_told() {
         told("other", None, None),
     ];
 
-    let known = words.on_github(&work, &points).await.expect("GitHub");
+    let known = words.on_github(&saved, &points).await.expect("GitHub");
 
     let now = [told("rerun", Some(3), new)];
     let expected = [
@@ -1047,7 +1051,7 @@ async fn only_checks_that_have_failed_by_now_are_told() {
 async fn a_whole_run_without_a_failed_job_is_not_told() {
     let (stage, id) = office([finds_nothing()]).await;
     stage.until_phase(id, Phase::Clean).await;
-    let (words, work) = (stage.words(), stage.saved(id).work);
+    let (words, saved) = (stage.words(), stage.saved(id));
     let run = |id| Open::Check {
         name: "CI".into(),
         run: Some(id),
@@ -1058,6 +1062,8 @@ async fn a_whole_run_without_a_failed_job_is_not_told() {
         ..failure(vec![])
     };
     let unread = WhyFailed {
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: Some(crate::domain::NoJobs::Failed),
         ..failure(vec![])
     };
@@ -1068,7 +1074,7 @@ async fn a_whole_run_without_a_failed_job_is_not_told() {
         (24, unread),
     ]);
     let points = [run(20), run(21), run(22), run(23), run(24)];
-    let known = words.on_github(&work, &points).await.expect("GitHub");
+    let known = words.on_github(&saved, &points).await.expect("GitHub");
     let is_told: Vec<bool> = known
         .checks
         .iter()
@@ -1083,7 +1089,7 @@ async fn a_whole_run_without_a_failed_job_is_not_told() {
 async fn no_more_runs_are_read_than_an_order_can_name() {
     let (stage, id) = office([finds_nothing()]).await;
     stage.until_phase(id, Phase::Clean).await;
-    let (words, work) = (stage.words(), stage.saved(id).work);
+    let (words, saved) = (stage.words(), stage.saved(id));
     let point = |run| Open::Check {
         name: format!("run {run}"),
         run: Some(run),
@@ -1091,7 +1097,7 @@ async fn no_more_runs_are_read_than_an_order_can_name() {
     };
     let points: Vec<Open> = (100..400).map(point).collect();
 
-    let known = words.on_github(&work, &points).await.expect("GitHub");
+    let known = words.on_github(&saved, &points).await.expect("GitHub");
 
     assert_eq!(stage.world.truth().looked.len(), 50);
     assert_eq!(known.now(&points), points[..50]);
@@ -1104,7 +1110,7 @@ async fn no_more_runs_are_read_than_an_order_can_name() {
 async fn a_check_with_too_many_runs_is_told_all_the_same() {
     let (stage, id) = office([finds_nothing()]).await;
     stage.until_phase(id, Phase::Clean).await;
-    let (words, work) = (stage.words(), stage.saved(id).work);
+    let (words, saved) = (stage.words(), stage.saved(id));
     let failed = |run, job| Check {
         run: Some(run),
         workflow_id: Some(run),
@@ -1122,7 +1128,7 @@ async fn a_check_with_too_many_runs_is_told_all_the_same() {
     };
 
     let points = [old];
-    let known = words.on_github(&work, &points).await.expect("GitHub");
+    let known = words.on_github(&saved, &points).await.expect("GitHub");
 
     assert!(!known.now(&points).is_empty());
     let looked = stage.world.truth().looked.clone();
@@ -1158,7 +1164,7 @@ async fn a_fix_without_an_agent_costs_nothing() {
 
 /// Whether it speaks against the change, nobody can tell for sure.
 #[tokio::test(start_paused = true)]
-async fn the_user_hears_of_a_change_although_a_person_has_answered() {
+async fn the_user_hears_of_a_change_although_they_have_answered() {
     let page_after = async |turn: Turn, replies: Vec<Remark>| {
         let mut plan = remarked("Rounds \"down\".");
         let thread = &mut plan.talk.as_mut().expect("a talk").threads[0];
@@ -1176,13 +1182,18 @@ async fn the_user_hears_of_a_change_although_a_person_has_answered() {
             _ => panic!("it should be done"),
         }
     };
-    let of_person = |id: &str, text: &str| Remark {
+    let of_user = |id: &str, text: &str| Remark {
+        author: Person {
+            id: ME.into(),
+            name: "alex".into(),
+        },
         from_ai: false,
+        is_bot: false,
         ..remark(id, text)
     };
     let (first, last) = (
-        of_person("r2", "Why?"),
-        of_person("r3", &format!("Leave it, {TOKEN}.")),
+        of_user("r2", "Why?"),
+        of_user("r3", &format!("Leave it, {TOKEN}.")),
     );
     let of_ai = Remark {
         answer: Some(Answered::Resolved),
@@ -1192,7 +1203,7 @@ async fn the_user_hears_of_a_change_although_a_person_has_answered() {
 
     let words = page_after(Turn::fixes("+up"), vec![first.clone(), last, of_ai.clone()]).await;
     let words = words.expect("words");
-    assert!(words.contains("a person has answered"), "{words}");
+    assert!(words.contains("that you have answered"), "{words}");
     let both = "\"Rounds 'down'.\", answered with \"Leave it, ***.\"";
     assert!(words.contains(both), "{words}");
 
@@ -1201,16 +1212,19 @@ async fn the_user_hears_of_a_change_although_a_person_has_answered() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn only_what_was_changed_is_named_if_people_have_answered_more() {
+async fn only_what_was_changed_is_named_if_the_user_has_answered_more() {
     let mut plan = remarked("Rounds down.");
     let thread = &mut plan.talk.as_mut().expect("a talk").threads[0];
-    let person = Remark {
+    let mine = Remark {
+        author: Person {
+            id: ME.into(),
+            name: "alex".into(),
+        },
         from_ai: false,
+        is_bot: false,
         ..remark("r3", "Leave both.")
     };
-    thread
-        .remarks
-        .extend([remark("r2", "Forgets yen."), person]);
+    thread.remarks.extend([remark("r2", "Forgets yen."), mine]);
     let mixed = json!({ "cannot": null, "answers": [
         { "number": 1, "how": "fixed", "reason": null },
         { "number": 2, "how": "rejected", "reason": "It should stay" },

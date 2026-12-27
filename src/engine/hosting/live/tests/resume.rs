@@ -10,6 +10,7 @@ use crate::agent::live::NotOpened;
 use crate::domain::{
     Actor, AgentAnswer, AgentRequest, How, JiraAccount, OpenWork, Session, SessionState,
 };
+use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
 use crate::store::{Program, SavedSession};
 
@@ -137,6 +138,24 @@ async fn an_agent_goes_on_with_its_conversation_in_the_same_folder() {
     started(stage.resume(second).await);
     let again = stage.fake.job().conversation;
     assert_eq!(again.id, before.conversation.id);
+}
+
+/// The form asks, and nothing asks here.
+#[tokio::test]
+async fn an_agent_whose_commits_were_taken_out_does_not_go_on_and_the_user_hears_where_to_ask() {
+    let stage = Stage::new().await;
+    let first = stage.ended().await;
+    let (why, instead) = ("It has a commit.".into(), "Merge it.".into());
+    stage.fake.now().opens = Err(NotOpen::NeedsFresh { why, instead });
+    let done = stage.fake.did().len();
+
+    let why = failed(stage.resume(first).await);
+
+    assert!(why.starts_with("It has a commit. Start an agent"), "{why}");
+    let looked = format!("branch of {REPO}");
+    let opened = format!("open {REPO} {BRANCH}");
+    assert_eq!(stage.fake.did()[done..], [looked, opened]);
+    assert!(stage.session(first).can_resume);
 }
 
 #[tokio::test]
@@ -303,12 +322,30 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_go_on() {
 }
 
 #[tokio::test]
+async fn an_agent_does_not_go_on_with_what_is_taken_out_meanwhile() {
+    for index in 0..3 {
+        let stage = Stage::new().await;
+        let line = stage.give_all()[index];
+        let id = stage.ended().await;
+        stage.take_out_meanwhile(line);
+
+        let why = failed(stage.resume(id).await);
+
+        assert!(
+            why.starts_with("Your settings changed meanwhile"),
+            "{line}{why}"
+        );
+        assert!(stage.session(id).can_resume);
+    }
+}
+
+#[tokio::test]
 async fn an_agent_that_can_not_go_on_leaves_nothing_and_can_be_tried_again() {
     let stage = Stage::new().await;
     let id = stage.ended().await;
     let sessions = stage.snapshot().sessions.len();
 
-    stage.fake.now().opens = Err(failure("The disk is full"));
+    stage.fake.now().opens = Err(failure("The disk is full").into());
     assert_eq!(failed(stage.resume(id).await), "The disk is full.");
     stage.fake.now().opens = Ok(());
 

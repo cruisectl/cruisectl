@@ -84,6 +84,7 @@ impl Engine {
             job,
             claim,
             resumes: Some(session),
+            fresh: None,
         };
         self.launch(host, live, account, ready, screen).await
     }

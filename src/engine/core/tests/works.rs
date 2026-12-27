@@ -91,11 +91,8 @@ fn of_repo(rest: &str) -> String {
 
 impl Office {
     /// The works aren't running yet.
-    async fn closed(plan: Plan) -> Self {
-        let plan = Plan {
-            me: Some(ME.into()),
-            ..plan
-        };
+    async fn closed(mut plan: Plan) -> Self {
+        plan.people.me = Some(ME.into());
         let home = tempfile::tempdir().expect("temp dir");
         std::fs::create_dir(home.path().join("billing")).expect("create");
         Self {
@@ -109,7 +106,7 @@ impl Office {
     }
 
     async fn open(plan: Plan) -> Self {
-        let mut office = Self::closed(plan).await;
+        let mut office = Box::pin(Self::closed(plan)).await;
         office.run();
         office.until("loaded", |now| now.works.is_some()).await;
         office

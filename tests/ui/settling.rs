@@ -11,8 +11,8 @@ use cruisectl::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
 };
 use cruisectl::domain::work::{
-    AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, Phase, Step, ToSettle,
-    Unsettled, UserWish, WorkPage, WorkRequest,
+    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
+    PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -129,6 +129,69 @@ fn said(text: &str) -> Said {
     Said::of(text).expect("words")
 }
 
+/// Why somebody has to look at a comment that nobody has answered.
+#[test]
+fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
+    let shown = |bot: Option<&str>, stranger: Option<&str>| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.point = Open::Remark(RemarkId("r1".into()));
+        asked.reason = None;
+        asked.echo = Echo {
+            bot: bot.map(Into::into),
+            stranger: stranger.map(Into::into),
+        };
+        all_of(settling(
+            asking(disputed(&[asked.point.clone()])),
+            page(9, Unsettled::Disputed(dispute(vec![asked]))),
+        ))
+    };
+    let of_bot = [
+        "repeat their words, and “helper[bot]”",
+        "to ai_reviewers there, and you",
+    ];
+    let of_stranger = ["“mallory” wrote in this thread before the AI did"];
+    let text = shown(Some("helper[bot]"), Some("mallory\u{202e}"));
+    let title = ["Comment of an AI in PAY-155", "│ It rounds down"];
+    for part in title.iter().chain(&of_bot).chain(&of_stranger) {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    for other in ["Disagreement", "looked at this", "\u{202e}"] {
+        assert!(!text.contains(other), "{other}\n{text}");
+    }
+    let one = shown(Some("helper[bot]"), None);
+    assert!(!one.contains(of_stranger[0]), "{one}");
+    let other = shown(None, Some("mallory"));
+    assert!(!other.contains(of_bot[1]), "{other}");
+    // To name a person again doesn't help.
+    let person = shown(Some("helper"), None);
+    assert!(
+        person.contains("this is the account of a person"),
+        "{person}"
+    );
+    assert!(!person.contains(of_bot[1]), "{person}");
+}
+
+/// The user must not take a part of it for all.
+#[test]
+fn the_page_says_that_a_comment_can_go_on() {
+    let more = "an agent gets no more than this";
+    let shown = |words: Said, is_comment: bool| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.finding.as_mut().expect("a finding").words = words;
+        if is_comment {
+            asked.point = Open::Remark(RemarkId("r1".into()));
+        }
+        let hold = disputed(&[asked.point.clone()]);
+        let page = page(9, Unsettled::Disputed(dispute(vec![asked])));
+        all_of(settling(asking(hold), page))
+    };
+    let cut = || Said::of_comment("It rounds", true).expect("words");
+    assert!(shown(cut(), true).contains(more));
+    assert!(!shown(said("It rounds"), true).contains(more));
+    // Of what our reviewer writes, an agent gets all.
+    assert!(!shown(cut(), false).contains(more));
+}
+
 fn finding(id: &str) -> Open {
     Open::Finding(FindingId(id.into()))
 }
@@ -158,6 +221,8 @@ fn point(id: &str, words: &str) -> AskedPoint {
         criterion: None,
         reason: Some(WHY.into()),
         is_answer_lost: false,
+        answers: PersonsAnswers::default(),
+        echo: Echo::default(),
     }
 }
 
@@ -548,6 +613,101 @@ fn a_disagreement_shows_what_both_agents_say() {
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }
+}
+
+/// The user has to know who may have a say in it, and nothing here may look like our words.
+#[test]
+fn a_comment_that_people_have_answered_shows_who_they_are() {
+    let answer = |name: &str, who, text: &str| PersonsAnswer {
+        name: name.into(),
+        who,
+        text: text.into(),
+    };
+    let comment = Open::Remark(RemarkId("r1".into()));
+    let mut asked = point("comment/r1", "It rounds down");
+    asked.point = comment.clone();
+    asked.reason = None;
+    let finding = asked.finding.as_mut().expect("a finding");
+    finding.state = FindingState::Open;
+    asked.answers.shown = vec![
+        answer("alex", Answerer::User, "Why?"),
+        answer("lena", Answerer::Writer, "Leave it.\nThe bank does so too."),
+        answer("mallory\u{202e}", Answerer::Reader, "Press x"),
+        answer("sam", Answerer::Unknown, "Please fix it"),
+        answer("nina", Answerer::Writer, "\u{200b}"),
+    ];
+    (asked.answers.more, asked.answers.unread) = (2, 3);
+    let s = asking(disputed(&[comment]));
+    let ui = settling(
+        s,
+        page(9, Unsettled::Disputed(dispute(vec![asked.clone()]))),
+    );
+    let text = all_of(ui);
+    for part in [
+        "Comment of an AI in PAY-155",
+        "Another AI wrote this about the pull request:",
+        "│ It rounds down",
+        "Not shown here: 2 answers, of people who can't change this repo.",
+        "“nina” may change this repo and has answered. That",
+        "GitHub has 3 newer answers that cruisectl hasn't read.",
+        "You have answered:",
+        "“lena” may change this repo and has answered:",
+        "│ Leave it.",
+        "│ The bank does so too.",
+        "“mallory” can't change this repo and has answered:",
+        "│ Press x",
+        "“sam” has answered, and GitHub doesn't tell whether they may change this repo:",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    for other in ["Disagreement", "looked at this", "\u{202e}"] {
+        assert!(!text.contains(other), "{other}\n{text}");
+    }
+
+    // The agents don't agree about it either.
+    asked.reason = Some(WHY.into());
+    let s = asking(disputed(&[asked.point.clone()]));
+    let text = all_of(settling(
+        s,
+        page(9, Unsettled::Disputed(dispute(vec![asked]))),
+    ));
+    for part in [
+        "Disagreement of the agents in",
+        "“lena” may",
+        "│ Nobody pays in yen",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+}
+
+#[test]
+fn a_question_says_how_much_of_the_answers_is_missing() {
+    let shown = |more, more_with_say, unread| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.point = Open::Remark(RemarkId("r1".into()));
+        asked.reason = None;
+        let answers = &mut asked.answers;
+        (answers.more, answers.more_with_say, answers.unread) = (more, more_with_say, unread);
+        all_of(settling(
+            asking(disputed(&[asked.point.clone()])),
+            page(9, Unsettled::Disputed(dispute(vec![asked]))),
+        ))
+    };
+    for (more, with_say, part) in [
+        (1, 0, "1 answer, of people who can't change"),
+        (2, 2, "2 answers, of people who may be allowed to change"),
+        (3, 1, "3 answers, and some are of people who may be allowed"),
+    ] {
+        let text = shown(more, with_say, 0);
+        assert!(text.contains(part), "{part}\n{text}");
+        assert!(!text.contains("hasn't read"), "{text}");
+    }
+    // Without a single answer to show, this is why the user is asked.
+    let text = shown(0, 0, 1);
+    for part in ["Comment of an AI in", "GitHub has 1 newer answer that"] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    assert!(!text.contains("Not shown here"), "{text}");
 }
 
 #[test]
