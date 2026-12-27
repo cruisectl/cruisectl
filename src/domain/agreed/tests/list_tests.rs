@@ -39,12 +39,12 @@ fn both_agents_agree_step_by_step() {
     assert_eq!(
         states(&list),
         [
-            settled(visa.clone()),
+            State::Settled(visa.clone()),
             State::Objected {
                 way: secrets,
                 objection: objection.clone()
             },
-            settled(button.clone())
+            State::Settled(button.clone())
         ]
     );
     assert_eq!(list.left(), Left::Reply);
@@ -52,11 +52,12 @@ fn both_agents_agree_step_by_step() {
 
     let better = a_test("reads the log after a payment");
     let list = replied(&json!([{ "number": 2, "check": better, "reason": null }]));
-    let instead = State::Settled {
-        way: test("reads the log after a payment"),
-        instead: Some(objection),
-    };
-    assert_eq!(states(&list), [settled(visa), instead, settled(button)]);
+    // Nobody has asked the reviewer about this one, so it isn't settled.
+    let other = changed(test("reads the log after a payment"), None);
+    assert_eq!(
+        states(&list),
+        [State::Settled(visa), other, State::Settled(button)]
+    );
     assert_eq!(list.left(), Left::Nothing);
 }
 
@@ -79,17 +80,54 @@ fn the_user_decides_with_both_sides_when_the_agents_do_not_agree() {
 
 #[test]
 fn an_objection_without_an_answer_goes_to_the_user() {
-    let list = objected().without_replies();
+    let list = objected().left_to_user(Left::Reply);
     let disputed = State::Disputed {
         way: run("Secrets"),
         objection: words("It never reads a log."),
         reason: None,
     };
     assert_eq!(state(&list, LOG), disputed);
-    assert_eq!(state(&list, VISA), settled(test("pays with a Visa card")));
+    assert_eq!(
+        state(&list, VISA),
+        State::Settled(test("pays with a Visa card"))
+    );
+}
 
-    // Nothing else goes to the user by it.
-    assert_eq!(proposed().without_replies(), proposed());
+/// Otherwise the list would wait for an agent for ever.
+#[test]
+fn what_no_agent_did_goes_to_the_user() {
+    let nobody_proposed = list().left_to_user(Left::Check);
+    assert_eq!(states(&nobody_proposed), vec![State::NotProposed; 3]);
+    assert_eq!(numbers(&nobody_proposed, Left::Decision), [1, 2, 3]);
+    assert_eq!(nobody_proposed.left(), Left::Decision);
+    assert_eq!(nobody_proposed.points()[0].way(), None);
+
+    let nobody_read = proposed().left_to_user(Left::Reading);
+    assert_eq!(state(&nobody_read, LOG), State::NotRead(run("Secrets")));
+    assert_eq!(numbers(&nobody_read, Left::Decision), [1, 2, 3]);
+    assert_eq!(nobody_read.points()[1].way(), Some(&run("Secrets")));
+
+    // A late answer changes neither.
+    let late = read_checks(&checks(), &list()).expect("an answer");
+    assert_eq!(nobody_proposed.clone().with(&late), nobody_proposed);
+    let late = read_objections(&objections(), &proposed()).expect("an answer");
+    assert_eq!(nobody_read.clone().with(&late), nobody_read);
+}
+
+#[test]
+fn only_what_an_agent_failed_to_do_goes_to_the_user() {
+    let others = [Left::Check, Left::Reading, Left::Reply, Left::Decision];
+    for list in [list(), proposed(), objected()] {
+        for left in others.into_iter().filter(|left| *left != list.left()) {
+            assert_eq!(list.clone().left_to_user(left), list, "{left:?}");
+        }
+    }
+
+    let four = criteria(&[VISA, LOG, LOOKS, "Amex works"]);
+    let list = replied(&kept()).for_story(&four);
+    let list = list.left_to_user(Left::Check);
+    assert_eq!(numbers(&list, Left::Decision), [2, 4]);
+    assert_eq!(list.left(), Left::Decision);
 }
 
 /// The user gets one question about all that is left.
@@ -99,18 +137,40 @@ fn the_user_comes_after_the_agents() {
     assert_eq!(numbers(&list, Left::Decision), [2]);
     assert_eq!(numbers(&list, Left::Check), [4]);
     assert_eq!(list.left(), Left::Check);
+
+    let answer = json!([{ "number": 4, "check": a_test("pays with Amex") }]);
+    let list = list
+        .clone()
+        .with(&read_checks(&answer, &list).expect("an answer"));
+    assert_eq!(list.left(), Left::Reading);
+    let answer = json!([{ "number": 4, "objection": "It only shows Visa." }]);
+    let list = list
+        .clone()
+        .with(&read_objections(&answer, &list).expect("an answer"));
+    assert_eq!(numbers(&list, Left::Decision), [2]);
+    assert_eq!(list.left(), Left::Reply);
 }
 
 #[test]
 fn the_check_of_the_user_counts_in_every_state() {
     let mine = || look("the log");
-    for list in [list(), proposed(), objected(), replied(&kept())] {
+    let better = json!([{ "number": 2, "check": a_test("reads the log"), "reason": null }]);
+    for list in [
+        list(),
+        list().left_to_user(Left::Check),
+        proposed(),
+        proposed().left_to_user(Left::Reading),
+        objected(),
+        replied(&kept()),
+        replied(&better),
+    ] {
         let list = decided(list, LOG, mine());
         assert_eq!(state(&list, LOG), State::ByUser(mine()));
         for left in [Left::Check, Left::Reading, Left::Reply, Left::Decision] {
             assert!(!numbers(&list, left).contains(&2), "{left:?}");
         }
-        assert_eq!(list.without_replies().points()[1].way(), Some(&mine()));
+        let list = list.left_to_user(Left::Nothing);
+        assert_eq!(list.points()[1].way(), Some(&mine()));
     }
     let twice = decided(decided(list(), LOG, mine()), LOG, run("Logs"));
     assert_eq!(state(&twice, LOG), State::ByUser(run("Logs")));

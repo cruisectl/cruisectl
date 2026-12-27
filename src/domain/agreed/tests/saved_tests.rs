@@ -26,18 +26,18 @@ fn sample() -> Agreed {
     };
     let states = [
         State::Open,
+        State::NotProposed,
         State::Proposed(test("pays with a Visa card")),
+        State::NotRead(secrets()),
         State::Objected {
             way: secrets(),
             objection: objection(),
         },
         disputed(Some(words("It does."))),
         disputed(None),
-        settled(Way::test("pays", None).expect("a check")),
-        State::Settled {
-            way: look("the log"),
-            instead: Some(objection()),
-        },
+        changed(look("the log"), Some("This is clearer.")),
+        changed(look("the log"), None),
+        State::Settled(Way::test("pays", None).expect("a check")),
         State::ByUser(look("the button to pay")),
     ];
     let points = states.into_iter().zip(1..).map(|(state, number)| Point {

@@ -2,6 +2,10 @@
 //!
 //! Each answer is a list with one entry for each point that the agent was asked about, by its
 //! number. Give the numbers of [`Agreed::waiting_for`] to the agent.
+//!
+//! Read an answer with the list that the agent got, and never with a newer one: if a criterion
+//! has moved since, its number is that of another one, and nobody would notice. Then give what
+//! you have read to the newest list, see [`Agreed::with`].
 
 use std::collections::BTreeMap;
 
@@ -102,8 +106,8 @@ pub fn objections_shape() -> Value {
     entries_shape(&json!({ "number": number(), "objection": maybe_text() }))
 }
 
-/// The form of the answer to the objections: another `check`, or `null` and the `reason` why
-/// the old one is right.
+/// The form of the answer to the objections: another `check`, or `null` if the old one is right.
+/// `reason` says why, and only another check can do without it.
 pub fn replies_shape() -> Value {
     let mut check = check_shape();
     check["type"] = json!(["object", "null"]);
@@ -142,7 +146,7 @@ fn object(parts: &Value) -> Value {
     })
 }
 
-/// The checks that the agent that plans proposes.
+/// The checks that the agent that plans proposes. `list` is the one that it got.
 pub fn read_checks(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
     let entries: Vec<RawProposal> = entries(answer)?;
     let entries = entries.into_iter().map(|raw| (raw.number, raw.check));
@@ -151,7 +155,7 @@ pub fn read_checks(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
     })
 }
 
-/// What the reviewer says about them.
+/// What the reviewer says about them. `list` is the one that it got.
 pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
     let entries: Vec<RawJudgment> = entries(answer)?;
     let entries = entries.into_iter().map(|raw| (raw.number, raw.objection));
@@ -161,7 +165,7 @@ pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswe
         };
         let way = way.clone();
         Ok(match objection {
-            None => State::Settled { way, instead: None },
+            None => State::Settled(way),
             Some(objection) => {
                 let objection = Said::of(&objection).ok_or(NoAnswer::NoReason)?;
                 State::Objected { way, objection }
@@ -170,7 +174,7 @@ pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswe
     })
 }
 
-/// What the agent that plans says to the objections.
+/// What the agent that plans says to the objections. `list` is the one that it got.
 pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
     let entries: Vec<RawReply> = entries(answer)?;
     let entries = entries.into_iter().map(|raw| (raw.number, raw));
@@ -184,11 +188,14 @@ pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> 
         };
         let objection = objection.clone();
         let new = raw.check.as_ref().map(way).transpose()?;
-        if let Some(way) = new.filter(|new| new != old) {
-            let instead = Some(objection);
-            return Ok(State::Settled { way, instead });
-        }
         let reason = raw.reason.as_deref().and_then(Said::of);
+        if let Some(way) = new.filter(|new| !new.is_same(old)) {
+            return Ok(State::Changed {
+                way,
+                objection,
+                reason,
+            });
+        }
         Ok(State::Disputed {
             way: old.clone(),
             objection,

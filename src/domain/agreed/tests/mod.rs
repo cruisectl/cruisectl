@@ -92,8 +92,13 @@ fn state(list: &Agreed, criterion: &str) -> State {
     point.expect("a point").state().clone()
 }
 
-fn settled(way: Way) -> State {
-    State::Settled { way, instead: None }
+/// After the objection to the second one.
+fn changed(way: Way, reason: Option<&str>) -> State {
+    State::Changed {
+        way,
+        objection: words("It never reads a log."),
+        reason: reason.map(words),
+    }
 }
 
 fn decided(list: Agreed, criterion: &str, way: Way) -> Agreed {

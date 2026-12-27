@@ -5,7 +5,7 @@ fn no_checks(answer: &Value) -> NoAnswer {
 }
 
 /// The answer after a change of one of its parts.
-fn changed(answer: &Value, change: impl FnOnce(&mut Value)) -> Value {
+fn with_change(answer: &Value, change: impl FnOnce(&mut Value)) -> Value {
     let mut answer = answer.clone();
     change(&mut answer);
     answer
@@ -19,8 +19,9 @@ fn without_the_last(answer: &Value) -> Value {
 
 #[test]
 fn a_criterion_can_not_be_dropped_joined_or_made_up() {
-    let number =
-        |index: usize, number: Value| changed(&checks(), |answer| answer[index]["number"] = number);
+    let number = |index: usize, number: Value| {
+        with_change(&checks(), |answer| answer[index]["number"] = number)
+    };
     assert_eq!(no_checks(&json!([])), NoAnswer::LeftOut);
     assert_eq!(no_checks(&without_the_last(&checks())), NoAnswer::LeftOut);
     assert_eq!(no_checks(&number(2, json!(1))), NoAnswer::Twice);
@@ -73,7 +74,7 @@ fn an_agent_only_speaks_about_what_it_was_asked() {
 #[test]
 fn a_check_needs_its_words_and_a_test_its_place() {
     let check = |index: usize, part: &str, value: Value| {
-        changed(&checks(), |answer| answer[index]["check"][part] = value)
+        with_change(&checks(), |answer| answer[index]["check"][part] = value)
     };
     for index in 0..3 {
         assert_eq!(
@@ -91,14 +92,15 @@ fn a_check_needs_its_words_and_a_test_its_place() {
 /// Never guess what an agent has meant.
 #[test]
 fn another_form_is_no_answer() {
-    let with = |name: &str, value: Value| changed(&checks(), |answer| answer[0][name] = value);
-    let in_check =
-        |name: &str, value: Value| changed(&checks(), |answer| answer[0]["check"][name] = value);
+    let with = |name: &str, value: Value| with_change(&checks(), |answer| answer[0][name] = value);
+    let in_check = |name: &str, value: Value| {
+        with_change(&checks(), |answer| answer[0]["check"][name] = value)
+    };
     let wrong = [
         json!(null),
         json!({ "checks": checks() }),
         json!("Tests for all"),
-        changed(&checks(), |answer| answer[0] = json!([1, a_test("pays")])),
+        with_change(&checks(), |answer| answer[0] = json!([1, a_test("pays")])),
         with("check", json!(null)),
         with("check", json!(["test", "pays", "tests/pay.rs"])),
         with("criterion", json!("Visa works a bit")),
@@ -110,13 +112,13 @@ fn another_form_is_no_answer() {
         assert_eq!(no_checks(&answer), NoAnswer::Form, "{answer}");
     }
 
-    let with_doubt = changed(&objections(), |answer| answer[0]["doubt"] = json!("Maybe"));
+    let with_doubt = with_change(&objections(), |answer| answer[0]["doubt"] = json!("Maybe"));
     for answer in [json!([[1, null], [2, null], [3, null]]), with_doubt] {
         let read = read_objections(&answer, &proposed());
         assert_eq!(read, Err(NoAnswer::Form), "{answer}");
     }
     let listed = json!([{ "number": 2, "check": ["run", "Logs", null], "reason": null }]);
-    let with_doubt = changed(&kept(), |answer| answer[0]["doubt"] = json!("Maybe"));
+    let with_doubt = with_change(&kept(), |answer| answer[0]["doubt"] = json!("Maybe"));
     for answer in [listed, with_doubt] {
         let read = read_replies(&answer, &objected());
         assert_eq!(read, Err(NoAnswer::Form), "{answer}");
@@ -133,7 +135,7 @@ fn the_reviewer_has_a_word_about_each_check() {
     );
     let missing = json!([{ "number": 1 }, { "number": 2 }, { "number": 3 }]);
     assert_eq!(read(&missing), Some(NoAnswer::Form));
-    let blank = changed(&objections(), |answer| answer[1]["objection"] = json!(" "));
+    let blank = with_change(&objections(), |answer| answer[1]["objection"] = json!(" "));
     assert_eq!(read(&blank), Some(NoAnswer::NoReason));
 }
 
@@ -144,7 +146,7 @@ fn a_reply_keeps_the_check_with_a_reason_or_gives_another_one() {
         let answer = json!([{ "number": 2, "check": check, "reason": reason }]);
         read_replies(&answer, &list).map(|replies| state(&list.with(&replies), LOG))
     };
-    let same = || json!({ "kind": "run", "what": " Secrets ", "path": null });
+    let same = || json!({ "kind": "run", "what": " secrets. ", "path": null });
     for reason in [json!(null), json!(""), json!("-")] {
         let kept = read(json!(null), reason.clone());
         assert_eq!(kept, Err(NoAnswer::NoReason), "{reason}");
@@ -159,8 +161,52 @@ fn a_reply_keeps_the_check_with_a_reason_or_gives_another_one() {
     assert_eq!(read(json!(null), json!("It does.")), Ok(disputed.clone()));
     assert_eq!(read(same(), json!("It does.")), Ok(disputed));
 
+    // Nobody else says whether the new one answers the objection.
+    let other = || a_test("reads the log");
+    let with = |reason| Ok(changed(test("reads the log"), reason));
+    assert_eq!(
+        read(other(), json!("This is clearer.")),
+        with(Some("This is clearer."))
+    );
+    assert_eq!(read(other(), json!(null)), with(None));
+    assert_eq!(read(other(), json!(" ")), with(None));
+
     let nowhere = json!({ "kind": "test", "what": "reads the log", "path": null });
     assert_eq!(read(nowhere, json!(null)), Err(NoAnswer::NoPlace));
+}
+
+/// It would answer an objection without a word about it.
+#[test]
+fn a_check_in_another_spelling_is_the_same() {
+    let secrets = || run("Secrets");
+    for same in [
+        "Secrets.",
+        "secrets",
+        "\"Secrets\"",
+        "`Secrets`",
+        "Secrets !",
+    ] {
+        assert!(secrets().is_same(&run(same)), "{same}");
+    }
+    let shows = |shows| test(shows);
+    assert!(shows("Pays, with a card.").is_same(&shows("pays with a (card)")));
+    let at = |path| Way::test("pays", Some(path)).expect("a check");
+    assert!(at("./tests/pay.rs").is_same(&at("tests/pay.rs")));
+
+    // These signs mean something.
+    for (one, other) in [
+        ("takes < 5 s", "takes > 5 s"),
+        ("a == b", "a != b"),
+        ("C++ tests", "C# tests"),
+        ("gives -5", "gives 5"),
+        ("Secrets", "Secrets 2"),
+    ] {
+        assert!(!run(one).is_same(&run(other)), "{one}, {other}");
+        assert!(!shows(one).is_same(&shows(other)), "{one}, {other}");
+        assert!(!look(one).is_same(&look(other)), "{one}, {other}");
+    }
+    assert!(!at("tests/pay.rs").is_same(&at("tests/Pay.rs")));
+    assert!(!run("Secrets").is_same(&look("Secrets")));
 }
 
 /// Some programs refuse a form in which a part isn't required or others are allowed.

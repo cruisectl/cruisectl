@@ -49,6 +49,25 @@ impl Way {
         Ok(Self::Look { at: words(at)? })
     }
 
+    /// Whether it is the same check, maybe in another spelling.
+    pub(super) fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Test { shows, path },
+                Self::Test {
+                    shows: others,
+                    path: at,
+                },
+            ) => {
+                spelled(shows) == spelled(others)
+                    && from_root(path.as_ref()) == from_root(at.as_ref())
+            }
+            (Self::Run { name: one }, Self::Run { name: other })
+            | (Self::Look { at: one }, Self::Look { at: other }) => spelled(one) == spelled(other),
+            _ => false,
+        }
+    }
+
     /// Whether this kind of proof was agreed on. It says nothing about whether it is the same
     /// test or run, or whether it holds.
     pub fn is_shown_by(&self, proof: &Target) -> bool {
@@ -58,6 +77,22 @@ impl Way {
             Self::Look { .. } => false,
         }
     }
+}
+
+/// The words without capital letters and without the signs around them that only belong to the
+/// sentence. All others stay, since `< 5` isn't `> 5`.
+fn spelled(text: &Said) -> Vec<String> {
+    let around = |c: char| "\"'`´“”„‘’«»()*_".contains(c);
+    let after = |c: char| around(c) || ".,;:!?…-–—".contains(c);
+    let words = text.as_str().split_whitespace();
+    let words = words.map(|word| word.trim_start_matches(around).trim_end_matches(after));
+    let words = words.filter(|word| !word.is_empty());
+    words.map(str::to_lowercase).collect()
+}
+
+fn from_root(path: Option<&Said>) -> Option<&str> {
+    let path = path?.as_str();
+    Some(path.strip_prefix("./").unwrap_or(path))
 }
 
 /// A long text is refused, since nobody could tell what a cut one leaves out.

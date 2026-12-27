@@ -5,9 +5,10 @@
 //! leaves one out counts as none.
 //!
 //! The agent that plans proposes a check for each criterion. The one that reviews may object
-//! to each of them once, and the first one answers once. The user decides about what they
-//! still don't agree on. What the user says counts more than both, and nobody asks about it
-//! again.
+//! to each of them once, and the first one answers once: it keeps its check, and the user
+//! decides, or it gives another one. That one goes on without a question, but it isn't agreed,
+//! since the reviewer never reads it. What the user says counts more than both, and nobody asks
+//! about it again.
 
 mod answers;
 #[cfg(test)]
@@ -49,22 +50,31 @@ pub struct Point {
 pub enum State {
     /// Nobody has said how to check it.
     Open,
+    /// No agent could say it, so the user decides.
+    NotProposed,
     /// The reviewer hasn't read it.
     Proposed(Way),
     /// The reviewer objects, and the agent that plans hasn't answered.
     Objected { way: Way, objection: Said },
-    /// The agent that plans keeps its check.
+    /// Nobody has read the check, so the user decides.
+    NotRead(Way),
+    /// The agent that plans keeps its check, so the user decides.
     Disputed {
         way: Way,
         objection: Said,
         /// Why it does. `None` if it gave no answer.
         reason: Option<Said>,
     },
-    Settled {
+    /// The agent that plans gave this check instead of another one after an objection. The
+    /// reviewer hasn't read it, so it is not agreed. Say so where you show or use it.
+    Changed {
         way: Way,
-        /// Why the reviewer didn't want the check before this one. It has not read this one.
-        instead: Option<Said>,
+        /// What the reviewer had against the check before.
+        objection: Said,
+        reason: Option<Said>,
     },
+    /// The reviewer has nothing against it.
+    Settled(Way),
     /// The user wants it this way.
     ByUser(Way),
 }
@@ -138,10 +148,13 @@ impl Agreed {
         })
     }
 
-    /// Leaves the objections to the user that the agent that plans gives no answer to.
-    pub fn without_replies(self) -> Self {
+    /// Leaves to the user what an agent should have done and didn't. The points say what is
+    /// missing.
+    pub fn left_to_user(self, left: Left) -> Self {
         self.each(|point| match point.state {
-            State::Objected { way, objection } => State::Disputed {
+            State::Open if left == Left::Check => State::NotProposed,
+            State::Proposed(way) if left == Left::Reading => State::NotRead(way),
+            State::Objected { way, objection } if left == Left::Reply => State::Disputed {
                 way,
                 objection,
                 reason: None,
@@ -176,6 +189,7 @@ impl Point {
         CriterionId::of(&self.criterion)
     }
 
+    /// As the story has it, because the ID comes from it. Clean it before you show it.
     pub fn criterion(&self) -> &str {
         &self.criterion
     }
@@ -187,11 +201,13 @@ impl Point {
     /// `None` if nobody has proposed any.
     pub fn way(&self) -> Option<&Way> {
         match &self.state {
-            State::Open => None,
+            State::Open | State::NotProposed => None,
             State::Proposed(way)
+            | State::NotRead(way)
             | State::Objected { way, .. }
             | State::Disputed { way, .. }
-            | State::Settled { way, .. }
+            | State::Changed { way, .. }
+            | State::Settled(way)
             | State::ByUser(way) => Some(way),
         }
     }
@@ -201,8 +217,8 @@ impl Point {
             State::Open => Left::Check,
             State::Proposed(_) => Left::Reading,
             State::Objected { .. } => Left::Reply,
-            State::Disputed { .. } => Left::Decision,
-            State::Settled { .. } | State::ByUser(_) => Left::Nothing,
+            State::NotProposed | State::NotRead(_) | State::Disputed { .. } => Left::Decision,
+            State::Changed { .. } | State::Settled(_) | State::ByUser(_) => Left::Nothing,
         }
     }
 }

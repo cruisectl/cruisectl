@@ -6,6 +6,10 @@
     },
     {
       "criterion": "Criterion 2",
+      "state": "NotProposed"
+    },
+    {
+      "criterion": "Criterion 3",
       "state": {
         "Proposed": {
           "Test": {
@@ -16,7 +20,17 @@
       }
     },
     {
-      "criterion": "Criterion 3",
+      "criterion": "Criterion 4",
+      "state": {
+        "NotRead": {
+          "Run": {
+            "name": "Secrets"
+          }
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 5",
       "state": {
         "Objected": {
           "way": {
@@ -29,7 +43,7 @@
       }
     },
     {
-      "criterion": "Criterion 4",
+      "criterion": "Criterion 6",
       "state": {
         "Disputed": {
           "way": {
@@ -43,7 +57,7 @@
       }
     },
     {
-      "criterion": "Criterion 5",
+      "criterion": "Criterion 7",
       "state": {
         "Disputed": {
           "way": {
@@ -57,34 +71,46 @@
       }
     },
     {
-      "criterion": "Criterion 6",
+      "criterion": "Criterion 8",
       "state": {
-        "Settled": {
-          "way": {
-            "Test": {
-              "shows": "pays",
-              "path": null
-            }
-          },
-          "instead": null
-        }
-      }
-    },
-    {
-      "criterion": "Criterion 7",
-      "state": {
-        "Settled": {
+        "Changed": {
           "way": {
             "Look": {
               "at": "the log"
             }
           },
-          "instead": "It never reads a log."
+          "objection": "It never reads a log.",
+          "reason": "This is clearer."
         }
       }
     },
     {
-      "criterion": "Criterion 8",
+      "criterion": "Criterion 9",
+      "state": {
+        "Changed": {
+          "way": {
+            "Look": {
+              "at": "the log"
+            }
+          },
+          "objection": "It never reads a log.",
+          "reason": null
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 10",
+      "state": {
+        "Settled": {
+          "Test": {
+            "shows": "pays",
+            "path": null
+          }
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 11",
       "state": {
         "ByUser": {
           "Look": {
