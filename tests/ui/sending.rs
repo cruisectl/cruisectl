@@ -54,6 +54,13 @@ fn in_zellij_a_form_says_which_key_sends() {
     ui.keys("a");
     assert!(ui.shows(ADVICE), "{}", ui.text());
 
+    // The sprints lie over the form, and take the key for nothing.
+    ui.click("Sprint  ");
+    assert!(ui.shows("Esc Cancel"), "{}", ui.text());
+    assert!(!ui.shows(ADVICE), "{}", ui.text());
+    ui.key(ESC);
+    assert!(ui.shows(ADVICE), "{}", ui.text());
+
     // No form, or one where nothing is to be sent.
     ui.key(ESC);
     assert!(!ui.shows(ADVICE), "{}", ui.text());

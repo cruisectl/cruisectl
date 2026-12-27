@@ -251,7 +251,15 @@ impl Hits {
 
     /// Whether a click somewhere does this.
     pub fn has(&self, target: &Target) -> bool {
-        self.all.borrow().iter().any(|hit| hit.target == *target)
+        let is_it = |hit: &Hit| hit.target == *target;
+        let on_top = |hit: &Hit| {
+            self.at(hit.area.as_position())
+                .is_some_and(|top| is_it(&top))
+        };
+        self.all
+            .borrow()
+            .iter()
+            .any(|hit| is_it(hit) && on_top(hit))
     }
 
     /// What was drawn on top there.
@@ -297,6 +305,24 @@ mod tests {
         assert_eq!(hits.pane_at(Position::new(4, 2)), None);
         hits.clear();
         assert_eq!(at(&hits, 2, 2), None);
+    }
+
+    #[test]
+    fn what_had_no_room_is_not_where_the_cursor_goes() {
+        let hits = Hits::default();
+        hits.choose(Rect::new(3, 4, 5, 1));
+        hits.choose(Rect::default());
+        assert_eq!(hits.chosen(), Some(Position::new(3, 4)));
+    }
+
+    #[test]
+    fn only_what_is_on_top_can_be_clicked() {
+        let hits = Hits::default();
+        let open = Target::Cmd(Cmd::Open);
+        hits.add(Rect::new(2, 2, 4, 1), open.clone());
+        assert!(hits.has(&open));
+        hits.add(Rect::new(0, 0, 9, 9), Target::Nothing);
+        assert!(!hits.has(&open));
     }
 
     #[test]
