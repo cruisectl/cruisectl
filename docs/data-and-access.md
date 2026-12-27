@@ -12,7 +12,7 @@ Agents that work by themselves aren't available yet. This page is about the agen
 |---|---|
 | Your settings, with your Jira site and email but without tokens | `~/.config/cruisectl/<profile>.toml` |
 | Your Jira token, and your GitHub token if you gave cruisectl one | The keyring of your system |
-| Reports that you save | Where you say, as a normal file that only you can read |
+| Reports that you save | Where you say, as a normal file that only you can read. No logout deletes it |
 | Everything else | `~/.local/share/cruisectl/<profile>/` |
 | The socket of the engine | `$XDG_RUNTIME_DIR/cruisectl/<profile>/` |
 
@@ -129,7 +129,7 @@ cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review
 
 The login of `gh` stays, and so does a login that Copilot has put into your keyring. cruisectl doesn't touch either.
 
-A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the read-only copies of files for your editor. Everything else stays, such as reports that you saved, a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
+A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the read-only copies of files for your editor. Everything else stays, such as a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 
 What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready` in its own folder, usually `~/.local/share/opencode`.
 
