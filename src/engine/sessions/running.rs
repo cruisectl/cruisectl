@@ -15,6 +15,7 @@ use super::{Told, pty_size};
 use crate::clean::clean;
 use crate::engine::Engine;
 use crate::engine::state::State;
+use crate::git::own_variables;
 use crate::ports::DemoAgent;
 use crate::pty::{Launch, Limits};
 use crate::store::{Program, SavedSession};
@@ -180,10 +181,20 @@ impl Engine {
         let root = self.work_root();
         let real = spawn_blocking(move || {
             let folder = real_folder(&folder)?;
-            let is_near = root.is_some_and(|root| is_near_work_folders(&folder, &root));
-            Ok::<_, String>((folder, is_near))
+            let is_near = root.as_ref();
+            let is_near = is_near.is_some_and(|root| is_near_work_folders(&folder, root));
+            Ok::<_, String>((folder, is_near, root))
         });
-        let (folder, is_near) = real.await.map_err(|_| CRASHED.to_string())??;
+        let (folder, is_near, root) = real.await.map_err(|_| CRASHED.to_string())??;
+        let more = match &root {
+            Some(root) => own_variables(root, &folder, Vec::new()).await,
+            None => Ok(Vec::new()),
+        };
+        // Somebody who wants a shell is helped more by one without a port than by none.
+        let more = more.unwrap_or_else(|error| {
+            tracing::warn!("a shell starts without a port of its own: {error}");
+            Vec::new()
+        });
         let had_agent = self.lock().own.has_agent_in(&folder);
         let is_set = |(name, value): &&(String, String)| name == "SHELL" && !value.is_empty();
         let shell = env.iter().find(is_set).map(|(_, value)| value.as_str());
@@ -196,6 +207,7 @@ impl Engine {
             },
             folder,
             env,
+            more,
         };
         let new = NewSession {
             colors,

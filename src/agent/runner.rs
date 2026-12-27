@@ -32,6 +32,9 @@ pub struct AgentPlace {
     /// agent that may change files gets the servers as well, besides its service. It
     /// comes from the settings of the user, never from the repo.
     pub network: Network,
+    /// What this story has for itself, such as a port, see
+    /// [`crate::git::own_variables`].
+    pub variables: Vec<(String, String)>,
 }
 
 impl AgentPlace {
@@ -45,6 +48,7 @@ impl AgentPlace {
             tools: Vec::new(),
             temp,
             network: Network::default(),
+            variables: Vec::new(),
         }
     }
 

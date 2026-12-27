@@ -329,3 +329,34 @@ fn each_folder_with_programs_is_in_the_path_once() {
     ];
     assert_eq!(stage.place().env(&env), expected);
 }
+
+#[tokio::test]
+async fn tests_and_agents_get_the_same_two() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Stage::playing("env >\"$TMPDIR/env\"");
+    stage.variables = vec![
+        ("CRUISECTL_STORY".into(), "feat_pay_142_0a1b2c3d".into()),
+        ("CRUISECTL_PORT".into(), "20142".into()),
+    ];
+    let two = |text: &str| {
+        let ours = |line: &&str| {
+            ["CRUISECTL_STORY=", "CRUISECTL_PORT="]
+                .iter()
+                .any(|name| line.starts_with(name))
+        };
+        let mut lines: Vec<String> = text.lines().filter(ours).map(String::from).collect();
+        lines.sort();
+        lines
+    };
+    let expected = [
+        "CRUISECTL_PORT=20142",
+        "CRUISECTL_STORY=feat_pay_142_0a1b2c3d",
+    ];
+
+    let end = stage.run(job()).await;
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    assert_eq!(two(&stage.note("env")), expected);
+    assert_eq!(two(&stage.test("env", LONG).await.output), expected);
+}

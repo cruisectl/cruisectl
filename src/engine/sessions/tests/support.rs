@@ -32,6 +32,7 @@ pub fn launch(script: &str, folder: &Path) -> Launch {
         args: vec!["-c".into(), script.into()],
         folder: folder.canonicalize().expect("a folder"),
         env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        more: Vec::new(),
         size: pty::Size {
             rows: 1,
             columns: 1,

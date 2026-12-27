@@ -118,6 +118,7 @@ impl Folders for World {
             tools: Vec::new(),
             temp: "temp".into(),
             network: Network::default(),
+            variables: Vec::new(),
         })
     }
 
@@ -143,6 +144,7 @@ impl Folders for World {
             tools: Vec::new(),
             temp: "temp".into(),
             network: Network::default(),
+            variables: Vec::new(),
         })
     }
 

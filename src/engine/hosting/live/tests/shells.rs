@@ -8,12 +8,18 @@ use uuid::Uuid;
 
 use super::stage::*;
 use crate::domain::Shell;
+use crate::git::own_variables;
 use crate::terminal::Colors;
 
 const BESIDE: &str = "An agent works in this folder.";
 
-/// What Git in a shell that starts there is told.
+/// Whether Git in a shell that starts there is told to be careful.
 async fn shell_in(stage: &Stage, folder: &Path) -> bool {
+    variables_in(stage, folder).await.contains("core.fsmonitor")
+}
+
+/// What a shell that starts there gets.
+async fn variables_in(stage: &Stage, folder: &Path) -> String {
     fs::create_dir_all(folder).expect("folder");
     let shell = stage.dir.path().join("shell");
     fs::write(&shell, "#!/bin/sh\nenv > seen\n").expect("write");
@@ -34,7 +40,7 @@ async fn shell_in(stage: &Stage, folder: &Path) -> bool {
         .await;
     let seen = fs::read_to_string(folder.join("seen")).expect("should tell");
     assert!(seen.contains("PATH="), "{seen}");
-    seen.contains("core.fsmonitor")
+    seen
 }
 
 /// No session tells of an agent there: only the last ones are kept.
@@ -94,4 +100,29 @@ async fn a_place_of_work_folders_that_can_not_be_read_counts_as_full() {
     let stage = Stage::new().await;
     fs::write(stage.dir.path().join("work"), "no folder").expect("write");
     assert!(shell_in(&stage, stage.dir.path()).await);
+}
+
+#[tokio::test]
+async fn a_shell_in_a_work_folder_has_the_name_and_port_of_the_story() {
+    let stage = Stage::new().await;
+    let folder = stage.dir.path().join("work/shop/pay/feat~PAY-142");
+    fs::create_dir_all(folder.join(".git")).expect("create");
+    let own = own_variables(&stage.dir.path().join("work"), &folder, Vec::new()).await;
+    let own = own.expect("should have some");
+    assert_eq!(own.len(), 2);
+
+    for inside in [folder.clone(), folder.join("src")] {
+        let seen = variables_in(&stage, &inside).await;
+        for (name, value) in &own {
+            assert!(seen.contains(&format!("{name}={value}\n")), "{seen}");
+        }
+    }
+    let seen = variables_in(&stage, &stage.dir.path().join("elsewhere")).await;
+    assert!(!seen.contains("CRUISECTL_"), "{seen}");
+
+    // Without its port, a shell is still of use.
+    fs::remove_file(folder.join(".git/cruisectl-port")).expect("remove");
+    fs::create_dir(folder.join(".git/cruisectl-port")).expect("create");
+    let seen = variables_in(&stage, &folder).await;
+    assert!(!seen.contains("CRUISECTL_"), "{seen}");
 }

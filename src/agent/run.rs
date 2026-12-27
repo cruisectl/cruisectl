@@ -127,6 +127,7 @@ impl Runner {
             args,
             folder: place.folder.clone(),
             env: place.env(&self.env),
+            more: place.variables.clone(),
             size: Size {
                 rows: 1,
                 columns: 1,
