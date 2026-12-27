@@ -1,0 +1,520 @@
+use super::*;
+use crate::domain::fixtures::{at, key};
+
+const WHAT: &str = "The refund rounds to whole francs";
+const WHY: &str = "Customers get too little back.";
+const REFUND: &str = "src/refund.rs";
+
+fn one(file: Value, line: Value, what: &str) -> Value {
+    json!({ "file": file, "line": line, "what": what, "why": WHY })
+}
+
+fn origin(step: u128, second: i64) -> Origin {
+    Origin {
+        repo: "shop/pay".into(),
+        story: key("PAY-7"),
+        step: Uuid::from_u128(step),
+        at: at(second),
+    }
+}
+
+fn there(_: &str) -> InCommit {
+    InCommit::Yes { lines: Some(40) }
+}
+
+fn said(text: &str) -> Said {
+    Said::of(text).expect("words")
+}
+
+fn place(path: &str, line: Option<u32>) -> FilePlace {
+    FilePlace {
+        path: path.into(),
+        line,
+    }
+}
+
+/// The file of the only one, if the commit says this about it.
+fn file_of(file: Value, line: Value, in_commit: InCommit) -> NoticedFile {
+    let claims = Claims::read(&json!([one(file, line, WHAT)]));
+    let kept = claims.keep(&origin(1, 1), |_| in_commit);
+    assert_eq!(kept.len(), 1);
+    kept[0].file.clone()
+}
+
+mod reading {
+    use super::*;
+
+    #[test]
+    fn what_an_agent_noticed_is_kept_with_its_file_and_reason() {
+        let claims = Claims::read(&json!([one(json!(REFUND), json!(12), WHAT)]));
+        assert_eq!(claims.left_out, 0);
+        assert_eq!(claims.paths(), [REFUND]);
+
+        let expected = Noticed {
+            from: origin(1, 1),
+            nth: 0,
+            file: NoticedFile::There(place(REFUND, Some(12))),
+            what: said(WHAT),
+            why: Some(said(WHY)),
+        };
+        assert!(claims.keep(&origin(1, 1), there) == [expected]);
+    }
+
+    #[test]
+    fn an_agent_can_notice_nothing() {
+        let answer = json!({});
+        for nothing in [&json!([]), &json!(null), &answer["noticed"]] {
+            assert_eq!(Claims::read(nothing), Claims::default());
+        }
+    }
+
+    #[test]
+    fn more_than_five_are_counted() {
+        let texts: Vec<String> = (0..8).map(|nth| format!("Flaw {nth}")).collect();
+        let all: Vec<Value> = texts
+            .iter()
+            .map(|text| one(json!(REFUND), json!(null), text))
+            .collect();
+
+        let claims = Claims::read(&json!(all));
+
+        assert_eq!(claims.left_out, 3);
+        let kept = claims.keep(&origin(1, 1), there);
+        let kept: Vec<(usize, &str)> = kept.iter().map(|it| (it.nth, it.what.as_str())).collect();
+        let expected = [
+            (0, "Flaw 0"),
+            (1, "Flaw 1"),
+            (2, "Flaw 2"),
+            (3, "Flaw 3"),
+            (4, "Flaw 4"),
+        ];
+        assert_eq!(kept, expected);
+    }
+
+    /// Nobody may think that the agent said less than it did.
+    #[test]
+    fn one_that_can_not_be_read_is_counted_and_the_others_stay() {
+        for broken in [
+            json!("a text"),
+            json!(null),
+            json!({}),
+            one(json!(REFUND), json!(1), " \u{200b}\n"),
+            json!({ "file": REFUND, "line": 1, "what": 7, "why": WHY }),
+        ] {
+            let claims = Claims::read(&json!([broken, one(json!(REFUND), json!(1), WHAT)]));
+            assert_eq!(claims.left_out, 1, "{broken}");
+            let kept = claims.keep(&origin(1, 1), there);
+            assert_eq!(kept.len(), 1, "{broken}");
+            assert_eq!(kept[0].what.as_str(), WHAT);
+        }
+        for no_list in [json!("a text"), json!({ "what": WHAT }), json!(true)] {
+            let claims = Claims::read(&no_list);
+            assert_eq!(claims.left_out, 1, "{no_list}");
+            assert_eq!(claims.keep(&origin(1, 1), there).len(), 0);
+        }
+    }
+
+    #[test]
+    fn a_broken_one_takes_no_place_of_a_good_one() {
+        let mut all = vec![json!(null)];
+        all.extend(vec![one(json!(REFUND), json!(1), WHAT); MOST_NOTICED]);
+
+        let claims = Claims::read(&json!(all));
+
+        assert_eq!(claims.left_out, 1);
+        assert_eq!(claims.keep(&origin(1, 1), there).len(), MOST_NOTICED);
+    }
+
+    #[test]
+    fn without_a_reason_it_is_kept_all_the_same() {
+        for why in [json!(null), json!(" "), json!(3)] {
+            let claim = json!({ "file": null, "line": null, "what": WHAT, "why": why });
+            let kept = Claims::read(&json!([claim])).keep(&origin(1, 1), there);
+            assert_eq!(kept[0].why, None, "{why}");
+        }
+    }
+
+    #[test]
+    fn its_words_are_one_short_line_that_controls_nothing() {
+        let what = format!("\u{1b}[2JBug\n\u{202e}here {}", "a".repeat(LONGEST_WHAT));
+        let mut long = one(json!(null), json!(null), &what);
+        long["why"] = json!("b ".repeat(LONGEST_WHY));
+
+        let kept = Claims::read(&json!([long])).keep(&origin(1, 1), there);
+
+        let what = kept[0].what.as_str();
+        assert!(!what.contains(['\u{1b}', '\u{202e}', '\n']), "{what:?}");
+        assert!(
+            what.contains("Bug here aaa") && what.ends_with("a…"),
+            "{what}"
+        );
+        assert_eq!(what.chars().count(), LONGEST_WHAT + 1);
+        let why = kept[0].why.as_ref().expect("a reason").as_str();
+        assert!(why.starts_with("b b b") && why.ends_with('…'), "{why}");
+        assert_eq!(why.chars().count(), LONGEST_WHY + 1);
+    }
+
+    #[test]
+    fn the_form_asks_for_what_is_read() {
+        let claim = one(json!(REFUND), json!(12), WHAT);
+        let shape = shape();
+        assert_eq!(shape["type"], "array");
+        let item = &shape["items"];
+        assert_eq!(item["additionalProperties"], json!(false));
+        let names: Vec<&String> = claim.as_object().expect("an object").keys().collect();
+        let asked = item["properties"].as_object().expect("properties");
+        assert_eq!(asked.keys().collect::<Vec<_>>(), names);
+        let mut required: Vec<&str> = (item["required"].as_array().expect("a list").iter())
+            .filter_map(Value::as_str)
+            .collect();
+        required.sort_unstable();
+        assert_eq!(required, names);
+        assert_eq!(asked["file"]["type"], json!(["string", "null"]));
+        assert_eq!(asked["line"]["type"], json!(["integer", "null"]));
+    }
+}
+
+mod files {
+    use super::*;
+
+    const YES: InCommit = InCommit::Yes { lines: Some(40) };
+
+    #[test]
+    fn a_file_that_the_commit_does_not_have_is_left_out_and_marked() {
+        let file = file_of(json!("src/made_up.rs"), json!(3), InCommit::No);
+        assert!(file == NoticedFile::NotThere);
+    }
+
+    #[test]
+    fn a_file_that_nobody_could_look_up_is_not_called_there() {
+        let file = file_of(json!(REFUND), json!(3), InCommit::Unknown);
+        assert!(file == NoticedFile::Unread(place(REFUND, Some(3))));
+    }
+
+    #[test]
+    fn without_a_file_it_says_so() {
+        for nothing in [json!(null), json!(""), json!(" ")] {
+            let file = file_of(nothing.clone(), json!(3), YES);
+            assert!(file == NoticedFile::NotNamed, "{nothing}");
+        }
+    }
+
+    /// Nobody even looks at one that leads out of the repo.
+    #[test]
+    fn a_path_that_leads_out_of_the_repo_is_no_file_of_it() {
+        for path in ["/etc/passwd", "../pay/src/refund.rs", "src/../../x", "."] {
+            let claims = Claims::read(&json!([one(json!(path), json!(1), WHAT)]));
+            assert!(claims.paths().is_empty(), "{path}");
+            let kept = claims.keep(&origin(1, 1), there);
+            assert!(kept[0].file == NoticedFile::NotThere, "{path}");
+        }
+        assert!(file_of(json!(["src"]), json!(1), YES) == NoticedFile::NotThere);
+    }
+
+    #[test]
+    fn a_path_is_looked_up_once_and_as_git_names_it() {
+        let paths = [
+            "./src/refund.rs",
+            " src//refund.rs",
+            "src/./refund.rs",
+            REFUND,
+        ];
+        let all = paths.map(|path| one(json!(path), json!(null), WHAT));
+        let claims = Claims::read(&json!(all));
+        assert_eq!(claims.paths(), [REFUND]);
+        for it in claims.keep(&origin(1, 1), there) {
+            assert!(it.file == NoticedFile::There(place(REFUND, None)));
+        }
+    }
+
+    #[test]
+    fn a_line_that_the_file_does_not_have_is_left_out() {
+        for (line, lines, expected) in [
+            (json!(40), Some(40), Some(40)),
+            (json!(41), Some(40), None),
+            (json!(41), None, Some(41)),
+            (json!(0), None, None),
+            (json!(-1), None, None),
+            (json!(2.5), None, None),
+            (json!("3"), None, None),
+            (json!(4_294_967_298_u64), None, None),
+        ] {
+            let file = file_of(json!(REFUND), line.clone(), InCommit::Yes { lines });
+            assert!(
+                file == NoticedFile::There(place(REFUND, expected)),
+                "{line} of {lines:?}"
+            );
+        }
+    }
+}
+
+mod grouping {
+    use super::*;
+
+    fn noticed(second: i64, file: NoticedFile, what: &str) -> Noticed {
+        Noticed {
+            from: origin(u128::try_from(second).expect("above 0"), second),
+            nth: 0,
+            file,
+            what: said(what),
+            why: None,
+        }
+    }
+
+    fn there(path: &str) -> NoticedFile {
+        NoticedFile::There(place(path, Some(1)))
+    }
+
+    /// The seconds of each group.
+    fn seconds(all: &[Noticed]) -> Vec<Vec<i64>> {
+        let second = |it: &&Noticed| it.from.at.as_second() - at(0).as_second();
+        let groups = groups(all);
+        let groups = groups
+            .iter()
+            .map(|group| group.iter().map(second).collect());
+        groups.collect()
+    }
+
+    #[test]
+    fn the_same_file_is_one_group_whatever_the_words() {
+        let all = [
+            noticed(1, there(REFUND), WHAT),
+            noticed(2, there("src/login.rs"), "Tokens never expire"),
+            noticed(
+                3,
+                NoticedFile::Unread(place(REFUND, Some(9))),
+                "Dead code after the loop",
+            ),
+        ];
+        assert_eq!(seconds(&all), [vec![1, 3], vec![2]]);
+    }
+
+    #[test]
+    fn nearly_the_same_words_are_one_group_whatever_the_file() {
+        let all = [
+            noticed(1, there(REFUND), "The refund rounds to whole francs"),
+            noticed(
+                2,
+                there("src/fee.rs"),
+                "A refund is rounded to whole francs",
+            ),
+            noticed(3, NoticedFile::NotNamed, "Refunds round to whole francs"),
+            noticed(4, NoticedFile::NotThere, "Tokens never expire"),
+        ];
+        assert_eq!(seconds(&all), [vec![4], vec![1, 2, 3]]);
+    }
+
+    #[test]
+    fn a_single_word_makes_two_alike_only_if_there_is_nothing_else() {
+        let all = [
+            noticed(1, NoticedFile::NotNamed, "Flickers"),
+            noticed(2, NoticedFile::NotNamed, "Flickers"),
+            noticed(3, NoticedFile::NotNamed, "Flickers twice"),
+        ];
+        assert_eq!(seconds(&all), [vec![3], vec![1, 2]]);
+    }
+
+    /// It only saves time, so nothing else would notice.
+    #[test]
+    fn texts_with_few_words_in_common_are_not_compared_by_letters() {
+        let text = "The old menu flickers for a while after the window gets smaller";
+        let shares = |other: &str| {
+            let all = [text, other].map(|text| noticed(1, NoticedFile::NotNamed, text));
+            Words::of(&all[0]).shares_words(&Words::of(&all[1]))
+        };
+        assert!(shares("SMALL WINDOW, GETTING OLDER: FLICKERING MENUS"));
+        assert!(!shares(
+            "The first refund of a day is rounded down to whole francs"
+        ));
+    }
+
+    #[test]
+    fn ones_without_a_file_are_not_alike_because_of_that() {
+        let all = [
+            noticed(1, NoticedFile::NotNamed, WHAT),
+            noticed(2, NoticedFile::NotNamed, "Tokens never expire"),
+            noticed(3, NoticedFile::NotThere, "Dead code after the loop"),
+            noticed(4, NoticedFile::NotThere, "The menu flickers"),
+        ];
+        assert_eq!(seconds(&all).len(), 4);
+    }
+
+    #[test]
+    fn another_repo_is_another_group() {
+        let mut all = [
+            noticed(1, there(REFUND), WHAT),
+            noticed(2, there(REFUND), WHAT),
+        ];
+        all[1].from.repo = "shop/web".into();
+        assert_eq!(seconds(&all), [[2], [1]]);
+    }
+
+    /// Else one after the other would pull all of them into a single group.
+    #[test]
+    fn words_are_compared_with_the_first_of_a_group_only() {
+        let texts = [
+            "Old login tokens stay valid",
+            "Old login pages stay cached",
+            "Old error pages look cached",
+        ];
+        let like = |one: usize, other: usize| Likeness::of(texts[one], texts[other]).is_similar();
+        assert!(like(0, 1) && like(1, 2) && !like(0, 2));
+
+        let all = texts.map(|text| noticed(1, NoticedFile::NotNamed, text));
+        let mut all = all;
+        for (it, second) in all.iter_mut().zip(1..) {
+            it.from = origin(1, second);
+        }
+        assert_eq!(seconds(&all), [vec![3], vec![1, 2]]);
+    }
+
+    #[test]
+    fn the_file_counts_more_than_the_words() {
+        let all = [
+            noticed(1, NoticedFile::NotNamed, WHAT),
+            noticed(2, there(REFUND), "Tokens never expire"),
+            noticed(3, there(REFUND), WHAT),
+        ];
+        assert_eq!(seconds(&all), [vec![2, 3], vec![1]]);
+    }
+
+    #[test]
+    fn of_two_groups_with_like_words_the_closer_one_gets_it() {
+        let [far, close] = ["Old login pages stay valid", "Old error pages look cached"];
+        let it = "Old error pages stay cached";
+        let like = |other| Likeness::of(other, it);
+        assert!(like(far).is_similar() && like(far).score() < like(close).score());
+
+        let of = |first, second| {
+            let texts = [(1, first), (2, second), (3, it)];
+            seconds(&texts.map(|(at, text)| noticed(at, NoticedFile::NotNamed, text)))
+        };
+        assert_eq!(of(far, close), [vec![2, 3], vec![1]]);
+        assert_eq!(of(close, far), [vec![1, 3], vec![2]]);
+    }
+
+    #[test]
+    fn of_two_groups_that_are_as_close_the_older_one_gets_it() {
+        let texts = [
+            "Refund breaks the totals yearly",
+            "Themes flicker and ignore keyboards",
+            "Totals refund ignores themes",
+        ];
+        let score = |nth: usize| Likeness::of(texts[nth], texts[2]).score().to_bits();
+        assert_eq!(score(0), score(1));
+
+        let mut second = 0;
+        let all = texts.map(|text| {
+            second += 1;
+            noticed(second, NoticedFile::NotNamed, text)
+        });
+        assert_eq!(seconds(&all), [vec![1, 3], vec![2]]);
+    }
+
+    #[test]
+    fn of_the_same_time_the_step_and_the_place_in_the_answer_decide() {
+        let of = |step, nth| Noticed {
+            from: origin(step, 1),
+            nth,
+            ..noticed(1, there(REFUND), WHAT)
+        };
+        let all = [of(2, 0), of(1, 1), of(1, 0)];
+
+        let groups = groups(&all);
+
+        assert_eq!(groups.len(), 1);
+        let order = groups[0].iter().map(|it| (it.from.step.as_u128(), it.nth));
+        assert_eq!(order.collect::<Vec<_>>(), [(1, 0), (1, 1), (2, 0)]);
+    }
+
+    /// The first one is the oldest one, also if the database gives them in another order.
+    #[test]
+    fn the_order_of_the_list_changes_no_group() {
+        let mut all: Vec<Noticed> = [
+            (REFUND, "Old login tokens stay valid"),
+            ("src/login.rs", "Old login pages stay cached"),
+            ("src/page.rs", "Old error pages look cached"),
+            (REFUND, "Tokens never expire"),
+        ]
+        .into_iter()
+        .zip(1..)
+        .map(|((path, what), second)| noticed(second, there(path), what))
+        .collect();
+        // Of one step, so only their place in the answer tells them apart.
+        let next = Noticed {
+            nth: 1,
+            file: there("src/page.rs"),
+            what: said("The menu flickers"),
+            ..all[0].clone()
+        };
+        all.push(next);
+        let expected: Vec<Vec<Noticed>> = (groups(&all).iter())
+            .map(|group| group.iter().copied().cloned().collect())
+            .collect();
+        assert_eq!(expected.iter().map(Vec::len).sum::<usize>(), all.len());
+        for _ in 0..all.len() {
+            all.rotate_left(1);
+            for all in [all.clone(), all.iter().rev().cloned().collect()] {
+                let groups = groups(&all);
+                let same = groups.len() == expected.len()
+                    && groups
+                        .iter()
+                        .zip(&expected)
+                        .all(|(group, expected)| group.iter().copied().eq(expected.iter()));
+                assert!(same, "{groups:?}");
+            }
+        }
+    }
+}
+
+mod saved {
+    use super::*;
+
+    /// If this fails, what is saved already can't be read any more. Then read the old form too
+    /// instead of changing the text here.
+    #[test]
+    fn what_was_saved_stays_readable() {
+        let from = json!({
+            "repo": "shop/pay",
+            "story": "PAY-7",
+            "step": "00000000-0000-0000-0000-000000000001",
+            "at": at(1).to_string(),
+        });
+        let path = json!({ "path": REFUND, "line": 12 });
+        for (file, text) in [
+            (NoticedFile::NotNamed, json!("NotNamed")),
+            (NoticedFile::NotThere, json!("NotThere")),
+            (
+                NoticedFile::There(place(REFUND, Some(12))),
+                json!({ "There": path }),
+            ),
+            (
+                NoticedFile::Unread(place(REFUND, Some(12))),
+                json!({ "Unread": path }),
+            ),
+        ] {
+            let saved = json!({
+                "from": from, "nth": 2, "file": text, "what": WHAT, "why": WHY,
+            });
+            let noticed = Noticed {
+                from: origin(1, 1),
+                nth: 2,
+                file,
+                what: said(WHAT),
+                why: Some(said(WHY)),
+            };
+            assert_eq!(serde_json::to_value(&noticed).expect("JSON"), saved);
+            assert!(serde_json::from_value::<Noticed>(saved).expect("readable") == noticed);
+        }
+    }
+
+    #[test]
+    fn nothing_of_the_agent_is_printed() {
+        let claims = Claims::read(&json!([one(json!(REFUND), json!(12), WHAT)]));
+        let printed = format!("{claims:?} {:?}", claims.clone().keep(&origin(1, 1), there));
+        for text in ["refund", "Customers"] {
+            assert!(!printed.contains(text), "{printed}");
+        }
+        assert!(printed.contains("There"), "{printed}");
+    }
+}
