@@ -48,7 +48,7 @@ const DASHES: &str = "-----";
 const HOMES: [&str; 4] = ["/home/", "/var/home/", "/Users/", "/mnt/c/Users/"];
 
 /// For a text as somebody wrote it.
-pub(super) fn without_secrets(text: &str) -> String {
+pub(crate) fn without_secrets(text: &str) -> String {
     without_homes(&without_tokens(&without_keys(text)))
 }
 

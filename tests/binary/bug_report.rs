@@ -9,12 +9,14 @@ use std::process::{Command, Output, Stdio};
 use std::time::SystemTime;
 
 use cruisectl::paths::Profile;
+use reqwest::Url;
 use rustix::process::{Pid, Signal, kill_process};
 use uuid::Uuid;
 
 use super::home::{Home, until};
 use super::restart::{When, old_engine};
 use super::text;
+use super::ui::Ui;
 
 /// Everything that must not be in a report has this in it.
 const MARK: &str = "zqx";
@@ -315,4 +317,104 @@ fn it_works_with_an_engine_of_another_version() {
     );
     assert_line(&report, "- Running sessions: 1");
     engine.join().expect("the client should leave");
+}
+
+/// The fields have the names of the form, or GitHub would leave them out without a word.
+#[test]
+fn in_a_terminal_the_form_on_github_opens_with_the_report() {
+    let home = Home::new();
+    let programs = home.path().join("programs");
+    fs::create_dir(&programs).expect("create");
+    let page = home.path().join("page");
+    let write = "printf '%s\\n' '#!/bin/sh' \"printf %s \\\"\\$1\\\" >'$2.new' && mv '$2.new' '$2'\" \
+                 >\"$1\" && chmod 700 \"$1\"";
+    let done = Command::new("/bin/sh")
+        .args(["-c", write, "sh"])
+        .args([&programs.join("xdg-open"), &page])
+        .status();
+    assert!(done.expect("should run").success());
+    let mut env = home.env();
+    env.push(("DISPLAY", ":0".into()));
+    env.push(("PATH", format!("{}:/usr/bin:/bin", programs.display())));
+    let mut ui = Ui::start(home.program(), &["bug-report"], &env, 100, 200);
+    ui.wait_for(&["# Bug report", "- there is no log yet", "Letter and Enter:"]);
+
+    ui.press("o\r");
+    ui.wait_for(&["only when you submit it there"]);
+    assert!(!page.exists(), "nothing leaves before a yes");
+    ui.press("y\r");
+    ui.wait_for(&["Your browser should show the form now"]);
+    ui.press("q\r");
+    assert_eq!(ui.ended(), 0);
+
+    let page = Url::parse(&fs::read_to_string(page).expect("a page")).expect("an address");
+    let fields: BTreeMap<_, _> = page.query_pairs().into_owned().collect();
+    assert!(fields["more"].starts_with("# Bug report\n"), "{fields:?}");
+    assert!(fields["more"].ends_with("- there is no log yet\n"));
+    assert_eq!(fields["version"], env!("CARGO_PKG_VERSION"));
+    assert!(fields["system"].ends_with("xterm-256color"), "{fields:?}");
+    let form = Path::new(env!("CARGO_MANIFEST_DIR")).join(".github/ISSUE_TEMPLATE");
+    let form = fs::read_to_string(form.join(&fields["template"])).expect("the form");
+    for name in fields.keys().filter(|name| *name != "template") {
+        assert_line(&form, &format!("    id: {name}"));
+    }
+}
+
+#[test]
+fn a_browser_that_does_not_open_is_said() {
+    let home = Home::new();
+    let mut env = home.env();
+    env.push(("DISPLAY", ":0".into()));
+    // There is no program at all.
+    env.push(("PATH", home.path().join("none").display().to_string()));
+    let mut ui = Ui::start(home.program(), &["bug-report"], &env, 100, 200);
+    ui.wait_for(&["Letter and Enter:"]);
+
+    ui.press("o\r");
+    ui.wait_for(&["only when you submit it there"]);
+    ui.press("y\r");
+    ui.wait_for(&["No browser could be opened"]);
+    ui.press("q\r");
+    assert_eq!(ui.ended(), 0);
+}
+
+/// Else a question would end up in the file, and the program would wait for an answer to
+/// something that nobody has seen.
+#[test]
+fn nothing_is_asked_unless_somebody_sees_it_and_can_answer() {
+    let home = Home::new();
+    let script = "\"$0\" bug-report >\"$HOME/report.md\" && echo Saved. && \
+                  \"$0\" bug-report </dev/null && echo Shown.";
+    let program = home.program().display().to_string();
+    let shell = Path::new("/bin/sh");
+    let mut ui = Ui::start(shell, &["-c", script, &program], &home.env(), 100, 200);
+
+    assert_eq!(ui.ended(), 0);
+    ui.wait_for(&["Saved.", "- there is no log yet", "Shown."]);
+    assert!(!ui.shows("Letter and Enter:"), "{}", ui.text());
+    let report = fs::read_to_string(home.path().join("report.md")).expect("read");
+    assert!(report.starts_with("# Bug report\n"), "{report}");
+    assert!(report.ends_with("- there is no log yet\n"), "{report}");
+}
+
+/// As with an editor that has a window of its own, while the terminal waits for it.
+#[test]
+fn ctrl_c_ends_a_waiting_editor_and_not_the_report() {
+    let home = Home::new();
+    let mut env = home.env();
+    env.push(("VISUAL", "/bin/sh -c 'echo Waits.; sleep 1000'".into()));
+    env.push(("PATH", "/usr/bin:/bin".into()));
+    let mut ui = Ui::start(home.program(), &["bug-report"], &env, 100, 200);
+    ui.wait_for(&["Letter and Enter:"]);
+
+    ui.press("e\r");
+    ui.wait_for(&["Waits."]);
+    ui.press("\x03");
+    ui.wait_for(&["sh ended with an error"]);
+    assert!(!home.stored().contains("# Bug report"), "no file is left");
+
+    // Afterwards it ends the program as always.
+    ui.press("\x03");
+    assert_ne!(ui.ended(), 0);
+    until("the editor is gone", || home.running().is_empty());
 }
