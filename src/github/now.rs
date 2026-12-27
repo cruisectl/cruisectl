@@ -29,6 +29,7 @@ pub(super) async fn read(on: &Reader, watched: &Watched, id: &PrId) -> Result<Op
         // Only the pull request says which branch it goes into, and so whether they
         // matter. Without a rule for them, they stop nothing.
         signatures: true,
+        issues: watched.issues,
         ai_reviewers: &watched.ai_reviewers,
     };
     // The checks are at least as new as this, however long the rest takes.
@@ -52,6 +53,7 @@ pub(super) async fn read(on: &Reader, watched: &Watched, id: &PrId) -> Result<Op
         full: Some(&full),
         has_failed: false,
         is_early: is_early(&listed, asked),
+        issues: watched.issues,
         rules: rules.as_ref(),
     };
     let (mut pr, mut evidence) = prs::with_evidence(listed, &around);

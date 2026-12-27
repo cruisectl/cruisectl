@@ -56,6 +56,16 @@ pub struct GivenFile {
     pub is_other: bool,
 }
 
+/// Which files hold no secrets as far as the user knows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Harmless {
+    /// They were told so about these names.
+    Named(Vec<String>),
+    /// Those whose copies in the work folder look like that.
+    #[default]
+    AsCopied,
+}
+
 impl WorkFolders {
     /// Copies the files with these names from the user's folder of the repo, `from`, into the
     /// work folder: all of them, or none if that is [`GitError::NotGiven`]. After any other
@@ -69,11 +79,26 @@ impl WorkFolders {
         from: &Path,
         names: &[String],
     ) -> Result<Given, GitError> {
+        let nothing = Harmless::Named(Vec::new());
+        self.give_known(folder, from, names, &nothing).await
+    }
+
+    /// The same, but nothing at all is copied if one of the `harmless` files may hold a secret
+    /// by now. That is [`GitError::NewSecret`].
+    pub async fn give_known(
+        &self,
+        folder: &WorkFolder,
+        from: &Path,
+        names: &[String],
+        harmless: &Harmless,
+    ) -> Result<Given, GitError> {
         let _lock = self.enter(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
         let area = Area::new(folder);
         area.tidy().await?;
-        let given = self.give_into(folder, &own, &area, from, names).await;
+        let given = self
+            .give_into(folder, &own, &area, (from, names), harmless)
+            .await;
         // Also what was moved away by then is put back.
         area.tidy().await?;
         given
@@ -105,6 +130,45 @@ impl WorkFolders {
             .await;
         area.tidy().await?;
         given
+    }
+
+    /// Whether the work folder has had the files with these names already, and if so, whether
+    /// the copies are just these, and like the originals in `from`. `None` if one is new. A file
+    /// of somebody else in its place isn't: that stays, so nobody gets to see the original.
+    pub(super) async fn has_given(
+        &self,
+        folder: &WorkFolder,
+        from: &Path,
+        names: &[String],
+    ) -> Result<Option<bool>, GitError> {
+        let (paths, not) = paths_of(names);
+        if !not.is_empty() {
+            return Ok(None);
+        }
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let list = Area::new(folder).list().await?;
+        let placed: HashSet<PathBuf> = list.placed().collect();
+        let (ours, others): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|path| placed.contains(path));
+        let named = ours.len();
+        let (root, original) = (folder.path.clone(), from.to_path_buf());
+        let (has_all, whole) = on_disk(move || {
+            let here = open(&root)?;
+            let has_all = others.iter().all(|path| here.has(path));
+            // The next copy says what is wrong with one that isn't there.
+            let whole = ours.iter().filter(|path| original.join(path).is_file());
+            Ok((has_all, whole.cloned().collect::<Vec<_>>()))
+        })
+        .await?;
+        if !has_all {
+            return Ok(None);
+        }
+        let there: Vec<PathBuf> = whole.iter().map(|path| from.join(path)).collect();
+        let ids = raw_ids(&own, &there).await?;
+        let is_same = |(path, id): (&PathBuf, &String)| list.is_placed(path, id);
+        // A copy that nobody names any more goes with the next one.
+        let is_named = placed.len() == named;
+        Ok(Some(is_named && whole.iter().zip(&ids).all(is_same)))
     }
 
     async fn give_into_copy(
@@ -161,8 +225,8 @@ impl WorkFolders {
         folder: &WorkFolder,
         own: &StandIn<'_>,
         area: &Area,
-        from: &Path,
-        names: &[String],
+        (from, names): (&Path, &[String]),
+        harmless: &Harmless,
     ) -> Result<Given, GitError> {
         let before = area.list().await?;
         let mut list = before.clone();
@@ -178,6 +242,15 @@ impl WorkFolders {
         .await?;
         let copies = copy_all(from, &paths, &area.new, not).await?;
         let ids = keep_out(own, area, &mut list, &copies).await?;
+        let mut secrets = Vec::new();
+        for (copy, id) in copies.iter().zip(&ids) {
+            if copy.may_be_secret && is_news(own, area, &before, (copy, id), harmless).await? {
+                secrets.push(copy.path.clone());
+            }
+        }
+        if !secrets.is_empty() {
+            return Err(GitError::NewSecret(secrets));
+        }
         for (copy, id) in copies.iter().zip(&ids) {
             list.announce(&copy.path, id);
         }
@@ -280,6 +353,30 @@ impl WorkFolders {
             .into_iter()
             .partition(|path| on_main.contains(path)))
     }
+}
+
+/// Whether the user would be surprised that this file, which may hold a secret, gets into the
+/// work folder. `list` has the copies that are there.
+async fn is_news(
+    own: &StandIn<'_>,
+    area: &Area,
+    list: &List,
+    (copy, id): (&Copy, &str),
+    harmless: &Harmless,
+) -> Result<bool, GitError> {
+    if !area.has_room(own, list, &copy.path, id).await? {
+        return Ok(false);
+    }
+    if let Harmless::Named(names) = harmless {
+        return Ok(paths_of(names).0.contains(&copy.path));
+    }
+    // The name alone says it, or it was there before.
+    if is_private(&copy.path, b"") || list.is_placed(&copy.path, id) {
+        return Ok(false);
+    }
+    let (root, path) = (area.root.clone(), copy.path.clone());
+    // One that was deleted there tells nothing.
+    on_disk(move || Ok(!open(&root)?.has(&path) || !looks_private(&root, &path))).await
 }
 
 /// Puts these new files, which are still in our own folder, on the list of what may never get
@@ -424,8 +521,9 @@ fn is_blocked(here: &Place, root: &Path, path: &Path) -> Result<bool, GitError> 
     Ok(false)
 }
 
-/// Also if nobody can read it.
-fn looks_private(root: &Path, path: &Path) -> bool {
+/// Whether this file in the folder looks like a key or a login. Also if nobody can read it.
+/// It reads from the disk.
+pub fn looks_private(root: &Path, path: &Path) -> bool {
     let start = Place::open(root).and_then(|here| here.start_of(path, START));
     start.map_or(true, |start| is_private(path, &start))
 }

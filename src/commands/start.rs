@@ -34,7 +34,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
     if !demo {
         connect::offer(context, &settings.config)?;
     }
-    terminal::end_on_panic();
+    terminal::end_on_panic(context.paths);
     let (sender, inputs) = channel();
     let link = open_link(context, demo, sender.clone())?;
     let folders = settings.config.repos.iter().map(|repo| repo.path.clone());
@@ -49,6 +49,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
     let keeper = Keeper::start(panes, sender.clone());
     let app = App::new(settings.keymap)
         .for_demo(demo)
+        .with_flags(&context.flags)
         .with_site(settings.site)
         .with_mouse(settings.config.mouse)
         .with_folders(folders, home())

@@ -195,6 +195,22 @@ fn unsent_ones_are_announced_and_opened_again() {
     assert!(none.bottom().contains("Jira has all"), "{}", none.bottom());
 }
 
+/// The list names each one by itself, so the story behind it doesn't matter.
+#[test]
+fn an_unsent_one_opens_although_the_story_behind_the_list_got_its_pull_request() {
+    let mut ui = story_with(talk());
+    let mut before = unsent(PostStage::Writing);
+    let prs = std::mem::take(&mut before.prs);
+    receive(&mut ui, before.clone());
+    ui.command(":unsent");
+    assert!(ui.shows("Comment on PAY-142"), "{}", ui.text());
+    receive(&mut ui, Snapshot { prs, ..before });
+
+    let effects = ui.keys("1");
+
+    assert_eq!(asked(&effects).1, PostRequest::Open { id: ID });
+}
+
 #[test]
 fn unsent_ones_stand_under_the_comments() {
     let mut ui = story_with(talk());

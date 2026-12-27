@@ -345,8 +345,14 @@ mod pulls {
             branch: "PAY-129-token-refresh".into(),
             head: head.clone(),
         };
-        demo.refuses(&merge(&head)).await;
-        demo.refuses(&delete).await;
+        assert_eq!(
+            demo.refuses(&merge(&head)).await,
+            "This can't be merged yet. Look at its checks and its review."
+        );
+        assert_eq!(
+            demo.refuses(&delete).await,
+            "This isn't merged. Merge it first."
+        );
 
         let review = Deed::Review {
             pr: id(91),
@@ -360,7 +366,10 @@ mod pulls {
         assert_eq!(approved.reviewers[0].verdict, Verdict::Approved);
         assert_eq!(approved.merge, MergeState::Ready);
 
-        demo.refuses(&merge(&Sha("feed".into()))).await;
+        assert_eq!(
+            demo.refuses(&merge(&Sha("feed".into()))).await,
+            "This isn't open any more, or it has new commits. Look at it again."
+        );
         assert!(matches!(
             demo.make(&merge(&head)).await,
             Ok(Made::Merged(_))

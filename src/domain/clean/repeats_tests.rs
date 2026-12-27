@@ -25,6 +25,7 @@ fn thread(name: &str, second: i64) -> Thread {
         edited_by: None,
         kind: RemarkKind::Thread,
         at: at(second),
+        sent: None,
         edited: None,
         text: WORDS.into(),
         is_cut: false,

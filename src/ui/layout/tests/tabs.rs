@@ -107,40 +107,15 @@ fn the_number_of_panes_has_a_limit() {
 }
 
 #[test]
-fn a_tab_gets_another_name() {
-    let tabs = four().change(|tab| tab.renamed("review"));
-    assert_eq!(names(&tabs), ["1", "2", "3", "review"]);
-}
-
-#[test]
-fn what_is_shown_can_be_found_and_gets_the_focus() {
+fn a_pane_of_another_tab_gets_the_focus() {
     let tabs = Tabs::new("1", shell(1));
     let tabs = tabs.split(Flow::Row, shell(2)).expect("room");
     let tabs = tabs.open("2", shell(3)).expect("room");
-    let pane = tabs.find(&shell(1)).expect("it is there");
+    let pane = tabs.list()[0].recent()[1];
     assert_eq!(tabs.shows(pane), Some(&shell(1)));
-    assert_eq!(tabs.find(&shell(9)), None);
     let there = tabs.focus_on(pane);
     assert_eq!((there.position(), there.current().focused()), (0, pane));
     assert_eq!(tabs.focus_on(PaneId(77)), tabs);
-}
-
-#[test]
-fn the_current_tab_is_searched_first() {
-    let tabs = four().go_to(2);
-    assert_eq!(tabs.find(&shell(0)), Some(tabs.current().focused()));
-}
-
-#[test]
-fn the_focused_pane_is_searched_before_the_others() {
-    let tabs = Tabs::new("", shell(1));
-    let last = tabs.current().focused();
-    let tabs = tabs.split(Flow::Row, shell(1)).expect("room");
-    let first = tabs.current().focused();
-    assert_eq!(tabs.current().root().panes(), [first, last]);
-    for pane in [first, last] {
-        assert_eq!(tabs.focus_on(pane).find(&shell(1)), Some(pane));
-    }
 }
 
 #[test]
