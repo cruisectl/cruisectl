@@ -1,18 +1,21 @@
 //! What a repo needs before an agent or its tests can start: copies of files that Git ignores,
 //! and a command that installs the rest. Both come from the settings of the user.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
 use super::failure::{failed, question};
+use super::live::{AgreedSetup, NotReady, names};
 use super::{GitFolders, tools_of, without_stop};
 use crate::agent::{AgentPlace, TestEnd, TestStop};
-use crate::config::RepoConfig;
+use crate::config::{Prepare, RepoConfig};
 use crate::domain::work::WorkPlace;
-use crate::engine::works::{Cut, Failure, Prepared, TestRun};
-use crate::git::{AgentGit, GitError, GivenFile, Setup, SetupFiles, WorkFolder, WorkFolders};
+use crate::engine::works::{Cut, Failure, Prepared, Readied, TestRun};
+use crate::git::{
+    AgentGit, GitError, Given, GivenFile, Had, Setup, SetupFiles, WorkFolder, WorkFolders,
+};
 
 /// The command of the settings, with its own time limit: to install everything can take longer
 /// than the tests may.
@@ -28,32 +31,96 @@ pub(super) fn setup_of(repo: &RepoConfig) -> Option<SetupCommand<'_>> {
     Some(SetupCommand { text, limit })
 }
 
+/// After a setup that worked otherwise.
+const HAS_UNDONE: &str =
+    "No agent has started there. Write them again first, or try again without them";
+
 impl GitFolders {
     /// The files first, since the command may need them.
     pub(super) async fn prepare_folder(
         &self,
         work: &WorkPlace,
         stop: CancellationToken,
-    ) -> Result<Cut<Prepared>, Failure> {
+    ) -> Result<Readied, Failure> {
         let (folders, folder) = self.open(work).await?;
         let (_, repo) = self.linked.settings_of(work).await?;
-        self.prepare_with((&folders, &folder), &repo, stop).await
+        let given = give((&folders, &folder), &repo).await?;
+        Ok(self.set_up((&folders, &folder), &repo, &given, stop).await)
     }
 
-    pub(super) async fn prepare_with(
+    /// The same, but only what the user has agreed to. The settings can have changed since, and
+    /// what is in the files too.
+    pub(super) async fn prepare_agreed(
+        &self,
+        work: &WorkPlace,
+        agreed: &AgreedSetup,
+        stop: CancellationToken,
+    ) -> Result<Readied, NotReady> {
+        let (folders, folder) = self.open(work).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
+        if repo.prepare != agreed.prepare {
+            return Err(NotReady::OtherSettings);
+        }
+        let given = give((&folders, &folder), &repo).await?;
+        let is_news = |file: &&GivenFile| {
+            let is_it = |name: &String| plain(name) == file.path;
+            !file.is_other && file.may_be_secret && agreed.harmless.iter().any(is_it)
+        };
+        let secret: Vec<PathBuf> = given.files.iter().filter(is_news).map(of).collect();
+        if !secret.is_empty() {
+            return Err(NotReady::MayBeSecret(names(folder.path(), &secret)));
+        }
+        Ok(self.set_up((&folders, &folder), &repo, &given, stop).await)
+    }
+
+    /// Whether an agent can go on in this folder without a word about its setup.
+    pub(super) async fn had_before(
+        &self,
+        work: &WorkPlace,
+        prepare: &Prepare,
+    ) -> Result<Had, Failure> {
+        let (folders, folder) = self.open(work).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
+        let command = prepare.setup.as_deref();
+        let had = folders.has_had(&folder, &repo.path, command, &prepare.files);
+        had.await.map_err(failed)
+    }
+
+    /// After [`give`].
+    async fn set_up(
+        &self,
+        (folders, folder): (&WorkFolders, &WorkFolder),
+        repo: &RepoConfig,
+        given: &Given,
+        stop: CancellationToken,
+    ) -> Readied {
+        let mut how = self.set_up_in((folders, folder), repo, stop).await;
+        let lost = match folders.lost_by_setup(folder).await {
+            Ok(files) => lost_in(&files, folder),
+            Err(why) => {
+                let is_fine = matches!(
+                    &how,
+                    Ok(Cut::Done(
+                        Prepared::Nothing | Prepared::Already | Prepared::Now(_)
+                    ))
+                );
+                if is_fine {
+                    how = Err(failed(why));
+                }
+                None
+            }
+        };
+        let notes = about(given, folder);
+        Readied { how, lost, notes }
+    }
+
+    async fn set_up_in(
         &self,
         (folders, folder): (&WorkFolders, &WorkFolder),
         repo: &RepoConfig,
         stop: CancellationToken,
     ) -> Result<Cut<Prepared>, Failure> {
-        let (command, names) = (setup_of(repo), &repo.prepare.files);
-        let has_any = command.is_some() || !names.is_empty();
-        if has_any && !folders.store().has_sandbox() {
-            return Err(failed(GitError::NoSandbox));
-        }
-        let given = folders.give(folder, &repo.path, names);
-        given.await.map_err(failed)?;
-        let Some(command) = command else {
+        let Some(command) = setup_of(repo) else {
             let left = folders.left_by_setup(folder).await.map_err(failed)?;
             return match left {
                 Some(files) => Err(has_changed(&files, folder)),
@@ -98,7 +165,11 @@ impl GitFolders {
             Cut::Stopped => return Ok(Cut::Stopped),
         };
         let left = match changed {
-            Ok(files) => files.map(|files| has_changed(&files, folder)),
+            Ok(None) => None,
+            Ok(Some(files)) if !files.changed.is_empty() => Some(has_changed(&files, folder)),
+            // What is lost is said besides.
+            Ok(Some(_)) if !run.has_passed() => None,
+            Ok(Some(_)) => Some(question(HAS_UNDONE)),
             Err(why) => Some(failed(why)),
         };
         match left {
@@ -204,9 +275,66 @@ pub(super) fn ended(command: &str, end: TestEnd, what: &str) -> Result<Cut<TestR
 
 fn has_changed(files: &SetupFiles, folder: &WorkFolder) -> Failure {
     let folder = folder.path().display();
-    question(if files.changed.is_empty() {
-        format!("{files}. Then write what is missing in {folder} again, or try again without it")
-    } else {
-        format!("{files}. Then undo these changes in {folder} and try again")
+    question(format!(
+        "{files}. Then undo these changes in {folder} and try again"
+    ))
+}
+
+/// The files that the settings name, for the work folder.
+pub(super) async fn give(
+    (folders, folder): (&WorkFolders, &WorkFolder),
+    repo: &RepoConfig,
+) -> Result<Given, Failure> {
+    let Prepare { setup, files, .. } = &repo.prepare;
+    let has_any = setup.is_some() || !files.is_empty();
+    if has_any && !folders.store().has_sandbox() {
+        return Err(failed(GitError::NoSandbox));
+    }
+    let given = folders.give(folder, &repo.path, files);
+    given.await.map_err(failed)
+}
+
+/// As the copies are named.
+fn plain(name: &str) -> PathBuf {
+    let parts = Path::new(name).components();
+    parts.filter(|part| *part != Component::CurDir).collect()
+}
+
+fn of(file: &GivenFile) -> PathBuf {
+    file.path.clone()
+}
+
+/// Somebody else can have undone them after a setup that was cut off. So it doesn't say who it
+/// was.
+fn lost_in(files: &[PathBuf], folder: &WorkFolder) -> Option<String> {
+    (!files.is_empty()).then(|| {
+        format!(
+            "Since the setup ran, all changes in {} are gone. Write them again in {} if you need \
+             them, and use a command that leaves such files as they are, such as npm ci.",
+            names(folder.path(), files),
+            folder.path().display()
+        )
     })
+}
+
+/// Where the agent has something else than the user would think.
+fn about(given: &Given, folder: &WorkFolder) -> Vec<String> {
+    let others = given.files.iter().filter(|file| file.is_other);
+    let others: Vec<PathBuf> = others.map(of).collect();
+    let others = (!others.is_empty()).then(|| {
+        format!(
+            "Not copied, because the work folder has another file there: {}. If the agent should \
+             have yours, move that one away and start it again.",
+            names(folder.path(), &others)
+        )
+    });
+    let left = (!given.left.is_empty()).then(|| {
+        format!(
+            "Your settings don't name it any more, but a copy is still in the work folder: {}. It \
+             was changed, or yours is gone. The agent can read it, so delete it there if it \
+             shouldn't.",
+            names(folder.path(), &given.left)
+        )
+    });
+    others.into_iter().chain(left).collect()
 }

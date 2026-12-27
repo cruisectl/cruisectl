@@ -10,6 +10,7 @@ fn check_that_the_sample_has_all_variants() {
             AgentRequest::Look(_)
             | AgentRequest::Start(_)
             | AgentRequest::Resume(_)
+            | AgentRequest::ResumeAfterSetup { .. }
             | AgentRequest::OpenWork(_) => {}
         }
         match answer {
@@ -20,6 +21,7 @@ fn check_that_the_sample_has_all_variants() {
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
             | AgentAnswer::NotPrepared { .. }
+            | AgentAnswer::SetsUp { .. }
             | AgentAnswer::Failed(_) => {}
         }
     };
@@ -101,6 +103,10 @@ pub fn to_engine() -> Vec<ToEngine> {
         AgentRequest::Look(key()),
         AgentRequest::Start(Box::new(start)),
         AgentRequest::Resume(Uuid::nil()),
+        AgentRequest::ResumeAfterSetup {
+            session: Uuid::nil(),
+            minutes: 15,
+        },
         AgentRequest::OpenWork(Uuid::nil()),
     ];
     let ask = |request| ToEngine::Agent {
@@ -145,8 +151,10 @@ pub fn to_ui() -> Vec<ToUi> {
                 is_memory_open: true,
                 at: at(2),
             }),
+            lost: Some("All changes in a.rs are gone.".into()),
             notes: vec!["The branch was there already.".into()],
         },
+        AgentAnswer::SetsUp { minutes: 15 },
         AgentAnswer::Failed("Not now.".into()),
     ];
     let tell = |answer| ToUi::Agent {

@@ -2,7 +2,6 @@
 //! it fails, no agent starts.
 
 use std::path::Path;
-use std::time::Duration;
 
 use jiff::Timestamp;
 
@@ -13,11 +12,9 @@ use crate::domain::work::WorkPlace;
 use crate::domain::{AgentAnswer, CopiedFile, Preparing};
 use crate::engine::create::on_disk;
 use crate::engine::hosting::Host;
-use crate::engine::works::{Cut, Prepared, TestRun, seen_now};
+use crate::engine::hosting::folders::{AgreedSetup, NotReady};
+use crate::engine::works::{Cut, Prepared, Readied, TestRun, seen_now};
 use crate::git::looks_private;
-
-/// The user waits for the form.
-const PATIENCE: Duration = Duration::from_secs(3);
 
 const ENDING: &str = "The engine is ending, so no agent has started.";
 
@@ -26,6 +23,8 @@ pub(super) enum Refused {
     /// The setup didn't work.
     Setup {
         run: Box<TestRun>,
+        /// Which changes are gone since a setup ran.
+        lost: Option<String>,
         /// What is new about the folder.
         notes: Vec<String>,
     },
@@ -37,38 +36,63 @@ impl Refused {
     /// Only the form has room for what a setup wrote.
     pub fn answer(self, has_form: bool) -> Result<AgentAnswer, String> {
         match self {
-            Self::Setup { run, notes } if has_form => Ok(AgentAnswer::NotPrepared {
+            Self::Setup { run, lost, notes } if has_form => Ok(AgentAnswer::NotPrepared {
                 run: Box::new(seen_now(*run, Timestamp::now())),
+                lost,
                 notes,
             }),
-            Self::Setup { notes, .. } => {
+            Self::Setup { lost, notes, .. } => {
                 let why = format!("The setup failed, so the agent can't go on. {ASK_IN_FORM}");
-                Err(with_notes(why, notes))
+                Err(in_one(lost, why, notes))
             }
             Self::Else(why) => Err(why),
         }
     }
 }
 
-fn with_notes(why: String, notes: Vec<String>) -> String {
-    let all: Vec<String> = [why].into_iter().chain(notes).collect();
+/// What the user must not miss comes first.
+fn in_one(lost: Option<String>, why: String, notes: Vec<String>) -> String {
+    let all: Vec<String> = lost.into_iter().chain([why]).chain(notes).collect();
     all.join(" ")
 }
 
 impl Live {
     /// Does it, or says why no agent can start. `notes` are about the folder: the next start
-    /// finds nothing new about it, so they are said now.
+    /// finds nothing new about them, so they are said now. Returns all that the user should
+    /// know, and whether changes are gone. `changed` is for other settings than agreed.
     pub(super) async fn prepare(
         &self,
         host: &Host,
         work: &WorkPlace,
-        notes: &[String],
-    ) -> Result<(), Refused> {
-        let prepared = self.folders.prepare(work, host.ending.clone()).await;
-        let mut notes = notes.to_vec();
-        let run = match prepared {
+        agreed: &AgreedSetup,
+        mut notes: Vec<String>,
+        changed: &str,
+    ) -> Result<(Vec<String>, bool), Refused> {
+        let stop = host.ending.clone();
+        let Readied {
+            how,
+            lost,
+            notes: more,
+        } = match self.folders.prepare(work, agreed, stop).await {
+            Ok(readied) => readied,
+            // Nothing ran there.
+            Err(not) => {
+                let why = match not {
+                    NotReady::Failed(failure) => format!("{}.", failure.why),
+                    NotReady::OtherSettings => changed.into(),
+                    NotReady::MayBeSecret(names) => format!(
+                        "No agent has started, because this may hold secrets by now: {names}. Look \
+                         at the story again first."
+                    ),
+                };
+                return Err(Refused::Else(in_one(None, why, notes)));
+            }
+        };
+        notes.extend(more);
+        let run = match how {
             Ok(Cut::Done(Prepared::Nothing | Prepared::Already | Prepared::Now(_))) => {
-                return Ok(());
+                let has_lost = lost.is_some();
+                return Ok((lost.into_iter().chain(notes).collect(), has_lost));
             }
             Ok(Cut::Done(Prepared::Failed { run, left })) => {
                 notes.extend(left.map(|why| format!("{why}.")));
@@ -92,9 +116,10 @@ impl Live {
         Err(match run {
             Ok(run) => Refused::Setup {
                 run: Box::new(run),
+                lost,
                 notes,
             },
-            Err(why) => Refused::Else(with_notes(why, notes)),
+            Err(why) => Refused::Else(in_one(lost, why, notes)),
         })
     }
 }
@@ -120,12 +145,15 @@ pub(super) async fn preparing(live: &Live, repo: &RepoConfig) -> Preparing {
     }
 }
 
-/// The same as the settings have it.
-pub(super) fn as_in_settings(agreed: Preparing) -> Prepare {
-    Prepare {
-        setup: agreed.setup,
-        minutes: agreed.minutes,
-        files: agreed.files.into_iter().map(|file| file.path).collect(),
+pub(super) fn agreed(seen: Preparing) -> AgreedSetup {
+    let harmless = seen.files.iter().filter(|file| !file.may_be_secret);
+    AgreedSetup {
+        harmless: harmless.map(|file| file.path.clone()).collect(),
+        prepare: Prepare {
+            setup: seen.setup,
+            minutes: seen.minutes,
+            files: seen.files.into_iter().map(|file| file.path).collect(),
+        },
     }
 }
 
@@ -136,12 +164,12 @@ async fn may_be_secret(live: &Live, root: &Path, files: &[String]) -> Vec<bool> 
         return unknown;
     }
     let (calls, root, files) = (live.files.clone(), root.to_path_buf(), files.to_vec());
-    let look = move || {
+    let (patience, look) = (live.patience, move || {
         let looks = files
             .iter()
             .map(|file| looks_private(&root, Path::new(file)));
         looks.collect()
-    };
-    let looked = on_disk(move || calls.within(PATIENCE, look)).await;
+    });
+    let looked = on_disk(move || calls.within(patience, look)).await;
     looked.ok().and_then(Result::ok).unwrap_or(unknown)
 }

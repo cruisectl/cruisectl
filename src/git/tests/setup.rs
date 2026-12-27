@@ -141,6 +141,56 @@ async fn a_change_that_a_setup_takes_back_is_named_too() {
     begins(&story, COMMAND).await;
 }
 
+/// Nobody finds them later, and whoever was to be told may be gone by then.
+#[tokio::test]
+async fn lost_changes_stay_noted_until_somebody_was_told() {
+    let Some(story) = locked().await else { return };
+    let folders = &story.world.folders;
+    let lost = async || folders.lost_by_setup(&story.folder).await.expect("a note");
+    let undone = paths(&["package-lock.json"]);
+    // Also of one that was cut off, for which the next one looks.
+    for is_cut in [true, false] {
+        story.write("package-lock.json", "of the agent\n");
+        begins(&story, COMMAND).await;
+        story.write("package-lock.json", "1\n");
+        if !is_cut {
+            end(&story, false).await;
+        }
+        let left = folders.left_by_setup(&story.folder).await;
+        assert_eq!(left, Ok(None));
+        assert_eq!(lost().await, undone);
+        begins(&story, COMMAND).await;
+        end(&story, true).await;
+        assert_eq!(lost().await, undone);
+        folders.told_of_lost(&story.folder).await.expect("a note");
+        assert_eq!(lost().await, paths(&[]));
+        begins(&story, "npm install").await;
+        end(&story, true).await;
+    }
+}
+
+/// The user can do that in a terminal of their own while the setup runs.
+#[tokio::test]
+async fn what_somebody_commits_meanwhile_is_not_lost() {
+    let Some(story) = locked().await else { return };
+    story.write("package-lock.json", "of the agent\n");
+    story.write("work.rs", "of the agent\n");
+    fs::remove_file(story.path("old.txt")).expect("remove");
+    begins(&story, COMMAND).await;
+    story.commit(&story.start).await;
+    assert_eq!(end(&story, true).await, SetupFiles::default());
+
+    // One of the two is gone.
+    story.write("package-lock.json", "again\n");
+    story.write("work.rs", "again\n");
+    begins(&story, "npm install").await;
+    story.git(&["checkout", "--quiet", "HEAD", "--", "package-lock.json"]);
+    story.git(&["add", "work.rs"]);
+    story.git(&["commit", "--quiet", "-m", "by hand"]);
+    let files = end(&story, true).await;
+    assert_eq!(files.lost, paths(&["package-lock.json"]));
+}
+
 /// The engine can crash while it runs.
 #[tokio::test]
 async fn a_setup_cut_short_is_no_setup() {

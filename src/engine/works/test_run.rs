@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::outside::{TestRun, Tested};
 use crate::agent::{TestStop, names_of_passed};
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
 use crate::domain::work::{SeenTests, TestsEnd, Tree};
@@ -212,7 +212,7 @@ fn show(kept: &Kept) -> SeenTests {
         (_, None) => TestsEnd::Signal,
     };
     SeenTests {
-        command: kept.command.as_deref().map(clean),
+        command: kept.command.as_deref().map(clean_code),
         is_setup: kept.what == What::Setup,
         how,
         output: clean_lines(end_of(&kept.output, MOST_OUTPUT)),

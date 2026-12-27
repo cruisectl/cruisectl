@@ -13,6 +13,7 @@ pub(in crate::ui) use self::draw::draw_waiting;
 use self::reader::Reader;
 pub(in crate::ui) use self::told::Told;
 use super::post::Area;
+use crate::clean::in_one_line;
 use crate::domain::work::{HandOver, OwnWords, SeenTests, TestsEnd};
 use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
 use crate::ui::text::fit;
@@ -252,9 +253,13 @@ impl AgentSheet {
     }
 
     /// The setup didn't work, so the user has to see what it wrote.
-    pub fn say_unprepared(&mut self, run: &SeenTests, notes: &[String]) {
+    pub fn say_unprepared(&mut self, run: &SeenTests, lost: Option<&str>, notes: &[String]) {
         let is_empty = run.output.trim().is_empty();
         let mut why = unprepared(run);
+        // Nothing else tells the user, and the rest may be cut.
+        if let Some(lost) = lost {
+            why = format!("{lost} {why}");
+        }
         if is_empty {
             why.push_str(" It wrote nothing.");
         }
@@ -547,7 +552,7 @@ fn unprepared(run: &SeenTests) -> String {
     };
     let mut text = format!(
         "The setup \"{}\" {how}, so no agent has started.",
-        fit(command, LONGEST_COMMAND)
+        fit(&in_one_line(command), LONGEST_COMMAND)
     );
     if run.how == TestsEnd::TimeUp {
         text.push_str(" If it needs longer, raise \"setup_minutes\" in your settings.");

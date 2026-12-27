@@ -94,7 +94,7 @@ impl List {
         self.placed.keys().map(PathBuf::from)
     }
 
-    fn is_placed(&self, path: &Path, id: &str) -> bool {
+    pub fn is_placed(&self, path: &Path, id: &str) -> bool {
         let ids = self.placed.get(&key(path));
         ids.is_some_and(|ids| ids.iter().any(|known| known == id))
     }

@@ -181,7 +181,7 @@ pub use refused::{Doubt, Doubtful, Refused};
 pub use remove::{Agreed, Forgotten, Ignored, Kept, Merged};
 pub use repo::{Commit, Repo, RepoName};
 pub use rescue::Rescued;
-pub use setup::{Setup, SetupFiles};
+pub use setup::{Had, Setup, SetupFiles};
 pub use staged::{LeftBehind, StagedFile};
 pub use state::{Head, WorkState};
 pub use store::Store;

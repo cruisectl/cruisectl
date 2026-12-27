@@ -12,6 +12,7 @@ use crate::domain::{
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::engine::works::{Prepared, TestRun};
+use crate::git::Had;
 use crate::protocol::ActionOutcome;
 use crate::store::{Program, SavedSession};
 
@@ -603,17 +604,67 @@ async fn an_agent_whose_setup_fails_now_does_not_go_on() {
     };
     stage.fake.now().prepared = Some(Ok(Prepared::Failed {
         run,
-        left: Some("The setup undid all changes in total.rs".into()),
+        left: Some("The setup changed total.rs".into()),
     }));
+    stage.fake.now().lost = Some("All changes in a.rs are gone.".into());
 
     let why = failed(stage.resume(id).await);
 
     assert_eq!(
         why,
-        "The setup failed, so the agent can't go on. Start an agent for the story instead: the \
-         form shows what you can do about it. The setup undid all changes in total.rs."
+        "All changes in a.rs are gone. The setup failed, so the agent can't go on. Start an agent \
+         for the story instead: the form shows what you can do about it. The setup changed total.rs."
     );
     assert!(!stage.fake.has_job());
     stage.fake.now().prepared = Some(Ok(Prepared::Already));
     started(stage.resume(id).await);
+}
+
+/// The command runs with what the agent can read, so the user sees it first.
+#[tokio::test]
+async fn an_agent_does_not_go_on_with_a_setup_that_nobody_was_shown() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    let before = stage.fake.did().len();
+    stage.fake.now().had = Ok(Had::NotAll);
+
+    let why = failed(stage.resume(id).await);
+
+    assert_eq!(
+        why,
+        "Your settings name a setup or files that its work folder hasn't had yet, so the agent \
+         can't go on. Start an agent for the story instead: the form shows what you can do about it."
+    );
+    let is_look = |what: &String| what.starts_with("branch of");
+    assert!(stage.fake.did()[before..].iter().all(is_look));
+    stage.fake.now().had = Err(failure("Nobody could look there"));
+    assert_eq!(failed(stage.resume(id).await), "Nobody could look there.");
+    // The branch is free again.
+    stage.fake.now().had = Ok(Had::All);
+    started(stage.resume(id).await);
+}
+
+#[tokio::test]
+async fn the_user_hears_how_long_a_setup_can_take_before_an_agent_goes_on() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    *stage.settings.lock().expect("no panic") = of_repo("setup = \"npm ci\"\nsetup_minutes = 7\n");
+    stage.fake.now().had = Ok(Had::RunsAgain);
+    let answer = stage.resume(id).await;
+    assert!(
+        matches!(answer, AgentAnswer::SetsUp { minutes: 7 }),
+        "{answer:?}"
+    );
+    assert!(!stage.fake.has_job());
+    let after = |minutes| {
+        let session = id;
+        stage.ask(AgentRequest::ResumeAfterSetup { session, minutes })
+    };
+    // They know another time.
+    let answer = after(6).await;
+    assert!(
+        matches!(answer, AgentAnswer::SetsUp { minutes: 7 }),
+        "{answer:?}"
+    );
+    started(after(7).await);
 }

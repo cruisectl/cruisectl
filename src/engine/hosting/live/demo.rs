@@ -36,7 +36,9 @@ impl Engine {
                 Ok(AgentAnswer::Offer(Box::new(offer)))
             }
             AgentRequest::Start(start) => self.play(account, *start, screen).await,
-            AgentRequest::Resume(_) => Err(NO_CONVERSATION.into()),
+            AgentRequest::Resume(_) | AgentRequest::ResumeAfterSetup { .. } => {
+                Err(NO_CONVERSATION.into())
+            }
             // The scripts change no files.
             AgentRequest::OpenWork(_) => Ok(AgentAnswer::OpenWork(OpenWork::default())),
         }

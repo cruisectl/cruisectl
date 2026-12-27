@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::questions::{Answer, Question};
 use super::start_agent::Asked;
 use super::{App, Effect, Engine, Note};
-use crate::domain::AgentRequest;
+use crate::domain::{AgentRequest, StoryKey};
 use crate::ui::text::clean;
 
 const NOTHING: &str = "There is nothing to go on with.";
@@ -15,6 +15,7 @@ const CAN_NOT: &str = "This session can't go on. Start an agent for its story in
      the files as they are.";
 const GOES_ON: &str = "Going on with it. This can take a moment.";
 const ON_ITS_WAY: &str = "It is about to go on already.";
+const NOT_ON: &str = "The engine is gone, so the agent doesn't go on. Try again in a moment.";
 const COPIED: &str = "Copied the command. Run it in a terminal, then try again here.";
 
 impl App {
@@ -24,7 +25,8 @@ impl App {
             self.messages.inform(NOTHING);
             return Vec::new();
         };
-        let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id));
+        let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id))
+            || self.agents.set_up.iter().any(|(_, x, _)| *x == id);
         let problem = match agent {
             _ if self.session_name(id).is_none_or(|(_, x)| !x.is_over()) => Some(STILL_RUNS),
             None => Some(IS_SHELL),
@@ -46,6 +48,32 @@ impl App {
         let effect = self.ask_agent(story, AgentRequest::Resume(id), None);
         self.messages.inform(GOES_ON);
         vec![effect]
+    }
+
+    /// The user has seen the command and the files when the agent started, but not that this
+    /// takes so long now.
+    pub(super) fn on_sets_up(&mut self, story: StoryKey, session: Uuid, minutes: u32) {
+        self.messages.inform(&format!(
+            "Going on with {}. The setup may run again first, for up to {minutes} min.",
+            clean(&story.0)
+        ));
+        self.agents.set_up.push((story, session, minutes));
+    }
+
+    pub(super) fn go_on_after_setup(&mut self) -> Vec<Effect> {
+        let all = std::mem::take(&mut self.agents.set_up);
+        if self.engine != Engine::Connected {
+            if !all.is_empty() {
+                self.messages.fail(NOT_ON);
+            }
+            return Vec::new();
+        }
+        all.into_iter()
+            .map(|(story, session, minutes)| {
+                let request = AgentRequest::ResumeAfterSetup { session, minutes };
+                self.ask_agent(story, request, None)
+            })
+            .collect()
     }
 
     /// Shows the new session where the old one was, unless the user is elsewhere by now.

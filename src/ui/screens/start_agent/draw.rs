@@ -9,11 +9,12 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{AgentSheet, Problem, Row};
+use crate::clean::{clean_code, in_one_line};
 use crate::domain::{AgentKind, ByItself, CopiedFile, Preparing};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
-use crate::ui::text::{clean, cut_rows, fit, pad, width, wrap};
+use crate::ui::text::{chop, clean, cut_rows, fit, pad, width, wrap};
 use crate::ui::theme::Theme;
 
 /// Columns for the names of the rows, with the cursor.
@@ -260,10 +261,9 @@ impl AgentSheet {
             if self.has_written() {
                 return Vec::new();
             }
-            let texts = self
+            return self
                 .repo()
-                .map_or_else(Vec::new, |repo| before(&repo.prepare));
-            return texts.iter().flat_map(|text| wrap(text, columns)).collect();
+                .map_or_else(Vec::new, |repo| before(&repo.prepare, columns));
         }
         let Some(limits) = self.offer.by_itself else {
             return Vec::new();
@@ -519,37 +519,53 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
     }
 }
 
-/// What happens in the folder before an agent in a terminal starts. The user agrees to all of it.
-fn before(prepare: &Preparing) -> Vec<String> {
-    let mut texts = Vec::new();
+/// What happens in the folder before an agent in a terminal starts, in rows. The user agrees to
+/// all of it, so nothing of it may look like something else.
+fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
+    let mut rows = Vec::new();
     if let Some(setup) = &prepare.setup {
         let minutes = match prepare.minutes {
             1 => "1 minute".into(),
             minutes => format!("{minutes} minutes"),
         };
-        texts.push(format!(
+        let text = format!(
             "First, your setup runs in its folder, unless it has worked there before. It may take \
-             up to {minutes}: {}",
-            clean(setup)
-        ));
+             up to {minutes}:"
+        );
+        rows.extend(wrap(&text, columns));
+        let setup = clean_code(setup);
+        for line in setup.lines().filter(|line| !line.trim().is_empty()) {
+            rows.extend(of_command(line, columns));
+        }
     }
     let names = |all: Vec<&CopiedFile>| {
-        let names: Vec<String> = all.iter().map(|file| clean(&file.path)).collect();
+        let names: Vec<String> = all.iter().map(|file| in_one_line(&file.path)).collect();
         names.join(", ")
     };
     if !prepare.files.is_empty() {
         let all = names(prepare.files.iter().collect());
-        texts.push(format!("It gets copies of these files of yours: {all}"));
+        let text = format!("It gets copies of these files of yours: {all}");
+        rows.extend(wrap(&text, columns));
     }
     let secret = prepare.files.iter().filter(|file| file.may_be_secret);
     let secret: Vec<&CopiedFile> = secret.collect();
     if !secret.is_empty() {
-        texts.push(format!(
+        let text = format!(
             "The agent can read {}, which may hold secrets.",
             names(secret)
-        ));
+        );
+        rows.extend(wrap(&text, columns));
     }
-    texts
+    rows
+}
+
+/// A line of the setup as it is. What doesn't fit goes on further to the right, or it could
+/// pass for a line of its own.
+fn of_command(line: &str, columns: usize) -> Vec<String> {
+    let rows = chop(line, columns.saturating_sub(4));
+    let rows = rows.iter().enumerate();
+    rows.map(|(at, row)| format!("{}{row}", if at == 0 { "  " } else { "    " }))
+        .collect()
 }
 
 /// An agent with its model, if it has to use one.

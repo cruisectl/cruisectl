@@ -41,6 +41,7 @@ fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
             is_memory_open: false,
             at: now(),
         }),
+        lost: None,
         notes: vec!["The branch was on GitHub already.".into()],
     }
 }
@@ -100,9 +101,105 @@ fn a_text_of_the_settings_can_not_change_the_screen() {
         minutes: 1,
         files: vec![file("a\u{202e}b.env", true)],
     };
-    let text = words(&with_form(with_setup(strange)));
+    let ui = with_form(with_setup(strange));
+    let text = ui.text();
     assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text}");
-    assert!(text.contains("up to 1 minute: npm"), "{text}");
+    // They have a name, or it would look like another command.
+    assert!(ui.shows("npm<U+001B>[2J ci"), "{text}");
+    assert!(ui.shows("a<U+202E>b.env"), "{text}");
+}
+
+/// In one line, the end of this would look like a comment.
+#[test]
+fn each_line_of_the_setup_has_its_own_row() {
+    let long = "x".repeat(100);
+    let mut ui = with_form(with_setup(Preparing {
+        setup: Some(format!(
+            "cd web\n  npm  ci\n\n# then the database\nmake {long}\n"
+        )),
+        files: Vec::new(),
+        ..preparing()
+    }));
+    ui.size = (100, 40);
+    let rows = ui.lines();
+    let at = rows.iter().position(|row| row.contains("cd web"));
+    let at = at.unwrap_or_else(|| panic!("{}", ui.text()));
+    let rows = &rows[at..at + 5];
+    let begin = rows[0].find("cd web").expect("the first line");
+    let row = |at: usize| rows[at][begin..].trim_end_matches([' ', '│']);
+    assert_eq!(row(1), "  npm  ci");
+    assert_eq!(row(2), "# then the database");
+    assert!(row(3).starts_with("make xxx"), "{}", ui.text());
+    // The rest of a line is no line of its own.
+    assert!(row(4).starts_with("  xxx"), "{}", ui.text());
+}
+
+#[test]
+fn a_failed_setup_with_several_lines_does_not_look_like_one() {
+    let (mut ui, ask) = sent();
+    let AgentAnswer::NotPrepared {
+        mut run,
+        lost,
+        notes,
+    } = failed(TestsEnd::Code(1), &[], "x")
+    else {
+        panic!();
+    };
+    run.command = Some("cd web\n# then\nmake\n".into());
+    answer(&mut ui, ask, AgentAnswer::NotPrepared { run, lost, notes });
+    let text = words(&ui);
+    assert!(
+        text.contains("The setup \"cd web <U+000A> # then <U+000A> make\" failed"),
+        "{text}"
+    );
+}
+
+/// Nothing else says it, so it is there as a whole in a small window too.
+#[test]
+fn lost_changes_come_first_in_a_small_window() {
+    let (mut ui, ask) = sent();
+    let blocked = ["one is out", "two is out", "three is out"].map(|x| format!("example.{x}"));
+    let blocked = blocked.each_ref().map(String::as_str);
+    let AgentAnswer::NotPrepared { run, notes, .. } = failed(TestsEnd::Code(1), &blocked, &long())
+    else {
+        panic!();
+    };
+    let lost = "Since the setup ran, all changes in src/total.rs, src/cart/discounts.rs, \
+                src/cart/mod.rs, 4 more are gone. Write them again in \
+                /home/robin/.local/share/cruisectl/work/shop-billing-api/feat-PAY-155-cache if you \
+                need them, and use a command that leaves such files as they are, such as npm ci.";
+    let sent = AgentAnswer::NotPrepared {
+        run,
+        lost: Some(lost.into()),
+        notes,
+    };
+    answer(&mut ui, ask, sent);
+    let text = words(&ui);
+    // A long path is broken, so without spaces.
+    let all = |text: &str| text.replace(' ', "");
+    assert!(all(&text).contains(&all(lost)), "{}", ui.text());
+    assert!(
+        text.contains("The setup \"npm ci\" failed"),
+        "{}",
+        ui.text()
+    );
+}
+
+#[test]
+fn a_form_that_was_closed_still_says_what_is_gone() {
+    let (mut ui, ask) = sent();
+    ui.size = (160, 24);
+    ui.key(ESC);
+    let AgentAnswer::NotPrepared { run, notes, .. } = failed(TestsEnd::Code(1), &[], "x") else {
+        panic!();
+    };
+    let lost = Some("All changes in a.rs are gone.".into());
+    answer(&mut ui, ask, AgentAnswer::NotPrepared { run, lost, notes });
+    let text = words(&ui);
+    assert!(
+        text.contains("All changes in a.rs are gone. No agent has started for PAY-155"),
+        "{text}"
+    );
 }
 
 #[test]

@@ -107,6 +107,45 @@ impl WorkFolders {
         given
     }
 
+    /// Whether the work folder has had the files with these names already, and if so, whether
+    /// the copies are just these, and like the originals in `from`. `None` if one is new. A file of somebody
+    /// else in its place isn't: that stays, so nobody gets to see the original.
+    pub(super) async fn has_given(
+        &self,
+        folder: &WorkFolder,
+        from: &Path,
+        names: &[String],
+    ) -> Result<Option<bool>, GitError> {
+        let (paths, not) = paths_of(names);
+        if !not.is_empty() {
+            return Ok(None);
+        }
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let list = Area::new(folder).list().await?;
+        let placed: HashSet<PathBuf> = list.placed().collect();
+        let (ours, others): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|path| placed.contains(path));
+        let named = ours.len();
+        let (root, original) = (folder.path.clone(), from.to_path_buf());
+        let (has_all, whole) = on_disk(move || {
+            let here = open(&root)?;
+            let has_all = others.iter().all(|path| here.has(path));
+            // The next copy says what is wrong with one that isn't there.
+            let whole = ours.iter().filter(|path| original.join(path).is_file());
+            Ok((has_all, whole.cloned().collect::<Vec<_>>()))
+        })
+        .await?;
+        if !has_all {
+            return Ok(None);
+        }
+        let there: Vec<PathBuf> = whole.iter().map(|path| from.join(path)).collect();
+        let ids = raw_ids(&own, &there).await?;
+        let is_same = |(path, id): (&PathBuf, &String)| list.is_placed(path, id);
+        // A copy that nobody names any more goes with the next one.
+        let is_named = placed.len() == named;
+        Ok(Some(is_named && whole.iter().zip(&ids).all(is_same)))
+    }
+
     async fn give_into_copy(
         &self,
         folder: &WorkFolder,

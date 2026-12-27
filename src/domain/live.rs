@@ -122,6 +122,11 @@ pub enum AgentRequest {
     /// Goes on with the conversation of this ended session, in a new one. It is about no
     /// story of the board, so it doesn't matter whose board the user sees by now.
     Resume(Uuid),
+    /// The same after [`AgentAnswer::SetsUp`], once the user knows how long that can take.
+    ResumeAfterSetup {
+        session: Uuid,
+        minutes: u32,
+    },
     /// Asks what a stop of this session would leave unsaved.
     OpenWork(Uuid),
 }
@@ -167,8 +172,15 @@ pub enum AgentAnswer {
     /// Nothing has started, because the setup failed or took too long.
     NotPrepared {
         run: Box<SeenTests>,
+        /// Which changes are gone since a setup ran. The user has to read this first.
+        lost: Option<String>,
         /// As in [`AgentAnswer::NeedsLogin`].
         notes: Vec<String>,
+    },
+    /// Nothing has started yet. Before this agent goes on, the setup may run again, for so many
+    /// minutes at most.
+    SetsUp {
+        minutes: u32,
     },
     /// Nothing has started. For the user.
     Failed(String),

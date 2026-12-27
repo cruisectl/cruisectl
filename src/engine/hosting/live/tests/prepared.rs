@@ -7,10 +7,11 @@ use tokio::time::timeout;
 
 use super::stage::*;
 use crate::agent::{TestEnd, TestStop};
+use crate::config::Prepare;
 use crate::domain::work::TestsEnd;
 use crate::domain::{AgentAnswer, CopiedFile, Preparing};
 use crate::engine::blocking::Repeated;
-use crate::engine::hosting::folders::Look;
+use crate::engine::hosting::folders::{AgreedSetup, Look, NotReady};
 use crate::engine::works::{Prepared, TestRun};
 
 const REMARK: &str = "There are other Git repos in its folder.";
@@ -61,8 +62,10 @@ async fn no_agent_starts_after_a_failed_setup() {
         let mut now = stage.fake.now();
         now.prepared = Some(Ok(Prepared::Failed {
             run: run(1),
-            left: Some("The setup undid all changes in total.rs".into()),
+            left: Some("The setup changed total.rs".into()),
         }));
+        now.lost = Some("All changes in a.rs are gone.".into());
+        now.about_files = vec!["Not copied: .env.test.".into()];
         now.notes = vec!["The branch was on GitHub already.".into()];
         now.looks = Ok(Look {
             commit: None,
@@ -72,15 +75,26 @@ async fn no_agent_starts_after_a_failed_setup() {
 
     let answer = stage.begin_with(start.clone()).await;
 
-    let AgentAnswer::NotPrepared { run: seen, notes } = answer else {
+    let AgentAnswer::NotPrepared {
+        run: seen,
+        lost,
+        notes,
+    } = answer
+    else {
         panic!("{answer:?}");
     };
+    assert_eq!(lost.as_deref(), Some("All changes in a.rs are gone."));
     assert_eq!(seen.command.as_deref(), Some("npm ci"));
     assert_eq!(seen.how, TestsEnd::Code(1));
     assert_eq!(seen.output, "no such package");
     assert_eq!(seen.blocked, run(1).end.blocked);
-    let undid = "The setup undid all changes in total.rs.";
-    assert_eq!(notes, ["The branch was on GitHub already.", undid, REMARK]);
+    let expected = [
+        "The branch was on GitHub already.",
+        "Not copied: .env.test.",
+        "The setup changed total.rs.",
+        REMARK,
+    ];
+    assert_eq!(notes, expected);
     let place = format!("{REPO} {}", start.branch);
     let did = [format!("open {place}"), format!("prepare {place}")];
     assert_eq!(stage.fake.did()[..2], did);
@@ -225,6 +239,7 @@ async fn the_end_of_the_engine_stops_a_setup() {
     let stage = Stage::new().await;
     let start = stage.seen().await;
     stage.fake.now().prepared = None;
+    stage.fake.now().lost = Some("All changes in a.rs are gone.".into());
     let mut starting = std::pin::pin!(stage.begin_with(start));
     let is_early = timeout(Duration::from_millis(100), &mut starting).await;
     assert!(is_early.is_err(), "it didn't wait");
@@ -232,7 +247,129 @@ async fn the_end_of_the_engine_stops_a_setup() {
     let (answer, ()) = tokio::join!(starting, stage.stop());
 
     let why = failed(answer);
-    assert_eq!(why, "The engine is ending, so no agent has started.");
+    let ending = "The engine is ending, so no agent has started.";
+    assert_eq!(why, format!("All changes in a.rs are gone. {ending}"));
     assert_eq!(stage.fake.did().last(), Some(&"leave".into()));
     assert!(!stage.fake.has_job());
+}
+
+/// The folder is made first, and the settings can change meanwhile.
+#[tokio::test]
+async fn the_folder_gets_only_what_was_on_the_form() {
+    let stage = Stage::new().await;
+    let more = PREPARE.replace(".env.test\"", ".env.test\", \"plain.toml\"");
+    set(&stage, &more);
+    let file = stage.dir.path().join("billing/plain.toml");
+    fs::write(file, "a = 1").expect("write");
+    let start = stage.seen().await;
+    stage.fake.now().notes = vec!["The branch was on GitHub already.".into()];
+
+    stage.fake.now().not_ready = Some(NotReady::OtherSettings);
+    let why = failed(stage.begin_with(start.clone()).await);
+    let note = "The branch was on GitHub already.";
+    let changed = "Your settings changed, so no agent has started. Look at the story again first.";
+    assert_eq!(why, format!("{changed} {note}"));
+    let agreed = AgreedSetup {
+        prepare: Prepare {
+            setup: Some("npm ci".into()),
+            minutes: 7,
+            files: vec![".env.test".into(), "plain.toml".into()],
+        },
+        harmless: vec!["plain.toml".into()],
+    };
+    let seen = stage.fake.agreed.lock().expect("no panic").clone();
+    assert_eq!(seen, Some(agreed));
+
+    stage.fake.now().not_ready = Some(NotReady::MayBeSecret("plain.toml".into()));
+    let why = failed(stage.begin_with(start.clone()).await);
+    let secret = "No agent has started, because this may hold secrets by now: plain.toml. Look at \
+                  the story again first.";
+    assert_eq!(why, format!("{secret} {note}"));
+
+    stage.fake.now().not_ready = Some(failure("The disk is full").into());
+    let why = failed(stage.begin_with(start).await);
+    assert_eq!(why, format!("The disk is full. {note}"));
+    assert!(!stage.fake.has_job());
+    assert_eq!(stage.fake.looks(), 0, "nothing ran there");
+}
+
+/// The window can be closed before the answer is there. The session stays.
+#[tokio::test]
+async fn lost_changes_are_said_until_a_session_has_them() {
+    let stage = Stage::new().await;
+    let start = stage.seen().await;
+    let lost = "All changes in a.rs are gone.";
+    let copy = "Not copied: .env.test.";
+    stage.fake.now().lost = Some(lost.into());
+    stage.fake.now().about_files = vec![copy.into()];
+    stage.fake.now().prepared = Some(Ok(Prepared::Failed {
+        run: run(1),
+        left: None,
+    }));
+    stage.begin_with(start).await;
+    assert!(!stage.fake.did().contains(&"told".into()));
+
+    stage.fake.now().prepared = Some(Ok(Prepared::Now(run(0))));
+    let session = stage.start().await;
+    let has_both = |notes: &[String]| notes.contains(&lost.into()) && notes.contains(&copy.into());
+    stage.until_session(session, |x| has_both(&x.notes)).await;
+    assert!(!stage.fake.did().contains(&"told".into()));
+    stage.engine.terminals().stop(session).expect("runs");
+    let over = stage.until_put_away(session).await;
+    assert_eq!(over.notes[0], lost, "{over:?}");
+    while !stage.fake.did().contains(&"told".into()) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    // Without such a note, there is nothing to tell.
+    let session = stage.start().await;
+    stage.engine.terminals().stop(session).expect("runs");
+    stage.until_put_away(session).await;
+    stage.stop().await;
+    let told = stage.fake.did().into_iter().filter(|what| what == "told");
+    assert_eq!(told.count(), 1);
+}
+
+#[tokio::test]
+async fn a_second_start_hears_that_a_setup_still_runs() {
+    let stage = Stage::new().await;
+    set(&stage, "setup = \"npm ci\"\nsetup_minutes = 7\n");
+    let start = stage.seen().await;
+    stage.fake.now().prepared = None;
+    let mut first = std::pin::pin!(stage.begin_with(start.clone()));
+    let is_early = timeout(Duration::from_millis(200), &mut first).await;
+    assert!(is_early.is_err(), "it didn't wait");
+
+    let why = failed(stage.begin_with(start.clone()).await);
+
+    let expected = format!(
+        "The setup still runs for another agent on {STORY} or on the branch {}, for 7 min at most. \
+         That agent starts afterwards. To end the setup sooner, run \"cruisectl stop\", which \
+         also ends everything else that runs in cruisectl.",
+        start.branch
+    );
+    assert_eq!(why, expected);
+    // Also if the story is to be handed over.
+    let handed = format!("{:?}", stage.hand_over(&start.branch).await);
+    assert!(handed.contains("The setup still runs"), "{handed}");
+    let (_, ()) = tokio::join!(first, stage.stop());
+}
+
+#[tokio::test]
+async fn nobody_waits_long_for_a_look_into_the_files() {
+    let stage = Stage::without_agents().await;
+    // Enough that no computer reads them all at once.
+    let names: Vec<String> = (0..300).map(|at| format!("plain-{at}.toml")).collect();
+    for name in &names {
+        fs::write(stage.dir.path().join("billing").join(name), "a = 1").expect("write");
+    }
+    set(&stage, &format!("copy_files = {names:?}\n"));
+    for (patience, is_unknown) in [(Duration::from_secs(60), false), (Duration::ZERO, true)] {
+        let mut live = stage.live();
+        live.patience = patience;
+        stage.begin_with_live(live);
+        let files = files(&stage).await;
+        assert_eq!(files.len(), names.len());
+        assert!(files.iter().all(|(_, may_be)| *may_be == is_unknown));
+    }
 }

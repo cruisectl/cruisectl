@@ -114,3 +114,26 @@ pub enum TestsEnd {
     Signal,
     TimeUp,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_log_has_what_a_run_wrote() {
+        let run = SeenTests {
+            command: Some("npm ci # a secret".into()),
+            is_setup: true,
+            how: TestsEnd::Code(1),
+            output: "a secret".into(),
+            blocked: vec!["a secret".into()],
+            is_memory_open: false,
+            at: Timestamp::UNIX_EPOCH,
+        };
+        let text = format!("{run:?}");
+        assert!(
+            text.contains("Code(1)") && !text.contains("secret"),
+            "{text}"
+        );
+    }
+}

@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
-use crate::config::Config;
+use crate::config::{Config, Prepare};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
@@ -25,12 +25,13 @@ use crate::domain::{
     Snapshot,
 };
 use crate::engine::Engine;
-use crate::engine::hosting::folders::{LiveFolders, Look, NotOpen, Opening};
+use crate::engine::hosting::folders::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
 use crate::engine::hosting::live::Live;
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
-use crate::engine::works::{Cut, Failure, Prepared};
+use crate::engine::works::{Cut, Failure, Prepared, Readied};
+use crate::git::Had;
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
@@ -52,6 +53,8 @@ pub struct Fake {
     pub folder: PathBuf,
     pub now: Mutex<Now>,
     did: Mutex<Vec<String>>,
+    /// What the user has agreed to, the last time.
+    pub agreed: Mutex<Option<AgreedSetup>>,
     jobs: Mutex<Vec<LiveJob>>,
     /// Lets one work that is being put away go on, if it has to wait.
     pub go_on: Notify,
@@ -70,6 +73,11 @@ pub struct Now {
     pub tools: Vec<PathBuf>,
     /// What comes of the setup. It takes as long as the engine lets it if there is nothing.
     pub prepared: Option<Result<Prepared, Failure>>,
+    /// Which changes are gone, until the user has been told.
+    pub lost: Option<String>,
+    pub about_files: Vec<String>,
+    pub not_ready: Option<NotReady>,
+    pub had: Result<Had, Failure>,
     pub login_opens: Result<(), NotOpened>,
     pub looks: Result<Look, Failure>,
     /// What isn't saved while an agent works.
@@ -106,6 +114,10 @@ impl Fake {
             servers: Vec::new(),
             tools: Vec::new(),
             prepared: Some(Ok(Prepared::Nothing)),
+            lost: None,
+            about_files: Vec::new(),
+            not_ready: None,
+            had: Ok(Had::All),
             login_opens: Ok(()),
             looks: Ok(Look {
                 commit: Some(commit()),
@@ -124,6 +136,7 @@ impl Fake {
             folder,
             now: Mutex::new(now),
             did: Mutex::default(),
+            agreed: Mutex::default(),
             jobs: Mutex::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
@@ -204,17 +217,39 @@ impl LiveFolders for Fake {
     async fn prepare(
         &self,
         work: &WorkPlace,
+        agreed: &AgreedSetup,
         stop: CancellationToken,
-    ) -> Result<Cut<Prepared>, Failure> {
+    ) -> Result<Readied, NotReady> {
+        *self.agreed.lock().expect("no panic") = Some(agreed.clone());
         let prepared = self.now().prepared.clone();
         if prepared != Some(Ok(Prepared::Nothing)) {
             self.note(format!("prepare {}", on(work)));
         }
-        if let Some(prepared) = prepared {
-            return prepared.map(Cut::Done);
+        if let Some(not_ready) = self.now().not_ready.clone() {
+            return Err(not_ready);
         }
-        stop.cancelled().await;
-        Ok(Cut::Stopped)
+        let how = if let Some(prepared) = prepared {
+            prepared.map(Cut::Done)
+        } else {
+            stop.cancelled().await;
+            Ok(Cut::Stopped)
+        };
+        let now = self.now();
+        Ok(Readied {
+            how,
+            lost: now.lost.clone(),
+            notes: now.about_files.clone(),
+        })
+    }
+
+    async fn had(&self, _: &WorkPlace, _: &Prepare) -> Result<Had, Failure> {
+        self.now().had.clone()
+    }
+
+    async fn told_of_lost(&self, _: &WorkPlace) -> Result<(), Failure> {
+        self.note("told");
+        self.now().lost = None;
+        Ok(())
     }
 
     async fn look(&self, _: &WorkPlace) -> Result<Look, Failure> {

@@ -85,3 +85,16 @@ impl Reader {
         (seen, place)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_log_has_the_text() {
+        let reader = Reader::at_end("a secret".into());
+        reader.view(80, 24);
+        let text = format!("{reader:?}");
+        assert!(!text.contains("secret"), "{text}");
+    }
+}
