@@ -248,8 +248,9 @@ impl Words {
         let open = open_in(&with(&own));
         let people = self.people(github, &work.repo, &below, &open, People::default());
         let people = people.await.map_err(NotKnown::into_failure)?;
-        let asked = below.asked(&open, findings.heard(), &people);
-        let echoes = below.unread_echoes(&open, findings.heard(), &people);
+        let heard = findings.heard();
+        let asked = below.asked(&open, &heard, &people);
+        let echoes = below.unread_echoes(&open, &heard, &people);
 
         let now = Now {
             own: &own,

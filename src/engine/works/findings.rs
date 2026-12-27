@@ -161,8 +161,8 @@ pub(super) struct Findings {
     written: Option<BTreeMap<RemarkId, String>>,
     /// What the user is asked about comments that a colleague has answered.
     questions: Questions,
-    /// What the user has read of the comments that they have decided about, and below them.
-    heard: HashMap<RemarkId, Heard>,
+    /// What the user has read of each comment that they have decided about, and below it.
+    read: HashMap<RemarkId, Heard>,
     /// Whether everything could be read.
     pub is_complete: bool,
 }
@@ -198,7 +198,7 @@ impl Findings {
                     comment: decided.seen.clone(),
                     ..decided.heard.clone()
                 };
-                found.heard.insert(remark.clone(), heard);
+                found.read.insert(remark.clone(), heard);
             }
             match (&decided.decision, point) {
                 (Decision::Rejects(_), _) => found.left.push(id.clone()),
@@ -231,7 +231,7 @@ impl Findings {
             settled: Vec::new(),
             written: notes.problems.is_empty().then(BTreeMap::new),
             questions: Questions::new(),
-            heard: HashMap::new(),
+            read: HashMap::new(),
             is_complete: notes.problems.is_empty(),
         };
         let mut decisions = Vec::new();
@@ -451,9 +451,17 @@ impl Findings {
         &self.questions
     }
 
-    /// See [`Decided::heard`].
-    pub fn heard(&self) -> &HashMap<RemarkId, Heard> {
-        &self.heard
+    /// What the user has read of the comments that they want fixed. To leave one is no wish:
+    /// once they take that back, they have to be asked before an agent starts for it.
+    pub fn heard(&self) -> HashMap<RemarkId, Heard> {
+        let mut heard = self.read.clone();
+        heard.retain(|comment, _| self.wanted.contains(comment));
+        heard
+    }
+
+    /// Also of those that they have left. A reviewer may know them all.
+    pub fn read_by_user(&self) -> &HashMap<RemarkId, Heard> {
+        &self.read
     }
 
     /// The newest review with all that was said since, if it is about this commit. `None` too

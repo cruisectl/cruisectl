@@ -213,7 +213,7 @@ impl Words {
             // would never come to the same result.
             let people = self.people(github, &work.repo, &now, &new, people.clone());
             let people = people.await.map_err(NotKnown::into_failure)?;
-            let asked = now.asked(&new, findings.heard(), &people);
+            let asked = now.asked(&new, &findings.heard(), &people);
             let answers = talk.answers();
             for comment in new {
                 let echo = now.echo(&comment, &people);

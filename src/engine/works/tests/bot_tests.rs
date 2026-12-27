@@ -709,9 +709,8 @@ async fn the_reason_against_an_older_text_is_not_on_the_page() {
     }
 }
 
-/// The comment is as old as before, only the repo has become public since.
-#[tokio::test(start_paused = true)]
-async fn the_reason_against_the_same_text_stays_on_the_page() {
+/// The user is asked about a comment that is as old as when the writer has rejected it.
+async fn rejected_before_it_was_public() -> (Stage, WorkId) {
     let private = Plan {
         is_public: false,
         message: Some("PAY-1 Pay by card".into()),
@@ -725,7 +724,54 @@ async fn the_reason_against_the_same_text_stays_on_the_page() {
         plan.message = Some("Change by an agent".into());
     }
     until_asked(&stage, id).await;
+    (stage, id)
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reason_against_the_same_text_stays_on_the_page() {
+    let (stage, id) = rejected_before_it_was_public().await;
     let asked = question(&stage, id).await;
     assert_eq!(asked.echo, echo(Some(BOT), None));
     assert_eq!(asked.reason.as_deref(), Some("No"));
+}
+
+/// The user leaves the comment, and takes that back on the Review tab.
+async fn leave_and_take_back(stage: &Stage, id: WorkId) {
+    let left = stage.works.decide(id, comment(), leaves("On purpose"));
+    assert_eq!(left.await, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    let before = jobs(stage).len();
+    stage.world.truth().answers.clear();
+    sleep(LOOKS).await;
+    until_asked(stage, id).await;
+    assert_eq!(jobs(stage).len(), before, "an agent was started for it");
+}
+
+/// They have never said yes to it.
+async fn is_asked_after_taking_back(plan: Plan) {
+    let (stage, id) = office_in(plan, fixed()).await;
+    until_asked(&stage, id).await;
+    leave_and_take_back(&stage, id).await;
+    let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+    assert_eq!(wants, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(told(&stage)["user_wants"], true);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_waits_once_the_user_no_longer_leaves_the_comment_of_a_bot() {
+    is_asked_after_taking_back(of_bot()).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_waits_once_the_user_no_longer_leaves_what_a_colleague_has_answered() {
+    let plan = answered([by("lena", "Leave it as it is.")]);
+    is_asked_after_taking_back(plan).await;
+}
+
+/// The writer has rejected it before, and no reviewer has to say something first.
+#[tokio::test(start_paused = true)]
+async fn the_user_is_asked_at_once_about_a_rejected_comment_that_they_no_longer_leave() {
+    let (stage, id) = rejected_before_it_was_public().await;
+    leave_and_take_back(&stage, id).await;
 }

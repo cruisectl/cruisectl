@@ -147,7 +147,7 @@ impl Words {
         let people = people.await.map_err(NotKnown::into_no_job)?;
         // A colleague can have written something since the last look.
         let findings = self.findings(work).await?;
-        let asked = below.asked(&comments, findings.heard(), &people);
+        let asked = below.asked(&comments, &findings.heard(), &people);
         let (talk, withheld) = without_strangers(talk, &comments, &people);
         found.later.extend(asked.into_iter().map(Open::Remark));
         found.talk = Some(talk);

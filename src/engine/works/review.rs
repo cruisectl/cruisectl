@@ -248,7 +248,8 @@ impl Words {
             same: &Same::of(&talk.repeats()),
             me: saved.beside.me.as_deref(),
         };
-        let echoes = self.unread_echoes(&*self.github, &work.repo, &below, &asked, known.heard());
+        let read = known.read_by_user();
+        let echoes = self.unread_echoes(&*self.github, &work.repo, &below, &asked, read);
         let echoes = echoes.await.map_err(NotKnown::into_no_job)?;
         asked.retain(|id| !echoes.contains(id));
         let comments = asked.into_iter().map(|id| self.comment(&talk, id));
