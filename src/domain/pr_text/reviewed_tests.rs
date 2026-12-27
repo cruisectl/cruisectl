@@ -2,9 +2,8 @@ use super::super::summary::{SummaryFacts, TestsRun, summary};
 use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
-use crate::domain::proof::{CriterionId, Proposal, Target};
 use crate::domain::review::{
-    About, CriterionAnswer, Decision, Described, FindingState, Found, LeftOut, Place, Weight,
+    About, Decision, Described, FindingState, Found, LeftOut, Place, Weight,
 };
 use crate::domain::work::FindingId;
 
@@ -39,27 +38,9 @@ fn rejected(reply: Reply) -> FindingState {
 }
 
 fn answer(findings: Vec<AiFinding>) -> ReviewAnswer {
-    let criterion = |answer, target| CriterionAnswer {
-        proposal: Proposal {
-            criterion: CriterionId::of("Visa works"),
-            commit: Sha("c1".into()),
-            answer,
-            target,
-            dispute: None,
-        },
-        words: None,
-    };
-    let test = Target::Test {
-        path: "tests/pay.rs".into(),
-        name: "takes_visa".into(),
-    };
     ReviewAnswer {
         commit: Sha("c1".into()),
-        criteria: vec![
-            criterion(Answer::Met, Some(test)),
-            criterion(Answer::NotMet, None),
-            criterion(Answer::Unsure, None),
-        ],
+        criteria: Vec::new(),
         description: Some(Described::Fits),
         findings,
         checked: vec![words("The form"), words("The log")],
@@ -68,7 +49,7 @@ fn answer(findings: Vec<AiFinding>) -> ReviewAnswer {
 }
 
 fn told(answer: &ReviewAnswer) -> Reviewed {
-    reviewed(answer, Shown::Words(None), &|text| text.to_string())
+    reviewed(answer, Shown::Words, &|text| text.to_string())
 }
 
 fn said(answer: &ReviewAnswer) -> String {
@@ -77,6 +58,7 @@ fn said(answer: &ReviewAnswer) -> String {
         commit: &Sha("c1".into()),
         tests: TestsRun::Passed,
         review: SecondReview::Done(told.count),
+        proven: None,
         reviewed: Some(&told.text),
         lacks_copilot: false,
         is_clean: true,
@@ -198,35 +180,6 @@ fn a_review_that_found_nothing_says_what_it_has_checked() {
 }
 
 #[test]
-fn each_criterion_has_its_proof() {
-    let story = [
-        "Visa works".to_string(),
-        "Amex works".into(),
-        "No log".into(),
-    ];
-    let answer = answer(Vec::new());
-    let told = reviewed(&answer, Shown::Words(Some(&story)), &|text| {
-        text.to_string()
-    });
-    let expected = "\
-Whether the criteria of the story are met:
-
-* `Visa works`: met, see the test `takes_visa` in `tests/pay.rs`
-* `Amex works`: not met
-* `No log`: it can't tell
-";
-    assert!(told.text.contains(expected), "{}", told.text);
-
-    // Where the story must not be told, or has changed since, the numbers are left.
-    for story in [None, Some(&story[..2])] {
-        let told = reviewed(&answer, Shown::Words(story), &|text| text.to_string());
-        let expected = "* Criterion 1: met, see the test `takes_visa` in `tests/pay.rs`\n";
-        assert!(told.text.contains(expected), "{}", told.text);
-        assert!(!told.text.contains("Visa works"), "{}", told.text);
-    }
-}
-
-#[test]
 fn a_doubt_about_the_description_is_told() {
     let mut answer = answer(Vec::new());
     for (described, is_told) in [
@@ -253,7 +206,7 @@ fn no_word_of_a_review_does_anything_on_github() {
     let mut answer = answer(vec![one]);
     answer.checked = vec![words("[a](https://a.example) @anna")];
     let clean = |text: &str| text.replace("/secret/work/", "");
-    let text = reviewed(&answer, Shown::Words(None), &clean).text;
+    let text = reviewed(&answer, Shown::Words, &clean).text;
     assert!(!text.contains("/secret/work"), "{text}");
     assert!(!text.contains("fixes #12"), "{text}");
     for line in text.lines().filter(|line| line.contains('@')) {
@@ -309,12 +262,6 @@ fn without_words_only_places_and_states_are_told() {
     let told = reviewed(&review, Shown::Places, &|text| text.to_string());
 
     let expected = "\
-Whether the criteria of the story are met:
-
-* Criterion 1: met
-* Criterion 2: not met
-* Criterion 3: it can't tell
-
 Its points that nobody has fixed:
 
 * `src/pay.rs`, line 3. Open.

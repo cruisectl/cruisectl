@@ -17,7 +17,7 @@ expression: ui.text()
  │  before it goes on after 4 hours or $20 of work, as set under [loop]. If   │
  │  others are at work, it waits. :queue shows how far it is.                 │
  │  All changes in its work folder go into the pull request, also your own.   │
- │  After the push, a second agent reviews it: OpenCode, model openai/gpt-5.  │
+ │  Then a second agent reviews it: OpenCode, model openai/gpt-5.             │
  │  On GitHub, it acts as Alex.                                               │
  │  You can tell the agent more:                                              │
  │                                                                            │

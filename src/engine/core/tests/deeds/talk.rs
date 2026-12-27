@@ -57,6 +57,7 @@ impl World {
             is_bot: true,
             kind: RemarkKind::Thread,
             at: Timestamp::now(),
+            sent: None,
             place: None,
             open: !is_resolved,
             edited: None,

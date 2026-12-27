@@ -29,6 +29,9 @@ pub struct AgentHome {
     /// What else the program can read, at the same path. Those that don't exist
     /// are left out.
     pub reads: Vec<PathBuf>,
+    /// Files of ours, each shown at this full path, which is not in the folder. They can't be
+    /// changed.
+    pub elsewhere: Vec<(PathBuf, PathBuf)>,
     /// The program gets these whatever they are called. None may be secret.
     pub variables: Vec<(String, String)>,
     /// As long as somebody has it, nobody tidies up the folder.
@@ -63,6 +66,7 @@ impl AgentHome {
             empty: Vec::new(),
             fixed: Vec::new(),
             reads: Vec::new(),
+            elsewhere: Vec::new(),
             variables: Vec::new(),
             lock: None,
         }
@@ -92,6 +96,11 @@ impl AgentHome {
         }
         for name in &self.empty {
             self.check_place(name, true)?;
+        }
+        for (place, file) in &self.elsewhere {
+            let file = real(file, homes)?;
+            keep_apart(&file, &others)?;
+            keep_apart(place, &others)?;
         }
         let mut reads = self.reads.clone();
         reads.retain(|path| path.exists());
