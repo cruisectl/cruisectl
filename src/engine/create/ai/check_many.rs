@@ -60,7 +60,7 @@ impl Engine {
         id: Uuid,
         of: ManyStories,
     ) -> Result<StoryAnswer, String> {
-        let Picked { stories, remarks } = self.pick(of)?;
+        let Picked { stories, remarks } = self.pick(account, of)?;
         let stories = each_once(stories);
         if stories.is_empty() {
             return Ok(StoryAnswer::Done(remarks.join(" ")));
@@ -191,7 +191,7 @@ impl Engine {
                 break;
             }
             // Fifty checks can take hours.
-            if self.has_begun(key) {
+            if self.has_begun(account, key) {
                 tally.begun += 1;
                 continue;
             }
@@ -354,6 +354,7 @@ impl Tally {
         });
         let failures = self.failures("can't be checked", "can't be checked");
         let parts = remarks.iter().cloned().chain(known).chain(failures);
+        let parts = parts.chain(self.unsaved_warning().map(String::from));
         self.answer(parts.collect(), true)
     }
 
@@ -369,7 +370,7 @@ impl Tally {
             None => self.failures("isn't", "aren't"),
             Some(_) => self.failures("failed before", "failed before"),
         };
-        let (text, is_fine) = match end {
+        let (text, is_fine) = match &end {
             None if self.changed > 0 => {
                 let again = "The same command again checks what has changed.";
                 (format!("{result}. {again}"), true)
@@ -380,11 +381,8 @@ impl Tally {
                 let text = format!("cruisectl ended during the checks. {result}. {AGAIN}");
                 (text, false)
             }
-            Some(End::Trouble(why)) if self.told == 0 => (format!("{result}: {why}"), false),
-            Some(End::Trouble(why)) => (
-                format!("Only {result}. The rest isn't: {why} {AGAIN}"),
-                false,
-            ),
+            Some(End::Trouble(_)) if self.told == 0 => (format!("{result}."), false),
+            Some(End::Trouble(_)) => (format!("Only {result}. {AGAIN}"), false),
         };
         let begun = match self.begun {
             0 => None,
@@ -394,12 +392,17 @@ impl Tally {
             )),
         };
         let parts = [text].into_iter().chain(begun).chain(failures);
-        self.answer(parts.collect(), is_fine)
+        let parts = parts.chain(self.unsaved_warning().map(String::from));
+        // It can end with a command to type, so nothing may follow it.
+        let reason = end.and_then(|end| match end {
+            End::Trouble(why) => Some(format!("The checks ended: {why}")),
+            End::Stopped | End::Closing => None,
+        });
+        self.answer(parts.chain(reason).collect(), is_fine)
     }
 
     /// Whatever went wrong is told as a failure.
-    fn answer(&self, mut parts: Vec<String>, is_fine: bool) -> Result<StoryAnswer, String> {
-        parts.extend(self.unsaved_warning().map(String::from));
+    fn answer(&self, parts: Vec<String>, is_fine: bool) -> Result<StoryAnswer, String> {
         let text = parts.join(" ");
         if is_fine && self.failed.is_empty() && self.unsaved == 0 {
             Ok(StoryAnswer::Done(text))
@@ -548,7 +551,7 @@ mod tests {
         for end in ends {
             let told = tally.after_checks(2, end);
             assert!(
-                told.as_ref().is_err_and(|text| text.ends_with(lost)),
+                told.as_ref().is_err_and(|text| text.contains(lost)),
                 "{told:?}"
             );
         }

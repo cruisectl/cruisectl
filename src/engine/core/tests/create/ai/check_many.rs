@@ -5,7 +5,9 @@ use serde_json::json;
 
 use super::check::{answer, checker, done, failed};
 use super::*;
-use crate::domain::{ChecksUnderWay, MOST_CHECKS, ManyStories, Readiness, StoryKey};
+use crate::domain::{
+    ChecksUnderWay, JiraAccount, MOST_CHECKS, ManyStories, Readiness, StoryKey, StoryRequest,
+};
 use crate::engine::core::tests::noted::run_sql;
 use crate::ports::PortError;
 
@@ -206,13 +208,9 @@ async fn an_ai_that_does_not_work_ends_the_rest() {
 
     assert!(
         why.starts_with(
-            "Only 1 of 3 stories is checked: 1 ready. The rest isn't: Claude Code stopped with an \
-             error"
+            "Only 1 of 3 stories is checked: 1 ready. The same command again goes on with the \
+             rest. The checks ended: Claude Code stopped with an error"
         ),
-        "{why}"
-    );
-    assert!(
-        why.ends_with("The same command again goes on with the rest."),
         "{why}"
     );
     assert_eq!(a.ai.runs().len(), 2);
@@ -237,7 +235,7 @@ async fn one_useless_answer_ends_nothing_but_two_in_a_row_do() {
     a.ai.say(useless());
     a.ai.say(useless());
     let why = failed(a.ask(agreed(&[FIRST, SECOND, THIRD])).await);
-    assert!(why.starts_with("None of 3 stories is checked: "), "{why}");
+    assert!(why.starts_with("None of 3 stories is checked. "), "{why}");
     assert_eq!(a.ai.runs().len(), 2);
 }
 
@@ -491,9 +489,9 @@ async fn an_answer_that_can_not_be_saved_ends_the_rest() {
 
     assert_eq!(
         why,
-        "Only 1 of 3 stories is checked: 1 ready. The rest isn't: The answers can't be saved, so \
-         each check would have to be paid for again. Is the disk full? The same command again \
-         goes on with the rest. Some of this couldn't be saved, so it's lost when the engine ends."
+        "Only 1 of 3 stories is checked: 1 ready. The same command again goes on with the rest. \
+         Some of this couldn't be saved, so it's lost when the engine ends. The checks ended: The \
+         answers can't be saved, so each check would have to be paid for again. Is the disk full?"
     );
     assert_eq!(a.ai.runs().len(), 1);
 }
@@ -720,4 +718,47 @@ async fn a_story_that_the_board_does_not_have_any_more_is_still_checked() {
     a.ai.say(Ok(answer("ready", "", &[])));
     a.w.t.engine.lock().board.columns.clear();
     done(a.ask(agreed(&[FIRST])).await);
+}
+
+/// Nobody could tell where the command ends if something followed it.
+#[tokio::test(start_paused = true)]
+async fn a_command_to_type_is_the_last_thing_that_the_user_reads() {
+    let error = AiError::Failed {
+        program: Program::Claude,
+        code: Some(1),
+    };
+    let last = error.to_string();
+    let a = checker().await;
+    a.ai.say(Err(AiError::Unusable(Program::Claude)));
+    a.ai.say(Ok(answer("ready", "", &[])));
+    a.ai.say(Err(error));
+
+    let list = [FIRST, "PAY-142", SECOND, THIRD];
+    let why = failed(a.ask(agreed(&list)).await);
+
+    assert!(why.contains("PAY-155 failed before"), "{why}");
+    assert!(why.contains("1 has started meanwhile"), "{why}");
+    assert!(why.ends_with(&last), "{why}");
+}
+
+/// The same sprint and the same keys can be others there.
+#[tokio::test(start_paused = true)]
+async fn after_a_change_of_the_account_nothing_is_said_about_the_new_board() {
+    let a = checker().await;
+    plan_next_sprint(&a, &[]);
+    let other = Some(JiraAccount {
+        site: "other.example".into(),
+        email: "alex@example.com".into(),
+        board: 1,
+    });
+
+    for request in [
+        count(ManyStories::Sprint(NEXT)),
+        many(&["PAY-142"]),
+        agreed(&["PAY-142"]),
+    ] {
+        let request = StoryRequest::Ai(request);
+        let why = failed(a.w.t.engine.new_story(other.clone(), request).await);
+        assert!(why.contains("the account changed"), "{why}");
+    }
 }

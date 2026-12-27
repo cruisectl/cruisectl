@@ -1,11 +1,12 @@
 //! Which stories the user means with `:ready` for several. The board decides, and only here
 //! is it known what of it couldn't be read.
 
-use super::Engine;
 use super::verdict::capital;
+use super::{Account, Engine};
 use crate::clean::clean;
 use crate::domain::{ManyStories, Snapshot, Story, StoryKey, is_unstarted};
 
+const NOT_HERE: &str = "Nothing was checked, because the account changed.";
 const NO_COLUMNS: &str = "The columns of your board couldn't be read, so cruisectl can't tell which \
                           stories have started already. Type :sync and try again.";
 const ALL_STARTED: &str =
@@ -21,8 +22,13 @@ pub(super) struct Picked {
 
 impl Engine {
     /// Only those that nobody has started.
-    pub(super) fn pick(&self, of: ManyStories) -> Result<Picked, String> {
-        let state = self.lock();
+    pub(super) fn pick(&self, account: &Account, of: ManyStories) -> Result<Picked, String> {
+        let mut state = self.lock();
+        // Also notices a change that nobody has noticed yet.
+        self.jira_now(&mut state);
+        if state.whose.account != *account {
+            return Err(NOT_HERE.into());
+        }
         let board = state.snapshot();
         if board.first_column().is_none() {
             return Err(NO_COLUMNS.into());
@@ -41,8 +47,9 @@ impl Engine {
     }
 
     /// Whether the board says that somebody has started or finished this story.
-    pub(super) fn has_begun(&self, key: &StoryKey) -> bool {
-        is_begun(&self.lock().snapshot(), key)
+    pub(super) fn has_begun(&self, account: &Account, key: &StoryKey) -> bool {
+        let state = self.lock();
+        state.whose.account == *account && is_begun(&state.snapshot(), key)
     }
 }
 
