@@ -1,6 +1,7 @@
 //! Steps of a made-up `OpenCode` in the sandbox.
 
 mod live;
+mod local;
 
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
@@ -63,7 +64,7 @@ impl Open {
                      >\"$TMPDIR/question\" 2>/dev/null
                  : >>\"$OPENCODE_DB\"
                  rules=$(printf %s \"$OPENCODE_CONFIG_CONTENT\" |
-                     sed 's/.*\"permissions\":\\[\\([^]]*\\)\\],\"policies\".*/\\1/')
+                     sed 's/.*\"permissions\":\\[\\([^]]*\\)\\],\"p.*/\\1/')
                  sed \"s|RULES|[$rules]|g;s|MORE|$rules|\" <<'AGENTS'\n{AGENTS}\nAGENTS
                  exit;;
              esac
@@ -90,9 +91,12 @@ impl Open {
     }
 
     fn holds(&self, text: &str) -> bool {
+        self.search(false, text).expect("can be read")
+    }
+
+    fn search(&self, only_local: bool, text: &str) -> std::io::Result<bool> {
         let runner = &self.0.runner;
-        let found = runner.holds_login(Program::OpenCode, &WORK, &[text], &[]);
-        found.expect("can be read")
+        runner.holds_login(Program::OpenCode, only_local, &WORK, &[text], &[])
     }
 
     async fn run(&self, job: StepJob) -> AgentEnd {

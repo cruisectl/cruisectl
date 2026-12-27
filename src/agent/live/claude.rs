@@ -65,6 +65,7 @@ impl Adapter for Claude {
                 ("ENABLE_CLAUDEAI_MCP_SERVERS", "false".into()),
             ],
             hosts: &HOSTS,
+            model: None,
         })
     }
 }

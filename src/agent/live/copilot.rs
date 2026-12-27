@@ -67,6 +67,7 @@ impl Adapter for Copilot {
                 ("COPILOT_AUTO_UPDATE", "false".into()),
             ],
             hosts: &HOSTS,
+            model: None,
         })
     }
 }

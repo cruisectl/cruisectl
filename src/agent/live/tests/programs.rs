@@ -4,7 +4,9 @@ use serde_json::json;
 
 use super::*;
 use crate::agent::live::limit;
-use crate::agent::opencode::FORBIDDEN;
+use crate::agent::opencode::{FORBIDDEN, Local};
+use crate::ai::local::LocalModel;
+use crate::pty;
 
 #[test]
 fn claude_begins_a_conversation_with_our_id() {
@@ -254,4 +256,44 @@ fn open_code_reaches_only_the_service_of_its_model() {
         job.choice.model = Some(model.into());
         assert_eq!(start(&job, "").network.hosts, [host]);
     }
+}
+
+/// It asks before the same things as with a service.
+#[test]
+fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_same() {
+    let mut job = job(Program::OpenCode);
+    job.choice.model = Some("ollama/qwen3:8b".into());
+    let local = Local::made_up(LocalModel {
+        name: "qwen3:8b".into(),
+        has_tools: true,
+        most_tokens: Some(40_960),
+        tokens: None,
+        tokens_now: None,
+    });
+    let start = describe(&job, &places(), "", Some(&local));
+    let start = start.unwrap_or_else(|error| panic!("{error}"));
+
+    let expected = Network {
+        hosts: Vec::new(),
+        local_port: None,
+        model: Some(pty::LocalModel {
+            port: 11434,
+            name: "qwen3:8b:local".into(),
+        }),
+    };
+    assert_eq!(start.network, expected);
+    let with_service = super::start(&super::job(Program::OpenCode), "");
+    let (here, there) = (settings(&start), settings(&with_service));
+    for same in [
+        "permissions",
+        "agents",
+        "instructions",
+        "share",
+        "formatter",
+    ] {
+        assert_eq!(here[same], there[same], "{same}");
+    }
+    assert_eq!(here["model"], "ollama/qwen3:8b");
+    let environment = format!("{:?}", start.environment);
+    assert!(!environment.contains("apiKey"), "{environment}");
 }

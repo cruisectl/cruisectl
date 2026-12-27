@@ -352,3 +352,40 @@ fn a_step_that_hangs_on_something_left_running_says_so() {
     let (_, end) = read(&writer(), output.as_bytes(), None);
     assert!(!end.words.contains("waiting"), "{}", end.words);
 }
+
+fn with_local(output: &str, code: i32) -> AgentEnd {
+    let mut job = writer();
+    job.choice.model = Some("ollama/qwen3:8b".into());
+    // Nothing left of the money of the story.
+    job.limits.dollars = Some(0.0);
+    read(&job, output.as_bytes(), Some(code)).1
+}
+
+/// `OpenCode` says zero for each turn, as if it didn't know the price.
+#[test]
+fn a_model_on_this_computer_costs_nothing() {
+    let free = with(BUILD, "step_finish", |event| {
+        event["part"]["cost"] = json!(0);
+    });
+    for (output, code) in [(&*free, 0), (&*free, 143), (BUILD, 0), ("", 1)] {
+        let spent = with_local(output, code).spent;
+        assert_eq!(
+            (spent.micro_dollars, spent.is_price_complete),
+            (Some(0), true)
+        );
+    }
+    let end = with_local(&free, 0);
+    assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
+    assert_eq!(end.spent.tokens, Some(2000));
+}
+
+/// Our own proxy says that to a question that it doesn't let through.
+#[test]
+fn nobody_logs_in_for_a_model_on_this_computer() {
+    let end = with_local(&error("provider.auth", "Forbidden"), 1);
+
+    assert_eq!(
+        failure(&end),
+        (false, "OpenCode sent a request that was refused")
+    );
+}
