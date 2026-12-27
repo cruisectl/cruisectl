@@ -223,19 +223,13 @@ const MODEL: [&str; 6] = [
     "does not exist or you do not have access to it",
     "model is not supported when using codex",
 ];
-const LIMIT: [&str; 6] = [
+const LIMIT: [&str; 4] = [
     "hit your usage limit",
-    "usage limit reached",
     "quota exceeded",
     "429 too many requests",
     "rate limit exceeded",
-    "rate limit reached",
 ];
-const OFFLINE: [&str; 3] = [
-    "connection failed: error sending request",
-    "failed to lookup address",
-    "waiting for network",
-];
+const OFFLINE: [&str; 1] = ["connection failed: error sending request"];
 
 /// What a program means with its error. `text` is only looked at, not kept.
 pub(super) fn explain(program: Program, text: &str, code: Option<i32>) -> AiError {
@@ -291,8 +285,9 @@ mod tests {
         }
         for text in [
             "unexpected status 401 Unauthorized: Missing bearer",
-            "Your access token could not be refreshed because your refresh token has expired. \
-             Please log out and sign in again.",
+            "Your access token could not be refreshed because your refresh token has expired.",
+            "Your authentication session could not be refreshed automatically. Please log out \
+             and sign in again.",
         ] {
             assert!(matches!(means(text), AiError::NotLoggedIn { .. }), "{text}");
         }
@@ -300,6 +295,7 @@ mod tests {
             "You've hit your usage limit. Try again at 4:46 PM.",
             "Quota exceeded. Check your plan and billing details.",
             "exceeded retry limit, last status: 429 Too Many Requests",
+            "rate limit exceeded: Please try again in 11.054s.",
         ] {
             assert_eq!(means(text), AiError::Limit(Program::Codex), "{text}");
         }

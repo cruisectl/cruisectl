@@ -46,6 +46,7 @@ async fn an_organization_can_not_give_the_tools_back() {
             "[mcp_servers.tracker]\ncommand = \"tracker\"",
             "mcp_servers",
         ),
+        ("requirements.toml", "features = \"all\"", "features"),
         ("config.toml", "something_new = true", "something_new"),
     ] {
         let fake = Fake::new(Kind::Codex);
@@ -176,7 +177,8 @@ async fn a_key_that_the_user_passes_on_needs_no_login() {
     assert!(fake.get("env-1").contains("CODEX_API_KEY=sk-made-up\n"));
 
     // Without a value, it is no key.
-    let empty = Fake::new(Kind::Codex);
+    let mut empty = Fake::new(Kind::Codex);
+    empty.set_variable("CODEX_API_KEY", "");
     empty.reply("login-status.code", "1");
     let status = crate::ai::status(&empty.host(), &choice).await;
     assert_eq!(status.login, Login::No);
