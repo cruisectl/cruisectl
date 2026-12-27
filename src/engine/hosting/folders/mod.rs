@@ -383,7 +383,7 @@ fn names_of(folder: &Path) -> Vec<String> {
 
 /// The folders with programs that the user has named. Without one of them the tests could
 /// only fail, and an agent would try to repair that in the code.
-async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+pub(super) async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
     let tools = repo.tools.clone();
     let home = std::env::home_dir();
     let find = move || {
