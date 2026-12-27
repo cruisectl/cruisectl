@@ -280,7 +280,7 @@ fn a_line_that_was_cut_says_so() {
         json!(["9 +a"])
     );
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::Lines);
-    assert_eq!(gaps(vec![mark]), [gap.clone()]);
+    assert_eq!(gaps(vec![mark]), std::slice::from_ref(&gap));
     // GitHub's reader has cut this one, and its start is short once the token is hidden.
     let secret = format!("ghp_{}…", "a1B2".repeat(Row::MOST / 4 - 1));
     let long = Thread {
