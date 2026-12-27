@@ -534,6 +534,7 @@ fn what_people_answered_below_a_comment_of_an_ai_goes_along() {
     let person = |id: &str, text: &str| Remark {
         from_ai: false,
         is_bot: false,
+        edited_by: None,
         author: alex(),
         ..remark(id, text)
     };
@@ -570,6 +571,7 @@ fn only_the_newest_answers_below_a_comment_go_along() {
     let person = |number: usize| Remark {
         from_ai: false,
         is_bot: false,
+        edited_by: None,
         author: alex(),
         ..remark(
             &format!("p{number}"),

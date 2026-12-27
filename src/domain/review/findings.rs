@@ -157,7 +157,7 @@ pub fn shape() -> Value {
 }
 
 /// One that has all of these parts and nothing else.
-fn object(parts: &Value) -> Value {
+pub(in crate::domain) fn object(parts: &Value) -> Value {
     let names = parts.as_object().into_iter().flat_map(|parts| parts.keys());
     json!({
         "type": "object",

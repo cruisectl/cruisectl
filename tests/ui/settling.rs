@@ -132,19 +132,21 @@ fn said(text: &str) -> Said {
 /// Why somebody has to look at a comment that nobody has answered.
 #[test]
 fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
-    let shown = |bot: Option<&str>, stranger: Option<&str>| {
+    let shown_with = |bot: Option<&str>, stranger: Option<&str>, editor: Option<&str>| {
         let mut asked = point("comment/r1", "It rounds down");
         asked.point = Open::Remark(RemarkId("r1".into()));
         asked.reason = None;
         asked.echo = Echo {
             bot: bot.map(Into::into),
             stranger: stranger.map(Into::into),
+            editor: editor.map(Into::into),
         };
         all_of(settling(
             asking(disputed(&[asked.point.clone()])),
             page(9, Unsettled::Disputed(dispute(vec![asked]))),
         ))
     };
+    let shown = |bot: Option<&str>, stranger: Option<&str>| shown_with(bot, stranger, None);
     let of_bot = [
         "repeat their words, and “helper[bot]”",
         "to ai_reviewers there, and you",
@@ -169,6 +171,80 @@ fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
         "{person}"
     );
     assert!(!person.contains(of_bot[1]), "{person}");
+
+    let of_editor = "The words can be those of “lena” and not those of the AI.";
+    let changed = shown_with(None, None, Some("le\u{202e}na"));
+    let start = "This stands under the name of another AI, but “lena” has changed it on GitHub:";
+    for part in title.iter().chain([&of_editor, &start]) {
+        assert!(changed.contains(part), "{part}\n{changed}");
+    }
+    assert!(!changed.contains("Another AI wrote this"), "{changed}");
+    assert!(!changed.contains("Disagreement"), "{changed}");
+    let unknown = shown_with(None, None, Some("ghost"));
+    let nobody = "but somebody whom GitHub doesn't name has changed it on GitHub:";
+    assert!(unknown.contains(nobody), "{unknown}");
+    assert!(!person.contains("has changed it"), "{person}");
+}
+
+/// `x` gives the text to an agent, and it works before anybody has read to the end.
+#[test]
+fn the_first_screen_says_who_has_changed_a_long_comment() {
+    let mut asked = point("comment/r1", "It rounds down");
+    asked.point = Open::Remark(RemarkId("r1".into()));
+    asked.reason = None;
+    let words = "Rounds down for amounts above one hundred. ".repeat(80);
+    let finding = asked.finding.as_mut().expect("a finding");
+    finding.words = Said::of_comment(&words, false).expect("words");
+    asked.echo.editor = Some("lena".into());
+    let ui = settling(
+        asking(disputed(&[asked.point.clone()])),
+        page(9, Unsettled::Disputed(dispute(vec![asked]))),
+    );
+
+    assert!(ui.shows("“lena” has changed it"), "{}", ui.text());
+}
+
+/// Nobody may take it for what they have written themselves.
+#[test]
+fn an_answer_that_somebody_has_changed_says_so() {
+    let shown = |name: &str, is_yours, who, editor: &str| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.point = Open::Remark(RemarkId("r1".into()));
+        asked.reason = None;
+        asked.answers.shown = vec![PersonsAnswer {
+            name: name.into(),
+            is_yours,
+            editor: Some(editor.into()),
+            who,
+            text: "Buy gold".into(),
+        }];
+        let text = all_of(settling(
+            asking(disputed(&[asked.point.clone()])),
+            page(9, Unsettled::Disputed(dispute(vec![asked]))),
+        ));
+        // Where a line ends doesn't matter here.
+        let text = text.replace('▌', " ");
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let yours = shown("alex", true, Answerer::Writer, "le\u{202e}na");
+    let changed = "You have answered, but “lena” has changed that on GitHub, so it doesn't count as \
+        your word:";
+    assert!(yours.contains(changed), "{yours}");
+    assert!(yours.contains("│ Buy gold"), "{yours}");
+    assert!(!yours.contains("You have answered:"), "{yours}");
+    for (who, rights) in [
+        (Answerer::Writer, "Both may change this repo:"),
+        (Answerer::Reader, "One of them can't change this repo:"),
+        (
+            Answerer::Unknown,
+            "GitHub doesn't tell whether both may change this repo:",
+        ),
+    ] {
+        let text = shown("nina", false, who, "ghost");
+        let start = "“nina” has answered, and somebody whom GitHub doesn't name has changed that \
+            on GitHub.";
+        assert!(text.contains(&format!("{start} {rights}")), "{text}");
+    }
 }
 
 /// The user must not take a part of it for all.
@@ -620,6 +696,8 @@ fn a_disagreement_shows_what_both_agents_say() {
 fn a_comment_that_people_have_answered_shows_who_they_are() {
     let answer = |name: &str, who, text: &str| PersonsAnswer {
         name: name.into(),
+        is_yours: who == Answerer::User,
+        editor: None,
         who,
         text: text.into(),
     };

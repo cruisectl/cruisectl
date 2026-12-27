@@ -8,8 +8,8 @@
 //!
 //! A comment that a colleague wrote is never in an order, not even next to one of
 //! an AI. But whoever may write to a repository can change the comment of an AI on
-//! GitHub, and it still counts as its own: a [`Remark`](crate::domain::Remark)
-//! knows its author, not who changed it last.
+//! GitHub. This part doesn't look at that: the engine leaves such a comment out until
+//! the user has read it. See [`Remark::edited_by`](crate::domain::Remark::edited_by).
 //!
 //! An answer settles little. [`Settled::Fixed`] and [`Settled::Rejected`] are
 //! claims until the next review, and a point without an answer stays open.
