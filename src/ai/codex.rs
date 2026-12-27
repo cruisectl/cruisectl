@@ -11,7 +11,7 @@ const PROGRAM: Program = Program::Codex;
 /// The real Codex 0.180.0 was asked with these to run a command, to look at a picture, and to
 /// write into the folder and outside of it. It did none of that. After a change here or in the
 /// versions, ask it again.
-const OPTIONS: [&str; 15] = [
+const OPTIONS: [&str; 20] = [
     // A setting that this version doesn't know is an error, and not left out.
     "--strict-config",
     "--json",
@@ -27,6 +27,14 @@ const OPTIONS: [&str; 15] = [
     "--config=features.shell_tool=false",
     "--config=features.view_image=false",
     "--config=features.image_generation=false",
+    // With an account, the model could reach other services of the user through these, and
+    // read what Codex remembers of other work.
+    "--config=features.apps=false",
+    "--config=features.memories=false",
+    "--config=features.plugins=false",
+    "--config=features.remote_plugin=false",
+    // Such as those of the user. What a company demands still runs.
+    "--config=features.hooks=false",
     "--config=skills.bundled.enabled=false",
     // Otherwise a home folder in Git could add its own.
     "--config=project_doc_max_bytes=0",

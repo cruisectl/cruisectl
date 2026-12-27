@@ -207,6 +207,24 @@ pub(super) fn explain(program: Program, text: &str, code: Option<i32>) -> AiErro
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_codex_says_is_understood() {
+        let means = |text| explain(Program::Codex, text, Some(1));
+        let model = "The model `gpt-9` does not exist or you do not have access to it.";
+        assert_eq!(means(model), AiError::UnknownModel(Program::Codex));
+        for text in [
+            "error: unexpected argument '--no-subagents' found",
+            "Error loading config.toml: unknown configuration field `features.apps`",
+        ] {
+            assert!(
+                matches!(means(text), AiError::WrongVersion { .. }),
+                "{text}"
+            );
+        }
+        let login = means("unexpected status 401 Unauthorized: Missing bearer");
+        assert!(matches!(login, AiError::NotLoggedIn { .. }));
+    }
+
     /// Another sentence can follow, and the user has to see where the command ends.
     #[test]
     fn a_command_to_type_has_a_clear_end() {
