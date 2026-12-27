@@ -17,8 +17,8 @@ use self::names::{Names, name};
 use self::plans::Plans;
 use super::parts::once;
 use crate::domain::{
-    Cleanliness, Content, ItemRef, JudgedChecks, MergePlan, OwnAnswer, Pr, PrId, RemarkId, Repeat,
-    Repo, RepoRight, Run, Sha, Subject, ThreadId,
+    Cleanliness, Content, ItemRef, JudgedChecks, MergePlan, OwnAnswer, Person, Pr, PrId, RemarkId,
+    Repeat, Repo, RepoRight, Run, Sha, Subject, ThreadId,
 };
 use crate::ports::{GitHubAsk, GitHubData, GitHubFetched, GitHubItem, GitHubPart, PortError};
 
@@ -341,9 +341,10 @@ impl Hub {
     }
 }
 
+/// Old data of which nobody knows whose it is counts as somebody else's.
 fn is_of_other_person(old: &GitHubData, new: &GitHubData) -> bool {
-    let ids = old.me.as_ref().zip(new.me.as_ref());
-    ids.is_some_and(|(old, new)| old.id != new.id)
+    let is_other = |new: &Person| old.me.as_ref().is_none_or(|old| old.id != new.id);
+    new.me.as_ref().is_some_and(is_other)
 }
 
 /// The new data with the old one for all that is missing.

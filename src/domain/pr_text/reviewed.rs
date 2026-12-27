@@ -7,9 +7,8 @@
 use super::code::span;
 use super::confidential::without_secrets;
 use super::summary::{Count, SecondReview};
-use crate::domain::proof::{Answer, Target};
 use crate::domain::review::{
-    AiFinding, CriterionAnswer, Decision, Described, FindingState, Found, Reply, ReviewAnswer, Said,
+    AiFinding, Decision, Described, FindingState, Found, Reply, ReviewAnswer, Said,
 };
 
 /// In characters, for each of the three lists. All of the description has to fit into what
@@ -31,36 +30,19 @@ impl Reviewed {
 }
 
 /// How much of a review others may read.
-#[derive(Clone, Copy, Debug)]
-pub enum Shown<'a> {
-    /// Also the words of agents and of the user. The criteria are those of the story, if
-    /// somebody knows them.
-    Words(Option<&'a [String]>),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// Also the story and the words of agents and of the user.
+    Words,
     /// Nothing that somebody wrote about the story. A reviewer compares the change with it, so
     /// its words quote it all the time.
     Places,
 }
 
 /// `told` takes out what only the engine knows, such as its logins.
-pub fn reviewed(
-    answer: &ReviewAnswer,
-    shown: Shown<'_>,
-    told: &dyn Fn(&str) -> String,
-) -> Reviewed {
+pub fn reviewed(answer: &ReviewAnswer, shown: Shown, told: &dyn Fn(&str) -> String) -> Reviewed {
     let word = |text: &str| span(&without_secrets(&told(text)));
-    let (criteria, has_words) = match shown {
-        Shown::Words(criteria) => (criteria, true),
-        Shown::Places => (None, false),
-    };
-    // Another number of them is another story.
-    let names = criteria.filter(|names| names.len() == answer.criteria.len());
-    let criteria = answer.criteria.iter().enumerate().map(|(at, criterion)| {
-        let name = names.map(|names| word(&names[at]));
-        let name = name.unwrap_or_else(|| format!("Criterion {}", at + 1));
-        let proof = proof(criterion, &word).filter(|_| has_words);
-        let proof = proof.map(|proof| format!(", see {proof}"));
-        format!("{name}: {}{}", met(criterion), proof.unwrap_or_default())
-    });
+    let has_words = shown == Shown::Words;
     let mut count = Count::default();
     let mut open = Vec::new();
     for finding in &answer.findings {
@@ -84,7 +66,6 @@ pub fn reviewed(
     let checked = list("It has checked:", checked, answer.left_out.checked);
     let unsure = "It can't tell whether the title and the description fit the change.\n";
     let blocks = [
-        list("Whether the criteria of the story are met:", criteria, 0),
         list("Its points that nobody has fixed:", open, left_out),
         checked.filter(|_| has_words),
         (answer.description == Some(Described::Unsure)).then(|| unsure.into()),
@@ -185,25 +166,12 @@ fn line(finding: &AiFinding, state: &str, word: &dyn Fn(&str) -> String) -> Stri
     format!("{words}{}. {state}", place.unwrap_or_default())
 }
 
-fn met(criterion: &CriterionAnswer) -> &'static str {
-    match criterion.proposal.answer {
-        Answer::Met => "met",
-        Answer::NotMet => "not met",
-        Answer::Unsure => "it can't tell",
-    }
-}
-
-fn proof(criterion: &CriterionAnswer, word: &dyn Fn(&str) -> String) -> Option<String> {
-    let target = criterion.proposal.target.as_ref();
-    target.map(|target| match target {
-        Target::Test { path, name } => format!("the test {} in {}", word(name), word(path)),
-        Target::Change { path, line } => format!("{}, line {line}", word(path)),
-        Target::Check { name } => format!("the check {}", word(name)),
-    })
-}
-
 /// As many as fit. `more` were left out before.
-fn list(title: &str, points: impl IntoIterator<Item = String>, more: usize) -> Option<String> {
+pub(super) fn list(
+    title: &str,
+    points: impl IntoIterator<Item = String>,
+    more: usize,
+) -> Option<String> {
     let mut lines = String::new();
     let mut left = MOST;
     let mut hidden = more;

@@ -357,14 +357,14 @@ async fn a_second_start_hears_that_a_setup_still_runs() {
 
 #[tokio::test]
 async fn nobody_waits_long_for_a_look_into_the_files() {
-    let stage = Stage::without_agents().await;
     // Enough that no computer reads them all at once.
     let names: Vec<String> = (0..300).map(|at| format!("plain-{at}.toml")).collect();
-    for name in &names {
-        fs::write(stage.dir.path().join("billing").join(name), "a = 1").expect("write");
-    }
-    set(&stage, &format!("copy_files = {names:?}\n"));
     for (patience, is_unknown) in [(Duration::from_secs(60), false), (Duration::ZERO, true)] {
+        let stage = Stage::without_agents().await;
+        for name in &names {
+            fs::write(stage.dir.path().join("billing").join(name), "a = 1").expect("write");
+        }
+        set(&stage, &format!("copy_files = {names:?}\n"));
         let mut live = stage.live();
         live.patience = patience;
         stage.begin_with_live(live);

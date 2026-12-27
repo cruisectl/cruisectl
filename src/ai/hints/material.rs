@@ -5,13 +5,13 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{CRITERIA, ToReviewWithHints};
-use crate::ai::prompt::{length, start};
+use crate::ai::{length, start};
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, HintGap, HintLine, Hunk, LeftOut, NoLines, Row,
     RowKind, Side, StoryDetails, is_cut, missing, plain_without_names,
 };
-use crate::git::is_private;
+use crate::git::{begins_key, is_private};
 
 /// In characters, as they are sent: some signs take several there. Neither GitHub nor Jira
 /// takes a title that is half as long.
@@ -327,16 +327,6 @@ fn looks_private(file: &FileChange, hunks: &[Hunk]) -> bool {
         .into_iter()
         .flatten();
     names.any(|name| is_private(Path::new(name), text.as_bytes()))
-}
-
-/// Whether a private key begins in this line and goes on in the next ones. One that ends in
-/// the same line is taken out there.
-fn begins_key(line: &str) -> bool {
-    line.split("-----BEGIN ").skip(1).any(|key| {
-        let name = key.split("-----").next().unwrap_or_default();
-        let is_private = name.ends_with("PRIVATE KEY") || name.ends_with("PRIVATE KEY BLOCK");
-        is_private && !key.contains("-----END ")
-    })
 }
 
 /// How the AI sees and names a line: `12`, or `-12` for one that is gone.

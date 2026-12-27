@@ -72,6 +72,7 @@ pub fn offer(story: &str) -> AgentOffer {
         instructions: "Work on the story.\nDon't push.".into(),
         task: lines.collect::<Vec<_>>().join("\n"),
         by_itself: None,
+        local: Vec::new(),
     }
 }
 

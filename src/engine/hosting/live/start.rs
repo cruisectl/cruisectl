@@ -5,11 +5,13 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+use super::local::add_local_notes;
 use super::offer::{agent_now, program};
 use super::prepare::agreed;
 use super::{Claim, Live};
 use crate::agent::AgentPlace;
 use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
+use crate::agent::quiet_here;
 use crate::ai::Choice;
 use crate::config::Prepare;
 use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
@@ -19,7 +21,7 @@ use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::{AgreedSetup, NotOpen, Opening, repo_in, tools_of};
 use crate::engine::sessions::NewSession;
 use crate::engine::works::{Book, Failure};
-use crate::pty::Network;
+use crate::pty::{Launch, Network};
 use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
@@ -73,7 +75,7 @@ impl Engine {
         // The engine waits for it when it stops.
         let token = live.tasks.token();
         let offer = self.offer(host, live, account, &start.story).await?;
-        let shown = offer.shown;
+        let mut shown = offer.shown;
         let repo = shown.repo(&start.repo);
         let agent = repo.and_then(|repo| repo.agent(&start.agent)).cloned();
         if let Some(why) = agent.as_ref().and_then(|agent| agent.why_not.clone()) {
@@ -81,6 +83,7 @@ impl Engine {
         }
         let known = agent.zip(program(&start.agent));
         let Some((agent, program)) = known.filter(|_| shown.is_as_seen(&start)) else {
+            add_local_notes(&live.agents, &mut shown).await;
             return Ok(AgentAnswer::Changed(Box::new(shown)));
         };
         let conversation = Conversation {
@@ -185,7 +188,7 @@ impl Engine {
                 colors: screen.1,
                 conversation: Some(conversation.to_string()),
                 resumes,
-                ..NewSession::new(runs, opened.launch, screen.0)
+                ..session_of(&agent, runs, opened.launch, screen.0)
             };
             let given = (&opening.place, continues, &agreed.prepare);
             let wanted = self.still_wants(host, &work, &agent, given, changed).await;
@@ -291,6 +294,14 @@ impl Engine {
     }
 }
 
+/// A slow computer needs much longer for an answer than a service.
+fn session_of(agent: &AgentKind, runs: Runs, launch: Launch, size: Size) -> NewSession {
+    NewSession {
+        stalled: quiet_here(&agent.id, agent.model.as_deref()),
+        ..NewSession::new(runs, launch, size)
+    }
+}
+
 /// Neither their order nor a double one matters.
 fn servers(network: &Network) -> BTreeSet<&str> {
     network.hosts.iter().map(String::as_str).collect()
@@ -320,9 +331,48 @@ fn is_in_the_way(work: &Work, place: &WorkPlace) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::domain::fixtures::{at, key};
     use crate::domain::work::Phase;
+    use crate::pty;
+
+    #[test]
+    fn an_agent_with_a_model_on_this_computer_gets_more_time() {
+        let launch = || Launch {
+            program: "opencode".into(),
+            args: Vec::new(),
+            folder: "/work".into(),
+            env: Vec::new(),
+            more: Vec::new(),
+            size: pty::Size {
+                rows: 24,
+                columns: 80,
+            },
+            limits: pty::Limits::CleanUpOnly {
+                in_work_folder: true,
+            },
+        };
+        let size = Size {
+            columns: 80,
+            rows: 24,
+        };
+        let stalled = |id: &str, model: &str| {
+            let agent = AgentKind {
+                id: id.into(),
+                name: String::new(),
+                model: Some(model.into()),
+                why_not: None,
+                by_itself: Err(String::new()),
+            };
+            session_of(&agent, Runs::Shell, launch(), size).stalled
+        };
+        let long = Some(Duration::from_secs(45 * 60));
+        assert_eq!(stalled("opencode", "ollama/qwen3:8b"), long);
+        assert_eq!(stalled("opencode", "openai/gpt-5"), None);
+        assert_eq!(stalled("claude", "ollama/qwen3:8b"), None);
+    }
 
     #[test]
     fn one_agent_has_a_story_and_a_branch_in_a_repo() {

@@ -182,6 +182,7 @@ fn offer_of(
             instructions: INSTRUCTIONS.into(),
             task: brief.task(),
             by_itself,
+            local: Vec::new(),
         },
         story,
     })

@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use super::{AgentSheet, Problem, Row};
 use crate::clean::{clean_code, in_one_line};
-use crate::domain::{AgentKind, ByItself, CopiedFile, Preparing};
+use crate::domain::{AgentKind, ByItself, CopiedFile, Preparing, Reviewer};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
@@ -32,8 +32,7 @@ const CUT: &str = "Make the window larger to see what else you can do.";
 const TASK: usize = usize::MAX;
 const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
-const NO_TESTS: &str =
-    "Your settings name no test command for this repo, so nobody tests what it builds.";
+const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const BACK: &str = "back";
@@ -62,6 +61,15 @@ fn choice(row: Row, way: &str) -> Option<Target> {
     Some(Target::Choice(format!("{name} {way}")))
 }
 
+/// How much of the way in which an agent works by itself is told.
+#[derive(Clone, Copy)]
+enum How {
+    Whole,
+    /// Only when it stops. In a small window, what the user agrees to needs the room.
+    Short,
+    Nothing,
+}
+
 /// What a row shows, and whether there is something else to choose.
 struct Value {
     row: Row,
@@ -88,19 +96,14 @@ impl AgentSheet {
         let values_height = values.iter().map(|value| value.rows.len()).sum();
         let reasons = self.reasons(columns);
         let fixed = 1 + values_height + self.branch(columns).len();
-        let has_room =
-            |about: &Vec<String>| fixed + about.len() + reasons.len() <= usize::from(inside.height);
-        let about = self.about(columns, true);
-        // The user has read how it works before there was a reason.
-        let about = Some(about)
-            .filter(|about| reasons.is_empty() || has_room(about))
-            .unwrap_or_else(|| self.about(columns, false));
         let texts = if self.is_alone { 1 } else { 2 };
-        let least = 1 + about.len() + texts * LEAST_OF_TEXT;
-        let used = least + values_height + self.branch(columns).len();
+        let fixed = fixed + texts * LEAST_OF_TEXT;
+        let height = usize::from(inside.height);
+        let about = self.about_in(columns, height.saturating_sub(fixed), reasons.len());
+        let used = fixed + about.len();
         let asked = self.asked(columns);
         let must = asked.len().max(usize::from(!reasons.is_empty()));
-        let free = usize::from(inside.height).checked_sub(used + must);
+        let free = height.checked_sub(used + must);
         self.is_cut.set(free.is_none());
         let Some(free) = free else {
             return draw_alone(frame, inside, hits, (TOO_SMALL, theme.warning()), theme);
@@ -253,51 +256,84 @@ impl AgentSheet {
         values
     }
 
-    /// What the user agrees to besides the rows above.
-    fn about(&self, columns: usize, with_how: bool) -> Vec<String> {
-        let columns = columns.saturating_sub(1);
-        if !self.is_alone {
-            // They have agreed to it already, and now what the setup wrote needs the room.
-            if self.has_written() {
-                return Vec::new();
-            }
-            return self
-                .repo()
-                .map_or_else(Vec::new, |repo| before(&repo.prepare, columns));
+    /// The longest text that has room in so many rows, with so many rows of reasons below it.
+    fn about_in(&self, columns: usize, room: usize, reasons: usize) -> Vec<String> {
+        let whole = self.about(columns, How::Whole);
+        if whole.len() + reasons <= room {
+            return whole;
         }
-        let Some(limits) = self.offer.by_itself else {
-            return Vec::new();
+        // The user has read how it works before there was a reason.
+        let less = if reasons == 0 {
+            How::Short
+        } else {
+            How::Nothing
+        };
+        self.about(columns, less)
+    }
+
+    /// What the user agrees to besides the rows above: how an agent works by itself, who sees
+    /// the code if its model runs on this computer, and what happens in the folder before.
+    fn about(&self, columns: usize, how: How) -> Vec<String> {
+        let columns = columns.saturating_sub(1);
+        let wrapped = |texts: Vec<String>| -> Vec<String> {
+            texts.iter().flat_map(|text| wrap(text, columns)).collect()
+        };
+        let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
+            let mut rows = wrapped(self.about_local());
+            // They have agreed to the setup already, and now what it wrote needs the room.
+            if let Some(repo) = self
+                .repo()
+                .filter(|_| !self.is_alone && !self.has_written())
+            {
+                rows.extend(before(&repo.prepare, columns));
+            }
+            return rows;
         };
         let ByItself { hours, dollars } = limits;
         let hours = match hours {
             1 => "1 hour".into(),
             hours => format!("{hours} hours"),
         };
-        let how = format!(
-            "It plans, builds, tests and commits the story step by step. It asks you before it \
-             goes on after {hours} or ${dollars} of work, as set under [loop]. If others are at \
-             work, it waits. :queue shows how far it is."
-        );
-        let mut texts: Vec<String> = with_how.then_some(how).into_iter().collect();
+        let how = match how {
+            How::Whole => Some(format!(
+                "It plans, builds, tests and commits the story step by step. It asks you before \
+                 it goes on after {hours} or ${dollars} of work, as set under [loop]. If others \
+                 are at work, it waits. :queue shows how far it is."
+            )),
+            How::Short => Some(format!(
+                "It asks you before it goes on after {hours} or ${dollars} of work."
+            )),
+            How::Nothing => None,
+        };
+        let mut texts: Vec<String> = how.into_iter().collect();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
-            let reviewer = named(&alone.reviewer.name, alone.reviewer.model.as_deref());
+            let Reviewer { id, name, model } = &alone.reviewer;
+            let is_same = model.is_some() && *model == alone.model;
+            let is_same = is_same && self.agent().is_some_and(|agent| agent.id == *id);
+            // The name of the model is above, and a small window has no room for it twice.
+            let reviewer = if is_same {
+                format!("{} with the same model", clean(name))
+            } else {
+                named(name, model.as_deref())
+            };
             let copilot = if self.repo().is_some_and(|repo| repo.asks_copilot) {
                 COPILOT
             } else {
                 ""
             };
             texts.push(format!(
-                "After the push, a second agent reviews it: {reviewer}.{copilot}"
+                "Then a second agent reviews it: {reviewer}.{copilot}"
             ));
         }
+        texts.extend(self.about_local());
         if let Some(me) = &self.me {
             texts.push(format!("On GitHub, it acts as {}.", clean(me)));
         }
         if self.repo().is_some_and(|repo| !repo.has_tests) {
             texts.push(NO_TESTS.into());
         }
-        texts.iter().flat_map(|text| wrap(text, columns)).collect()
+        wrapped(texts)
     }
 
     fn draw_value(
@@ -443,6 +479,12 @@ impl AgentSheet {
         );
     }
 
+    /// Whether the user decides about a fresh Git folder.
+    pub(super) fn is_asked(&self) -> bool {
+        let problem = self.problem.as_ref();
+        problem.is_some_and(|problem| problem.fresh.is_some())
+    }
+
     /// The question about a fresh Git folder, if there is one. All of it has to be there, since
     /// the user agrees to it.
     fn asked(&self, columns: usize) -> Vec<String> {
@@ -493,7 +535,7 @@ impl AgentSheet {
         let start = self.why_not().is_none().then(|| with_ctrl('s', "Start"));
         let problem = self.problem.as_ref();
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
-        let is_asked = problem.is_some_and(|problem| problem.fresh.is_some());
+        let is_asked = self.is_asked();
         let others = [
             is_asked.then(|| with_ctrl('f', "Start fresh")),
             has_command.then(|| with_ctrl('y', "Copy command")),
@@ -569,7 +611,7 @@ fn of_command(line: &str, columns: usize) -> Vec<String> {
 }
 
 /// An agent with its model, if it has to use one.
-fn named(agent: &str, model: Option<&str>) -> String {
+pub(super) fn named(agent: &str, model: Option<&str>) -> String {
     match model {
         Some(model) => clean(&format!("{agent}, model {model}")),
         None => clean(agent),

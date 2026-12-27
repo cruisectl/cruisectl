@@ -1,6 +1,7 @@
 //! What the tests share: an engine with the stories of the demo, folders and logins that
 //! do as they are told, and a note of all that was done.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -16,6 +17,7 @@ use uuid::Uuid;
 
 use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
+use crate::ai::local::{LocalError, LocalModel};
 use crate::config::{Config, Prepare};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
@@ -85,6 +87,8 @@ pub struct Now {
     pub open_work_hangs: bool,
     pub takes_over: Result<Option<String>, Failure>,
     pub about_login: Option<String>,
+    /// What Ollama says about them. It never answers about others.
+    pub models: HashMap<String, Result<LocalModel, LocalError>>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -127,6 +131,7 @@ impl Fake {
             open_work_hangs: false,
             takes_over: Ok(None),
             about_login: None,
+            models: HashMap::new(),
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -309,6 +314,14 @@ impl LiveAgents for Arc<Fake> {
             launch,
             login: Box::new(FakeLogin(self.clone())),
         })
+    }
+
+    async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError> {
+        let found = self.now().models.get(name).cloned();
+        match found {
+            Some(found) => found,
+            None => std::future::pending().await,
+        }
     }
 }
 
@@ -520,6 +533,7 @@ impl Stage {
             },
             words: None,
             asks_copilot: false,
+            only_here: false,
         }
     }
 
