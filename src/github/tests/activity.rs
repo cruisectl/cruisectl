@@ -865,7 +865,7 @@ async fn all_pages_are_read_up_to_a_hundred_pull_requests() {
     let unread = Unread {
         what: Lacks::PullRequests,
         place: Some(SHOP.into()),
-        why: CUT.replace("{all}", "120").into(),
+        why: CUT.replace("{all}", "120"),
     };
     assert_eq!(facts.unread, [unread]);
 }
@@ -1429,10 +1429,11 @@ async fn a_deployment_whose_steps_lack_is_named() {
         why: "Not every step of a deployment to a was read, so an approval may be missing.".into(),
     };
 
-    assert_eq!(read(Value::Null, NOON).await, [unread.clone()]);
-    assert_eq!(read(list((0..60).map(step)), NOON).await, [unread.clone()]);
+    let expected = std::slice::from_ref(&unread);
+    assert_eq!(read(Value::Null, NOON).await, expected);
+    assert_eq!(read(list((0..60).map(step)), NOON).await, expected);
     let hidden = list([step(0), Value::Null]);
-    assert_eq!(read(hidden, NOON).await, [unread]);
+    assert_eq!(read(hidden, NOON).await, expected);
     assert_eq!(read(list((0..50).map(step)), NOON).await, []);
     assert_eq!(read(Value::Null, AFTER).await, [], "it came later");
 }
