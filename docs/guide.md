@@ -213,13 +213,27 @@ This needs the program `notify-send`, which is in the package `libnotify-bin` or
 notifications = false
 ```
 
-Claude Code tells cruisectl when it has reached a usage limit. You then see its own words in `:agents` and in the story, often with the time when the limit ends. Once it is over, tell the agent in its terminal to go on. Claude Code can also do that by itself, for limits of your claude.ai plan that end within a day. If you want that, put this at the top of your settings file. It counts for agents that start after that:
+An agent that needs you again and again for the same reason is only told every two minutes. While your desktop is slow to show notifications, several can become one, such as "4 agents need you".
+
+### Usage limits
+
+Claude Code tells cruisectl when it has reached a usage limit. You then see its own words in `:agents` and in the story, often with the time when the limit ends. In its terminal, Claude Code shows a menu once for each limit. There you can choose **Wait here, then continue automatically** to let it go on by itself just this once. cruisectl doesn't notice that choice, so the story stays in **Needs you**. Or close the menu, and tell the agent to go on once the limit is over. `/rate-limit-options` opens the menu again.
+
+Claude Code can also always go on by itself, for limits of your claude.ai plan that end within a day. If you want that, put this at the top of your settings file. It counts for agents that start after that, and needs Claude Code 2.1.234 or newer:
 
 ```toml
 continue_after_limit = true
 ```
 
-While such an agent waits, its story isn't in **Needs you**. Typing in its terminal can end the wait, so the story comes back there until the agent works again. OpenCode doesn't tell about usage limits, so it looks quiet or stalled then. So does Claude Code if your company has turned off hooks.
+While such an agent waits, its story isn't in **Needs you**. It comes back there if the agent needs you after all:
+
+- You typed in its terminal, which can end the wait.
+- It reached the limit again after it went on three times by itself.
+- Your computer slept while the limit ended. Then press `Enter` in its terminal.
+- The limit is only for one kind of model, such as Opus. Claude Code doesn't always wait for those.
+- cruisectl has heard nothing for more than a day.
+
+OpenCode doesn't tell about usage limits, so it looks quiet or stalled then. So does Claude Code if its hooks are off, through your company or through `disableAllHooks` in your settings or those of the repo.
 
 ## Panes and tabs
 
