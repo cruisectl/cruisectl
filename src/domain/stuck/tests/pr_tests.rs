@@ -458,6 +458,14 @@ fn a_weakened_check_is_a_reason_until_its_agent_asks_about_it() {
     (work.phase, work.hold) = (Phase::Checking, asks);
     let asked = ["claude asks about weakened checks", "conflicts"];
     assert_eq!(texts(&why(&s)), asked);
+    s.works.as_mut().expect("works")[0].trouble = Some("The disk is full.".into());
+    let in_trouble = [
+        "claude can't go on: \"The disk is full.\"",
+        "2 checks were weakened",
+        "conflicts",
+    ];
+    assert_eq!(texts(&why(&s)), in_trouble);
+    s.works.as_mut().expect("works")[0].trouble = None;
     // It asks about those of another pull request.
     s.works.as_mut().expect("works")[0].pr = Some(pr_id(2));
     assert_eq!(why(&s).reasons.len(), 3);

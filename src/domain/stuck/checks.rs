@@ -138,7 +138,11 @@ fn is_about(reason: &StuckReason, named: &NamedCheck) -> bool {
 
 fn stand_alike(one: Option<RunState>, other: Option<RunState>) -> bool {
     let is_unfinished = |x| matches!(x, Some(RunState::Queued | RunState::Running));
-    one == other || (is_unfinished(one) && is_unfinished(other))
+    // GitHub says of a run only that it failed, whatever its job ended with.
+    let has_failed =
+        |x: Option<RunState>| x.is_some_and(|x| x.has_failed() || x == RunState::ActionRequired);
+    let are_both = |is_so: &dyn Fn(Option<RunState>) -> bool| is_so(one) && is_so(other);
+    one == other || are_both(&is_unfinished) || are_both(&has_failed)
 }
 
 fn of_block(block: &MergeBlock) -> Option<NamedCheck<'_>> {

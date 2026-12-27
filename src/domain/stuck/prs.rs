@@ -44,8 +44,9 @@ impl About<'_> {
             .filter(|flaw| matches!(flaw, Flaw::Weakened(_)))
             .count();
         let work = self.works.iter().find(|work| is_work_of(work, pr));
-        // Then the agent asks about it, which is a reason already.
-        let hold = work.and_then(|work| work.hold.as_ref());
+        // Then the agent asks about it, which is a reason already. In trouble it only tells that.
+        let asking = work.filter(|work| work.trouble.is_none());
+        let hold = asking.and_then(|work| work.hold.as_ref());
         let is_asked = hold.is_some_and(|hold| StopKind::of(hold) == StopKind::WeakenedChecks);
         let opens = work.map_or(StuckPlace::Pr, |work| StuckPlace::Work(work.id));
         let why = StuckBy::Weakened(count);

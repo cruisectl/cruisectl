@@ -302,6 +302,30 @@ fn a_run_says_nothing_new_while_one_of_its_jobs_stands_the_same() {
     assert_eq!(with(Running, Gap::StillRunning), [running]);
     assert_eq!(with(Waiting, Gap::StillRunning), [starting]);
     assert_eq!(with(AwaitingApproval, Gap::ApprovalPending), [approval]);
+    // Of the run, its state only tells that it failed.
+    for (state, text) in [
+        (CheckState::Failed, "failed"),
+        (CheckState::TimedOut, "took too long"),
+        (CheckState::StartupFailure, "couldn't start"),
+        (CheckState::ActionRequired, "needs somebody on GitHub"),
+    ] {
+        let flaws = vec![Flaw::CheckFailed("ci".into())];
+        let gaps = Vec::new();
+        let why = of_pr(Pr {
+            clean: Cleanliness::NotClean { flaws, gaps },
+            ..with_checks(vec![other("test", state, Need::Required)])
+        });
+        assert_eq!(texts(&why), [format!("\"test\" of \"ci\" {text}")]);
+    }
+    // One that was cancelled doesn't tell why the run failed.
+    let cancelled = Pr {
+        clean: Cleanliness::NotClean {
+            flaws: vec![Flaw::CheckFailed("ci".into())],
+            gaps: Vec::new(),
+        },
+        ..with_checks(vec![other("test", CheckState::Cancelled, Need::Required)])
+    };
+    assert_eq!(of_pr(cancelled).reasons.len(), 2);
     // Another job, which isn't listed yet, waits for a yes.
     let both = ["\"ci\" waits for an approval", running];
     assert_eq!(with(Running, Gap::ApprovalPending), both);
