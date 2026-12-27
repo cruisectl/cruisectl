@@ -114,6 +114,14 @@ pub fn login_command(data_dir: &Path, program: Program) -> String {
     format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
 }
 
+/// Whether there is a login for agents that work by themselves. It isn't read.
+pub(crate) fn has_login(data_dir: &Path, program: Program) -> io::Result<bool> {
+    match fs::metadata(Folders::new(data_dir, program).login.join(LOGIN)) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        found => found.map(|_| true),
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Folders {
     pub all: PathBuf,

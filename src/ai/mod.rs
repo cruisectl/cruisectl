@@ -11,6 +11,8 @@ mod folder;
 mod group;
 mod improve;
 mod kept;
+pub mod local;
+mod local_answer;
 mod open_code;
 mod open_code_settings;
 mod process;
@@ -47,6 +49,7 @@ pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
+pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
@@ -129,6 +132,9 @@ pub struct Host {
     pub limits: Limits,
 }
 
+/// The most time that one answer takes, with everything before it.
+pub const LONGEST_ANSWER: Duration = Duration::from_secs(3 * 60);
+
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// For everything until the answer is there, with the second try.
@@ -144,7 +150,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            answer: Duration::from_secs(3 * 60),
+            answer: LONGEST_ANSWER,
             status: Duration::from_secs(10),
             interrupt: Duration::from_secs(5),
             terminate: Duration::from_secs(2),

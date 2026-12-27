@@ -6,8 +6,8 @@ use ratatui::text::Span;
 
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
-    Job, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey, Verdict,
-    Wants,
+    Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey,
+    Verdict, Wants,
 };
 use crate::ports::no_connection;
 use crate::ui::Cmd;
@@ -183,7 +183,26 @@ pub fn step_text(job: &Job) -> Option<String> {
 
 /// Whether it goes on only with the user.
 pub fn needs_user(state: &SessionState) -> bool {
-    matches!(state, SessionState::Waiting(_) | SessionState::Stalled)
+    match state {
+        SessionState::Waiting(_) | SessionState::Stalled => true,
+        SessionState::Limited(limit) => !limit.goes_on,
+        _ => false,
+    }
+}
+
+/// What is known about a usage limit, and how it goes on.
+pub fn about_limit(limit: &Limit) -> String {
+    let next = if limit.goes_on {
+        "The agent goes on by itself after that."
+    } else {
+        "Once the limit is over, tell the agent in its terminal to go on. It may show a menu \
+         there first."
+    };
+    match clean(&limit.text).trim() {
+        "" => next.into(),
+        text if text.ends_with(['.', '!', '?']) => format!("{text} {next}"),
+        text => format!("{text}. {next}"),
+    }
 }
 
 pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
@@ -194,7 +213,12 @@ pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
         SessionState::Waiting(why) if why.wants == Wants::Turn => {
             ("?", "your turn", theme.warning())
         }
+        SessionState::Waiting(why) if why.wants == Wants::GoOn => {
+            ("!", "limit is over", theme.warning())
+        }
         SessionState::Waiting(_) => ("?", "asks you", theme.warning()),
+        SessionState::Limited(limit) if limit.goes_on => ("○", "usage limit", theme.dim()),
+        SessionState::Limited(_) => ("!", "usage limit", theme.warning()),
         SessionState::Finished => ("✓", "finished", theme.good()),
         SessionState::Failed(_) => ("✗", "failed", theme.danger()),
         SessionState::Stalled => ("!", "stalled", theme.warning()),
@@ -322,9 +346,12 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
-        Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab | Cmd::NextChange | Cmd::PreviousChange => {
-            "Use this in the details of an item."
-        }
+        Cmd::Tab(_)
+        | Cmd::NextTab
+        | Cmd::PreviousTab
+        | Cmd::NextChange
+        | Cmd::PreviousChange
+        | Cmd::OnlyNew => "Use this in the details of an item.",
         Cmd::Type | Cmd::Copy | Cmd::SelectLines => "Use this in an open terminal.",
         Cmd::Stop => "Use this on an agent, a run or a pull request.",
         Cmd::Story => "Use this in :agents.",

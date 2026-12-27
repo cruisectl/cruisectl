@@ -7,7 +7,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Text;
 
-use super::start::list::{draw_input, row_line, scrolled};
+use super::start::list::{draw_text, is_arrow, row_line, scrolled};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
@@ -56,6 +56,8 @@ struct DeployForm {
     /// Never changes by itself, or the next key would be about something else.
     chosen: Option<Choice>,
     comment: Input,
+    /// Whether the last key was an arrow, so that the user reads the environments.
+    is_reading: bool,
     problem: Option<String>,
     top: Cell<usize>,
     /// Which of the new commits are visible.
@@ -114,6 +116,7 @@ impl DeployForm {
             seen: None,
             chosen: None,
             comment: Input::default(),
+            is_reading: false,
             problem: None,
             top: Cell::default(),
             commits: Scroll::default(),
@@ -303,6 +306,9 @@ impl DeployForm {
             frame.render_widget(line, row);
             let target = Target::Choice(its.environment.to_string());
             view.hits.add(row, target);
+            if place == Some(index) {
+                view.hits.choose(row);
+            }
         }
     }
 }
@@ -350,7 +356,10 @@ impl Form for DeployForm {
             return;
         }
         if self.has_say() {
-            draw_input(frame, comment, "Comment > ", &self.comment, view);
+            let typed = draw_text(frame, comment, "Comment > ", &self.comment, view);
+            if !self.is_reading || self.place().is_none() {
+                frame.set_cursor_position(typed);
+            }
         }
         self.draw_list(frame, list, view);
         frame.render_widget(Text::from(lines), about);
@@ -358,6 +367,7 @@ impl Form for DeployForm {
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
+        self.is_reading = is_arrow(key);
         match key.code {
             KeyCode::Esc => return FormStep::Close,
             KeyCode::Enter => return self.send(),
@@ -394,11 +404,13 @@ impl Form for DeployForm {
 
     fn on_point(&mut self, text: &str, limit: usize, column: usize) {
         self.comment.point(text, limit, column);
+        self.is_reading = false;
     }
 
     fn on_paste(&mut self, text: &str) {
         if self.has_say() {
             self.comment.insert(text);
+            self.is_reading = false;
         }
     }
 

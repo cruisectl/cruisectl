@@ -76,6 +76,7 @@ impl Engine {
                 is_started: true,
             },
             brief: None,
+            continues_after_limit: config.continue_after_limit,
         };
         let ready = Ready {
             work: place,
@@ -83,6 +84,7 @@ impl Engine {
             job,
             claim,
             resumes: Some(session),
+            fresh: None,
         };
         self.launch(host, live, account, ready, screen).await
     }

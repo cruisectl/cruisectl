@@ -13,6 +13,8 @@ use crate::terminal::report;
 /// Also for the text of a notification.
 const MAX_TITLE: usize = 1024;
 const MAX_LINK: usize = 2 * 1024;
+/// The title of what our agents say this way, which nobody has to see.
+const OF_AGENT: &str = "cruisectl;";
 
 /// Base64, whether it is filled up at the end or not.
 pub(in crate::terminal) const BASE64: GeneralPurpose = GeneralPurpose::new(
@@ -48,6 +50,9 @@ pub(super) fn read(sequence: &[u8], notice: &mut String) -> Option<Meaning> {
         "99" => attention(&kitty_notice(text, notice)?)?,
         "777" => {
             let text = text.strip_prefix("notify;")?;
+            if let Some(news) = text.strip_prefix(OF_AGENT) {
+                return Some(Meaning::Order(Order::AgentNews(news.into())));
+            }
             attention(&text.replacen(';', ": ", 1))?
         }
         "7501" if text.trim() == "?" => Order::TellStatusSupport,

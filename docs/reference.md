@@ -55,7 +55,7 @@ Before you answer, you see what is new for the environment: the commits since th
 
 In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. The [guide](guide.md#comments-on-a-pull-request) says more.
 
-On a pull request, `a` approves the code, `x` asks for changes and `p` sends it to the team. In its Changes tab, `c` writes a note on the selected lines. The guide has [the whole way](guide.md#from-a-branch-to-a-merge).
+On a pull request, `a` approves the code, `x` asks for changes and `p` sends it to the team. In its Changes tab, `c` writes a note on the selected lines, `d` shows only what is new since you last looked, and `e` opens the file in your own [editor](guide.md#the-changes-of-a-pull-request). The guide has [the whole way](guide.md#from-a-branch-to-a-merge).
 
 In a story, `Enter` also opens the link in the selected row, and `Esc` then goes back to the story before.
 
@@ -78,7 +78,7 @@ If cruisectl finds the names of the failed tests in the log, it also says in whi
 | `:unsent` | Comments and time that Jira doesn't have yet, and comments to check |
 | `:ai` | Let an AI write a story from the words behind it, or suggest the next ones |
 | `:improve` | Let an AI rewrite the story, with the words behind it as your note, or stop that. You see the change before Jira gets it |
-| `:ready` | Let an AI check whether the story is ready to start, or stop that. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
+| `:ready` | Let an AI check whether the story is ready to start, or stop that. With a selection, it checks all of these stories, `:ready sprint` checks the stories of a sprint, and `:ready stop` ends all checks. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
 | `:sprint` | Create, start or complete a sprint |
 | `:link` | Choose the story of a pull request |
 | `:pr` | Open a pull request |
@@ -247,6 +247,18 @@ The connections go straight to the internet and don't use your own proxy.
 The settings that a company has put on this computer for all users, in `/etc/claude-code` or `/etc/opencode`, count for agents too. If they can allow or start more than cruisectl does, such as a hook, a server or a plugin, no agent starts with that program, and the message names the setting and the file. Settings that only forbid more stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl. When you hand over a story, cruisectl looks at this first, also for the program that reviews.
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
+
+## Report a problem
+
+If something doesn't work, this prints what helps to find out why:
+
+```
+cruisectl bug-report
+```
+
+It works without the UI and the engine, and also with `--demo` or `--profile`. Nothing is sent. Look through the report, then paste it into [a new issue](https://github.com/cruisectl/cruisectl/issues/new/choose). Everybody can read issues. To save it as a file, add `> report.md`.
+
+The report has the versions of cruisectl, your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot` and `opencode`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, and its place in the code. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
 
 ## Files
 

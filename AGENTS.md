@@ -30,6 +30,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/git` | A branch and a work folder for each story |
 | `src/agent` | Lets a coding agent do one step of a story by itself, in the sandbox |
 | `src/pty`, `src/terminal` | Programs in terminals, and their screens |
+| `src/problem` | The report about a problem, without anything of the user |
 | `src/ui` | Screens, keys and mouse |
 | `src/demo` | The made-up sprint of `--demo` |
 

@@ -45,15 +45,34 @@ fn waiting(wants: Wants) -> SessionState {
     })
 }
 
+fn limited(goes_on: bool) -> SessionState {
+    SessionState::Limited(Limit {
+        text: String::new(),
+        goes_on,
+    })
+}
+
+#[test]
+fn an_agent_that_goes_on_after_its_limit_only_waits() {
+    let list = with_session(limited(true));
+
+    assert_eq!(list.needs_you, []);
+    assert_eq!(list.todo, []);
+    let expected = story_item("PAY-1", "claude waits for its usage limit", 5);
+    assert_eq!(list.waiting, [expected]);
+}
+
 #[test]
 fn a_session_that_stopped_needs_you() {
     let cases = [
         (SessionState::Waiting(Why::asks("Which API?")), "agent asks"),
         (SessionState::Failed("no access".into()), "agent failed"),
         (SessionState::Stalled, "agent stalled"),
+        (limited(false), "usage limit"),
         (SessionState::Finished, "your check"),
         (waiting(Wants::Permission), "agent asks"),
         (waiting(Wants::Turn), "your turn"),
+        (waiting(Wants::GoOn), "limit is over"),
         (SessionState::Ended(How::EngineStopped), "agent ended"),
         (SessionState::Ended(How::EngineLost), "agent ended"),
     ];
@@ -369,15 +388,18 @@ fn a_failed_run_on_a_branch_of_a_working_agent_does_not_need_you() {
     };
 
     for failed in [by_branch, by_pr] {
-        let list = work_list(&Snapshot {
-            stories: vec![started("PAY-1")],
-            prs: vec![linked.clone()],
-            runs: vec![failed],
-            sessions: vec![session("PAY-1", SessionState::Working, 5)],
-            ..snapshot()
-        });
+        // It goes on by itself in both states.
+        for state in [SessionState::Working, limited(true)] {
+            let list = work_list(&Snapshot {
+                stories: vec![started("PAY-1")],
+                prs: vec![linked.clone()],
+                runs: vec![failed.clone()],
+                sessions: vec![session("PAY-1", state, 5)],
+                ..snapshot()
+            });
 
-        assert_eq!(list.needs_you, []);
+            assert_eq!(list.needs_you, []);
+        }
     }
 }
 
