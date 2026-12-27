@@ -19,7 +19,8 @@ use crate::domain::Sha;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::RunNotes;
 use crate::domain::work::{
-    Conversation, Event, Found, Spent, Step, StepEnd, StepRecord, WorkPlace, Yield,
+    COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, Refusal, Spent, Step, StepEnd, StepRecord,
+    WorkPlace, Yield,
 };
 use crate::store::{Note, NoteKind, SavedWork, ToldStory};
 
@@ -132,7 +133,13 @@ impl Task {
             folder = self.hub.folder(&place) => folder,
         };
         if self.record.step == Step::Inspect {
-            return match self.inspect(&place).await {
+            let commit = self.record.before.head.as_ref();
+            let commit = commit.ok_or_else(|| unknown("commit"));
+            let seen = match commit {
+                Ok(commit) => self.inspect(&place, commit).await,
+                Err(failure) => Err(failure),
+            };
+            return match seen {
                 Ok(seen) => Ending::Inspected(seen),
                 Err(failure) => Ending::Is(failed(failure)),
             };
@@ -208,10 +215,10 @@ impl Task {
         Ok(Cut::Done(result))
     }
 
-    /// The weakened checks, each with the yes of the user if it has one.
-    async fn inspect(&self, place: &WorkPlace) -> Result<Vec<SeenChange>, Failure> {
+    /// What this commit has weakened, each with the yes of the user if it has one.
+    async fn inspect(&self, place: &WorkPlace, commit: &Sha) -> Result<Vec<SeenChange>, Failure> {
         let outside = &self.hub.outside;
-        let weak = outside.folders.inspect(place).await?;
+        let weak = outside.folders.inspect(place, commit).await?;
         let accepted = outside.book.accepted(self.saved.work.id).await;
         let accepted = accepted.map_err(|error| Failure {
             why: error.to_string().trim_end_matches('.').into(),
@@ -234,13 +241,16 @@ impl Task {
         if !has_text || self.saved.beside.weakened.is_some() {
             return Ok(None);
         }
+        let Some(pushed) = &self.saved.work.pushed else {
+            return Ok(None);
+        };
         let place = self.place();
         let _folder = tokio::select! {
             biased;
             () = self.stop.cancelled() => return Err(Ending::Is(StepEnd::Stopped)),
             folder = self.hub.folder(&place) => folder,
         };
-        match self.inspect(&place).await {
+        match self.inspect(&place, pushed).await {
             Ok(seen) => {
                 let is_known = seen.iter().all(|seen| seen.agreed.is_some());
                 Ok(is_known.then_some(seen))
@@ -260,6 +270,20 @@ impl Task {
             }
             _ => ask(hub, saved, record).await.map(|asked| (asked, None)),
         };
+        if record.step == Step::AskCopilot {
+            // Each request can cost money, and the user can have switched it off since this
+            // step was chosen.
+            match hub.outside.script.wants_copilot(saved).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    return Ending::Is(StepEnd::Done(Yield::CopilotRefused {
+                        why: COPILOT_NOT_IN_SETTINGS.into(),
+                        refusal: Refusal::ForNow,
+                    }));
+                }
+                Err(failure) => return Ending::Is(failed(failure)),
+            }
+        }
         let (asked, kept) = match asked {
             Ok(asked) => asked,
             Err(failure) => return Ending::Is(failed(failure)),
@@ -274,6 +298,10 @@ impl Task {
             Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
             Answered::Failed(failure) => Ending::Is(failed(failure)),
+            // Without a trace on GitHub, a look couldn't tell this from a lost answer.
+            Answered::NotSent if record.step == Step::AskCopilot => {
+                Ending::Is(StepEnd::Unreachable)
+            }
             Answered::NotSent | Answered::Unclear => Ending::Unclear,
         }
     }

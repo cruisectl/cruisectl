@@ -225,8 +225,9 @@ pub trait Folders: Send + Sync {
         message: &str,
     ) -> Result<Option<Sha>, Failure>;
 
-    /// The weakened checks, also those that the user has accepted.
-    async fn inspect(&self, work: &WorkPlace) -> Result<Vec<WeakChange>, Failure>;
+    /// The checks that this commit has weakened, also those that the user has accepted. Fails
+    /// if the branch has another one by now.
+    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
 
     /// Pushes this commit, and never over one that somebody else has pushed.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
@@ -351,6 +352,9 @@ pub trait Script: Judge {
     /// The deed of a step on GitHub: the pull request to open, our part of its
     /// text, the review to ask for or the run to start again.
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure>;
+
+    /// Whether the settings of now ask Copilot for a review of this work.
+    async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;
 
     /// What GitHub and our reviewer say now. What couldn't be read is a gap in it.
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts;

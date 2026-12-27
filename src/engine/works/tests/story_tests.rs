@@ -57,14 +57,8 @@ fn gave_up(words: &str) -> Hold {
 async fn a_story_goes_from_its_plan_to_a_draft_on_github() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
 
-    let hold = stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
-    // The review comes with a later version.
-    let Hold::Needs(Need::StepFailed { step, why }) = hold else {
-        panic!("{hold:?}");
-    };
-    assert_eq!(step, Step::AskCopilot);
-    assert_eq!(why, "This version of cruisectl can't do that yet");
     assert_eq!(stage.world.truth().deeds, ["push start+form", "Open"]);
     let jobs = jobs(&stage);
     assert_eq!(jobs.len(), 2);
@@ -91,7 +85,7 @@ async fn a_story_goes_from_its_plan_to_a_draft_on_github() {
 #[tokio::test(start_paused = true)]
 async fn the_rules_are_in_the_words_of_each_step() {
     let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let jobs = jobs(&stage);
 
@@ -279,7 +273,7 @@ async fn an_agent_gets_only_the_money_that_is_left() {
         ..Turn::plans()
     };
     let (stage, id) = office(plan(), [costs, Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let dollars: Vec<_> = jobs(&stage).iter().map(|job| job.limits.dollars).collect();
     assert_eq!(dollars, [Some(20.0), Some(7.5)]);
@@ -374,7 +368,7 @@ async fn agents_get_the_guide_and_hear_what_is_missing_of_it() {
     };
     let plan = Plan { guide, ..plan() };
     let (stage, id) = office(plan, [Turn::plans(), Turn::builds("+form")]).await;
-    stage.until_held(id).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
     let jobs = jobs(&stage);
     assert_eq!(jobs.len(), 2);

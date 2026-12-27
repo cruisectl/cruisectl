@@ -30,6 +30,7 @@ const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
 const NO_TESTS: &str =
     "Your settings name no test command for this repo, so nobody tests what it builds.";
+const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const NOT_TOLD: &str =
     "This one doesn't get what you wrote for an agent in a terminal. It stays here.";
 const BACK: &str = "back";
@@ -269,8 +270,13 @@ impl AgentSheet {
         let mut texts: Vec<String> = with_how.then_some(how).into_iter().collect();
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
             let reviewer = named(&alone.reviewer.name, alone.reviewer.model.as_deref());
+            let copilot = if self.repo().is_some_and(|repo| repo.asks_copilot) {
+                COPILOT
+            } else {
+                ""
+            };
             texts.push(format!(
-                "After the push, a second agent reviews it: {reviewer}."
+                "After the push, a second agent reviews it: {reviewer}.{copilot}"
             ));
         }
         if let Some(me) = &self.me {

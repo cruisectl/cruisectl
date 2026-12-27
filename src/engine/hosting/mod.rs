@@ -29,7 +29,7 @@ pub(super) use self::{shown::view as seen, sources::Now};
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;
-use super::works::{Book, Folders, Outside, Settings, StoreBook, Works};
+use super::works::{Book, Folders, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
 use crate::config::Config;
 use crate::store::SavedWork;
@@ -211,10 +211,15 @@ impl Engine {
             return;
         }
         let queue = host.works.queue();
-        let works = host.works.states().into_iter();
-        let works = Some(works.map(|state| view(state, &queue)).collect());
+        let works = host.works.states();
+        let judged = works.iter().filter_map(WorkState::judged).collect();
+        let works = works.into_iter().map(|state| {
+            let asks_copilot = host.works.rules_of(&state.saved.work.repo).copilot;
+            view(state, &queue, asks_copilot)
+        });
+        let works = Some(works.collect());
         self.change_if(|state| {
-            let is_new = state.works != works;
+            let is_new = state.github.set_judged(judged) || state.works != works;
             state.works = works;
             is_new
         });

@@ -191,6 +191,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("edit", "e", Cmd::Edit),
     ("status", "m", Cmd::Status),
     ("rerun", "r", Cmd::Rerun),
+    ("without_copilot", "A", Cmd::WithoutCopilot),
     ("take_over", "t", Cmd::TakeOver),
     ("send_to_team", "p", Cmd::SendToTeam),
     ("browser", "o", Cmd::Browser),

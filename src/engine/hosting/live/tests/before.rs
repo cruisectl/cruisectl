@@ -395,6 +395,7 @@ path = \"~/billing\"
 github = \"shop/billing-api\"
 agents = [\"claude\", \"copilot\", \"opencode: anthropic/claude-sonnet-5\"]
 test = \"just test\"
+copilot_review = \"lite\"
 
 [[repos]]
 path = \"~/api\"
@@ -412,6 +413,8 @@ agents = [\"claude: opus\", \"opencode\"]
     assert_eq!(offer.by_itself, Some(limits));
     let has_tests: Vec<_> = offer.repos.iter().map(|repo| repo.has_tests).collect();
     assert_eq!(has_tests, [true, false]);
+    let copilot: Vec<_> = offer.repos.iter().map(|repo| repo.asks_copilot).collect();
+    assert_eq!(copilot, [true, false]);
     let of = |repo: &str, agent: &str| {
         let repo = offer.repo(repo).expect("a repo");
         repo.agent(agent).expect("an agent").by_itself.clone()

@@ -186,7 +186,7 @@ async fn a_title_that_somebody_changes_at_the_last_moment_stays() {
 /// Whoever sets a pattern wants no other title.
 #[tokio::test(start_paused = true)]
 async fn a_title_after_the_pattern_of_the_user_stays() {
-    let team = Team::with_pr([Turn::plans(), Turn::builds("+form"), finds_nothing()]);
+    let team = Team::new([Turn::plans(), Turn::builds("+form"), finds_nothing()]);
     team.pr.lock().expect("lock").pattern = Some("{key}: {title}".into());
     let plan = Plan {
         message: Some("PAY-1: Pay by card".into()),
