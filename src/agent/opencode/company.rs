@@ -53,8 +53,14 @@ fn forbids(settings: &Map<String, Value>, service: &str) -> bool {
         })
 }
 
-/// `OpenCode` has `*` for any text in its rules, and `?` for one letter.
+/// `OpenCode` has `*` for any text in its rules, and `?` for one letter. A space and `*` at
+/// the end can also be missing.
 fn is_like(pattern: &str, name: &str) -> bool {
+    let start = pattern.strip_suffix(" *");
+    fits_whole(pattern, name) || start.is_some_and(|start| fits_whole(start, name))
+}
+
+fn fits_whole(pattern: &str, name: &str) -> bool {
     let Some(first) = pattern.chars().next() else {
         return name.is_empty();
     };
@@ -62,13 +68,13 @@ fn is_like(pattern: &str, name: &str) -> bool {
     if first == '*' {
         let rest = rest.trim_start_matches('*');
         let mut ends = name.char_indices().map(|(at, _)| &name[at..]);
-        return is_like(rest, "") || ends.any(|end| is_like(rest, end));
+        return fits_whole(rest, "") || ends.any(|end| fits_whole(rest, end));
     }
     let mut letters = name.chars();
     letters
         .next()
         .is_some_and(|letter| first == '?' || first == letter)
-        && is_like(rest, letters.as_str())
+        && fits_whole(rest, letters.as_str())
 }
 
 /// Whether this rule allows no more than ours, if it counts after them.

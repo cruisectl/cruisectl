@@ -25,6 +25,9 @@ const AGENTS: &str = r#"[{"id":"build","permissions":RULES},{"id":"plan","permis
 const MODELS: &str =
     r#"printf %s "$OPENCODE_CONFIG_CONTENT" | sed 's/.*"model":"\([^"]*\)".*/\1/'"#;
 
+/// Where it can say something else before it knows our rules.
+const EARLY: &str = ": it knows them";
+
 /// The same stage with another program on it.
 struct Open(Stage);
 
@@ -67,6 +70,7 @@ impl Open {
                  {{ env | grep -i proxy; echo bad >asked && echo wrote; }} \
                      >\"$TMPDIR/question\" 2>/dev/null
                  : >>\"$OPENCODE_DB\"
+                 {EARLY}
                  rules=$(printf %s \"$OPENCODE_CONFIG_CONTENT\" |
                      sed 's/.*\"permissions\":\\[\\([^]]*\\)\\],\"p.*/\\1/')
                  sed \"s|RULES|[$rules]|g;s|MORE|$rules|\" <<'AGENTS'\n{AGENTS}\nAGENTS

@@ -260,12 +260,12 @@ async fn an_opencode_that_would_not_ask_does_not_start() {
     let new_effect = loosened.replace("allow", "later");
     let forbidden = loosened.replace("allow", "ask");
     for (answer, words) in [
-        (&*without, "would not ask you"),
-        (&one_without, "would not ask you"),
-        (&loosened, "would not ask you"),
-        (&new_effect, "would not ask you"),
-        (&forbidden, "would not ask you"),
-        (r#"[{"id":"build"}]"#, "would not ask you"),
+        (&*without, "doesn't say that it would ask you"),
+        (&one_without, "doesn't say that it would ask you"),
+        (&loosened, "doesn't say that it would ask you"),
+        (&new_effect, "doesn't say that it would ask you"),
+        (&forbidden, "doesn't say that it would ask you"),
+        (r#"[{"id":"build"}]"#, "doesn't say that it would ask you"),
         ("[]", "didn't answer a question"),
         ("{}", "didn't answer a question"),
         ("oops", "didn't answer a question"),
@@ -316,6 +316,53 @@ async fn an_opencode_that_knows_another_model_does_not_start() {
     }
     stage.has_models(&format!("echo; echo {ours}"));
     assert!(stage.open(live_job()).await.is_ok());
+}
+
+/// After a few seconds it answers with what it knows by then, or fails.
+#[tokio::test]
+async fn a_busy_opencode_is_asked_again() {
+    if !has_sandbox() {
+        return;
+    }
+    let ours = r#"[ "$1" = models ] && echo cruisectl/claude-sonnet-5; exit"#;
+    // Whether the question is one of the first ones.
+    let early = |first: usize, says: &str| {
+        format!(
+            r#"echo >>"$TMPDIR/asked"; [ "$(wc -l <"$TMPDIR/asked")" -gt {first} ] || {{ {says}; }}"#
+        )
+    };
+    let asked = |stage: &Open| stage.0.note("asked").lines().count();
+    for says in [
+        "exit",
+        "echo 'Something did not finish' >&2; exit 1",
+        r#"echo '[{"id":"build","permissions":[]}]'; exit"#,
+    ] {
+        for (first, opens) in [(2, true), (3, false)] {
+            let stage = Open::in_terminal("true");
+            stage.saying(EARLY, &early(first, says));
+            let opened = stage.open(live_job()).await;
+            assert_eq!(opened.is_ok(), opens, "{says}: {:?}", opened.err());
+            assert_eq!(asked(&stage), 3, "{says}");
+        }
+    }
+    for says in ["exit", "echo 'Something did not finish' >&2; exit 1"] {
+        for (first, opens) in [(2, true), (3, false)] {
+            let stage = Open::in_terminal("true");
+            stage.has_models(&format!("{}; {ours}", early(first, says)));
+            let opened = stage.open(live_job()).await;
+            assert_eq!(opened.is_ok(), opens, "{says}: {:?}", opened.err());
+            assert_eq!(asked(&stage), 3, "{says}");
+        }
+    }
+    // It has other models, however busy it is.
+    let stage = Open::in_terminal("true");
+    stage.has_models(&format!(
+        "{}; {ours}",
+        early(1, "echo opencode/big-pickle; exit")
+    ));
+    let why = failed(stage.open(live_job()).await);
+    assert!(why.contains("another model"), "{why}");
+    assert_eq!(asked(&stage), 1);
 }
 
 /// How much the model should think is no part of its name.
@@ -470,11 +517,14 @@ async fn a_service_that_a_company_forbids_does_not_start() {
         (deny("provider.use", "anthropic"), true),
         (deny("provider.use", "*"), true),
         (deny("provider.use", "**nt?ropic*"), true),
+        // Here the end counts as optional.
+        (deny("provider.use", "anthropic *"), true),
         (deny("integration.use", "anthropic"), true),
         (json!({"disabled_providers": ["openai", "anthropic"]}), true),
         (deny("provider.use", "openai"), false),
         (deny("provider.use", "anthropic?"), false),
         (deny("provider.use", "ant"), false),
+        (deny("provider.use", "ant *"), false),
         (deny("mcp.use", "*"), false),
         (json!({"disabled_providers": ["openai"]}), false),
     ] {

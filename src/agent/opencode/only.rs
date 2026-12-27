@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::command::{SETTINGS, key_from};
-use super::live::without_conversation;
 use super::local::Source;
 use crate::agent::home::HomeError;
 use crate::agent::refusal::Refusal;
@@ -50,7 +49,8 @@ impl Source {
         let name = model.split_once('/').map_or(model, |(_, name)| name);
         settings["model"] = format!("{OURS}/{name}").into();
         settings["providers"] = json!({ OURS: {
-            // Its address, and all that `OpenCode` knows about its models, come from there.
+            // Its address and what `OpenCode` knows about the model come from there. For some
+            // models of OpenAI, it takes other limits than under the name of the service.
             "canonical": service.name,
             "settings": key_from(home),
             "models": { without_effort(name): {} },
@@ -60,7 +60,7 @@ impl Source {
 }
 
 impl Runner {
-    /// Asks the program for its models, once it has read all of its settings.
+    /// Asks the program for its models. None at all means that it hasn't read its settings yet.
     pub(super) async fn has_only_our_model(
         &self,
         home: &AgentHome,
@@ -69,13 +69,14 @@ impl Runner {
     ) -> Result<(), Refusal> {
         let ours = model_of(home).ok_or(Refusal::Silent)?;
         let question = ["models", "--standalone"];
-        let asked = Some(without_conversation(home));
-        let models = self.ask(&question, place, asked, stop).await?.whole()?;
-        let mut models = models
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty());
-        if models.all(|model| model == without_effort(&ours)) {
+        let read = |models: &str| {
+            let mut models = models
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty());
+            Ok(models.all(|model| model == without_effort(&ours)))
+        };
+        if self.ask_until(&question, place, home, stop, read).await? {
             Ok(())
         } else {
             Err(Refusal::Home(HomeError::Unusable(ANOTHER_MODEL.into())))

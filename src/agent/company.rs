@@ -75,9 +75,7 @@ impl Runner {
             .await
             .unwrap_or_else(|_| Some(unread(program, &folder)))
     }
-}
 
-impl Runner {
     /// All that a company has set for this program, or why nobody knows it. It doesn't look
     /// whether an agent may start with that.
     pub(super) async fn settings_of_company(
