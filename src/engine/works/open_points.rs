@@ -6,7 +6,7 @@ use super::deeds::no_job;
 use super::outside::{Failure, NoJob};
 use super::people::{Below, People, Withheld, without_strangers};
 use super::words::Words;
-use crate::domain::work::{MOST_CHECKS, MOST_JOBS, Open, Work};
+use crate::domain::work::{MOST_CHECKS, MOST_JOBS, Open, Work, page_of};
 use crate::domain::{
     Check, CheckState, Content, Failure as WhyFailed, Log, Pr, PrId, PrState, RemarkId, Same, Sha,
     Subject, Talk, newest,
@@ -25,6 +25,8 @@ pub(super) struct OnGitHub {
     /// Checks that nobody has looked at, since an order has no room for more, and comments that
     /// the user has to decide about first. The next look finds them again.
     pub later: Vec<Open>,
+    /// Where checks that aren't runs of GitHub Actions say more.
+    pub pages: Vec<(Open, String)>,
     pub failures: Vec<(u64, WhyFailed)>,
     pub logs: Vec<(u64, Log)>,
     /// `None` if no comment is open.
@@ -218,6 +220,10 @@ impl Words {
                     Some(*id) == *run && why.jobs.is_empty() && !is_told
                 });
             let now = if has_passed { Vec::new() } else { now };
+            let pages = now
+                .iter()
+                .filter_map(|one| Some((one.clone(), page(&checks, one)?)));
+            found.pages.extend(pages);
             found.checks.push((point.clone(), now));
         }
         self.add_logs(found, work).await
@@ -307,6 +313,14 @@ fn failed_now(checks: &[Check], name: &str, run: Option<u64>, job: Option<u64>) 
         job: check.job,
     });
     points.collect()
+}
+
+fn page(checks: &[Check], point: &Open) -> Option<String> {
+    let Open::Check { name, run, job } = point else {
+        return None;
+    };
+    let is_it = |check: &&Check| (&check.name, &check.run, &check.job) == (name, run, job);
+    checks.iter().filter(is_it).find_map(page_of)
 }
 
 /// The first failed jobs, in the order of the checks: the run, the job and its step.
