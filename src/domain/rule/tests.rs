@@ -1,3 +1,5 @@
+use std::slice;
+
 use serde_json::{Value, json};
 
 use super::*;
@@ -402,7 +404,7 @@ mod removing {
             removal(6, 6, text, Some(0)),
         ];
         for raw in wrong {
-            let found = removals(&[raw.clone()]);
+            let found = removals(slice::from_ref(&raw));
             assert_eq!(found, dropped(WhyDropped::MadeUp), "{raw}");
         }
     }

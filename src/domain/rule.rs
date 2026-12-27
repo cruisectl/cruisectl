@@ -302,16 +302,15 @@ impl Removal {
 /// without an empty one between them.
 fn passages(text: &str) -> Vec<String> {
     let mut passages: Vec<String> = Vec::new();
-    let mut goes_on = false;
     for line in text.lines().map(str::trim) {
         let begins = ["- ", "* ", "+ ", "#"]
             .iter()
             .any(|mark| line.starts_with(mark));
-        match passages.last_mut().filter(|_| goes_on && !begins) {
-            Some(passage) if !line.is_empty() => *passage += &format!(" {line}"),
+        // An empty line begins one too, and the next line goes on with that.
+        match passages.last_mut().filter(|_| !begins) {
+            Some(passage) if !line.is_empty() => passage.extend([" ", line]),
             _ => passages.push(line.into()),
         }
-        goes_on = !line.is_empty();
     }
     passages
 }
