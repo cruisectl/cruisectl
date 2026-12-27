@@ -8,18 +8,17 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 
-use super::prs::{Part, without_comments};
+use self::shown::{shown, without_code};
+use super::prs::Part;
 use crate::clean::clean;
 use crate::domain::{Link, PrIssues, StoryKey, issues_in_branch, leading_number};
 
+mod shown;
 #[cfg(test)]
 mod tests;
 
 /// No text names more issues than this, unless it is made to be a burden.
 const MOST_NAMED: usize = 100;
-/// GitHub's own hosts, where an address of an issue has this form.
-const HOSTS: [&str; 2] = ["github.com", "www.github.com"];
-const HOSTS_OF_COMPANIES: &str = ".ghe.com";
 /// What comes between a repo and the number of an issue there, in small letters.
 const PAGE: &str = "/issues/";
 /// Another way to write the `#` before a number.
@@ -56,26 +55,32 @@ struct RepoOfIssue {
 pub(super) struct PrTexts<'a> {
     /// Where it is, with its owner. A number alone means an issue there.
     pub repo: &'a str,
+    /// Its address. Another host has other issues.
+    pub page: &'a str,
     /// Without the owner of a fork.
     pub branch: &'a str,
     pub title: &'a str,
     pub body: &'a str,
 }
 
-/// All of them, the surest ones first. `closed` is `None` if GitHub didn't tell.
+/// All of them, in the order in which they count. `closed` is `None` if GitHub didn't tell.
+///
+/// The number at the start of a branch comes before the title, although it is only a guess.
+/// So if they mean different issues, neither is sure.
 pub(super) fn issues(texts: &PrTexts, closed: Option<&Part<ClosedIssue>>) -> PrIssues {
     let with = |link| move |key| (key, link);
+    let host = texts.page.split('/').nth(2).unwrap_or_default();
+    let title = in_text(&without_code(texts.title), texts.repo, host);
+    let body = in_text(&shown(texts.body), texts.repo, host);
     let branch = issues_in_branch(texts.branch, texts.repo);
-    let (guess, sure): (Vec<_>, Vec<_>) = branch
-        .into_iter()
-        .partition(|(_, link)| *link == Link::Number);
-    // What GitHub doesn't show there is mostly an example from a template.
-    let body = in_text(&without_comments(texts.body), texts.repo);
-    let title = in_text(texts.title, texts.repo);
-    let texts = sure
+    let branch = branch.into_iter().map(|(key, link)| {
+        let is_in_title = link == Link::Number && title.iter().any(|other| is_same(other, &key));
+        (key, if is_in_title { Link::Title } else { link })
+    });
+    let branch: Vec<_> = branch.collect();
+    let texts = branch
         .into_iter()
         .chain(title.into_iter().map(with(Link::Title)))
-        .chain(guess)
         .chain(body.into_iter().map(with(Link::Guess)));
     let mut others: Vec<(StoryKey, Link)> = Vec::new();
     for (key, link) in texts {
@@ -114,7 +119,7 @@ fn is_same(one: &StoryKey, other: &StoryKey) -> bool {
 }
 
 /// The issues that a text names, in its order.
-fn in_text(text: &str, repo: &str) -> Vec<StoryKey> {
+fn in_text(text: &str, repo: &str, host: &str) -> Vec<StoryKey> {
     let signs = text.match_indices('#').filter_map(|(at, _)| {
         let repo = repo_before(&text[..at], repo)?;
         Some((at, repo, &text[at + 1..]))
@@ -125,14 +130,21 @@ fn in_text(text: &str, repo: &str) -> Vec<StoryKey> {
         is_whole.then(|| (at, repo, &text[at + WORD.len()..]))
     });
     let addresses = small.match_indices(PAGE).filter_map(|(at, _)| {
-        let repo = repo_of_page(&text[..at])?;
+        let repo = repo_of_page(&text[..at], host)?;
         Some((at, repo, &text[at + PAGE.len()..]))
     });
     let mut found: Vec<_> = signs.chain(words).chain(addresses).collect();
     found.sort_by_key(|(at, ..)| *at);
     let mut seen = HashSet::new();
     let keys = found.into_iter().filter_map(|(_, repo, after)| {
-        let (number, _) = leading_number(after)?;
+        let (number, after) = leading_number(after)?;
+        let mut after = after.chars();
+        // As in `#1.2`, but not at the end of a sentence.
+        let is_version =
+            after.next() == Some('.') && after.next().is_some_and(|c| c.is_ascii_digit());
+        if is_version {
+            return None;
+        }
         let key = StoryKey(format!("{repo}#{number}"));
         let is_new = key.issue().is_some() && seen.insert(key.0.to_ascii_lowercase());
         is_new.then_some(key)
@@ -153,13 +165,13 @@ fn repo_before<'a>(before: &'a str, own: &'a str) -> Option<&'a str> {
     Some(if name.is_empty() { own } else { name })
 }
 
-/// The repo in the address of a page on GitHub that ends with it.
-fn repo_of_page(address: &str) -> Option<&str> {
+/// The repo in the address of a page on this host that ends with it.
+fn repo_of_page<'a>(address: &'a str, host: &str) -> Option<&'a str> {
     let (rest, name) = address.rsplit_once('/')?;
     let (rest, owner) = rest.rsplit_once('/')?;
-    let (scheme, host) = rest.rsplit_once('/')?;
-    let host = host.to_ascii_lowercase();
-    let is_github = HOSTS.contains(&&*host) || host.ends_with(HOSTS_OF_COMPANIES);
+    let (scheme, its_host) = rest.rsplit_once('/')?;
+    let its_host = its_host.to_ascii_lowercase();
+    let is_here = its_host.strip_prefix("www.").unwrap_or(&its_host) == host;
     let start = address.len() - owner.len() - name.len() - 1;
-    (scheme.ends_with(":/") && is_github).then(|| &address[start..])
+    (scheme.ends_with(":/") && is_here).then(|| &address[start..])
 }

@@ -281,6 +281,7 @@ fn random_texts_have_only_whole_issues() {
         |random, bytes| {
             let text = String::from_utf8_lossy(bytes);
             let texts = PrTexts {
+                page: "https://github.com/shop/pay/pull/5",
                 repo: "shop/pay",
                 branch: &some_text(random),
                 title: &text,

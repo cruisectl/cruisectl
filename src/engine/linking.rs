@@ -78,9 +78,9 @@ impl LinkStories {
 
 /// Why it belongs to a story, which one that is, and what else it names.
 ///
-/// `named` is all that it names, the surest first. Only what is among the `stories` counts:
-/// `UTF-8` looks like one too. `manual` is what the user said, `Some(None)` if it belongs to
-/// no story.
+/// `named` is all that it names, in the order in which it counts. Only what is among the
+/// `stories` counts: `UTF-8` looks like one too. `manual` is what the user said, `Some(None)`
+/// if it belongs to no story.
 pub fn link(
     named: &[(StoryKey, Link)],
     stories: &LinkStories,

@@ -27,6 +27,7 @@ fn a_number_at_the_start_of_the_last_part_is_a_guess() {
         "feat/12a",
         "feat/12é",
         "release/12.3",
+        "release/12.x",
         "feat/012-x",
         "feat/0",
         "12/round-totals",
@@ -57,15 +58,34 @@ fn a_number_after_a_word_for_issues_is_no_guess() {
         "issue-x-12",
         "reissue-gh-",
         "issue-0",
+        "fix/issue-12.3",
+        "fix/shop.web_12.3",
     ] {
         assert_eq!(found(branch), [], "{branch}");
     }
-    let both = [
-        is("shop/pay#7", Link::Branch),
+}
+
+/// Our own names begin with the number and go on with the title, which can name others.
+#[test]
+fn the_number_at_the_start_comes_before_all_others() {
+    let expected = [
         is("shop/pay#12", Link::Number),
-    ]
-    .concat();
-    assert_eq!(found("feat/12-like-issue-7"), both);
+        is("shop/pay#7", Link::Branch),
+    ];
+    let expected = expected.concat();
+    assert_eq!(found("feat/12-fix-regression-of-issue-7"), expected);
+    assert_eq!(found("issue-7/12-totals"), expected);
+    let expected = [
+        is("shop/web#12", Link::Branch),
+        is("shop/pay#7", Link::Branch),
+    ];
+    assert_eq!(found("feat/shop.web_12-like-issue-7"), expected.concat());
+}
+
+#[test]
+fn a_number_that_the_branch_says_twice_is_no_guess() {
+    let found = found("feat/12-close-issue-12");
+    assert_eq!(found[0], ("shop/pay#12".into(), Link::Branch));
 }
 
 /// Every name that [`StoryKey::in_branch`] makes leads back to its story.

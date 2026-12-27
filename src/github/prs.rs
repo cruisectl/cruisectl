@@ -732,6 +732,7 @@ fn keys(node: &Node) -> Vec<StoryKey> {
 fn issues_of(repo: &str, node: &Node) -> PrIssues {
     let texts = PrTexts {
         repo,
+        page: &node.url,
         branch: &node.head_ref_name,
         title: &node.title,
         body: &node.body,

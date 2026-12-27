@@ -19,7 +19,7 @@ const MOST_GAPS: usize = 20;
 /// engine knows. By default, nobody has asked.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrIssues {
-    /// Each with its reason, the surest ones first.
+    /// Each with its reason, in the order in which they count.
     pub named: Vec<(StoryKey, Link)>,
     /// Whether GitHub told all issues that it closes.
     pub knows_closed: bool,
@@ -31,19 +31,23 @@ impl PrIssues {
     }
 }
 
-/// The issues that a branch of this repo names, the surest ones first. A number alone can
-/// mean anything, so that is only a [`Link::Number`].
+/// The issues that a branch of this repo names, in the order in which they count. A number
+/// alone can mean anything, so that is only a [`Link::Number`]. It still comes before a word
+/// such as `issue-7`, since our own names begin with it and go on with the title.
 pub fn issues_in_branch(branch: &str, repo: &str) -> Vec<(StoryKey, Link)> {
     // The branch of a fork can come with its owner.
     let branch = branch.rsplit(':').next().unwrap_or_default();
     let last = branch.rsplit('/').next().unwrap_or_default();
     let of_repo = |number: &str| StoryKey(format!("{repo}#{number}"));
-    // A version, such as `12.3`, is no issue.
-    let start = leading_number(last).filter(|(_, after)| !after.starts_with('.'));
-    let sure = of_other_repos(last).chain(after_a_word(branch).map(of_repo));
-    let sure = sure.map(|key| (key, Link::Branch));
-    let guess = start.map(|(number, _)| (of_repo(number), Link::Number));
-    let all = sure.chain(guess);
+    let start = number(last).map(|number| {
+        let is_sure = after_a_word(branch).any(|other| other == number);
+        let link = if is_sure { Link::Branch } else { Link::Number };
+        (of_repo(number), link)
+    });
+    let sure = |key| (key, Link::Branch);
+    let others = of_other_repos(last).map(sure);
+    let words = after_a_word(branch).map(of_repo).map(sure);
+    let all = others.chain(start).chain(words);
     all.filter(|(key, _)| key.issue().is_some()).collect()
 }
 
@@ -52,7 +56,7 @@ pub fn issues_in_branch(branch: &str, repo: &str) -> Vec<(StoryKey, Link)> {
 fn of_other_repos(name: &str) -> impl Iterator<Item = StoryKey> {
     let gaps = name.rmatch_indices('_').take(MOST_GAPS);
     gaps.filter_map(|(at, _)| {
-        let (number, _) = leading_number(&name[at + 1..])?;
+        let number = number(&name[at + 1..])?;
         let (owner, repo) = name[..at].split_once('.')?;
         let parts: Vec<&str> = repo.split('.').collect();
         let last = parts.len() - 1;
@@ -72,10 +76,16 @@ fn after_a_word(branch: &str) -> impl Iterator<Item = &str> {
             let start = end.checked_sub(word.len())?;
             let is_word = branch.get(start..end)?.eq_ignore_ascii_case(word);
             let is_whole = !branch[..start].ends_with(char::is_alphanumeric);
-            let (number, _) = leading_number(&branch[end..])?;
+            let number = number(&branch[end..])?;
             (is_word && is_whole).then_some(number)
         })
     })
+}
+
+/// The number at the start of this part of a branch. A version, such as `12.3`, is none.
+fn number(part: &str) -> Option<&str> {
+    let (number, after) = leading_number(part)?;
+    (!after.starts_with('.')).then_some(number)
 }
 
 /// The number at the start of the text and what comes after it, if that is no other letter

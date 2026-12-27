@@ -171,6 +171,7 @@ impl Basic {
     fn issues(&self, repo: &str) -> PrIssues {
         let texts = PrTexts {
             repo,
+            page: &self.url,
             branch: &self.head_ref_name,
             title: &self.title,
             body: &self.body,

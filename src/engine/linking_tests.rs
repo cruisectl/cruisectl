@@ -173,9 +173,12 @@ fn a_pull_request_belongs_to_the_first_of_its_issues_that_is_on_the_board() {
     let expected = to(Link::Closes, "shop/web#2", &["shop/pay#2", "shop/pay#1"]);
     assert_eq!(linked_to(pr, &known), expected);
 
-    let guess = with_issues(&[("shop/pay#2", Link::Number)], true);
-    let expected = to(Link::Number, "shop/pay#2", &[]);
-    assert_eq!(linked_to(guess, &known), expected);
+    let guess = [("shop/pay#2", Link::Number), ("shop/pay#1", Link::Title)];
+    let expected = to(Link::Number, "shop/pay#2", &["shop/pay#1"]);
+    assert_eq!(linked_to(with_issues(&guess, true), &known), expected);
+    let other_board = stories(&["shop/pay#1"]);
+    let expected = to(Link::Title, "shop/pay#1", &[]);
+    assert_eq!(linked_to(with_issues(&guess, true), &other_board), expected);
 }
 
 /// The settings can write a repo in another way than GitHub does.
