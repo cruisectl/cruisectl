@@ -18,7 +18,7 @@ use crate::domain::{
 };
 use crate::engine::works::farewell;
 use crate::ports::{ActivePr, GitHubActivity, LoginProblem};
-use crate::store::{Beside, SavedWork, StepLine, StepPart, StepResult};
+use crate::store::{Beside, PrLink, SavedWork, StepLine, StepPart, StepResult};
 
 const REPO: &str = "shop/pay";
 const BRANCH: &str = "feat/pay-142";
@@ -732,6 +732,47 @@ async fn deeds_from_here_count_once() {
     assert_eq!(with_github.items, known);
     let times = |facts: &Facts| facts.items.iter().map(|item| item.at).collect::<Vec<_>>();
     assert_eq!(times(&alone), times(&with_github));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_user_knows_best_which_story_it_is() {
+    let t = synced_engine().await;
+    t.save_work(&work(None), &steps());
+    let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+    did.prs[0].names = vec![key("PAY-155")];
+    let mut found = Vec::new();
+
+    for said in [None, Some(Some(key("PAY-160"))), Some(None)] {
+        if let Some(story) = said {
+            let link = PrLink {
+                pr: pr_of(REPO),
+                story,
+            };
+            t.engine.change(|state| state.links.load([link]));
+        }
+        t.fake.did_on_github(did.clone());
+        let facts = t.report().await;
+        let commit = facts.items.iter().find(|item| item.at == Some(later(30)));
+        found.push(commit.expect("a commit").story.clone());
+    }
+
+    assert_eq!(found, [Some(key(STORY)), Some(key("PAY-160")), None]);
+}
+
+/// Such as one in its description.
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_can_name_its_story_anywhere() {
+    let t = synced_engine().await;
+    let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+    did.prs[0].names = vec![key("PAY-155")];
+    t.fake.did_on_github(did);
+
+    let facts = t.report().await;
+
+    assert_eq!(
+        (who(&facts), stories(&facts)),
+        (vec![Who::Me], vec![Some(key("PAY-155"))])
+    );
 }
 
 fn approval(repo: &str, names: &[&str]) -> Item {
