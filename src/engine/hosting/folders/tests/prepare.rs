@@ -137,6 +137,26 @@ async fn a_setup_that_changes_a_known_file_is_a_question() {
     assert_eq!(site.temps(), 0);
 }
 
+/// The user has dropped a work, and hands the story over again.
+#[tokio::test]
+async fn an_earlier_folder_with_only_a_setup_makes_room() {
+    let more = "setup = \"mkdir -p deps && touch deps/made\"\ncopy_files = [\".env.test\"]";
+    let Some(site) = site(more).await else { return };
+    worked(&site).await;
+
+    site.folders.make(&place()).await.expect("a new one");
+
+    assert!(!site.folder().await.join("deps").exists());
+    assert!(!site.folder().await.join(ENV).exists());
+    worked(&site).await;
+    site.write(ENV, "of the agent\n").await;
+    let failure = site.folders.make(&place()).await.expect_err("a question");
+    assert!(
+        failure.why.contains("files that Git ignores"),
+        "{failure:?}"
+    );
+}
+
 /// Which changes are gone, and where to write them again.
 fn gone(folder: &std::path::Path) -> String {
     format!(

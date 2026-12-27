@@ -11,6 +11,7 @@ mod ledger;
 mod left_tests;
 mod life;
 mod pick_tests;
+mod prepare_tests;
 mod progress_tests;
 mod promises;
 mod queue_tests;

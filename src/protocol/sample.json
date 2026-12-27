@@ -11887,6 +11887,17 @@
                   "is_old": true,
                   "text": "1. Add a form"
                 },
+                "setup": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "how": "Passed",
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
                 "steps": [
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -12016,6 +12027,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12054,6 +12066,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12092,6 +12105,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12130,6 +12144,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12168,6 +12183,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -12259,6 +12275,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -12589,6 +12606,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -12919,6 +12937,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13249,6 +13268,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13579,6 +13599,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,

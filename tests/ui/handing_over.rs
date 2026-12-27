@@ -5,8 +5,8 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
 use cruisectl::domain::{
-    AgentAnswer, AgentOffer, Alone, BoardId, ByItself, JiraAccount, LocalNote, Reviewer, Snapshot,
-    StoryKey,
+    AgentAnswer, AgentOffer, Alone, BoardId, ByItself, CopiedFile, JiraAccount, LocalNote,
+    Preparing, Reviewer, Snapshot, StoryKey,
 };
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
@@ -76,6 +76,38 @@ fn how_a_story_is_handed_over() {
         let name = format!("by_itself_{columns}x{rows}");
         assert_snapshot!(name, ui.text());
     }
+}
+
+#[test]
+fn the_user_sees_the_setup_and_each_copied_file_before_they_hand_a_story_over() {
+    let mut offer = both();
+    offer.repos[0].prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+    };
+    let mut ui = by_itself(offer.clone());
+    assert_snapshot!(ui.text());
+    hands_over(&mut ui);
+
+    // Nobody agrees to what they can't read.
+    offer.repos[0].prepare.files = (1..=60)
+        .map(|at| CopiedFile {
+            path: format!("config/number-{at}.toml"),
+            may_be_secret: false,
+        })
+        .collect();
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    assert!(ui.shows(BY_ITSELF), "{}", ui.text());
+    assert!(ui.shows("config/number-60.toml"), "{}", ui.text());
+    ui.size = (80, 24);
+    assert!(ui.shows("Make the window larger"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
 }
 
 #[test]

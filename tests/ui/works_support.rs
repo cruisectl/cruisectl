@@ -89,6 +89,7 @@ pub fn red_page() -> WorkPage {
             at: ago(47),
             is_old: false,
         }),
+        setup: None,
         tests: Some(SeenTests {
             command: Some("just test".into()),
             is_setup: false,

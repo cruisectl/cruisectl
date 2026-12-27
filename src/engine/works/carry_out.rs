@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
-use super::outside::{Assignment, Cut, Failure, Given, NoJob, Reading};
+use super::outside::{Assignment, Cut, Failure, Given, NoJob, Prepared, Readied, Reading};
 use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
@@ -43,6 +43,7 @@ struct Extra {
     notes: Notes,
     story: Option<ToldStory>,
     text: Option<TextNow>,
+    has_lost: bool,
 }
 
 /// What became of our text in the description of the pull request.
@@ -124,6 +125,7 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
         notes: extra.notes,
         story: extra.story,
         text: extra.text,
+        has_lost: extra.has_lost,
         weakened,
         ..event.into()
     }
@@ -180,6 +182,44 @@ impl Task {
                 Yield::Folder {
                     base: start.base,
                     tree: start.tree,
+                }
+            }
+            Step::Prepare => {
+                let Readied { how, lost, notes } =
+                    folders.prepare(place, self.stop.clone()).await?;
+                let has_lost = lost.is_some();
+                let to_know: Vec<String> = lost.into_iter().chain(notes).collect();
+                let to_know = (!to_know.is_empty()).then(|| to_know.join(" "));
+                let prepared = match how {
+                    // The next run says it.
+                    Ok(Cut::Stopped) => return Ok(Cut::Stopped),
+                    Ok(Cut::Done(prepared)) => prepared,
+                    Err(failure) => {
+                        // Another try says it too, and only the last one asks the user.
+                        extra.has_lost = has_lost && !failure.again;
+                        let why = test_run::with_more(failure.why, None, to_know);
+                        return Err(Failure { why, ..failure });
+                    }
+                };
+                extra.has_lost = has_lost;
+                let now = self.hub.outside.clock.now();
+                match prepared {
+                    Prepared::Nothing | Prepared::Already => {}
+                    Prepared::Now(run) => {
+                        let note = test_run::setup_note(run, now);
+                        extra.notes.push((NoteKind::Proof, note));
+                    }
+                    Prepared::Failed { run, left } => {
+                        let why = test_run::why_not_set_up(&run, left, to_know);
+                        let note = test_run::setup_note(run, now);
+                        extra.notes.push((NoteKind::Proof, note));
+                        // The same command would fail again.
+                        return Err(Failure { why, again: false });
+                    }
+                }
+                Yield::Prepared {
+                    tree: folders.tree(place).await?,
+                    to_know,
                 }
             }
             Step::Test => {
@@ -456,6 +496,7 @@ async fn let_agent(task: &Task) -> Outcome {
         checked: None,
         text: None,
         notes,
+        has_lost: false,
     }
 }
 

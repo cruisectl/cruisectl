@@ -499,6 +499,15 @@ fn told_fix() -> (Step, Yield) {
     (Step::Fix, files)
 }
 
+/// A setup after which the user has to know something.
+fn told_setup() -> (Step, Yield) {
+    let prepared = Yield::Prepared {
+        tree: Tree("t1".into()),
+        to_know: Some("All changes in a.rs are gone.".into()),
+    };
+    (Step::Prepare, prepared)
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
@@ -572,7 +581,7 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let later = later.chain([told_fix()]);
+    let later = later.chain([told_fix(), told_setup()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

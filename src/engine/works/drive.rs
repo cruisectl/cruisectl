@@ -26,7 +26,7 @@ use crate::domain::Fingerprint;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Wish, Work,
-    WorkId, after_restart, inspect_anew, next,
+    WorkId, WorkPlace, after_restart, inspect_anew, next,
 };
 use crate::store::{
     Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
@@ -72,6 +72,8 @@ pub(super) struct Outcome {
     pub checked: Option<Fingerprint>,
     pub text: Option<TextNow>,
     pub notes: Vec<(NoteKind, Note)>,
+    /// The event names changes that are gone since a setup.
+    pub has_lost: bool,
 }
 
 impl From<Event> for Outcome {
@@ -85,6 +87,7 @@ impl From<Event> for Outcome {
             checked: None,
             text: None,
             notes: Vec::new(),
+            has_lost: false,
         }
     }
 }
@@ -312,6 +315,7 @@ impl Driver {
             self.saved = saved;
         }
         self.price = price;
+        told_of_lost(&self.hub, news, &self.saved.work.place()).await;
         if matches!(event, Some(Event::Facts(_))) {
             self.looked_at_github = Some(now);
         }
@@ -470,6 +474,16 @@ impl Drop for Watch {
             self.0.set_busy(self.1, false);
             self.0.set_trouble(self.1, Some(MISTAKE.into()));
         }
+    }
+}
+
+/// What is lost stays with the work once the news is saved, whatever happens.
+async fn told_of_lost(hub: &Hub, news: &News, place: &WorkPlace) {
+    if !matches!(news, News::Outcome(outcome) if outcome.has_lost) {
+        return;
+    }
+    if let Err(failure) = hub.outside.folders.told_of_lost(place).await {
+        tracing::warn!("the next setup says again what is lost: {}", failure.why);
     }
 }
 

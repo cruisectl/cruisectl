@@ -162,6 +162,8 @@ pub struct Plan {
     pub blocked: Option<String>,
     /// The settings name no tests.
     pub has_no_tests: bool,
+    /// What the setup of the folder comes to, if the settings name one.
+    pub setup: Option<Result<Readied, Failure>>,
     /// The guide on the main branch.
     pub guide: Guide,
     /// The template of the main branch for pull requests.
@@ -240,6 +242,10 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// How often a setup began.
+    pub setups: usize,
+    /// How often the user knew that a setup had undone something.
+    pub told_of_lost: usize,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
     /// Each change of them that the works have made, in its order.

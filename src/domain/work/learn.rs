@@ -128,7 +128,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             copilot: work.copilot.was_refused(record, why, *refusal),
             ..work
         },
-        (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
+        (Step::Prepare, Yield::Prepared { .. })
+        | (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
         | (Step::Plan, Yield::Plan(_) | Yield::Outdated)
         | (Step::Fix, Yield::OnlyWords { .. })
         | (Step::Test, Yield::Tested { .. })

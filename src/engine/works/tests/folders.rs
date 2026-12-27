@@ -83,6 +83,15 @@ impl Truth {
     }
 }
 
+/// Without a word about the folder.
+pub fn readied(how: Cut<Prepared>) -> Readied {
+    Readied {
+        how: Ok(how),
+        lost: None,
+        notes: Vec::new(),
+    }
+}
+
 #[async_trait]
 impl Folders for World {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure> {
@@ -281,12 +290,22 @@ impl Folders for World {
         self.truth().cleaned += 1;
     }
 
-    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Readied, Failure> {
-        Ok(Readied {
-            how: Ok(Cut::Done(Prepared::Nothing)),
-            lost: None,
-            notes: Vec::new(),
-        })
+    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
+        let prepared = self.in_folder(work, |truth| {
+            truth.setups += 1;
+            let nothing = Ok(readied(Cut::Done(Prepared::Nothing)));
+            truth.plan.setup.clone().unwrap_or(nothing)
+        });
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => Ok(readied(Cut::Stopped)),
+            prepared = prepared => prepared,
+        }
+    }
+
+    async fn told_of_lost(&self, _: &WorkPlace) -> Result<(), Failure> {
+        self.truth().told_of_lost += 1;
+        Ok(())
     }
 
     async fn test(

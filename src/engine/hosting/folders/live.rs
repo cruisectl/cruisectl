@@ -185,8 +185,7 @@ impl LiveFolders for GitFolders {
     }
 
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
-        let (folders, folder) = GitFolders::open(self, work).await?;
-        folders.told_of_lost(&folder).await.map_err(failed)
+        Folders::told_of_lost(self, work).await
     }
 
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {
@@ -592,7 +591,7 @@ impl LiveFolders for Beside<GitFolders> {
 
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
         let work = work.clone();
-        self.run(|inner| async move { inner.told_of_lost(&work).await })
+        self.run(|inner| async move { LiveFolders::told_of_lost(&*inner, &work).await })
             .await
             .map_err(without_work)
     }

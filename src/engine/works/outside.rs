@@ -275,6 +275,9 @@ pub trait Folders: Send + Sync {
     /// what Git ignores, the rest is a question.
     async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure>;
 
+    /// The user knows now which changes are gone, see [`Readied::lost`].
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure>;
+
     /// Runs our tests on a copy of the files that a commit would have, so that nothing
     /// else can make them pass. They change nothing in the folder, and what they do with
     /// Git ends with the copy. The setup runs there first, and if that fails, it's the run

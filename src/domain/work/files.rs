@@ -316,7 +316,7 @@ pub(super) fn see_result(work: Work, result: &Yield) -> (Work, Seen) {
             };
             return see(work, tree, seen);
         }
-        Yield::Read(tree) => {
+        Yield::Read(tree) | Yield::Prepared { tree, .. } => {
             let seen = compare(&work, tree);
             return see(work, tree, seen);
         }

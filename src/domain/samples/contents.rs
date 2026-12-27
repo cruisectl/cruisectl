@@ -355,6 +355,7 @@ fn work_pages() -> Vec<WorkPage> {
             at: at(1),
             is_old: true,
         }),
+        setup: Some(tests(TestsEnd::Passed)),
         tests: Some(tests(TestsEnd::Code(1))),
         folder: Some("/home/alex/work/feat-pay-1".into()),
         is_folder_unread: true,

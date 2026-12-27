@@ -305,7 +305,11 @@ impl AgentSheet {
             )),
             How::Nothing => None,
         };
-        let mut texts: Vec<String> = how.into_iter().collect();
+        let mut rows = wrapped(how.into_iter().collect());
+        if let Some(repo) = self.repo() {
+            rows.extend(before(&repo.prepare, columns));
+        }
+        let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
             let Reviewer { id, name, model } = &alone.reviewer;
@@ -333,7 +337,8 @@ impl AgentSheet {
         if self.repo().is_some_and(|repo| !repo.has_tests) {
             texts.push(NO_TESTS.into());
         }
-        wrapped(texts)
+        rows.extend(wrapped(texts));
+        rows
     }
 
     fn draw_value(
@@ -561,7 +566,7 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
     }
 }
 
-/// What happens in the folder before an agent in a terminal starts, in rows. The user agrees to
+/// What happens in the folder before the first agent starts, in rows. The user agrees to
 /// all of it, so nothing of it may look like something else.
 fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
     let mut rows = Vec::new();

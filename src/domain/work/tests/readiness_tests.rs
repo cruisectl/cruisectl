@@ -31,7 +31,7 @@ fn phase(next: &Next) -> Phase {
 
 #[test]
 fn a_story_is_judged_before_it_is_planned() {
-    let folder = until(queued(), Step::Folder);
+    let folder = until(queued(), Step::Prepare);
     let next = send(&folder, &well(&folder));
     assert_eq!(phase(&next), Phase::Doing(Step::Readiness));
     assert!(next.work.waits_for_agent());
@@ -162,7 +162,7 @@ fn a_text_during_the_check_does_not_end_it() {
 
 #[test]
 fn a_text_before_the_check_does_not_leave_it_out() {
-    let folder = until(queued(), Step::Folder);
+    let folder = until(queued(), Step::Prepare);
     let waiting = send(&folder, &well(&folder)).work;
     let paused = wish(&waiting, Wish::Pause).work;
 

@@ -275,6 +275,10 @@ impl World {
                 passed: !rarely,
             },
             Step::ReadFolder => Yield::Read(self.folder.clone()),
+            Step::Prepare => Yield::Prepared {
+                tree: self.folder.clone(),
+                to_know: None,
+            },
             Step::Build | Step::Fix => self.agent(work, record, random),
             // What an end that got lost has committed is still there.
             Step::Commit if self.folder == self.files_of(self.head.as_ref()) => {

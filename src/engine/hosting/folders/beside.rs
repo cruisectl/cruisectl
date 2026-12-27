@@ -173,6 +173,12 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.told_of_lost(&work).await })
+            .await
+    }
+
     async fn test(
         &self,
         work: &WorkPlace,
