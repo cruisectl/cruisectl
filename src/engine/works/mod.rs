@@ -338,7 +338,7 @@ impl Works {
         let tree = self.hub.outside.folders.tree(&place).await;
         let tree = tree.map_err(|failure| {
             let why = clean(&failure.why);
-            format!("Could not look at the work folder: {why}. Nothing was changed.")
+            format!("{why}. You still have the work. Put that right, then hand it back again.")
         })?;
         self.wish(id, Wish::HandBack(tree)).await
     }

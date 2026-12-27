@@ -1,0 +1,27 @@
+---
+source: tests/ui/work_take_over.rs
+expression: ui.text()
+---
+ Sprint 42   4 days left                     6 need you   0 working   1 waiting
+ My work  Board                                                  synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ PAY-155  Cache customer lookup                                           To Do
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+▌claude   – with you   9m   shop/billing-api
+          ┌ Please confirm ──────────────────────────────────────────┐
+ You have │ Hand PAY-155 in shop/billing-api back?                   │
+          │ cruisectl tests and commits all that is in the work      │
+ Story    │ folder now, looks whether a check was weakened, and goes │
+ Step     │ on from there as before, up to the push and the reviews. │
+ Branch   │ The agent doesn't go on with its plan. Finish what is    │
+ Work fold│ missing first, or tell the agent once it has nothing     │
+          │ left to do.                                              │
+ Last test│                                                          │
+ Command  │ y Yes   n No                                             │
+ Result   └──────────────────────────────────────────────────────────┘
+ ! It wanted to reach db.example.com
+
+ │ test refund ... FAILED
+                                                                     1-15 of 26

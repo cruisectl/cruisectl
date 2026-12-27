@@ -55,6 +55,25 @@ async fn a_commit_that_was_amended_is_a_question_with_a_way_out() {
     assert_eq!((failure.why, failure.again), (text, false));
 }
 
+/// Its files are partly those of another commit, so nobody may test or commit them.
+#[tokio::test]
+async fn a_half_rebase_is_not_taken_back() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("new.rs", "new\n").await;
+    site.commit(&base).await;
+    let folder = site.folder().await;
+    let data = site
+        .world
+        .git_in(&folder, &["rev-parse", "--absolute-git-dir"]);
+    let begun = std::path::Path::new(data.trim()).join("rebase-merge");
+    fs::create_dir(&begun).expect("a rebase");
+    let failure = site.folders.tree(&place()).await.expect_err("no");
+    assert_eq!(failure.why, "The work folder is in the middle of a rebase");
+    fs::remove_dir(&begun).expect("its end");
+    site.folders.tree(&place()).await.expect("the files");
+}
+
 /// The next try undoes the merge by itself, which the user can't do here.
 #[test]
 fn a_merge_that_was_cut_short_is_judged_by_what_went_wrong() {

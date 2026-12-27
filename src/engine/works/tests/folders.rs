@@ -120,6 +120,12 @@ impl Folders for World {
     }
 
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        if self.truth().is_rebasing {
+            return Err(Failure {
+                why: "The work folder is in the middle of a rebase".into(),
+                again: false,
+            });
+        }
         let files = |truth: &mut Truth| Tree(truth.folder(work).files.clone());
         Ok(self.in_folder(work, files).await)
     }

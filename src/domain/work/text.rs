@@ -153,13 +153,13 @@ fn question(need: &Need) -> String {
             let words = quoted(words);
             format!(
                 "The agent gave up and says: {words}. Answer it, or go on once it is settled. \
-                 You can also drop the work."
+                 You can also take over or drop the work."
             )
         }
         Need::RoundsUsed(open) => {
             let open = points(open);
             format!(
-                "{ROUNDS} rounds are used up and {open}. Go on for {ROUNDS} more, or tell the agent what to try."
+                "{ROUNDS} rounds are used up and {open}. Go on for {ROUNDS} more, tell the agent what to try, or take over."
             )
         }
         Need::NoProgress { sign, open } => standstill(*sign, open),
@@ -168,11 +168,11 @@ fn question(need: &Need) -> String {
         ),
         Need::MergesUsed => format!(
             "The main branch was merged {MERGES} times and conflicts again. \
-             Go on to merge it once more, or drop the work."
+             Go on to merge it once more, or take over."
         ),
         Need::ReviewsUsed => format!(
             "The change was reviewed {REVIEWS} times without an end. \
-             Go on for more reviews, or tell the agent what to try."
+             Go on for more reviews, tell the agent what to try, or take over."
         ),
         Need::Disputed(open) => {
             let points = count(open.len(), "point", "points");
@@ -190,7 +190,7 @@ fn question(need: &Need) -> String {
         }
         Need::TestsRed => format!(
             "The tests failed {RED_TESTS} times in a row. Go on to run them again, and for more \
-             tries if they still fail, or tell the agent what to try."
+             tries if they still fail, tell the agent what to try, or take over."
         ),
         Need::PrClosed(pr) => {
             let pr = quoted(&pr.to_string());
@@ -269,7 +269,8 @@ const NO_CHANGE: &str = "The agent changed nothing. Tell it what is missing, or 
 const CONFLICT_UNCLEAR: &str = "GitHub sees a conflict, but there is nothing to merge. \
     Look at the pull request, then go on.";
 const FOREIGN_COMMIT: &str = "The branch on GitHub has a commit that isn't from here. \
-    Take it out there and go on, or drop the work and finish the branch by hand.";
+    Take it out there and go on, or take over, merge it into the work folder and \
+    hand it back.";
 
 /// What was left behind when the work ended.
 impl fmt::Display for LeftOver {

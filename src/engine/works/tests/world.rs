@@ -248,6 +248,8 @@ pub struct Truth {
     pub efforts: Vec<Effort>,
     /// What each conversation has cost.
     pub prices: HashMap<Uuid, u64>,
+    /// The user has a rebase under way in each folder.
+    pub is_rebasing: bool,
     /// The steps that agents did.
     pub runs: Vec<(WorkId, String)>,
     /// The places that agents got and that nobody has given back.

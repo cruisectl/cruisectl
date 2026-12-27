@@ -126,6 +126,26 @@ impl WorkView {
         !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
+    /// Whether it goes on by itself and could wait until the user lets it.
+    pub fn can_pause(&self) -> bool {
+        let goes_on = matches!(
+            self.phase,
+            Phase::Queued | Phase::Doing(_) | Phase::Checking
+        );
+        goes_on && self.hold.is_none()
+    }
+
+    /// Whether it has a work folder in which the user can go on by hand.
+    pub fn can_be_taken_over(&self) -> bool {
+        let has_none = matches!(self.phase, Phase::Queued | Phase::Doing(Step::Folder));
+        !has_none && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+    }
+
+    /// Whether the user has its work folder.
+    pub fn can_be_handed_back(&self) -> bool {
+        !self.phase.is_over() && self.hold == Some(Hold::TakenOver)
+    }
+
     /// Whether it begins by itself as soon as there is a place for it.
     pub fn waits_to_begin(&self) -> bool {
         self.phase == Phase::Queued && self.hold.is_none()

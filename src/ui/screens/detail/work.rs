@@ -154,7 +154,13 @@ fn draw_question(doc: &mut Doc, work: &WorkView) {
     doc.gap();
     doc.wrapped(Span::raw(""), &hold.to_string(), warning);
     draw_whole(doc, &hold.details(), &hold.unsaid());
+    if work.can_be_handed_back() && work.step.is_some() {
+        doc.wrapped(Span::raw(""), STILL_IN_FOLDER, Style::new());
+    }
 }
+
+const STILL_IN_FOLDER: &str =
+    "Its last step is still ending. Wait with your changes until this line is gone.";
 
 /// What the words of a question have no room for.
 fn draw_whole(doc: &mut Doc, details: &[String], unsaid: &[String]) {
