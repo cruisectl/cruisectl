@@ -1,8 +1,10 @@
 //! What an AI said to the user about the pull requests that they review.
 
+use std::mem;
+
 use super::state::State;
 use super::trouble::Source;
-use crate::domain::PrId;
+use crate::domain::{Person, PrId};
 use crate::store::{SavedHints, Store};
 
 /// Of so many pull requests.
@@ -19,10 +21,6 @@ pub struct Hints {
 }
 
 impl Hints {
-    pub fn of(&self, pr: &PrId) -> Option<&SavedHints> {
-        self.known.iter().find(|known| known.told.pr == *pr)
-    }
-
     fn change(&mut self, pr: &PrId, hints: Option<SavedHints>) {
         self.known.retain(|known| known.told.pr != *pr);
         self.known.extend(hints.clone());
@@ -37,6 +35,18 @@ impl Hints {
 }
 
 impl State {
+    /// `None` also if they are of somebody else, such as after an upgrade, until GitHub
+    /// has said who is logged in.
+    pub fn hints_about(&self, pr: &PrId) -> Option<&SavedHints> {
+        let mut known = self.hints.known.iter();
+        let hints = known.find(|known| known.told.pr == *pr)?;
+        (hints.whose.as_deref() == self.github_id()).then_some(hints)
+    }
+
+    pub fn github_id(&self) -> Option<&str> {
+        self.github.data.me.as_ref().map(|me| me.id.as_str())
+    }
+
     pub fn load_hints(&mut self) {
         // The disk still has those of somebody else.
         if self.hints.is_emptied {
@@ -87,6 +97,20 @@ impl State {
             ..Hints::default()
         };
         // Otherwise a save that still waits would bring them back.
+        self.save_hints();
+    }
+
+    /// This person is new here. The disk can lose all hints together with what GitHub told
+    /// to others, so it gets these again.
+    pub fn keep_only_hints_of(&mut self, me: &Person) {
+        let mut known = mem::take(&mut self.hints.known);
+        known.retain(|hints| hints.whose.as_ref() == Some(&me.id));
+        let again = |hints: &SavedHints| (hints.told.pr.clone(), Some(hints.clone()));
+        self.hints = Hints {
+            unsaved: known.iter().map(again).collect(),
+            known,
+            is_emptied: true,
+        };
         self.save_hints();
     }
 

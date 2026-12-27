@@ -29,7 +29,7 @@ impl Engine {
                 return Ok(Box::new(Content::Proof(file)));
             }
             Subject::Hints(pr) => {
-                let known = self.lock().hints.of(pr).map(|saved| saved.told.clone());
+                let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
             }
             _ => {}

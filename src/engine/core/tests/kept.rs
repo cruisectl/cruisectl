@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use super::github::{of_demo, tell};
 use super::login::{NOT_IN_A_PULL_REQUEST, Two, assert_empty};
 use super::*;
+use crate::ports::GitHubAsk;
 use crate::store::mark_github;
 use crate::store::wipe_tests::{TITLE, files_hold, open_next, save_without_account};
 
@@ -68,7 +69,7 @@ async fn an_upgrade_keeps_its_copy_until_the_account_changes() {
         let ports = two.switch.ports();
         let engine = Engine::with_pause(ports, store, false, Duration::ZERO);
         engine.saved().await;
-        let copy = folder.join("data.db.before-v12");
+        let copy = folder.join("data.db.before-v13");
         assert!(copy.exists() && files_hold(folder, &title));
         assert!(engine.subscribe().borrow().stories.is_empty());
 
@@ -97,7 +98,7 @@ async fn the_first_start_with_accounts_keeps_the_copy_without_its_board() {
     engine.saved().await;
 
     assert!(!files_hold(dir.path(), TITLE));
-    let copy = dir.path().join("data.db.before-v11");
+    let copy = dir.path().join("data.db.before-v12");
     assert!(copy.exists());
 
     engine.logged_out(Service::Jira);
@@ -118,7 +119,7 @@ async fn upgraded(t: &Setup) -> (Engine, PathBuf) {
     let engine = Engine::with_pause(t.fake.ports(), store, false, Duration::ZERO);
     engine.saved().await;
     tell(t, without);
-    (engine, t.dir.path().join("data.db.before-v12"))
+    (engine, t.dir.path().join("data.db.before-v13"))
 }
 
 #[tokio::test(start_paused = true)]
@@ -233,4 +234,127 @@ async fn a_save_that_waits_does_not_bring_back_what_a_logout_deletes() {
     t.engine.saved().await;
 
     assert!(!files_hold(t.dir.path(), &title));
+}
+
+/// From here on, somebody else is logged in to GitHub. Nobody logged out.
+async fn become_someone_else(t: &Setup) {
+    let mut data = of_demo(t).await;
+    data.me.as_mut().expect("me").id = "U_sam".into();
+    tell(t, data);
+}
+
+fn saved_github_ids(t: &Setup) -> Vec<String> {
+    let store = Connection::open(database(&t.dir)).expect("open");
+    let mut ids = store
+        .prepare("SELECT id FROM cache WHERE kind = 'github_me'")
+        .expect("prepare");
+    let ids = ids.query_map([], |row| row.get(0)).expect("query");
+    ids.map(|id| id.expect("read")).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_keeps_its_pull_requests_until_another_person_logs_in_to_github() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    engine.sync().await;
+    engine.saved().await;
+    engine.login_changed(Service::Github);
+    engine.sync().await;
+    engine.saved().await;
+    assert!(files_hold(t.dir.path(), TITLE), "it is still the same user");
+
+    become_someone_else(&t).await;
+    engine.sync().await;
+    engine.saved().await;
+
+    assert!(copy.exists(), "an older version may need the rest");
+    assert!(!files_hold(t.dir.path(), TITLE));
+    assert_eq!(saved_github_ids(&t), ["U_sam"]);
+    assert_eq!(problems(&engine), "");
+}
+
+/// The upgrade emptied the database, so only the copy knows whose it is.
+#[tokio::test(start_paused = true)]
+async fn another_person_can_log_in_to_github_before_the_first_sync_after_an_upgrade() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+
+    become_someone_else(&t).await;
+    engine.sync().await;
+    engine.saved().await;
+
+    assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
+    assert_eq!(saved_github_ids(&t), ["U_sam"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_of_another_person_that_could_not_be_cleaned_is_cleaned_later() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    let in_the_way = in_the_way(&copy);
+    become_someone_else(&t).await;
+    engine.sync().await;
+    engine.saved().await;
+    let name = copy.display().to_string();
+    assert!(problems(&engine).contains(&name), "{}", problems(&engine));
+    assert_eq!(saved_github_ids(&t), ["U_sam"]);
+
+    std::fs::remove_dir(&in_the_way).expect("remove");
+    let store = open_next(&database(&t.dir));
+    let again = Engine::with_pause(t.fake.ports(), store, false, Duration::ZERO);
+    again.saved().await;
+
+    assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
+    assert_eq!(saved_github_ids(&t), ["U_sam"]);
+}
+
+/// The new login is there before the disk got to the logout.
+#[tokio::test(start_paused = true)]
+async fn a_quick_login_after_a_github_logout_does_not_keep_the_old_pull_requests() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    let fetched = t.fake.ports().github.fetch(&GitHubAsk::default()).await;
+
+    {
+        let mut state = engine.lock();
+        state.empty_github();
+        state.take_github(&GitHubAsk::default(), fetched, &[]);
+    }
+    engine.saved().await;
+
+    assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
+    assert_eq!(saved_github_ids(&t).len(), 1);
+}
+
+/// The copies had a problem before, and another answer comes before the disk got to
+/// the one that names the new person.
+#[tokio::test(start_paused = true)]
+async fn a_quick_second_answer_does_not_keep_the_pull_requests_of_another_person() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    let clean = of_demo(&t).await;
+    let mut old = clean.clone();
+    old.prs[0].title = TITLE.into();
+    let in_the_way = in_the_way(&copy);
+    tell(&t, old);
+    engine.sync().await;
+    engine.saved().await;
+    assert!(!problems(&engine).is_empty());
+    std::fs::remove_dir(&in_the_way).expect("remove");
+    tell(&t, clean);
+    become_someone_else(&t).await;
+    let github = t.fake.ports().github;
+    let ask = GitHubAsk::default();
+    let answers = [github.fetch(&ask).await, github.fetch(&ask).await];
+
+    {
+        let mut state = engine.lock();
+        for answer in answers {
+            state.take_github(&ask, answer, &[]);
+        }
+    }
+    engine.saved().await;
+
+    assert!(!files_hold(t.dir.path(), TITLE));
+    assert_eq!(saved_github_ids(&t), ["U_sam"]);
 }

@@ -11,9 +11,11 @@ use crate::domain::{
     Changes, Content, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId, PrState, Sha,
     StoryKey, Subject,
 };
+use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::ports::PrTexts;
-use crate::store::{SavedWork, saved_works};
+use crate::store::wipe_tests::open_next;
+use crate::store::{SavedHints, SavedWork, saved_works};
 
 const RUN: Uuid = Uuid::from_u128(11);
 const REPO: &str = "shop/billing-api";
@@ -639,7 +641,13 @@ async fn only_the_newest_hints_are_kept() {
     let a = reviewer().await;
     a.ai.say(Ok(answer()));
     a.asks().await;
-    let first = a.w.t.engine.lock().hints.of(&pr()).cloned().expect("hints");
+    let first =
+        a.w.t
+            .engine
+            .lock()
+            .hints_about(&pr())
+            .cloned()
+            .expect("hints");
     let of = |number| PrId { number, ..pr() };
     for number in 1_000..1_100 {
         let mut hints = first.clone();
@@ -701,6 +709,105 @@ async fn another_person_on_github_gets_no_hints_of_the_first() {
     assert_eq!(a.known().await, None);
     a.w.t.engine.saved().await;
     assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+}
+
+fn on_disk(upgraded: &Author) -> Vec<SavedHints> {
+    let store = open_next(&database(&upgraded.w.t.dir));
+    store.hints().expect("hints").items
+}
+
+/// The next version forgets what GitHub told, also who was logged in.
+async fn after_an_upgrade(a: Author) -> Author {
+    a.w.t.engine.give_up_running();
+    let store = open_next(&database(&a.w.t.dir));
+    let engine = Engine::new(a.w.t.fake.ports(), store, true);
+    let t = Setup { engine, ..a.w.t };
+    Author {
+        w: Writer { t, ..a.w },
+        ..a
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_upgrade_keeps_the_hints_for_the_same_person() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    a.w.t.engine.saved().await;
+    let before = a.known().await;
+    assert!(before.is_some());
+
+    let a = after_an_upgrade(a).await;
+
+    assert_eq!(a.known().await, None, "nobody knows yet who is logged in");
+    a.w.t.engine.sync().await;
+    assert_eq!(a.known().await, before);
+    a.w.t.engine.saved().await;
+    assert_eq!(on_disk(&a).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_an_upgrade_another_person_gets_no_hints_of_the_first() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    a.w.t.engine.saved().await;
+    let mut data = of_demo(&a.w.t).await;
+    data.me.as_mut().expect("a person").id = "another".into();
+    tell(&a.w.t, data);
+
+    let a = after_an_upgrade(a).await;
+    a.w.t.engine.sync().await;
+
+    assert_eq!(a.known().await, None);
+    a.w.t.engine.saved().await;
+    assert_eq!(on_disk(&a), []);
+}
+
+/// Then nothing but the hints themselves tells whose they are.
+#[tokio::test(start_paused = true)]
+async fn hints_of_another_person_go_from_the_disk_also_without_a_copy() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    a.w.t.engine.saved().await;
+    let mut data = of_demo(&a.w.t).await;
+    data.me.as_mut().expect("a person").id = "another".into();
+    tell(&a.w.t, data);
+
+    let a = after_an_upgrade(a).await;
+    let files = std::fs::read_dir(a.w.t.dir.path()).expect("files");
+    let mut files = files.map(|file| file.expect("a file").path());
+    let copy = files.find(|path| path.to_string_lossy().contains(".before-v"));
+    std::fs::remove_file(copy.expect("a copy")).expect("remove");
+    a.w.t.engine.sync().await;
+
+    a.w.t.engine.saved().await;
+    assert_eq!(on_disk(&a), []);
+}
+
+/// Then all that GitHub told goes from the disk, and the hints are among it.
+#[tokio::test(start_paused = true)]
+async fn hints_stay_on_the_disk_when_a_copy_of_somebody_else_goes() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    a.w.t.engine.saved().await;
+    let mut store = open_store(&a.w.t.dir);
+    let mut hints = store.hints().expect("hints").items.remove(0);
+    hints.whose = Some("another".into());
+    store.save_hints(&hints).expect("save");
+    drop(store);
+    let mut data = of_demo(&a.w.t).await;
+    data.me.as_mut().expect("a person").id = "another".into();
+    tell(&a.w.t, data);
+
+    let a = after_an_upgrade(a).await;
+    a.w.t.engine.sync().await;
+    a.w.t.engine.saved().await;
+
+    assert!(a.known().await.is_some());
+    assert_eq!(on_disk(&a), [hints]);
 }
 
 /// The engine ended before the old rows were gone, so the disk still has them.
@@ -788,7 +895,13 @@ async fn after_a_restart_the_oldest_hints_still_go_first() {
     let a = reviewer().await;
     a.ai.say(Ok(answer()));
     a.asks().await;
-    let first = a.w.t.engine.lock().hints.of(&pr()).cloned().expect("hints");
+    let first =
+        a.w.t
+            .engine
+            .lock()
+            .hints_about(&pr())
+            .cloned()
+            .expect("hints");
     let keep = |engine: &Engine, number: u32| {
         let mut hints = first.clone();
         hints.told.pr.number = number;
@@ -801,7 +914,7 @@ async fn after_a_restart_the_oldest_hints_still_go_first() {
     a.w.t.engine.saved().await;
     // No sync, since GitHub doesn't know most of them.
     let engine = Engine::new(a.w.t.fake.ports(), open_store(&a.w.t.dir), true);
-    let is_there = || engine.lock().hints.of(&pr()).is_some();
+    let is_there = || engine.lock().hints_about(&pr()).is_some();
     assert!(is_there());
 
     keep(&engine, 101);

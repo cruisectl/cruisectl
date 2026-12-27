@@ -40,6 +40,7 @@ fn jobs_stay_as_long_as_the_run_is_the_same() {
     };
     for (new, stay) in [(same, true), (ended, false), (again, false)] {
         let mut hub = Hub::of_saved(GitHubData {
+            me: Some(alex()),
             runs: vec![old.clone()],
             ..GitHubData::default()
         });
@@ -49,6 +50,7 @@ fn jobs_stay_as_long_as_the_run_is_the_same() {
     }
 
     let mut hub = Hub::of_saved(GitHubData {
+        me: Some(alex()),
         runs: vec![old],
         ..GitHubData::default()
     });

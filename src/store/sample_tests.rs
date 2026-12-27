@@ -94,6 +94,7 @@ fn current() -> Value {
 pub(super) fn saved_hints() -> SavedHints {
     SavedHints {
         asked: "5ca1ab1e".into(),
+        whose: Some("a1".into()),
         told: known_hints(),
     }
 }

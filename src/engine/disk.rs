@@ -172,6 +172,11 @@ impl Disk {
         self.queue().add_part(Part { source, name, save });
     }
 
+    /// See [`SaveQueue::waits`].
+    pub fn waits(&self, source: Source) -> bool {
+        self.queue().waits(source)
+    }
+
     /// See [`SaveQueue::lacks`].
     pub fn lacks(&self, source: Source) -> bool {
         self.queue().lacks(source)

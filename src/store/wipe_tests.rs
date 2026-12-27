@@ -424,6 +424,149 @@ fn of_a_copy_only_what_github_told_can_go() {
     assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
 }
 
+fn person(id: &str) -> Person {
+    Person {
+        id: id.into(),
+        name: "Alex".into(),
+    }
+}
+
+/// What GitHub told `U_alex`, in the database and in a copy, if they know it.
+fn of_alex(path: &Path, is_known: [bool; 2]) -> Store {
+    let prs = [Pr {
+        title: TITLE.into(),
+        ..samples::pr()
+    }];
+    let alex = [person("U_alex")];
+    let save = |store: &mut Store, is_known: bool| {
+        let me = if is_known { alex.as_slice() } else { &[] };
+        store.save_github(me, &[], &prs, &[]).expect("save");
+    };
+    save(&mut Store::open(path).expect("open"), is_known[0]);
+    let mut store = open_next(path);
+    save(&mut store, is_known[1]);
+    store
+}
+
+#[test]
+fn what_github_told_the_same_person_stays() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = of_alex(&path, [true, true]);
+    let made = set_date(&copy_of(&path), 1_000_000_000);
+
+    let forgot = store.forget_github_of_others(&person("U_alex"));
+
+    forgot.expect("look");
+    assert_eq!(pr_titles(&store), [TITLE]);
+    assert_eq!(store.old_github(), None);
+    drop(store);
+    let about = fs::metadata(copy_of(&path)).expect("a copy");
+    let date = about.modified().expect("a date");
+    assert_eq!(date, made, "the way back goes by it");
+    let copy = Store::open(&copy_of(&path)).expect("open");
+    assert_eq!(pr_titles(&copy), [TITLE]);
+}
+
+/// Either the database or its copy is enough, also if nobody knows whose it is.
+#[test]
+fn what_github_told_somebody_else_goes_everywhere() {
+    let cases = [
+        ("U_sam", [true, true]),
+        ("U_alex", [false, true]),
+        ("U_alex", [true, false]),
+    ];
+    for (me, is_known) in cases {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.db");
+        let mut store = of_alex(&path, is_known);
+
+        let forgot = store.forget_github_of_others(&person(me));
+
+        forgot.expect("forget");
+        assert!(!files_hold(dir.path(), TITLE), "{me} {is_known:?}");
+        assert!(copy_of(&path).exists());
+        assert_eq!(store.old_github(), None);
+    }
+}
+
+#[test]
+fn what_is_left_beside_a_copy_that_is_gone_goes_without_the_rest() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = of_alex(&path, [true, true]);
+    let left = suffixed(&path, ".before-v2-wal");
+    fs::write(&left, "of somebody else").expect("write");
+
+    let forgot = store.forget_github_of_others(&person("U_alex"));
+
+    forgot.expect("look");
+    assert!(!left.exists());
+    assert_eq!(pr_titles(&store), [TITLE]);
+}
+
+/// Nobody can tell whose it is, so the user hears of it, and a later sync goes on.
+#[test]
+fn a_copy_that_can_not_be_read_counts_as_somebody_elses() {
+    for broken in [".before-v2", ".before-v2.partial"] {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.db");
+        let mut store = of_alex(&path, [true, true]);
+        let broken = suffixed(&path, broken);
+        fs::create_dir(&broken).expect("create");
+
+        let error = store.forget_github_of_others(&person("U_alex"));
+
+        let text = error.expect_err("the user has to know").to_string();
+        assert!(text.contains(&broken.display().to_string()), "{text}");
+        assert_eq!(store.old_github(), Some(OldGitHub::Copies));
+    }
+}
+
+/// All other saves wait for the look too.
+#[test]
+fn a_look_does_not_wait_long_for_a_locked_copy() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = of_alex(&path, [true, true]);
+    let other = Connection::open(copy_of(&path)).expect("open");
+    let lock = "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE";
+    other.execute_batch(lock).expect("lock");
+    let start = Instant::now();
+
+    let error = store.forget_github_of_others(&person("U_alex"));
+
+    assert!(start.elapsed() < Duration::from_secs(4), "others wait too");
+    assert!(matches!(error, Err(StoreError::CopyInUse { .. })));
+}
+
+/// A program that was killed leaves such a WAL file, and a look moves it into the copy.
+#[test]
+fn a_copy_that_was_only_looked_at_keeps_its_date() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = of_alex(&path, [true, true]);
+    let copy = copy_of(&path);
+    let wal = suffixed(&copy, "-wal");
+    let [old_copy, old_wal] = ["copy", "wal"].map(|name| dir.path().join(name));
+    let killed = Connection::open(&copy).expect("open");
+    let write = "PRAGMA journal_mode = WAL; CREATE TABLE new (text TEXT)";
+    killed.execute_batch(write).expect("write");
+    fs::copy(&copy, &old_copy).expect("copy");
+    fs::copy(&wal, &old_wal).expect("copy");
+    drop(killed);
+    fs::rename(&old_copy, &copy).expect("rename");
+    fs::rename(&old_wal, &wal).expect("rename");
+    let made = set_date(&copy, 1_000_000_000);
+
+    let forgot = store.forget_github_of_others(&person("U_alex"));
+
+    forgot.expect("look");
+    assert!(!wal.exists(), "it is in the copy now");
+    let date = copy.metadata().expect("metadata").modified();
+    assert_eq!(date.expect("a date"), made);
+}
+
 /// Whoever went back to this version after an update can have copies that only newer
 /// ones made.
 #[test]

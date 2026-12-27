@@ -163,6 +163,7 @@ impl Engine {
         self.log_hints(program, wanted.pr, "ok");
         let saved = SavedHints {
             asked: print,
+            whose: self.lock().github_id().map(Into::into),
             told: KnownHints {
                 pr: wanted.pr.clone(),
                 head: wanted.head.clone(),
@@ -326,7 +327,7 @@ impl Engine {
         wanted: &Wanted<'_>,
         print: &str,
     ) -> Option<StoryAnswer> {
-        let known = self.lock().hints.of(wanted.pr).cloned();
+        let known = self.lock().hints_about(wanted.pr).cloned();
         let mut known = known.filter(|known| known.asked == print)?;
         let text = format!(
             "Nothing has changed since {} looked at {}.",

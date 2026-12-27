@@ -9,6 +9,8 @@ use crate::domain::{KnownHints, PrId};
 pub struct SavedHints {
     /// Of all that the AI got, so that nobody pays twice for the same.
     pub asked: String,
+    /// The ID of who was logged in to GitHub. An upgrade forgets the login, but not these.
+    pub whose: Option<String>,
     pub told: KnownHints,
 }
 
