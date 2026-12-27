@@ -70,6 +70,8 @@ pub enum GitError {
     NotLinked(String),
     #[error("Another command is working on this story. Try again when it is done.")]
     AlreadyWorking,
+    #[error("Other stories are getting their ports right now. Try again in a moment.")]
+    PortsBusy,
     #[error("{0:?} is not a repo name like owner/name.")]
     RepoName(String),
     #[error(transparent)]

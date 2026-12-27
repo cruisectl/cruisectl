@@ -227,6 +227,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
         symbol,
         word,
         style,
+        word_style,
     } = session_mark(row.state, view.theme);
     let dim = view.theme.dim();
     let noted = if row.notes.is_empty() { "" } else { NOTED };
@@ -239,7 +240,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
         Span::raw(what),
         Span::raw(row.title.clone()),
         Span::styled(row.place.clone(), dim),
-        Span::styled(format!("{word}{noted}"), style),
+        Span::styled(format!("{word}{noted}"), word_style),
         Span::styled(age(view.now, row.since), dim),
     ]
 }

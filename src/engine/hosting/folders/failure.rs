@@ -85,6 +85,7 @@ fn may_pass(error: &GitError) -> bool {
             | GitError::PushCut(_)
             | GitError::InUse(_)
             | GitError::AlreadyWorking
+            | GitError::PortsBusy
             | GitError::Busy(Busy::GitRunning)
             | GitError::Refused(Refused::Touched(_) | Refused::MergeCutOff)
             | GitError::Rejected(_)

@@ -287,6 +287,7 @@ async fn a_program_that_cannot_start_says_why() {
         launch,
         size: SIZE,
         colors: crate::terminal::Colors::default(),
+        notes: Vec::new(),
     };
 
     let refused = world.terminals.start(start).await.expect_err("no program");
