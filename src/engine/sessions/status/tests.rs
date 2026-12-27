@@ -281,9 +281,12 @@ fn whoever_no_longer_goes_on_by_itself_waits_for_the_user() {
     assert_eq!(status.state(at(1)), waiting(Wants::GoOn, LIMIT_IS_OVER));
     assert_eq!(status.silent_since(at(2 * STALLED)), None);
     status.reported(report("part", Reported::Clear, ""), at(1));
+    // Only with one key it goes on, and then it says so.
     status.typed(at(2));
+    assert_eq!(status.state(at(2)), waiting(Wants::GoOn, LIMIT_IS_OVER));
+    status.limit(LimitNews::Over, at(3));
     let runs = SessionState::Running { quiet_since: None };
-    assert_eq!(status.state(at(2)), runs);
+    assert_eq!(status.state(at(3)), runs);
 }
 
 #[test]

@@ -194,7 +194,6 @@ impl Status {
     pub fn typed(&mut self, now: Timestamp) {
         self.parts
             .retain(|_, part| part.status == Reported::Working);
-        self.limit.take_if(|reached| reached.is_over);
         // With some keys, the user tells it not to go on by itself.
         self.waits_for_user(now);
         self.has_news(now);
