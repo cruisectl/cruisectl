@@ -51,7 +51,7 @@ async fn an_input_that_is_too_long_is_refused_as_a_whole() {
 
     let refused = looker.send(paste(&"x".repeat(MAX_INPUT + 1), true)).await;
 
-    let expected = "Nothing was sent, because it is longer than 64 KiB.";
+    let expected = "Nothing was sent, because it is longer than 64 KiB. Send it in parts.";
     assert_eq!(refused, Err(expected));
     looker.enter("short").await;
     looker.until("got short").await;

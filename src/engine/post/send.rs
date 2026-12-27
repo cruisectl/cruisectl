@@ -10,7 +10,7 @@ use super::notice::{end_of, notice};
 use super::{Account, Engine, GONE, STILL_UNCLEAR, check};
 use crate::domain::{PostAnswer, PostForm, PostInput, PostKind, TypedPost};
 use crate::engine::failure::Failure;
-use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE, STOPPING, not_logged, one_line};
+use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE_IN_FORM, STOPPING, not_logged, one_line};
 use crate::ports::{NewPost, NotPosted, OpenedComment, PortError, Posted};
 use crate::story_draft::{PostDraft, PostState, PostTry};
 
@@ -86,7 +86,7 @@ impl Engine {
         match () {
             () if state.whose.account != *account => Some(ACCOUNT_CHANGED),
             () if state.stop.is_on => Some(STOPPING),
-            () if state.offline => Some(OFFLINE),
+            () if state.offline => Some(OFFLINE_IN_FORM),
             () => None,
         }
     }

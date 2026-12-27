@@ -9,6 +9,9 @@ use crate::domain::{
 use crate::ports::PortError;
 
 const REPO: &str = "shop/billing-api";
+const GOES_ON: &str = "This run isn't over yet. Wait for its end, or cancel it first.";
+const NOT_BY_HAND: &str = "This workflow can't be started by hand. Choose another one.";
+const NOT_FOR_THAT: &str = "This run doesn't wait for that. Look at it again.";
 const FAILED: u64 = 1;
 const GOING: u64 = 4;
 
@@ -34,11 +37,14 @@ impl Demo {
     }
 
     /// Nothing may be different after a refusal.
-    async fn refuses(&self, deed: &Deed) {
+    async fn refuses(&self, deed: &Deed) -> String {
         let before = self.runs().await;
         let made = self.make(deed).await;
-        assert!(matches!(made, Err(PortError::Refused(_))), "{made:?}");
         assert_eq!(self.runs().await, before);
+        let Err(PortError::Refused(why)) = made else {
+            panic!("{made:?}");
+        };
+        why
     }
 }
 
@@ -83,9 +89,13 @@ async fn a_run_of_the_demo_runs_again() {
     use RunState::{Failed, Passed, Queued};
     let demo = Demo::new();
     let before = demo.run(FAILED).await;
-    demo.refuses(&rerun(GOING, 1, RerunWhat::All)).await;
+    assert_eq!(
+        demo.refuses(&rerun(GOING, 1, RerunWhat::All)).await,
+        GOES_ON
+    );
     demo.refuses(&rerun(FAILED, 2, RerunWhat::All)).await;
-    demo.refuses(&rerun(FAILED, 1, RerunWhat::Job(9))).await;
+    let why = demo.refuses(&rerun(FAILED, 1, RerunWhat::Job(9))).await;
+    assert_eq!(why, "This run has no such job. Look at it again.");
 
     let failed = rerun(FAILED, 1, RerunWhat::Failed);
     assert_eq!(demo.make(&failed).await, Ok(Made::Done));
@@ -127,9 +137,11 @@ async fn a_workflow_of_the_demo_starts() {
             .collect(),
     };
     // The CI can't be started by hand, and staging needs a version.
-    demo.refuses(&start(1, &[])).await;
-    demo.refuses(&start(9, &[])).await;
-    demo.refuses(&start(3, &[("size", "small")])).await;
+    for unknown in [1, 9] {
+        assert_eq!(demo.refuses(&start(unknown, &[])).await, NOT_BY_HAND);
+    }
+    let why = demo.refuses(&start(3, &[("size", "small")])).await;
+    assert_eq!(why, "The input version is missing. Fill it in.");
     let known = demo.runs().await;
 
     let made = demo.make(&start(3, &[("version", "main")])).await;
@@ -178,7 +190,7 @@ async fn a_deployment_of_the_demo_is_answered_once() {
         if let Deed::Deploy { head, .. } = &mut other {
             *head = Sha("ffff".into());
         }
-        demo.refuses(&other).await;
+        assert_eq!(demo.refuses(&other).await, NOT_FOR_THAT);
 
         let deed = deploy(1, PRODUCTION, approve);
         assert_eq!(demo.make(&deed).await, Ok(Made::Done));
@@ -191,7 +203,7 @@ async fn a_deployment_of_the_demo_is_answered_once() {
         if let Deed::Deploy { environments, .. } = &mut none {
             environments.clear();
         }
-        demo.refuses(&none).await;
+        assert_eq!(demo.refuses(&none).await, NOT_FOR_THAT);
         let at = Subject::Deployments {
             repo: REPO.into(),
             run: WAITING,

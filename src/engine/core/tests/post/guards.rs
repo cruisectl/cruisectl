@@ -43,7 +43,7 @@ async fn a_second_window_waits_until_the_first_has_sent() {
     let (same, other) = tokio::join!(w.send(&mut second, None), w.keep(&mut third));
 
     assert_eq!(sent.await.expect("no panic"), done(SENT));
-    let gone = "This isn't here any more. Jira has it, or it was thrown away.";
+    let gone = "This isn't here any more. Jira has it, or it was thrown away. Look at the story.";
     assert_eq!(why(same), gone);
     let PostAnswer::Kept { moved, .. } = other else {
         panic!("{other:?}")

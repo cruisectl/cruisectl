@@ -5,7 +5,7 @@ use super::board::Step;
 use super::change::Change;
 use super::state::State;
 use super::text;
-use super::wish::{Wish, end_all};
+use super::wish::{AFTER, Unsent, Wish, end_all};
 use crate::domain::{Spot, Story};
 
 impl State {
@@ -26,17 +26,21 @@ impl State {
     /// so what goes to the same place would only wait for nothing as well.
     pub fn drop_after_silence(&mut self, change: &Change) {
         let dropped = self.take_place(change);
+        let why = Unsent {
+            change: text::not_sent_in_silence,
+            undo: text::undo_not_sent_in_silence,
+        };
         for Wish { change, .. } in &dropped {
-            self.log_action(&change.label, &text::not_sent_in_silence(&change.keys));
+            self.log_action(&change.label, &why.of(change));
         }
-        end_all(dropped, text::not_sent_in_silence);
+        end_all(dropped, why);
     }
 
     /// Drops what waits for this change, of which nobody could see the outcome.
     /// What goes to the same place could end up somewhere else.
     pub fn drop_after_doubt(&mut self, change: &Change) {
         let dropped = self.take_place(change);
-        self.end_unsent(dropped, text::not_sent_after);
+        self.end_unsent(dropped, AFTER);
     }
 
     fn take_place(&mut self, change: &Change) -> Vec<Wish> {

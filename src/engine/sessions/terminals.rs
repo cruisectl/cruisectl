@@ -29,7 +29,7 @@ pub const HISTORY: usize = 64 * 1024 * 1024;
 /// Of so many ended sessions, the last view stays.
 const MAX_ENDED: usize = 32;
 
-const UNKNOWN: &str = "This session is not there any more.";
+const UNKNOWN: &str = "This session is not there any more. Look at :agents.";
 const NOT_OPEN: &str = "This session isn't open here.";
 const HAS_ENDED: &str = "This session has ended.";
 
