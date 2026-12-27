@@ -476,7 +476,7 @@ fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
     pr_in(&mut others, DRAFT).author = person("lena");
     for (data, number) in [(asked, DRAFT), (ready, READY), (others, DRAFT)] {
         let ui = open(data, number);
-        assert!(!ui.shows("Reviewers > mia"), "{number}: {}", ui.text());
+        assert!(!ui.shows("mia, shop/payments"), "{number}: {}", ui.text());
     }
 }
 

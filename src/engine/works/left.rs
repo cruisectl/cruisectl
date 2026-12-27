@@ -43,14 +43,13 @@ pub(super) fn about(saved: &SavedWork, notes: Option<&Loaded<Note>>) -> AboutWor
         ..AboutWork::default()
     };
     let found = found.as_ref();
+    // A comment is only among them if somebody has rejected it.
     for (point, finding) in found.iter().flat_map(|found| found.known()) {
-        match (&finding.decision, &finding.state, &point) {
-            (Some(Decision::Rejects(reason)), _, _)
-            | (_, FindingState::Rejected { reason, .. }, _) => {
+        match (&finding.decision, &finding.state) {
+            (Some(Decision::Rejects(reason)), _) | (_, FindingState::Rejected { reason, .. }) => {
                 add_rejected(&mut about, found, point, reason.as_str());
             }
-            // GitHub says it of a comment.
-            (_, FindingState::Gone { .. }, _) | (_, _, Open::Remark(_)) => {}
+            (_, FindingState::Gone { .. }) => {}
             _ => about.findings.push(Left {
                 what: found.and_then(|found| found.words_of(&point)),
                 point,

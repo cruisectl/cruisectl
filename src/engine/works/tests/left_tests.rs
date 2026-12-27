@@ -147,7 +147,9 @@ async fn what_is_fixed_is_not_named() {
 #[tokio::test(start_paused = true)]
 async fn an_open_comment_is_not_named_twice() {
     let silent = Turn::answers(json!({ "cannot": null, "answers": [] }));
-    let (stage, id) = office_in(remarked("Rounds down."), [finds_nothing(), silent]).await;
+    let tried = [finds_nothing(), Turn::fixes("+up"), says("still_there")];
+    let turns = tried.into_iter().chain([silent]);
+    let (stage, id) = office_in(remarked("Rounds down."), turns).await;
     stage.until_held(id).await;
     let left = left(&stage, id).await.expect("a work");
     assert_eq!(left.findings, []);
