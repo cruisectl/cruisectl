@@ -106,3 +106,38 @@ fn errors_read_as_plain_english() {
         assert_eq!(error.to_string(), text);
     }
 }
+
+/// Has only what every Jira needs.
+struct Few;
+
+#[async_trait]
+impl Jira for Few {
+    async fn fetch(&self, _: &Ask) -> Result<Fetched, PortError> {
+        NotConnected::refuse("Jira")
+    }
+
+    async fn details(&self, _: &StoryKey, _: Option<u64>) -> Result<StoryDetails, PortError> {
+        NotConnected::refuse("Jira")
+    }
+
+    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+        NotConnected::refuse("Jira")
+    }
+
+    async fn rank(&self, _: &RankMove) -> Result<(), PortError> {
+        NotConnected::refuse("Jira")
+    }
+
+    async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        NotConnected::refuse("Jira")
+    }
+}
+
+/// Else a right that is missing, or a change of somebody else, would go unnoticed.
+#[tokio::test]
+async fn what_a_jira_can_not_read_is_never_fine() {
+    let denied = Few.denied(&["PAY".into()]).await;
+    assert_eq!(denied, Err(no_sprints()));
+    let mark = Few.history_mark(&StoryKey("PAY-1".into())).await;
+    assert_eq!(mark, Err(cannot_edit()));
+}

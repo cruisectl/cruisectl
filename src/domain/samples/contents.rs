@@ -2,7 +2,7 @@
 
 use super::{
     alex, at, key, known_hints, known_replies, place, pr_id, report, settling, sha, spent,
-    to_review,
+    to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -10,7 +10,8 @@ use crate::domain::proof::{
 };
 use crate::domain::report::ReportOf;
 use crate::domain::work::{
-    HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
+    HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, Tried, WorkId,
+    WorkPage,
 };
 use crate::domain::*;
 use uuid::Uuid;
@@ -34,7 +35,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Hints(_)
         | Subject::Replies(_)
         | Subject::ToReview { .. }
-        | Subject::Report(ReportOf::Sprint(_) | ReportOf::Days(_)) => {}
+        | Subject::Report(ReportOf::Sprint(_) | ReportOf::Days(_))
+        | Subject::ToTeam(_) => {}
     }
     match content {
         Content::Changes(_)
@@ -53,7 +55,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Hints(_)
         | Content::Replies(_)
         | Content::ToReview(_)
-        | Content::Report(_) => {}
+        | Content::Report(_)
+        | Content::ToTeam(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -167,6 +170,7 @@ pub fn subjects() -> Vec<Subject> {
         },
         Subject::Report(ReportOf::Sprint(42)),
         Subject::Report(ReportOf::Days(report().period)),
+        Subject::ToTeam(pr_id()),
     ]
 }
 
@@ -218,6 +222,7 @@ pub fn contents() -> Vec<Content> {
     .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
+    .chain([Content::ToTeam(Box::new(to_team()))])
     .collect()
 }
 
@@ -329,6 +334,11 @@ fn work_pages() -> Vec<WorkPage> {
         id: Uuid::from_u128(number),
         step: Step::Test,
         began: at(1),
+        tried: (number == 1).then(|| Tried {
+            about: vec!["the check \"unit\"".into(), "3 comments of AIs".into()],
+            fixed: 2,
+            rejected: 1,
+        }),
         end: how.map(|how| PastEnd {
             at: at(2),
             how,

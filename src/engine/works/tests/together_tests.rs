@@ -199,7 +199,7 @@ async fn colleagues_still_have_the_pr_of_a_work_with_a_mistake() {
     settings.limits.waiting_prs = 1;
     let (stage, ids) = Stage::with(Plan::default(), settings, 1).await;
     stage.until_phase(ids[0], Phase::Clean).await;
-    stage.wish(ids[0], Wish::Sent).await;
+    stage.wish(ids[0], Wish::Sent(Told::default())).await;
     let second = stage.works.add(new_work(2)).await.expect("add");
 
     stage.world.truth().plan.mistake = Some(ids[0]);

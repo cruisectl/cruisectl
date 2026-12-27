@@ -137,7 +137,7 @@ fn main_is_merged_five_times_at_most() {
 #[test]
 fn a_text_after_sending_waits_for_the_step_that_still_runs() {
     let work = until(checking_round(), Step::Fix);
-    let sent = wish(&work, Wish::Sent).work;
+    let sent = wish(&work, Wish::Sent(Told::default())).work;
     let next = wish(&sent, Wish::SendBack("Use the old form".into()));
     assert_eq!(looks(&next), Step::Fix, "two agents in one folder");
     let id = next.work.step.as_ref().map(|step| step.id);

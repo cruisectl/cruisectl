@@ -119,6 +119,10 @@ impl Screen for BoardScreen {
         move_card(&board, cursor.story.as_ref(), to)
     }
 
+    fn has_match(&self, snapshot: &Snapshot) -> bool {
+        !self.filter.is_empty() && self.current(snapshot).is_some()
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         let plans = |cmd| self.plan(cmd, snapshot).is_some();
         [

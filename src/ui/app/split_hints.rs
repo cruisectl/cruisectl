@@ -80,7 +80,7 @@ impl App {
 
     /// Those that have an effect now, the most useful first. Those with several
     /// commands are for `following_hints` only.
-    fn pane_commands(&self) -> Vec<(Vec<Cmd>, &'static str)> {
+    pub(super) fn pane_commands(&self) -> Vec<(Vec<Cmd>, &'static str)> {
         let has_others = self.panes.count() > 1;
         let has_tabs = self.panes.tabs.list().len() > 1;
         let has_program = self.panes.open().is_some_and(|x| !x.has_ended());

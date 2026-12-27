@@ -57,6 +57,7 @@ async fn second_engine_exits() {
 
     assert_eq!(second.status.code(), Some(0));
     assert_eq!(text(&second.stdout), "The engine is already running.\n");
+    board(&mut client).await;
     let outcome = act(&mut client, 1, move_story(MINE, "In Progress")).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
 }
@@ -66,6 +67,7 @@ async fn two_uis_that_start_together_share_one_engine() {
     let world = World::demo();
 
     let (mut a, mut b) = tokio::join!(world.connect(), world.connect());
+    board(&mut a).await;
     act(&mut a, 1, move_story(MINE, "In Progress")).await;
 
     snapshot(&mut b, |s| column(s, MINE) == Some("In Progress")).await;
@@ -82,13 +84,14 @@ async fn stale_socket_is_replaced() {
 
     let mut client = world.connect().await;
 
-    snapshot(&mut client, |s| !s.stories.is_empty()).await;
+    board(&mut client).await;
 }
 
 #[tokio::test]
 async fn state_survives_a_reconnect() {
     let world = World::demo();
     let mut client = world.connect().await;
+    board(&mut client).await;
     let outcome = act(&mut client, 1, move_story(MINE, "In Progress")).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
     let engine = world.running();
@@ -118,6 +121,7 @@ async fn two_clients_see_the_same_change() {
     let world = World::demo();
     let (mut a, mut b) = (world.connect().await, world.connect().await);
 
+    board(&mut a).await;
     act(&mut a, 1, move_story(MINE, "In Progress")).await;
     b.send(ToEngine::Act {
         id: 1,
@@ -156,6 +160,7 @@ async fn old_protocol_gets_welcome_only() {
     write_frame(&mut old, &hello).await.expect("write");
 
     let welcome = read_frame(&mut old).await.expect("read");
+    board(&mut other).await;
     act(&mut other, 1, move_story(MINE, "In Progress")).await;
     write_frame(&mut old, &ToEngine::Shutdown)
         .await
@@ -189,6 +194,7 @@ async fn broken_frame_closes_only_that_client() {
         assert!(!matches!(end, Ok(Some(_))), "{end:?}");
     }
 
+    board(&mut good).await;
     let outcome = act(&mut good, 1, move_story(MINE, "In Progress")).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
 }
@@ -284,6 +290,7 @@ async fn a_second_signal_neither_cuts_the_end_short_nor_makes_it_longer() {
         .expect("connect");
     let hello = ToEngine::Hello { protocol: PROTOCOL };
     write_frame(&mut stuck, &hello).await.expect("write");
+    board(&mut client).await;
     // Every change is a new snapshot, and all of them are more than fits into
     // the connection.
     for number in 0..200 {
@@ -314,6 +321,7 @@ async fn closing_the_terminal_does_not_stop_it() {
     world.signal(Signal::HUP);
 
     until("it notices", || world.log().contains("terminal")).await;
+    board(&mut client).await;
     let outcome = act(&mut client, 1, move_story(MINE, "In Progress")).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
 }

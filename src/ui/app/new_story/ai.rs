@@ -128,11 +128,7 @@ impl App {
 
     /// `:ai` without a note: what is missing beside the story under the cursor?
     fn look_for_stories(&mut self) -> Vec<Effect> {
-        let look = self.ai.asked.iter().find_map(|one| match one.wanted {
-            AiRequest::Suggest { id, .. } => Some(id),
-            _ => None,
-        });
-        if let Some(id) = look {
+        if let Some(id) = self.look_at_work() {
             return self.stop_ai(id);
         }
         let request = AiRequest::Suggest {
@@ -142,6 +138,14 @@ impl App {
         };
         let account = self.account();
         self.send_to_ai(account, request)
+    }
+
+    /// The search for missing stories that has no answer yet, which `:ai` would stop.
+    pub(in crate::ui::app) fn look_at_work(&self) -> Option<Uuid> {
+        self.ai.asked.iter().find_map(|one| match one.wanted {
+            AiRequest::Suggest { id, .. } => Some(id),
+            _ => None,
+        })
     }
 
     pub(in crate::ui::app) fn stop_ai(&mut self, id: Uuid) -> Vec<Effect> {
@@ -242,8 +246,7 @@ impl App {
             let now = (checks.done + 1).min(checks.all);
             return Some(format!("Checking story {now} of {}", checks.all));
         }
-        let mut asked = self.ai.asked.iter();
-        if asked.any(|one| matches!(one.wanted, AiRequest::Suggest { .. })) {
+        if self.look_at_work().is_some() {
             return Some("AI looks for stories".into());
         }
         let mut asked = self.ai.asked.iter();
@@ -486,6 +489,11 @@ impl App {
     /// Whether `u` is about a story that an AI has made.
     pub(in crate::ui::app) fn has_made_story(&self) -> bool {
         !self.ai.made.is_empty()
+    }
+
+    /// The one that `u` takes back.
+    pub(in crate::ui::app) fn last_made(&self) -> Option<&StoryKey> {
+        self.ai.made.last().map(|story| &story.key)
     }
 
     /// Something else was done since, so `u` is about that.
