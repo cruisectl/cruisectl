@@ -1483,7 +1483,7 @@ mod tests {
             edited: Some(fixtures::at(5)),
         };
         let question = json!({
-            "seen": newer, "words": "Forgets yen", "place": null,
+            "seen": newer, "is_read": true, "words": "Forgets yen", "place": null,
             "heard": [], "answers": [], "more_answers": 0,
         });
         let asked = note(ASKED, json!({ "r1": question }));

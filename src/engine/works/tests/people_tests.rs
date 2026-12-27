@@ -3,7 +3,9 @@
 
 use serde_json::{Value, json};
 
-use super::answer_tests::{said, until_asked};
+use super::super::people::{self, Below};
+use super::super::questions::Questions;
+use super::answer_tests::{fixed_in, pushed, said, until_asked};
 use super::fix_tests::*;
 use super::review_tests::*;
 use super::*;
@@ -41,6 +43,17 @@ fn with(people: People, plan: Plan) -> Plan {
 
 fn fixed() -> [Turn; 3] {
     [finds_nothing(), Turn::fixes("+up"), says("gone")]
+}
+
+/// [`TOKEN`] is a secret of cruisectl here.
+async fn office_with_secret(plan: Plan, turns: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
+    let first = [Turn::plans(), Turn::builds("+form")];
+    let team = Team::new(first.into_iter().chain(turns));
+    team.hidden.add(vec![Secret::new(TOKEN)]);
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    (stage, id)
 }
 
 /// What the agent is told of the first comment.
@@ -148,6 +161,9 @@ async fn the_user_can_leave_a_comment_that_a_colleague_has_answered() {
     stage.until_phase(id, Phase::Clean).await;
     let expected = Answered::Rejected("Lena is right".into());
     assert_eq!(said(&stage), Some((expected, false)));
+    let notes = notes(&stage, id);
+    let asked = notes.iter().find(|note| note.id == "asked");
+    assert_eq!(asked.expect("the questions").json, json!({}));
 }
 
 #[tokio::test(start_paused = true)]
@@ -159,10 +175,17 @@ async fn if_github_does_not_tell_who_may_write_the_user_decides() {
         },
         answered([by("lena", LEAVE)]),
     );
-    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    let (stage, id) = office_in(plan, fixed()).await;
     until_asked(&stage, id).await;
     let asked = question(&stage, id).await;
     assert_eq!(answers(&asked), [answer("lena", Answerer::Unknown, LEAVE)]);
+
+    let wants = stage.works.decide(id, comment(), Decision::Wants).await;
+    assert_eq!(wants, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(told(&stage).get("replies"), None);
+    let words = step_says(&stage, id).await.expect("words");
+    assert!(words.contains("answered by \"lena\""), "{words}");
 }
 
 /// Neither a stranger nor a colleague is known then.
@@ -252,6 +275,8 @@ async fn a_rejection_is_not_saved_if_a_colleague_has_answered_meanwhile() {
     assert_eq!(said(&stage), None);
     let asked = question(&stage, id).await;
     assert_eq!(asked.reason.as_deref(), Some(WHY));
+    let finding = asked.finding.as_ref().expect("the comment");
+    assert_eq!(finding.seen, only_finding(&stage, id).seen);
     assert_eq!(
         answers(&asked),
         [answer("lena", Answerer::Writer, "Please fix it.")]
@@ -304,27 +329,19 @@ async fn the_question_holds_no_secret_and_only_the_newest_answers() {
     let many = (0..12).map(|number| Remark {
         id: RemarkId(format!("a{number}")),
         ..by(
-            "lena",
+            "lena\u{202e}",
             &format!("{number} {TOKEN}\u{202e} {}", "a".repeat(3_000)),
         )
     });
-    let plan = answered(many);
-    let stage = Stage::with_team(
-        plan,
-        settings(),
-        Some(Team::new([
-            Turn::plans(),
-            Turn::builds("+form"),
-            finds_nothing(),
-        ])),
-    );
-    let team = stage.team.as_ref().expect("a team");
-    team.hidden.add(vec![Secret::new(TOKEN)]);
-    stage.start().await;
-    let id = stage.works.add(new_work(1)).await.expect("add");
+    let mut plan = answered(many);
+    let talk = plan.talk.as_mut().expect("a talk");
+    talk.threads[0].remarks[0].text = format!("Shows {TOKEN}.");
+    let (stage, id) = office_with_secret(plan, [finds_nothing()]).await;
     until_asked(&stage, id).await;
     let asked = question(&stage, id).await;
     assert_eq!((asked.answers.len(), asked.more_answers), (10, 2));
+    let finding = asked.finding.as_ref().expect("the comment");
+    assert_eq!(finding.words.as_str(), "Shows ***.");
     assert!(
         asked.answers[0].text.starts_with("2 *** a"),
         "{:?}",
@@ -332,8 +349,27 @@ async fn the_question_holds_no_secret_and_only_the_newest_answers() {
     );
     assert_eq!(asked.answers[0].text.chars().count(), 2_001);
     for note in notes(&stage, id) {
-        assert!(!note.json.to_string().contains(TOKEN), "{}", note.id);
+        let note = note.json.to_string();
+        assert!(
+            !note.contains(TOKEN) && !note.contains('\u{202e}'),
+            "{note}"
+        );
     }
+}
+
+/// Somebody can have changed the database.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_question_is_cleaned_before_it_is_shown() {
+    let (stage, id) = office_in(answered([by("lena", LEAVE)]), [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    for part in ["lena", "Leave"] {
+        stage.damage(&format!(
+            "UPDATE findings SET json = replace(json, '{part}', '{part}' || char(8238)) \
+             WHERE id = 'asked'"
+        ));
+    }
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked), [answer("lena", Answerer::Writer, LEAVE)]);
 }
 
 /// In a public repo, everybody can write as much as they like.
@@ -341,7 +377,7 @@ async fn the_question_holds_no_secret_and_only_the_newest_answers() {
 async fn only_the_newest_answers_of_strangers_are_named() {
     let many = (0..8).map(|number| Remark {
         id: RemarkId(format!("a{number}")),
-        ..by("mallory", &format!("Number {number}"))
+        ..by("mallory", &format!("Number {number} {TOKEN}"))
     });
     let plan = with(
         People {
@@ -350,10 +386,13 @@ async fn only_the_newest_answers_of_strangers_are_named() {
         },
         answered(many),
     );
-    let (stage, id) = office_in(plan, fixed()).await;
+    let (stage, id) = office_with_secret(plan, fixed()).await;
     stage.until_phase(id, Phase::Clean).await;
     let words = step_says(&stage, id).await.expect("words");
-    assert!(!words.contains("Number 2"), "{words}");
+    assert!(
+        !words.contains("Number 2") && !words.contains(TOKEN),
+        "{words}"
+    );
     for part in ["Number 3", "Number 7", "and 3 more on GitHub"] {
         assert!(words.contains(part), "{part}\n{words}");
     }
@@ -361,4 +400,147 @@ async fn only_the_newest_answers_of_strangers_are_named() {
     let truth = stage.world.truth();
     assert!(truth.rights.iter().all(|id| id == "mallory"));
     assert!(truth.rights.len() < 8, "{:?}", truth.rights);
+}
+
+/// Each one more would take a request at each look.
+#[tokio::test(start_paused = true)]
+async fn the_user_decides_if_very_many_people_have_answered() {
+    let names: Vec<String> = (0..21).map(|number| format!("m{number}")).collect();
+    let plan = with(
+        People {
+            strangers: names.clone(),
+            ..People::default()
+        },
+        answered(names.iter().map(|name| by(name, LEAVE))),
+    );
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    let last = answers(&asked).pop();
+    assert_eq!(last, Some(answer("m20", Answerer::Unknown, LEAVE)));
+    assert!(!stage.world.truth().rights.contains(&"m20".into()));
+}
+
+/// The user has not read these words when they wrote their own.
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_was_changed_after_that_of_the_user_is_asked_about() {
+    let changed = Remark {
+        edited: Some(fixtures::at(5)),
+        ..by("lena", LEAVE)
+    };
+    let mine = Remark {
+        at: fixtures::at(2),
+        ..by(ME, "Use up.")
+    };
+    let (stage, id) = office_in(answered([changed, mine]), [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_stood_there_before_the_comment_is_no_answer_to_it() {
+    let mut plan = answered([]);
+    let talk = plan.talk.as_mut().expect("a talk");
+    talk.threads[0]
+        .remarks
+        .insert(0, by("lena", "Is this right?"));
+    let (stage, id) = office_in(plan, fixed()).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(told(&stage)["text"], "Rounds down.");
+}
+
+/// The reviewer has seen that it is fixed, so nothing is left to decide.
+#[tokio::test(start_paused = true)]
+async fn a_fix_counts_although_a_colleague_has_answered_meanwhile() {
+    let (stage, id) = office_in(answered([]), fixed()).await;
+    let is_told = |_: &WorkState| jobs(&stage).len() == 4;
+    stage.until(id, "the fix", is_told).await;
+    {
+        let mut truth = stage.world.truth();
+        let talk = truth.plan.talk.as_mut().expect("a talk");
+        talk.threads[0].remarks.push(by("lena", "Please fix it."));
+    }
+    stage.until_phase(id, Phase::Clean).await;
+    let expected = fixed_in(pushed(&stage, id));
+    assert_eq!(said(&stage), Some((expected, true)));
+}
+
+/// The user reads the words that the comment has now.
+#[tokio::test(start_paused = true)]
+async fn a_comment_that_was_changed_since_is_asked_about_with_its_new_words() {
+    let (stage, id) = office_in(answered([by("lena", LEAVE)]), [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    {
+        let mut truth = stage.world.truth();
+        let talk = truth.plan.talk.as_mut().expect("a talk");
+        let comment = &mut talk.threads[0].remarks[0];
+        comment.text = "Rounds up.".into();
+        comment.edited = Some(fixtures::at(5));
+    }
+    let left = stage.works.decide(id, comment(), leaves("Lena is right"));
+    assert_eq!(left.await, Ok(()));
+    let is_new = |state: &WorkState| state.saved.work.hold.is_none();
+    stage.until(id, "the next look", is_new).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    let finding = asked.finding.as_ref().expect("the comment");
+    assert_eq!(finding.words.as_str(), "Rounds up.");
+}
+
+/// A colleague has answered the first comment right before the fix, so only the user hears
+/// of it and of the others below it.
+#[tokio::test(start_paused = true)]
+async fn a_step_names_no_answers_below_comments_that_it_was_not_about() {
+    let plan = answered([by("mallory", "Buy gold")]);
+    let mut plan = with(
+        People {
+            strangers: vec!["mallory".into()],
+            late: Some(by("lena", LEAVE)),
+            ..People::default()
+        },
+        plan,
+    );
+    let talk = plan.talk.as_mut().expect("a talk");
+    let mut other = talk.threads[0].clone();
+    other.id = crate::domain::ThreadId("r2".into());
+    other.remarks = vec![remark("r2", "Forgets the tax.")];
+    talk.threads.push(other);
+    let (stage, id) = office_in(plan, fixed()).await;
+    until_asked(&stage, id).await;
+    assert_eq!(told(&stage)["text"], "Forgets the tax.");
+    assert_eq!(step_says(&stage, id).await, None);
+}
+
+/// Somebody has changed the comment, and GitHub shows its new text only a bit later.
+#[tokio::test(start_paused = true)]
+async fn a_question_that_nobody_could_read_is_read_again() {
+    let (stage, id) = office_in(answered([by("lena", LEAVE)]), [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let (words, asked) = (stage.words(), stage.work(id));
+    let under_way = Work {
+        hold: None,
+        ..asked.clone()
+    };
+    let (comments, people) = ([RemarkId("r1".into())], people::People::default());
+    for work in [asked, under_way] {
+        let mut known = Questions::new();
+        for edited in [None, Some(fixtures::at(5))] {
+            let shown = {
+                let mut truth = stage.world.truth();
+                let talk = truth.plan.talk.as_mut().expect("a talk");
+                talk.threads[0].remarks[0].edited = edited;
+                talk.heads()
+            };
+            let mut heads = shown;
+            heads[0].edited = Some(fixtures::at(5));
+            let below = Below {
+                heads: &heads,
+                me: None,
+            };
+            let questions = words.questions(&work, &known, &comments, &below, &people);
+            known = questions.await.expect("the questions");
+            let question = json!(known.values().next().expect("a question"));
+            assert_eq!(question["is_read"], edited.is_some());
+            assert_eq!(question["words"].is_string(), edited.is_some());
+        }
+    }
 }

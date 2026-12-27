@@ -28,9 +28,9 @@ pub(super) struct Below<'a> {
 impl<'a> Below<'a> {
     /// What people have written below this comment of an AI, the oldest first.
     fn answers(&self, comment: &RemarkId) -> Vec<&'a RemarkHead> {
-        let mut all = self.heads.iter();
-        let found = all.find(|head| head.id == *comment && head.from_ai);
-        let Some(thread) = found.and_then(|head| head.thread.as_ref()) else {
+        // What a person has written before the comment doesn't answer it.
+        let mut all = self.heads.iter().skip_while(|head| head.id != *comment);
+        let Some(thread) = all.next().and_then(|head| head.thread.as_ref()) else {
             return Vec::new();
         };
         let is_in = |head: &&RemarkHead| head.thread.as_ref().is_some_and(|it| it.id == thread.id);

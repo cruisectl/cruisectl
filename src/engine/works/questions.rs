@@ -27,7 +27,8 @@ type Heard = Vec<(SeenRemark, Answerer)>;
 pub(super) struct Question {
     /// The comment as the user can read it.
     pub seen: SeenRemark,
-    /// `None` if nobody could read them.
+    /// Otherwise GitHub hasn't shown the comment with this text, and the rest is missing.
+    is_read: bool,
     words: Option<Said>,
     place: Option<Place>,
     /// All of them, also those that aren't shown.
@@ -37,8 +38,7 @@ pub(super) struct Question {
 }
 
 impl Question {
-    /// Without any words, if `talk` doesn't have the comment. Then it is read once more at the
-    /// next look.
+    /// If `talk` doesn't have the comment with this text, it is read once more at the next look.
     fn new(seen: SeenRemark, heard: Heard, talk: &Talk, words: &Words, people: &People) -> Self {
         let mut threads = talk.threads.iter();
         let found = threads.find_map(|thread: &Thread| {
@@ -48,6 +48,7 @@ impl Question {
         });
         let mut question = Self {
             seen,
+            is_read: found.is_some(),
             words: None,
             place: None,
             heard,
@@ -131,7 +132,7 @@ impl Words {
         let mut questions: Questions = kept.map(|(id, old)| (id.clone(), old.clone())).collect();
         let mut new = HashMap::new();
         for comment in comments {
-            if questions.contains_key(comment) {
+            if questions.get(comment).is_some_and(|kept| kept.is_read) {
                 continue;
             }
             let Some((seen, answers)) = below.all_of(comment) else {
@@ -143,7 +144,7 @@ impl Words {
                 .collect();
             let known = old
                 .get(comment)
-                .filter(|old| old.seen == seen && old.heard == heard && old.words.is_some());
+                .filter(|old| old.seen == seen && old.heard == heard && old.is_read);
             match known {
                 Some(known) => {
                     questions.insert(comment.clone(), known.clone());

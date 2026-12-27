@@ -26,14 +26,14 @@ fn no(why: &str) -> Answered {
     Answered::Rejected(why.into())
 }
 
-fn fixed_in(commit: Sha) -> Answered {
+pub fn fixed_in(commit: Sha) -> Answered {
     Answered::Fixed {
         commit,
         in_branch: None,
     }
 }
 
-fn pushed(stage: &Stage, id: WorkId) -> Sha {
+pub fn pushed(stage: &Stage, id: WorkId) -> Sha {
     stage.work(id).pushed.expect("a commit")
 }
 

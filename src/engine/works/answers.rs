@@ -276,7 +276,6 @@ impl Words {
         };
         let evidence = with(&own);
         let open = open_in(&evidence);
-        let asked: Vec<RemarkId> = asked.into_iter().filter(|id| open.contains(id)).collect();
         let old = findings.questions();
         let questions = self.questions(work, old, &asked, &below, &people).await?;
         if questions != *old {
