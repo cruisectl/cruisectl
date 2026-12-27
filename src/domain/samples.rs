@@ -132,6 +132,7 @@ pub fn stories() -> Vec<Story> {
         readiness,
         updated: None,
         mark: None,
+        on_github: None,
     };
     let marked = |(by, holds): (ReadyBy, Holds)| {
         let answer = ReadyAnswer {
@@ -157,7 +158,18 @@ pub fn stories() -> Vec<Story> {
         (ReadyBy::Agent("Codex".into()), Holds::Touched),
     ];
     let marks = marks.map(marked);
-    readiness.map(story).into_iter().chain(marks).collect()
+    // The rows of a sample never change, so later ones come at the end.
+    let issue = Story {
+        key: StoryKey("shop/pay#12".into()),
+        on_github: Some(Box::new(IssueParts {
+            labels: vec!["good first issue".into()],
+            milestone: Some("Spring".into()),
+            also_assigned: vec![alex()],
+        })),
+        ..story(Readiness::Unknown)
+    };
+    let stories = readiness.map(story).into_iter().chain(marks);
+    stories.chain([issue]).collect()
 }
 
 pub fn sessions() -> Vec<Session> {
@@ -210,7 +222,11 @@ pub fn sessions() -> Vec<Session> {
     let states = others.into_iter().chain(waiting).chain(ends);
     // The rows of a sample never change, so later ones come at the end.
     let states = states.chain(limited).chain([is_over]);
-    states.map(session).collect()
+    let on_github = Session {
+        account: Some(account_on_github()),
+        ..session(SessionState::Finished)
+    };
+    states.map(session).chain([on_github]).collect()
 }
 
 /// As they are saved.
@@ -221,7 +237,6 @@ pub fn saved_sessions() -> Vec<SavedSession> {
         repo: "shop/pay".into(),
     };
     let states = sessions().into_iter().map(|session| session.state);
-    let programs = [agent, Program::Shell].into_iter().cycle();
     let session = |(state, program)| SavedSession {
         id: Uuid::from_u128(3),
         account: (program != Program::Shell).then(account),
@@ -232,7 +247,12 @@ pub fn saved_sessions() -> Vec<SavedSession> {
         since: at(5),
         notes: vec!["It got no login.".into()],
     };
-    states.zip(programs).map(session).collect()
+    let on_github = SavedSession {
+        account: Some(account_on_github()),
+        ..session((SessionState::Finished, agent.clone()))
+    };
+    let saved = states.zip([agent, Program::Shell].into_iter().cycle());
+    saved.map(session).chain([on_github]).collect()
 }
 
 pub fn shell() -> Shell {
@@ -285,7 +305,16 @@ pub fn account() -> JiraAccount {
     JiraAccount {
         site: "example.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 7,
+        board: BoardId::Jira(7),
+    }
+}
+
+/// Of a board with issues of GitHub.
+pub fn account_on_github() -> JiraAccount {
+    JiraAccount {
+        site: "github.com".into(),
+        email: "alex".into(),
+        board: BoardId::of_issues(&["shop/pay".into()], Some("shop/7")),
     }
 }
 

@@ -88,7 +88,7 @@ fn what_was_so_before_is_no_news() {
     other.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "sam@other.example".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
     other.sessions[0].account = other.account.clone();
     assert_eq!(agent_calls(&other).len(), 1);

@@ -9,7 +9,7 @@ use super::*;
 use crate::ai::Program;
 use crate::domain::fixtures::at;
 use crate::domain::work::{Need, Step, Work};
-use crate::domain::{JiraAccount, samples};
+use crate::domain::{BoardId, JiraAccount, samples};
 use crate::engine::hosting::Now;
 use crate::engine::works::{Failure, Means, PrMeans, Sources};
 use crate::store::{Beside, SavedWork};
@@ -139,7 +139,7 @@ async fn a_story_of_another_site_is_never_taken_for_it() {
 async fn another_board_or_email_on_the_same_site_changes_nothing() {
     let two = Two::new().await;
     let account = JiraAccount {
-        board: 99,
+        board: BoardId::Jira(99),
         email: "other@example.com".into(),
         ..samples::account()
     };

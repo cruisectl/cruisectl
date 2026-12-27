@@ -6,7 +6,7 @@ use super::support::*;
 use crate::domain::fixtures::work;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
-    EditStage, JiraAccount, Person, Pr, Session, SessionState, Snapshot, Story, Unsaved,
+    BoardId, EditStage, JiraAccount, Person, Pr, Session, SessionState, Snapshot, Story, Unsaved,
     UnsavedEdit, UnsavedStage, Why, samples,
 };
 use crate::terminal::{Colors, Rgb};
@@ -368,7 +368,7 @@ fn the_sign_of_a_card_counts_only_works_of_this_site() {
         account: Some(JiraAccount {
             site: "other.example.com".into(),
             email: String::new(),
-            board: 1,
+            board: BoardId::Jira(1),
         }),
         ..asks.clone()
     };

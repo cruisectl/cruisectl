@@ -4,7 +4,7 @@ use cruisectl::domain::work::{
     Change, Hold, HowEnded, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, TestsEnd,
     Waiting, Why, WorkPage,
 };
-use cruisectl::domain::{JiraAccount, PrId, Snapshot, StoryKey, Subject};
+use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use jiff::SignedDuration;
 
 use super::detail_support::*;
@@ -463,7 +463,7 @@ fn the_same_key_of_another_site_is_another_story() {
         x.account = Some(JiraAccount {
             site: "other.example.com".into(),
             email: "me@example.com".into(),
-            board: 1,
+            board: BoardId::Jira(1),
         });
     });
     let ui = tab(s, story(155), "3");
