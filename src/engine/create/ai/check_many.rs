@@ -355,7 +355,7 @@ impl Tally {
         let failures = self.failures("can't be checked", "can't be checked");
         let parts = remarks.iter().cloned().chain(known).chain(failures);
         let parts = parts.chain(self.unsaved_warning().map(String::from));
-        self.answer(parts.collect(), true)
+        self.answer(&parts.collect::<Vec<_>>(), true)
     }
 
     fn after_checks(&self, all: usize, end: Option<End>) -> Result<StoryAnswer, String> {
@@ -398,11 +398,11 @@ impl Tally {
             End::Trouble(why) => Some(format!("The checks ended: {why}")),
             End::Stopped | End::Closing => None,
         });
-        self.answer(parts.chain(reason).collect(), is_fine)
+        self.answer(&parts.chain(reason).collect::<Vec<_>>(), is_fine)
     }
 
     /// Whatever went wrong is told as a failure.
-    fn answer(&self, parts: Vec<String>, is_fine: bool) -> Result<StoryAnswer, String> {
+    fn answer(&self, parts: &[String], is_fine: bool) -> Result<StoryAnswer, String> {
         let text = parts.join(" ");
         if is_fine && self.failed.is_empty() && self.unsaved == 0 {
             Ok(StoryAnswer::Done(text))
