@@ -5,6 +5,7 @@ use std::cell::Cell;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::text::Line;
 
 use super::start::list::{draw_input, row_line, scrolled};
 use super::start::page::{Page, draw_long_trouble, hint};
@@ -14,8 +15,8 @@ use crate::domain::{
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
-use crate::ui::screens::View;
 use crate::ui::screens::prompt::input::Input;
+use crate::ui::screens::{View, new_there};
 use crate::ui::text::{clean, fit, pad, width};
 
 const NOTHING_WAITS: &str = "Nothing waits for an answer any more.";
@@ -57,6 +58,41 @@ struct DeployForm {
     comment: Input,
     problem: Option<String>,
     top: Cell<usize>,
+    /// Which part of the changes is visible.
+    changes: Scroll,
+}
+
+/// How far the user has read in something that is longer than its place.
+#[derive(Debug, Default)]
+struct Scroll {
+    top: Cell<usize>,
+    last_top: Cell<usize>,
+    room: Cell<usize>,
+}
+
+impl Scroll {
+    /// The first row to show of so many in this height.
+    fn fit(&self, rows: usize, height: u16) -> usize {
+        let room = usize::from(height);
+        self.room.set(room);
+        self.last_top.set(rows.saturating_sub(room));
+        self.top.set(self.top.get().min(self.last_top.get()));
+        self.top.get()
+    }
+
+    fn down(&self, rows: usize) {
+        let top = self.top.get() + rows;
+        self.top.set(top.min(self.last_top.get()));
+    }
+
+    fn up(&self, rows: usize) {
+        self.top.set(self.top.get().saturating_sub(rows));
+    }
+
+    /// A row stays, so that nobody loses the place.
+    fn page(&self) -> usize {
+        self.room.get().saturating_sub(1).max(1)
+    }
 }
 
 impl DeployForm {
@@ -80,6 +116,7 @@ impl DeployForm {
             comment: Input::default(),
             problem: None,
             top: Cell::default(),
+            changes: Scroll::default(),
         }
     }
 
@@ -120,8 +157,17 @@ impl DeployForm {
     fn choose(&mut self, place: usize) {
         let its = self.waiting().get(place);
         let its = its.map(|its| (its.environment, its.name.clone()));
+        let id = |chosen: &Option<Choice>| chosen.as_ref().map(|(id, _)| *id);
+        if its.is_some() && id(&its) != id(&self.chosen) {
+            self.changes.top.set(0);
+        }
         self.chosen = its.or(self.chosen.take());
         self.problem = None;
+    }
+
+    /// Whether the only environment is chosen.
+    fn is_alone(&self) -> bool {
+        self.waiting().len() == 1 && self.place().is_some()
     }
 
     /// Whether the user has a say anywhere here.
@@ -206,14 +252,41 @@ impl DeployForm {
         let what = if self.approve { "Approve" } else { "Reject" };
         let can_send = self.chosen().is_some_and(|its| self.refusal(its).is_none());
         let moves = self.waiting().len() > 1 || self.chosen().is_none() && self.has_say();
+        let top = self.changes.top.get();
+        let below = top < self.changes.last_top.get();
         let hints = [
             (can_send, hint("Enter", what, KeyCode::Enter)),
+            (below, hint("PgDn", "Read on", KeyCode::PageDown)),
+            (top > 0, hint("PgUp", "Back", KeyCode::PageUp)),
             (moves, hint("\u{2193}", "Down", KeyCode::Down)),
             (moves, hint("\u{2191}", "Up", KeyCode::Up)),
             (true, hint("Esc", "Cancel", KeyCode::Esc)),
         ];
         let hints = hints.into_iter().filter(|(works, _)| *works);
         hints.map(|(_, hint)| hint).collect()
+    }
+
+    /// Where the comment, the environments and the changes go. The environments leave at
+    /// least half of the room to the changes.
+    fn parts(&self, inside: Rect, changes: &[Line]) -> [Rect; 3] {
+        let has_say = u16::from(self.has_say());
+        let [comment, _, rest] = Layout::vertical([
+            Constraint::Length(has_say),
+            Constraint::Length(has_say),
+            Constraint::Fill(1),
+        ])
+        .areas(inside);
+        if changes.is_empty() {
+            return [comment, rest, Rect::default()];
+        }
+        let list = u16::try_from(self.waiting().len()).unwrap_or(u16::MAX);
+        let [list, _, changes] = Layout::vertical([
+            Constraint::Length(list.min(rest.height / 2)),
+            Constraint::Length(1),
+            Constraint::Fill(1),
+        ])
+        .areas(rest);
+        [comment, list, changes]
     }
 
     fn draw_list(&self, frame: &mut Frame, area: Rect, view: &View) {
@@ -247,30 +320,45 @@ fn note(its: &Deployment) -> String {
 
 impl Form for DeployForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let page = Page {
+        let about = self.about();
+        let mut page = Page {
             title: &self.title,
-            about: &self.about(),
+            about: &about,
             problem: self.problem.as_deref(),
-            hints: &self.hints(),
+            hints: &[],
         };
+        let columns = usize::from(area.width);
+        let changes = self.chosen();
+        let changes = changes.map(|its| new_there::lines(its, view.now, columns, view.theme));
+        let changes = changes.unwrap_or_default();
+        let [comment, list, place] = self.parts(page.inside(area), &changes);
+        // The keys depend on whether all of it is visible.
+        let top = self.changes.fit(changes.len(), place.height);
+        let hints = self.hints();
+        page.hints = &hints;
         let inside = page.draw(frame, area, view);
         if self.seen.is_none() {
             draw_long_trouble(frame, inside, &self.look(), view);
             return;
         }
-        if !self.has_say() {
-            return self.draw_list(frame, inside, view);
+        if self.has_say() {
+            draw_input(frame, comment, "Comment > ", &self.comment, view);
         }
-        let row = Constraint::Length(1);
-        let [comment, _, list] = Layout::vertical([row, row, Constraint::Fill(1)]).areas(inside);
-        draw_input(frame, comment, "Comment > ", &self.comment, view);
         self.draw_list(frame, list, view);
+        for (line, row) in changes.into_iter().skip(top).zip(place.rows()) {
+            frame.render_widget(line, row);
+        }
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         match key.code {
             KeyCode::Esc => return FormStep::Close,
             KeyCode::Enter => return self.send(),
+            KeyCode::PageDown => self.changes.down(self.changes.page()),
+            KeyCode::PageUp => self.changes.up(self.changes.page()),
+            // The wheel sends these, and there is nothing else to move.
+            KeyCode::Down if self.is_alone() => self.changes.down(1),
+            KeyCode::Up if self.is_alone() => self.changes.up(1),
             KeyCode::Down => {
                 let last = self.waiting().len().saturating_sub(1);
                 self.choose(self.place().map_or(0, |place| (place + 1).min(last)));

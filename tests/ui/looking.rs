@@ -128,18 +128,37 @@ fn pipelines_reads_the_failure_only_where_it_is_shown() {
     assert_eq!(asks(&mut ui, 3), None, "this one has not failed");
 }
 
-#[test]
-fn the_screen_behind_the_detail_view_keeps_its_own_answers() {
+/// The page of a failed run, opened and closed again before GitHub answered this.
+fn answered_behind_the_detail_view(change: impl FnOnce(&mut Failure)) -> Ui {
     let mut ui = open(":pipelines", snapshot());
     ui.size = (100, 24);
     let (ask, at) = ui.looks_for(now()).expect("a question");
     ui.key(ENTER);
     let answer = wait(cruisectl::demo::ports(now()).github.look(&at));
-    let answer = answer.map(Box::new).map_err(|error| error.to_string());
-
+    let Ok(Content::Failure(mut failure)) = answer else {
+        panic!("{answer:?}");
+    };
+    change(&mut failure);
+    let answer = Ok(Box::new(Content::Failure(failure)));
     ui.app.on_message(ToUi::Look { ask, at, answer });
     ui.key(ESC);
+    ui
+}
 
+#[test]
+fn the_screen_behind_the_detail_view_keeps_its_own_answers() {
+    let mut ui = answered_behind_the_detail_view(|failure| {
+        failure.tests = FailedTests::default();
+    });
     assert_shows(&ui, &["parse_date_utc FAILED"]);
     assert_eq!(asks(&mut ui, 900), None, "an attempt fails only once");
+}
+
+/// Another run can be read meanwhile in which the same test failed.
+#[test]
+fn a_failure_with_known_tests_is_compared_again() {
+    let mut ui = answered_behind_the_detail_view(|failure| {
+        assert!(!failure.tests.shown.is_empty());
+    });
+    assert_eq!(asks(&mut ui, 900), Some(failure(1)));
 }

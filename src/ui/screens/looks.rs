@@ -7,7 +7,8 @@ use ratatui::style::Style;
 use super::words::{LOADING, age};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
+    Subject, Talk,
 };
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
@@ -196,6 +197,17 @@ impl Looks {
         }
     }
 
+    /// What the run waits for, unless GitHub has another attempt of it by now.
+    pub fn deployments(&self, run: &Run) -> Option<&Deployments> {
+        match self.content(&deployments_of(run))? {
+            Content::Deployments(found) => {
+                let is_same = (found.attempt, &found.head) == (run.attempt, &run.head);
+                Some(found).filter(|_| is_same)
+            }
+            _ => None,
+        }
+    }
+
     pub fn log(&self, at: &Subject) -> Option<&Log> {
         match self.content(at)? {
             Content::Log(log) => Some(log),
@@ -241,6 +253,13 @@ pub fn failure_of(run: &Run) -> Subject {
         repo: run.repo.clone(),
         run: run.id,
         attempt: run.attempt,
+    }
+}
+
+pub fn deployments_of(run: &Run) -> Subject {
+    Subject::Deployments {
+        repo: run.repo.clone(),
+        run: run.id,
     }
 }
 

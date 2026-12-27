@@ -11,11 +11,13 @@ use super::shorten::Long;
 use super::subject::{NoChecks, Subject};
 use super::words::{age, count, duration, run_event, run_mark, step_text};
 use crate::domain::{Check, Gap, Job, MergeBlock, MergeState, Pr, Run, RunState};
-use crate::ui::screens::looks::{Looks, Reason, failure_of, missing_jobs, reasons};
+use crate::ui::screens::looks::{Looks, Reason, deployments_of, failure_of, missing_jobs, reasons};
+use crate::ui::screens::new_there;
 use crate::ui::text::{clean, pad, width};
 
 /// How much of a log is shown.
 const LOG_LINES: usize = 20;
+const INDENT: &str = "  ";
 
 /// The name of the part that holds a run.
 pub fn part(id: u64) -> String {
@@ -115,6 +117,10 @@ pub fn draw_run(doc: &mut Doc, run: &Run, looks: Option<&Looks>, context: &Conte
     doc.line_with(vec![symbol], Long::text(name), after.chain([at]).collect());
     if run.state == RunState::WaitingForApproval {
         draw_approval(doc, run);
+        if let Some(looks) = looks {
+            draw_new_there(doc, run, looks, context);
+        }
+        doc.gap();
     }
 
     if run.jobs.is_none() {
@@ -154,7 +160,24 @@ fn draw_approval(doc: &mut Doc, run: &Run) {
         format!("Waits for your approval to run {}.", names.join(", "))
     };
     doc.wrapped(Span::raw("  "), &text, doc.theme.warning());
-    doc.gap();
+}
+
+/// What each environment that waits would get.
+fn draw_new_there(doc: &mut Doc, run: &Run, looks: &Looks, context: &Context) {
+    if let Some((state, style)) = looks.state(&deployments_of(run), context.now, context.theme) {
+        doc.gap();
+        doc.wrapped(Span::raw("  "), &state, style);
+    }
+    let waiting = looks.deployments(run).map(|found| &found.waiting[..]);
+    let columns = context.width.saturating_sub(INDENT.len());
+    for its in waiting.unwrap_or_default() {
+        doc.gap();
+        for line in new_there::lines(its, context.now, columns, context.theme) {
+            let style = line.style;
+            let spans = line.spans.into_iter().map(|span| span.patch_style(style));
+            doc.line([Span::raw(INDENT)].into_iter().chain(spans).collect());
+        }
+    }
 }
 
 fn draw_job(doc: &mut Doc, job: &Job, names: usize) {
