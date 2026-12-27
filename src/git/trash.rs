@@ -11,6 +11,7 @@ use super::error::{GitError, Taken};
 use super::files::{on_disk, rename};
 use super::import::{AGENT, in_trash};
 use super::lock::Lock;
+use super::own_port::forget_port;
 use super::repack::Most;
 use super::walk::{Entry, Place, delete};
 use super::work_folder::{WorkFolder, WorkFolders, branch_in, name_of};
@@ -71,6 +72,8 @@ impl WorkFolders {
             Err(_) => return Err(Taken::Path(folder.path).into()),
         }
         self.set_aside(&trashed.branch).await?;
+        let path = trashed.path.clone();
+        on_disk(move || forget_port(&path)).await?;
         rename(&trashed.path, &folder.path).await?;
         Ok(folder)
     }

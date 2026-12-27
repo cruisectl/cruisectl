@@ -43,6 +43,8 @@ pub struct Start {
     pub launch: Launch,
     pub size: Size,
     pub colors: Colors,
+    /// What the user has to know, whatever becomes of the session.
+    pub notes: Vec<String>,
 }
 
 /// Counts a session that is starting.
@@ -77,6 +79,7 @@ pub async fn begin(place: Place, start: Start) -> Result<watch::Receiver<Told>, 
         mut launch,
         size,
         colors,
+        mut notes,
     } = start;
     let shared = Arc::clone(&place.0);
     let mut screen = Screen::new(size, SCROLLBACK);
@@ -86,10 +89,9 @@ pub async fn begin(place: Place, start: Start) -> Result<watch::Receiver<Told>, 
     let started = tokio::task::spawn_blocking(move || pty::start(launch)).await;
     let running = started.map_err(|_| CRASHED.to_string())?;
     let running = Arc::new(running.map_err(|error| error.to_string())?);
-    let notes = running.left_out().iter().map(|name| {
+    notes.extend(running.left_out().iter().map(|name| {
         format!("The agent doesn't use your proxy in {name}, so it may not reach its service.")
-    });
-    let notes: Vec<String> = notes.collect();
+    }));
     let told = Told {
         state: SessionState::Running { quiet_since: None },
         since: Timestamp::now(),

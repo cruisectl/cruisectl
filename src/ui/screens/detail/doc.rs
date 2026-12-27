@@ -11,7 +11,7 @@ use super::shorten::{Long, fit_line, fit_with};
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::hits::RowId;
 use crate::ui::text::{clean, pad, width, wrap, wrap_quoted};
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 
 /// Longer lines of prose are hard to read.
 pub const MAX_PROSE: usize = 100;
@@ -176,11 +176,11 @@ impl Doc {
     }
 
     /// A label with several values, on as many rows as they need.
-    pub fn field_list(&mut self, label: &str, values: Vec<Span<'static>>) {
+    pub fn field_list(&mut self, label: &str, values: Vec<Vec<Span<'static>>>) {
         let mut row = vec![self.dim(pad(label, LABEL))];
         let mut used = LABEL;
         for value in values {
-            let columns = width(&value.content);
+            let columns: usize = value.iter().map(Span::width).sum();
             if row.len() > 1 && used + GAP.len() + columns > self.width {
                 let next = vec![Span::raw(" ".repeat(LABEL))];
                 self.line(std::mem::replace(&mut row, next));
@@ -190,7 +190,7 @@ impl Doc {
                 row.push(Span::raw(GAP));
                 used += GAP.len();
             }
-            row.push(value);
+            row.extend(value);
             used += columns;
         }
         self.line(row);
@@ -200,6 +200,23 @@ impl Doc {
     pub fn long_field(&mut self, label: &str, text: &str, style: Style) {
         let label = self.dim(pad(label, LABEL));
         self.wrapped(label, text, style);
+    }
+
+    /// The same with a sign before the text. If the words have no color, only the sign does.
+    pub fn signed_field(&mut self, label: &str, (sign, tone): (&str, Tone), text: &str) {
+        let at = self.rows.len();
+        self.long_field(label, &format!("{sign} {text}"), self.theme.word(tone));
+        // The label comes first, and the sign is the start of the text behind it.
+        let first = self.rows.get_mut(at).map(|row| &mut row.line.spans);
+        if let Some(spans) = first
+            && let Some(rest) = spans
+                .get(1)
+                .and_then(|span| span.content.strip_prefix(sign))
+        {
+            let rest = Span::styled(rest.to_owned(), self.theme.word(tone));
+            spans[1] = Span::styled(sign.to_owned(), self.theme.sign(tone));
+            spans.insert(2, rest);
+        }
     }
 
     /// Prose from outside, wrapped between words. Its own line breaks stay.
@@ -225,7 +242,7 @@ impl Doc {
             let rows = wrap_quoted(&clean(line), limit.max(1 + width(BAR)));
             for (index, row) in rows.iter().enumerate() {
                 let text = row.strip_prefix(BAR).unwrap_or_default().to_owned();
-                let lead = self.dim(format!("{lead}{BAR}"));
+                let lead = self.edge(format!("{lead}{BAR}"));
                 let bytes = lead.content.len();
                 let join = if index == 0 { Join::None } else { Join::Space };
                 self.push(Line::from(vec![lead, Span::raw(text)]), bytes, join);
@@ -277,6 +294,11 @@ impl Doc {
 
     pub fn dim(&self, text: impl Into<String>) -> Span<'static> {
         Span::styled(text.into(), self.theme.dim())
+    }
+
+    /// A line beside or between texts.
+    pub fn edge(&self, text: impl Into<String>) -> Span<'static> {
+        Span::styled(text.into(), self.theme.line())
     }
 
     /// A row whose first `lead` bytes are not part of the text.

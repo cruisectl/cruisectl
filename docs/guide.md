@@ -48,7 +48,7 @@ A column with a limit shows `3/4`. With `! 5/4` it has too many stories, and wit
 
 The board shows the open pull requests of a story, and `:work` those that wait for you. For each repo, cruisectl reads at most 100.
 
-A pull request belongs to the story whose key is in its branch, or else in its title. A key that is only in its text is a guess, marked with `?`. If that is wrong, select the pull request in `:work` or open it, and type `:link`. It offers the stories of your board, "No story", and later also to let the branch and the title decide again. This changes nothing on GitHub.
+A pull request belongs to the story whose key is in its branch, or else in its title. A key that is only in its text is a guess, marked with `~`. If that is wrong, select the pull request in `:work` or open it, and type `:link`. It offers the stories of your board, "No story", and later also to let the branch and the title decide again. This changes nothing on GitHub.
 
 ## The changes of a pull request
 

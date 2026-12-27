@@ -250,13 +250,14 @@ fn cells(row: &Row, now: Timestamp, theme: Theme) -> Vec<Span<'static>> {
         symbol,
         word,
         style,
+        word_style,
     } = work_mark(row.work, theme);
     vec![
         Span::styled(symbol, style),
         Span::raw(row.story.clone()),
         Span::raw(row.title.clone()),
         Span::styled(row.repo.clone(), theme.dim()),
-        Span::styled(word, style),
+        Span::styled(word, word_style),
         Span::styled(age(now, row.work.since), theme.dim()),
     ]
 }

@@ -1,5 +1,6 @@
 //! What a workflow asks for, and what the user has said.
 
+use crate::ui::signs::CURSOR;
 use std::cell::Cell;
 
 use crossterm::event::{KeyCode, KeyEvent};
@@ -7,7 +8,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
 
-use super::list::{CURSOR, draw_input, row_line, scrolled};
+use super::list::{draw_input, row_line, scrolled};
 use crate::domain::{Input as Ask, InputKind};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;

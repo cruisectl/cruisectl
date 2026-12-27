@@ -9,6 +9,7 @@ use super::talk::part_of;
 use super::words::age;
 use super::{Context, readiness, rich, story};
 use crate::domain::{Attachment, Linked, RichComment, Story, StoryDetails, read_criteria};
+use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, pad, width};
 
 /// The widest relation, such as `is blocked by`.
@@ -114,7 +115,7 @@ fn draw_comments(doc: &mut Doc, details: &StoryDetails, context: &Context) {
         };
         let style = doc.theme.warning();
         doc.wrapped(
-            Span::styled("! ", style),
+            Span::styled(format!("{LOOK} "), style),
             &format!("{what} {}", clean(why)),
             style,
         );

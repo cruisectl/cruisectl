@@ -4,17 +4,18 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use cruisectl::config::Config;
+
 const PAGE: &str = include_str!("../docs/data-and-access.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 
 /// Hosts in the code to which nothing of the user is sent.
-const NOT_CONTACTED: [(&str, &str); 10] = [
+const NOT_CONTACTED: [(&str, &str); 9] = [
     ("api.business.githubcopilot.com", NO_COPILOT),
     ("api.enterprise.githubcopilot.com", NO_COPILOT),
     ("api.githubcopilot.com", NO_COPILOT),
     ("api.individual.githubcopilot.com", NO_COPILOT),
     ("cli.github.com", "a link"),
-    ("github.com", "links, and addresses of repos"),
     ("id.atlassian.com", "a link"),
     ("ollama.com", "a link"),
     ("registry.npmjs.org", "an example in a message"),
@@ -104,6 +105,30 @@ fn the_setup_names_a_scope_for_every_kind_of_change_in_jira() {
         assert!(code.iter().any(|code| code.contains(path)), "{path}");
         assert!(SETUP.contains(&format!("`{scope}`")), "{scope}");
     }
+}
+
+#[test]
+fn with_the_example_for_local_models_no_other_program_gets_anything() {
+    let home = tempfile::tempdir().expect("temp dir");
+    fs::create_dir_all(home.path().join("work/web")).expect("create");
+    let example = PAGE.split("```toml\n").nth(1).expect("an example");
+    let example = example.split("```").next().expect("a first part");
+    let config = Config::parse(example, Some(home.path())).expect("valid settings");
+    let is_local = |model: &Option<String>| {
+        let model = model.as_ref();
+        model.is_some_and(|model| model.starts_with("ollama/"))
+    };
+
+    for project in ["PAY", "OTHER"] {
+        let allowed = config
+            .ai
+            .allowed(project, &["claude", "copilot", "opencode"]);
+        assert!(!allowed.is_empty(), "{project}");
+        assert!(allowed.iter().all(|entry| is_local(&entry.model)));
+    }
+    let agents = &config.repos[0].agents;
+    assert!(!agents.is_empty());
+    assert!(agents.iter().all(|agent| is_local(&agent.model)));
 }
 
 #[test]

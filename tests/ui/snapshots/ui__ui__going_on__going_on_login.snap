@@ -13,7 +13,7 @@ expression: ui.text()
    Nothing is running.
 
  Ended  1
-   -  claude  PAY-15┌ Please confirm ──────────────────────────────────────────┐
+   –  claude  PAY-15┌ Please confirm ──────────────────────────────────────────┐
                     │ The agent can't go on yet. Claude Code has no login for  │
                     │ agents.                                                  │
                     │ Some files are missing.                                  │
