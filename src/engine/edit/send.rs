@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::super::text::{Label, OFFLINE, STOPPING, not_logged, one_line};
+use super::super::text::{Label, OFFLINE_IN_FORM, STOPPING, not_logged, one_line, try_again};
 use super::desk::{Agreed, Sender};
 use super::improved::unseen_change;
 use super::undo::EditUndo;
@@ -106,7 +106,7 @@ impl Engine {
         let state = self.lock();
         match (state.stop.is_on, state.offline) {
             (true, _) => Some(STOPPING.into()),
-            (_, true) => Some(OFFLINE.into()),
+            (_, true) => Some(OFFLINE_IN_FORM.into()),
             _ => None,
         }
     }
@@ -173,7 +173,7 @@ impl Engine {
         let mark = mark.await.map_err(|error| match error {
             // Nothing was sent yet, whatever became of this question.
             PortError::NoAnswer(why) | PortError::Other(why) => {
-                PortError::NotSent(format!("{why} Nothing was sent."))
+                PortError::NotSent(format!("Nothing was sent. {why}"))
             }
             other => other,
         })?;
@@ -191,7 +191,7 @@ impl Engine {
     ) -> Result<Changed, PortError> {
         let sent = EditState::Sent(Box::new(change.clone()));
         let kept = self.set_edit_state(account, id, sent).await;
-        kept.map_err(PortError::NotSent)?;
+        kept.map_err(|why| PortError::NotSent(try_again(why)))?;
         self.send_noted(account, log, change).await
     }
 

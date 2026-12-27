@@ -1,7 +1,8 @@
 //! The settings that Codex gets from us, as the file `config.toml` in its home.
 //!
 //! What makes it ask is the folder without trust: its policy is then `untrusted`, which no
-//! setting can name. In a folder with trust, the repo could switch the questions off.
+//! setting can name. In a folder with trust, the repo could switch the questions off, start
+//! servers and set more, so it has none for an agent that works by itself either.
 
 use std::fmt::Write;
 
@@ -32,6 +33,9 @@ pub(super) const OFF: [&str; 20] = [
     "statsig_gates",
     "tool_suggest",
 ];
+/// Without a connection, it would try again for ever, and a step would only end with its time.
+/// In a terminal, the user sees it and can stop.
+pub(super) const ENDLESS: &str = "unbounded_connection_retries";
 /// Every agent has this one. Where it is missing, the answer isn't the list that we know, and
 /// says nothing about the others.
 pub(super) const ALWAYS: &str = "shell_tool";
@@ -79,12 +83,33 @@ include_instructions = false
 enabled = false
 "#;
 
+/// Who allows what the agent does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Questions {
+    /// The user, in the terminal.
+    User,
+    /// Nobody is there, so the sandbox is the only limit.
+    Never,
+}
+
 /// For an agent in this folder.
-pub(super) fn settings(folder: &str) -> String {
-    let mut text = String::from(SAME);
+pub(super) fn settings(folder: &str, questions: Questions) -> String {
+    let mut text = String::new();
+    if questions == Questions::Never {
+        // Without it, everything would be refused in a folder without trust.
+        text += "approval_policy = \"never\"\n";
+    }
+    text += SAME;
+    if questions == Questions::Never {
+        // What helpers do and use up could not be counted.
+        text += "\n[agents]\nenabled = false\n";
+    }
     text += "\n[features]\n";
     for part in OFF {
         let _ = writeln!(text, "{part} = false");
+    }
+    if questions == Questions::Never {
+        let _ = writeln!(text, "{ENDLESS} = false");
     }
     text += "\n[notice.model_migrations]\n";
     for (old, new) in NEWER {
@@ -106,7 +131,8 @@ mod tests {
     #[test]
     fn a_folder_with_any_name_has_no_trust() {
         for folder in ["/w", "/a folder/it's", "/say \"x\"", "/a.b/ä]", "/a\\b"] {
-            let settings: Table = settings(folder).parse().expect(folder);
+            let settings = settings(folder, Questions::User);
+            let settings: Table = settings.parse().expect(folder);
             let trust = &settings["projects"][folder]["trust_level"];
             assert_eq!(trust.as_str(), Some("untrusted"), "{folder}");
             assert_eq!(settings["approvals_reviewer"].as_str(), Some("user"));
@@ -116,7 +142,7 @@ mod tests {
 
     #[test]
     fn the_model_hears_nothing_of_the_skills_in_the_repo() {
-        let settings: Table = settings("/w").parse().expect("settings");
+        let settings: Table = settings("/w", Questions::Never).parse().expect("settings");
         let skills = &settings["skills"];
         assert_eq!(skills["include_instructions"].as_bool(), Some(false));
         assert_eq!(skills["bundled"]["enabled"].as_bool(), Some(false));
@@ -124,7 +150,7 @@ mod tests {
 
     #[test]
     fn nobody_pays_for_a_faster_answer_without_asking_for_it() {
-        let settings: Table = settings("/w").parse().expect("settings");
+        let settings: Table = settings("/w", Questions::Never).parse().expect("settings");
         assert_eq!(settings["service_tier"].as_str(), Some("default"));
     }
 }
