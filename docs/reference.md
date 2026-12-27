@@ -75,6 +75,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:log-time` | Log time on the story |
 | `:unsent` | Comments and time that Jira doesn't have yet, and comments to check |
 | `:ai` | Let an AI write a story from the words behind it, or suggest the next ones |
+| `:improve` | Let an AI rewrite the story, with the words behind it as your note, or stop that. You see the change before Jira gets it |
 | `:ready` | Let an AI check whether the story is ready to start, or stop that. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
 | `:sprint` | Create, start or complete a sprint |
 | `:link` | Choose the story of a pull request |

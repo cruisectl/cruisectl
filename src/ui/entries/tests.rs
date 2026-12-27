@@ -99,6 +99,7 @@ fn every_cmd() -> Vec<Cmd> {
             Undo,
             NewStory,
             AskAi,
+            Improve,
             Redraw,
             Sync,
             Quit,
