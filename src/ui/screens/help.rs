@@ -15,7 +15,6 @@ use crate::ui::keymap::{Binding, KeyMap};
 use crate::ui::text::{pad, width};
 use crate::ui::theme::Theme;
 
-/// The heading for keys that do nothing yet.
 const MOST_COLUMNS: usize = 3;
 const GAP: usize = 3;
 

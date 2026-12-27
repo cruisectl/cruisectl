@@ -40,7 +40,7 @@ In the backlog, `M` lists the sprints and the backlog, to move the story or all 
 
 ## Columns
 
-`H` and `L` move a card to the column beside it. `m` lists all other columns of the board, so a card can also go past one, such as when the workflow in Jira leads from To Do straight to Done.
+`H` and `L` move a card to the column beside it. `m` lists the other columns that a card can go to. So it can also go past one, such as when the workflow in Jira leads from To Do straight to Done.
 
 ## Kanban boards
 

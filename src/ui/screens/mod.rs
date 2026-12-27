@@ -75,6 +75,7 @@ impl View<'_> {
 pub struct Way {
     /// What a list to choose from says about it.
     pub label: String,
+    /// What the user chooses by. If it changes, the choice is out of date.
     pub name: String,
     pub action: Action,
 }

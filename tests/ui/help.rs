@@ -146,7 +146,6 @@ fn the_help_starts_with_the_commands() {
     assert!(ui.shows(":q, :quit"));
 }
 
-/// Until it had a use, it stood under a heading of its own.
 #[test]
 fn the_help_has_the_key_for_a_column_beside_the_other_ones_for_cards() {
     let mut ui = Ui::demo();

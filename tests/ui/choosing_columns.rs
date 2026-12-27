@@ -1,10 +1,13 @@
 //! Moving a card into any column of the board, without a mouse.
 
+use std::collections::BTreeMap;
+
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
     Action, BoardKind, Denied, Right, Snapshot, Status, StatusId, Story, UnsavedStage,
 };
-use cruisectl::ui::app::Effect;
+use cruisectl::ui::app::{App, Effect};
+use cruisectl::ui::keymap::KeyMap;
 
 use super::dragging::carry;
 use super::kanban::kanban;
@@ -148,6 +151,19 @@ fn columns_with_the_same_name_can_be_told_apart() {
     }
 }
 
+/// The list still has the old places behind the names.
+#[test]
+fn columns_with_the_same_name_that_changed_places_are_not_the_chosen_ones() {
+    let mut data = snapshot();
+    data.columns[2].name = "In Progress".into();
+    let mut ui = board_with(data.clone());
+    choosing(&mut ui, "PAY-155");
+    data.columns.swap(1, 2);
+    receive(&mut ui, data);
+    assert_eq!(ui.keys("2"), []);
+    assert_shows(&ui, &[GONE]);
+}
+
 #[test]
 fn names_of_columns_are_only_text() {
     let mut data = snapshot();
@@ -199,11 +215,16 @@ fn it_says_why_there_is_nothing_to_choose() {
     let mut alone = snapshot();
     alone.columns.truncate(1);
     alone.stories.retain(|story| story.status.name == "To Do");
+    let mut closed = snapshot();
+    closed.columns.truncate(2);
+    closed.columns[1].statuses.clear();
+    closed.stories.retain(|story| story.status.name == "To Do");
     let mut empty = snapshot();
     empty.stories.clear();
     for (data, why) in [
         (denied, "Your Jira account may not move stories of PAY."),
         (alone, "There is no other column."),
+        (closed, "No card can go to another column."),
         (empty, "There is no card here."),
     ] {
         let mut ui = board_with(data);
@@ -261,6 +282,62 @@ fn without_an_engine_it_does_not_ask_first() {
     assert_eq!(ui.keys("m"), []);
     assert_shows(&ui, &["The engine isn't running."]);
     assert!(!ui.shows("Move PAY-155 to"), "{}", ui.text());
+}
+
+#[test]
+fn without_an_engine_a_choice_moves_nothing() {
+    let mut ui = board();
+    choosing(&mut ui, "PAY-155");
+    ui.app.on_disconnect();
+    assert_eq!(ui.keys("3"), []);
+    assert_shows(&ui, &["The engine stopped. Press r to restart it."]);
+}
+
+/// The board with these keys of the user.
+fn board_with_keys(keys: &[(&str, &[&str])]) -> Ui {
+    let own = |(name, keys): &(&str, &[&str])| {
+        let keys = keys.iter().map(ToString::to_string).collect();
+        (name.to_string(), keys)
+    };
+    let own: BTreeMap<String, Vec<String>> = keys.iter().map(own).collect();
+    let keys = KeyMap::with(&own).expect("keys");
+    let mut ui = Ui::with(App::new(keys));
+    receive(&mut ui, snapshot());
+    ui.command(":board");
+    ui.size = (160, 45);
+    ui.click("PAY-155");
+    ui
+}
+
+#[test]
+fn your_own_key_opens_it_and_is_shown() {
+    let mut ui = board_with_keys(&[("status", &["z"])]);
+    ui.right_click("PAY-155");
+    assert_shows(&ui, &["Move to a column (z)"]);
+    ui.key(ESC);
+    assert_eq!(ui.keys("m"), []);
+    assert!(!ui.shows("Move PAY-155 to"), "{}", ui.text());
+    assert_eq!(ui.keys("z3"), [move_to(1, "PAY-155", "Done")]);
+}
+
+#[test]
+fn its_key_can_be_for_something_else() {
+    let keys: [(&str, &[&str]); 2] = [("status", &[]), ("card_right", &["m"])];
+    let mut ui = board_with_keys(&keys);
+    assert_eq!(ui.keys("m"), [move_to(1, "PAY-155", "In Progress")]);
+
+    // It can still be chosen.
+    let mut ui = board_with_keys(&keys);
+    ui.right_click("PAY-155");
+    assert!(!ui.shows("Move to a column ("), "{}", ui.text());
+    assert_eq!(ui.click("Move to a column"), []);
+    assert_eq!(ui.keys("3"), [move_to(1, "PAY-155", "Done")]);
+
+    let mut ui = board_with_keys(&keys);
+    ui.keys(" ");
+    ui.keys("to a column");
+    assert_eq!(ui.key(ENTER), []);
+    assert_eq!(ui.keys("3"), [move_to(1, "PAY-155", "Done")]);
 }
 
 #[test]

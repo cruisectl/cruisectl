@@ -84,7 +84,7 @@ impl Screen for BoardScreen {
             Cmd::Back => self.set_filter(""),
             Cmd::CardLeft | Cmd::CardRight if action.is_some() => {}
             Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
-                self.notice = refused.or_else(|| Some(stuck(cmd, &cursor).into()));
+                self.notice = refused.or_else(|| Some(stuck(cmd, &cursor, &board).into()));
             }
             _ => {
                 let half_page = self.scroll.half_page();
@@ -194,9 +194,10 @@ impl Screen for BoardScreen {
             return Vec::new();
         }
         let way = |to: usize| {
+            let label = board.label(to);
             Some(Way {
-                label: board.label(to),
-                name: board.columns[to].name.into(),
+                name: label.clone(),
+                label,
                 action: move_card(&board, cursor.story.as_ref(), Some(to))?,
             })
         };
@@ -249,9 +250,10 @@ fn refused(s: &Snapshot, cursor: &Cursor) -> Option<String> {
 }
 
 /// Why the card does not move.
-fn stuck(cmd: Cmd, cursor: &Cursor) -> &'static str {
+fn stuck(cmd: Cmd, cursor: &Cursor, board: &Board) -> &'static str {
     match cmd {
         _ if cursor.story.is_none() => "There is no card here.",
+        Cmd::Status if board.columns.len() > 1 => "No card can go to another column.",
         Cmd::Status => "There is no other column.",
         Cmd::CardLeft => "There is no column to the left.",
         _ => "There is no column to the right.",
