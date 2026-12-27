@@ -345,7 +345,7 @@ impl<'a> Repo<'a> {
             let page = repo.deployments;
             // The list can stop before its end, so its number says nothing then.
             let mut nodes = page.iter().flat_map(|page| &page.nodes);
-            self.lacks_deployments |= page.is_none() || nodes.any(Option::is_none);
+            self.lacks_deployments |= nodes.any(Option::is_none);
             self.deployments.add(page);
         }
         Ok(self.others(asking).contains(&More::Next))
@@ -453,8 +453,7 @@ impl<'a> Repo<'a> {
     fn note_ends(&mut self, asking: &Asking<'_>) {
         let [commits, merged, deployments] = self.others(asking);
         let start = asking.time.start;
-        let is_cut = self.count_prs() >= MOST_PRS && self.has_more_prs();
-        if is_cut {
+        if self.count_prs() >= MOST_PRS && self.has_more_prs() {
             let all = self.prs.total + self.later.as_ref().map_or(0, |later| later.total);
             let why = format!(
                 "Of {all} pull requests that changed since the first day of the report, only {} \
@@ -473,7 +472,7 @@ impl<'a> Repo<'a> {
             && last.is_none_or(|last| last.created_at >= start);
         for (what, more, lacks) in [
             (Lacks::Commits, commits, self.commits.lacks_some()),
-            (Lacks::PullRequests, merged, lacks_prs && !is_cut),
+            (Lacks::PullRequests, merged, lacks_prs),
             (
                 Lacks::Deployments,
                 deployments,

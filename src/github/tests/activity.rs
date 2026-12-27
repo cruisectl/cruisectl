@@ -697,7 +697,7 @@ async fn approvals_that_cannot_be_read_are_named() {
 async fn a_repo_without_access_is_named_and_the_others_stay() {
     let opened = with(pr(7, me()), "createdAt", json!(NOON));
     let data = with_repos(alex(), &[(SHOP, mine(vec![opened]))]);
-    let (_fake, cloud) = cloud(data, &["shop/secret", SHOP, "odd"]).await;
+    let (fake, cloud) = cloud(data, &["shop/secret", SHOP, "odd"]).await;
 
     let facts = cloud.activity(day()).await.expect("facts").facts;
 
@@ -706,6 +706,7 @@ async fn a_repo_without_access_is_named_and_the_others_stay() {
     assert_eq!(gaps(&facts), expected);
     let why = "Not found, or your login may not see it.";
     assert_eq!(facts.unread[0].why, why);
+    assert_eq!(asked(&fake).len(), 3, "one is enough to know that");
 }
 
 #[tokio::test(start_paused = true)]
@@ -868,6 +869,12 @@ async fn all_pages_are_read_up_to_a_hundred_pull_requests() {
         why: CUT.replace("{all}", "120"),
     };
     assert_eq!(facts.unread, [unread]);
+
+    let mut more = opened(1..121);
+    let later = (200..203).map(|x| with(pr(x, me()), "createdAt", json!(AFTER)));
+    more.mine.extend(later);
+    let facts = read_one(more).await;
+    assert_eq!(facts.unread[0].why, CUT.replace("{all}", "123"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -950,7 +957,7 @@ async fn a_cut_list_is_named() {
 
 #[tokio::test(start_paused = true)]
 async fn a_refused_part_is_named() {
-    let parts: [(&str, &str, &[Lacks]); 9] = [
+    let parts: [(&str, &str, &[Lacks]); 10] = [
         ("DoneInPrs", "prs.nodes.0.commits", &[Lacks::Commits]),
         (
             "DoneInPrs",
@@ -972,11 +979,17 @@ async fn a_refused_part_is_named() {
             "repository.deployments",
             &[Lacks::Deployments],
         ),
+        (
+            "DoneInRepo",
+            "repository.deployments.nodes.0.statuses",
+            &[Lacks::Deployments],
+        ),
     ];
     for (question, path, lacks) in parts {
         let repo = Repo {
             refused: vec![(question, path)],
             commits: vec![on_main(made("b1", &me(), NOON), &[])],
+            deployments: vec![waited("a", 1, NOON, None)],
             ..mine(vec![
                 pr(7, me()),
                 with(pr(6, me()), "createdAt", json!(NOON)),
@@ -1141,6 +1154,17 @@ async fn what_is_missing_without_a_reason_is_named() {
     let facts = read_one(mine(vec![pr(7, me()), Value::Null])).await;
     assert_eq!(gaps(&facts), [(Lacks::PullRequests, SHOP)]);
     assert_eq!(facts.unread[0].why, why);
+
+    let later = with(pr(8, me()), "createdAt", json!(AFTER));
+    let mut data = with_repos(alex(), &[(SHOP, mine(vec![later]))]);
+    data.change("DoneInPrs", |answer| {
+        if let Some(found) = answer.pointer_mut("/data/prs/nodes/0") {
+            *found = Value::Null;
+        }
+    });
+    let (_fake, cloud) = cloud(data, &[SHOP]).await;
+    let facts = cloud.activity(day()).await.expect("facts").facts;
+    assert_eq!(gaps(&facts), [(Lacks::PullRequests, SHOP)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1473,6 +1497,16 @@ async fn one_reason_does_not_hide_another_gap() {
         (Lacks::PullRequests, SHOP),
     ];
     assert_eq!(gaps(&facts), expected, "that explains the reviews");
+
+    let mut long = commits(vec![made("a1", &me(), NOON)]);
+    long["totalCount"] = json!(300);
+    let repo = Repo {
+        refused: vec![("DoneInPrs", "prs.nodes.0.commits")],
+        ..mine(vec![pr(7, me()), with(pr(8, me()), "commits", long)])
+    };
+    let facts = read_one(repo).await;
+    let expected = [(Lacks::Commits, SHOP), (Lacks::Commits, "shop/pay#8")];
+    assert_eq!(gaps(&facts), expected, "it is long for another reason");
 }
 
 #[tokio::test(start_paused = true)]

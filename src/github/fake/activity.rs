@@ -129,8 +129,9 @@ fn search_in(all: &[Value], name: &str, search: &Value) -> Vec<Value> {
     });
     let is_found = |pr: &&Value| {
         // GitHub gives `null` for something that it doesn't want to show.
-        pr.is_null()
-            || since.is_none_or(|since| time(&pr["updatedAt"]) >= since)
+        pr.is_null() && after.is_none()
+            || !pr.is_null()
+                && since.is_none_or(|since| time(&pr["updatedAt"]) >= since)
                 && by.is_none_or(|by| time(&pr["createdAt"]) <= by)
                 && after.is_none_or(|after| time(&pr["createdAt"]) > after)
                 && merged
