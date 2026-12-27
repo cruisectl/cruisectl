@@ -219,8 +219,8 @@ fn the_old_text_stays_while_a_new_one_loads_and_after_a_failure() {
     let mut ui = loading(142);
     assert!(ui.shows("As a payment operator"), "the short text");
     answer(&mut ui, 1, 142, Err(OFFLINE));
-    let only_short = "! Only the short text is here. You're offline.";
-    assert!(ui.shows(only_short), "{}", ui.text());
+    let not_whole = "! The whole story isn't here. You're offline.";
+    assert!(ui.shows(not_whole), "{}", ui.text());
     assert!(ui.shows("As a payment operator"), "{}", ui.text());
 
     ui.app.on_tick(at(20));

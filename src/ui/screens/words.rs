@@ -23,6 +23,7 @@ pub const LOADING_STORY: &str = "Loading the whole story...";
 
 /// In place of something that can be there or not.
 pub const NOT_READ: &str = "Not read yet.";
+pub const NOT_ALL_READ: &str = "Not all repos were read.";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 
 /// How long ago something was, in the largest unit: `8m`, `2h` or `3d`.

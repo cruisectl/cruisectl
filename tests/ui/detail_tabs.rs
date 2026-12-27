@@ -1,6 +1,7 @@
 //! What the tabs of the detail view say.
 
 use cruisectl::domain::*;
+use cruisectl::protocol::ToUi;
 
 use super::detail_support::*;
 use super::reading::{answer, loading, paragraph, plain, told, whole};
@@ -247,6 +248,47 @@ fn empty_tabs_say_what_is_missing() {
     assert!(tab(snapshot(), story(133), "5").shows("No comments."));
     let without_files = tab_with(snapshot(), story(142), "4", files(Vec::clear));
     assert!(without_files.shows("No changed files."));
+}
+
+/// It could be in a repo that nobody has read.
+#[test]
+fn no_pull_request_is_called_missing_before_all_repos_were_read() {
+    let offline = "No connection to GitHub yet.";
+    let never_answered = |s: &mut Snapshot| {
+        s.repos.clear();
+        s.github_me = None;
+    };
+    for (data, why) in [
+        (
+            with(|s| s.repos[0].knows_prs = false),
+            "Not all repos were read.",
+        ),
+        (with(never_answered), "Not all repos were read."),
+        (
+            with(|s| {
+                never_answered(s);
+                s.problems = vec![offline.into()];
+            }),
+            offline,
+        ),
+    ] {
+        for (number, text) in [
+            ("1", "Pull request  Not known"),
+            ("4", why),
+            ("5", why),
+            ("6", why),
+        ] {
+            let mut ui = tab(data.clone(), story(155), number);
+            assert!(ui.shows(text), "{number}\n{}", ui.text());
+
+            ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+            let none = ["No pull request yet.", "Pull request  None yet"];
+            assert!(none.iter().any(|x| ui.shows(x)), "{number}\n{}", ui.text());
+        }
+    }
+    // Whoever has no repos is known all the same, once GitHub has answered.
+    let ui = tab(with(|s| s.repos.clear()), story(155), "4");
+    assert!(ui.shows("No pull request yet."), "{}", ui.text());
 }
 
 #[test]

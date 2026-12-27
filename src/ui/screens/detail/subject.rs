@@ -8,6 +8,7 @@ use crate::domain::{
     Gap, ItemRef, Person, Pr, PrId, Run, RunIndex, Session, Snapshot, Story, StoryKey, is_done,
     is_unstarted, newest_sessions,
 };
+use crate::ui::screens::words::{GITHUB, NOT_ALL_READ, not_connected};
 
 /// Why no check of a pull request is known.
 pub enum NoChecks {
@@ -153,6 +154,22 @@ impl<'a> Subject<'a> {
     pub fn is_unstarted(&self) -> bool {
         let story = self.story;
         story.is_some_and(|story| is_unstarted(self.snapshot, story)) && self.prs.is_empty()
+    }
+
+    /// Whether a pull request that isn't here is nowhere: all repos were read. Without a repo,
+    /// only the login tells an answer of GitHub from none.
+    pub fn knows_prs(&self) -> bool {
+        let repos = &self.snapshot.repos;
+        let has_answered = !repos.is_empty() || self.snapshot.github_me.is_some();
+        has_answered && repos.iter().all(|repo| repo.knows_prs)
+    }
+
+    /// What to say without a pull request.
+    pub fn no_prs(&self) -> String {
+        if self.knows_prs() {
+            return "No pull request yet.".into();
+        }
+        not_connected(self.snapshot, GITHUB).unwrap_or_else(|| NOT_ALL_READ.into())
     }
 
     /// The runs of a pull request: those that count, and those that newer ones

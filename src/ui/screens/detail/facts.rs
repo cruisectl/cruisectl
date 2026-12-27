@@ -19,6 +19,8 @@ pub struct Facts {
     run: Option<Run>,
     /// Of each pull request: those that count, and those that were replaced.
     runs: Vec<(Vec<Run>, Vec<Run>)>,
+    /// What to say if there is no pull request.
+    no_prs: Option<String>,
     /// Of each pull request: whether its runs were read.
     known_runs: Vec<bool>,
     me: Person,
@@ -47,6 +49,7 @@ impl Facts {
             knows_works: subject.knows_works(),
             run: subject.run.cloned(),
             runs: runs.collect(),
+            no_prs: subject.prs.is_empty().then(|| subject.no_prs()),
             known_runs: known_runs.collect(),
             me: snapshot.me.clone(),
             github_me: snapshot.github_me.clone(),
