@@ -54,6 +54,7 @@ pub mod sprint_name;
 mod sprints;
 mod story;
 mod subject;
+pub mod tidy_up;
 mod to_review;
 mod to_team;
 mod unsaved;
