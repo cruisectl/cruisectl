@@ -40,6 +40,25 @@ const ABOUT_NO_CHECK: [&str; 16] = [
     "update",
 ];
 
+/// With these alone, anybody with write access can still push to a branch and overwrite it.
+/// Every other rule protects it, also one that cruisectl doesn't know.
+pub(super) const NO_PROTECTION: [&str; 14] = [
+    "branch_name_pattern",
+    "commit_author_email_pattern",
+    "commit_message_pattern",
+    "committer_email_pattern",
+    "copilot_code_review",
+    "creation",
+    "deletion",
+    "file_extension_restriction",
+    "file_path_restriction",
+    "max_file_path_length",
+    "max_file_size",
+    "required_linear_history",
+    "required_signatures",
+    "tag_name_pattern",
+];
+
 /// Both kinds of rules: newer rulesets and the older protection of a branch. The
 /// newer ones can all be read. Of the older ones, GitHub only shows what concerns the
 /// user, and doesn't say which app has to report a check.
@@ -53,6 +72,18 @@ pub(super) struct Rules {
     /// Whether it also asks for something that can't be compared with the checks, such
     /// as a workflow of another repo, or for something that cruisectl doesn't know.
     pub has_others: bool,
+    /// Whether any of it keeps people from pushing directly or from overwriting it.
+    pub is_protected: bool,
+}
+
+/// The rules, and what else came to light while they were read.
+#[derive(Debug, Default)]
+pub(super) struct ReadRules {
+    pub rules: Rules,
+    /// What GitHub says if the plan of the repo has no rulesets. The older protection can
+    /// be there all the same.
+    pub not_in_plan: Option<String>,
+    pub has_branch: bool,
 }
 
 const PROTECTION: &str = "query Protection($owner: String!, $name: String!, $branch: String!) {
@@ -60,6 +91,7 @@ const PROTECTION: &str = "query Protection($owner: String!, $name: String!, $bra
     ref(qualifiedName: $branch) { refUpdateRule {
       requiredStatusCheckContexts requiresCodeOwnerReviews
       requiresConversationResolution requiresLinearHistory requiresSignatures
+      allowsForcePushes requiredApprovingReviewCount
     } }
   }
 }";
@@ -89,6 +121,10 @@ struct Protection {
     #[serde(default)]
     requires_linear_history: bool,
     requires_signatures: bool,
+    #[serde(default)]
+    allows_force_pushes: bool,
+    /// `None` if nobody has to approve, and so no pull request is needed.
+    required_approving_review_count: Option<i64>,
 }
 
 /// A rule of a ruleset. What it wants depends on its kind.
@@ -144,6 +180,7 @@ impl Rules {
     }
 
     fn add(&mut self, raw: Raw) -> Result<(), Failed> {
+        self.is_protected |= !NO_PROTECTION.contains(&raw.kind.as_str());
         match raw.kind.as_str() {
             "required_status_checks" => {
                 let of: OfChecks = parameters(raw)?;
@@ -177,7 +214,11 @@ impl Rules {
 
     fn add_protection(&mut self, old: Protection) {
         let names = old.required_status_check_contexts.into_iter().flatten();
-        for name in names.flatten() {
+        let names: Vec<String> = names.flatten().collect();
+        self.is_protected |= !old.allows_force_pushes
+            || old.required_approving_review_count.is_some()
+            || !names.is_empty();
+        for name in names {
             self.wants(name, None);
         }
         self.has(Rule::CodeOwnerReview, old.requires_code_owner_reviews);
@@ -195,8 +236,14 @@ fn parameters<T: serde::de::DeserializeOwned>(raw: Raw) -> Result<T, Failed> {
 
 /// If one of the two kinds can't be read, nobody knows what is asked for.
 pub(super) async fn read(on: &Reader, repo: &str, branch: &str) -> Result<Rules, Failed> {
+    Ok(read_all(on, repo, branch).await?.rules)
+}
+
+/// The same with what else came to light.
+pub(super) async fn read_all(on: &Reader, repo: &str, branch: &str) -> Result<ReadRules, Failed> {
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let mut rules = Rules::default();
+    let mut not_in_plan = None;
     let parts = ["repos", owner, name, "rules", "branches", branch];
     match on.pages::<Raw>(&parts, &[], MOST_RULES).await {
         Ok(Found::Whole(all)) => {
@@ -205,7 +252,7 @@ pub(super) async fn read(on: &Reader, repo: &str, branch: &str) -> Result<Rules,
             }
         }
         Ok(Found::Part(..)) => return Err(unreadable()),
-        Err(Failed::Refused(words)) if words.starts_with(NOT_IN_PLAN) => {}
+        Err(Failed::Refused(words)) if words.starts_with(NOT_IN_PLAN) => not_in_plan = Some(words),
         Err(error) => return Err(error),
     }
     let branch = format!("refs/heads/{branch}");
@@ -216,9 +263,14 @@ pub(super) async fn read(on: &Reader, repo: &str, branch: &str) -> Result<Rules,
         let why = denied.into_iter().next().map(|denied| denied.why);
         return Err(why.unwrap_or_else(unreadable));
     }
-    let old = answer.repository.branch.and_then(|x| x.ref_update_rule);
-    if let Some(old) = old {
+    let branch = answer.repository.branch;
+    let has_branch = branch.is_some();
+    if let Some(old) = branch.and_then(|branch| branch.ref_update_rule) {
         rules.add_protection(old);
     }
-    Ok(rules)
+    Ok(ReadRules {
+        rules,
+        not_in_plan,
+        has_branch,
+    })
 }
