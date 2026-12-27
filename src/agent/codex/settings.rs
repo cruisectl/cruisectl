@@ -47,11 +47,14 @@ const NEWER: [(&str, &str); 4] = [
 ];
 
 /// Its own sandbox is off, since it can't start inside ours.
+///
+/// With some models, Codex would take the faster and more expensive service by itself.
 const SAME: &str = r#"approvals_reviewer = "user"
 check_for_update_on_startup = false
 cli_auth_credentials_store = "file"
 forced_login_method = "api"
 sandbox_mode = "danger-full-access"
+service_tier = "default"
 web_search = "disabled"
 
 [analytics]
@@ -105,5 +108,11 @@ mod tests {
             assert_eq!(settings["approvals_reviewer"].as_str(), Some("user"));
             assert_eq!(settings["features"]["hooks"].as_bool(), Some(false));
         }
+    }
+
+    #[test]
+    fn nobody_pays_for_a_faster_answer_without_asking_for_it() {
+        let settings: Table = settings("/w").parse().expect("settings");
+        assert_eq!(settings["service_tier"].as_str(), Some("default"));
     }
 }
