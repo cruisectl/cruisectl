@@ -10,10 +10,10 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::task::spawn_blocking;
 
-use super::{Runner, claude, opencode, plain};
+use super::{Runner, claude, codex, opencode, plain};
 use crate::ai::Program;
 use crate::clean::clean;
 
@@ -68,6 +68,7 @@ fn company_of(program: Program) -> Option<&'static Company> {
     match program {
         Program::Claude => Some(&claude::COMPANY),
         Program::OpenCode => Some(&opencode::COMPANY),
+        Program::Codex => Some(&codex::COMPANY),
         Program::Copilot => None,
     }
 }
@@ -127,14 +128,22 @@ fn look_into(company: &Company, program: Program, path: &Path) -> Option<String>
     if let Some(found) = placeholders.find(|placeholder| text.contains(*placeholder)) {
         return Some(more(program, Some(found), path));
     }
-    // Comments aren't understood here, so a file with them isn't read either.
-    let Ok(Value::Object(settings)) = serde_json::from_str(&text) else {
+    let Some(settings) = settings(path, &text) else {
         return Some(unread(program, path));
     };
     let mut settings = settings.iter();
     match settings.find_map(|(key, value)| (company.stop)(key, value))? {
         Stop::More(name) => Some(more(program, Some(&name), path)),
         Stop::Unfit(name) => Some(unfit(program, Some(&name), path)),
+    }
+}
+
+fn settings(path: &Path, text: &str) -> Option<Map<String, Value>> {
+    if path.extension().is_some_and(|kind| kind == "toml") {
+        toml::from_str(text).ok()
+    } else {
+        // Comments aren't understood here, so a file with them isn't read either.
+        serde_json::from_str(text).ok()
     }
 }
 

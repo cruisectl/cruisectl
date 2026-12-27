@@ -212,7 +212,7 @@ Every commit takes all that has changed in the work folder, also what you change
 
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
-Claude Code and OpenCode can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
+Claude Code and OpenCode can work by themselves. You can name `codex` in your settings too, but cruisectl can't start it yet and tells you so. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
 
 - You need version 2, from 2.2.6 on.
 - Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode` or `openrouter`.

@@ -76,7 +76,7 @@ fn mistakes_in_the_ai_settings_are_named() {
         problems("[ai]\nprograms = [\"gemini\"]\n"),
         one(
             2,
-            "\"gemini\" can't write stories. Use claude, copilot or opencode."
+            "\"gemini\" can't write stories. Use claude, codex, copilot or opencode."
         )
     );
     assert_eq!(

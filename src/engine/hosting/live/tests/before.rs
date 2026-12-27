@@ -538,6 +538,28 @@ reviewer = \"gemini\"
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
 }
 
+#[tokio::test]
+async fn codex_is_offered_last_with_the_reason_why_it_can_not_start() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"codex\", \"claude\"]
+"
+    .into();
+    let offer = stage.look().await;
+    let [claude, codex] = &offer.repos[0].agents[..] else {
+        panic!("two agents");
+    };
+    assert_eq!((&*claude.id, &*codex.name), ("claude", "Codex"));
+    let why = codex.why_not.as_deref();
+    let expected = "Codex can't work in a terminal of cruisectl yet. Choose another AI program.";
+    assert_eq!(why, Some(expected));
+    let why = codex.by_itself.clone().expect_err("it can't");
+    assert!(why.contains("can't work on a story by itself yet"), "{why}");
+}
+
 /// Nobody should see a choice that can't be made.
 #[tokio::test]
 async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
