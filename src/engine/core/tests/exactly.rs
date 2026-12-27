@@ -96,3 +96,21 @@ async fn the_answer_to_a_question_means_the_same_status() {
 
     assert_eq!(t.status("PAY-142"), "Released");
 }
+
+/// Whoever drags a card to a column doesn't expect that a colleague was faster.
+#[tokio::test(start_paused = true)]
+async fn only_an_exact_move_ends_well_if_somebody_else_made_it() {
+    for (action, is_fine) in [
+        (move_to("PAY-142", "Released"), false),
+        (release("In Progress"), true),
+    ] {
+        let t = synced_engine().await;
+        t.moved_elsewhere("PAY-142", "In Progress", "Released")
+            .await;
+
+        let outcome = t.act(action).await;
+
+        assert_eq!(matches!(outcome, Done(_)), is_fine, "{outcome:?}");
+        assert_eq!(t.status("PAY-142"), "Released");
+    }
+}

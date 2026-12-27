@@ -365,7 +365,7 @@ fn what_is_with_the_team_already_can_move_its_story_alone() {
     if let Action::MoveStory { via, .. } = &mut answered {
         *via = Some("31".into());
     }
-    assert_eq!(ui.keys("1"), [act(2, answered, false)]);
+    assert_eq!(ui.keys("1"), [act(1, answered, false)]);
 
     let mut ui = form_of(snapshot(), READY, stays);
     assert_eq!(ui.ctrl('s'), []);
