@@ -24,7 +24,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::Stalled(Step::Build),
-            "Building the story keeps stalling. Go on to try again, or drop the work.",
+            "Building the story stalled. Go on to try again, or drop the work.",
         ),
         (
             limit,
@@ -133,8 +133,8 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
             "The story is too big for one pull request: \"It is two stories\". Tell the agent what to do, change the story and check again, or go on anyway.",
         ),
         (
-            Need::NotChecked("the agent kept stalling".into()),
-            "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
+            Need::NotChecked("the agent stalled".into()),
+            "Nobody could check whether the story is ready: \"the agent stalled\". Check again, which costs something, go on without the check, or drop the work.",
         ),
     ]
 }

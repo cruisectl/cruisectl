@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::agent::PriceOf;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
 
@@ -20,7 +21,7 @@ pub struct Turn {
     pub end: StepEnd,
     /// It doesn't know the conversation any more.
     pub is_lost: bool,
-    /// What the conversation has cost by then.
+    /// What the conversation has cost by then. `None` if this step costs nothing.
     pub micro_dollars: Option<u64>,
 }
 
@@ -284,13 +285,18 @@ impl StepRunner for Crew {
         let spent = Spent {
             seconds: LONG.as_secs(),
             turns: Some(3),
-            micro_dollars: turn.micro_dollars,
+            micro_dollars: turn.micro_dollars.or(Some(0)),
             ..Spent::default()
+        };
+        let price_of = match turn.micro_dollars {
+            Some(_) => PriceOf::Conversation,
+            None => PriceOf::Step,
         };
         let is_lost = turn.is_lost;
         AgentEnd {
             answer: turn.answer,
             spent,
+            price_of,
             is_conversation_lost: is_lost,
             ..Act::ending(turn.end).end
         }

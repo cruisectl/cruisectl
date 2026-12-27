@@ -94,6 +94,18 @@ fn the_user_can_always_go_on_anyway() {
     }
 }
 
+/// Another check could cost as much again, and nobody would count it.
+#[test]
+fn a_check_that_broke_off_without_a_price_can_be_left_out_at_once() {
+    let work = judging();
+    let step = work.step.as_ref().expect("a step").id;
+    let (end, spent) = (StepEnd::Stalled, Spent::default());
+    let asked = send(&work, &Event::Ended { step, end, spent }).work;
+
+    let why = "the agent stalled";
+    assert_eq!(need(&asked), &Need::NotChecked(why.into()));
+}
+
 #[test]
 fn a_check_that_keeps_stalling_can_be_left_out() {
     let mut work = judging();
@@ -105,7 +117,7 @@ fn a_check_that_keeps_stalling_can_be_left_out() {
         work = send(&work, &event).work;
     }
 
-    let why = "the agent kept stalling";
+    let why = "the agent stalled";
     assert_eq!(need(&work), &Need::NotChecked(why.into()));
 }
 

@@ -99,7 +99,7 @@ fn question(need: &Need) -> String {
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
         Need::Stalled(step) => {
             let step = capital(*step);
-            format!("{step} keeps stalling. Go on to try again, or drop the work.")
+            format!("{step} stalled. Go on to try again, or drop the work.")
         }
         Need::StepLimit { step, kind } => {
             let (step, kind) = (capital(*step), limit(*kind));

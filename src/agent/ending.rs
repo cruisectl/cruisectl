@@ -123,8 +123,8 @@ impl AgentEnd {
             answer: None,
             words: String::new(),
             refused: Vec::new(),
-            spent: Spent::default(),
-            price_of: PriceOf::Conversation,
+            spent: Spent::NO_AGENT,
+            price_of: PriceOf::Step,
             conversation_micro_dollars: None,
             is_total_saved: false,
             is_conversation_lost: false,
@@ -189,6 +189,19 @@ mod tests {
             conversation_micro_dollars: total,
             is_total_saved: true,
             ..Act::done().end
+        }
+    }
+
+    /// Or a start that failed would look like a run that nobody knows the price of.
+    #[test]
+    fn a_program_that_did_not_run_has_cost_nothing() {
+        for before in [
+            PriceBefore::New,
+            PriceBefore::Known(1),
+            PriceBefore::Unknown,
+        ] {
+            let end = AgentEnd::only(StepEnd::Stopped);
+            assert_eq!(end.spent_since(before), Spent::NO_AGENT);
         }
     }
 

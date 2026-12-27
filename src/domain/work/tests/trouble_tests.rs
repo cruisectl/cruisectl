@@ -98,6 +98,51 @@ fn a_stalled_agent_gets_another_try_and_then_the_user_is_asked() {
     assert_eq!(need(&work), &Need::Stalled(Step::Build));
 }
 
+/// The price limit can't count such a run, so each new one could spend all that is left.
+#[test]
+fn an_agent_that_broke_off_without_a_price_is_not_started_again_by_itself() {
+    let spent = Spent {
+        seconds: 60,
+        micro_dollars: None,
+        is_price_complete: false,
+        ..Spent::default()
+    };
+    let why = || "the disk is full".to_owned();
+    for step in [Step::Plan, Step::Build, Step::Review] {
+        for (end, expected) in [
+            (failed(true), Need::StepFailed { step, why: why() }),
+            (StepEnd::Stalled, Need::Stalled(step)),
+        ] {
+            let work = until(queued(), step);
+            let id = work.step.as_ref().expect("a step").id;
+            let next = send(
+                &work,
+                &Event::Ended {
+                    step: id,
+                    end,
+                    spent,
+                },
+            );
+
+            assert_eq!(next.order, None);
+            assert_eq!(need(&next.work), &expected);
+            assert!(looked(wish(&next.work, Wish::Go)).work.waits_for_agent());
+        }
+    }
+}
+
+/// Tests cost nothing, whatever they say.
+#[test]
+fn a_step_without_an_agent_is_tried_again_without_a_price() {
+    let work = until(queued(), Step::Commit);
+    let step = work.step.as_ref().expect("a step").id;
+    let (end, spent) = (failed(true), Spent::default());
+    assert_eq!(
+        does(&send(&work, &Event::Ended { step, end, spent })),
+        Step::Commit
+    );
+}
+
 #[test]
 fn limits_and_logins_are_questions() {
     let work = until(queued(), Step::Build);
