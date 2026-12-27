@@ -383,7 +383,7 @@ impl Life {
                 is_wanted: self.random.bool(),
             }),
             (Some(_), _) => Event::User(Wish::Go),
-            (None, Phase::Clean) => Event::User(Wish::Sent),
+            (None, Phase::Clean) => Event::User(Wish::Sent(Told::default())),
             // It waits for a look at the step.
             (None, _) if work.step.is_some() => Event::Time,
             (None, Phase::Checking) => {
@@ -403,6 +403,8 @@ impl Life {
                     self.now = t;
                     Event::Time
                 }
+                // The engine ended before the next step had begun.
+                None if matches!(work.phase, Phase::Doing(_)) => Event::Time,
                 _ => Event::Start,
             },
         }

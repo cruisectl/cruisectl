@@ -169,11 +169,14 @@ fn an_empty_text_and_a_text_to_a_running_step_change_nothing() {
 #[test]
 fn only_a_work_with_a_pr_can_be_sent() {
     let work = until(queued(), Step::Build);
-    assert_eq!(wish(&work, Wish::Sent), Next::rest(work.clone()));
+    assert_eq!(
+        wish(&work, Wish::Sent(Told::default())),
+        Next::rest(work.clone())
+    );
 
     // The user may send it although it isn't proven to be clean.
     let describing = until(queued(), Step::Describe);
-    let sent = wish(&describing, Wish::Sent);
+    let sent = wish(&describing, Wish::Sent(Told::default()));
     assert_eq!(sent.work.phase, Phase::WithTeam);
     assert_eq!(sent.order, Some(Order::Stop));
     let end = ends(&sent.work, StepEnd::Done(Yield::Nothing));
@@ -191,7 +194,7 @@ fn a_dropped_work_stays_dropped() {
     for wish in [
         Wish::Go,
         Wish::HandBack(last_files(&ended)),
-        Wish::Sent,
+        Wish::Sent(Told::default()),
         Wish::TakeOver,
     ] {
         let next = super::support::wish(&ended, wish);
