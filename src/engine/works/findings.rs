@@ -435,18 +435,14 @@ impl Findings {
         };
         let claims = self.claims.iter().filter(is_newer);
         let points = claims.flat_map(|claims| &claims.points);
-        let is_open = |point: &&Open| {
+        let is_open = |point: &Open| {
             let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
-            !is_left && !work.rejected.iter().any(|old| old.point == **point)
+            !is_left && !work.rejected.iter().any(|old| old.point == *point)
         };
-        let before: Vec<Open> = (self.fixed_before.iter().cloned())
-            .map(Open::Remark)
-            .collect();
-        let points: Vec<&Open> = points.collect();
-        let before = before.iter().filter(|point| !points.contains(point));
-        let points = points.iter().copied().chain(before);
+        let before = self.fixed_before.iter().cloned().map(Open::Remark);
+        let points = points.cloned().chain(before);
         let remarks = points.filter(is_open).filter_map(|point| match point {
-            Open::Remark(remark) => Some(remark.clone()),
+            Open::Remark(remark) => Some(remark),
             _ => None,
         });
         remarks.collect()

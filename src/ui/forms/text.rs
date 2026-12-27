@@ -133,7 +133,8 @@ fn agree(said: &Said) -> Result<Step, &'static str> {
     }
     match &remark.answer {
         Some(Answered::Seen) => return Ok(Step::Forget),
-        _ if is_settled_by_agent(remark) => return Ok(Step::Forget),
+        // The user has the last word about it.
+        _ if remark.by_agent => return Ok(Step::Forget),
         Some(Answered::Rejected(_)) => return Err(REJECTED),
         _ => {}
     }
@@ -147,15 +148,6 @@ fn agree(said: &Said) -> Result<Step, &'static str> {
         RemarkKind::Thread if said.kind == ThreadKind::Lines => Err(NO_RESOLVE),
         RemarkKind::Thread | RemarkKind::ChangesRequested => Err(NOT_SEEN),
     }
-}
-
-/// The user has the last word about it, so they can take it back.
-fn is_settled_by_agent(remark: &Remark) -> bool {
-    let is_here = matches!(
-        remark.answer,
-        Some(Answered::Rejected(_) | Answered::Fixed { .. })
-    );
-    remark.by_agent && is_here
 }
 
 fn reject(said: &Said) -> Result<Step, &'static str> {
@@ -277,7 +269,7 @@ impl TextForm {
             Some(Answered::Rejected(why)) => Some(why.clone()),
             _ => None,
         };
-        let is_of_agent = is_settled_by_agent(&said.remark);
+        let is_of_agent = said.remark.by_agent;
         let mut form = Self::new(pr, to, title, Some(said), Some(STAYS_HERE));
         if is_of_agent {
             form.about.push(BY_AGENT.into());

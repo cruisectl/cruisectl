@@ -955,3 +955,19 @@ fn a_comment_without_an_answer_only_gets_a_reason() {
     assert!(!ui.shows(BY_AGENT), "{}", ui.text());
     assert_eq!(ui.ctrl('x'), []);
 }
+
+#[test]
+fn what_the_user_has_rejected_is_changed_with_the_key_that_rejects() {
+    let mut ui = ai_with(|all| {
+        let thread = said_in(all, "to_zoned");
+        thread.kind = ThreadKind::Conversation;
+        (thread.place, thread.can.resolve) = (None, false);
+        thread.lines.clear();
+        thread.remarks[0].text = "Coverage is 85%.".into();
+        rejected(thread);
+    });
+    go_to(&mut ui, "Coverage is 85%.");
+    assert_eq!(ui.keys("a"), []);
+    let text = "You rejected this. Change that with x.";
+    assert_eq!(ui.bottom().trim(), text);
+}

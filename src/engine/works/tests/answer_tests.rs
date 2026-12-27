@@ -514,6 +514,8 @@ async fn a_fix_that_the_user_takes_out_of_the_files_is_done_again() {
         let earlier = jobs(&stage)[5].data["earlier"][0].clone();
         assert_eq!(earlier["words"], "Rounds down.");
         assert_eq!(earlier["state"], "the writer says that it is fixed");
+        let last = jobs(&stage)[7].data["earlier"].clone();
+        assert_eq!(last.as_array().map(Vec::len), Some(1), "{last}");
         let fixed = fixed_in(pushed(&stage, id));
         assert_eq!(said(&stage), Some((fixed, true)));
         assert_eq!(jobs(&stage).len(), 8);
@@ -629,4 +631,33 @@ async fn what_is_settled_is_no_question_after_a_commit_of_a_colleague() {
         before,
         "it names the commit that was reviewed"
     );
+}
+
+/// A colleague has pushed before it was saved, and nobody has looked for the fix there.
+#[tokio::test(start_paused = true)]
+async fn a_fix_is_not_saved_for_the_commit_of_a_colleague() {
+    let turns = [finds_nothing(), Turn::fixes("+up"), says("gone")];
+    let (stage, id) = office_in(comments(), turns).await;
+    let is_asked = |_: &WorkState| jobs(&stage).len() == 5;
+    stage.until(id, "the last review", is_asked).await;
+    {
+        let mut truth = stage.world.truth();
+        let branch = truth.remote.values_mut().next().expect("a branch");
+        branch.sha = Sha("theirs".into());
+    }
+    sleep(Duration::from_secs(3 * 60 * 60)).await;
+    assert_ne!(stage.work(id).phase, Phase::Clean);
+    assert_eq!(saved(&stage), None);
+}
+
+/// Settled comments would look open.
+#[tokio::test(start_paused = true)]
+async fn the_user_is_not_asked_while_nobody_can_read_what_was_found() {
+    let (stage, id) = office_in(comments(), [finds_nothing()]).await;
+    let answer = own(no("On purpose"));
+    stage.world.truth().answers.insert(r1(), answer);
+    stage.until_phase(id, Phase::Clean).await;
+    stage.damage("ALTER TABLE findings RENAME TO away");
+    let work = after_a_colleague_pushes(&stage, id).await.saved.work;
+    assert_eq!((work.phase, work.hold), (Phase::WithTeam, None));
 }

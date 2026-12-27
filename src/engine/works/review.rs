@@ -123,13 +123,11 @@ impl Words {
             .map_err(|error| no_job(&error))?;
         let known = self.findings(work).await?;
         let fixes = older_fixes(&self.answers.of(pr).await?, &commit);
-        let fixes = fixes.into_keys().collect();
-        let asked = [
-            known.for_review(work, &commit),
-            known.reviewed_comments(),
-            fixes,
-        ];
-        let asked = asked.concat();
+        let mut asked = [known.for_review(work, &commit), known.reviewed_comments()].concat();
+        // The writer can have fixed one of them once more.
+        let fixes = fixes.into_keys().filter(|id| !asked.contains(id));
+        let fixes: Vec<RemarkId> = fixes.collect();
+        asked.extend(fixes);
         let comments = self.comments(pr, &asked).await?;
         let read = comments.iter();
         let seen = read.filter_map(|one| one.seen.clone());
