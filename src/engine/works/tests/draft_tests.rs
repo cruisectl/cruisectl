@@ -413,7 +413,7 @@ pub(super) fn told_by(stage: &Stage, id: WorkId, kind: Step) -> Vec<Yield> {
 }
 
 pub(super) fn is_noted(done: &Yield, part: &str) -> bool {
-    matches!(done, Yield::Noted(words) if words.contains(part))
+    matches!(done, Yield::Noted(words) | Yield::NotDescribed(Some(words)) if words.contains(part))
 }
 
 /// GitHub can't refuse it, so the user has to hear that a change can be gone.

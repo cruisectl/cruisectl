@@ -214,10 +214,13 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
 }
 
 /// The order for findings that are only about the title or the description of the pull request,
-/// for an agent that writes both anew and changes no file. The small ones go along.
+/// for an agent that writes the description anew and changes no file. The small ones go along,
+/// and what is too much for one order stays open.
 pub fn words_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let texts = Texts { hide: known.hide };
-    let comments = comments::about_words(told, known, &texts);
+    let mut comments = comments::about_words(told, known, &texts);
+    comments.sort_by_key(|(_, comment)| comment.rank);
+    comments.truncate(fitting(&comments));
     let mut order = Writer::default();
     if !comments.is_empty() {
         let numbered = (1_u64..).zip(&comments);

@@ -208,6 +208,9 @@ pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> 
                 answers, not_told, ..
             }),
         ) => (&answers[..], &not_told[..]),
+        Some(StepResult::Said(StepEnd::Done(Yield::Reworded { answers, .. }))) => {
+            (&answers[..], &[][..])
+        }
         _ => (&[][..], &[][..]),
     };
     let told = task.told.iter().filter(|point| !not_told.contains(point));
@@ -260,16 +263,31 @@ fn what_it_found(what: &Yield) -> HowEnded {
             1 => "1 weakened check".into(),
             number => format!("{number} weakened checks"),
         }),
-        Yield::CopilotRefused { why: words, .. } | Yield::Noted(words) => {
+        Yield::CopilotRefused { why: words, .. }
+        | Yield::Noted(words)
+        | Yield::NotDescribed(Some(words)) => {
             HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS))
         }
+        Yield::NotDescribed(None) => HowEnded::Found("the description stays as it was".into()),
         // It has only the start of each text.
         Yield::Files {
             to_know: Some(words),
             ..
         } => HowEnded::Found(clean_lines(words)),
-        Yield::OnlyWords { .. } => HowEnded::Found("the title or the description is wrong".into()),
-        Yield::Reworded { .. } => HowEnded::Found("new words for the description".into()),
+        Yield::OnlyWords { says, .. } => {
+            let wrong = "the title or the description is wrong";
+            let text = match says {
+                Some(says) => format!("{wrong}. The agent says: {}", clean(says)),
+                None => wrong.into(),
+            };
+            HowEnded::Found(start_of(&text, MOST_WORDS))
+        }
+        Yield::Reworded {
+            has_words: true, ..
+        } => HowEnded::Found("new words for the description".into()),
+        Yield::Reworded { .. } => {
+            HowEnded::Found("the agent finds its description right as it is".into())
+        }
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))

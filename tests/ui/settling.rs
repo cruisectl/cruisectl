@@ -908,7 +908,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     let text = all_of(words_page(points()));
     for part in [
         "Wrong title or description 1 of 2 in PAY-155",
-        "No agent can change the title or the description. Correct them on GitHub and go on, or",
+        "No agent settles this for you. Correct the title or the description on GitHub and go",
         "The reviewer (opencode) has found this and calls it important:",
         "│ It tells of no refunds",
         "that the pull request doesn't tell",

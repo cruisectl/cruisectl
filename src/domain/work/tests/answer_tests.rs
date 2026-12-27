@@ -157,6 +157,7 @@ pub(super) fn asks_for_words(open: &[Open]) -> Work {
     let result = Yield::OnlyWords {
         tree: last_files(&work),
         points: vec![Open::Finding(finding())],
+        says: None,
     };
     send(&work, &ends(&work, StepEnd::Done(result))).work
 }
@@ -204,6 +205,7 @@ fn new_words_are_sent_and_reviewed_once_more() {
             point: points()[1].clone(),
             how: Settled::Rejected(REASON.into()),
         }],
+        has_words: true,
     };
 
     let work = send(&work, &ends(&work, StepEnd::Done(result))).work;
@@ -213,6 +215,37 @@ fn new_words_are_sent_and_reviewed_once_more() {
     assert_eq!(work.reviewed, None);
     let rejected: Vec<_> = work.rejected.iter().map(|one| &one.point).collect();
     assert_eq!(rejected, [&points()[1]]);
+}
+
+/// Another review of words that nobody can read costs money and finds the same.
+#[test]
+fn new_words_are_reviewed_only_once_they_have_arrived() {
+    let work = Work {
+        open: vec![points()[1].clone()],
+        ..commented()
+    };
+    let result = Yield::Reworded {
+        tree: last_files(&work),
+        answers: vec![Answer {
+            point: points()[1].clone(),
+            how: Settled::Fixed,
+        }],
+        has_words: true,
+    };
+    let on_its_way = send(&work, &ends(&work, StepEnd::Done(result))).work;
+    assert_eq!(on_its_way.phase, Phase::Doing(Step::Describe));
+    assert_eq!(on_its_way.reviewed, work.reviewed);
+
+    let after = |result: Yield| {
+        let work = send(&on_its_way, &ends(&on_its_way, StepEnd::Done(result))).work;
+        assert!(!work.has_new_words);
+        work.reviewed
+    };
+    assert_eq!(after(Yield::Nothing), None);
+    assert_eq!(after(Yield::Noted("Look at it.".into())), None);
+    for left in [None, Some("Somebody changed it.".into())] {
+        assert_eq!(after(Yield::NotDescribed(left)), work.reviewed);
+    }
 }
 
 /// Nothing in the folder can settle such a point.
@@ -228,6 +261,7 @@ fn a_question_about_the_description_keeps_the_orders() {
     let result = Yield::OnlyWords {
         tree: last_files(&work),
         points: vec![words.clone()],
+        says: None,
     };
     let asked = send(&work, &ends(&work, StepEnd::Done(result))).work;
     assert_eq!(asked.phase, Phase::Checking);
@@ -245,6 +279,7 @@ fn an_answer_about_the_description_begins_new_rounds() {
     let result = Yield::OnlyWords {
         tree: last_files(&work),
         points: vec![words.clone()],
+        says: None,
     };
     let asked = send(&work, &ends(&work, StepEnd::Done(result))).work;
     let decided = |is_wanted| {

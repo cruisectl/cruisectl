@@ -71,6 +71,10 @@ pub struct Work {
     pub described: Option<Sha>,
     /// The criteria that the story had then, if somebody knew them.
     pub described_criteria: Option<Vec<CriterionId>>,
+    /// An agent has written other words for the description because of a review, and GitHub
+    /// doesn't have them yet. Only once it has them, another review can find something else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_new_words: bool,
     /// What it waits for, if that passes without the user.
     pub wait: Option<Waiting>,
     /// How long it has waited for this commit, once per kind of wait.
@@ -230,6 +234,7 @@ impl Work {
             files: Files::default(),
             described: None,
             described_criteria: None,
+            has_new_words: false,
             wait: None,
             waited: Vec::new(),
             counts: Counts::default(),

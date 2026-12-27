@@ -143,6 +143,8 @@ pub(super) struct Findings {
     unseen: Vec<RemarkId>,
     /// Comments that the user wants to be fixed.
     wanted: Vec<RemarkId>,
+    /// When the user has said that of a comment or a finding, as far as it is known.
+    wanted_since: HashMap<FindingId, Timestamp>,
     /// What the user leaves as it is.
     left: Vec<FindingId>,
     /// `None` if there are none, or if nobody can read them. Then the next reviewer hears that
@@ -200,6 +202,9 @@ impl Findings {
                 };
                 found.read.insert(remark.clone(), heard);
             }
+            if let (Decision::Wants, Some(at)) = (&decided.decision, decided.at) {
+                found.wanted_since.insert(id.clone(), at);
+            }
             match (&decided.decision, point) {
                 (Decision::Rejects(_), _) => found.left.push(id.clone()),
                 (Decision::Wants, Open::Remark(remark)) => found.wanted.push(remark),
@@ -223,6 +228,7 @@ impl Findings {
             answered: Vec::new(),
             unseen: Vec::new(),
             wanted: Vec::new(),
+            wanted_since: HashMap::new(),
             left: Vec::new(),
             claims: None,
             texts: Texts::new(),
@@ -524,6 +530,12 @@ impl Findings {
 
     pub fn wanted(&self) -> &[RemarkId] {
         &self.wanted
+    }
+
+    /// Whether the user has said after `then` that one of these has to be fixed.
+    pub fn is_wanted_since(&self, points: &[Open], then: Timestamp) -> bool {
+        let mut ids = points.iter().filter_map(id_of);
+        ids.any(|id| self.wanted_since.get(&id).is_some_and(|at| *at > then))
     }
 
     /// What to keep once the writer has given these `answers` about the points that it was

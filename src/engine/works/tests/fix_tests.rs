@@ -862,18 +862,13 @@ async fn words_that_the_user_has_corrected_are_reviewed_once_more() {
     assert_eq!(body, "Now names refunds");
     assert_eq!(again.data["earlier"][0]["state"], "open");
 
-    // They are still wrong. One look for each answer of the user is enough.
-    let (stage, id) = office([
-        finds(),
-        Turn::fixes(""),
-        says("still_there"),
-        Turn::fixes(""),
-    ])
-    .await;
+    // They are still wrong. One look for each answer of the user is enough, and the agent has
+    // had its try.
+    let (stage, id) = office([finds(), Turn::fixes(""), says("still_there")]).await;
     stage.until_held(id).await;
     stage.wish(id, Wish::Go).await;
     assert_eq!(stage.until_held(id).await.to_string(), WRONG_WORDS);
-    assert_eq!(jobs(&stage).len(), 6);
+    assert_eq!(jobs(&stage).len(), 5);
 }
 
 #[tokio::test(start_paused = true)]
