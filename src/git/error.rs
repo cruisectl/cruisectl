@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::branch::NameError;
-use super::given::NotGiven;
+use super::not_given::NotGiven;
 use super::push::DroppedBranch;
 use super::refused::Refused;
 use super::repo::Commit;

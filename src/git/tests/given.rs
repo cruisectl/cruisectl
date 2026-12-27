@@ -1,11 +1,13 @@
 //! Files that Git ignores, in a work folder all the same.
 
+use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use super::story::{Story, key_file};
-use super::world::has_sandbox;
+use super::world::{BRANCH, has_sandbox};
 use crate::git::stops::watch;
 use crate::git::{GitError, Given, NotGiven, WhyNot, give_copy};
 
@@ -43,6 +45,11 @@ pub fn is_other(given: &Given) -> Vec<bool> {
     given.files.iter().map(|file| file.is_other).collect()
 }
 
+fn rights(story: &Story, name: &str) -> u32 {
+    let data = fs::metadata(story.path(name)).expect("a file");
+    data.permissions().mode() & 0o777
+}
+
 /// The names in our part of the Git folder.
 pub fn ours(story: &Story) -> Vec<String> {
     let names = fs::read_dir(story.path(".git")).expect("a folder");
@@ -69,11 +76,8 @@ async fn an_ignored_file_is_copied() {
     assert_eq!(paths, [Path::new(FILE), Path::new("run.log")]);
     assert_eq!(is_other(&given), [false, false]);
     assert_eq!(story.read(FILE).as_deref(), Some(SECRET));
-    let mode = |name: &str| {
-        let data = fs::metadata(story.path(name)).expect("a file");
-        data.permissions().mode() & 0o777
-    };
-    assert_eq!((mode(FILE), mode("run.log")), (0o600, 0o700));
+    let modes = [FILE, "run.log"].map(|name| rights(&story, name));
+    assert_eq!(modes, [0o600, 0o700]);
     assert_eq!(story.status(), "");
     assert_eq!(story.tree().await, before);
     assert_eq!(ours(&story), ["cruisectl-given.json"]);
@@ -125,10 +129,16 @@ async fn an_ignored_file_that_git_knows_is_refused() {
     // Deleted there, but nobody has committed that yet.
     story.git(&["rm", "--quiet", "--cached", "tip.log"]);
 
-    // Git reads a sign at the start of a name as an order.
-    for name in ["logs/main.log", ":a.log", "tip.log", "staged.log"] {
+    for (name, expected) in [
+        ("logs/main.log", WhyNot::OnMain),
+        // Git reads a sign at the start of a name as an order.
+        (":a.log", WhyNot::OnMain),
+        ("tip.log", WhyNot::InBranch),
+        ("staged.log", WhyNot::InBranch),
+        ("total.rs", WhyNot::Known),
+    ] {
         let why = refusals(&story, &[name]).await;
-        assert_eq!(why, [(name.into(), WhyNot::Known)]);
+        assert_eq!(why, [(name.into(), expected)]);
     }
 }
 
@@ -328,7 +338,8 @@ async fn a_changed_copy_and_an_own_file_stay() {
     let given = give(&story, &[]).await.expect("give");
     assert_eq!(
         given.left,
-        ["config/.env.test", "own.log"].map(PathBuf::from)
+        [PathBuf::from(FILE)],
+        "the other one never was a copy"
     );
     assert!(story.read(FILE).is_some() && story.read("own.log").is_some());
 }
@@ -354,16 +365,48 @@ async fn a_copy_that_is_not_named_any_more_goes() {
 #[tokio::test]
 async fn a_copy_that_got_into_the_repo_stays_there() {
     let story = story().await;
+    let names = [FILE, "both.log", "tip.log"];
     original(&story, "both.log", "log\n");
-    give(&story, &[FILE, "both.log"]).await.expect("give");
-    story.git(&["add", "--force", FILE]);
+    original(&story, "tip.log", "log\n");
+    give(&story, &names).await.expect("give");
+    story.git(&["add", "--force", FILE, "tip.log"]);
     story.git(&["commit", "--quiet", "-m", "by hand"]);
     story.git(&["add", "--force", "both.log"]);
+    story.git(&["rm", "--quiet", "--cached", "tip.log"]);
 
+    // Nobody but the branch has them, so somebody has to look at that.
     let given = give(&story, &[]).await.expect("give");
+    assert_eq!(given.left, ["both.log", FILE, "tip.log"].map(PathBuf::from));
 
-    assert_eq!(given, Given::default());
-    assert_eq!(story.status(), "A  both.log");
+    let files = [FILE, "both.log", "tip.log"].map(|name| (name, "log\n"));
+    story.main_moves(&files, &[]).await;
+    assert_eq!(give(&story, &[]).await, Ok(Given::default()));
+    assert!(names.iter().all(|name| story.read(name).is_some()));
+}
+
+/// Taking copies away needs less than giving them.
+#[tokio::test]
+async fn copies_go_without_a_main_branch() {
+    let story = story().await;
+    give(&story, &[FILE]).await.expect("give");
+    let remove = ["update-ref", "-d", "refs/heads/main"];
+    story.world.git_in("remote", &remove);
+    let store = story.world.folders.store();
+    store.fetch().await.expect("fetch");
+
+    assert_eq!(give(&story, &[]).await, Ok(Given::default()));
+
+    assert_eq!(story.read(FILE), None);
+}
+
+#[tokio::test]
+async fn nothing_is_copied_while_somebody_works_on_the_story() {
+    let story = story().await;
+    let _lock = story.world.folders.lock(BRANCH).await.expect("lock");
+
+    assert_eq!(give(&story, &[FILE]).await, Err(GitError::AlreadyWorking));
+
+    assert_eq!(story.read(FILE), None);
 }
 
 #[tokio::test]
@@ -450,15 +493,261 @@ async fn the_content_is_nowhere_else() {
 async fn a_message_names_each_file_and_what_to_do() {
     let story = story().await;
     original(&story, "notes.txt", "mine\n");
-    let refused = give(&story, &["notes.txt", "gone\u{1b}.log", "total.rs"]).await;
+    let names = ["notes.txt", "gone\u{1b}.log", "total.rs", "../x", "../x"];
+    let refused = give(&story, &names).await;
     assert_eq!(
         refused.expect_err("refused").to_string(),
-        "No file was copied into the work folder. Missing in your folder of the repo: gone.log. \
-         Create them there, or don't name them any more. Already in the repo: total.rs. The work \
-         folder has them from there, so don't name them. Not ignored by Git, so they could get \
-         into a commit: notes.txt. Add them to .gitignore on the main branch and in the work \
-         folder."
+        "No file was copied this time. Outside of your folder of the repo, or in its Git folder: \
+         ../x. Name only files inside of it. Missing in your folder of the repo: gone.log. Create \
+         them there, or don't name them any more. Already in the repo: total.rs. The work folder \
+         has them from there, so don't name them. Not ignored by Git, so they could get into a \
+         commit: notes.txt. Add them to .gitignore on the main branch and in the work folder."
     );
+}
+
+/// The user has to hear that a copy can get into a push, or is on its way.
+#[tokio::test]
+async fn a_message_does_not_hide_that_a_copy_is_in_danger() {
+    let story = story().await;
+    give(&story, &[FILE]).await.expect("give");
+    let text = async || {
+        let refused = give(&story, &[FILE]).await;
+        refused.expect_err("refused").to_string()
+    };
+
+    let rules = story.read(".gitignore").expect("rules");
+    story.write(".gitignore", "*.log\n");
+    assert_eq!(
+        text().await,
+        "No file was copied this time. Already in the work folder, but not ignored by Git, so a \
+         commit could take them: config/.env.test. Add them to .gitignore on the main branch and \
+         in the work folder, or delete them there."
+    );
+
+    story.write(".gitignore", rules);
+    story.git(&["add", "--force", FILE]);
+    let in_branch = "No file was copied this time. In a commit of the story's branch, or marked \
+                     for the next one, but not on the main branch: config/.env.test. If they \
+                     hold secrets, take them out there before anybody pushes. If they belong to \
+                     the story, don't name them any more.";
+    assert_eq!(text().await, in_branch);
+    story.git(&["commit", "--quiet", "-m", "by an agent"]);
+    assert_eq!(text().await, in_branch);
+
+    story.git(&["reset", "--quiet", "HEAD~1"]);
+    story.main_moves(&[(FILE, SECRET)], &[]).await;
+    assert_eq!(
+        text().await,
+        "No file was copied this time. On the main branch, but not in this branch: \
+         config/.env.test. The repo decides about them, so don't name them. If the branch is only \
+         older, merge the main branch into it."
+    );
+}
+
+/// They could make Git take the other copies.
+#[tokio::test]
+async fn files_with_rules_for_git_are_refused() {
+    let story = story().await;
+    let rules = "/config/*\n.git*\n.GIT*\n";
+    story.main_moves(&[(".gitignore", rules)], &[FILE]).await;
+    story.write(".gitignore", rules);
+    story.git(&["commit", "--quiet", "--all", "-m", "rules"]);
+    original(&story, FILE, SECRET);
+    let names = [
+        "config/.gitignore",
+        "config/.gitattributes",
+        ".gitmodules",
+        "config/.GitIgnore",
+    ];
+    for name in names {
+        original(&story, name, "!.env.test\n");
+    }
+
+    let why = refusals(&story, &[&names[..], &[FILE]].concat()).await;
+
+    assert_eq!(why, names.map(|name| (name.into(), WhyNot::Rules)));
+    assert_eq!((story.read(FILE), story.status()), (None, String::new()));
+}
+
+/// The sandbox shows an empty folder there, and other rules count.
+#[tokio::test]
+async fn a_file_in_a_submodule_is_refused() {
+    let story = story().await;
+    let id = story.world.commit_of("repo", "HEAD");
+    let add = |folder: &Path, path: &str| {
+        let entry = format!("160000,{id},{path}");
+        let words = ["update-index", "--add", "--cacheinfo", &entry];
+        story.world.git_in(folder, &words);
+    };
+    add(Path::new("repo"), "libs/main");
+    story.push_main("a submodule").await;
+    add(story.folder.path(), "libs/tip");
+    story.git(&["commit", "--quiet", "-m", "another"]);
+    story.git(&["update-index", "--force-remove", "libs/tip"]);
+    add(story.folder.path(), "staged");
+
+    for name in [
+        "libs/main/a/.env.test",
+        "libs/tip/.env.test",
+        "staged/.env.test",
+    ] {
+        original(&story, name, SECRET);
+        let why = refusals(&story, &[name]).await;
+        assert_eq!(why, [(name.into(), WhyNot::Submodule)]);
+        assert_eq!(story.read(name), None);
+    }
+    original(&story, "libs/.env.test", SECRET);
+    give(&story, &["libs/.env.test"])
+        .await
+        .expect("beside them");
+}
+
+/// Also if the user has copied it by hand.
+#[tokio::test]
+async fn only_the_user_can_read_a_copy_that_was_there() {
+    let story = story().await;
+    original(&story, "run.log", "a script\n");
+    let set = |path: PathBuf, mode| {
+        fs::set_permissions(path, PermissionsExt::from_mode(mode)).expect("chmod");
+    };
+    set(story.world.path("repo/run.log"), 0o755);
+    for mode in [0o644, 0o666] {
+        for name in [FILE, "run.log"] {
+            let text = fs::read(story.world.path("repo").join(name)).expect("read");
+            story.write(name, text);
+            set(story.path(name), mode);
+        }
+
+        let given = give(&story, &[FILE, "run.log"]).await.expect("give");
+
+        assert_eq!(is_other(&given), [false, false]);
+        assert_eq!(
+            [FILE, "run.log"].map(|name| rights(&story, name)),
+            [0o600, 0o700]
+        );
+    }
+    story.write(FILE, "own\n");
+    set(story.path(FILE), 0o644);
+    give(&story, &[FILE]).await.expect("give");
+    assert_eq!(rights(&story, FILE), 0o644, "that one isn't ours");
+}
+
+/// Its name says it, whatever the link is called.
+#[tokio::test]
+async fn a_link_does_not_hide_a_secret() {
+    let story = story().await;
+    let link = |name: &str| {
+        let link = story.world.path("repo").join(name);
+        symlink(story.world.path("repo").join(FILE), link).expect("link");
+    };
+    link("run.log");
+
+    let given = give(&story, &["run.log"]).await.expect("give");
+
+    assert!(given.files[0].may_be_secret);
+}
+
+/// Nobody else has it, although we have copied the same text once.
+#[tokio::test]
+async fn an_older_value_that_the_user_puts_back_stays() {
+    let story = story().await;
+    give(&story, &[FILE]).await.expect("give");
+    original(&story, FILE, "VALUE=new\n");
+    give(&story, &[FILE]).await.expect("give");
+    story.write(FILE, SECRET);
+
+    let given = give(&story, &[FILE]).await.expect("give");
+    assert_eq!(is_other(&given), [true]);
+    let given = give(&story, &[]).await.expect("give");
+    assert_eq!(given.left, [PathBuf::from(FILE)]);
+    assert_eq!(story.read(FILE).as_deref(), Some(SECRET));
+}
+
+#[tokio::test]
+async fn a_file_that_never_was_a_copy_is_not_called_one() {
+    let story = story().await;
+    story.write(FILE, "own\n");
+    give(&story, &[FILE]).await.expect("give");
+    // As the original was then, though it was never copied.
+    story.write(FILE, SECRET);
+    original(&story, FILE, "VALUE=new\n");
+    let given = give(&story, &[FILE]).await.expect("give");
+    assert_eq!(is_other(&given), [true]);
+    assert_eq!(give(&story, &[]).await, Ok(Given::default()));
+
+    fs::remove_file(story.path(FILE)).expect("delete");
+    for is_deleted_by_hand in [false, true] {
+        give(&story, &[FILE]).await.expect("give");
+        if is_deleted_by_hand {
+            fs::remove_file(story.path(FILE)).expect("delete");
+        }
+        give(&story, &[]).await.expect("give");
+        assert_eq!(story.read(FILE), None);
+        story.write(FILE, "own\n");
+        assert_eq!(give(&story, &[]).await, Ok(Given::default()));
+        fs::remove_file(story.path(FILE)).expect("delete");
+    }
+}
+
+/// While they are there, new and old files lie in folders that nobody else can enter.
+#[tokio::test]
+async fn the_folders_on_the_way_are_closed() {
+    let story = story().await;
+    give(&story, &[FILE]).await.expect("give");
+    original(&story, FILE, "VALUE=new\n");
+    let folders = ["new", "old"].map(|name| story.path(".git/cruisectl-given").join(name));
+    let seen = Rc::new(Cell::new([false; 2]));
+    let mark = Rc::clone(&seen);
+    let look = move || {
+        let is_there = folders.each_ref().map(|folder| {
+            let mode = fs::metadata(folder).ok()?.permissions().mode();
+            assert_eq!(mode & 0o077, 0, "{}", folder.display());
+            Some(())
+        });
+        let [new, old] = mark.get();
+        mark.set([new || is_there[0].is_some(), old || is_there[1].is_some()]);
+    };
+
+    watch(look, give(&story, &[FILE])).await.expect("give");
+
+    assert_eq!(seen.get(), [true, true]);
+}
+
+/// Another program can swap a folder for a link while we read.
+#[tokio::test]
+async fn a_folder_that_becomes_a_link_leads_nowhere() {
+    let story = story().await;
+    let repo = story.world.path("repo");
+    original(&story, "local/a", "inside\n");
+    story.world.write("home/a", "outside\n");
+    let copy = story.world.path("copy");
+    for after in 0.. {
+        fs::create_dir(&copy).expect("folder");
+        let count = Rc::new(Cell::new(0));
+        let (steps, place) = (Rc::clone(&count), repo.join("local"));
+        let (aside, elsewhere) = (repo.join("aside"), story.world.path("home"));
+        let swap = move || {
+            if steps.get() == after {
+                fs::rename(&place, &aside).expect("aside");
+                symlink(&elsewhere, &place).expect("link");
+            }
+            steps.set(steps.get() + 1);
+        };
+
+        let given = watch(swap, give_copy(&copy, &repo, &["local/a".into()])).await;
+
+        let text = fs::read_to_string(copy.join("local/a")).ok();
+        if count.get() <= after {
+            assert_eq!(text.as_deref(), Some("inside\n"));
+            assert!(after > 1, "never in between");
+            return;
+        }
+        assert_ne!(text.as_deref(), Some("outside\n"), "{after}");
+        assert_eq!(given.is_ok(), text.is_some(), "{after}");
+        fs::remove_file(repo.join("local")).expect("delete");
+        fs::rename(repo.join("aside"), repo.join("local")).expect("back");
+        fs::remove_dir_all(&copy).expect("delete");
+    }
 }
 
 /// A copy for tests has what an agent has committed, so also its links.
@@ -485,6 +774,13 @@ async fn a_copy_for_tests_gets_them_from_the_user() {
         fs::read_to_string(copy.join(FILE)).ok().as_deref(),
         Some(SECRET)
     );
+
+    // The one of the commit counts then, also for what is in it.
+    original(&story, "run.log", "log\n");
+    fs::write(copy.join("run.log"), key_file("PRIVATE KEY")).expect("write");
+    let given = give("run.log").await.expect("give");
+    assert_eq!(is_other(&given), [true]);
+    assert!(given.files[0].may_be_secret);
 
     fs::remove_dir_all(copy.join("config")).expect("delete");
     symlink(&elsewhere, copy.join("config")).expect("link");
