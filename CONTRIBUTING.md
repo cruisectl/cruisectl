@@ -15,7 +15,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt
 ```
 
-New behavior needs a test.
+New behavior needs a test. [How the code fits together](docs/architecture.md) shows where things are.
 
 ## Quality gates
 
