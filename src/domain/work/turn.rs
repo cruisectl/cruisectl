@@ -231,6 +231,9 @@ impl Turn<'_> {
             next
         } else if work.pushed.is_some() && work.reviewed != work.pushed {
             self.go_to(work, Step::AskCopilot)
+        } else if !work.refused_notes.is_empty() {
+            // Before GitHub has its say, since the user may want another round.
+            self.ask_about_notes(work)
         } else {
             Next::rest(self.wait(work, Why::ChecksStarting))
         }

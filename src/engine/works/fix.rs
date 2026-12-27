@@ -187,7 +187,11 @@ impl Words {
             Ok(read) => read,
             Err(why) => return no_answer(&why.to_string()),
         };
-        built.answers = read.answers;
+        let is_note = |answer: &Answer| matches!(answer.point, Open::Noted { .. });
+        // What the user has noted and what came of it is only for them, so no reviewer hears
+        // of it.
+        let (of_notes, comments) = read.answers.into_iter().partition(is_note);
+        built.answers = comments;
         let to_know = [
             self.changed_all_the_same(given, &built.answers),
             self.not_heard(given),
@@ -203,6 +207,7 @@ impl Words {
             how: Settled::Rejected(one.reason),
         });
         built.answers.extend(against);
+        built.answers.extend::<Vec<Answer>>(of_notes);
         Reading::Built(built)
     }
 

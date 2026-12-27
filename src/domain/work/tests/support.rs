@@ -99,6 +99,22 @@ pub fn files(tree: Tree) -> Yield {
     }
 }
 
+pub fn with_answers(tree: Tree, all: Vec<Answer>) -> Yield {
+    Yield::Files {
+        tree,
+        answers: all,
+        not_told: Vec::new(),
+        to_know: None,
+    }
+}
+
+/// What a good agent says about a note of the user.
+pub fn changed(point: &Open) -> Option<Answer> {
+    let how = Settled::Changed("Renamed it.".into());
+    let point = point.clone();
+    matches!(point, Open::Noted { .. }).then_some(Answer { point, how })
+}
+
 /// Looks every minute from the first one to the last one, each time with this.
 pub fn looks_on(work: Work, event: impl Fn(&Work) -> Event, from: i64, to: i64) -> Work {
     (from..=to).fold(work, |work, minute| {
@@ -120,7 +136,10 @@ pub fn good(work: &Work) -> Yield {
         },
         Step::Readiness => Yield::Judged(Readiness::Ready.into()),
         Step::Plan => Yield::Plan("First the form".into()),
-        Step::Build | Step::Fix => files(tree),
+        Step::Build | Step::Fix => {
+            let told = &work.step.as_ref().expect("a step").before.told;
+            with_answers(tree, told.iter().filter_map(changed).collect())
+        }
         Step::Test => Yield::Tested {
             tree: last_files(work),
             passed: true,

@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::turn::Turn;
-use super::user::with_order;
-use super::{Next, Open, Work};
+use super::user::{new_rounds, start_afresh, with_order};
+use super::{Answer, Hold, Need, Next, Open, OrderId, Settled, Work};
 use crate::clean::clean;
 use crate::domain::{LineRemark, Sha};
 
@@ -18,6 +18,28 @@ pub struct Noted {
     /// The code has changed since, and nobody knows for sure where its lines are now.
     #[serde(default)]
     pub may_not_fit: bool,
+    /// The agent has refused it, and the user still wants it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_wanted: bool,
+}
+
+/// A note that the agent did nothing about. It isn't open any more, but only the user can
+/// settle it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefusedNote {
+    pub id: OrderId,
+    pub note: Noted,
+    /// What the agent says about it. `None` if it says nothing.
+    pub reason: Option<String>,
+}
+
+impl RefusedNote {
+    pub fn point(&self) -> Open {
+        Open::Noted {
+            id: self.id,
+            note: self.note.clone(),
+        }
+    }
 }
 
 /// Why an agent can't get these notes.
@@ -64,7 +86,9 @@ impl Work {
     /// since it comes back if that fails.
     pub fn new_notes(&self, notes: Vec<Noted>) -> Vec<Noted> {
         let is_known = |new: &Noted| {
-            let mut known = notes_in(&self.open).chain(notes_in(&self.carried_out));
+            let refused = self.refused_notes.iter().map(|refused| &refused.note);
+            let known = notes_in(&self.open).chain(notes_in(&self.carried_out));
+            let mut known = known.chain(refused);
             known.any(|old| old.note.is_same(&new.note))
         };
         let mut notes = notes;
@@ -76,6 +100,41 @@ impl Work {
     /// no doubt: their page can be behind.
     pub fn is_ahead_of(&self, one: &Noted) -> bool {
         !one.may_not_fit && one.commit != self.pushed
+    }
+
+    /// The work after an agent came to its end that was told of these points. A note that it
+    /// says nothing about is as good as refused: nobody knows whether anything was done.
+    pub(super) fn with_refused_notes(self, told: &[Open], answers: &[Answer]) -> Self {
+        let said = |point: &Open| {
+            let mut answers = answers.iter().filter(|answer| answer.point == *point);
+            answers.next().map(|answer| &answer.how)
+        };
+        let refused = self.open.iter().filter_map(|point| {
+            let Open::Noted { id, note } = point else {
+                return None;
+            };
+            let reason = match said(point) {
+                _ if !told.contains(point) => return None,
+                Some(Settled::Fixed | Settled::Changed(_)) => return None,
+                Some(Settled::Rejected(reason)) => Some(reason),
+                None => None,
+            };
+            let reason = reason.filter(|reason| !clean(reason).trim().is_empty());
+            Some(RefusedNote {
+                id: *id,
+                note: note.clone(),
+                reason: reason.cloned(),
+            })
+        });
+        let refused: Vec<RefusedNote> = refused.collect();
+        let is_refused = |id: OrderId| refused.iter().any(|one| one.id == id);
+        let mut work = self;
+        work.open
+            .retain(|point| !point.order().is_some_and(is_refused));
+        // If the user still wants it, somebody has to begin with it anew.
+        work.begun.retain(|id| !is_refused(*id));
+        work.refused_notes.extend(refused);
+        work
     }
 
     /// Why the agent of this work can't get these notes too.
@@ -95,6 +154,43 @@ impl Work {
 }
 
 impl Turn<'_> {
+    /// Asks about the notes that the agent has refused.
+    pub(super) fn ask_about_notes(self, work: Work) -> Next {
+        let points = work.refused_notes.iter().map(RefusedNote::point).collect();
+        self.ask(work, Need::NotesRefused(points))
+    }
+
+    /// The user leaves the note with this number as it is, or wants it all the same. The agent
+    /// begins once they have decided about all of them.
+    pub(super) fn decide_note(self, work: Work, id: OrderId, is_wanted: bool) -> Next {
+        let is_it = |one: &RefusedNote| one.id == id;
+        let Some(at) = work.refused_notes.iter().position(is_it) else {
+            return Next::rest(work);
+        };
+        let mut work = work;
+        let RefusedNote { id, note, .. } = work.refused_notes.remove(at);
+        if is_wanted {
+            let may_not_fit = note.may_not_fit || work.is_ahead_of(&note);
+            let note = Noted {
+                is_wanted,
+                may_not_fit,
+                ..note
+            };
+            work.open.push(Open::Noted { id, note });
+        }
+        let Some(Hold::Needs(Need::NotesRefused(asked))) = &mut work.hold else {
+            return Next::rest(work);
+        };
+        asked.retain(|point| point.order() != Some(id));
+        if !asked.is_empty() {
+            Next::rest(work)
+        } else if work.open.iter().any(|point| point.order().is_some()) {
+            self.begin_with(work, |work| work)
+        } else {
+            self.look_anew(new_rounds(start_afresh(work)))
+        }
+    }
+
     /// `text` can be blank if there are notes.
     pub(super) fn send_notes(self, work: Work, text: &str, notes: &[Noted]) -> Next {
         let notes = work.new_notes(notes.to_vec());

@@ -15,7 +15,7 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::work::{HandOver, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest};
 use crate::domain::{LineRemark, Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
@@ -271,6 +271,13 @@ impl Host {
                     return Err(NO_REASON.into());
                 }
                 return self.works.accept(work, checks, reason).await;
+            }
+            UserWish::Decide {
+                point: point @ Open::Noted { .. },
+                leave,
+            } => {
+                let is_wanted = leave.is_none();
+                return self.works.decide_note(work, point, is_wanted).await;
             }
             UserWish::Decide { point, leave } => {
                 let decision = match leave {

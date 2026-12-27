@@ -112,7 +112,8 @@ pub fn read_answers(
     for (number, asked) in (1..).zip(asked) {
         let about: Vec<&RawAnswer> = all.iter().filter(|one| one.number == number).collect();
         let point = asked.clone();
-        match settled(&about) {
+        let is_note = matches!(asked, Open::Noted { .. });
+        match settled(&about, is_note) {
             Some(Settled::Rejected(reason)) => match is_wanted(asked, findings) {
                 Some(true) => read.against_user.push(Rejection { point, reason }),
                 Some(false) => {
@@ -138,20 +139,24 @@ fn is_wanted(point: &Open, findings: &[AiFinding]) -> Option<bool> {
     Some(finding.decision == Some(Decision::Wants))
 }
 
-/// What all answers to one comment say together.
-fn settled(about: &[&RawAnswer]) -> Option<Settled> {
+/// What all answers to one comment say together. What has changed is only told to the user
+/// for their own notes: a comment of an AI gets the commit as its answer.
+fn settled(about: &[&RawAnswer], is_note: bool) -> Option<Settled> {
     let how = about.first()?.how;
     if about.iter().any(|one| one.how != how) {
         return None;
     }
-    if how == RawHow::Fixed {
+    if how == RawHow::Fixed && !is_note {
         return Some(Settled::Fixed);
     }
     let reasons = about.iter().filter_map(|one| one.reason.as_deref());
     let reasons = reasons.filter(|reason| !is_placeholder(reason));
     let reasons = reasons.collect::<Vec<_>>().join(" ");
-    let reason = Said::of(&reasons)?;
-    Some(Settled::Rejected(reason.as_str().to_owned()))
+    let reason = Said::of(&reasons).map(|reason| reason.as_str().to_owned());
+    match how {
+        RawHow::Fixed => Some(reason.map_or(Settled::Fixed, Settled::Changed)),
+        RawHow::Rejected => reason.map(Settled::Rejected),
+    }
 }
 
 /// What AIs write where they have nothing to say.
@@ -199,7 +204,7 @@ pub fn settle_findings(
                 let fix = fix.filter(|fix| **fix != finding.seen)?;
                 return Some(FindingState::Fixed(fix.clone()));
             }
-            (None, None) => return None,
+            (None, Some(Settled::Changed(_)) | None) => return None,
         };
         if finding.decision == Some(Decision::Wants) {
             return None;

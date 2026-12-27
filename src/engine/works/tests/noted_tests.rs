@@ -7,9 +7,188 @@ use super::review_tests::*;
 use super::*;
 use crate::domain::samples::{noted, sha};
 
+const WHY_NOT: &str = "The name is used elsewhere.";
+
+/// The answer to the first note.
+fn says_of_note(adds: &'static str, how: &str, reason: &str) -> Turn {
+    let answers = json!([{ "number": 1, "how": how, "reason": reason }]);
+    Turn {
+        adds,
+        ..Turn::answers(json!({ "cannot": null, "answers": answers }))
+    }
+}
+
+fn note(number: u128, body: &str) -> Noted {
+    let mut note = noted();
+    note.note.id = uuid::Uuid::from_u128(number);
+    note.note.body = body.into();
+    note
+}
+
+/// A clean work that gets these notes, and what the agents do then.
+async fn with_notes(turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
+    let turns = [finds_nothing()].into_iter().chain(turns);
+    let (stage, id) = office(turns).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let text = String::new();
+    stage.wish(id, Wish::SendNotes { text, notes }).await;
+    (stage, id)
+}
+
+async fn seen(stage: &Stage, id: WorkId) -> Vec<(String, NoteEnd)> {
+    let page = stage.works.page(id).await.expect("a page");
+    assert_eq!(page.earlier_notes, 0);
+    let notes = page.notes.into_iter().map(|note| (note.text, note.end));
+    notes.collect()
+}
+
+fn asks(points: &Work) -> Vec<Open> {
+    match &points.hold {
+        Some(Hold::Needs(Need::NotesRefused(open))) => open.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_says_what_became_of_each_note() {
+    let answers = json!([
+        { "number": 1, "how": "fixed", "reason": "Named \u{1b}[1mit." },
+        { "number": 2, "how": "rejected", "reason": WHY_NOT },
+    ]);
+    let mixed = Turn {
+        adds: "+name",
+        ..Turn::answers(json!({ "cannot": null, "answers": answers }))
+    };
+    let notes = vec![
+        note(1, "Rename it."),
+        note(2, "Why?"),
+        note(3, "And\u{1b}[1m this?"),
+    ];
+    let (stage, id) = with_notes(vec![mixed, finds_nothing()], notes).await;
+    stage.until_step(id, Step::Fix).await;
+    let open = |text: &str| (text.to_owned(), NoteEnd::Open);
+    let all = [open("Rename it."), open("Why?"), open("And[1m this?")];
+    assert_eq!(seen(&stage, id).await, all);
+
+    stage.until_held(id).await;
+    let work = stage.work(id);
+    assert_eq!(asks(&work).len(), 2);
+    let commit = work.pushed.clone().expect("a commit").short();
+    let changed = NoteEnd::Changed {
+        words: Some("Named [1mit.".into()),
+        commit: Some(commit),
+    };
+    let expected = [
+        ("Rename it.".into(), changed.clone()),
+        ("Why?".into(), NoteEnd::Refused(Some(WHY_NOT.into()))),
+        ("And[1m this?".into(), NoteEnd::Refused(None)),
+    ];
+    assert_eq!(seen(&stage, id).await, expected);
+    let page = stage.works.page(id).await.expect("a page");
+    assert_eq!(
+        page.notes[0].place,
+        "src/card.rs:1-3 (the code may have changed)"
+    );
+    let asked = page.to_settle.expect("a question");
+    assert_eq!(asked.since, work.since);
+    let Unsettled::Notes(asked) = asked.what else {
+        panic!("another question");
+    };
+    let reasons: Vec<_> = asked.iter().map(|one| one.reason.as_deref()).collect();
+    assert_eq!(reasons, [Some(WHY_NOT), None]);
+
+    for (point, note) in asks(&work).into_iter().zip(1..) {
+        assert_eq!(stage.works.decide_note(id, point, false).await, Ok(()));
+        let ends = seen(&stage, id).await;
+        assert!(matches!(ends[note].1, NoteEnd::Left(_)), "{ends:?}");
+    }
+    stage.until_phase(id, Phase::Clean).await;
+    let ends = seen(&stage, id).await;
+    assert_eq!(ends[0].1, changed);
+    assert_eq!(ends[1].1, NoteEnd::Left(Some(WHY_NOT.into())));
+    assert_eq!(ends[2].1, NoteEnd::Left(None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_note_that_the_user_still_wants_is_done_in_the_next_round() {
+    let turns = vec![
+        says_of_note("", "rejected", WHY_NOT),
+        says_of_note("+name", "fixed", "Named it."),
+        finds_nothing(),
+    ];
+    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+    stage.until_held(id).await;
+    let point = asks(&stage.work(id)).remove(0);
+    assert_eq!(
+        stage.works.decide_note(id, point.clone(), true).await,
+        Ok(())
+    );
+    assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Open);
+    // It isn't asked any more.
+    assert!(stage.works.decide_note(id, point, true).await.is_err());
+
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(fix(&stage).data["line_comments"][0]["user_wants"], true);
+    let ends = seen(&stage, id).await;
+    let commit = stage.work(id).pushed.map(|commit| commit.short());
+    let words = Some("Named it.".into());
+    assert_eq!(
+        ends,
+        [("Rename it.".into(), NoteEnd::Changed { words, commit })]
+    );
+}
+
+/// The agent says that it did something, but the files are the same.
+#[tokio::test(start_paused = true)]
+async fn a_note_without_a_change_is_never_called_done() {
+    let turns = vec![
+        says_of_note("", "fixed", "Named it."),
+        Turn::builds("+other"),
+        finds_nothing(),
+    ];
+    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+    stage.until_held(id).await;
+    assert!(matches!(
+        stage.work(id).hold,
+        Some(Hold::Needs(Need::NoProgress { .. }))
+    ));
+    assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Open);
+    // The user goes on without it, and later the agent changes something else.
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Dropped);
+    stage
+        .wish(id, Wish::SendBack("Something else".into()))
+        .await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(seen(&stage, id).await[0].1, NoteEnd::Dropped);
+}
+
+/// The reviewer would look for it and tell others.
+#[tokio::test(start_paused = true)]
+async fn no_reviewer_hears_of_a_note_or_its_answer() {
+    let turns = vec![says_of_note("+name", "fixed", "Named it."), finds_nothing()];
+    let (stage, id) = with_notes(turns, vec![note(1, "Rename it.")]).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let review = jobs(&stage).pop().expect("a review");
+    let told = format!("{:?}{}", review.data, review.instructions);
+    for part in ["Rename it", "Named it", "line_comments"] {
+        assert!(!told.contains(part), "{part} in {told}");
+    }
+    let saved = notes(&stage, id);
+    let saved = serde_json::to_string(&saved).expect("JSON");
+    assert!(!saved.contains("Rename it"), "{saved}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn notes_reach_the_agent_as_data_beside_the_text() {
-    let turns = [finds_nothing(), Turn::builds("+name"), finds_nothing()];
+    let turns = [
+        finds_nothing(),
+        says_of_note("+name", "fixed", "Named it."),
+        finds_nothing(),
+    ];
     let (stage, id) = office(turns).await;
     stage.until_phase(id, Phase::Clean).await;
     let mut note = noted();
@@ -24,6 +203,7 @@ async fn notes_reach_the_agent_as_data_beside_the_text() {
 
     let fix = fix(&stage);
     let expected = json!([{
+        "number": 1,
         "text": format!("Rename it, not {TOKEN}.[31m"),
         "file": "src/card.rs",
         "from_line": 1,

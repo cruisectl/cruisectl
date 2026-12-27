@@ -106,13 +106,15 @@ pub use hold::{
 };
 pub use judge::{Verdict, judge};
 pub use next::next;
-pub use noted::{LONGEST_NOTED, MOST_NOTED, NotNoted, Noted};
+pub use noted::{LONGEST_NOTED, MOST_NOTED, NotNoted, Noted, RefusedNote};
 pub use order_text::{
     FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
     answers_shape, fix_order, needs_code, read_answers, settle_findings,
 };
 pub use own_words::OwnWords;
-pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage};
+pub use page::{
+    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage,
+};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
 pub use points::{failed_checks, page_of};

@@ -88,8 +88,8 @@ pub struct FixOrder {
     pub explains: String,
     /// What to do about them, and how to answer.
     pub task: String,
-    /// The comments that the agent has to answer, by their number in the order,
-    /// from 1. [`read_answers`] needs them.
+    /// The comments and then the notes of the user that the agent has to answer, by their
+    /// number in the order, from 1. [`read_answers`] needs them.
     pub asked: Vec<Open>,
     /// The points that aren't in the order. They stay open.
     pub not_told: Vec<(Open, NotTold)>,
@@ -132,7 +132,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let mut named = HashSet::new();
     let mut unmerged = None;
     let mut picked: Vec<Value> = Vec::new();
-    let mut noted: Vec<Value> = Vec::new();
+    let mut noted: Vec<(Open, Value)> = Vec::new();
     for (index, point) in told.iter().enumerate() {
         if told[..index].contains(point) {
             continue;
@@ -165,7 +165,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
                 continue;
             }
             Open::Noted { note, .. } => {
-                noted.push(comments::noted(note, &texts));
+                noted.push((point.clone(), comments::noted(note, &texts)));
                 continue;
             }
             Open::Wish { .. } | Open::Undo { .. } | Open::Weakened(_) => Err(NotTold::Elsewhere),
@@ -208,9 +208,19 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         let picked = picked.into();
         order.add("picked_comments", picked, words::PICKED, words::FIX_PICKED);
     }
-    if !noted.is_empty() {
-        let noted = noted.into();
+    let mut asked: Vec<Open> = comments.into_iter().map(|(point, _)| point).collect();
+    let (has_comments, has_notes) = (!asked.is_empty(), !noted.is_empty());
+    if has_notes {
+        // The answers name all of them by one count.
+        let (points, noted): (Vec<Open>, Vec<Value>) = noted.into_iter().unzip();
+        let numbered = (asked.len() + 1..).zip(noted);
+        let noted = numbered.map(|(number, mut note)| {
+            note["number"] = number.into();
+            note
+        });
+        let noted = noted.collect();
         order.add("line_comments", noted, words::NOTED, words::FIX_NOTED);
+        asked.extend(points);
     }
     if !files.is_empty() {
         let files = conflicts(&files, &texts);
@@ -218,8 +228,12 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     } else if let Some(point) = unmerged {
         not_told.push((point.clone(), NotTold::NotMerged));
     }
-    let asked = comments.into_iter().map(|(point, _)| point);
-    order.end(asked.collect(), not_told)
+    let answers = [
+        has_comments.then_some(words::ANSWERS),
+        has_notes.then_some(words::NOTED_ANSWERS),
+        asked.is_empty().then_some(words::NO_ANSWERS),
+    ];
+    order.end(answers.into_iter().flatten(), asked, not_told)
 }
 
 /// How many of the comments fit into one order. The first one always does, since
@@ -270,15 +284,16 @@ impl Writer {
         self.tasks.push(task);
     }
 
-    fn end(mut self, asked: Vec<Open>, not_told: Vec<(Open, NotTold)>) -> FixOrder {
+    /// `answers` is how to answer, if there is anything to do.
+    fn end(
+        mut self,
+        answers: impl Iterator<Item = &'static str>,
+        asked: Vec<Open>,
+        not_told: Vec<(Open, NotTold)>,
+    ) -> FixOrder {
         if !self.tasks.is_empty() {
-            let is_asked = !asked.is_empty();
             self.tasks.insert(0, words::TASK);
-            self.tasks.push(if is_asked {
-                words::ANSWERS
-            } else {
-                words::NO_ANSWERS
-            });
+            self.tasks.extend(answers);
         }
         FixOrder {
             data: self.data,

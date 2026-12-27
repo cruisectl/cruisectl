@@ -108,7 +108,9 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::PrClosed(_)
         | Need::ConflictUnclear
         | Need::Unproven(_)
-        | Need::WaitedTooLong(_) => Vec::new(),
+        | Need::WaitedTooLong(_)
+        // The page has them with what the agent says.
+        | Need::NotesRefused(_) => Vec::new(),
     }
 }
 

@@ -27,6 +27,10 @@ impl Turn<'_> {
             Wish::HandBack(tree) => self.take_back(work, tree),
             Wish::Accept(ids) => self.accept(work, ids),
             Wish::Undo => self.undo(work),
+            Wish::Decide {
+                point: Open::Noted { id, .. },
+                is_wanted,
+            } => self.decide_note(work, *id, *is_wanted),
             Wish::Decide { point, is_wanted } => self.decide(work, point, *is_wanted),
             Wish::AskCopilot => self.ask_copilot(work),
             Wish::WithoutCopilot => self.without_copilot(work),
@@ -159,7 +163,7 @@ impl Turn<'_> {
     }
 
     /// An answer from a window that still shows the time before doesn't count any more.
-    fn look_anew(self, work: Work) -> Next {
+    pub(super) fn look_anew(self, work: Work) -> Next {
         let since = after_that(work.since, self.now);
         let next = self.check(work);
         Next {
@@ -282,9 +286,9 @@ impl Turn<'_> {
         };
         match hold {
             // These need more than a yes.
-            Hold::TakenOver | Hold::Weakened(_) | Hold::Needs(Need::Disputed(_)) => {
-                Next::rest(work)
-            }
+            Hold::TakenOver
+            | Hold::Weakened(_)
+            | Hold::Needs(Need::Disputed(_) | Need::NotesRefused(_)) => Next::rest(work),
             Hold::AskPush if needs_a_word(&work) => self.ask_to_finish(work),
             Hold::AskPush => self.go_at_once(start_afresh(work), Step::Push),
             Hold::Paused => self.resume(Work { hold: None, ..work }),
@@ -432,7 +436,7 @@ fn is_about_files(hold: &Hold) -> bool {
 
 /// Free of its hold and of the tries before it. Whoever goes on after a question
 /// has read it.
-fn start_afresh(work: Work) -> Work {
+pub(super) fn start_afresh(work: Work) -> Work {
     let files = if work.hold.as_ref().is_some_and(is_about_files) {
         work.files.answered()
     } else {

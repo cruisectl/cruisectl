@@ -32,6 +32,7 @@ mod questions;
 mod readiness;
 mod review;
 mod saying;
+mod seen_notes;
 mod sent;
 mod settle;
 mod shelf;
@@ -326,6 +327,23 @@ impl Works {
         let note = known.decision_note(&point, &finding, decision, now);
         let wish = Wish::Decide { point, is_wanted };
         self.send(id, wish, Said::Decision(note)).await
+    }
+
+    /// Has a note of the user done that the agent did nothing about, or leaves it.
+    pub async fn decide_note(
+        &self,
+        id: WorkId,
+        point: Open,
+        is_wanted: bool,
+    ) -> Result<(), String> {
+        self.check_loaded()?;
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        if !work.refused_notes.iter().any(|one| one.point() == point) {
+            return Err(NOTHING_CHANGED.into());
+        }
+        self.wish(id, Wish::Decide { point, is_wanted }).await
     }
 
     /// Has an agent look into this comment of a person.

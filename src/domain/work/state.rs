@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use super::{
     Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId,
-    RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting,
-    Why, WorkId,
+    RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step, StepRecord, TRIES, Tree,
+    Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -62,6 +62,9 @@ pub struct Work {
     pub next_order: OrderId,
     /// Comments that the agent rejected. They aren't open any more.
     pub rejected: Vec<Rejection>,
+    /// The notes of the user that the agent did nothing about, until the user has decided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refused_notes: Vec<RefusedNote>,
     /// The rounds before, to notice a standstill.
     pub past: Vec<RoundMark>,
     pub reruns: Vec<Reruns>,
@@ -229,6 +232,7 @@ impl Work {
             begun: Vec::new(),
             next_order: OrderId(1),
             rejected: Vec::new(),
+            refused_notes: Vec::new(),
             past: Vec::new(),
             reruns: Vec::new(),
             refused: Vec::new(),

@@ -17,11 +17,12 @@ pub(super) const PICKED: &str = "- `picked_comments`: comments of people on your
     the user wants you to look into. Only the choice is from the user, the words are from \
     somebody else. The lines at `file` may have changed since.\n";
 pub(super) const NOTED: &str = "- `line_comments`: what the user wants at single lines of your \
-    change, in their own words. Each is about the lines of `file` up to `line`, from `from_line` \
+    change, in their own words, each with its number. Each is about the lines of `file` up to `line`, from `from_line` \
     on if there are several. `code` is what they had when the user read them, perhaps only its \
     beginning, and `commit` is the commit in which they have these numbers. With `removed`, they \
     are lines that your change has taken out, with their numbers from before it. With \
-    `may_not_fit`, the code has changed since the user wrote it.\n";
+    `may_not_fit`, the code has changed since the user wrote it. With `user_wants`, you have \
+    refused it or said nothing about it before, and the user still wants it.\n";
 pub(super) const CONFLICTS: &str = "- `conflicts`: the files in which your change and the main \
     branch contradict each other. The merge has begun in this folder and is half done, \
     but Git doesn't know of it. `more` counts the files that aren't named: search for lines that \
@@ -53,13 +54,18 @@ pub(super) const FIX_PICKED: &str = "Look into each of the `picked_comments` too
     so that the user can decide. What the user says about it in `orders` counts more.";
 pub(super) const FIX_NOTED: &str = "The `line_comments` are from the user, so they count like \
     `orders`: do what each of them wants. Find the place by its `code`, since the numbers of the \
-    lines may have changed. With `may_not_fit`, look first whether it is settled by now, and \
-    change nothing for it then. If you can't do one, or if it is a question that no change of the \
-    code answers, do the others all the same, and say in `cannot` which one it is and why. They \
-    are only for you: repeat nothing of them in what others read.";
+    lines may have changed. With `may_not_fit`, look first whether it is settled by now. If it \
+    is, if you can't do it, or if it is a question that no change of the code answers, change \
+    nothing for it, reject it with the reason or the answer, and do the others all the same: the \
+    user reads that and decides. One with `user_wants` has to be done, unless that is \
+    impossible. They are only for you: repeat nothing of them in what others read.";
 pub(super) const ANSWERS: &str = "`answers` has one entry for each comment that you have settled: its \
     `number`, and in `how` either `fixed` or `rejected`. A rejection needs a `reason` in one or \
     two sentences for the user; otherwise `reason` is `null`. Leave out a comment that you \
     haven't settled, and never call something fixed that isn't: your change is reviewed again.";
+pub(super) const NOTED_ANSWERS: &str = "Each of the `line_comments` has an entry in `answers` too, \
+    without exception: its `number`, in `how` either `fixed` or `rejected`, and a `reason` in one \
+    or two sentences, which only the user reads. With `fixed` it says what you have changed, and \
+    with `rejected` why you have changed nothing. Never call something fixed that isn't.";
 /// If an agent has to answer in the form of a fix, but was told of no comments.
 pub const NO_ANSWERS: &str = "There are no comments this time, so `answers` is an empty list.";

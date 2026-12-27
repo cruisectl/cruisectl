@@ -26,6 +26,8 @@ pub enum StopKind {
     Unclear,
     WeakenedChecks,
     Disputed,
+    /// An agent did nothing about a note of the user.
+    NotesRefused,
     Limit,
     UsageLimit,
     PriceUnknown,
@@ -77,6 +79,7 @@ impl StopKind {
                 Need::WaitedTooLong(why) => Self::of_wait(*why),
                 Need::ConflictUnclear | Need::StepUnclear(_) => Self::Unclear,
                 Need::Disputed(_) => Self::Disputed,
+                Need::NotesRefused(_) => Self::NotesRefused,
                 Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => Self::OpenWithTeam,
                 Need::ForeignCommit | Need::PrClosed(_) => Self::ChangedOutside,
                 Need::NotReadable(_) => Self::NotReadable,

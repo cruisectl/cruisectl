@@ -181,6 +181,13 @@ fn question(need: &Need) -> String {
                  fixed, or leave it for a reason. You can also drop the work."
             )
         }
+        Need::NotesRefused(open) => {
+            let notes = count(open.len(), "note", "notes");
+            format!(
+                "The agent did nothing about {notes} of yours. Decide each one: have it done \
+                 all the same, or leave it. You can also tell the agent more."
+            )
+        }
         Need::NotFinished { left, points } => {
             let rest = rest(left, points);
             format!(
