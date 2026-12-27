@@ -23,10 +23,10 @@ const LARGE: u64 = 5 * 1024 * 1024;
 const START: usize = 64 * 1024;
 
 /// A file that a commit adds or changes.
-struct Changed {
-    path: PathBuf,
+pub(super) struct Changed {
+    pub path: PathBuf,
     kind: String,
-    id: String,
+    pub id: String,
     /// The IDs that it had before. Empty for a new file.
     before: Vec<String>,
 }
@@ -118,7 +118,7 @@ impl Look<'_> {
         since: &Commit,
         tip: &Commit,
     ) -> Result<Vec<(PathBuf, Doubtful)>, GitError> {
-        let changed = changed(own, since, tip).await?;
+        let changed = changed(own, Some(since), tip).await?;
         if changed.is_empty() {
             return Ok(Vec::new());
         }
@@ -192,9 +192,10 @@ async fn private_since(
     Ok(new.map(|(file, _)| file.path).collect())
 }
 
-async fn changed(
+/// In all commits up to `tip` that the remote doesn't have, and that come after `since`.
+pub(super) async fn changed(
     own: &StandIn<'_>,
-    since: &Commit,
+    since: Option<&Commit>,
     tip: &Commit,
 ) -> Result<Vec<Changed>, GitError> {
     let words = [
@@ -211,7 +212,8 @@ async fn changed(
         "-z",
     ];
     let known = own.without_known().await?;
-    let list = own.list(format!("{tip}\n^{since}\n{known}").as_bytes())?;
+    let since = since.map_or_else(String::new, |since| format!("^{since}\n"));
+    let list = own.list(format!("{tip}\n{since}{known}").as_bytes())?;
     let text = own.ask(&own.call(words).long().input(list)).await?;
     let mut found = Vec::new();
     let mut parts = text.split(|byte| *byte == 0);

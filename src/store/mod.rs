@@ -45,7 +45,7 @@ pub use go_back::WayBack;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
 pub use sessions::{Program, SavedSession};
-pub use wipe::{Copies, is_marked, mark};
+pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
     StepResult, StoryCheck, ToldStory,
@@ -238,10 +238,18 @@ pub enum StoreError {
     #[error("Could not save data: {0}. Please report this.")]
     Encode(#[from] serde_json::Error),
     #[error(
-        "Could not delete {}, which still holds an old board: {source}. Delete it yourself.",
+        "Could not clean {}, an old copy of your data: {source}. If you don't need it, delete it.",
         path.display()
     )]
     OldCopy { path: PathBuf, source: io::Error },
+    #[error(
+        "Could not clean {}, an old copy of your data, because another program uses it. Close \
+         that program.",
+        path.display()
+    )]
+    CopyInUse { path: PathBuf },
+    #[error("{}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join(" "))]
+    OldCopies(Vec<StoreError>),
     #[error("The saved board settings are damaged. Sync to load them again.")]
     DamagedMeta,
     #[error("Something went wrong while saving. Restart cruisectl.")]
@@ -289,6 +297,8 @@ pub struct Store {
     path: PathBuf,
     /// Set while the files may still hold a board that was deleted.
     rest: Option<Copies>,
+    /// The same for what GitHub told before a logout.
+    old_github: Option<OldGitHub>,
 }
 
 impl Store {
@@ -335,6 +345,7 @@ impl Store {
             conn,
             path: path.to_path_buf(),
             rest: None,
+            old_github: OldGitHub::of(path),
         };
         // An engine that was killed may have left deleted rows there.
         store.empty_wal()?;

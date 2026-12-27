@@ -1,6 +1,6 @@
 # Security
 
-cruisectl works with logins for Jira and GitHub and runs coding agents, so reports about security are very welcome.
+cruisectl works with logins for Jira and GitHub and runs coding agents, so reports about security are very welcome. [Data and access](docs/data-and-access.md) says what it stores, what agents can reach and what is sent to whom.
 
 ## Report a problem
 

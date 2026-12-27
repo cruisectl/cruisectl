@@ -5,6 +5,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
     Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
@@ -43,8 +44,8 @@ impl Look {
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
             Some(Content::Log(log)) => log.is_final(),
-            // Two commits never change.
-            Some(Content::Since(_)) => true,
+            // Commits never change.
+            Some(Content::Proof(_) | Content::Since(_)) => true,
             _ => false,
         };
         let waited = now.duration_since(self.asked);
@@ -63,20 +64,32 @@ pub struct Looks {
 
 impl Looks {
     /// What to ask for now. There is one question at a time, because the engine
-    /// answers only the last one for sure.
-    pub fn due(&self, wanted: Vec<Subject>, now: Timestamp) -> Option<Subject> {
-        let is_coming = |at: &Subject| matches!(&self.open, Some((_, open)) if open == at);
-        if wanted.iter().any(is_coming) {
-            return None;
-        }
-        let is_due = |at: &Subject| self.find(at).is_none_or(|look| look.is_due(now));
-        let due = wanted.into_iter().filter(is_due);
-        // Answers can take longer than it takes until the first one is due again. So
-        // whoever waits longest goes first, and before all that nobody asked for yet.
-        due.min_by_key(|at| self.find(at).map(|look| look.asked))
+    /// answers only the last one for sure. What has waited longest comes first.
+    pub fn due(&self, wanted: &[Subject], now: Timestamp) -> Option<Subject> {
+        let is_due = |at: &&Subject| self.find(at).is_none_or(|look| look.is_due(now));
+        let next = wanted.iter().filter(is_due);
+        let next = next.min_by_key(|at| self.asked_at(at))?;
+        self.lets_in(wanted, self.asked_at(next))
+            .then(|| next.clone())
     }
 
-    pub fn ask(&mut self, number: u64, at: Subject, now: Timestamp) {
+    /// Whether a question about something else may end the one on its way. `asked` is when
+    /// that was asked for last. An answer that somebody waits for is only given up for what
+    /// nobody has asked for yet, and only if the page still shows the old one.
+    pub fn lets_in(&self, wanted: &[Subject], asked: Option<Timestamp>) -> bool {
+        let open = self.awaited().filter(|open| wanted.contains(open));
+        open.is_none_or(|open| asked.is_none() && self.read_at(open).is_some())
+    }
+
+    /// When somebody last asked about it.
+    pub fn asked_at(&self, at: &Subject) -> Option<Timestamp> {
+        self.find(at).map(|look| look.asked)
+    }
+
+    /// `wanted` is all that the page shows.
+    pub fn ask(&mut self, number: u64, at: Subject, wanted: &[Subject], now: Timestamp) {
+        // The engine answers only the last one.
+        self.forget_question();
         let old = self.known.iter().position(|look| look.at == at);
         let old = old.map(|index| self.known.remove(index));
         let look = Look {
@@ -89,10 +102,19 @@ impl Looks {
             asked: now,
             ..old.unwrap_or(look)
         });
-        let extra = self.known.len().saturating_sub(KEPT);
-        self.known.drain(..extra);
+        self.drop_old(wanted);
         self.drop_logs();
         self.open = Some((number, at));
+    }
+
+    /// Only the newest stay, and what the page shows: it would be asked for again at once.
+    fn drop_old(&mut self, wanted: &[Subject]) {
+        let mut extra = self.known.len().saturating_sub(KEPT);
+        self.known.retain(|look| {
+            let goes = extra > 0 && !wanted.contains(&look.at);
+            extra -= usize::from(goes);
+            !goes
+        });
     }
 
     /// Only the newest logs stay.
@@ -230,6 +252,20 @@ impl Looks {
     pub fn work(&self, work: WorkId) -> Option<&WorkPage> {
         match self.content(&Subject::Work(work))? {
             Content::Work(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn proofs(&self, work: WorkId) -> Option<&ProofPage> {
+        match self.content(&Subject::Proofs(work))? {
+            Content::Proofs(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn proof(&self, at: &Subject) -> Option<&ProofFile> {
+        match self.content(at)? {
+            Content::Proof(file) => Some(file),
             _ => None,
         }
     }

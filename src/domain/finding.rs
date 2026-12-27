@@ -11,6 +11,11 @@ pub struct LogLine {
     pub text: String,
 }
 
+impl LogLine {
+    /// Ends the text of a line that is too long.
+    pub const CUT: &str = " [cut]";
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LineKind {
     Plain,

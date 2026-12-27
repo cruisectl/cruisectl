@@ -63,6 +63,8 @@ impl WorkFolders {
         }
         let files = self.files_now(&own, folder, Some(&half), &Purpose::Commit);
         let files = files.await?;
+        self.refuse_copies_in(&own, folder, &tip, Some(main), &files.tree)
+            .await?;
         agreed.check_tested(&files.tree)?;
         let by_main = check_solved(&own, &half, &files, [since, &tip], agreed).await?;
         let commit = self.end(&own, folder, &half, &files, tip).await?;

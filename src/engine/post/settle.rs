@@ -181,6 +181,7 @@ impl Engine {
             key: draft.key.clone(),
             kind: draft.kind.clone(),
             mark: one.mark,
+            text: one.input.text.trim().into(),
             since: one.first,
             started: one.started,
             audience: one.audience.clone(),

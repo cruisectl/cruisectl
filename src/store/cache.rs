@@ -199,6 +199,23 @@ impl Store {
         self.wipe_rest()
     }
 
+    /// Replaces all that GitHub told. On an error nothing changes.
+    pub fn save_github(
+        &mut self,
+        me: &[Person],
+        repos: &[Repo],
+        prs: &[Pr],
+        runs: &[Run],
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        replace(&tx, me)?;
+        replace(&tx, repos)?;
+        replace(&tx, prs)?;
+        replace(&tx, runs)?;
+        tx.commit()?;
+        self.old_github_is_replaced()
+    }
+
     /// Loads all items of this kind in the order they were saved.
     pub fn load<T: Cached>(&self) -> Result<Loaded<T>, StoreError> {
         let sql = "SELECT json FROM cache WHERE kind = ?1 ORDER BY rowid";

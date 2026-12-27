@@ -37,6 +37,11 @@ pub enum LiveError {
     #[error("{0}. Choose another model in your settings.")]
     Model(String),
     #[error(
+        "cruisectl can't tell whether the model runs on this computer, so no agent starts with it. \
+         Choose another model in your settings."
+    )]
+    UnknownPlace,
+    #[error(
         "The folder {} can't be used for an agent: AI programs would read {odd:?} in its name in \
          another way. Rename it, or choose another folder.",
         clean(&folder.display().to_string())

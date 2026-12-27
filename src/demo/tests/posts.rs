@@ -36,6 +36,7 @@ fn lost(new: &NewComment) -> LostPost {
         key: new.key.clone(),
         kind: PostKind::Comment,
         mark: new.mark,
+        text: new.text.clone(),
         since: now(),
         started: None,
         audience: new.audience.clone(),

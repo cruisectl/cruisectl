@@ -3,7 +3,7 @@
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
-use super::{NAME, failed};
+use super::{NAME, Service, failed};
 use crate::agent::Sign;
 use crate::agent::words::Words;
 use crate::ai;
@@ -12,6 +12,8 @@ use crate::domain::work::StepEnd;
 /// No limit lasts longer. An agent can write lines like those of its program, and that
 /// may not stop a work for years.
 const MOST_WAIT: SignedDuration = SignedDuration::from_hours(8 * 24);
+
+const REFUSED: &str = "sent a request that was refused";
 
 pub(super) struct Fault {
     kind: Kind,
@@ -52,8 +54,11 @@ impl Fault {
         }
     }
 
-    pub fn end(&self) -> StepEnd {
+    pub fn end(&self, service: &Service) -> StepEnd {
         match self.kind {
+            // There is no login. Our own proxy answers like that to what it doesn't let
+            // through.
+            Kind::Login if service.is_local() => failed(format!("{NAME} {REFUSED}"), false),
             Kind::Login => StepEnd::Login(ai::Program::OpenCode.login_command().into()),
             Kind::Limit => StepEnd::UsageLimit { until: self.until },
             Kind::Other { why, again } => failed(format!("{NAME} {why}"), again),
@@ -75,7 +80,7 @@ fn kind(name: &str, message: &str) -> Kind {
         "provider.go-active" | "provider.go-access" => {
             ("can't use the model in your settings with your plan", false)
         }
-        "provider.invalid-request" => ("sent a request that was refused", false),
+        "provider.invalid-request" => (REFUSED, false),
         "provider.content-filter" => ("got no answer, because the model refused this task", false),
         "provider.no-route" | "provider.unsupported-operation" => {
             ("can't use the model in your settings", false)

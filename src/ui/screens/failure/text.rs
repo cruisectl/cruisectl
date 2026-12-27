@@ -63,8 +63,13 @@ impl LogOf {
 
 impl Text {
     fn new(width: usize, theme: Theme) -> Self {
+        Self::of(Doc::new(width, theme))
+    }
+
+    /// Without any logs to open.
+    pub fn of(doc: Doc) -> Self {
         Self {
-            doc: Doc::new(width, theme),
+            doc,
             logs: Vec::new(),
         }
     }
@@ -113,8 +118,8 @@ impl Text {
         self.doc.wrapped(Span::raw("  "), text, style);
     }
 
-    fn page_of(&mut self, run: &Run) {
-        let text = format!("Look at the run on GitHub: {}", run.url);
+    fn page_of(&mut self, url: &str) {
+        let text = format!("Look at the run on GitHub: {url}");
         self.doc.wrapped(Span::raw("  "), &text, Style::new());
     }
 
@@ -210,7 +215,7 @@ pub fn why(
     }
     if failure.is_workflow_broken {
         text.warning(BROKEN);
-        text.page_of(run);
+        text.page_of(&run.url);
     } else if let Some(first) = jobs.next() {
         text.job(log_of(first));
         reason(&mut text, first, |text| {
@@ -224,7 +229,7 @@ pub fn why(
         }
     } else {
         text.warning(NO_FAILED_JOB);
-        text.page_of(run);
+        text.page_of(&run.url);
     }
     let missing = failure.missing.filter(|_| has_ended_well);
     let missing = missing.map(|why| match why {
@@ -458,8 +463,9 @@ fn note(log: &Log) -> Option<Cow<'static, str>> {
     Some(note.into())
 }
 
-/// A log as far as GitHub has it. Without a known message, its end is in front.
-pub fn whole(log: Option<&Log>, of: &LogOf, run: &Run, width: usize, theme: Theme) -> Text {
+/// A log as far as GitHub has it, and its page there, if that is known. Without a known
+/// message, its end is in front.
+pub fn whole(log: Option<&Log>, of: &LogOf, url: Option<&str>, width: usize, theme: Theme) -> Text {
     let mut text = Text::new(width, theme);
     let Some(log) = log else {
         return text;
@@ -476,7 +482,9 @@ pub fn whole(log: Option<&Log>, of: &LogOf, run: &Run, width: usize, theme: Them
     let is_told = is_large && !log.lines.is_empty();
     if is_told {
         text.warning("Only the end of the log is here, because it is too large.");
-        text.page_of(run);
+        if let Some(url) = url {
+            text.page_of(url);
+        }
         text.doc.gap();
     } else if log.missing.is_none() && log.is_blank() {
         text.doc.note(EMPTY);

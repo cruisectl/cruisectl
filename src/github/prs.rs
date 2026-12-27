@@ -16,7 +16,7 @@ use crate::domain::{
     AiReview, Check, Cleanliness, Evidence, Gap, Link, MergeBlock, MergeFacts, MergeQueue,
     MergeState, MergeStatus, Need, Person, Pr, PrId, PrState, RepoRight, Review, ReviewDecision,
     Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict, cleanliness, is_copilot,
-    merge_state,
+    merge_state, plain_login,
 };
 use checks::{Checks, Commits};
 
@@ -301,6 +301,10 @@ pub(super) struct Account {
 }
 
 impl Account {
+    pub fn is_bot(&self) -> bool {
+        self.kind == "Bot"
+    }
+
     /// GitHub doesn't say which scope the name of an `EnterpriseTeam` needs, and a
     /// wrong guess would cost the whole question. So it's never asked for.
     fn is_team(&self) -> bool {
@@ -844,22 +848,17 @@ fn without_comments(text: &str) -> String {
     shown + rest
 }
 
-/// GitHub ends the names of bots with `[bot]` in some answers and not in others.
-fn plain(name: &str) -> String {
-    name.trim_end_matches("[bot]").to_lowercase()
-}
-
 /// Whether both are one account. Without an ID, only the name can tell.
 pub(super) fn is_same(one: &Person, other: &Person) -> bool {
     let lacks_id = |person: &Person| person.id == person.name;
-    let is_named_alike = || plain(&one.name) == plain(&other.name);
+    let is_named_alike = || plain_login(&one.name) == plain_login(&other.name);
     one.id == other.id || (lacks_id(one) || lacks_id(other)) && is_named_alike()
 }
 
 pub(super) fn is_ai(account: &Account, named: &[String]) -> bool {
-    let login = account.login.as_deref().map(plain);
-    let is_named = |login: String| named.iter().any(|name| plain(name) == login);
-    account.kind == "Bot" || (!account.is_team() && login.is_some_and(is_named))
+    let login = account.login.as_deref().map(plain_login);
+    let is_named = |login: String| named.iter().any(|name| plain_login(name) == login);
+    account.is_bot() || (!account.is_team() && login.is_some_and(is_named))
 }
 
 /// GitHub shows a deleted account as "ghost".

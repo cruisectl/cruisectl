@@ -1,10 +1,14 @@
 //! What of the old board is still on the disk at the next start, and what of the
 //! copies that upgrades left.
 
+use std::path::Path;
+
 use rusqlite::Connection;
 
+use super::github::{of_demo, tell};
 use super::login::{NOT_IN_A_PULL_REQUEST, Two, assert_empty};
 use super::*;
+use crate::store::mark_github;
 use crate::store::wipe_tests::{TITLE, files_hold, open_next, save_without_account};
 
 /// What a start shows, and what it leaves on the disk.
@@ -99,4 +103,134 @@ async fn the_first_start_with_accounts_keeps_the_copy_without_its_board() {
     engine.logged_out(Service::Jira);
     engine.saved().await;
     assert!(!copy.exists());
+}
+
+/// An engine after an upgrade, with the copy from before it. That one knows a
+/// pull request with [`TITLE`].
+async fn upgraded(t: &Setup) -> (Engine, PathBuf) {
+    let without = of_demo(t).await;
+    let mut data = without.clone();
+    data.prs[0].title = TITLE.into();
+    tell(t, data);
+    t.engine.sync().await;
+    t.engine.saved().await;
+    let store = open_next(&database(&t.dir));
+    let engine = Engine::with_pause(t.fake.ports(), store, false, Duration::ZERO);
+    engine.saved().await;
+    tell(t, without);
+    (engine, t.dir.path().join("data.db.before-v12"))
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_github_logout_no_copy_holds_a_pull_request() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    assert!(copy.exists() && files_hold(t.dir.path(), TITLE));
+
+    engine.logged_out(Service::Github);
+    engine.saved().await;
+
+    assert!(copy.exists(), "an older version may need the rest");
+    assert!(!files_hold(t.dir.path(), TITLE));
+}
+
+fn problems(engine: &Engine) -> String {
+    engine.subscribe().borrow().problems.join(" ")
+}
+
+/// Something that keeps the copy from being opened.
+fn in_the_way(copy: &Path) -> PathBuf {
+    let file = PathBuf::from(format!("{}-wal", copy.display()));
+    std::fs::create_dir(&file).expect("create");
+    file
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_that_could_not_be_cleaned_is_cleaned_after_the_next_login() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    let in_the_way = in_the_way(&copy);
+    engine.logged_out(Service::Github);
+    engine.saved().await;
+    assert!(engine.subscribe().borrow().prs.is_empty());
+    assert!(files_hold(t.dir.path(), TITLE), "it could not be cleaned");
+    let name = copy.display().to_string();
+    assert!(problems(&engine).contains(&name), "{}", problems(&engine));
+
+    engine.login_changed(Service::Github);
+    engine.sync().await;
+    engine.saved().await;
+    let saved = || {
+        let store = Connection::open(database(&t.dir)).expect("open");
+        let sql = "SELECT count(*) FROM cache WHERE kind = 'pr'";
+        store.query_row(sql, [], |row| row.get::<_, u32>(0))
+    };
+    let count = saved().expect("count");
+    assert!(count > 0, "a copy is no reason not to save the new ones");
+    assert!(problems(&engine).contains(&name), "{}", problems(&engine));
+
+    std::fs::remove_dir(&in_the_way).expect("remove");
+    engine.sync().await;
+    engine.saved().await;
+
+    assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
+    assert_eq!(saved().expect("count"), count);
+    assert_eq!(problems(&engine), "");
+}
+
+/// Also if nobody logs in again.
+#[tokio::test(start_paused = true)]
+async fn the_next_start_goes_on_with_a_copy_that_could_not_be_cleaned() {
+    let t = synced_engine().await;
+    let (engine, copy) = upgraded(&t).await;
+    let in_the_way = in_the_way(&copy);
+    engine.logged_out(Service::Github);
+    engine.saved().await;
+    let start = || {
+        let store = open_next(&database(&t.dir));
+        Engine::with_pause(t.fake.ports(), store, false, Duration::ZERO)
+    };
+
+    let second = start();
+    second.saved().await;
+    let name = copy.display().to_string();
+    assert!(problems(&second).contains(&name), "{}", problems(&second));
+
+    std::fs::remove_dir(&in_the_way).expect("remove");
+    let third = start();
+    third.saved().await;
+    assert_eq!(problems(&third), "");
+    assert!(copy.exists() && !files_hold(t.dir.path(), TITLE));
+}
+
+/// The engine was killed before it heard of the logout.
+#[tokio::test(start_paused = true)]
+async fn the_next_start_deletes_what_a_github_logout_did_not_get_to() {
+    let t = synced_engine().await;
+    let title = t.now().prs[0].title.clone();
+    assert!(files_hold(t.dir.path(), &title));
+    mark_github(&database(&t.dir)).expect("mark");
+    let start = || Engine::with_pause(t.fake.ports(), open_store(&t.dir), false, Duration::ZERO);
+
+    let second = start();
+    assert!(second.subscribe().borrow().prs.is_empty());
+    second.saved().await;
+    assert!(!files_hold(t.dir.path(), &title));
+
+    second.sync().await;
+    second.saved().await;
+    let third = start();
+    assert!(!third.subscribe().borrow().prs.is_empty(), "only once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_save_that_waits_does_not_bring_back_what_a_logout_deletes() {
+    let t = synced_engine().await;
+    let title = t.now().prs[0].title.clone();
+    t.engine.lock().save_github();
+
+    t.engine.logged_out(Service::Github);
+    t.engine.saved().await;
+
+    assert!(!files_hold(t.dir.path(), &title));
 }
