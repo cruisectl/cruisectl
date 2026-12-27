@@ -124,4 +124,26 @@ mod tests {
         );
         assert_eq!(known.get(work, Some(at(3))), None);
     }
+
+    /// Nobody can tell whether it changed since then, so it counts only for a moment.
+    #[tokio::test(start_paused = true)]
+    async fn a_story_without_a_time_is_read_again_after_a_pause() {
+        let work = WorkId(Uuid::nil());
+        for (read, board) in [(None, Some(at(1))), (Some(at(1)), None), (None, None)] {
+            let known = Criteria::default();
+            let story = StoryDetails {
+                criteria: vec!["Visa works".into()],
+                updated: read,
+                ..samples::details()
+            };
+            known.learn(work, &story);
+
+            tokio::time::advance(PAUSE / 2).await;
+            let now = Some(Ok(vec!["Visa works".into()]));
+            assert_eq!(known.get(work, board), now, "{read:?}, {board:?}");
+
+            tokio::time::advance(PAUSE).await;
+            assert_eq!(known.get(work, board), None, "{read:?}, {board:?}");
+        }
+    }
 }

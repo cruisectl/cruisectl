@@ -198,6 +198,18 @@ impl Private<'_> {
 
     /// How often one can read something private in this Markdown.
     pub fn count_in(&self, markdown: &str) -> usize {
+        self.counts_in(markdown).into_iter().sum()
+    }
+
+    /// Whether a reader of this Markdown finds something private as often as in `other`, in
+    /// each way to read them. Less often isn't fine either: a sign of a comment could hide
+    /// what is there anyway, and then nobody would see that something else came along.
+    pub fn tells_the_same(&self, markdown: &str, other: &str) -> bool {
+        self.counts_in(markdown) == self.counts_in(other)
+    }
+
+    /// How often for each of the [`ways_to_read`] it.
+    fn counts_in(&self, markdown: &str) -> Vec<usize> {
         let rows = self.story.map(Rows::of).unwrap_or_default();
         let names = self.story.iter().flat_map(|story| {
             let names = story.names(Which::Telling).into_iter().chain(story.site);
@@ -205,10 +217,13 @@ impl Private<'_> {
         });
         let names: Vec<Name> = names.collect();
         let texts = ways_to_read(markdown);
+        // Most texts are the same in several ways, and they can be long.
+        let mut known: HashMap<&str, usize> = HashMap::new();
+        let count = |text| self.count_as_it_is(text, &rows, &names);
         let counts = texts
             .iter()
-            .map(|text| self.count_as_it_is(text, &rows, &names));
-        counts.sum()
+            .map(|text| *known.entry(text).or_insert_with(|| count(text)));
+        counts.collect()
     }
 
     fn count_as_it_is(&self, text: &str, rows: &Rows, names: &[Name]) -> usize {
@@ -277,21 +292,16 @@ impl Rows {
     }
 }
 
-/// The text as it is, and as a reader of it sees it.
+/// The text as it is, and as a reader of it sees it. All texts have the same ways in the same
+/// order, also where some of them make no difference.
 fn ways_to_read(markdown: &str) -> Vec<String> {
     let mut texts = vec![clean_lines(markdown)];
     for _ in 0..READINGS {
-        let read = texts.last().map(|text| clean_lines(&read(text)));
-        match read.filter(|read| texts.last() != Some(read)) {
-            Some(read) => texts.push(read),
-            None => break,
-        }
+        texts.extend(texts.last().map(|text| clean_lines(&read(text))));
     }
-    let addresses = texts.iter().filter(|text| text.contains('%'));
-    let addresses: Vec<String> = addresses.map(|text| without_percents(text)).collect();
+    let addresses = texts.iter().map(|text| without_percents(text)).collect();
     // They stay where they do nothing, and everybody reads on after them.
-    let signed = texts.iter().filter(|text| text.contains(SIGNS));
-    let unsigned: Vec<String> = signed.map(|text| text.replace(SIGNS, "")).collect();
+    let unsigned = texts.iter().map(|text| text.replace(SIGNS, "")).collect();
     [texts, addresses, unsigned].concat()
 }
 

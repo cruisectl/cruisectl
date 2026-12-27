@@ -489,6 +489,55 @@ async fn in_public_a_test_keeps_its_name_also_if_the_story_has_the_same() {
     assert!(part.contains(&format!("* Criterion 1: {HERE}")), "{part}");
 }
 
+/// The name is there without the words of the agents too, so they tell nothing by it.
+#[tokio::test(start_paused = true)]
+async fn in_public_harmless_words_stay_beside_a_name_like_the_story() {
+    let plan = Plan {
+        is_public: true,
+        message: Some("Change by an agent".into()),
+        ..with_test()
+    };
+    let summary = "It adds `<b>` and 5 \\* 3";
+    let said = json!({ "title": "", "summary": summary, "sections": [] });
+    let team = Team::new([Turn::plans(), says_about(&said), finds_nothing()]);
+    team.change_story(|story| story.title = "Src pay".into());
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+
+    let part = part_of(&stage, id).await;
+
+    assert!(part.contains("It adds `<b>`"), "{part}");
+    assert!(part.contains("the test `pays` in `src/pay.rs`"), "{part}");
+}
+
+/// Our text isn't there any more then, so it would be tried again and again.
+#[tokio::test(start_paused = true)]
+async fn a_text_that_somebody_has_changed_is_tried_only_once_after_new_criteria() {
+    let hour = Duration::from_secs(60 * 60);
+    let (stage, id) = shown(false).await;
+    part_of(&stage, id).await;
+    let words = Some("words of somebody".to_string());
+    {
+        let mut truth = stage.world.truth();
+        truth.plan.has_editors = true;
+        truth.prs[0].part.clone_from(&words);
+    }
+    let count = || {
+        let steps = stage.steps(id).into_iter();
+        let is_text = |part: &StepPart| matches!(part, StepPart::Began(record) if record.step == Step::Describe);
+        steps.filter(|line| is_text(&line.part)).count()
+    };
+    let before = count();
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = vec!["Yen work".into()]);
+
+    sleep(3 * hour).await;
+
+    assert_eq!(count(), before + 1);
+    assert_eq!(stage.world.truth().prs[0].part, words);
+}
+
 /// A text that takes long, since GitHub doesn't show the logs yet.
 async fn waiting_text() -> (Stage, WorkId, String) {
     let (stage, id) = only_in_ci().await;

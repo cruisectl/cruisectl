@@ -379,8 +379,8 @@ impl Facts<'_> {
     ) -> Result<String, Failure> {
         let with_words = write(Some(&Saying::of(&self.proof)))?;
         let without = write(None)?;
-        let is_harmless = self
-            .with_private(|private| private.count_in(&with_words) <= private.count_in(&without));
+        let is_harmless =
+            self.with_private(|private| private.tells_the_same(&with_words, &without));
         Ok(if is_harmless { with_words } else { without })
     }
 
