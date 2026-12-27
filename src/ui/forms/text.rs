@@ -42,6 +42,7 @@ const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.
 const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes below the pull \
     request.";
 const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
+const TO_POST: &str = "An agent wrote this. Change it as you like. It gets public under your name.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -67,6 +68,8 @@ pub struct Said {
     pub remark: Remark,
     pub is_mine: bool,
     pub has_pending_review: bool,
+    /// What an agent has said about it, if the user can post that.
+    pub to_post: Option<String>,
 }
 
 /// What a wish means for this remark.
@@ -96,6 +99,17 @@ impl Step {
             Self::Reject => "Reject",
         }
     }
+}
+
+/// What the wish does with this remark, for a hint. `None` if that is nothing.
+pub fn name(wish: Wish, said: Option<&Said>) -> Option<&'static str> {
+    let step = step(wish, said).ok()?;
+    let has_answer = said.is_some_and(|said| said.to_post.is_some());
+    // One of the shortest words there is, so that it fits into 80 columns beside the others.
+    Some(match step {
+        Step::Reply | Step::Comment if has_answer => "Post",
+        step => step.name(),
+    })
 }
 
 /// The error is what to tell the user. It names a key by its action.
@@ -216,7 +230,8 @@ struct TextForm {
     /// What was said, and where the text goes.
     about: Vec<String>,
     text: Area,
-    /// The reason that counts so far.
+    /// What was in the form at its start: the reason that counts so far, or the answer of an
+    /// agent.
     was: Option<String>,
     /// Whether an answer counts so far, with a reason or without.
     has_answer: bool,
@@ -250,13 +265,23 @@ impl TextForm {
 
     fn comment(pr: &PrId, said: Option<&Said>) -> Self {
         let title = format!("Comment on #{}", pr.number);
-        Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS))
+        Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS)).with_answer(said)
     }
 
     fn reply(pr: &PrId, said: &Said) -> Self {
         let title = format!("Answer {}{}", author(said), where_it_is(said));
         let to = To::Thread(said.thread.clone());
-        Self::new(pr, to, title, Some(said), None)
+        Self::new(pr, to, title, Some(said), None).with_answer(Some(said))
+    }
+
+    /// With what an agent has said, for the user to post.
+    fn with_answer(mut self, said: Option<&Said>) -> Self {
+        if let Some(answer) = said.and_then(|said| said.to_post.as_ref()) {
+            self.about.push(TO_POST.into());
+            self.text = Area::new(answer.clone());
+            self.was = Some(answer.clone());
+        }
+        self
     }
 
     fn reject(pr: &PrId, said: &Said) -> Self {
@@ -466,6 +491,7 @@ impl Form for TextForm {
             _ => return false,
         };
         self.text = Area::new(text.clone());
+        self.about.retain(|line| line != TO_POST);
         true
     }
 }

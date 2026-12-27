@@ -69,6 +69,7 @@ mod ui {
     mod pauses;
     mod pipelines;
     mod planning;
+    mod posting_answers;
     mod posts;
     mod posts_care;
     mod posts_guards;
