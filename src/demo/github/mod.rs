@@ -133,7 +133,9 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
             let team = ToTeam { owners, work: None };
             find(data, pr).map(|_| Content::ToTeam(Box::new(team)))
         }
-        Subject::Work(_) | Subject::ToReview { .. } => None,
+        Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) | Subject::ToReview { .. } => {
+            None
+        }
     };
     content.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))
 }

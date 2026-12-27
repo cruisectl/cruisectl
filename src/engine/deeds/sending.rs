@@ -28,12 +28,13 @@ impl Engine {
     /// Without an answer of GitHub, the user has to know that, but can still send it. The
     /// error is for the user.
     pub(in crate::engine) async fn notes_for_team(&self, pr: PrId) -> Result<ToTeam, String> {
-        let work = self.left_as_it_is(&pr).await;
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
-        let at = Subject::ToTeam(pr);
+        let at = Subject::ToTeam(pr.clone());
         let ask = async move { github.look(&at).await };
-        let owners = match self.ask_github_for_user(login, ask).await {
+        let owners = self.ask_github_for_user(login, ask);
+        let (work, owners) = tokio::join!(self.left_as_it_is(&pr), owners);
+        let owners = match owners {
             Ok(Content::ToTeam(team)) => team.owners,
             Ok(_) => unread("GitHub's answer can't be read."),
             Err(why) if why == LOGIN_CHANGED => return Err(why),

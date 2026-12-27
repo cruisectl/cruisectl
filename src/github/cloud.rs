@@ -108,7 +108,9 @@ impl GitHubCloud {
                 let work = None;
                 Ok(Content::ToTeam(Box::new(ToTeam { owners, work })))
             }
-            Subject::Work(_) => Err(Failed::NotSent("GitHub doesn't know works.".into())),
+            Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) => {
+                Err(Failed::NotSent("GitHub doesn't know works.".into()))
+            }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
         }
     }

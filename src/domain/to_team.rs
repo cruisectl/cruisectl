@@ -4,8 +4,11 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::proof::{ProofPage, ProofState, SeenProof, Why};
 use super::quote::without_quotes;
 use super::work::Open;
+
+const PROOFS_UNREAD: &str = "cruisectl couldn't read which criteria have a proof.";
 
 /// As the user saw it when they decided.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,8 +36,20 @@ pub struct AboutWork {
     pub rejected: Vec<Left>,
     /// What our reviewer has found and nobody has fixed or rejected.
     pub findings: Vec<Left>,
+    /// The criteria of the story that nothing surely shows to be met.
+    pub unproven: Vec<Unproven>,
     /// What could not be read, such as `the weakened checks`.
     pub unread: Vec<String>,
+    /// The same in whole sentences.
+    pub notes: Vec<String>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unproven {
+    /// Its text.
+    pub criterion: String,
+    /// If there is a proof all the same, somebody disputes it.
+    pub state: ProofState,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +75,7 @@ impl fmt::Debug for AboutWork {
             .field("accepted", &self.accepted)
             .field("rejected", &self.rejected)
             .field("findings", &self.findings)
+            .field("unproven", &self.unproven)
             .field("unread", &self.unread)
             .finish()
     }
@@ -69,6 +85,13 @@ impl fmt::Debug for Left {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut shown = f.debug_struct("Left");
         shown.field("point", &self.point).finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for Unproven {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = f.debug_struct("Unproven");
+        shown.field("state", &self.state).finish_non_exhaustive()
     }
 }
 
@@ -100,6 +123,26 @@ impl Owners {
 }
 
 impl AboutWork {
+    /// Keeps what the user has to know of the proofs. An error is for the user.
+    pub fn take_proofs(&mut self, page: Result<ProofPage, String>) {
+        let page = page.unwrap_or_else(|why| ProofPage {
+            unread: vec![PROOFS_UNREAD.into(), why],
+            ..ProofPage::default()
+        });
+        let is_silent = page.criteria.is_none() && page.unread.is_empty();
+        self.notes
+            .extend(is_silent.then(|| PROOFS_UNREAD.to_string()));
+        self.notes.extend(page.unread);
+        let mut criteria = page.criteria.unwrap_or_default();
+        criteria.retain(|proof| !proof.holds() || proof.is_disputed());
+        criteria.sort_by_key(SeenProof::rank);
+        let unproven = criteria.into_iter().map(|proof| Unproven {
+            criterion: proof.text,
+            state: proof.state,
+        });
+        self.unproven.extend(unproven);
+    }
+
     fn lines(&self) -> Vec<String> {
         let parts = [
             ("You accepted these weakened checks:", &self.accepted),
@@ -114,7 +157,11 @@ impl AboutWork {
         let unread = self.unread.iter();
         let unread =
             unread.map(|what| format!("cruisectl couldn't read {}.", without_quotes(what)));
-        parts.chain(unread).collect()
+        let notes = self.notes.iter().map(|note| without_quotes(note));
+        let unproven = self.unproven.iter().map(Unproven::line);
+        let title = (!self.unproven.is_empty()).then(|| "These criteria have no proof:".into());
+        let unproven = title.into_iter().chain(unproven);
+        unproven.chain(parts).chain(unread).chain(notes).collect()
     }
 
     /// All that the user has read about. It is no news for them afterwards.
@@ -138,6 +185,28 @@ impl Left {
         let reason = self.reason.as_ref();
         let reason = reason.map(|reason| format!(", because: {}", whole(reason)));
         format!("- {what}{}", reason.unwrap_or_default())
+    }
+}
+
+impl Unproven {
+    fn line(&self) -> String {
+        let why = match &self.state {
+            ProofState::Holds { .. } => "it has a proof, but that is disputed",
+            ProofState::Old => "the review was for an older commit",
+            ProofState::Missing(why) => match why {
+                Why::NotReviewed => "no review has looked at it yet",
+                Why::NotMet => "the reviewing agent says that it isn't met",
+                Why::Unsure => "the reviewing agent can't tell whether it is met",
+                Why::NoTarget => "the reviewing agent names nothing that shows it",
+                Why::NotThere => "what should show it isn't in this commit",
+                Why::Skipped => "what should show it was skipped",
+                Why::Failed => "what should show it failed",
+                Why::NotSeen => "nobody has seen it pass on this commit",
+                Why::SeveralTests => "several tests can be the one that shows it",
+                Why::NotRead => "cruisectl can't tell",
+            },
+        };
+        format!("- {}: {why}", whole(&self.criterion))
     }
 }
 

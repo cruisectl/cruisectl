@@ -3,6 +3,7 @@
 use uuid::Uuid;
 
 use super::{alex, at, key, pr_id, review_draft, sha, status};
+use crate::domain::proof::{ProofState, Why};
 use crate::domain::work::{FindingId, Open, WeakId};
 use crate::domain::*;
 
@@ -107,7 +108,12 @@ pub fn to_team() -> ToTeam {
             accepted: vec![left(check, "tests/pay.rs, line 12", Some(wrong))],
             rejected: vec![left(comment, "Use a constant here.", Some(once))],
             findings: vec![left(finding, "The amount can be negative.", None)],
+            unproven: vec![Unproven {
+                criterion: "Visa works".into(),
+                state: ProofState::Missing(Why::NotSeen),
+            }],
             unread: vec!["what became of the comments".into()],
+            notes: vec!["Some of what the review has said can't be read any more.".into()],
         }),
     }
 }

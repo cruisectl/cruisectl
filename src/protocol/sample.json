@@ -935,6 +935,25 @@
         "Look": {
           "ask": 1,
           "at": {
+            "Proofs": "00000000-0000-0000-0000-000000000001"
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Proof": [
+              "00000000-0000-0000-0000-000000000001",
+              "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6"
+            ]
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
             "ToReview": {
               "repo": "shop/pay",
               "story": "PAY-1"
@@ -1930,6 +1949,9 @@
                     "what": "The amount can be negative."
                   }
                 ],
+                "notes": [
+                  "Some of what the review has said can't be read any more."
+                ],
                 "rejected": [
                   {
                     "point": {
@@ -1937,6 +1959,14 @@
                     },
                     "reason": "It is used only once.",
                     "what": "Use a constant here."
+                  }
+                ],
+                "unproven": [
+                  {
+                    "criterion": "Visa works",
+                    "state": {
+                      "Missing": "NotSeen"
+                    }
                   }
                 ],
                 "unread": [
@@ -13324,6 +13354,484 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Proofs": {
+                "commit": "a1b2c3",
+                "criteria": [
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": "File",
+                    "state": {
+                      "Holds": {
+                        "where_seen": {
+                          "Test": {
+                            "by": "Us",
+                            "line": 2
+                          }
+                        }
+                      }
+                    },
+                    "target": {
+                      "Test": {
+                        "name": "takes_visa",
+                        "path": "src/pay.rs"
+                      }
+                    },
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": "File",
+                    "state": {
+                      "Holds": {
+                        "where_seen": {
+                          "Test": {
+                            "by": {
+                              "Ci": {
+                                "check": "build",
+                                "job": 9,
+                                "url": "https://github.com/shop/pay/actions/runs/7/job/9"
+                              }
+                            },
+                            "line": 2
+                          }
+                        }
+                      }
+                    },
+                    "target": {
+                      "Test": {
+                        "name": "takes_visa",
+                        "path": "src/pay.rs"
+                      }
+                    },
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": "File",
+                    "state": {
+                      "Holds": {
+                        "where_seen": "Change"
+                      }
+                    },
+                    "target": {
+                      "Change": {
+                        "line": 4,
+                        "path": "src/pay.rs"
+                      }
+                    },
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": {
+                      "Log": {
+                        "job": 9,
+                        "repo": "shop/pay",
+                        "run": 7,
+                        "url": "https://github.com/shop/pay/actions/runs/7/job/9"
+                      }
+                    },
+                    "state": {
+                      "Holds": {
+                        "where_seen": {
+                          "Check": {
+                            "check": "build",
+                            "job": 9,
+                            "url": "https://github.com/shop/pay/actions/runs/7/job/9"
+                          }
+                        }
+                      }
+                    },
+                    "target": {
+                      "Check": {
+                        "name": "build"
+                      }
+                    },
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": "Old",
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "NotReviewed"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "NotMet"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "Unsure"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "NoTarget"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "NotThere"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "Skipped"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "Failed"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "NotSeen"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "SeveralTests"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  },
+                  {
+                    "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                    "disputes": [
+                      {
+                        "how": "It is still open.",
+                        "is_settled": true,
+                        "reason": "Nobody has yen",
+                        "words": "It forgets yen"
+                      },
+                      {
+                        "how": "It is still open.",
+                        "is_settled": false,
+                        "reason": null,
+                        "words": "It forgets yen"
+                      }
+                    ],
+                    "doubt": "CI still runs.",
+                    "opens": null,
+                    "state": {
+                      "Missing": "NotRead"
+                    },
+                    "target": null,
+                    "text": "Visa works",
+                    "words": "The form takes one"
+                  }
+                ],
+                "unread": [
+                  "Some of what the review has said can't be read any more."
+                ]
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Proof": {
+                "after": 3,
+                "before": 0,
+                "commit": "a1b2c3",
+                "line": 2,
+                "lines": [
+                  "#[test]",
+                  "fn takes_visa() {}"
+                ],
+                "path": "src/pay.rs"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "ToReview": {
                 "Goes": {
                   "account": null,
@@ -13423,6 +13931,9 @@
                       "what": "The amount can be negative."
                     }
                   ],
+                  "notes": [
+                    "Some of what the review has said can't be read any more."
+                  ],
                   "rejected": [
                     {
                       "point": {
@@ -13430,6 +13941,14 @@
                       },
                       "reason": "It is used only once.",
                       "what": "Use a constant here."
+                    }
+                  ],
+                  "unproven": [
+                    {
+                      "criterion": "Visa works",
+                      "state": {
+                        "Missing": "NotSeen"
+                      }
                     }
                   ],
                   "unread": [

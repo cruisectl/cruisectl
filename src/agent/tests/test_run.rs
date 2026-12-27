@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use super::*;
+use crate::agent::names_of_passed;
 use crate::pty::network_tests::{HOST, ask, echo};
 use crate::pty::tests::fake::SECRET;
 
@@ -35,7 +36,7 @@ async fn tests_run_in_the_sandbox_without_the_agents_home() {
         )
         .await;
     assert_eq!((end.how, end.code), (TestStop::Ended, Some(3)));
-    assert_eq!(end.passed, ["a::b", "c"]);
+    assert_eq!(names_of_passed(&end.tests), ["a::b", "c"]);
     for hidden in [SECRET, "agent-homes", "CLAUDE_CONFIG_DIR", "credentials"] {
         assert!(!end.output.contains(hidden), "{hidden}: {}", end.output);
     }
@@ -81,7 +82,7 @@ async fn a_test_that_also_failed_has_not_passed() {
     let script = "echo 'test a ... ok'; echo 'test b ... ok'; echo 'test a ... FAILED'
          echo 'test c ... FAILED'; echo 'test c ... ok'";
     let end = Stage::new().test(script, LONG).await;
-    assert_eq!(end.passed, ["b"]);
+    assert_eq!(names_of_passed(&end.tests), ["b"]);
 }
 
 #[tokio::test]
@@ -93,10 +94,11 @@ async fn too_many_names_are_left_out() {
     let end = stage
         .test("seq 10005 | sed 's/.*/test t& ... ok/'", LONG)
         .await;
-    assert_eq!(end.passed.len(), 10_000);
+    assert_eq!(names_of_passed(&end.tests).len(), 10_000);
     // So nobody knows which ones have failed.
     let script = "echo 'test a ... ok'; seq 10005 | sed 's/.*/test t& ... FAILED/'";
-    assert!(stage.test(script, LONG).await.passed.is_empty());
+    let end = stage.test(script, LONG).await;
+    assert!(names_of_passed(&end.tests).is_empty() && !end.is_whole);
 }
 
 #[tokio::test]
@@ -141,7 +143,7 @@ async fn only_the_end_of_much_output_is_kept() {
     assert!(end.output.starts_with('['), "{}", &end.output[..80]);
     assert!(end.output.contains("bytes left out") && end.output.ends_with("line\nlast\n"));
     assert!(end.output.len() < 70_000);
-    assert_eq!(end.passed, ["early"]);
+    assert_eq!(names_of_passed(&end.tests), ["early"]);
 }
 
 /// A database for tests can listen on this computer, but only over TCP: with

@@ -107,6 +107,7 @@ impl App {
             seen: None,
             tab: None,
             said: None,
+            proof: None,
             item,
         }
     }

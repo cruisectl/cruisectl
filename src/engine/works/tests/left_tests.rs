@@ -9,7 +9,9 @@ use serde_json::json;
 
 async fn left(stage: &Stage, id: WorkId) -> Option<AboutWork> {
     let pr = stage.work(id).pr.expect("a pull request");
-    stage.works.left_as_it_is(&pr).await
+    let (its, about) = stage.works.left_as_it_is(&pr).await?;
+    assert_eq!(its, id);
+    Some(about)
 }
 
 fn words(all: &[Left]) -> Vec<(Option<&str>, Option<&str>)> {

@@ -143,7 +143,8 @@ fn only_a_full_disk_is_no_failure_of_the_tests() {
             how,
             code,
             output: "2 passed".into(),
-            passed: vec!["pays".into()],
+            tests: Vec::new(),
+            is_whole: true,
             is_memory_open: false,
             blocked: Vec::new(),
         };

@@ -1,20 +1,33 @@
 //! The works as the user sees them.
 
+use std::time::Duration;
+
+use tokio::time::timeout;
+
+use crate::domain::proof::{CriterionId, ProofFile, ProofPage};
 use crate::domain::work::{Told, Wish, WorkId, WorkPage, WorkView};
-use crate::domain::{AboutWork, PrId};
+use crate::domain::{AboutWork, PrId, Snapshot};
 use crate::engine::Engine;
-use crate::engine::works::WorkState;
+use crate::engine::works::{Around, WorkState};
+
+/// Whoever sends something to the team waits for that.
+const LONGEST_LOOK: Duration = Duration::from_secs(20);
+const NO_WORKS: &str = "The demo has no works of agents.";
 
 impl Engine {
     /// All that is known about a work. An error is for the user.
     pub(in crate::engine) async fn work_page(&self, work: WorkId) -> Result<WorkPage, String> {
-        let host = self.host().ok_or("The demo has no works of agents.")?;
+        let host = self.host().ok_or(NO_WORKS)?;
         host.works.page(work).await
     }
 
-    /// What the work on this pull request has left. `None` if there is no such work.
+    /// What the work on this pull request has left, and which proofs are missing. `None` if
+    /// there is no such work.
     pub(in crate::engine) async fn left_as_it_is(&self, pr: &PrId) -> Option<AboutWork> {
-        self.host()?.works.left_as_it_is(pr).await
+        let (work, mut about) = self.host()?.works.left_as_it_is(pr).await?;
+        let proofs = timeout(LONGEST_LOOK, self.work_proofs(work)).await;
+        about.take_proofs(proofs.unwrap_or_else(|_| Err("It takes too long.".into())));
+        Some(about)
     }
 
     /// Tells the work that the team has its pull request now.
@@ -27,6 +40,41 @@ impl Engine {
             return Ok(());
         };
         host.works.wish(work, Wish::Sent(told)).await
+    }
+
+    /// What shows that the criteria of its story are met. An error is for the user.
+    pub(in crate::engine) async fn work_proofs(&self, work: WorkId) -> Result<ProofPage, String> {
+        let host = self.host().ok_or(NO_WORKS)?;
+        let snapshot = self.updates().borrow().clone();
+        host.works.proofs(work, around(work, &snapshot)).await
+    }
+
+    /// The file with one of these proofs. An error is for the user.
+    pub(in crate::engine) async fn proof_file(
+        &self,
+        work: WorkId,
+        criterion: &CriterionId,
+    ) -> Result<ProofFile, String> {
+        let host = self.host().ok_or(NO_WORKS)?;
+        host.works.proof_file(work, criterion).await
+    }
+}
+
+/// What is known about a work without asking anybody. Another site can have a story with
+/// the same key.
+fn around(work: WorkId, snapshot: &Snapshot) -> Around {
+    let mut works = snapshot.works.iter().flatten();
+    let Some(work) = works.find(|known| known.id == work) else {
+        return Around::default();
+    };
+    let is_here = snapshot.is_same_site(work.account.as_ref());
+    let mut stories = snapshot.stories.iter().filter(|_| is_here);
+    let story = stories.find(|story| story.key == work.story);
+    let mut prs = snapshot.prs.iter();
+    let pr = prs.find(|pr| Some(&pr.id) == work.pr.as_ref());
+    Around {
+        criteria: story.map(|story| story.criteria.clone()),
+        pr: pr.cloned(),
     }
 }
 
@@ -65,5 +113,52 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         has_begun,
         wrong_words,
         left,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::JiraAccount;
+    use crate::domain::fixtures::{key, pr, pr_id, snapshot, story, work};
+    use crate::domain::work::Phase;
+
+    fn known(change: impl FnOnce(&mut Snapshot)) -> Around {
+        let its = WorkView {
+            pr: Some(pr_id(2)),
+            ..work("PAY-1", Phase::Clean, 1)
+        };
+        let id = its.id;
+        let mut known = Snapshot {
+            stories: vec![story("PAY-2"), story("PAY-1")],
+            prs: vec![pr(1), pr(2)],
+            works: Some(vec![its]),
+            ..snapshot()
+        };
+        known.stories[1].criteria = vec!["Visa works".into()];
+        change(&mut known);
+        around(id, &known)
+    }
+
+    #[test]
+    fn proofs_are_about_the_story_and_the_pull_request_of_the_work() {
+        let around = known(|_| {});
+        assert_eq!(around.criteria, Some(vec!["Visa works".into()]));
+        assert_eq!(around.pr.map(|pr| pr.id), Some(pr_id(2)));
+    }
+
+    /// Its criteria would be those of a stranger.
+    #[test]
+    fn a_story_with_the_same_key_on_another_site_is_another_one() {
+        let other = known(|s| {
+            s.account = Some(JiraAccount {
+                site: "other.example".into(),
+                ..crate::domain::samples::account()
+            });
+        });
+        assert_eq!(other.criteria, None);
+        let gone = known(|s| s.stories.retain(|story| story.key != key("PAY-1")));
+        assert_eq!(gone.criteria, None);
+        assert_eq!(known(|s| s.works = None).criteria, None);
     }
 }

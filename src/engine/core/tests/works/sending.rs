@@ -203,3 +203,23 @@ async fn a_change_between_the_question_and_the_yes_is_asked_about_again() {
     assert!(question.contains("You have paused it."), "{question}");
     assert!(hands.deeds().is_empty());
 }
+
+/// Nobody has reviewed these, so none has a proof.
+#[tokio::test(start_paused = true)]
+async fn a_look_names_the_criteria_without_a_proof() {
+    let (office, _, pr) = office(Plan::default(), clean).await;
+    let now = office.t.now();
+    let key = &office.works()[0].story;
+    let story = now.stories.iter().find(|story| story.key == *key);
+    let criteria = &story.expect("on the board").criteria;
+    assert!(!criteria.is_empty());
+
+    let look = office.t.engine.look_at(Subject::ToTeam(pr.id)).await;
+
+    let Content::ToTeam(team) = *look.expect("notes") else {
+        panic!("something else");
+    };
+    let unproven = team.work.expect("a work").unproven;
+    let named: Vec<_> = unproven.iter().map(|one| &one.criterion).collect();
+    assert_eq!(named, criteria.iter().collect::<Vec<_>>());
+}

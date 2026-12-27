@@ -63,6 +63,8 @@ On a failed run in the Checks tab, `Enter` shows why it failed, with the lines o
 
 If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only with runs whose failure it has read since the engine started, so "in none of them" doesn't mean that a test never failed before.
 
+On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-by-themselves): the file as the reviewed commit has it, or the log of the check.
+
 | Command | What it does |
 |---|---|
 | `:work` | What needs you, and what is next |
@@ -178,6 +180,17 @@ If everybody can see the repo, or GitHub doesn't say, the story stays private: i
 Agents in a terminal get branches with the same names. If the last one worked on a branch with another name, which can have the title in it, the next one goes on there in a terminal, but no agent does by itself: it would push that name.
 
 `:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. There you see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, what you told the agent, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. A story that has ended says what it has left behind, such as changes that nobody has committed.
+
+The Overview tab of such a story ends with the proof for each acceptance criterion: a test, a line of the change or a check. Those without one come first, with the reason, and then those that the second agent still disputes. The second agent only names the proofs. cruisectl compares them with the reviewed commit, with its own run of the tests on exactly these files and with what CI says:
+
+- A test counts if the commit has it and a run names it as passed. A skipped test is no proof, and neither is a green run that names no tests.
+- If a job of CI or the run here names it as failed, it doesn't count, even if it passed elsewhere. As long as cruisectl can't read the log of a job that failed or was cancelled, no test counts, since any of them may have failed there. A job that was cancelled before it began has no log, so start it again.
+- If a test counts and something else is open, such as a job that was cancelled halfway or a log that names no failed test, a sentence below it says so.
+- If a line of a log can also be about another test, it counts for none of them. A test in a script whose name another tool prints with a `✓` can't be told apart from it.
+- After a new commit, or if somebody changes the text of a criterion, there is no proof until the next review.
+- If something couldn't be read, it says so. `Nothing to open` means that no file or log is known.
+
+A proof only says that this test passed. Whether it tests the right thing, you have to judge.
 
 | Key | What it does there |
 |---|---|

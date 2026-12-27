@@ -5,6 +5,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
     Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
@@ -43,8 +44,8 @@ impl Look {
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
             Some(Content::Log(log)) => log.is_final(),
-            // Two commits never change.
-            Some(Content::Since(_)) => true,
+            // Commits never change.
+            Some(Content::Proof(_) | Content::Since(_)) => true,
             _ => false,
         };
         let waited = now.duration_since(self.asked);
@@ -230,6 +231,20 @@ impl Looks {
     pub fn work(&self, work: WorkId) -> Option<&WorkPage> {
         match self.content(&Subject::Work(work))? {
             Content::Work(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn proofs(&self, work: WorkId) -> Option<&ProofPage> {
+        match self.content(&Subject::Proofs(work))? {
+            Content::Proofs(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn proof(&self, at: &Subject) -> Option<&ProofFile> {
+        match self.content(at)? {
+            Content::Proof(file) => Some(file),
             _ => None,
         }
     }

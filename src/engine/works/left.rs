@@ -4,7 +4,7 @@ use super::Works;
 use super::findings::Findings;
 use crate::domain::review::{Decision, FindingState};
 use crate::domain::weakened::{SeenChange, WeakChange};
-use crate::domain::work::{Open, Work};
+use crate::domain::work::{Open, Work, WorkId};
 use crate::domain::{AboutWork, Answered, Left, PrId};
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
@@ -16,13 +16,13 @@ pub(super) const FINDINGS: &str = "all that our reviewer has found and what beca
 
 impl Works {
     /// `None` if no work is on this pull request.
-    pub async fn left_as_it_is(&self, pr: &PrId) -> Option<AboutWork> {
+    pub async fn left_as_it_is(&self, pr: &PrId) -> Option<(WorkId, AboutWork)> {
         let is_on_it = |work: &Work| work.pr.as_ref() == Some(pr) && !work.phase.is_over();
         let mut states = self.states().into_iter();
         let saved = states.find(|state| is_on_it(&state.saved.work))?.saved;
         let book = &self.hub.outside.book;
         let notes = book.notes(NoteKind::Finding, saved.work.id).await;
-        Some(about(&saved, notes.ok().as_ref()))
+        Some((saved.work.id, about(&saved, notes.ok().as_ref())))
     }
 }
 

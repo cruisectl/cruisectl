@@ -24,6 +24,7 @@ mod outside;
 mod page;
 mod people;
 mod plan;
+mod proofs;
 mod questions;
 mod readiness;
 mod review;
@@ -54,6 +55,7 @@ pub use self::outside::{
     Newest, Outside, Page, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start,
     TestRun, Tested,
 };
+pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 use self::shelf::Hub;
@@ -104,6 +106,7 @@ pub struct NewWork {
 pub struct Works {
     hub: Arc<Hub>,
     tasks: Mutex<JoinSet<()>>,
+    proofs: proofs::Memory,
 }
 
 impl Works {
@@ -111,6 +114,7 @@ impl Works {
         Self {
             hub: Arc::new(Hub::new(outside, settings)),
             tasks: Mutex::default(),
+            proofs: proofs::Memory::default(),
         }
     }
 
