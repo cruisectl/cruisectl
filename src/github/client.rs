@@ -115,6 +115,11 @@ impl Client {
         self.until.map_or(end, |until| end.min(until))
     }
 
+    /// Where people open GitHub, such as `github.com`.
+    pub fn host(&self) -> &str {
+        &self.shared.line.host
+    }
+
     /// Whose login every request goes out with. This never changes: if `gh` gets
     /// the login of somebody else, this client stops.
     pub fn me(&self) -> &Person {

@@ -85,6 +85,8 @@ pub struct SeenPlan {
 pub struct SeenTests {
     /// `None` if the settings name no command, so nobody has tested anything.
     pub command: Option<String>,
+    /// It was the setup, and the tests didn't run after it.
+    pub is_setup: bool,
     pub how: TestsEnd,
     /// The end of what they wrote.
     pub output: String,

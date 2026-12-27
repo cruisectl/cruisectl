@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::carry_out::{Task, failed, run_notes};
+use super::carry_out::{Task, failed, other_agent, run_notes};
 use super::drive::Outcome;
-use super::outside::{Book, Failure, Guide};
+use super::outside::{Book, Failure, Guide, NoJob};
 use super::shelf::Hub;
 use super::words::{LOOK, Means, Words, in_dollars, limits_of, unread};
 use crate::agent::live::telling_sentences;
@@ -113,12 +113,12 @@ pub(super) async fn look(
         rights: Rights::Read,
         ..asked.job.clone()
     };
-    let id = task.saved.work.id;
-    let run = outside
-        .runner
-        .run(&id, &agent_place, job, task.stop.clone());
-    let end = run.await;
-    outside.folders.leave_place(&agent_place).await;
+    let end = match task.run_job(&agent_place, job).await {
+        Ok(end) => end,
+        Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
+        Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
+        Err(_) => return unspent(failed(other_agent())),
+    };
     let said = match &end.end {
         StepEnd::Done(_) => match judge.judged(&task.saved, &asked, &end, &task.stop).await {
             Ok(answer) => StepEnd::Done(Yield::Judged(answer)),
@@ -363,7 +363,11 @@ fn has_changed(story: &StoryDetails, since: &Fingerprint) -> bool {
 
 /// Of these limits for any step, what is left for this check with all its tries. An error is
 /// the reason why it can't go on.
-fn share_of(means: &Means, saved: &SavedWork, limits: StepLimits) -> Result<StepLimits, String> {
+pub(super) fn share_of(
+    means: &Means,
+    saved: &SavedWork,
+    limits: StepLimits,
+) -> Result<StepLimits, String> {
     let (rules, spent) = (&means.rules, &saved.work.spent);
     let check = saved.beside.check.as_ref();
     let before = check.and_then(|check| check.before).unwrap_or(*spent);

@@ -13,21 +13,22 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 
 use super::lock::{Lock, LockError};
-use super::log::{self, CRASH, Hidden};
+use super::log::{self, CRASH, ENGINE, Hidden, STARTED};
 use super::notify::{Desktop, Speaker};
 use super::open_file::CodeFiles;
 use super::server::Server;
 use super::socket::Socket;
 use super::{Desk, Engine};
-use crate::ai::{Environment, Host, Limits, Programs};
+use crate::ai::{Environment, Host, Limits, Ollama, Programs};
 use crate::cli::Service;
+use crate::cli::VERSION;
 use crate::demo;
 use crate::engine::hosting::{Host as WorkHost, settings_in};
 use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
 use crate::secrets::{encoded_forms, from_env};
-use crate::store::{Store, StoreError};
+use crate::store::{Store, StoreError, WayBack};
 use crate::story_draft::DraftStore;
 
 /// How long one call may take that blocks its thread, such as one to the
@@ -59,6 +60,9 @@ pub enum EngineError {
     Lock(#[from] LockError),
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// Only a start shows the way back. Whoever logs out wants something else.
+    #[error("{newer}\n{0}", newer = StoreError::Newer)]
+    Newer(WayBack),
 }
 
 fn file_error(path: &Path) -> impl FnOnce(io::Error) -> EngineError {
@@ -85,7 +89,7 @@ pub fn run_engine(
     hide_environment(&hidden);
     log::start(&paths.log_dir, hidden.clone()).map_err(file_error(&paths.log_dir))?;
     log_panics();
-    tracing::info!("engine {} started", env!("CARGO_PKG_VERSION"));
+    tracing::info!("{ENGINE}{VERSION}{STARTED}");
     clear_leftovers();
     let ports = ports(&hidden);
     let result = run_holding(lock, BLOCKING_LIMIT, async |lock| {
@@ -134,7 +138,10 @@ async fn serve(
     if demo {
         delete_database(&paths.database)?;
     }
-    let store = Store::open(&paths.database)?;
+    let store = Store::open(&paths.database).map_err(|error| match error {
+        StoreError::Newer => EngineError::Newer(WayBack::find(&paths.database)),
+        error => error.into(),
+    })?;
     let engine = Engine::new(ports, store, demo);
     let drafts = DraftStore::new(paths);
     if demo {
@@ -193,6 +200,7 @@ fn programs(paths: &Paths, demo: bool) -> Arc<dyn Programs> {
         environment: Environment::of_this_process(),
         folder: paths.data_dir.join(AI_FOLDER),
         limits: Limits::default(),
+        models: Arc::new(Ollama),
     })
 }
 

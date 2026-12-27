@@ -178,6 +178,9 @@ ai_stories = "draft"
 package_servers = ["secret.example.com"]
 local_port = 7771
 tools = ["~/secret-tools"]
+setup = "secret install"
+setup_minutes = 7
+copy_files = ["secret.env", "secret/two"]
 [repos.templates]
 bug = "secret.md"
 [[repos]]
@@ -210,10 +213,10 @@ failed = false
             "Repos: 2",
             "Repos of GitHub without their folder: 0",
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
-             a chosen reviewer, own names for branches, a test, asks before a push, own titles, \
-             a template for descriptions, stories may be public, a status or column for reviews, \
-             a port, Copilot reviews, 2 projects in Jira, 1 quick environment, 1 template for stories, \
-             1 package server, 1 folder with tools",
+             a chosen reviewer, own names for branches, a test, a setup, asks before a push, \
+             own titles, a template for descriptions, stories may be public, \
+             a status or column for reviews, a port, Copilot reviews, 2 projects in Jira, \
+             1 quick environment, 1 template for stories, 1 package server, 1 folder with tools, 2 files to copy",
             "Repo 2: no agent",
         ]
     );

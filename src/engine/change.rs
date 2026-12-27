@@ -49,6 +49,8 @@ pub struct Change {
     pub back: Option<Back>,
     /// The number of the change that this one undoes.
     pub undoes: Option<u64>,
+    /// The ID of its entry in the log.
+    pub undone_entry: Option<Uuid>,
     /// Whether it means one status, and only from where the user saw the story. They can
     /// have moved it themselves since then.
     pub is_exact: bool,
@@ -170,6 +172,7 @@ impl State {
         let id = change.id;
         self.touch_orders(&change);
         self.log_start(id, &change.label);
+        self.log.takes_back(id, change.undone_entry);
         #[cfg(test)]
         self.started_from.insert(id, self.board.stories.clone());
         self.changes.push(change);
@@ -295,6 +298,7 @@ impl State {
             waits_for_lists: false,
             turned_down: None,
             undoes: None,
+            undone_entry: None,
             is_exact: action.is_exact(),
         })
     }

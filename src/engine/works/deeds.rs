@@ -1,10 +1,11 @@
 //! The steps that others can see on GitHub: what is sent, and what the answer
 //! means.
 
-use super::outside::{Failure, NoJob};
+use super::outside::{Failure, NoJob, Written};
 use super::shelf::Hub;
 use crate::clean::clean;
 use crate::domain::Made;
+use crate::domain::proof::CriterionId;
 use crate::domain::work::{Found, Refusal, Step, StepRecord, Work, Yield};
 use crate::ports::{LoopDeed, PortError};
 use crate::store::SavedWork;
@@ -19,6 +20,8 @@ const TITLE_TOO: &str = "Somebody may have changed the title of the pull request
 pub(super) struct Asked {
     pub me: String,
     pub deed: LoopDeed,
+    /// See [`Written`].
+    pub criteria: Option<Vec<CriterionId>>,
 }
 
 pub(super) enum Answered {
@@ -53,9 +56,9 @@ pub(super) async fn ask(
         again: false,
     };
     let me = me(saved)?;
-    let deed = hub.outside.script.deed(saved, record).await?;
+    let Written { deed, criteria } = hub.outside.script.deed(saved, record).await?;
     if belongs_to(&deed, &saved.work, record) {
-        Ok(Asked { me, deed })
+        Ok(Asked { me, deed, criteria })
     } else {
         let why = "what should be sent to GitHub doesn't belong to this step";
         Err(final_failure(why))

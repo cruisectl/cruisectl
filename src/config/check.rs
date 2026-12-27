@@ -4,6 +4,7 @@ mod ai;
 mod github;
 mod network;
 mod notifications;
+mod prepare;
 pub(super) mod repo;
 mod sounds;
 mod templates;
