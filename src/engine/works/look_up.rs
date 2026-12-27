@@ -66,9 +66,8 @@ impl Look<'_> {
     /// Whether the user has the folder, or has given it back while this step was still open.
     fn is_with_user(&self) -> bool {
         let work = &self.saved.work;
-        let goes_on_elsewhere =
-            matches!(work.phase, Phase::Doing(step) if step != self.record.step);
-        work.hold == Some(Hold::TakenOver) || self.record.is_left && goes_on_elsewhere
+        let goes_on = matches!(work.phase, Phase::Doing(_));
+        work.hold == Some(Hold::TakenOver) || self.record.is_left && goes_on
     }
 
     async fn for_the_folder(&self, place: &WorkPlace) -> Result<Found, Failure> {

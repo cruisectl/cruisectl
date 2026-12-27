@@ -305,3 +305,20 @@ async fn a_strange_commit_during_a_pause_is_still_unclear() {
     assert_eq!(work.phase, Phase::Doing(Step::Commit));
     assert_eq!(work.wait.map(|wait| wait.why), Some(Why::StepUnclear));
 }
+
+/// Nobody looks at the folder again after that, so this is the last chance to tell the user.
+#[tokio::test(start_paused = true)]
+async fn a_strange_commit_in_a_dropped_work_is_still_unclear() {
+    let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
+    stage.until_step(id, Step::Commit).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.kill();
+    commit_by_hand(&stage, "+strange");
+    stage.start().await;
+    stage.wish(id, Wish::Drop).await;
+    sleep(Duration::from_secs(120)).await;
+    let work = stage.work(id);
+    assert_eq!(work.phase, Phase::Dropped);
+    assert_eq!(work.step.map(|record| record.step), Some(Step::Commit));
+}
