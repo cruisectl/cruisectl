@@ -369,6 +369,10 @@ async fn only_local_means_no_cloud_model() {
             );
             assert!(text.contains(&why), "{text}");
         }
+        a.ai.statuses.lock().expect("lock").clear();
+        let text = failure(a.ask(write(NOTE)).await);
+        assert!(text.contains("OpenCode asks an AI service."), "{text}");
+
         now(&a, here());
         consent(a.ask(write(NOTE)).await);
         assert!(a.ai.runs().is_empty());

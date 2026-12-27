@@ -1,6 +1,9 @@
 //! Where the text for a model of Ollama goes. No test asks the Ollama of this computer.
 
-use super::super::local::{LocalError, OLLAMA_PORT};
+use std::sync::Arc;
+use std::time::Duration;
+
+use super::super::local::{LocalError, LocalModel, OLLAMA_PORT};
 use super::super::place::{Server, wanted};
 use super::*;
 use crate::ai::Status;
@@ -140,42 +143,48 @@ async fn the_ollama_at_the_address_in_the_settings_is_asked() {
 #[tokio::test]
 async fn what_version_1_says_itself_counts_too() {
     let fake = Fake::new(Kind::OpenCode1);
-    let models = json!({"qwen3:8b": {"id": "other"}, "more": {"id": "x"}});
-    let settings = json!({"provider": {"ollama": {"models": models}}});
-    fake.reply("debug-config", &settings.to_string());
-    let (_, status) = agreed_to(&fake).await;
-    let note = status.place.expect("a place").note();
+    let say = |models: Value| {
+        let settings = json!({"provider": {"ollama": {"models": models}}});
+        fake.reply("debug-config", &settings.to_string());
+    };
+    say(json!({"qwen3:8b": {"id": "other"}}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
     assert!(note.contains("give it another name"), "{note}");
     assert!(fake.ollama.asked().is_empty());
+
+    // The other models don't get the text.
+    say(json!({"qwen3:8b": {}, "more": {"id": "x"}}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.starts_with("Ollama says"), "{note}");
+}
+
+/// Never says anything, and tells when it is asked.
+#[derive(Default)]
+struct Silent(tokio::sync::Notify);
+
+#[async_trait::async_trait]
+impl Models for Silent {
+    async fn look_at(&self, _: u16, _: &str) -> Result<LocalModel, LocalError> {
+        self.0.notify_one();
+        std::future::pending().await
+    }
 }
 
 #[tokio::test]
 async fn nobody_waits_for_ollama_after_a_stop() {
-    struct Silent;
-    #[async_trait::async_trait]
-    impl Models for Silent {
-        async fn look_at(
-            &self,
-            _: u16,
-            _: &str,
-        ) -> Result<crate::ai::local::LocalModel, LocalError> {
-            std::future::pending().await
-        }
-    }
-    let mut fake = Fake::new(Kind::OpenCode2);
-    let cancel = CancellationToken::new();
+    let fake = Fake::new(Kind::OpenCode2);
+    let (choice, job, cancel) = (fake.choice(), job(), CancellationToken::new());
+    let silent = Arc::new(Silent::default());
     let mut host = fake.host();
-    host.models = std::sync::Arc::new(Silent);
-    let (choice, job) = (fake.choice(), job());
+    host.models = silent.clone();
     let stop = async {
-        fake.wait_for("questions").await;
+        silent.0.notified().await;
         cancel.cancel();
     };
     let (result, ()) = tokio::join!(run(&host, &choice, &job, &cancel), stop);
     assert_eq!(result.expect_err("stopped"), AiError::Cancelled);
 
-    fake.limits.answer = std::time::Duration::from_millis(500);
-    host.limits = fake.limits;
+    host.limits.answer = Duration::from_millis(500);
     let result = run(&host, &choice, &job, &CancellationToken::new()).await;
     let late = AiError::TooSlow(Program::OpenCode);
     assert_eq!(result.expect_err("too late"), late);

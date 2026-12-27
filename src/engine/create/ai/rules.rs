@@ -37,11 +37,9 @@ impl Rules {
 /// they name one of the internet themselves.
 fn stays_here(config: &Config, project: &str) -> bool {
     let is_local = |agent: &AgentEntry| {
-        let model = agent
-            .model
-            .as_deref()
-            .and_then(|model| model.strip_prefix("ollama/"));
-        agent.name == Program::OpenCode.command() && model.is_some_and(|model| !is_of_cloud(model))
+        let model = agent.model.as_deref();
+        let model = model.and_then(|model| model.strip_prefix("ollama/"));
+        model.is_some_and(|model| !is_of_cloud(model))
     };
     let mut lists = config.ai.agents(project);
     lists.any(|agents| !agents.is_empty() && agents.iter().all(is_local))
