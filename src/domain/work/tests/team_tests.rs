@@ -9,7 +9,7 @@ use crate::domain::{CheckState, Sha};
 #[test]
 fn the_loop_never_fixes_by_itself_what_the_team_has() {
     let clean = until_clean(&checking(queued()));
-    let sent = wish(&clean, Wish::Sent).work;
+    let sent = wish(&clean, Wish::Sent(Told::default())).work;
     let late = || failing(&sent, "ready check", "bad");
     let asked = told(&sent, late()).work;
     let open = vec![open_check("ready check")];
@@ -158,4 +158,80 @@ fn a_conflict_is_merged_before_the_agent_gets_an_order() {
     let nothing = ends(Merged::Nothing);
     assert_eq!(nothing.phase, Phase::Doing(Step::Fix));
     assert!(nothing.open.contains(&wished));
+}
+
+/// The user has typed that they send it all the same, so nothing of it is news.
+#[test]
+fn what_the_user_overrode_is_no_question_afterwards() {
+    let work = checking(queued());
+    let mut bad = ready(failing(&work, "lint", "bad"));
+    bad.evidence.conflict = Some(true);
+    let points = vec![
+        Open::Conflict(Vec::new()),
+        Open::Check {
+            name: "lint".into(),
+            run: None,
+            job: None,
+        },
+    ];
+    let left = None;
+    let sent = wish(&work, Wish::Sent(Told { left, points })).work;
+    assert_eq!((sent.phase, &sent.hold), (Phase::WithTeam, &None));
+    let seen = told(&sent, bad.clone()).work;
+    assert_eq!(seen.hold, None);
+
+    bad.evidence.checks.push(check("test", CheckState::Failed));
+    let open = vec![open_check("test")];
+    assert_eq!(need(&told(&seen, bad).work), &Need::NotCleanWithTeam(open));
+}
+
+/// Something can come up between the question and the answer.
+#[test]
+fn what_the_user_did_not_know_is_asked_before_it_is_left() {
+    let work = Work {
+        open: vec![order(1, "rename x")],
+        ..until_clean(&checking(queued()))
+    };
+    let knew = |left| {
+        Wish::Sent(Told {
+            left,
+            ..Told::default()
+        })
+    };
+    let all = work.left_over();
+    assert_eq!(wish(&work, knew(all.clone())).work.phase, Phase::WithTeam);
+
+    let more = Work {
+        open: vec![order(1, "rename x"), order(2, "rename y")],
+        ..work
+    };
+    let asked = wish(&more, knew(all.clone())).work;
+    assert!(matches!(need(&asked), Need::NotFinished { left, .. } if left.orders.len() == 2));
+    // The same holds for an answer to a question that has changed since.
+    let again = wish(&asked, knew(all)).work;
+    assert!(matches!(need(&again), Need::NotFinished { .. }));
+    assert_eq!(
+        wish(&asked, knew(more.left_over())).work.phase,
+        Phase::WithTeam
+    );
+}
+
+/// GitHub can tell that it's ready before the work hears who made it ready.
+#[test]
+fn the_word_of_the_user_can_come_after_the_news() {
+    let work = checking(queued());
+    let mut bad = ready(failing(&work, "lint", "bad"));
+    let asked = told(&work, bad.clone()).work;
+    let points = vec![open_check("lint")];
+    let left = None;
+    let sent = Wish::Sent(Told { left, points });
+    let sent_once = wish(&asked, sent.clone()).work;
+    assert_eq!((sent_once.phase, &sent_once.hold), (Phase::WithTeam, &None));
+    assert_eq!(told(&sent_once, bad.clone()).work.hold, None);
+
+    // What the user wasn't told stays a question.
+    bad.evidence.checks.push(check("test", CheckState::Failed));
+    let asked = wish(&told(&work, bad).work, sent).work;
+    let open = vec![open_check("test")];
+    assert_eq!(need(&asked), &Need::NotCleanWithTeam(open));
 }

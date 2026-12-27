@@ -46,10 +46,11 @@ pub(super) fn screen() -> Box<dyn Screen> {
 }
 
 /// The keys for a work, and which of them do something now.
-pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 8] {
+pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 9] {
     let copilot = work.copilot.as_ref();
     [
         (Cmd::Approve, work.can_go_on() || work.asks_to_settle()),
+        (Cmd::SendToTeam, work.is_done()),
         (Cmd::Answer, work.can_be_told()),
         (
             Cmd::Rerun,
@@ -173,6 +174,11 @@ impl Screen for Queue {
 
     fn plan(&self, _: Cmd, _: &Snapshot) -> Option<Action> {
         None
+    }
+
+    fn has_match(&self, snapshot: &Snapshot) -> bool {
+        self.update(snapshot);
+        self.list.has_match()
     }
 
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {

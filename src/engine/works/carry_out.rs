@@ -578,10 +578,12 @@ impl Task {
             other => return (other.clone(), nothing),
         }
         let outside = &self.hub.outside;
-        let done = |result| (StepEnd::Done(result), Vec::new());
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
-            Reading::Plan(text) => done(Yield::Plan(text)),
+            Reading::Plan { text, checks } => {
+                let notes = checks.into_iter().map(|note| (NoteKind::Proof, note));
+                (StepEnd::Done(Yield::Plan(text)), notes.collect())
+            }
             Reading::Reworded(built, words) => match outside.folders.tree(place).await {
                 Ok(tree) => {
                     let result = Yield::Reworded {
@@ -596,7 +598,10 @@ impl Task {
                 Err(failure) => (failed(failure), nothing),
             },
             Reading::NoWords(points, says) => match outside.folders.tree(place).await {
-                Ok(tree) => done(Yield::OnlyWords { tree, points, says }),
+                Ok(tree) => {
+                    let result = Yield::OnlyWords { tree, points, says };
+                    (StepEnd::Done(result), nothing)
+                }
                 Err(failure) => (failed(failure), nothing),
             },
             Reading::Built(built) => match outside.folders.tree(place).await {

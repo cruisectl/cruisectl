@@ -9,8 +9,8 @@ use uuid::Uuid;
 use super::super::wording::maybe_left;
 use super::super::{Account, Engine, is_unknown};
 use crate::domain::{Action, IssueId, SprintItem, SprintReport, StoryKey};
-use crate::engine::text::{one_line, refused};
-use crate::ports::{PortError, Refusal};
+use crate::engine::text::{one_line, refused, refused_together};
+use crate::ports::{LOOK_AT_STORY, PortError, Refusal};
 use crate::protocol::ActionOutcome;
 
 /// Jira takes no more stories at once.
@@ -56,7 +56,7 @@ impl Engine {
                 }
                 // Jira never asks anything about a sprint.
                 _ => {
-                    let why = "Not every story could be moved.";
+                    let why = "Not every story could be moved. Look at the sprint again.";
                     result = Err(PortError::NotSent(why.into()));
                     break;
                 }
@@ -102,6 +102,10 @@ impl Engine {
                     let left = left.left().map(|item| item.id.clone()).collect();
                     (left, Some(error))
                 }
+                Err(PortError::Refused(why)) => {
+                    let keys: Vec<StoryKey> = stories.iter().map(|x| x.key.clone()).collect();
+                    return Err(PortError::Refused(refused_together(&keys, &why)));
+                }
                 Err(error) => return Err(error),
             };
             let (stuck, gone): (Vec<SprintItem>, Vec<SprintItem>) = stories
@@ -117,7 +121,7 @@ impl Engine {
             }
             let refusals = stuck.into_iter().map(|story| Refusal {
                 key: story.key,
-                why: "Jira didn't take it out of the sprint.".into(),
+                why: format!("Jira didn't take it out of the sprint. {LOOK_AT_STORY}"),
             });
             let refusals: Vec<Refusal> = refusals.collect();
             return Err(PortError::NotSent(refused(&refusals)));

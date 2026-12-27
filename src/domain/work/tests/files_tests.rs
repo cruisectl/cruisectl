@@ -252,7 +252,7 @@ fn dropping_a_work_that_the_user_has_says_so() {
 #[test]
 fn a_step_that_was_stopped_for_a_question_of_the_team_is_looked_at() {
     let reviewing = until(queued(), Step::Review);
-    let team = wish(&reviewing, Wish::Sent).work;
+    let team = wish(&reviewing, Wish::Sent(Told::default())).work;
     let stopped = send(&team, &ends(&team, StepEnd::Stopped)).work;
     let held = Work {
         hold: Some(Hold::Needs(Need::NotCleanWithTeam(vec![]))),

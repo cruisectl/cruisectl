@@ -19,7 +19,7 @@ const EMPTY: &str = "There is nothing to send yet. Write something first.";
 const TRIED: &str = "An earlier try didn't show up in Jira. If it still does, this is there twice.";
 const FROM_BEFORE: &str = "The engine started anew since you opened this. If you have sent it \
                            already, this is there twice.";
-const NOTHING_NEW: &str = "Nothing was changed, so nothing was sent.";
+const NOTHING_NEW: &str = "Nothing was changed, so nothing was sent. Change something first.";
 
 /// Nobody logs work of another age. A typing mistake such as 0026 does.
 const PAST: SignedDuration = SignedDuration::from_hours(50 * 365 * 24);

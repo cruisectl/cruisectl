@@ -113,6 +113,7 @@ impl Reader {
             // Until the next facts, no push happens without a word.
             is_ready: self.or("is_ready", true),
             is_finishing: self.or("is_finishing", false),
+            is_sending: self.or("is_sending", false),
             open: self.list("open"),
             carried_out: self.list("carried_out"),
             begun: self.list_or_none("begun"),

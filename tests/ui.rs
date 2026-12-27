@@ -5,6 +5,7 @@ mod ui {
     mod agents;
     mod ai_ideas;
     mod ai_stories;
+    mod all_actions;
     mod areas;
     mod backlog;
     mod browser;
@@ -91,6 +92,7 @@ mod ui {
     mod runs;
     mod said_in_code;
     mod sending;
+    mod sending_work;
     mod services;
     mod session_notes;
     mod settling;

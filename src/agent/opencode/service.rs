@@ -62,6 +62,13 @@ impl Service {
         ))
     }
 
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Online(service) => service.name,
+            Self::Local(_) => OLLAMA,
+        }
+    }
+
     /// Nobody pays for it.
     pub fn is_local(&self) -> bool {
         matches!(self, Self::Local(_))
