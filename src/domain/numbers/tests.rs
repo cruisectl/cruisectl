@@ -2,7 +2,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::samples;
-use crate::domain::work::{Hold, LimitKind, Need, Step};
+use crate::domain::work::{Hold, LimitKind, Need, Step, Why};
 
 const DAY: i64 = 24 * 60 * 60;
 
@@ -14,6 +14,7 @@ fn day(day: i64) -> Timestamp {
 fn merged(number: u128, on: i64) -> WorkRecord {
     WorkRecord {
         work: WorkId(Uuid::from_u128(number)),
+        site: Some("example.atlassian.net".into()),
         story: StoryKey(format!("PAY-{number}")),
         repo: "shop/billing-api".into(),
         ran: ran("claude", "opus"),
@@ -29,6 +30,7 @@ fn merged(number: u128, on: i64) -> WorkRecord {
         corrected: Corrected::Known {
             commits: 0,
             conversations: 0,
+            is_all: true,
         },
     }
 }
@@ -331,6 +333,12 @@ fn what_the_team_had_to_correct_counts_only_after_clean() {
     let known = |commits, conversations| Corrected::Known {
         commits,
         conversations,
+        is_all: true,
+    };
+    let in_part = |commits| Corrected::Known {
+        commits,
+        conversations: 0,
+        is_all: false,
     };
     let records = [
         with(1, known(0, 0)),
@@ -338,8 +346,10 @@ fn what_the_team_had_to_correct_counts_only_after_clean() {
         with(3, known(0, 2)),
         with(4, Corrected::NeverClean),
         with(5, Corrected::Unknown),
+        with(6, in_part(1)),
+        with(7, in_part(0)),
     ];
-    assert_eq!(all(&records).corrected, share(2, 1, 1));
+    assert_eq!(all(&records).corrected, share(3, 1, 2));
 }
 
 #[test]
@@ -411,15 +421,299 @@ fn every_question_has_a_kind() {
         let is_trouble = !is_by_user && hold != Hold::AskPush;
         assert_eq!(kind.is_trouble(), is_trouble, "{hold:?}");
     }
-    let of = |need| StopKind::of(&Hold::Needs(need));
-    let limit = Need::StepLimit {
-        step: Step::Build,
-        kind: LimitKind::Time,
+}
+
+/// How each question is saved. A name that is changed here is lost in what was saved before.
+#[test]
+fn a_question_is_saved_under_the_name_of_its_kind() {
+    let name = |hold: &Hold| {
+        let kind = serde_json::to_value(StopKind::of(hold)).expect("JSON");
+        kind.as_str().expect("a name").to_owned()
     };
-    assert_eq!(of(limit), StopKind::Limit);
-    assert_eq!(of(Need::UsageLimit), StopKind::UsageLimit);
-    assert_eq!(of(Need::ReviewsUsed), StopKind::RoundsUsed);
-    assert_eq!(of(Need::ForeignCommit), StopKind::ChangedOutside);
+    let expected = |hold: &Hold| match hold {
+        Hold::Paused => "Paused",
+        Hold::TakenOver => "TakenOver",
+        Hold::AskPush => "AsksToPush",
+        Hold::Weakened(_) => "WeakenedChecks",
+        Hold::Needs(need) => match need {
+            Need::NotReady(_) => "StoryNotReady",
+            Need::NotChecked(_) => "StoryNotChecked",
+            Need::StepFailed { .. } => "StepFailed",
+            Need::Stalled(_) => "Stalled",
+            Need::PriceUnknown {
+                is_limited: false, ..
+            } => "PriceUnknown",
+            Need::PriceUnknown {
+                is_limited: true, ..
+            }
+            | Need::UsageLimit
+            | Need::WaitedTooLong(Why::UsageLimit) => "UsageLimit",
+            Need::StepLimit { .. } | Need::WorkLimit(_) => "Limit",
+            Need::Login(_) | Need::ReviewerLogin(_) => "LoginMissing",
+            Need::GaveUp(_) => "GaveUp",
+            Need::TestsRed => "TestsRed",
+            Need::NoChange => "NothingBuilt",
+            Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed => "RoundsUsed",
+            Need::NoProgress { .. } => "NoProgress",
+            Need::RerunsUsed { .. }
+            | Need::CheckNeedsYou(_)
+            | Need::WaitedTooLong(Why::ChecksRunning | Why::ChecksStarting | Why::ChecksDown) => {
+                "ChecksNotGreen"
+            }
+            Need::Unproven(_) => "NotProven",
+            Need::ConflictUnclear
+            | Need::StepUnclear(_)
+            | Need::WaitedTooLong(Why::StepUnclear) => "Unclear",
+            Need::WaitedTooLong(_) => "WaitedTooLong",
+            Need::Disputed(_) => "Disputed",
+            Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => "OpenWithTeam",
+            Need::ForeignCommit | Need::PrClosed(_) => "ChangedOutside",
+            Need::NotReadable(_) => "NotReadable",
+        },
+    };
+    let waits = [
+        Why::Slot,
+        Why::UsageLimit,
+        Why::ChecksRunning,
+        Why::ChecksStarting,
+        Why::ChecksDown,
+        Why::AiReview,
+        Why::CopilotReview,
+        Why::OwnReview,
+        Why::Answers,
+        Why::Unreachable,
+        Why::Jira,
+        Why::OwnData,
+        Why::OtherHead,
+        Why::StepUnclear,
+    ];
+    let waits = waits.map(|why| Hold::Needs(Need::WaitedTooLong(why)));
+    let price = Hold::Needs(Need::PriceUnknown {
+        step: Step::Fix,
+        why: "it stopped".into(),
+        is_limited: false,
+    });
+    let holds = samples::holds().into_iter().chain(waits).chain([price]);
+    let mut names = std::collections::BTreeSet::new();
+    for hold in holds {
+        assert_eq!(name(&hold), expected(&hold), "{hold:?}");
+        names.insert(name(&hold));
+    }
+    // All but the one that no question has.
+    assert_eq!(names.len(), 25, "{names:?}");
+    let other = serde_json::to_string(&StopKind::Other).expect("JSON");
+    assert_eq!(other, r#""Other""#);
+}
+
+#[test]
+fn a_record_is_saved_with_these_names() {
+    let record = stopped(merged(1, 10), &[StopKind::GaveUp]);
+    let saved = serde_json::to_value(&record).expect("JSON");
+    assert_eq!(saved["end"]["how"], "Merged");
+    assert_eq!(saved["ran"]["model"]["Named"], "opus");
+    assert_eq!(saved["corrected"]["Known"]["commits"], 0);
+    let name = |model| serde_json::to_string(&model).expect("JSON");
+    assert_eq!(name(Model::ByProgram), r#""ByProgram""#);
+    assert_eq!(name(Model::Several), r#""Several""#);
+    assert_eq!(name(Model::Unknown), r#""Unknown""#);
+    let ending = serde_json::to_string(&Ending::Dropped).expect("JSON");
+    assert_eq!(ending, r#""Dropped""#);
+    let name = |corrected: Corrected| serde_json::to_string(&corrected).expect("JSON");
+    assert_eq!(name(Corrected::NeverClean), r#""NeverClean""#);
+    assert_eq!(name(Corrected::Unknown), r#""Unknown""#);
+}
+
+/// The rest of the record still counts.
+#[test]
+fn what_a_newer_version_knows_about_the_model_or_the_corrections_is_unknown() {
+    let mut saved = serde_json::to_value(merged(1, 10)).expect("JSON");
+    saved["ran"]["model"] = serde_json::json!({"Mixed": ["opus", "haiku"]});
+    saved["corrected"] = serde_json::json!("ByTheTeam");
+    let read: WorkRecord = serde_json::from_value(saved).expect("a record");
+    assert_eq!(read.ran.agent.as_deref(), Some("claude"));
+    assert_eq!(read.ran.model, Model::Unknown);
+    assert_eq!(read.corrected, Corrected::Unknown);
+    assert_eq!(read.end, merged(1, 10).end);
+}
+
+/// Another try of the same story.
+fn again(record: WorkRecord, story: u128) -> WorkRecord {
+    WorkRecord {
+        story: StoryKey(format!("PAY-{story}")),
+        ..record
+    }
+}
+
+#[test]
+fn a_story_that_was_tried_before_does_not_look_like_one_that_went_well() {
+    let records = [
+        again(dropped(stopped(merged(1, 6), &[StopKind::GaveUp])), 1),
+        again(dropped(merged(2, 8)), 1),
+        again(merged(3, 10), 1),
+        merged(4, 10),
+    ];
+    // The tries count although they were dropped before the period.
+    for figures in [all(&records), within(&records, 10, 11)] {
+        assert_eq!((figures.finished, figures.tried_before), (2, 1));
+        assert_eq!(figures.needed_me, share(1, 1, 0));
+        // It was the user who dropped it.
+        assert_eq!(figures.stepped_in, share(1, 1, 0));
+        assert_eq!(figures.price.between, Some((2_000_000, 6_000_000)));
+        assert_eq!(figures.worked.between, Some((600, 1_800)));
+        assert_eq!(figures.rounds.between, Some((1, 3)));
+        let days = |days: i64| u64::try_from(days * DAY).expect("a time");
+        assert_eq!(figures.lasted.between, Some((days(1), days(5))));
+    }
+    // Each work is paid once.
+    assert_eq!(all(&records).paid.known, Some(8_000_000));
+    assert_eq!(within(&records, 10, 11).paid.known, Some(4_000_000));
+}
+
+#[test]
+fn what_is_unknown_about_an_earlier_try_makes_the_whole_at_least() {
+    let with = |number, spent, rounds| WorkRecord {
+        spent,
+        rounds,
+        has_all_stops: false,
+        ..again(dropped(merged(number, 8)), 1)
+    };
+    let last = again(merged(3, 10), 1);
+    let some = all(&[with(1, None, None), last.clone()]);
+    assert_eq!(some.price.between, Some((2_000_000, 2_000_000)));
+    assert_eq!((some.price.at_least, some.worked.at_least), (1, 1));
+    assert_eq!((some.rounds.at_least, some.rounds.known), (1, 1));
+    assert_eq!(some.needed_me, share(0, 0, 1));
+
+    let early = WorkRecord {
+        began: None,
+        ..with(2, Some(cost(1, Some(1), true)), Some(1))
+    };
+    let some = all(&[early, last]);
+    assert_eq!((some.lasted.known, some.lasted.at_least), (1, 1));
+    assert_eq!(some.price.at_least, 0);
+}
+
+#[test]
+fn only_a_try_of_the_same_story_before_it_belongs_to_a_work() {
+    let last = || again(merged(9, 10), 1);
+    let tried = |other: WorkRecord| all(&[again(other, 1), last()]).tried_before;
+    assert_eq!(tried(dropped(merged(1, 8))), 1);
+    // It was tried again after the merge.
+    assert_eq!(tried(dropped(merged(1, 20))), 0);
+    assert_eq!(tried(under_way(merged(1, 8))), 0);
+    assert_eq!(tried(merged(1, 8)), 0);
+    let other_site = WorkRecord {
+        site: Some("other.example".into()),
+        ..dropped(merged(1, 8))
+    };
+    assert_eq!(tried(other_site), 0);
+    let other_repo = WorkRecord {
+        repo: "shop/web".into(),
+        ..dropped(merged(1, 8))
+    };
+    assert_eq!(tried(other_repo), 0);
+    assert_eq!(all(&[dropped(merged(2, 8)), last()]).tried_before, 0);
+
+    // Each try belongs to the first merge after it.
+    let two = [
+        again(dropped(merged(1, 8)), 1),
+        last(),
+        again(merged(2, 20), 1),
+    ];
+    let two = all(&two);
+    assert_eq!((two.finished, two.tried_before), (2, 1));
+    assert_eq!(two.price.between, Some((2_000_000, 4_000_000)));
+}
+
+/// What another program has tried is no fault of this one.
+#[test]
+fn an_agent_only_has_its_own_tries() {
+    let by_other = WorkRecord {
+        ran: ran("opencode", "qwen"),
+        ..again(dropped(merged(1, 8)), 1)
+    };
+    let numbers = Numbers::of(&[by_other, again(merged(2, 10), 1)], &Filter::default());
+    assert_eq!(numbers.all.tried_before, 1);
+    let agents = numbers
+        .by_agent
+        .iter()
+        .map(|(_, its)| (its.finished, its.dropped, its.tried_before));
+    assert_eq!(agents.collect::<Vec<_>>(), [(1, 0, 0), (0, 1, 0)]);
+}
+
+#[test]
+fn a_run_without_a_price_after_a_try_without_an_agent_is_no_known_zero() {
+    let spent = Spent::NO_AGENT.plus(cost(60, None, false));
+    let record = WorkRecord {
+        spent: Some(spent),
+        ..merged(1, 10)
+    };
+    let all = all(&[record]);
+    assert_eq!((all.price.known, all.price.unknown), (0, 1));
+    assert_eq!(all.paid.known, None);
+    assert!(all.paid.is_at_least);
+    assert_eq!(all.worked.between, Some((60, 60)));
+}
+
+#[test]
+fn a_few_known_values_are_too_few_to_compare() {
+    let with = |number, spent| WorkRecord {
+        spent,
+        corrected: Corrected::NeverClean,
+        ..merged(number, 10)
+    };
+    let known = Some(cost(10, Some(1), true));
+    let mut records: Vec<_> = (1..=9).map(|number| with(number, None)).collect();
+    records.extend((10..=13).map(|number| with(number, known)));
+    let some = all(&records);
+    assert!(!some.are_few() && !some.rounds.are_few() && !some.needed_me.are_few());
+    assert!(some.price.are_few() && some.worked.are_few());
+    assert!(some.corrected.are_few());
+    records.push(with(14, known));
+    assert!(!all(&records).price.are_few());
+
+    assert!(share(2, 2, 9).are_few());
+    assert!(!share(2, 3, 0).are_few());
+}
+
+#[test]
+fn works_without_notes_about_their_stops_are_counted_beside_the_reasons() {
+    let older = |record| WorkRecord {
+        has_all_stops: false,
+        ..record
+    };
+    let records = [
+        older(under_way(merged(1, 10))),
+        older(merged(2, 10)),
+        merged(3, 10),
+    ];
+    let all = all(&records);
+    assert_eq!((all.reasons.len(), all.without_notes), (0, 2));
+    // They began on day 9, and one of them ended on day 10.
+    assert_eq!(within(&records, 1, 9).without_notes, 0);
+    assert_eq!(within(&records, 9, 10).without_notes, 2);
+    assert_eq!(within(&records, 10, 11).without_notes, 2);
+    assert_eq!(within(&records, 11, 12).without_notes, 1);
+    let nobody_knows_when = older(WorkRecord {
+        began: None,
+        end: Some(End {
+            how: Ending::Merged,
+            at: None,
+        }),
+        ..merged(4, 10)
+    });
+    assert_eq!(within(&[nobody_knows_when], 1, 2).without_notes, 1);
+}
+
+#[test]
+fn a_sum_that_gets_too_large_stays_large() {
+    let with = |number| WorkRecord {
+        spent: Some(cost(1, Some(u64::MAX), true)),
+        ..merged(number, 10)
+    };
+    let tried = [again(dropped(merged(1, 8)), 1), again(with(2), 1)];
+    assert_eq!(all(&[with(3), with(4)]).paid.known, Some(u64::MAX));
+    assert_eq!(all(&tried).price.between, Some((u64::MAX, u64::MAX)));
 }
 
 #[test]

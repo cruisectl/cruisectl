@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use jiff::Timestamp;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -26,10 +27,15 @@ use super::work::{Spent, WorkId};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkRecord {
     pub work: WorkId,
+    /// The host name of Jira, since another site can have a story with the same key.
+    #[serde(default)]
+    pub site: Option<String>,
     pub story: StoryKey,
     pub repo: String,
     #[serde(default)]
     pub ran: Ran,
+    /// When its first step began. The time in the queue before that says nothing about an
+    /// agent.
     #[serde(default)]
     pub began: Option<Timestamp>,
     /// `None` as long as it isn't over.
@@ -40,12 +46,13 @@ pub struct WorkRecord {
     /// Whether these are all of them. A work can be older than its record.
     #[serde(default)]
     pub has_all_stops: bool,
-    /// How many fixes by an agent there were after a push.
+    /// How many fixes by an agent there were after any push, also those from before the user
+    /// allowed more rounds. The round of the work itself begins again at 0 then.
     #[serde(default)]
     pub rounds: Option<u32>,
     #[serde(default)]
     pub spent: Option<Spent>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or_default")]
     pub corrected: Corrected,
 }
 
@@ -55,7 +62,7 @@ pub struct Ran {
     /// The program, as it is called in a terminal.
     #[serde(default)]
     pub agent: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or_default")]
     pub model: Model,
 }
 
@@ -87,21 +94,26 @@ pub enum Ending {
 /// One time that a work did nothing until the user acted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stop {
-    /// A newer version can have saved one that this one doesn't know.
-    #[serde(deserialize_with = "known_or_other")]
+    #[serde(deserialize_with = "known_or_default")]
     pub kind: StopKind,
     pub at: Timestamp,
 }
 
-fn known_or_other<'de, D: Deserializer<'de>>(from: D) -> Result<StopKind, D::Error> {
+/// A newer version can have saved something that this one doesn't know. The rest of the record
+/// still counts then.
+fn known_or_default<'de, D, T>(from: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + DeserializeOwned,
+{
     let saved = Value::deserialize(from)?;
-    Ok(serde_json::from_value(saved).unwrap_or(StopKind::Other))
+    Ok(serde_json::from_value(saved).unwrap_or_default())
 }
 
 /// What people still did to a pull request after cruisectl had called it clean.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Corrected {
-    /// Nobody could read all of it.
+    /// Nobody could read any of it.
     #[default]
     Unknown,
     /// cruisectl has never called it clean.
@@ -109,6 +121,8 @@ pub enum Corrected {
     Known {
         commits: u32,
         conversations: u32,
+        /// Whether these are all, since a part may not have been readable.
+        is_all: bool,
     },
 }
 
@@ -125,7 +139,8 @@ pub struct Filter {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Numbers {
     pub all: Figures,
-    /// By name. Which one is better is for the user to say.
+    /// By name. Which one is better is for the user to say. If another one has tried a story
+    /// before, that counts only in `all` and among those that this other one has dropped.
     pub by_agent: Vec<(Ran, Figures)>,
 }
 

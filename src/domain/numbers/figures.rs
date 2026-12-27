@@ -1,12 +1,13 @@
 //! The figures of some works.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 use jiff::Timestamp;
 
 use super::{Corrected, Ending, StopKind, WorkRecord};
-use crate::domain::work::{Spent, WorkId};
+use crate::domain::StoryKey;
+use crate::domain::work::WorkId;
 
 /// With fewer finished works, a comparison says nothing.
 const ENOUGH: usize = 5;
@@ -14,32 +15,42 @@ const ENOUGH: usize = 5;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Figures {
     /// Those whose pull request was merged. All figures below up to `lasted` are only
-    /// about them.
+    /// about them. If the user had dropped the story and handed it over again, they are about
+    /// all its tries, also those from before the period.
     pub finished: usize,
+    /// How many of them had such a try before.
+    pub tried_before: usize,
     /// How many of them could not go on without the user.
     pub needed_me: Share,
-    /// In how many of them the user has paused the agent or taken over.
+    /// In how many of them the user has paused the agent, taken over, or dropped a try. One
+    /// that the user has written to its end alone may not have needed them, so show both.
     pub stepped_in: Share,
     /// How many of those that cruisectl had called clean were still changed or discussed.
     pub corrected: Share,
     pub rounds: Middle,
-    /// How long agents worked, in seconds.
+    /// How long the steps ran, in seconds. That is also the time of tests, commits and pushes,
+    /// and not the time of waiting.
     pub worked: Middle,
     /// In millionths of a dollar.
     pub price: Middle,
-    /// From the beginning to the merge, in seconds.
+    /// From the beginning of the first try to the merge, in seconds.
     pub lasted: Middle,
+    /// Also those whose story was merged after another try.
     pub dropped: usize,
-    /// Those that weren't over at the end of the period.
+    /// Those that weren't over at the end of the period. If nobody knows when one began, it
+    /// counts in every period before its end, so that it isn't hidden.
     pub under_way: usize,
     /// Those that are over, but nobody knows when. Of a period, they
     /// are only in the reasons.
     pub undated: usize,
-    /// What all of them have cost, also those that were dropped.
+    /// What those cost that were merged or dropped in the period, each work by itself. What
+    /// those under way have cost so far isn't in it.
     pub paid: Total,
     /// Why works stopped in the period, also those that are not over. The reason that stopped
     /// the most works comes first.
     pub reasons: Vec<Reason>,
+    /// How many works of the period may have stopped for a reason that nobody wrote down.
+    pub without_notes: usize,
 }
 
 impl Figures {
@@ -56,27 +67,44 @@ impl Figures {
         let dropped: Vec<&WorkRecord> = all()
             .filter(|record| ended(record, Ending::Dropped))
             .collect();
+        let tries = Tries::of(records);
+        let stories: Vec<Vec<&WorkRecord>> =
+            finished.iter().map(|record| tries.up_to(record)).collect();
+        let stories = || stories.iter().map(Vec::as_slice);
         let undated = |record: &&WorkRecord| record.end.is_some_and(|end| end.at.is_none());
         let each = || finished.iter().copied();
         let called_clean = each().filter(|record| record.corrected != Corrected::NeverClean);
         Self {
             finished: finished.len(),
-            needed_me: Share::of(each().map(|record| has_stop(record, StopKind::is_trouble))),
-            stepped_in: Share::of(each().map(|record| has_stop(record, StopKind::is_by_user))),
+            tried_before: stories().filter(|tries| tries.len() > 1).count(),
+            needed_me: Share::of(stories().map(|tries| has_stop(tries, StopKind::is_trouble))),
+            stepped_in: Share::of(stories().map(|tries| {
+                let was_dropped = tries.len() > 1;
+                if was_dropped {
+                    Some(true)
+                } else {
+                    has_stop(tries, StopKind::is_by_user)
+                }
+            })),
             corrected: Share::of(called_clean.map(|record| was_corrected(record.corrected))),
-            rounds: Middle::of(each().map(|record| Some((u64::from(record.rounds?), true)))),
-            worked: Middle::of(each().map(|record| Some((record.spent?.seconds, true)))),
-            price: Middle::of(each().map(|record| price(record.spent.as_ref()))),
-            lasted: Middle::of(each().map(|record| Some((lasted(record)?, true)))),
+            rounds: Middle::of(
+                stories()
+                    .map(|tries| together(tries, |record| Some((u64::from(record.rounds?), true)))),
+            ),
+            worked: Middle::of(
+                stories()
+                    .map(|tries| together(tries, |record| Some((record.spent?.seconds, true)))),
+            ),
+            price: Middle::of(stories().map(|tries| together(tries, price))),
+            lasted: Middle::of(stories().map(lasted)),
             dropped: dropped.len(),
             under_way: all().filter(|it| was_under_way(it, period)).count(),
             undated: all().filter(undated).count(),
-            paid: Total::of(
-                each()
-                    .chain(dropped)
-                    .map(|record| price(record.spent.as_ref())),
-            ),
+            paid: Total::of(each().chain(dropped).map(price)),
             reasons: reasons(records, is_in),
+            without_notes: all()
+                .filter(|record| !record.has_all_stops && ran_in(record, period))
+                .count(),
         }
     }
 
@@ -95,6 +123,11 @@ pub struct Share {
 }
 
 impl Share {
+    /// Whether too few are known to compare them with others.
+    pub fn are_few(self) -> bool {
+        self.yes + self.no < ENOUGH
+    }
+
     fn of(all: impl Iterator<Item = Option<bool>>) -> Self {
         let mut share = Self::default();
         for one in all {
@@ -120,6 +153,11 @@ pub struct Middle {
 }
 
 impl Middle {
+    /// Whether too few are known to compare them with others.
+    pub fn are_few(self) -> bool {
+        self.known < ENOUGH
+    }
+
     /// Each value comes with whether it is complete.
     fn of(all: impl Iterator<Item = Option<(u64, bool)>>) -> Self {
         let mut middle = Self::default();
@@ -158,7 +196,12 @@ impl Total {
                 total.known = Some(total.known.unwrap_or(0).saturating_add(value));
             }
         }
-        total
+        // "At least nothing" would be shown as a price of zero.
+        let is_known = |value: &u64| *value > 0 || !total.is_at_least;
+        Self {
+            known: total.known.filter(is_known),
+            ..total
+        }
     }
 }
 
@@ -170,13 +213,66 @@ pub struct Reason {
     pub works: usize,
 }
 
+/// All that was done for each story in one repo.
+struct Tries<'a>(HashMap<StoryIn<'a>, Vec<&'a WorkRecord>>);
+
+type StoryIn<'a> = (Option<&'a str>, &'a StoryKey, &'a str);
+
+impl<'a> Tries<'a> {
+    fn of(records: &[&'a WorkRecord]) -> Self {
+        let mut tries: HashMap<_, Vec<_>> = HashMap::new();
+        for record in records {
+            tries.entry(story_in(record)).or_default().push(*record);
+        }
+        Self(tries)
+    }
+
+    /// This one, which was merged, and those that were dropped before it and after the last
+    /// merge.
+    fn up_to(&self, merged: &'a WorkRecord) -> Vec<&'a WorkRecord> {
+        let same = self.0.get(&story_in(merged)).into_iter().flatten().copied();
+        let ended = |how: Ending| {
+            let same = same.clone();
+            same.filter(move |record| record.end.is_some_and(|end| end.how == how))
+        };
+        let of_this = order(merged);
+        let merges = ended(Ending::Merged).map(order);
+        let last_merge = merges.filter(|other| *other < of_this).max();
+        let is_between = |record: &&WorkRecord| {
+            let at = order(record);
+            at <= of_this && last_merge.is_none_or(|last| last < at)
+        };
+        let dropped = ended(Ending::Dropped).filter(is_between);
+        dropped.chain([merged]).collect()
+    }
+}
+
+fn story_in(record: &WorkRecord) -> StoryIn<'_> {
+    (record.site.as_deref(), &record.story, &record.repo)
+}
+
+/// A story has only one work at a time in a repo, so any of its times tells the order.
+fn order(record: &WorkRecord) -> Option<Timestamp> {
+    record.began.or(record.end.and_then(|end| end.at))
+}
+
+/// The sum over all tries, with whether it is all of it.
+fn together(
+    tries: &[&WorkRecord],
+    value: impl Fn(&WorkRecord) -> Option<(u64, bool)>,
+) -> Option<(u64, bool)> {
+    let total = Total::of(tries.iter().map(|record| value(record)));
+    Some((total.known?, !total.is_at_least))
+}
+
 /// `None` if nobody knows.
-fn has_stop(record: &WorkRecord, is_it: fn(StopKind) -> bool) -> Option<bool> {
-    let mut kinds = record.stops.iter().map(|stop| stop.kind);
-    if kinds.clone().any(is_it) {
+fn has_stop(tries: &[&WorkRecord], is_it: fn(StopKind) -> bool) -> Option<bool> {
+    let mut kinds = tries.iter().flat_map(|record| &record.stops);
+    if kinds.clone().any(|stop| is_it(stop.kind)) {
         return Some(true);
     }
-    let is_known = record.has_all_stops && !kinds.any(|kind| kind == StopKind::Other);
+    let has_all = tries.iter().all(|record| record.has_all_stops);
+    let is_known = has_all && !kinds.any(|stop| stop.kind == StopKind::Other);
     is_known.then_some(false)
 }
 
@@ -187,13 +283,17 @@ fn was_corrected(corrected: Corrected) -> Option<bool> {
         Corrected::Known {
             commits,
             conversations,
-        } => Some(commits > 0 || conversations > 0),
+            is_all,
+        } => {
+            let is_any = commits > 0 || conversations > 0;
+            (is_any || is_all).then_some(is_any)
+        }
     }
 }
 
 /// With whether it is all of it.
-fn price(spent: Option<&Spent>) -> Option<(u64, bool)> {
-    let spent = spent?;
+fn price(record: &WorkRecord) -> Option<(u64, bool)> {
+    let spent = record.spent?;
     match spent.micro_dollars {
         Some(price) => Some((price, spent.is_price_complete)),
         // No agent has begun.
@@ -201,10 +301,13 @@ fn price(spent: Option<&Spent>) -> Option<(u64, bool)> {
     }
 }
 
-/// `None` also if a clock was set back meanwhile.
-fn lasted(record: &WorkRecord) -> Option<u64> {
-    let lasted = record.end?.at?.duration_since(record.began?);
-    u64::try_from(lasted.as_secs()).ok()
+/// With whether nothing came before that. `None` also if a clock was set back meanwhile.
+fn lasted(tries: &[&WorkRecord]) -> Option<(u64, bool)> {
+    let end = tries.last()?.end?.at?;
+    let began = || tries.iter().map(|record| record.began);
+    let lasted = end.duration_since(began().flatten().min()?);
+    let seconds = u64::try_from(lasted.as_secs()).ok()?;
+    Some((seconds, began().all(|began| began.is_some())))
 }
 
 /// Whether it had begun and wasn't over when the period ended.
@@ -216,6 +319,16 @@ fn was_under_way(record: &WorkRecord, period: Option<&Range<Timestamp>>) -> bool
         !is_later
     });
     had_begun && !was_over
+}
+
+/// Whether it may have done anything in the period.
+fn ran_in(record: &WorkRecord, period: Option<&Range<Timestamp>>) -> bool {
+    let Some(period) = period else {
+        return true;
+    };
+    let had_begun = record.began.is_none_or(|began| began < period.end);
+    let end = record.end.and_then(|end| end.at);
+    had_begun && end.is_none_or(|end| end >= period.start)
 }
 
 fn reasons(records: &[&WorkRecord], is_in: impl Fn(Timestamp) -> bool) -> Vec<Reason> {
