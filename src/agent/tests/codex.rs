@@ -4,6 +4,10 @@ mod steps;
 
 use serde_json::{Value, json};
 
+use std::os::unix::fs::symlink;
+
+use toml::Table;
+
 use super::company::RAN;
 use super::*;
 use crate::agent::live::{Brief, LiveAgents, LiveJob, NotOpened, Opened};
@@ -14,9 +18,14 @@ use crate::pty::tests::fake::{SECRET, finish, read_until};
 use crate::pty::{self, Limits};
 
 const KEY: &str = "made-up-key-0123456789";
+const HELPER: &str = "bin/codex-code-mode-host";
 /// All that it has switched on, before it looks at its settings.
 const PARTS: &str = "apps goals guardian_approval hooks memories multi_agent plugins shell_tool \
     statsig_gates";
+
+/// Where the installer of `OpenAI` puts it, beside the login of the user.
+const RELEASE: &str = ".codex/packages/standalone/0.180.0";
+const OF_NPM: &str = ".npm-global/lib/node_modules/@openai";
 
 /// The same stage with another program on it.
 struct Codex(Stage);
@@ -25,7 +34,24 @@ impl Codex {
     fn new() -> Self {
         let stage = Self(Stage::new());
         write(&stage.login(), &login(KEY));
+        write(&stage.release("codex-package.json"), "{}");
+        script(&stage.release(HELPER), "#!/bin/sh\necho helped\n");
+        script(&stage.release("bin/codex"), "#!/bin/sh\n");
+        stage.is_at(&stage.release("bin/codex"));
         stage
+    }
+
+    fn release(&self, name: &str) -> PathBuf {
+        self.0.fake.home.join(RELEASE).join(name)
+    }
+
+    /// The user starts this file as `codex`.
+    fn is_at(&self, file: &Path) {
+        let bin = self.0.fake.root.join("bin");
+        fs::create_dir_all(&bin).expect("create");
+        let link = bin.join("codex");
+        let _ = fs::remove_file(&link);
+        symlink(file, link).expect("link");
     }
 
     /// Plays the program in the terminal with this.
@@ -286,12 +312,13 @@ async fn nothing_that_the_user_has_set_up_for_codex_is_there() {
     let stage = Codex::in_terminal(
         "find \"$HOME\" \"$CODEX_HOME\" -type f 2>/dev/null >\"$TMPDIR/files\"; true",
     );
-    for file in [
+    let own = [
         ".codex/config.toml",
         ".codex/auth.json",
         ".codex/rules/own.rules",
         ".agents/skills/own/SKILL.md",
-    ] {
+    ];
+    for file in own {
         write(&stage.0.fake.home.join(file), "of the user");
     }
 
@@ -299,10 +326,122 @@ async fn nothing_that_the_user_has_set_up_for_codex_is_there() {
 
     let files = stage.0.note("files");
     assert!(files.contains("/auth.json"), "{files}");
-    assert!(
-        !files.contains(".codex") && !files.contains("own"),
-        "{files}"
+    assert!(!own.iter().any(|file| files.contains(file)), "{files}");
+}
+
+/// With most models, it runs each command through a second program beside it.
+#[tokio::test]
+async fn codex_finds_all_that_was_installed_with_it() {
+    if !has_sandbox() {
+        return;
+    }
+    let body = "\"$(dirname \"$0\")/codex-code-mode-host\" >\"$TMPDIR/helper\"; \
+        echo bad 2>/dev/null >>\"$0\"; true";
+    let stage = Codex::in_terminal(body);
+    stage.see().await;
+    assert_eq!(stage.0.note("helper"), "helped\n");
+    let program = fs::read_to_string(stage.release("bin/codex")).expect("a program");
+    assert!(!program.contains("\nbad"));
+
+    // npm has a script that starts the release in another package.
+    let packages = stage.0.fake.home.join(OF_NPM);
+    fs::create_dir_all(packages.join("codex/bin")).expect("create");
+    let script = packages.join("codex/bin/codex.js");
+    fs::rename(stage.release("bin/codex"), &script).expect("move");
+    fs::rename(stage.release(HELPER), packages.join("codex-linux")).expect("move");
+    stage.is_at(&script);
+    let body = "\"$(dirname \"$0\")/../../codex-linux\" >\"$TMPDIR/npm\"";
+    stage.answering("codex-cli 0.180.0", body);
+    stage.see().await;
+    assert_eq!(stage.0.note("npm"), "helped\n");
+}
+
+#[tokio::test]
+async fn a_codex_that_an_agent_sees_only_in_part_does_not_start() {
+    if !has_sandbox() {
+        return;
+    }
+    let refused = async |stage: &Codex| {
+        let why = failed(stage.open(live_job()).await);
+        assert!(why.contains("can't see all that Codex needs"), "{why}");
+        assert!(why.contains("`tools`") && stage.is_clean(), "{why}");
+    };
+    let mut stage = Codex::in_terminal("true");
+    let mark = stage.release("codex-package.json");
+    fs::remove_file(&mark).expect("remove");
+    refused(&stage).await;
+    // The user knows better where all of it is.
+    stage.0.tools = vec![stage.0.fake.home.join(RELEASE)];
+    stage.see().await;
+    stage.0.tools.clear();
+    write(&mark, "{}");
+    fs::remove_file(stage.release(HELPER)).expect("remove");
+    refused(&stage).await;
+
+    let file = stage.0.fake.home.join(OF_NPM).join("codex/bin/codex.js");
+    for text in ["#!/usr/bin/env no-such-node\n", "#!/bin/sh\nexit 1\n"] {
+        script(&file, text);
+        stage.is_at(&file);
+        refused(&stage).await;
+    }
+}
+
+/// Otherwise the agent could read the key that the user has for themselves.
+#[tokio::test]
+async fn a_codex_right_beside_the_login_of_the_user_does_not_show_it() {
+    let stage = Codex::new();
+    let folder = stage.0.fake.home.join(".codex");
+    for name in ["codex-package.json", "bin/codex", HELPER, "auth.json"] {
+        script(&folder.join(name), "#!/bin/sh\n");
+    }
+    stage.is_at(&folder.join("bin/codex"));
+
+    let why = failed(stage.open(live_job()).await);
+
+    assert!(why.contains("can't see all that Codex needs"), "{why}");
+}
+
+/// Our settings say so only for the work folder, and the user can go to another one.
+#[tokio::test]
+async fn codex_asks_in_every_folder_and_keeps_to_what_a_company_demands() {
+    if !has_sandbox() {
+        return;
+    }
+    let read = |stage: &Codex, name: &str| -> Table {
+        let text = stage.0.note(name);
+        text.parse().expect(&text)
+    };
+    let stage = Codex::new();
+    let company = stage.0.runner.company_folder(Program::Codex);
+    let body = format!(
+        "cd '{}'; cat requirements.toml >\"$TMPDIR/demands\"; cat config.toml >\"$TMPDIR/set\"
+         echo bad 2>/dev/null >requirements.toml; rm -f requirements.toml 2>/dev/null
+         cat requirements.toml >\"$TMPDIR/after\"",
+        company.display()
     );
+    stage.answering("codex-cli 0.180.0", &body);
+    stage.see().await;
+    let ours = read(&stage, "demands");
+    let asks: Table = "allowed_approval_policies = [\"untrusted\"]"
+        .parse()
+        .expect("TOML");
+    assert_eq!(ours, asks);
+    assert_eq!(read(&stage, "after"), ours);
+
+    let rules =
+        "[rules]\nprefix_rules = [{pattern = [{token = \"rm\"}], decision = \"forbidden\"}]\n";
+    let policies = "allowed_approval_policies = [\"untrusted\", \"never\"]\n";
+    let company = |file: &str, text: &str| stage.0.of_company(Program::Codex, file, text);
+    let demands = company("requirements.toml", &format!("{policies}{rules}"));
+    company("config.toml", "web_search = \"disabled\"\n");
+    stage.see().await;
+
+    let mut expected: Table = rules.parse().expect("TOML");
+    expected.extend(asks);
+    assert_eq!(read(&stage, "demands"), expected);
+    assert!(stage.0.note("set").contains("web_search"));
+    let kept = fs::read_to_string(demands).expect("the file of the company");
+    assert!(kept.contains("\"never\""));
 }
 
 #[tokio::test]

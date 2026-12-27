@@ -19,13 +19,14 @@ fn folders_with_programs_can_be_named() {
     assert!(tools("").is_empty());
     let named = tools(
         "tools = [\"~/.cargo/bin\", \"~/.rustup/\", \"/opt/node//bin\", \"~/.config/nvm/versions\", \
-         \"~/.composer/vendor/bin\", \"~/.config/composer/vendor/bin\"]",
+         \"~/.codex/packages/standalone\", \"~/.composer/vendor/bin\", \"~/.config/composer/vendor/bin\"]",
     );
     let expected = [
         ".cargo/bin",
         ".rustup",
         "/opt/node/bin",
         ".config/nvm/versions",
+        ".codex/packages/standalone",
         ".composer/vendor/bin",
         ".config/composer/vendor/bin",
     ];
@@ -62,6 +63,8 @@ fn a_folder_with_logins_is_refused() {
         "~/.ssh/keys/old",
         "~/.claude",
         "~/.aws/cli",
+        "~/.codex",
+        "~/.codex/auth.json",
         "~/.composer",
         "~/.composer/auth.json",
         "~/.config/composer",

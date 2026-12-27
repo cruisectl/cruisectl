@@ -5,8 +5,10 @@
 //! keeps its conversation, for the next one in it.
 
 use std::fs;
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+
+use toml::{Table, Value};
 
 use super::key;
 use super::settings::{Questions, settings};
@@ -37,6 +39,10 @@ pub(super) enum Use {
     /// A step in this conversation.
     Step(WorkId, Conversation),
 }
+/// What a company demands, which counts more than all settings.
+const DEMANDS: &str = "requirements.toml";
+/// What else a company can set.
+const OF_COMPANY: [&str; 2] = ["managed_config.toml", "config.toml"];
 
 /// Codex takes a key only from another program. Without that, it would open a browser for
 /// an account. What the user types isn't shown, and no argument has it.
@@ -129,12 +135,17 @@ pub(super) fn open(
         own,
         thread,
     };
-    let settings = settings(folder, questions);
-    match fill(&step.folder, &key, &settings, step.own.as_deref()) {
+    let own = step.own.as_deref();
+    match fill(
+        &step.folder,
+        &key,
+        &settings(folder, questions),
+        own,
+        &company,
+    ) {
         Ok(home) => {
             let home = AgentHome {
                 lock: Some(lock),
-                reads: vec![company],
                 ..home
             };
             Ok((home, step, values))
@@ -160,7 +171,14 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<Option<Threa
     Ok(None)
 }
 
-fn fill(folder: &Path, key: &str, settings: &str, own: Option<&Path>) -> io::Result<AgentHome> {
+/// `own` is there for a step.
+fn fill(
+    folder: &Path,
+    key: &str,
+    settings: &str,
+    own: Option<&Path>,
+    company: &Path,
+) -> io::Result<AgentHome> {
     let home = folder.join(steps::HOME);
     let files = [(KEY, key::file_with(key)), (SETTINGS, settings.into())];
     for (name, text) in &files {
@@ -170,12 +188,36 @@ fn fill(folder: &Path, key: &str, settings: &str, own: Option<&Path>) -> io::Res
     if own.is_some() {
         make_folder(&home.join(SESSIONS))?;
     }
+    let (mut reads, mut elsewhere) = (vec![company.to_path_buf()], Vec::new());
+    if own.is_none() {
+        let demands = folder.join(DEMANDS);
+        files::create(&demands, &with_questions(&company.join(DEMANDS))?)?;
+        elsewhere.push((company.join(DEMANDS), demands));
+        // The folder itself would lie below ours, and nothing new can be shown in there.
+        reads = OF_COMPANY.map(|name| company.join(name)).into();
+    }
     let own = own.map(|own| (SESSIONS, own.join(SESSIONS)));
     Ok(AgentHome {
         own: own.into_iter().collect(),
         fixed: files.map(|(name, _)| (name, folder.join(name))).into(),
+        reads,
+        elsewhere,
         ..AgentHome::new(home)
     })
+}
+
+/// What the company demands, and that Codex asks in every folder. Our settings only say so for
+/// the work folder, and the user can go to another one in the terminal.
+fn with_questions(demands: &Path) -> io::Result<String> {
+    let text = match plain::read(demands) {
+        Ok(text) => String::from_utf8(text).map_err(io::Error::other)?,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+    let mut demands: Table = text.parse().map_err(io::Error::other)?;
+    let policies = Value::from(vec!["untrusted"]);
+    demands.insert("allowed_approval_policies".into(), policies);
+    Ok(demands.to_string())
 }
 
 /// Moves a new login of the user to its place. The lock has to be held.

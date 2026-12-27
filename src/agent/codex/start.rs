@@ -31,6 +31,7 @@ impl Runner {
         program: &Codex,
         stop: &CancellationToken,
     ) -> Result<(Piped, StepHome), Refusal> {
+        let place = &self.place_for(ai::Program::Codex, place).await?;
         let how = Use::Step(*work, job.conversation);
         let (home, step) = self.codex_home(place, how, stop).await?;
         let starting = self.start_codex_in(home, &step, place, job, program, stop);

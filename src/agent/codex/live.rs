@@ -10,6 +10,7 @@ use serde_json::Value;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
+use super::files::HIDDEN;
 use super::home::{self, StepHome, Use};
 use super::settings::{ALWAYS, OFF, Questions};
 use crate::agent::home::HomeError;
@@ -18,7 +19,7 @@ use crate::agent::start::crashed;
 use crate::agent::{AgentPlace, Runner};
 use crate::ai::{self, AiError, Version};
 use crate::domain::work::Conversation;
-use crate::pty::AgentHome;
+use crate::pty::{AgentHome, StartError};
 
 const PROGRAM: ai::Program = ai::Program::Codex;
 /// The oldest one that was seen asking.
@@ -57,7 +58,13 @@ impl Runner {
         stop: &CancellationToken,
     ) -> Result<(AgentHome, StepHome), Refusal> {
         let version = self.ask_program(PROGRAM, &["--version"], place, None, stop);
-        check_version(&version.await?.whole()?).map_err(Refusal::Version)?;
+        let version = version.await.map_err(|refusal| match refusal {
+            Refusal::Start(StartError::NoInterpreter { .. }) => unusable(HIDDEN),
+            other => other,
+        })?;
+        // With only a part of npm's package, it ends without an answer.
+        let version = version.whole().map_err(|_| unusable(HIDDEN))?;
+        check_version(&version).map_err(Refusal::Version)?;
 
         let folder = place.folder.to_str().ok_or_else(|| unusable(ODD_FOLDER))?;
         let (data_dir, folder) = (self.data_dir.clone(), folder.to_string());
@@ -107,7 +114,7 @@ impl Runner {
     }
 }
 
-fn unusable(why: &str) -> Refusal {
+pub(super) fn unusable(why: &str) -> Refusal {
     Refusal::Home(HomeError::Unusable(why.into()))
 }
 

@@ -2,6 +2,7 @@
 
 mod company;
 mod fault;
+mod files;
 mod home;
 mod key;
 mod live;
