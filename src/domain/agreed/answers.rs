@@ -19,7 +19,7 @@ use crate::domain::review::{Said, object};
 
 /// What an agent has said about the points that it was asked about. It only counts for those
 /// that are still as they were then.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answers(pub(super) Vec<Answer>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,8 +139,12 @@ fn entries_shape(parts: &Value) -> Value {
 pub fn read_checks(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
     let entries: Vec<RawProposal> = entries(answer)?;
     let entries = entries.into_iter().map(|raw| (raw.number, raw.check));
-    read(entries, list, Left::Check, |_, check| {
-        Ok(State::Proposed(way(&check)?))
+    read(entries, list, Left::Check, |state, check| {
+        let way = way(&check)?;
+        Ok(match state {
+            State::Told { .. } => State::AsTold(way),
+            _ => State::Proposed(way),
+        })
     })
 }
 
@@ -196,25 +200,57 @@ pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> 
 /// Leaves to the user what the agent should have done, if it gave no answer the second time
 /// either. `list` is the one that it got, so what is new since still waits for an agent.
 pub fn unanswered(list: &Agreed, left: Left) -> Answers {
+    each(list, left, |state| match state {
+        State::Open => Some(State::NotProposed),
+        State::Proposed(way) => Some(State::NotRead(way)),
+        State::Objected { way, objection } => Some(disputed(way, objection)),
+        State::Told { way, objection } => Some(match (way, objection) {
+            (Some(way), Some(objection)) => disputed(way, objection),
+            (Some(way), None) => State::NotRead(way),
+            (None, _) => State::NotProposed,
+        }),
+        // Nobody waits for an agent here.
+        _ => None,
+    })
+}
+
+fn disputed(way: Way, objection: Said) -> State {
+    State::Disputed {
+        way,
+        objection,
+        reason: None,
+    }
+}
+
+/// The user has read this list and goes on with the checks of the agent that plans. Where it
+/// has none, there still is none.
+pub fn accepted(list: &Agreed) -> Answers {
+    each(list, Left::Decision, |state| match state {
+        State::NotRead(way) | State::Disputed { way, .. } => Some(State::ByUser(way)),
+        _ => None,
+    })
+}
+
+/// The user has read this list and says in words what they want.
+pub fn told(list: &Agreed) -> Answers {
+    each(list, Left::Decision, |state| {
+        let (way, objection) = match state {
+            State::NotRead(way) => (Some(way), None),
+            State::Disputed { way, objection, .. } => (Some(way), Some(objection)),
+            _ => (None, None),
+        };
+        Some(State::Told { way, objection })
+    })
+}
+
+/// What becomes of each point that this is left for. `None` changes nothing.
+fn each(list: &Agreed, left: Left, next: impl Fn(State) -> Option<State>) -> Answers {
     let points = list.waiting_for(left).into_iter();
     let answers = points.filter_map(|(_, point)| {
-        let was = point.state.clone();
-        let now = match was.clone() {
-            State::Open => State::NotProposed,
-            State::Proposed(way) => State::NotRead(way),
-            State::Objected { way, objection } => State::Disputed {
-                way,
-                objection,
-                reason: None,
-            },
-            // Nobody waits for an agent here.
-            _ => return None,
-        };
-        let criterion = point.id();
         Some(Answer {
-            criterion,
-            was,
-            now,
+            criterion: point.id(),
+            was: point.state.clone(),
+            now: next(point.state.clone())?,
         })
     });
     Answers(answers.collect())

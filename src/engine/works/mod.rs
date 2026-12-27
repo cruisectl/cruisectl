@@ -5,6 +5,7 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod agree;
 mod agreed;
 mod answers;
 mod book;

@@ -190,6 +190,7 @@ impl Turn<'_> {
             || work.phase == Phase::WithTeam
             || matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
         let is_answer = readiness::is_asked(&work);
+        let without_checks = work.hold == Some(Hold::Needs(Need::ChecksUnread));
         let work = with_order(work, order);
         let work = Work {
             is_finishing,
@@ -205,6 +206,8 @@ impl Turn<'_> {
                 Self::look(Work { round, ..work }, record)
             }
             _ if is_answer => self.go_to(work, Step::Plan),
+            // Another plan would only lead to the same question.
+            _ if without_checks => self.go_to(work, Step::Build),
             _ if work.pushed.is_some() => self.carry_out_orders(work),
             _ => self.repair(work),
         }
@@ -299,6 +302,7 @@ impl Turn<'_> {
     fn answer(self, work: Work, need: &Need) -> Next {
         match need {
             Need::NotReady(_) | Need::NotChecked(_) => self.go_to(work, Step::Plan),
+            Need::ChecksOpen(_) | Need::ChecksUnread => self.go_to(work, Step::Build),
             Need::WorkLimit(_) => {
                 let counts = Counts {
                     more: work.counts.more.saturating_add(1),

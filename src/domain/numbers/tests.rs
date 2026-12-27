@@ -438,6 +438,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         Hold::Needs(need) => match need {
             Need::NotReady(_) => "StoryNotReady",
             Need::NotChecked(_) => "StoryNotChecked",
+            Need::ChecksOpen(_) => "ChecksNotAgreed",
             Need::StepFailed { .. } => "StepFailed",
             Need::Stalled(_) => "Stalled",
             Need::PriceUnknown {
@@ -469,7 +470,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::Disputed(_) => "Disputed",
             Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => "OpenWithTeam",
             Need::ForeignCommit | Need::PrClosed(_) => "ChangedOutside",
-            Need::NotReadable(_) => "NotReadable",
+            Need::NotReadable(_) | Need::ChecksUnread => "NotReadable",
         },
     };
     let waits = [

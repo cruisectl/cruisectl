@@ -132,6 +132,13 @@ fn questions() -> Vec<(Need, &'static str)> {
     ]
 }
 
+fn open_checks(criteria: &[&str]) -> Agreed {
+    let criteria: Vec<String> = criteria.iter().map(ToString::to_string).collect();
+    let list = Agreed::of(&criteria);
+    let none = unanswered(&list, Left::Check);
+    list.with(&none)
+}
+
 fn questions_about_the_story() -> Vec<(Need, &'static str)> {
     let unclear = |questions: &[&str]| {
         Need::NotReady(ReadyAnswer {
@@ -159,6 +166,14 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
         (
             Need::NotChecked("the agent kept stalling".into()),
             "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
+        ),
+        (
+            Need::ChecksOpen(open_checks(&["Visa works"])),
+            "Before the story is built: it's open how to check 1 criterion. Go on without a check, or tell it what you want instead. Go on too if you have left that part out.",
+        ),
+        (
+            Need::ChecksUnread,
+            "This version can't read how the criteria of the story will be checked. Update cruisectl, or go on without that.",
         ),
     ]
 }

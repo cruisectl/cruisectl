@@ -118,6 +118,38 @@
           }
         }
       }
+    },
+    {
+      "criterion": "Criterion 12",
+      "state": {
+        "Told": {
+          "way": {
+            "Run": {
+              "name": "Secrets"
+            }
+          },
+          "objection": "It never reads a log."
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 13",
+      "state": {
+        "Told": {
+          "way": null,
+          "objection": null
+        }
+      }
+    },
+    {
+      "criterion": "Criterion 14",
+      "state": {
+        "AsTold": {
+          "Look": {
+            "at": "the log"
+          }
+        }
+      }
     }
   ],
   "gone": [

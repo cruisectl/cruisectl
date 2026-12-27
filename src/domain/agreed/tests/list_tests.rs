@@ -335,3 +335,74 @@ fn a_list_never_prints_its_texts() {
         assert!(!printed.contains(text), "{text}: {printed}");
     }
 }
+
+/// Whoever goes on has read the list with both sides.
+#[test]
+fn going_on_takes_the_checks_of_the_agent_that_plans() {
+    let list = replied(&kept());
+    let list = list.clone().with(&accepted(&list));
+    assert_eq!(state(&list, LOG), State::ByUser(run("Secrets")));
+    assert_eq!(list.left(), Left::Nothing);
+    let settled = State::Settled(test("pays with a Visa card"));
+    assert_eq!(state(&list, VISA), settled);
+
+    let list = given_up(proposed(), Left::Reading);
+    let list = list.clone().with(&accepted(&list));
+    assert_eq!(state(&list, LOG), State::ByUser(run("Secrets")));
+
+    // There is nothing to take.
+    let list = given_up(self::list(), Left::Check);
+    assert_eq!(list.clone().with(&accepted(&list)), list);
+}
+
+#[test]
+fn what_the_user_says_in_words_becomes_a_check_that_nobody_asks_about_again() {
+    for was in [
+        given_up(list(), Left::Check),
+        given_up(proposed(), Left::Reading),
+        replied(&kept()),
+        given_up(objected(), Left::Reply),
+    ] {
+        let told = was.clone().with(&told(&was));
+        assert_eq!(told.left(), Left::Check);
+        assert!(numbers(&told, Left::Check).contains(&2));
+        assert_eq!(told.points()[1].way(), None);
+
+        let entries = checks().as_array().expect("a list").clone();
+        let open = numbers(&told, Left::Check);
+        let is_open = |entry: &Value| open.contains(&entry["number"].as_u64().expect("a number"));
+        let answer = Value::from_iter(entries.into_iter().filter(is_open));
+        let list = told
+            .clone()
+            .with(&read_checks(&answer, &told).expect("an answer"));
+        assert_eq!(state(&list, LOG), State::AsTold(run("Secrets")));
+        assert_eq!(list.points()[1].way(), Some(&run("Secrets")));
+        assert_eq!(list.left(), Left::Nothing);
+        assert_eq!(list.clone().with(&self::told(&list)), list);
+    }
+}
+
+/// The user sees again what they have seen before.
+#[test]
+fn words_that_no_agent_can_put_into_a_check_go_back_to_the_user() {
+    for was in [
+        given_up(list(), Left::Check),
+        given_up(proposed(), Left::Reading),
+        given_up(objected(), Left::Reply),
+    ] {
+        let told = was.clone().with(&told(&was));
+        assert_eq!(given_up(told, Left::Check), was);
+    }
+}
+
+/// The agent that plans should know what the words of the user are about.
+#[test]
+fn the_words_of_the_user_keep_what_they_are_about() {
+    let list = replied(&kept());
+    let list = list.clone().with(&told(&list));
+    let told = State::Told {
+        way: Some(run("Secrets")),
+        objection: Some(words("It never reads a log.")),
+    };
+    assert_eq!(state(&list, LOG), told);
+}

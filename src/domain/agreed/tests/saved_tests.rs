@@ -39,6 +39,15 @@ fn sample() -> Agreed {
         changed(look("the log"), None),
         State::Settled(Way::test("pays", None).expect("a check")),
         State::ByUser(look("the button to pay")),
+        State::Told {
+            way: Some(secrets()),
+            objection: Some(objection()),
+        },
+        State::Told {
+            way: None,
+            objection: None,
+        },
+        State::AsTold(look("the log")),
     ];
     let points = states.into_iter().zip(1..).map(|(state, number)| Point {
         criterion: format!("Criterion {number}"),

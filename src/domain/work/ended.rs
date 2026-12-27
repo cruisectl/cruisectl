@@ -88,7 +88,7 @@ impl Turn<'_> {
             StepEnd::Unreachable => self.wait_on(closed(work), Why::Unreachable),
             StepEnd::Login(command) => {
                 let need = match step {
-                    Step::Review => Need::ReviewerLogin,
+                    step if step.is_by_reviewer() => Need::ReviewerLogin,
                     _ => Need::Login,
                 };
                 self.ask(closed(work), need(command.clone()))
@@ -289,6 +289,8 @@ impl Turn<'_> {
                 None => self.go_to(work, Step::Plan),
             },
             (_, Yield::NotJudged(why)) => self.ask(work, Need::NotChecked(why.clone())),
+            (_, Yield::PlanWithChecks(_)) => self.go_to(work, Step::Agree),
+            (_, Yield::Checks(left)) => self.after_checks(work, left),
             (Step::Plan, _) => self.go_to(work, Step::Build),
             (Step::Inspect, _) => self.go_to(work, Step::Push),
             (Step::Push | Step::Open, _) => self.go_to(work, Step::AskCopilot),

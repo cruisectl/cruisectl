@@ -19,7 +19,7 @@ use super::outside::{
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::PrMeans;
-use super::{fix, plan, review, test_run};
+use super::{agree, agreed, fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
@@ -96,7 +96,7 @@ pub(super) const CANNOT: &str = "`cannot`: usually `null`. If it can't be done h
     and don't do something else instead. Then say here what is in the way or what you need to \
     know, in a few short sentences to the user.";
 
-const FACTS: &str = "You work on one story of a software team. The current folder is a copy of \
+pub(super) const FACTS: &str = "You work on one story of a software team. The current folder is a copy of \
     their repo, for this story alone. In `data` you find:\n\
     - `story`: the story as it is now. Its criteria say when it is done.\n\
     - `guide`: the rules of this repo for everybody who works in it, as its main branch has \
@@ -130,7 +130,7 @@ const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what 
 const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \
     requests.\n";
 const LEFT_OUT: &str = "- `left_out`: what is missing in `data`.\n";
-const HAS_CHANGED: &str = "The story has changed since you have read it last. Read it again, and \
+pub(super) const HAS_CHANGED: &str = "The story has changed since you have read it last. Read it again, and \
     follow what it says now.";
 const HAS_BEGUN: &str = "This folder can already have files from an earlier try to build the \
     story, also some that are only half done. Look at them first, and go on from there.";
@@ -200,6 +200,10 @@ impl Wanted {
         }
         Ok(wanted)
     }
+
+    fn for_course(&self) -> (&[String], &Undo) {
+        (&self.orders, &self.undo)
+    }
 }
 
 /// The data of a job, and the words that explain it.
@@ -233,7 +237,7 @@ impl Briefing {
     }
 
     /// What the user has told with the story.
-    fn add_first_orders(&mut self, saved: &SavedWork) {
+    pub(super) fn add_first_orders(&mut self, saved: &SavedWork) {
         if let Some(words) = &saved.beside.words {
             self.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
         }
@@ -270,12 +274,12 @@ impl Briefing {
 impl Words {
     /// The plan, what the user wants and how the tests failed. Returns whether files from an
     /// earlier try can be there. The story has last changed at `changed`.
-    async fn add_course(
+    pub(super) async fn add_course(
         &self,
         briefing: &mut Briefing,
         saved: &SavedWork,
         record: &StepRecord,
-        wanted: &Wanted,
+        (orders, undo): (&[String], &Undo),
         changed: Option<Timestamp>,
     ) -> Result<bool, Failure> {
         let (work, step) = (&saved.work, record.step);
@@ -307,13 +311,12 @@ impl Words {
                 }
             }
         }
-        if !wanted.orders.is_empty() {
-            briefing.explain("orders", wanted.orders.clone().into(), ORDERS);
+        if !orders.is_empty() {
+            briefing.explain("orders", orders.into(), ORDERS);
         }
         if let Some(doubts) = doubts(saved, record) {
             briefing.explain("check", doubts.data(), CHECK);
         }
-        let undo = &wanted.undo;
         if undo.is_wanted {
             if !undo.checks.is_empty() {
                 briefing.explain("undo", undo.checks.clone().into(), TO_UNDO);
@@ -330,7 +333,7 @@ impl Words {
 
     /// The story for a job, and what to remember of it and of the words of the user. They are
     /// often as private.
-    fn told(
+    pub(super) fn told(
         &self,
         saved: &SavedWork,
         story: &StoryDetails,
@@ -428,7 +431,7 @@ impl Script for Words {
     fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String {
         let writer = saved.beside.agent.as_deref().unwrap_or_default();
         match step {
-            Step::Review => settings.reviewer_of(&saved.work.repo, writer).into(),
+            step if step.is_by_reviewer() => settings.reviewer_of(&saved.work.repo, writer).into(),
             _ => writer.into(),
         }
     }
@@ -443,8 +446,11 @@ impl Script for Words {
         else {
             return Ok(not_yet()?);
         };
-        if step == Step::Review {
-            return self.review_job(saved, record, *conversation).await;
+        match step {
+            Step::Review => return self.review_job(saved, record, *conversation).await,
+            Step::Agree => return self.judge_job(saved, record, *conversation).await,
+            Step::Reply => return self.reply_job(saved, record, *conversation).await,
+            _ => {}
         }
         if !matches!(step, Step::Plan | Step::Build | Step::Fix) {
             return Ok(not_yet()?);
@@ -491,7 +497,13 @@ impl Script for Words {
         }
         briefing.add_first_orders(saved);
         let has_begun = self
-            .add_course(&mut briefing, saved, record, &wanted, told.changed)
+            .add_course(
+                &mut briefing,
+                saved,
+                record,
+                wanted.for_course(),
+                told.changed,
+            )
             .await?;
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria)
@@ -535,7 +547,7 @@ impl Script for Words {
             story: Some(told),
             given: fix
                 .map(|fix| Given::Fix(fix.given))
-                .or(to_check.map(Given::Plan)),
+                .or(to_check.map(Given::Checks)),
         })
     }
 
@@ -574,17 +586,19 @@ impl Script for Words {
             };
             return review::read(given, record.attempt, end.answer.as_ref());
         }
+        if matches!(record.step, Step::Agree | Step::Reply) {
+            return agree::read(record, given, end.answer.as_ref());
+        }
         let Some(answer) = &end.answer else {
             return no_answer("the agent gave no answer");
         };
         match record.step {
             Step::Plan => {
                 let asked = match given {
-                    Some(Given::Plan(asked)) => Some(asked),
+                    Some(Given::Checks(asked)) => Some(asked),
                     _ => None,
                 };
-                let work = saved.work.id;
-                self.read_plan(work, record.attempt, asked, answer).await
+                agreed::read_plan(record.attempt, asked, answer)
             }
             Step::Build => build::read(answer),
             Step::Fix => {
