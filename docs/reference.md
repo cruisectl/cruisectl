@@ -274,7 +274,7 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 `copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied into each copy before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 
 - a file that Git doesn't ignore on the main branch or in the work folder
-- a file that isn't there, a link, or a file with rules for Git, such as `.gitignore`
+- a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`
 
 **Agents can read these files.** They write the tests and see what those print. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
 
