@@ -317,6 +317,34 @@ fn many_tests_on_one_line_are_read_quickly() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The same for code that is only compared with what it was.
+#[test]
+fn code_for_tests_is_found_quickly() {
+    let mut wrong = Vec::new();
+    for piece in [
+        "(#[cfg(test)] a) ",
+        "#[cfg(test)] a ",
+        "#[cfg(test)] mod a {} ",
+        "#[cfg(test)] pub(a) use a::{b}; ",
+        "{#[cfg(test)] #[a] ",
+        "mod tests ",
+        "mod tests { ",
+    ] {
+        let steps = |size: usize| {
+            let text = closed(&piece.repeat(size));
+            let files = [pair("src/a.rs", &text, &format!("{text}\n"))];
+            work::take();
+            changes_old_tests(&files);
+            work::take()
+        };
+        let (one, two) = (steps(200), steps(400));
+        if two > 5 * one / 2 {
+            wrong.push(format!("{piece:?}: {one} steps, then {two}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Code that uses up the steps, and code that searches for an end.
 #[test]
 fn work_ends_when_too_much_is_read() {

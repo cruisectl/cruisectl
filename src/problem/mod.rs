@@ -95,11 +95,12 @@ impl Display for Part {
 }
 
 /// The report as Markdown. Whatever can't be read is named, and the rest is still there.
-pub fn report(sources: &Sources) -> String {
+/// `None` if its programs were ended from outside, since it lacks what they would have said.
+pub fn report(sources: &Sources) -> Option<String> {
     report_within(LIMIT, sources)
 }
 
-fn report_within(limit: Duration, sources: &Sources) -> String {
+fn report_within(limit: Duration, sources: &Sources) -> Option<String> {
     type Look = fn(&Sources, &Paths) -> Part;
     let of_profile: [(&'static str, Look); 4] = [
         (settings::TITLE, settings::part),
@@ -124,14 +125,16 @@ fn report_within(limit: Duration, sources: &Sources) -> String {
     let parts = looks.into_iter().map(|look| look.end(end).to_string());
     let parts: String = parts.collect();
     // Those of a part that nobody waits for any more.
-    sources.started.end_all();
+    if !sources.started.end_all() {
+        return None;
+    }
     let head = format!(
         "# Bug report\n\n\
          Names, addresses, paths, tokens and the texts of stories, code and agents are left out.\n\
          {}",
         about_program(&sources.profile)
     );
-    head + &parts
+    Some(head + &parts)
 }
 
 fn about_program(profile: &Profile) -> Part {
