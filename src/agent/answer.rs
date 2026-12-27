@@ -1,4 +1,5 @@
-//! Finds the answer in what the agent said last. `OpenCode` can't check its form, so we do.
+//! Asks for an answer in a form, and finds it in what the agent said last. For programs that
+//! can't check the form, or not each of ours.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -8,6 +9,14 @@ use serde_json::{Map, Value};
 
 use crate::agent::words::shown;
 use crate::ai;
+
+/// For the task of the agent.
+pub(super) fn ask_for(shape: &Value) -> String {
+    format!(
+        "# Answer\n\nYour last message has to be one JSON object that fits this JSON Schema, and \
+         nothing else:\n{shape}"
+    )
+}
 
 /// The JSON object at the end of the text, if it has this form, safe to show.
 ///

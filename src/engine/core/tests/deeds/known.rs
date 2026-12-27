@@ -328,7 +328,10 @@ async fn without_the_time_of_github_a_look_proves_nothing() {
         w.hands.find(Ok(Found::NotMade(None)));
     }
     let text = text(w.agree(2, &merge(&w.pr())).await);
-    assert_eq!(text, "Nothing was changed. GitHub didn't get this.");
+    assert_eq!(
+        text,
+        "Nothing was changed. GitHub didn't get this. Try again."
+    );
 }
 
 /// GitHub may have an unclear merge in its hands. From then on we look by

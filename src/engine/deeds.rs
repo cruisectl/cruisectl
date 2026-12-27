@@ -14,6 +14,7 @@ mod local;
 mod objections;
 mod queue;
 mod quick;
+mod sending;
 mod story;
 mod texts;
 mod tries;
@@ -46,6 +47,7 @@ use super::state::State;
 use super::sync::Feed;
 use super::text::{REPORT, STOPPING};
 use super::trouble::Source;
+use crate::domain::work::{Told, Wish};
 use crate::domain::{Ask, Consent, Deed, DeedId, Errand, Made, Snapshot, question_about};
 use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
@@ -139,7 +141,17 @@ impl Engine {
             let doing = async {
                 match turn {
                     Turn::Goes(number) => engine.carry_out(number, &order).await,
-                    Turn::LooksFirst(saved) => engine.ask_github_first(&saved, &order).await,
+                    Turn::LooksFirst(saved) => {
+                        let listener = engine.listener(&order);
+                        let outcome = engine.ask_github_first(&saved, &order).await;
+                        if let (ActionOutcome::Made { .. }, Some((work, _))) = (&outcome, listener)
+                        {
+                            // Nobody has read what came up since the first yes.
+                            let told = Told::default();
+                            engine.end_of_sending(work, Wish::Sent(told)).await;
+                        }
+                        outcome
+                    }
                 }
             };
             let outcome = tokio::select! {
@@ -262,10 +274,18 @@ impl Engine {
         let since = self.time_of_github().await;
         // Again, because it can have waited for long.
         let quick = self.quick_environments(&order.errand.deed).await;
+        let listener = match self.still_listener(order).await {
+            Ok(listener) => listener,
+            Err(why) => return self.give_up(number, order, &why),
+        };
         if let Err(outcome) = self.check_again(number, order, &quick, since) {
+            self.tell_work(listener, None).await;
             return outcome;
         }
-        let Some(end) = self.send_off(number, order).await else {
+        let end = self.send_off(number, order).await;
+        // Before anything else follows, so that it doesn't stand still for longer.
+        self.tell_work(listener, end.as_ref()).await;
+        let Some(end) = end else {
             return ActionOutcome::Failed(unchanged(STOPPING));
         };
         let outcome = match (&end, order.next()) {
@@ -285,6 +305,15 @@ impl Engine {
             self.drop_text(text).await;
         }
         outcome
+    }
+
+    /// It doesn't go out, for this reason.
+    fn give_up(&self, number: u64, order: &Order, why: &str) -> ActionOutcome {
+        let mut state = self.lock();
+        let past = state.known.past(&order.id(), Timestamp::now());
+        state.deeds.remove(number);
+        self.publish(&mut state);
+        ActionOutcome::Failed(refused(why, past))
     }
 
     /// Returns whether the deed may still go out once all before it at the same

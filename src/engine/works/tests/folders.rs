@@ -281,8 +281,12 @@ impl Folders for World {
         self.truth().cleaned += 1;
     }
 
-    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Cut<Prepared>, Failure> {
-        Ok(Cut::Done(Prepared::Nothing))
+    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Readied, Failure> {
+        Ok(Readied {
+            how: Ok(Cut::Done(Prepared::Nothing)),
+            lost: None,
+            notes: Vec::new(),
+        })
     }
 
     async fn test(
@@ -430,6 +434,8 @@ impl Folders for World {
                 again: false,
             });
         }
+        let takes = self.truth().plan.push_takes;
+        sleep(takes.unwrap_or_default()).await;
         let push = |truth: &mut Truth| {
             let commits = truth.folder(work).commits.clone();
             let is_known = |remote: &Commit| commits.contains(remote);

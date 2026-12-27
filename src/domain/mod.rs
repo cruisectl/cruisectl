@@ -15,6 +15,7 @@ mod checks;
 mod clean;
 mod closing;
 mod code_file;
+pub mod code_owners;
 mod copilot_review;
 mod criteria;
 mod deed;
@@ -46,13 +47,16 @@ mod run;
 mod run_index;
 mod running;
 mod session;
+pub mod slides;
 mod snapshot;
 mod spot;
 pub mod sprint_name;
 mod sprints;
 mod story;
 mod subject;
+pub mod tidy_up;
 mod to_review;
+mod to_team;
 mod unsaved;
 mod waiting;
 pub mod work;
@@ -66,7 +70,7 @@ pub(crate) mod samples;
 pub use cruisectl_weakened as weakened;
 
 pub use account::{BoardId, IssueBoard, JiraAccount};
-pub(crate) use account::{cloud_site, github_host, is_github_repo};
+pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,
@@ -89,7 +93,8 @@ pub use copilot_review::{
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
-    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, question, question_about,
+    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, push_first, question,
+    question_about, told_to,
 };
 pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
 pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
@@ -105,7 +110,7 @@ pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    LocalNote, OpenWork, Reviewer,
+    CopiedFile, LocalNote, OpenWork, Preparing, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
@@ -149,6 +154,7 @@ pub use subject::{
     Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
+pub use to_team::{AboutWork, Left, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,

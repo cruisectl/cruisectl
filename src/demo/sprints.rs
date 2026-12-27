@@ -68,7 +68,11 @@ impl Sprints {
         let open = self.all(board).into_iter();
         let mut all = open.chain(self.closed.iter().cloned());
         let found = all.find(|sprint| sprint.id == id);
-        found.ok_or_else(|| PortError::Refused(format!("There is no sprint {id}.")))
+        found.ok_or_else(|| {
+            PortError::Refused(format!(
+                "There is no sprint {id} any more. Look at the board again."
+            ))
+        })
     }
 
     pub fn contents(&self, board: &JiraData, id: u64) -> Result<SprintContents, PortError> {

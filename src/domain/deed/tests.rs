@@ -3,11 +3,11 @@ use crate::domain::fixtures::{lena, pr, review, run, snapshot};
 use crate::domain::samples::{deeds, sha, to_review};
 use crate::domain::{
     AiReview, Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Review, Run, RunState, Snapshot,
-    ToReview, Verdict,
+    ToReview, ToTeam, Verdict,
 };
 
 /// The snapshot knows the pull request and the run of all the sample deeds.
-fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
+pub(super) fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
     let deed_pr = crate::domain::samples::pr();
     let deed_run = crate::domain::samples::run();
     Snapshot {
@@ -735,6 +735,7 @@ fn the_question_says_what_becomes_of_the_story() {
         });
         let errand = Errand {
             story: Some(story),
+            team: Some(ToTeam::default()),
             ..Deed::SetDraft {
                 pr: crate::domain::samples::pr_id(),
                 head: Sha("a1b2c3d4e5".into()),

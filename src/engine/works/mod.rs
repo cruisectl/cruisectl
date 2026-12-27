@@ -19,6 +19,7 @@ mod farewell;
 mod findings;
 mod fix;
 mod judged;
+mod left;
 mod look_up;
 mod old;
 mod open_points;
@@ -55,14 +56,15 @@ pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, Prepared, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings,
-    Start, TestRun, Tested,
+    Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate, Reviewer, Script,
+    Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
@@ -72,7 +74,7 @@ use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotPicked, Open, Picked, WeakId, Wish, Work,
     WorkId,
 };
-use crate::domain::{Actor, JiraAccount, StoryKey};
+use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
@@ -268,6 +270,23 @@ impl Works {
             anyway.remember(&self.hub).await;
         }
         Ok(())
+    }
+
+    /// Lets nothing begin before the work hears what became of its pull request. An error is
+    /// for the user, and then the work goes on.
+    pub async fn stand_still(&self, id: WorkId) -> Result<(), String> {
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        if work.is_pushing() {
+            return Err(push_first(work.hold.is_some()).into());
+        }
+        self.wish(id, Wish::StandStill).await
+    }
+
+    pub fn is_sending(&self, id: WorkId) -> bool {
+        let is_it = |state: &WorkState| state.saved.work.id == id && state.saved.work.is_sending;
+        self.states().iter().any(is_it)
     }
 
     /// Lets these weakened checks pass. The reason is saved with them, and others read it

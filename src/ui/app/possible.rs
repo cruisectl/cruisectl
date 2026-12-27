@@ -226,7 +226,7 @@ impl App {
     fn no_engine(&self) -> Option<&'static str> {
         match self.engine {
             Engine::Connected => None,
-            Engine::Stopped => Some("the engine isn't running"),
+            Engine::Stopped | Engine::BrokeOff => Some("the engine isn't running"),
             Engine::Starting => Some("the engine is starting"),
             Engine::Late => Some("the engine isn't ready yet"),
             Engine::OtherVersion => Some("restart the engine first"),

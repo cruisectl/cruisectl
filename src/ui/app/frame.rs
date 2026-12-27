@@ -13,6 +13,7 @@ use super::header::{self, MUTED};
 use super::pane_frame::HELD;
 use super::{App, Engine, Note};
 use crate::domain::{BoardKind, ItemRef, work_list};
+use crate::problem::command;
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -42,6 +43,8 @@ struct Message {
     offers_agent: bool,
     /// Whether it takes more rows if one is too short for it.
     may_grow: bool,
+    /// What it says instead if there is only one row, and that is too short.
+    short: Option<String>,
     /// A name in the text that gives way if one row is too short.
     name: Option<String>,
 }
@@ -74,6 +77,7 @@ impl Message {
             offer: None,
             offers_agent: false,
             may_grow: true,
+            short: None,
             name: None,
         }
     }
@@ -433,16 +437,17 @@ impl App {
                 pending,
             };
         };
+        let most = if message.may_grow { most } else { 1 };
         let Message { text, more, .. } = message;
-        let text = match &message.name {
-            Some(name) => with_short_name(&text, name, room),
-            None => text,
+        let text = match (&message.name, message.short) {
+            (Some(name), _) => with_short_name(&text, name, room),
+            (None, Some(short)) if most == 1 && width(&text) > room => short,
+            (None, _) => text,
         };
         let more = match more {
             0 => String::new(),
             more => format!(" ({more} more)"),
         };
-        let most = if message.may_grow { most } else { 1 };
         let wanted = width(&text) + width(&more);
         let agent = if message.offers_agent {
             self.draw_agent_offer()
@@ -526,10 +531,20 @@ impl App {
             ""
         };
         let engine = match self.engine {
-            Engine::Stopped => {
+            Engine::Stopped | Engine::BrokeOff => {
                 let key = self.restart_key();
-                let text = format!("The engine stopped. Press {first}{key} to restart it.");
-                Some(Message::new(text, self.theme.danger()))
+                let short = format!("The engine stopped. Press {first}{key} to restart it.");
+                let text = if self.engine == Engine::BrokeOff {
+                    format!("{short} To report it: {}", command(&self.flags))
+                } else {
+                    short.clone()
+                };
+                Some(Message {
+                    may_grow: !self.has_panes_in_view(),
+                    // Half a command is of no use.
+                    short: Some(short),
+                    ..Message::new(text, self.theme.danger())
+                })
             }
             Engine::Starting => {
                 let text = "Waiting for the engine...".into();

@@ -68,7 +68,8 @@ async fn a_colleague_can_move_the_story_while_an_undo_waits() {
 
     let text = "Only partly undone. PAY-5 was in the backlog (at the end) and is now in the \
                 backlog (before PAY-3). Someone else moved it. Done: PAY-5 to the backlog. \
-                Not done: PAY-5 before PAY-6.";
+                Not done: PAY-5 before PAY-6. \
+                Look at it before you move it again.";
     assert_eq!(undone, Failed(text.into()));
     let order = ["PAY-5", "PAY-3", "PAY-4", "PAY-6", "PAY-7"];
     assert_eq!(t.in_jira(None), order);

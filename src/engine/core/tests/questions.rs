@@ -69,7 +69,7 @@ async fn colleague_moves_it(t: &Setup) {
 }
 
 fn theirs() -> ActionOutcome {
-    failed("PAY-142 is now in In Review.")
+    failed("PAY-142 is now in In Review. Look at it before you move it again.")
 }
 
 fn whose(name: &str) -> ActionOutcome {
@@ -170,7 +170,10 @@ async fn an_answer_about_a_story_that_is_gone_says_so() {
 
     let outcome = ask(&t, finish(Some("51")), false).await;
 
-    assert_eq!(outcome, failed("Can't find PAY-142."));
+    assert_eq!(
+        outcome,
+        failed("Can't find PAY-142 on your board. Look for it in Jira.")
+    );
 }
 
 /// The own change before it was still on its way when the question came.

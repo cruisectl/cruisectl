@@ -256,7 +256,13 @@ fn a_question_names_all_failed_checks_that_are_no_runs() {
         more: vec!["sonar".into(), "vercel".into()],
     };
     let asked = judge(&work, &with_checks(&work, checks));
-    assert_eq!(asked, Verdict::Ask(need));
+    assert_eq!(asked, Verdict::Ask(need.clone()));
+    let points = ["e2e", "sonar", "vercel"].map(|name| Open::Check {
+        name: name.into(),
+        run: None,
+        job: None,
+    });
+    assert_eq!(Hold::Needs(need).points(), points);
 }
 
 /// The user has read about it, and the team has it all the same.
@@ -266,7 +272,9 @@ fn what_the_question_has_named_is_no_news_once_the_team_has_the_work() {
     let facts = with_checks(&work, vec![elsewhere("https://sonar.example/1")]);
     let asked = told(&work, facts.clone()).work;
     assert!(matches!(need(&asked), Need::CheckElsewhere { .. }));
-    let sent = wish(&asked, Wish::Sent).work;
+    let points = asked.hold.as_ref().expect("a question").points();
+    let known = Told { left: None, points };
+    let sent = wish(&asked, Wish::Sent(known)).work;
     assert_eq!(sent.phase, Phase::WithTeam);
     let ready = Facts {
         pr: PrState::Ready,
@@ -497,7 +505,7 @@ pub fn until_clean(work: &Work) -> Work {
 #[test]
 fn a_merge_ends_the_work() {
     let work = until_clean(&checking(queued()));
-    let sent = wish(&work, Wish::Sent).work;
+    let sent = wish(&work, Wish::Sent(Told::default())).work;
     assert_eq!(sent.phase, Phase::WithTeam);
     let is = |pr| Facts { pr, ..facts(&work) };
 

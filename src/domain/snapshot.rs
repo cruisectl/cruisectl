@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::review_column::is_about_review;
 use super::sprint_name::called;
 use super::work::WorkView;
 use super::{
@@ -330,7 +331,8 @@ impl Snapshot {
     }
 
     /// Where the stories are that somebody works on: the column with the usual name, or
-    /// else the one after the first, unless that is the last one.
+    /// else the one after the first, unless that is the last one or its name has to do
+    /// with a review.
     pub fn column_of_work(&self) -> Option<usize> {
         let mut columns = self.columns.iter();
         let is_usual = |column: &Column| {
@@ -342,7 +344,8 @@ impl Snapshot {
         }
         let (first, last) = (self.first_column()?, self.done_column()?);
         let after = self.columns.iter().skip(first + 1).position(has_status)?;
-        Some(first + 1 + after).filter(|at| *at < last)
+        let at = first + 1 + after;
+        (at < last && !is_about_review(&self.columns[at].name)).then_some(at)
     }
 
     /// The last column that has a status.
