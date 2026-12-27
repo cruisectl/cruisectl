@@ -635,3 +635,118 @@ async fn an_unsure_ai_is_shown_as_unsure() {
     let criteria = &known.hints.criteria;
     assert!(criteria.iter().all(|one| one.is_there == IsThere::Unsure));
 }
+
+/// The list of GitHub doesn't have it any more, or the user watches the repo no longer.
+#[tokio::test(start_paused = true)]
+async fn hints_go_with_a_pull_request_that_is_gone() {
+    for (is_watched, knows_prs, is_kept) in [
+        (true, true, false),
+        (false, true, false),
+        // The login may read only a part, so nobody knows what became of it.
+        (true, false, true),
+    ] {
+        let a = reviewer().await;
+        a.ai.say(Ok(answer()));
+        a.asks().await;
+        a.w.t.engine.change(|state| {
+            let data = &mut state.github.data;
+            data.prs.retain(|known| known.id != pr());
+            data.repos.retain(|repo| is_watched || repo.id != REPO);
+            for repo in &mut data.repos {
+                repo.knows_prs = knows_prs;
+            }
+            state.drop_old_hints();
+        });
+        assert_eq!(a.known().await.is_some(), is_kept);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_person_on_github_gets_no_hints_of_the_first() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let mut data = of_demo(&a.w.t).await;
+    data.me.as_mut().expect("a person").id = "another".into();
+    tell(&a.w.t, data);
+    a.w.t.engine.sync().await;
+    assert_eq!(a.known().await, None);
+}
+
+/// The engine ended before the old rows were gone, so the disk still has them.
+#[tokio::test(start_paused = true)]
+async fn a_logout_that_was_cut_off_loads_no_hints() {
+    for mark in [crate::store::mark, crate::store::mark_github] {
+        let a = reviewer().await;
+        a.ai.say(Ok(answer()));
+        a.asks().await;
+        a.w.t.engine.saved().await;
+        let store = open_store(&a.w.t.dir);
+        assert_eq!(store.hints().expect("hints").items.len(), 1);
+        mark(store.path()).expect("mark");
+        drop(store);
+
+        let a = a.restarted().await;
+
+        assert_eq!(a.known().await, None);
+        a.w.t.engine.saved().await;
+        assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+    }
+}
+
+/// The settings need no name for it.
+#[tokio::test(start_paused = true)]
+async fn a_folder_is_known_by_its_remote() {
+    let a = reviewer().await;
+    let folder = a.w.t.dir.path().join("billing");
+    std::fs::create_dir_all(folder.join(".git")).expect("create");
+    let config = "[remote \"origin\"]\n\turl = git@github.com:Shop/Billing-API.git\n";
+    std::fs::write(folder.join(".git/config"), config).expect("write");
+    let settings = |agents: &str| {
+        let repo = format!(
+            "[[repos]]\npath = \"{}\"\nagents = [{agents}]\n",
+            folder.display()
+        );
+        let both = repo + &self::repo("/nowhere", "\"claude\"");
+        std::fs::write(a.w.t.dir.path().join("settings.toml"), both).expect("write");
+    };
+    settings("");
+    let why = failed(a.asks().await);
+    assert!(why.starts_with("Your settings let no AI"), "{why}");
+    settings("\"claude\"");
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_has_to_say_yes_does_not_wait() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    a.agree();
+    a.ai.take(60);
+    let other = a.start(write(NOTE)).await;
+    consent(a.asks().await);
+    assert!(!other.is_finished());
+    other.await.expect("no panic");
+}
+
+/// Its ID is free again, whatever became of it.
+#[tokio::test(start_paused = true)]
+async fn after_a_look_there_is_nothing_to_stop() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    failed(a.ask(AiRequest::Stop { id: RUN }).await);
+}
+
+/// Such as one of another sprint.
+#[tokio::test(start_paused = true)]
+async fn a_story_beside_the_board_is_read_too() {
+    let a = reviewer().await;
+    a.w.t.engine.change(|state| {
+        let stories = &mut state.board.stories;
+        stories.retain(|story| story.key.0 != STORY);
+    });
+    a.ai.say(Ok(answer()));
+    assert_eq!(a.asks().await, done(LOOKED));
+    assert_ne!(a.sent()[0]["story"], Value::Null);
+}
