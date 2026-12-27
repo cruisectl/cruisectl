@@ -235,6 +235,38 @@ After its end, its commits get onto the branch in that folder. Files that it did
 
 `r` on an agent of Claude Code that has ended goes on with its conversation, in the same folder. That also works after a restart of the computer. The agent is told nothing new, so write in its terminal what it should do next. It starts with the model that your settings name now, and only if they still allow it for the repo. OpenCode can't go on yet. Start a new agent for the story instead, which finds the files as they are.
 
+### When an agent needs you
+
+A story is in **Needs you** when its agent asks something, is done with its turn, has finished, failed or stalled, or has stopped at a usage limit. cruisectl also sends a notification to your desktop, even while no window of it is open, but not about an agent that you are typing to. It only names the story and says why, such as "PAY-1: claude asks you".
+
+This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, nothing is sent. To turn notifications off, put this at the top of your [settings file](reference.md#files):
+
+```toml
+notifications = false
+```
+
+An agent that needs you again and again for the same reason is only told every two minutes. While your desktop is slow to show notifications, several can become one, such as "4 agents need you".
+
+### Usage limits
+
+Claude Code tells cruisectl when it has reached a usage limit. You then see its own words in `:agents` and in the story, often with the time when the limit ends. In its terminal, Claude Code shows a menu once for each limit. There you can choose **Wait here, then continue automatically** to let it go on by itself just this once. cruisectl doesn't notice that choice, so the story stays in **Needs you**. Or close the menu, and tell the agent to go on once the limit is over. `/rate-limit-options` opens the menu again.
+
+Claude Code can also always go on by itself, for limits of your claude.ai plan that end within a day. If you want that, put this at the top of your settings file. It counts for agents that you start or go on with after that, and needs Claude Code 2.1.234 or newer:
+
+```toml
+continue_after_limit = true
+```
+
+While such an agent waits, its story isn't in **Needs you**. It comes back there if the agent needs you after all:
+
+- You typed in its terminal, which can end the wait.
+- It reached the limit again after it went on three times by itself.
+- Your computer slept while the limit ended. Then press `Enter` in its terminal.
+- The limit is only for one kind of model, such as Opus. Claude Code doesn't always wait for those.
+- cruisectl has heard nothing for more than a day.
+
+OpenCode doesn't tell about usage limits, so it looks quiet or stalled then. So does Claude Code if its hooks are off, through your company or through `disableAllHooks` in your settings or those of the repo.
+
 ## Panes and tabs
 
 `:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Neovim and work in **NAVIGATION**; while you type, `Ctrl+w` goes to the program. Press `Ctrl+w` and look at the hints at the top: they say what can follow.

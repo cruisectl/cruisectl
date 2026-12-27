@@ -23,6 +23,7 @@ fn live_job() -> LiveJob {
             is_started: false,
         },
         brief: Some(Brief::new("Build it.", &details())),
+        continues_after_limit: false,
     }
 }
 
@@ -45,6 +46,37 @@ impl Stage {
 async fn start(launch: Launch) -> Running {
     let started = tokio::task::spawn_blocking(move || pty::start(launch)).await;
     started.expect("no panic").expect("should start")
+}
+
+/// Only then it matters which version it is.
+#[tokio::test]
+async fn the_program_is_asked_for_its_version_if_it_should_go_on_after_a_limit() {
+    if !has_sandbox() {
+        return;
+    }
+    for (version, continues, expected) in [
+        ("echo '2.1.358 (Claude Code)'", true, Some(true)),
+        ("echo '2.1.100 (Claude Code)'", true, Some(false)),
+        ("echo '2.1.358 (Claude Code)'; exit 1", true, Some(false)),
+        ("exit 1", true, Some(false)),
+        ("echo '2.1.358 (Claude Code)'", false, None),
+    ] {
+        let stage = Stage::new();
+        stage.play_only(&format!("echo \"$*\" >>\"$TMPDIR/asked\"; {version}"));
+        let mut job = live_job();
+        job.continues_after_limit = continues;
+
+        let opened = stage.runner.open(&stage.place(), job).await;
+
+        let Opened { launch, login } = opened.expect("opens");
+        let goes_on = "\"autoContinueAtUsageLimit\":true";
+        let mut options = launch.args.iter().filter_map(|option| option.to_str());
+        let is_on = options.any(|option| option.contains(goes_on));
+        assert_eq!(is_on, expected == Some(true), "{version}");
+        let asked = stage.fake.temp.join("asked").exists();
+        assert_eq!(asked, expected.is_some(), "{version}");
+        login.finish().await;
+    }
 }
 
 #[tokio::test]

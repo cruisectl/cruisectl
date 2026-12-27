@@ -3,11 +3,13 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::support::*;
-use crate::domain::{How, SessionState, Wants, Why};
+use crate::domain::{How, Limit, SessionState, Wants, Why};
 use crate::engine::sessions::status::Patience;
 use crate::engine::sessions::{MAX_SESSIONS, Told};
 use crate::protocol::ToUi;
@@ -69,6 +71,37 @@ async fn a_report_decides_until_the_user_types() {
     let runs = |state: &SessionState| matches!(state, SessionState::Running { .. });
     session.until(runs).await;
     session.until(|state| *state == SessionState::Working).await;
+}
+
+/// As Claude Code writes it for a hook.
+#[tokio::test]
+async fn an_agent_that_waits_for_its_limit_never_stalls() {
+    let world = World::with_patience(impatient());
+    let input = r#"{"error":"rate_limit","last_assistant_message":"You've hit your session limit · resets 3pm"}"#;
+    let news = STANDARD.encode(input);
+    let script = format!(
+        "printf '\\033]777;notify;cruisectl;limit-waits;{news}\\007'; read -r x; read -r x; \
+        printf '\\033]777;notify;cruisectl;limit-over\\007'; read -r x"
+    );
+    let mut session = world.start(&script).await;
+    let looker = world.look_at(&session, SIZE);
+    let limited = |goes_on| {
+        SessionState::Limited(Limit {
+            text: "You've hit your session limit · resets 3pm".into(),
+            goes_on,
+        })
+    };
+    session.until(|state| *state == limited(true)).await;
+    let changed = session.news.wait_for(|told| told.state != limited(true));
+    let changed = timeout(impatient().stalled * 2, changed).await.is_ok();
+    assert!(!changed, "it has to wait");
+
+    looker.press(KeyName::Enter).await;
+    session.until(|state| *state == limited(false)).await;
+
+    looker.press(KeyName::Enter).await;
+    let runs = |state: &SessionState| matches!(state, SessionState::Running { .. });
+    session.until(runs).await;
 }
 
 #[tokio::test]
