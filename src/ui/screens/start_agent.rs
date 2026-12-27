@@ -565,11 +565,11 @@ fn unprepared(run: &SeenTests) -> String {
         if more > 0 {
             blocked.push(format!("{more} more"));
         }
-        text += &format!(
-            " It could not reach everything: {}. Add the servers that it needs to \
-             \"package_servers\" in your settings.",
-            blocked.join(", ")
-        );
+        text.extend([
+            " It could not reach everything: ",
+            &blocked.join(", "),
+            ". Add the servers that it needs to \"package_servers\" in your settings.",
+        ]);
     }
     text
 }
