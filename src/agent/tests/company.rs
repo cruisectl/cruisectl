@@ -463,6 +463,22 @@ async fn a_link_of_a_company_stops_an_agent() {
     }
 }
 
+/// Such as a share that isn't there right now. Nobody knows what the company has set in it.
+#[tokio::test]
+async fn a_folder_of_a_company_that_leads_nowhere_stops_an_agent() {
+    for program in [Program::Claude, Program::OpenCode, Program::Codex] {
+        let stage = Stage::new();
+        let link = stage.runner.company_folder(program);
+        fs::create_dir_all(link.parent().expect("a folder")).expect("create");
+        symlink(stage.fake.root.join("nowhere"), &link).expect("link");
+        let why = stage.why(program).await.expect("a reason");
+        assert!(
+            why.contains(&format!("{} is a link", link.display())),
+            "{why}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn what_nobody_knows_or_can_read_stops_an_agent() {
     for (program, file) in [
@@ -632,6 +648,10 @@ async fn a_company_file_that_codex_can_not_work_with_stops_it() {
         (
             "allowed_sandbox_modes",
             "allowed_sandbox_modes = [\"read-only\", \"workspace-write\"]",
+        ),
+        (
+            "allowed_sandbox_modes",
+            "allowed_sandbox_modes = [\"danger-full-access\"]",
         ),
         ("sandbox_mode", "sandbox_mode = \"workspace-write\""),
         (
