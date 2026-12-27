@@ -61,7 +61,9 @@ impl Posts {
         let is_edit = matches!(kind, PostKind::Edit(_));
         let edited = other.filter(|_| is_edit);
         if edited.is_some_and(|comment| comment.author != data::me()) {
-            return Err(refused("You can only edit your own comments.".into()));
+            return Err(refused(
+                "You can only edit your own comments. Answer this one instead.".into(),
+            ));
         }
         let edited = edited.map(|comment| opened(&self.body(&story.key, comment)));
         Ok(OpenPost {

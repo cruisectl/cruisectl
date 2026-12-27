@@ -16,9 +16,9 @@ use super::sprints::Sprints;
 use super::{create, data, github};
 use crate::domain::report::{Day, Facts};
 use crate::domain::{
-    Changed, Choice, Content, Created, Deed, FieldAsk, IssueId, Landed, Made, NewStory, OpenStory,
-    PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts, Status, Story,
-    StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
+    Changed, Choice, Content, Created, Deed, Denied, FieldAsk, HistoryMark, IssueId, Landed, Made,
+    NewStory, OpenStory, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts,
+    Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
@@ -259,7 +259,10 @@ impl Jira for Demo {
         let mut data = self.lock();
         let now = find(&data, key)?;
         if !is_ours || !fresh.contains(now) {
-            let why = format!("Somebody has changed {key} since it was created, so it stays.");
+            let why = format!(
+                "Somebody has changed {key} since it was created, so it stays. You can \
+                 delete it in your browser."
+            );
             return Err(PortError::Refused(why));
         }
         if is_sure {
@@ -276,6 +279,11 @@ impl Jira for Demo {
     async fn edit_story(&self, change: &StoryChange) -> Result<Changed, PortError> {
         let mut data = self.lock();
         self.issues().edit(&mut data, change)
+    }
+
+    /// Nobody else writes in the demo.
+    async fn history_mark(&self, _: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
+        Ok(None)
     }
 
     async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
@@ -304,6 +312,10 @@ impl Jira for Demo {
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         let board = self.lock();
         self.sprints().contents(&board, id)
+    }
+
+    async fn denied(&self, _: &[String]) -> Result<Vec<Denied>, PortError> {
+        Ok(Vec::new())
     }
 
     async fn create_sprint(&self, sprint: &NewSprint) -> Result<(), PortError> {
@@ -415,7 +427,7 @@ pub(super) fn find<'a>(data: &'a JiraData, key: &StoryKey) -> Result<&'a Story, 
 }
 
 fn missing(key: &StoryKey) -> PortError {
-    PortError::Refused(format!("{key} doesn't exist."))
+    PortError::Refused(format!("{key} doesn't exist. Look at the board again."))
 }
 
 fn move_story(data: &mut JiraData, change: &StatusMove) -> Result<Status, PortError> {
@@ -447,7 +459,7 @@ fn move_story(data: &mut JiraData, change: &StatusMove) -> Result<Status, PortEr
 fn may_be_done(change: &StatusMove) -> Result<(), PortError> {
     let key = &change.key;
     if key.0 == NEEDS_APPROVAL {
-        let why = format!("{key} needs one more approval first.");
+        let why = format!("{key} needs one more approval first. #83 waits for Lena's review.");
         return Err(PortError::Refused(why));
     }
     match key.0.as_str() {
@@ -524,7 +536,7 @@ fn rank(data: &mut JiraData, change: &RankMove) -> Result<(), PortError> {
     }
     let (Place::Before(other) | Place::After(other)) = place;
     if find(data, other)?.sprint != sprint {
-        let why = format!("{other} is in another list.");
+        let why = format!("{other} is in another list. Look at the board again.");
         return Err(PortError::Refused(why));
     }
     if other == key {

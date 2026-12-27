@@ -39,7 +39,7 @@ async fn if_jira_hangs_all_that_waits_for_the_same_place_is_named_and_logged() {
         outcomes.push(task.await.expect("act"));
     }
     let text = "The changes of PAY-151, PAY-155, PAY-157, PAY-158 weren't sent, \
-        because Jira didn't answer.";
+        because Jira didn't answer. Try again later.";
     assert_eq!(outcomes[1], failed(text));
     assert!(outcomes[2..].iter().all(|outcome| *outcome == done("")));
     // The line of PAY-148 is where it began, before all these ended.
@@ -48,7 +48,10 @@ async fn if_jira_hangs_all_that_waits_for_the_same_place_is_named_and_logged() {
         .map(|entry| (entry.what.clone(), entry.result.clone()))
         .collect();
     let entry = |what: &str, name: &str| {
-        let result = format!("The change of {name} wasn't sent, because Jira didn't answer.");
+        let result = format!(
+            "The change of {name} wasn't sent, because Jira didn't answer. Try \
+            again later."
+        );
         (what.to_string(), result)
     };
     let expected = [
@@ -63,6 +66,21 @@ async fn if_jira_hangs_all_that_waits_for_the_same_place_is_named_and_logged() {
     assert!(t.pending().is_empty());
     let text = "PAY-148: Jira didn't answer, so it's unclear whether this worked. Sync to check.";
     assert_eq!(elsewhere.await.expect("act"), failed(text));
+}
+
+/// Another try would undo an older change.
+#[tokio::test(start_paused = true)]
+async fn if_jira_hangs_an_undo_that_waits_does_not_say_to_try_again() {
+    let t = synced_engine().await;
+    t.fake.on_fetch(after(60));
+    t.fake.on_change(after(60));
+    t.start(move_to("PAY-155", "In Progress")).await;
+
+    let undo = t.start(t.latest_undo()).await;
+
+    let text = "The undo of PAY-155 wasn't sent, because Jira didn't answer. Look at the board \
+                later.";
+    assert_eq!(undo.await.expect("act"), failed(text));
 }
 
 /// Each client hears of its own changes.
@@ -81,7 +99,10 @@ async fn if_jira_hangs_every_client_hears_of_its_changes() {
     let theirs = tokio::spawn(act);
 
     for (task, name) in [(mine, "PAY-151"), (theirs, "PAY-155")] {
-        let text = format!("The change of {name} wasn't sent, because Jira didn't answer.");
+        let text = format!(
+            "The change of {name} wasn't sent, because Jira didn't answer. Try \
+            again later."
+        );
         assert_eq!(task.await.expect("act"), failed(&text));
     }
 }
@@ -128,8 +149,9 @@ async fn without_an_answer_to_change_and_check_nothing_more_is_sent() {
 async fn without_a_check_that_worked_nothing_goes_to_the_same_place() {
     let odd = || PortError::Other("Odd.".into());
     let until = Timestamp::now() + SignedDuration::from_secs(60);
-    let silent = "The change of PAY-157 wasn't sent, because Jira didn't answer.";
-    let other = "PAY-157: the next change wasn't sent, because the one before it wasn't confirmed.";
+    let silent = "The change of PAY-157 wasn't sent, because Jira didn't answer. Try again later.";
+    let other = "PAY-157: the next change wasn't sent, because the one before it wasn't \
+        confirmed. Look at the board, then try again.";
     for (change, text) in [(broken_off(), silent), (odd(), other)] {
         for check in [
             failing(PortError::Busy { until }),

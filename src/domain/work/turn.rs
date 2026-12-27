@@ -290,6 +290,7 @@ impl Turn<'_> {
             hold: None,
             wait: None,
             is_finishing: false,
+            is_sending: false,
             ..self.enter(work, phase)
         };
         Next { work, order }

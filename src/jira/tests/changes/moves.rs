@@ -183,7 +183,11 @@ async fn at_a_change_at_the_same_moment_only_one_wins() {
         (409, &theirs, changed.clone()),
         (409, &ours, refused(same)),
         (400, &theirs, changed),
-        (400, &ours, refused(too_late)),
+        (
+            400,
+            &ours,
+            refused(&format!("{too_late} Look at the story in Jira.")),
+        ),
     ] {
         let way = json!({"id": "21", "name": "Start", "to": {"id": "2", "name": "In Progress"}});
         reader.fake.edit(|data| {

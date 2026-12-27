@@ -147,7 +147,8 @@ async fn an_undo_that_changed_halfway_says_so() {
     let outcome = task.await.expect("act");
 
     let text = "Only partly undone. PAY-155 was in Sprint 42 (at the end) and is now in Done. \
-                Someone else moved it. Done: PAY-155 to Sprint 42. Not done: PAY-155 before PAY-157.";
+                Someone else moved it. Done: PAY-155 to Sprint 42. Not done: PAY-155 before PAY-157. \
+                Look at it before you move it again.";
     assert_eq!(outcome, failed(text));
 }
 

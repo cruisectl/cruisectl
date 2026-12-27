@@ -358,7 +358,7 @@ impl Work {
 }
 
 /// Whether it is about a review by Copilot, and by nobody else.
-pub(super) fn is_about_copilot(gap: &Gap) -> bool {
+pub(in crate::domain) fn is_about_copilot(gap: &Gap) -> bool {
     match gap {
         Gap::AiReviewPending(who)
         | Gap::AiReviewOutdated(who)

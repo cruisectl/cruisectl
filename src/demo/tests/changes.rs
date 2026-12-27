@@ -127,7 +127,10 @@ async fn pay_133_cannot_go_to_done() {
 
     let moved = move_story(&ports, "PAY-133", "In Review", "Done").await;
 
-    assert_eq!(moved, refused("PAY-133 needs one more approval first."));
+    assert_eq!(
+        moved,
+        refused("PAY-133 needs one more approval first. #83 waits for Lena's review.")
+    );
     assert_eq!(status_of(&ports, "PAY-133").await, "In Review");
 }
 
@@ -199,7 +202,10 @@ async fn moving_to_an_unknown_place_is_refused() {
     let story = move_story(&ports, "PAY-999", "To Do", "Done").await;
     let status = move_story(&ports, "PAY-155", "To Do", "Later").await;
 
-    assert_eq!(story, refused("PAY-999 doesn't exist."));
+    assert_eq!(
+        story,
+        refused("PAY-999 doesn't exist. Look at the board again.")
+    );
     assert_eq!(status, refused("There is no status later."));
 }
 
@@ -247,9 +253,18 @@ async fn ranking_against_the_wrong_story_is_refused() {
     let neighbor = rank(&ports, "PAY-160", before("PAY-998")).await;
     let elsewhere = rank(&ports, "PAY-160", before("PAY-163")).await;
 
-    assert_eq!(unknown, refused("PAY-999 doesn't exist."));
-    assert_eq!(neighbor, refused("PAY-998 doesn't exist."));
-    assert_eq!(elsewhere, refused("PAY-163 is in another list."));
+    assert_eq!(
+        unknown,
+        refused("PAY-999 doesn't exist. Look at the board again.")
+    );
+    assert_eq!(
+        neighbor,
+        refused("PAY-998 doesn't exist. Look at the board again.")
+    );
+    assert_eq!(
+        elsewhere,
+        refused("PAY-163 is in another list. Look at the board again.")
+    );
     assert_eq!(jira(&ports).await, old);
 }
 
@@ -276,7 +291,10 @@ async fn setting_an_unknown_sprint_or_story_changes_nothing() {
     let story = set_sprint(&ports, &["PAY-160", "PAY-999"], Some(42)).await;
 
     assert_eq!(sprint, refused("There is no sprint 99."));
-    assert_eq!(story, refused("PAY-999 doesn't exist."));
+    assert_eq!(
+        story,
+        refused("PAY-999 doesn't exist. Look at the board again.")
+    );
     assert_eq!(jira(&ports).await, old);
 }
 
