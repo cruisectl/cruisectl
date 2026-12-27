@@ -442,29 +442,20 @@ fn draw_tried(doc: &mut Doc, tried: &Tried, runs: bool) {
     let is = if runs { "is" } else { "was" };
     let text = format!("It {is} about {}.", listed(about));
     doc.wrapped(Span::raw(lead.clone()), &text, Style::new());
-    let points = |number| count(number, "point", "points");
     let says = match (*fixed, *rejected) {
         (0, 0) => return,
-        (fixed, 0) => format!("fixed {}", points(fixed)),
-        (0, rejected) => format!("rejected {}", points(rejected)),
-        (fixed, rejected) => format!("fixed {} and rejected {rejected}", points(fixed)),
+        (fixed, 0) => format!("fixed {fixed}"),
+        (0, rejected) => format!("rejected {rejected}"),
+        (fixed, rejected) => format!("fixed {fixed} and rejected {rejected}"),
     };
-    let text = format!("The agent says that it {says}.");
+    let text = format!("Of the comments and findings, the agent says that it {says}.");
     doc.wrapped(Span::raw(lead), &text, Style::new());
 }
 
-/// Points of one try that are named. A change can break every check of a big repo.
-const MOST_NAMED: usize = 5;
-
-/// As in a sentence. It says how many it leaves out.
+/// As in a sentence.
 fn listed(names: &[String]) -> String {
-    let (named, rest) = names.split_at(names.len().min(MOST_NAMED));
-    match (named, rest) {
-        (_, [_, _, ..]) => format!("{} and {} more", named.join(", "), rest.len()),
-        (_, [last]) => format!("{} and {last}", named.join(", ")),
-        ([first @ .., last], []) if !first.is_empty() => {
-            format!("{} and {last}", first.join(", "))
-        }
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
         _ => names.concat(),
     }
 }

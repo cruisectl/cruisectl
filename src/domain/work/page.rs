@@ -56,13 +56,25 @@ pub struct PastStep {
 }
 
 /// What an agent had to settle in a step, and what it says about that.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tried {
     /// Each in a few words of ours.
     pub about: Vec<String>,
-    /// Only a claim, like the next one.
+    /// How many of the comments and findings among them it calls fixed. Only a claim, like the
+    /// next one. Nobody asks it about the checks.
     pub fixed: usize,
     pub rejected: usize,
+}
+
+/// It can have words of the user.
+impl fmt::Debug for Tried {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Tried")
+            .field("about", &self.about.len())
+            .field("fixed", &self.fixed)
+            .field("rejected", &self.rejected)
+            .finish()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

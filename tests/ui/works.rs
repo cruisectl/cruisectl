@@ -648,7 +648,7 @@ fn at_the_end_of_the_rounds_the_question_says_what_was_tried() {
     };
     let gave_up = HowEnded::Failed("the agent gave up: Which currency?".into());
     let mut page = red_page();
-    let checks = ["the check \"lint\"", "2 comments of AIs"];
+    let checks = ["the check \"lint\"", "3 comments of AIs"];
     page.steps.push(after(4, &checks, 2, 1, HowEnded::Done));
     page.steps
         .push(after(5, &["the check \"deploy\""], 0, 0, gave_up));
@@ -671,13 +671,11 @@ fn at_the_end_of_the_rounds_the_question_says_what_was_tried() {
             .collect();
         let part = part.join("\n");
         let about_new = part.find("It was about the check \"deploy\".");
-        let about_old = part.find("It was about the check \"lint\" and 2 comments of AIs.");
+        let about_old = part.find("It was about the check \"lint\" and 3 comments of AIs.");
         assert!(about_new.is_some() && about_new < about_old, "{part}");
         assert!(part.contains("Which currency?"), "{part}");
-        assert!(
-            part.contains("The agent says that it fixed 2 points and rejected 1."),
-            "{part}"
-        );
+        let says = "Of the comments and findings, the agent says that it fixed 2 and rejected 1.";
+        assert!(part.contains(says), "{part}");
     }
 }
 
@@ -698,18 +696,18 @@ fn each_step_says_what_the_agent_had_to_settle() {
         "{}",
         ui.text()
     );
-    let says = "The agent says that it rejected 1 point.";
+    let says = "Of the comments and findings, the agent says that it rejected 1.";
     assert!(ui.shows(says), "{}", ui.text());
 
     page.steps[1].tried = Some(try_of(1, 0));
     let ui = open_work(one(|_| {}), page.clone());
-    let says = "The agent says that it fixed 1 point.";
+    let says = "Of the comments and findings, the agent says that it fixed 1.";
     assert!(ui.shows(says), "{}", ui.text());
 
     // It has answered nothing.
     page.steps[1].tried = Some(try_of(0, 0));
     let ui = open_work(one(|_| {}), page);
-    assert!(!ui.shows("The agent says that it"), "{}", ui.text());
+    assert!(!ui.shows("the agent says that it"), "{}", ui.text());
 }
 
 #[test]
@@ -732,29 +730,18 @@ fn a_try_that_runs_is_not_told_as_if_it_was_over() {
     assert!(ui.shows("It was about a conflict."), "{}", ui.text());
 }
 
-/// A change can break every check of a big repo.
 #[test]
-fn a_try_about_many_checks_does_not_fill_the_page() {
+fn what_a_try_was_about_reads_as_one_sentence() {
     let mut page = red_page();
-    let about = (1..=30).map(|number| format!("the check \"c{number}\""));
+    let about = ["the tests that failed", "the check \"c\"", "a conflict"];
     page.steps[1].tried = Some(Tried {
-        about: about.collect(),
+        about: about.iter().map(ToString::to_string).collect(),
         fixed: 0,
         rejected: 0,
     });
-    let ui = open_work(one(|_| {}), page.clone());
-    assert!(ui.shows("\"c5\" and 25 more."), "{}", ui.text());
-    assert!(!ui.shows("\"c6\""), "{}", ui.text());
-
-    // The words "1 more" take as much room as the one that they leave out.
-    page.steps[1]
-        .tried
-        .as_mut()
-        .expect("a try")
-        .about
-        .truncate(6);
     let ui = open_work(one(|_| {}), page);
-    assert!(ui.shows("\"c5\" and the check \"c6\"."), "{}", ui.text());
+    let text = "It was about the tests that failed, the check \"c\" and a conflict.";
+    assert!(ui.shows(text), "{}", ui.text());
 }
 
 #[test]

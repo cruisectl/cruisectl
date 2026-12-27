@@ -320,7 +320,7 @@ fn work_pages() -> Vec<WorkPage> {
         step: Step::Test,
         began: at(1),
         tried: (number == 1).then(|| Tried {
-            about: vec!["the check \"unit\"".into()],
+            about: vec!["the check \"unit\"".into(), "3 comments of AIs".into()],
             fixed: 2,
             rejected: 1,
         }),
