@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -217,6 +218,52 @@ async fn many_large_files_are_too_much() {
 
     assert_eq!(why, [("10.log".into(), WhyNot::TooLarge)]);
     give(&story, &names[..10]).await.expect("exactly 50 MB");
+}
+
+#[tokio::test]
+async fn whatever_is_no_file_is_called_that() {
+    let story = story().await;
+    let repo = story.world.path("repo");
+    symlink(".", repo.join("root.log")).expect("link");
+    let _socket = UnixListener::bind(repo.join("socket.log")).expect("a socket");
+    let names = ["root.log", "socket.log"];
+
+    let why = refusals(&story, &names).await;
+
+    assert_eq!(why, names.map(|name| (name.into(), WhyNot::NoFile)));
+}
+
+/// The work folder has a file with the same name.
+#[tokio::test]
+async fn an_error_says_in_which_folder_the_file_is() {
+    let story = story().await;
+    let repo = story.world.path("repo");
+    let (file, copy) = (repo.join(FILE), story.world.path("copy"));
+    fs::create_dir(&copy).expect("folder");
+    for after in 0.. {
+        original(&story, FILE, SECRET);
+        let count = Rc::new(Cell::new(0));
+        let (steps, place) = (Rc::clone(&count), file.clone());
+        let swap = move || {
+            if steps.get() == after {
+                fs::remove_file(&place).expect("delete");
+                symlink(&place, &place).expect("link");
+            }
+            steps.set(steps.get() + 1);
+        };
+
+        let given = watch(swap, give_copy(&copy, &repo, &[FILE.into()])).await;
+
+        if count.get() <= after {
+            assert!(after > 1, "before and after the look at the links");
+            return;
+        }
+        let Err(GitError::File { path, .. }) = given else {
+            panic!("nobody can read it: {given:?}");
+        };
+        assert_eq!(path, file, "{after}");
+        fs::remove_file(&file).expect("delete");
+    }
 }
 
 #[tokio::test]

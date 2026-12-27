@@ -5,6 +5,8 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use rustix::io::Errno;
+
 use super::error::GitError;
 use super::files::{is_missing, on_disk};
 use super::not_given::{NotGiven, WhyNot};
@@ -58,7 +60,9 @@ type Not = Vec<(PathBuf, WhyNot)>;
 
 /// The user's folder of the repo.
 struct Found {
-    root: Place,
+    place: Place,
+    /// Its path, for messages.
+    root: PathBuf,
     /// As they are named, and where in the folder they really are.
     files: Vec<(PathBuf, PathBuf)>,
     not: Not,
@@ -83,7 +87,8 @@ fn find_all(from: &Path, paths: Vec<PathBuf>, mut not: Not) -> Result<Found, Git
         }
     }
     Ok(Found {
-        root: place,
+        place,
+        root,
         files,
         not,
     })
@@ -95,6 +100,7 @@ pub(super) fn has_git(path: &Path) -> bool {
 
 fn read_all(found: Found) -> Result<Vec<Original>, GitError> {
     let Found {
+        place,
         root,
         files,
         mut not,
@@ -102,9 +108,9 @@ fn read_all(found: Found) -> Result<Vec<Original>, GitError> {
     let mut originals = Vec::new();
     let mut size = 0;
     for (path, inside) in files {
-        let read = match read(&root, &inside) {
+        let read = match read(&place, &inside) {
             Err(error) if is_missing(&error) => Err(WhyNot::Missing),
-            read => read.map_err(|error| GitError::file(&path, &error))?,
+            read => read.map_err(|error| GitError::file(root.join(&path), &error))?,
         };
         match read {
             Ok((text, _)) if size + text.len() as u64 > MOST_TOGETHER => {
@@ -133,7 +139,17 @@ fn read_all(found: Found) -> Result<Vec<Original>, GitError> {
 
 /// All facts come from the open file, since another one could be there by now.
 fn read(root: &Place, path: &Path) -> io::Result<Result<(Vec<u8>, Metadata), WhyNot>> {
-    let file = root.file(path)?;
+    if path.as_os_str().is_empty() {
+        // A link can lead to the repo itself.
+        return Ok(Err(WhyNot::NoFile));
+    }
+    let file = match root.file(path) {
+        // Nobody can open a socket.
+        Err(error) if Errno::from_io_error(&error) == Some(Errno::NXIO) => {
+            return Ok(Err(WhyNot::NoFile));
+        }
+        file => file?,
+    };
     let data = file.metadata()?;
     if !data.is_file() {
         return Ok(Err(WhyNot::NoFile));

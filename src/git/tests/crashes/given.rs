@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::fs;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use super::{ALL, MOST, stops};
@@ -36,16 +37,33 @@ async fn give_with_stops(each: usize) {
                 assert!(list.contains(name) && list.contains(&id), "{after}: {name}");
             }
         }
-        let given = give(&story, &names).await.expect("give");
-        assert_eq!(is_other(&given), [false, false], "{after}");
-        let texts = [FILE, "more.log", "old.log"].map(|name| story.read(name));
-        let expected = [Some("VALUE=new\n"), Some("more\n"), None];
-        assert_eq!(
-            texts,
-            expected.map(|text| text.map(String::from)),
-            "{after}"
-        );
-        assert_eq!(ours(&story), ["cruisectl-given.json"], "{after}");
+        let stopped = story.world.save();
+        for (next, text) in [
+            (&names[..], "VALUE=new\n"),
+            // The original has changed again, or nobody names the files any more.
+            (&names, "VALUE=newest\n"),
+            (&[], "VALUE=new\n"),
+        ] {
+            story.rewind(&stopped).await;
+            original(&story, FILE, text);
+
+            let given = give(&story, next).await.expect("give");
+
+            assert_eq!(is_other(&given), vec![false; next.len()], "{after}");
+            assert_eq!(given.left, [""; 0].map(PathBuf::from), "{after}");
+            let texts = [FILE, "more.log", "old.log"].map(|name| story.read(name));
+            let expected = if next.is_empty() {
+                [None; 3]
+            } else {
+                [Some(text), Some("more\n"), None]
+            };
+            assert_eq!(
+                texts,
+                expected.map(|text| text.map(String::from)),
+                "{after}"
+            );
+            assert_eq!(ours(&story), ["cruisectl-given.json"], "{after}");
+        }
         if !was_stopped {
             assert!(after > LEAST, "{after}");
             return;
