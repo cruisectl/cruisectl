@@ -623,7 +623,7 @@ async fn the_search_is_told_what_we_changed_a_moment_ago() {
 
 #[tokio::test(start_paused = true)]
 async fn more_stories_than_we_read_are_named() {
-    for (count, is_named) in [(200, false), (201, true)] {
+    for (count, is_named) in [(200, false), (201, true), (350, true)] {
         let mut data = Data::scrum();
         data.issues.clear();
         for number in 1..=count {
@@ -632,8 +632,9 @@ async fn more_stories_than_we_read_are_named() {
         // The first one changed last.
         data.i_write(1, "status", status("In Progress"));
 
-        let (_reader, facts) = read(data).await;
+        let (reader, facts) = read(data).await;
 
+        assert_eq!(searches(&reader).len(), 2);
         assert_eq!(moves(&facts), ["PAY-1 to In Progress"]);
         let why = "More than 200 stories changed since 2026-12-21. Only 200 of them were read, \
                    first those that you changed.";
@@ -1154,8 +1155,12 @@ async fn a_refused_login_in_a_search_for_a_person_is_an_error() {
 
 #[tokio::test(start_paused = true)]
 async fn hours_that_are_here_already_stay_when_jira_gets_busy() {
-    for path in [work_path(3), CHANGES.to_string()] {
+    for path in [work_path(2), CHANGES.to_string()] {
         let mut data = busy(3);
+        // All of them are still waiting when the first one hears it.
+        for slow in [work_path(1), work_path(2), CHANGES.to_string()] {
+            data.slow.insert(slow, Duration::from_secs(1));
+        }
         for number in 4..=10 {
             data.add(number, None);
             let entry = logged(number, ME, "2026-12-23T08:00:00.000+0000", 3600);
@@ -1176,20 +1181,20 @@ async fn hours_that_are_here_already_stay_when_jira_gets_busy() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn after_a_busy_answer_about_changes_no_story_is_asked() {
+async fn after_a_refused_login_for_changes_no_other_story_is_asked() {
     let mut data = busy(30);
     for number in 1..=30 {
         data.slow.insert(work_path(number), Duration::from_secs(1));
     }
-    let busy = Reply::error(429, "Slow down.").header("Retry-After", "600");
-    data.broken.insert(CHANGES.into(), busy);
+    let refusal = Reply::error(401, "Unauthorized");
+    data.broken.insert(CHANGES.into(), refusal);
+    let reader = Reader::new(data);
 
-    let (reader, facts) = read(data).await;
+    let read = reader.jira.activity(day()).await;
 
+    assert!(matches!(read, Err(PortError::Login { .. })), "{read:?}");
     let asked = (1..=30).map(|number| asked(&reader, &work_path(number)));
     assert!(asked.sum::<usize>() <= 2);
-    let place = facts.unread.iter().find(|x| x.what == Missing::Hours);
-    assert!(place.is_some(), "{:?}", facts.unread);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1220,6 +1225,7 @@ async fn a_search_that_is_too_much_is_made_smaller() {
         let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
         data.posts.work.insert(10_001, vec![entry]);
         data.activity.for_entries = Some(reply);
+        data.slow.insert(work_path(1), Duration::from_secs(10));
 
         let (_reader, facts) = read(data).await;
 
@@ -1341,5 +1347,30 @@ async fn an_odd_id_of_the_account_adds_nothing_to_the_search() {
     assert!(
         query.contains("updatedBy(\\\"712020:a-1ORprojectOPS\\\", "),
         "{query}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn stories_of_mine_count_among_the_ones_we_read() {
+    let mut data = Data::scrum();
+    data.issues.clear();
+    for number in 1..=201 {
+        data.add(number, None);
+    }
+    data.issue(201).updated = at("2026-12-10T12:00:00Z");
+    let entry = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+    data.posts.work.insert(10_201, vec![entry]);
+
+    let (reader, facts) = read(data).await;
+
+    assert_eq!(facts.hours, [hours(201, "2026-12-23T08:00:00Z", 60)]);
+    assert_eq!(facts.unread.len(), 1);
+    let seen = reader.fake.seen();
+    let changes = seen.iter().find(|x| x.url.path() == CHANGES);
+    let changes = &changes.expect("a request").body;
+    let changes: Value = serde_json::from_slice(changes).expect("JSON");
+    assert_eq!(
+        changes["issueIdsOrKeys"].as_array().map(Vec::len),
+        Some(200)
     );
 }
