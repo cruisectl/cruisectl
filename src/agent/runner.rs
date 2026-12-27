@@ -77,7 +77,7 @@ impl AgentPlace {
 
     /// For the sandbox. Without `may_write`, only the temporary folder and the
     /// home can be changed.
-    pub(super) fn limits(
+    pub(crate) fn limits(
         &self,
         home: Option<AgentHome>,
         may_write: bool,
