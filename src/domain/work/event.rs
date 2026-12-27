@@ -4,7 +4,9 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{FindingId, Open, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield};
+use super::{
+    FindingId, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield,
+};
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,6 +149,8 @@ pub enum Wish {
     WithoutCopilot,
     /// The agent has to do this too.
     SendBack(String),
+    /// The agent has to look into this comment. While one is at work, the next one gets it.
+    Pick(Picked),
     /// The user has sent the pull request to the team.
     Sent,
     Drop,

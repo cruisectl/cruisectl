@@ -36,6 +36,7 @@ fn answered(work: &Work, points: &[Open], reason: &str) -> Work {
         tree: last_files(work),
         answers: points.iter().map(answer).collect(),
         not_told: Vec::new(),
+        to_know: None,
     };
     send(work, &ends(work, StepEnd::Done(files))).work
 }
@@ -103,6 +104,7 @@ fn a_claim_that_all_is_fixed_changes_nothing() {
         tree: last_files(&work),
         answers: points().map(fixed).to_vec(),
         not_told: Vec::new(),
+        to_know: None,
     };
     let stopped = send(&work, &ends(&work, StepEnd::Done(files))).work;
     assert!(matches!(need(&stopped), Need::NoProgress { .. }));
@@ -126,6 +128,7 @@ fn left_out(work: &Work, tree: Tree, points: &[Open]) -> Work {
         tree,
         answers: Vec::new(),
         not_told: points.to_vec(),
+        to_know: None,
     };
     send(work, &ends(work, StepEnd::Done(files))).work
 }
@@ -330,6 +333,7 @@ fn a_comment_that_is_fixed_after_all_is_not_rejected_any_more() {
         tree: Tree("fixed".into()),
         answers: vec![fixed(comment), fixed(other.clone())],
         not_told: Vec::new(),
+        to_know: None,
     };
 
     let work = send(&work, &ends(&work, StepEnd::Done(files))).work;

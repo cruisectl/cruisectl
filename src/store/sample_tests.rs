@@ -12,7 +12,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 10] = [
+const SAMPLES: [&str; 11] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -23,6 +23,7 @@ const SAMPLES: [&str; 10] = [
     include_str!("sample_v8.json"),
     include_str!("sample_v9.json"),
     include_str!("sample_v10.json"),
+    include_str!("sample_v11.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -73,6 +74,7 @@ fn current() -> Value {
         "pr_link": links(),
         "remark_answer": answers(),
         "review_draft": drafts(),
+        "last_look": [last_look()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -175,25 +177,27 @@ pub(super) fn saved_deeds() -> Vec<SavedDeed> {
     old.chain(new).chain(later).collect()
 }
 
-fn answers() -> [RemarkAnswer; 5] {
+fn answers() -> [RemarkAnswer; 6] {
     let fixed = Answered::Fixed {
         commit: sha(),
         in_branch: Some(true),
     };
     let rejected = Answered::Rejected("It is on purpose.".into());
     let answers = [
-        (Answered::Resolved, None),
-        (fixed, None),
-        (rejected, None),
-        (Answered::Seen, None),
-        (Answered::Seen, Some(at(4))),
+        (Answered::Resolved, None, false),
+        (fixed, None, false),
+        (rejected.clone(), None, false),
+        (Answered::Seen, None, false),
+        (Answered::Seen, Some(at(4)), false),
+        (rejected, None, true),
     ];
-    answers.map(|(answer, edited)| RemarkAnswer {
+    answers.map(|(answer, edited, by_agent)| RemarkAnswer {
         pr: pr_id(),
         remark: RemarkId("IC_1".into()),
         answer,
         at: at(5),
         edited,
+        by_agent,
     })
 }
 
@@ -222,6 +226,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                 }
                 "remark_answer" => {
                     let sql = "INSERT INTO remark_answers VALUES ('shop/pay', 12, ?1, ?2)";
+                    store.conn.execute(sql, [&id, &json])
+                }
+                "last_look" => {
+                    let sql = "INSERT INTO last_looks VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
                 "review_draft" => {
@@ -348,6 +356,10 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.answers(), sample.known(&answers(), "remark_answer"));
         assert_keeps(&store.deeds(), sample.known(&saved_deeds(), "deed"));
         assert_keeps(&store.drafts(), sample.known(&drafts(), "review_draft"));
+        assert_keeps(
+            &store.last_looks(),
+            sample.known(&[last_look()], "last_look"),
+        );
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));

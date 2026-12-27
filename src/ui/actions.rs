@@ -90,6 +90,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Pane(PaneCmd::TypeTogether), "type_together", "Type in chosen panes", "Panes", &["ctrl+w b"]),
     action(Cmd::NextChange, "next_change", "Next change", "Search", &["] c"]),
     action(Cmd::PreviousChange, "previous_change", "Previous change", "Search", &["[ c"]),
+    action(Cmd::OnlyNew, "only_new", "Only what is new", "Search", &["d"]),
     action(Cmd::Help, "help", "All keys", "General", &["?"]),
     action(Cmd::Redraw, "redraw", "Draw the screen anew", "General", &["ctrl+l"]),
     action(Cmd::ToggleSprint, "toggle_sprint", "Toggle sprint", "Cards", &["b"]),

@@ -49,6 +49,7 @@ fn ends_of_steps_are_kept() {
                 how: Settled::Rejected("It is meant so".into()),
             }],
             not_told: vec![Open::Conflict(Vec::new())],
+            to_know: None,
         },
         Yield::OnlyWords {
             tree: tree(),

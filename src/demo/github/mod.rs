@@ -15,7 +15,7 @@ mod workflows;
 use jiff::Timestamp;
 
 use super::data::{ago, key};
-use crate::domain::{Content, Job, Person, PrId, Repo, RepoRight, Run, Subject};
+use crate::domain::{Content, Job, Person, PrId, Repo, RepoRight, Run, SeenCommit, Sha, Subject};
 use crate::ports::{GitHubData, PortError};
 
 const REPO: &str = "shop/billing-api";
@@ -47,6 +47,28 @@ pub(super) fn site(now: Timestamp) -> Site {
     }
 }
 
+/// What the user had already looked at.
+pub(super) fn last_look(now: Timestamp) -> (PrId, SeenCommit) {
+    let seen = SeenCommit {
+        commit: changes::seen(),
+        at: ago(now, 60 * 26),
+    };
+    (pr_id(changes::KNOWN), seen)
+}
+
+/// A file of a pull request, of which the demo has only the parts in the changes.
+pub(super) fn file_at(
+    data: &GitHubData,
+    pr: &PrId,
+    commit: &Sha,
+    path: &str,
+) -> Result<Vec<u8>, PortError> {
+    let pr = find(data, pr).filter(|pr| pr.head == *commit);
+    let text = pr.and_then(|pr| changes::text_of(pr, path));
+    let missing = || PortError::Refused("The demo doesn't have this file.".into());
+    text.map(String::into_bytes).ok_or_else(missing)
+}
+
 fn repo(id: &str, default_branch: &str, now: Timestamp) -> Repo {
     Repo {
         id: id.into(),
@@ -64,6 +86,10 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
     let content = match at {
         Subject::Changes(pr) => {
             find(data, pr).and_then(|pr| Some(Content::Changes(changes::of(pr)?)))
+        }
+        Subject::Since { pr, from, to } => {
+            let pr = find(data, pr).filter(|pr| pr.head == *to);
+            pr.map(|pr| Content::Since(changes::since(pr, from)))
         }
         Subject::Talk(pr) => find(data, pr).map(|pr| Content::Talk(talk::of(pr, &site.talks))),
         Subject::MergePlan(pr) => find(data, pr).map(|pr| Content::MergePlan(plans::merge(pr))),

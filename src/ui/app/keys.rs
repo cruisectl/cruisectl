@@ -21,6 +21,7 @@ impl App {
         if event.kind == KeyEventKind::Release {
             return self.on_key_up(event);
         }
+        self.note_seen(now);
         self.note = None;
         self.made = None;
         self.last_click = None;
@@ -236,7 +237,10 @@ impl App {
                 if is_shutdown && prompt.is_clicked {
                     return self.shut_down(true);
                 }
-                self.run_typed(prompt.text())
+                match command::improve(prompt.text()) {
+                    Some(note) => self.improve_story(note, prompt.story.as_ref()),
+                    None => self.run_typed(prompt.text()),
+                }
             }
             Some(prompt) => {
                 self.set_filter(prompt.text());

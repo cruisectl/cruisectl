@@ -41,6 +41,11 @@ impl Prepared {
         doc
     }
 
+    /// Whether the rows were made since the last change of what they show.
+    pub fn has_doc(&self) -> bool {
+        self.doc.borrow().is_some()
+    }
+
     /// The matches in the rows that [`doc`](Self::doc) returned last.
     pub fn matches(&self, doc: &Doc, query: &str) -> Rc<Vec<Match>> {
         if let Some((kept, found)) = &*self.found.borrow()

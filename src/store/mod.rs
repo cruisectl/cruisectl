@@ -6,6 +6,7 @@
 mod cache;
 mod deeds;
 mod drafts;
+mod last_looks;
 mod links;
 mod log;
 mod remarks;
@@ -183,6 +184,15 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE queue (
         place INTEGER PRIMARY KEY,
         work TEXT NOT NULL UNIQUE
+    );
+",
+    // Which commits the user has seen is their own too.
+    "
+    CREATE TABLE last_looks (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
     );
 ",
 ];
