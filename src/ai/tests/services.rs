@@ -11,6 +11,7 @@ fn names(kind: Kind) -> (&'static str, &'static str) {
         Kind::Claude => ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"),
         Kind::Copilot => ("COPILOT_PROVIDER_BASE_URL", "COPILOT_PROVIDER_API_KEY"),
         Kind::OpenCode1 | Kind::OpenCode2 => ("OLLAMA_BASE_URL", "OPENCODE_API_KEY"),
+        Kind::Codex => ("OPENAI_BASE_URL", "CODEX_API_KEY"),
     }
 }
 
@@ -27,7 +28,9 @@ fn found(error: AiError) -> Vec<Service> {
 
 #[tokio::test]
 async fn another_service_gets_nothing_until_the_user_agrees() {
-    for kind in Kind::ALL {
+    // Codex reads no address from a variable.
+    let has_address = |kind: &Kind| !matches!(kind, Kind::Codex);
+    for kind in Kind::ALL.into_iter().filter(has_address) {
         let mut fake = Fake::new(kind);
         let (address, _) = names(kind);
         fake.set_variable(address, GATEWAY);
@@ -55,6 +58,20 @@ async fn another_service_gets_nothing_until_the_user_agrees() {
         let error = ask_with(&fake, &choice).await.expect_err("refused");
         assert_eq!(found(error).len(), 1);
     }
+}
+
+#[tokio::test]
+async fn codex_gets_no_address_and_no_key_that_the_user_did_not_name() {
+    let mut fake = Fake::new(Kind::Codex);
+    let (address, key) = names(Kind::Codex);
+    fake.set_variable(address, GATEWAY);
+    fake.set_variable(key, TOKEN);
+
+    let reply = ask(&fake).await.expect("should answer");
+
+    let variables = fake.get("env-1");
+    assert!(!variables.contains(address) && !variables.contains(key));
+    assert_eq!(reply.left_out, [key, address]);
 }
 
 #[tokio::test]
