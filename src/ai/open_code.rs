@@ -234,7 +234,6 @@ impl Found {
     }
 }
 
-/// Without options, since nobody knows yet which ones it has.
 /// Each provider has a variable of its own for this.
 fn elsewhere(_: IsSet<'_>, choice: &Choice) -> Vec<String> {
     let model = choice.model.as_deref().unwrap_or_default();
@@ -243,6 +242,7 @@ fn elsewhere(_: IsSet<'_>, choice: &Choice) -> Vec<String> {
     vec![format!("{name}_BASE_URL")]
 }
 
+/// Without options, since nobody knows yet which ones it has.
 fn version() -> Launch {
     let mut launch = Launch::question(["--version"]);
     launch.variables = alone();

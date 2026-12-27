@@ -94,6 +94,7 @@ fn about(program: Program) -> String {
         .iter()
         .map(|(name, value)| format!("{}={}", name.display(), value.display()))
         .collect();
+    let said = program.about();
     let lines = [
         format!("{program:?}: {}, {}", program.name(), program.command()),
         format!(
@@ -101,11 +102,18 @@ fn about(program: Program) -> String {
             Program::usual().any(|usual| usual == program)
         ),
         format!("login: {}", program.login_command()),
+        format!("a login of its own for us: {}", said.login_for_us.is_some()),
+        format!("goes to: {}", program.receiver()),
+        format!(
+            "or to the provider of its model: {}",
+            program.has_providers()
+        ),
         format!("gets: {}", gets.join(" ")),
         format!("left out: {}", environment.left_out(program, &[]).join(" ")),
         format!("other services: {}", services.join(" ")),
         format!("version: {}", arguments.join(" ")),
         format!("version with: {}", variables.join(" ")),
+        format!("if it doesn't know an option: {}", said.if_outdated),
     ];
     lines.join("\n")
 }

@@ -23,6 +23,7 @@ use crate::agent::live::{LiveError, LiveJob, unusable};
 use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::start::crashed;
+use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai::{self, AiError, Version};
 use crate::domain::Price;
@@ -68,6 +69,15 @@ impl OpenStep {
 
 #[async_trait]
 impl Care for OpenStep {
+    /// The key stays as it is.
+    async fn watch(&mut self, over: &CancellationToken) {
+        over.cancelled().await;
+    }
+
+    async fn verdict(&mut self) -> Verdict {
+        Verdict::Ours
+    }
+
     fn local(&self) -> Option<&Local> {
         match &self.source {
             Source::Online(_) => None,
