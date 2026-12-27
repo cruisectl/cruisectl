@@ -354,6 +354,16 @@ fn a_slow_disk_ends_the_search() {
 }
 
 #[test]
+fn a_slow_look_for_programs_is_given_up() {
+    let limit = Duration::from_millis(50);
+    let slow = || thread::sleep(Duration::from_secs(5));
+
+    let suggested = suggest_within(limit, None, None, &Config::default(), slow);
+
+    assert_eq!(suggested.installed, None);
+}
+
+#[test]
 fn what_was_found_before_the_disk_hung_is_kept() {
     let (steps, received) = channel();
     let repo = || SuggestedRepo {

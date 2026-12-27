@@ -62,7 +62,7 @@ From the top to the bottom:
 | Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft` | `src/http`, `src/adf`, ports and rules |
 | Web | `src/http` | Ports |
 | Ports | `src/ports` | `src/pty` and rules |
-| Programs and their sandbox | `src/pty` | Only the helpers |
+| Programs and their sandbox | `src/pty` | Only the helpers, but not the settings, which use it |
 | Long texts of Jira | `src/adf` | Rules |
 | Messages | `src/protocol.rs` | `src/terminal` and rules |
 | Screens of programs | `src/terminal` | Only `src/clean.rs` |
