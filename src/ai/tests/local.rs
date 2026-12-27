@@ -73,6 +73,7 @@ async fn a_model_on_this_computer_is_known_with_what_it_can_do() {
         has_tools: true,
         most_tokens: Some(262_144),
         tokens: None,
+        tokens_now: None,
     };
     assert_eq!(model, expected);
     let seen = fake.seen();
@@ -127,7 +128,16 @@ async fn a_name_of_the_cloud_is_refused_without_a_question() {
         assert!(error.to_string().starts_with(&expected), "{error}");
     }
     assert!(fake.seen().is_empty());
-    for name in ["cloudy:8b", "cloud/coder:7b", "cloud"] {
+    // For Ollama, these are ordinary names.
+    for name in [
+        "cloudy:8b",
+        "cloud/coder:7b",
+        "cloud",
+        "my-cloud",
+        "a/my-cloud",
+        "a:5000/my-cloud",
+        "a:5000/cloud",
+    ] {
         assert!(ask(&fake, name).await.is_ok(), "{name}");
     }
 }
@@ -168,9 +178,13 @@ async fn an_answer_without_the_expected_parts_is_not_clear() {
         json!({"error": "something"}),
         without("details"),
         with("details", json!({"format": ""})),
+        with("details", json!({"format": 1})),
         with("details", json!("gguf")),
         without("capabilities"),
         with("capabilities", json!("tools")),
+        with("details", json!(["gguf"])),
+        json!([null, null, null, {"format": "gguf"}, ["completion"]]),
+        with("model_info", json!([])),
     ] {
         assert_eq!(look(&about).await, Err(unclear()), "{about}");
     }
@@ -234,7 +248,7 @@ async fn text_from_the_server_is_cleaned() {
 }
 
 #[tokio::test]
-async fn what_ollama_gives_a_model_is_found() {
+async fn what_a_running_model_has_is_found() {
     let running = |name: &str, tokens: Value| {
         let other = json!({"model": "other:8b", "context_length": 1});
         json!({"models": [other, {"model": name, "name": name, "context_length": tokens}]})
@@ -256,9 +270,10 @@ async fn what_ollama_gives_a_model_is_found() {
         let fake = server(Reply::json(200, &local()));
         fake.on("GET", "127.0.0.1", "/api/ps", Reply::json(200, &running));
         let model = ask(&fake, name).await.expect("it is local");
-        assert_eq!(model.tokens, tokens, "{name} {running}");
+        assert_eq!(model.tokens_now, tokens, "{name} {running}");
+        assert_eq!(model.tokens, None, "{name} {running}");
     }
-    // What its settings say comes first, since another program can have asked for more.
+    // What the settings say is sure, so nobody has to ask further.
     let fake = server(Reply::json(
         200,
         &with("serving_context_length", json!(8192)),
@@ -266,7 +281,8 @@ async fn what_ollama_gives_a_model_is_found() {
     let more = running(NAME, json!(100_000));
     fake.on("GET", "127.0.0.1", "/api/ps", Reply::json(200, &more));
     let model = ask(&fake, NAME).await.expect("it is local");
-    assert_eq!(model.tokens, Some(8192));
+    assert_eq!((model.tokens, model.tokens_now), (Some(8192), None));
+    assert_eq!(fake.seen().len(), 1);
 }
 
 #[tokio::test]
@@ -279,23 +295,52 @@ async fn a_model_without_tools_is_too_weak() {
 #[test]
 fn a_model_that_forgets_too_soon_is_too_weak() {
     let forgets = |tokens| Some(Weakness::Forgets { tokens });
-    for (tokens, most_tokens, expected) in [
-        (Some(64_000), Some(262_144), None),
-        (Some(64_000), None, None),
-        (Some(63_999), Some(262_144), forgets(63_999)),
-        (Some(262_144), Some(40_960), forgets(40_960)),
+    let unknown = Some(Weakness::Unknown);
+    for (tokens, tokens_now, most_tokens, expected) in [
+        (Some(64_000), None, Some(262_144), None),
+        (Some(64_000), None, None, None),
+        (Some(63_999), None, Some(262_144), forgets(63_999)),
+        (Some(262_144), None, Some(40_960), forgets(40_960)),
         // Whatever it gets, it can't be enough.
-        (None, Some(40_960), forgets(40_960)),
-        (None, Some(262_144), Some(Weakness::Unknown)),
-        (None, None, Some(Weakness::Unknown)),
+        (None, None, Some(40_960), forgets(40_960)),
+        (None, None, Some(262_144), unknown),
+        (None, None, None, unknown),
+        // Another program can have asked for so many.
+        (None, Some(131_072), Some(262_144), unknown),
+        (None, Some(4096), Some(262_144), forgets(4096)),
     ] {
         let model = LocalModel {
             name: NAME.into(),
             has_tools: true,
             most_tokens,
             tokens,
+            tokens_now,
         };
-        assert_eq!(model.weakness(), expected, "{tokens:?} {most_tokens:?}");
+        let numbers = (tokens, tokens_now, most_tokens);
+        assert_eq!(model.weakness(), expected, "{numbers:?}");
+    }
+}
+
+/// Then nothing that is missing counts as there.
+#[tokio::test]
+async fn only_the_beginning_of_a_long_list_is_kept() {
+    let after = |count: usize, last: Value| {
+        let mut list = vec![json!(["other"]); count];
+        list.push(last);
+        json!(list)
+    };
+    for (before, has_tools) in [(999, true), (1000, false)] {
+        let about = with("capabilities", after(before, json!("tools")));
+        let model = look(&about).await.expect("it is local");
+        assert_eq!(model.has_tools, has_tools, "{before}");
+    }
+    for (before, most_tokens) in [(999, Some(8192)), (1000, None)] {
+        let mut info = json!({"general.architecture": "z", "z.context_length": 8192});
+        for number in 0..before {
+            info[format!("a{number}.context_length")] = json!(1);
+        }
+        let model = look(&with("model_info", info)).await.expect("it is local");
+        assert_eq!(model.most_tokens, most_tokens, "{before}");
     }
 }
 

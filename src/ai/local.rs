@@ -9,6 +9,7 @@
 use reqwest::{Method, Request, Url};
 use serde_json::{Value, json};
 
+use super::local_answer::{Object, Running, Shown};
 use crate::clean::clean_start;
 use crate::http::web::{Failure, Reply, Web};
 
@@ -29,8 +30,11 @@ pub struct LocalModel {
     pub has_tools: bool,
     /// How many tokens it can keep in mind at most, if Ollama says so.
     pub most_tokens: Option<u64>,
-    /// How many Ollama gives it. `None` if that isn't known before it runs.
+    /// How many Ollama gives it for sure, by its settings. `None` if they don't say so.
     pub tokens: Option<u64>,
+    /// How many it has now, if it runs. Another program can have asked for that many, and
+    /// Ollama loads the model again with fewer for somebody who doesn't ask.
+    pub tokens_now: Option<u64>,
 }
 
 /// Why a model may not be good enough for an agent.
@@ -41,7 +45,7 @@ pub enum Weakness {
     Forgets {
         tokens: u64,
     },
-    /// Nobody knows how much it keeps in mind.
+    /// Nobody knows how much it will keep in mind.
     Unknown,
 }
 
@@ -76,7 +80,10 @@ pub enum LocalError {
 impl LocalModel {
     pub fn weakness(&self) -> Option<Weakness> {
         // It never gets more than it can keep in mind.
-        let tokens = [self.tokens, self.most_tokens].into_iter().flatten().min();
+        let tokens = [self.tokens.or(self.tokens_now), self.most_tokens]
+            .into_iter()
+            .flatten()
+            .min();
         match tokens {
             _ if !self.has_tools => Some(Weakness::NoTools),
             Some(tokens) if tokens < ENOUGH_TOKENS => Some(Weakness::Forgets { tokens }),
@@ -108,7 +115,7 @@ pub(super) async fn look_with(web: &Web, port: u16, name: &str) -> Result<LocalM
     if model.tokens.is_none() {
         // Without an answer, it stays unknown.
         let running = ask(Method::GET, "/api/ps", None).await;
-        model.tokens = running.ok().and_then(|running| tokens_of(name, &running));
+        model.tokens_now = running.ok().and_then(|running| tokens_of(name, &running));
     }
     Ok(model)
 }
@@ -123,8 +130,11 @@ fn check_name(name: &str) -> Result<(), LocalError> {
     if !is_name {
         return Err(LocalError::BadName(clean_start(name, MOST_NAME)));
     }
-    let lower = name.to_ascii_lowercase();
-    if lower.ends_with(":cloud") || lower.ends_with("-cloud") {
+    // Without a tag, it is an ordinary name. What is behind a port isn't a tag.
+    let tag = name.rsplit_once(':').map(|(_, tag)| tag);
+    let tag = tag.filter(|tag| !tag.contains('/'));
+    let tag = tag.unwrap_or_default().to_ascii_lowercase();
+    if tag == "cloud" || tag.ends_with("-cloud") {
         return Err(LocalError::Elsewhere {
             name: name.into(),
             host: "ollama.com".into(),
@@ -140,60 +150,53 @@ fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalMod
         Failure::TooLate => LocalError::Slow,
         _ => unclear(),
     })?;
-    // In anything but an object, nothing is found below.
-    let about: Value = serde_json::from_slice(&shown.body).map_err(|_| unclear())?;
+    let Object(about) =
+        serde_json::from_slice::<Object<Shown>>(&shown.body).map_err(|_| unclear())?;
     if shown.status != 200 {
         // Another program could listen there.
         return Err(match shown.status {
-            _ if !about["error"].is_string() => unclear(),
+            _ if about.error.text().is_none() => unclear(),
             404 => LocalError::Missing(name.into()),
             _ => LocalError::Failed(name.into()),
         });
     }
-    for key in ["remote_host", "remote_model"] {
-        if !matches!(&about[key], Value::Null) && about[key] != "" {
-            let host = about["remote_host"].as_str().unwrap_or_default();
-            let host = clean_start(host, MOST_HOST);
-            let host = host.trim();
-            return Err(LocalError::Elsewhere {
-                name: name.into(),
-                host: if host.is_empty() {
-                    "another place"
-                } else {
-                    host
-                }
-                .into(),
-            });
-        }
+    if !about.remote_host.is_nothing() || !about.remote_model.is_nothing() {
+        let host = about.remote_host.text().unwrap_or_default();
+        let host = clean_start(host, MOST_HOST);
+        let host = host.trim();
+        return Err(LocalError::Elsewhere {
+            name: name.into(),
+            host: if host.is_empty() {
+                "another place"
+            } else {
+                host
+            }
+            .into(),
+        });
     }
     // Only a model whose file is here has a format.
-    let has_file = about["details"]["format"]
-        .as_str()
-        .is_some_and(|format| !format.is_empty());
-    let abilities = about["capabilities"].as_array().filter(|_| has_file);
-    let abilities = abilities.ok_or_else(unclear)?;
-    let info = &about["model_info"];
-    let kind = info["general.architecture"].as_str().unwrap_or_default();
+    let format = about.details.map(|details| details.0.format);
+    let has_file = format.is_some_and(|format| format.text().is_some() && !format.is_nothing());
+    let abilities = about.capabilities.filter(|_| has_file);
+    let abilities = abilities.ok_or_else(unclear)?.0;
     Ok(LocalModel {
         name: name.into(),
-        has_tools: abilities.iter().any(|ability| ability == "tools"),
-        most_tokens: count(&info[format!("{kind}.context_length")]),
-        // If the settings of Ollama or of the model say so.
-        tokens: count(&about["serving_context_length"]),
+        has_tools: abilities
+            .iter()
+            .any(|ability| ability.text() == Some("tools")),
+        most_tokens: about.model_info.and_then(|info| info.most_tokens()),
+        tokens: about.serving_context_length.count(),
+        tokens_now: None,
     })
 }
 
 /// What Ollama has given this model, if it is running.
 fn tokens_of(name: &str, running: &Reply) -> Option<u64> {
-    let running: Value = serde_json::from_slice(&running.body).ok()?;
-    let mut models = running["models"].as_array()?.iter();
+    let Object(running) = serde_json::from_slice::<Object<Running>>(&running.body).ok()?;
     let name = whole(name);
-    let is_it = |model: &&Value| {
-        model["model"]
-            .as_str()
-            .is_some_and(|other| whole(other) == name)
-    };
-    count(&models.find(is_it)?["context_length"])
+    let mut models = running.models?.0.into_iter().map(|model| model.0);
+    let model = models.find(|model| model.model.text().map(whole).as_ref() == Some(&name));
+    model?.context_length.count()
 }
 
 /// The name as Ollama compares it.
@@ -204,9 +207,4 @@ fn whole(name: &str) -> String {
         .is_some_and(|last| last.contains(':'));
     let tag = if has_tag { "" } else { ":latest" };
     format!("{}{tag}", name.to_ascii_lowercase())
-}
-
-/// Zero stands for something that Ollama doesn't know.
-fn count(value: &Value) -> Option<u64> {
-    value.as_u64().filter(|count| *count > 0)
 }
