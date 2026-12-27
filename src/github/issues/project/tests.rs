@@ -100,6 +100,8 @@ struct Shop {
     then: Option<fn(&mut Shop)>,
     /// What GitHub says instead of the real number of items.
     total: Option<usize>,
+    /// The answer to every question for the issues of a repo.
+    broken_repos: Option<Reply>,
 }
 
 impl Default for Shop {
@@ -122,6 +124,7 @@ impl Default for Shop {
             is_endless: false,
             then: None,
             total: None,
+            broken_repos: None,
         }
     }
 }
@@ -208,7 +211,7 @@ impl World {
 
     async fn with(shop: Shop, name: &str, repos: Vec<String>) -> Self {
         let shop = Arc::new(Mutex::new(shop));
-        let (fields, items) = (shop.clone(), shop.clone());
+        let (fields, items, of_repo) = (shop.clone(), shop.clone(), shop.clone());
         let data = Data::default()
             .person("ghp_made-up-by-alex", 101, "alex")
             .answers("ProjectFields", move |asked| {
@@ -223,8 +226,9 @@ impl World {
                 }
                 reply
             })
-            .answers("Issues", |asked| {
-                Repo::of(vec![issue(99)]).list("shop/pay", asked)
+            .answers("Issues", move |asked| {
+                let broken = of_repo.lock().expect("lock").broken_repos.clone();
+                broken.unwrap_or_else(|| Repo::of(vec![issue(99)]).list("shop/pay", asked))
             });
         let (fake, client) = start(data).await;
         let issues = Issues::new(client, repos).with_project(name.into());
@@ -1130,6 +1134,71 @@ mod oddities {
         assert!(world.all().await.problems.is_empty());
     }
 
+    /// Such an error can be about anything, but not about sprints that aren't there.
+    #[tokio::test(start_paused = true)]
+    async fn an_error_says_nothing_about_sprints_if_there_are_none() {
+        for path in ["", "repositoryOwner.projectV2.items"] {
+            let world = World::new(of(vec![todo(1)])).await;
+            world.all().await;
+            world.edit(|shop| {
+                shop.items.push(todo(2));
+                shop.errors = vec![("SERVICE_UNAVAILABLE", path)];
+            });
+            advance(Duration::from_secs(61)).await;
+            let fetched = world.all().await;
+            assert_eq!(keys(&fetched), ["shop/pay#1", "shop/pay#2"], "{path}");
+            assert_eq!(fetched.problems.len(), 1, "{:?}", fetched.problems);
+            assert!(fetched.problems[0].contains("left out something"));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_sprint_of_an_unknown_form_is_named_without_an_old_board() {
+        let values = json!({"Iteration": {"iterationId": 5}});
+        let fetched = read(with_sprints(vec![item(issue(1), &values)])).await;
+        assert_eq!(fetched.cut, [Part::Stories(None)]);
+        assert!(fetched.problems[0].contains("left out something"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_status_without_an_id_is_found_by_its_name() {
+        let named = |name: &str| json!({"Status": {"optionId": null, "name": name}});
+        let items = vec![
+            item(issue(1), &named("Done")),
+            item(issue(2), &named("Review")),
+            item(issue(3), &named("Gone")),
+        ];
+        let mut shop = of(items);
+        shop.fields = vec![status(&[
+            ("O1", "Review"),
+            ("O2", "Review"),
+            ("O3", "Done"),
+        ])];
+        let fetched = read(shop).await;
+        assert_eq!(status_of(&fetched, 0), ("O3", "Done"));
+        assert_eq!(status_of(&fetched, 1), ("unread", "Unknown"));
+        assert_eq!(status_of(&fetched, 2), ("unread", "Unknown"));
+        assert_eq!(fetched.cut, [Part::Stories(None)]);
+    }
+
+    /// An empty board would take the place of the one that the engine has saved.
+    #[tokio::test(start_paused = true)]
+    async fn a_time_that_ends_before_the_first_page_is_an_error() {
+        let world = World::new(of(vec![todo(1)])).await;
+        let reader = world.issues.reader();
+        let ends = tokio::time::Instant::now();
+        let project = Project {
+            on: &reader,
+            preview: &world.issues.preview,
+            name: "shop/7",
+        };
+        let on = reader.until(ends);
+        let fields = Fields::default();
+        let mut pages = 0;
+        let read = project.items((&on, ends), ("shop", 7), &fields, &mut pages);
+        assert!(read.await.is_err());
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_sprint_of_an_unknown_form_leaves_the_old_board() {
         let world = World::new(with_sprints(vec![in_sprint(issue(1), &now())])).await;
@@ -1524,5 +1593,16 @@ mod refusals {
         let error = error.error().await;
         assert!(error.contains("gh auth refresh -s project"), "{error}");
         assert!(error.contains("with its owner"), "{error}");
+        // Also if the second one passes.
+        let mut shop = of(vec![todo(1)]);
+        shop.broken = Some(lacks_scope());
+        shop.broken_repos = Some(Reply::json(500, &json!({"message": "Something broke"})));
+        let world = World::new(shop).await;
+        let fetched = world.issues.fetch(&Ask::everything()).await;
+        let Err(PortError::NoAnswer(error)) = fetched else {
+            panic!("{fetched:?}");
+        };
+        assert!(error.contains("gh auth refresh -s project"), "{error}");
+        assert!(error.contains("GitHub has a problem"), "{error}");
     }
 }

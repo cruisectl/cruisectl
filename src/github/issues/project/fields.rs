@@ -44,16 +44,16 @@ pub(super) struct Chosen {
 }
 
 impl Chosen {
-    /// The name can also come from the field. Without one there, nobody knows what it is.
+    /// What it lacks can come from the field, if that has exactly one such choice.
     pub fn choice(self, all: &[Choice]) -> Result<Option<Choice>, Unread> {
-        let Some(id) = self.option_id else {
-            return Ok(None);
+        let mut same = match (self.option_id, self.name) {
+            (None, None) => return Ok(None),
+            (Some(id), Some(name)) => return Ok(Some(Choice { id, name })),
+            (Some(id), None) => all.iter().filter(|it| it.id == id).collect::<Vec<_>>(),
+            (None, Some(name)) => all.iter().filter(|it| it.name == name).collect(),
         };
-        if let Some(name) = self.name {
-            return Ok(Some(Choice { id, name }));
-        }
-        let known = all.iter().find(|choice| choice.id == id);
-        known.cloned().map(Some).ok_or(Unread)
+        let one = same.pop().filter(|_| same.is_empty());
+        one.cloned().map(Some).ok_or(Unread)
     }
 }
 

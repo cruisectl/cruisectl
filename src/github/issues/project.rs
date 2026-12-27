@@ -375,7 +375,9 @@ impl Project<'_> {
             let (answer, missing) = match asked.await {
                 Ok(found) => found.split(),
                 // The next look would begin with the first page again and get no further.
-                Err(Failed::NoAnswer(_) | Failed::NotSent(_)) if Instant::now() >= ends => {
+                Err(Failed::NoAnswer(_) | Failed::NotSent(_))
+                    if pages_read > 1 && Instant::now() >= ends =>
+                {
                     read.is_slow = true;
                     return Ok(read);
                 }
@@ -529,6 +531,7 @@ impl Read {
         };
         let lacks_sprint = match &iteration {
             Ok(Some(_)) => None,
+            Ok(None) if fields.sprint.is_none() => None,
             Ok(None) => refused("sprint").map(|why| lacking(LACKS_SPRINTS, &why)),
             Err(Unread) => Some(Failed::NoAnswer(LACKS_SPRINTS.into())),
         };
