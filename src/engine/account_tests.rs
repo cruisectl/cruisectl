@@ -420,6 +420,18 @@ async fn a_whole_story_is_read_with_the_same_login() {
     assert_eq!((details.url, world.logins()), (page, 1));
 }
 
+#[tokio::test]
+async fn what_the_user_did_is_read_with_the_same_login() {
+    let world = World::new();
+    let account = world.account();
+    stories(&account).await.expect("should read");
+
+    let did = account.activity(Timestamp::UNIX_EPOCH..Timestamp::now());
+
+    assert_eq!(did.await.map(|did| did.unread), Ok(Vec::new()));
+    assert_eq!(world.logins(), 1);
+}
+
 /// The engine gives up after a while, and then nobody could tell what became of
 /// a change that is sent only now.
 #[tokio::test]

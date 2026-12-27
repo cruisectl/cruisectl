@@ -197,6 +197,172 @@ fn a_check_that_no_agent_can_help_with_is_for_the_user() {
     }
 }
 
+/// Another service has made it, so there is no run on GitHub.
+fn elsewhere(url: &str) -> Check {
+    Check {
+        run: None,
+        job: None,
+        url: Some(url.into()),
+        ..check("sonar", CheckState::Failed)
+    }
+}
+
+#[test]
+fn a_failed_check_that_is_no_run_is_a_question_with_its_page() {
+    let work = checking(queued());
+    let page = "https://sonar.example/pay/1";
+    let long = format!("https://sonar.example/{}", "a".repeat(300));
+    let cases = [
+        (page, Some(page)),
+        ("https://sonar.example/\u{202e}pay/1", Some(page)),
+        // Nobody could open these from the question.
+        ("javascript:alert(1)", None),
+        ("http://sonar.example/1", Some("http://sonar.example/1")),
+        ("https://", None),
+        // More words could look like ours there.
+        ("https://sonar.example/a b", None),
+        ("https://sonar.example/1\u{a0}All\u{a0}is\u{a0}fine.", None),
+        ("https://sonar.example/1\u{3000}All", None),
+        ("https://sonar.example/1\"All", None),
+        ("https://sonar.example/1\u{201d}All", None),
+        (long.as_str(), None),
+    ];
+    for (url, page) in cases {
+        let need = Need::CheckElsewhere {
+            name: "sonar".into(),
+            page: page.map(String::from),
+            more: Vec::new(),
+        };
+        let facts = with_checks(&work, vec![elsewhere(url)]);
+        assert_eq!(judge(&work, &facts), Verdict::Ask(need), "{url}");
+    }
+}
+
+/// Whoever goes on or tells the agent what to do has to know about each of them.
+#[test]
+fn a_question_names_all_failed_checks_that_are_no_runs() {
+    let work = checking(queued());
+    let named = |name: &str, number| Check {
+        name: name.into(),
+        ..elsewhere(&format!("https://{name}.example/{number}"))
+    };
+    let checks = vec![named("sonar", 1), named("vercel", 2), named("e2e", 3)];
+    // Two services can have given the same name.
+    let checks = [checks, vec![named("sonar", 4), named("e2e", 5)]].concat();
+    let need = Need::CheckElsewhere {
+        name: "e2e".into(),
+        page: Some("https://e2e.example/3".into()),
+        more: vec!["sonar".into(), "vercel".into()],
+    };
+    let asked = judge(&work, &with_checks(&work, checks));
+    assert_eq!(asked, Verdict::Ask(need));
+}
+
+/// The user has read about it, and the team has it all the same.
+#[test]
+fn what_the_question_has_named_is_no_news_once_the_team_has_the_work() {
+    let work = checking(queued());
+    let facts = with_checks(&work, vec![elsewhere("https://sonar.example/1")]);
+    let asked = told(&work, facts.clone()).work;
+    assert!(matches!(need(&asked), Need::CheckElsewhere { .. }));
+    let sent = wish(&asked, Wish::Sent).work;
+    assert_eq!(sent.phase, Phase::WithTeam);
+    let ready = Facts {
+        pr: PrState::Ready,
+        ..facts.clone()
+    };
+    assert_eq!(told(&sent, ready.clone()).work.hold, None);
+
+    // Another one is.
+    let vercel = Check {
+        name: "vercel".into(),
+        ..elsewhere("")
+    };
+    let mut both = with_checks(&work, vec![elsewhere(""), vercel]);
+    both.pr = PrState::Ready;
+    let news = told(&sent, both).work;
+    assert!(matches!(need(&news), Need::NotCleanWithTeam(_)));
+
+    // The way out if the check can't pass.
+    let known = told(&asked, ready.clone()).work;
+    assert_eq!(known.hold, asked.hold);
+    let gone_on = wish(&known, Wish::Go).work;
+    let news = told(&gone_on, ready.clone()).work;
+    assert!(matches!(need(&news), Need::NotCleanWithTeam(_)));
+    let left = told(&wish(&news, Wish::Go).work, ready).work;
+    assert_eq!((left.phase, left.hold), (Phase::WithTeam, None));
+}
+
+/// The agent gets their logs, and only GitHub's own address would be there.
+#[test]
+fn a_check_of_github_has_no_page_of_another_service() {
+    let check = Check {
+        run: Some(7),
+        ..elsewhere("https://github.com/shop/pay/actions/runs/7")
+    };
+    assert_eq!(page_of(&check), None);
+}
+
+/// An agent starts anyway, and after its fix all checks begin anew.
+#[test]
+fn a_check_of_another_service_goes_along_with_other_points() {
+    let work = checking(queued());
+    let checks = vec![check("lint", CheckState::Failed), elsewhere("")];
+    let sonar = Open::Check {
+        name: "sonar".into(),
+        run: None,
+        job: None,
+    };
+    let facts = with_checks(&work, checks);
+    let both = vec![open_check("lint"), sonar.clone()];
+    assert_eq!(judge(&work, &facts), Verdict::Fix(both));
+
+    // The user has said what to do about it.
+    let wish = Open::Wish {
+        id: OrderId(1),
+        text: "Rename it".into(),
+    };
+    let told = Work {
+        open: vec![wish.clone()],
+        ..work.clone()
+    };
+    let facts = with_checks(&work, vec![elsewhere("")]);
+    assert_eq!(judge(&told, &facts), Verdict::Fix(vec![wish, sonar]));
+}
+
+/// A cancelled run can be started again without an agent, and what two agents can't agree on
+/// can lead to a fix.
+#[test]
+fn a_check_of_another_service_comes_after_what_can_go_on() {
+    let work = checking(queued());
+    let cancelled = of_run(7, 1, CheckState::Cancelled);
+    let facts = with_checks(&work, vec![cancelled, elsewhere("")]);
+    let again = Verdict::Rerun { run: 7, attempt: 1 };
+    assert_eq!(judge(&work, &facts), again);
+
+    let mut facts = with_checks(&work, vec![elsewhere("")]);
+    facts.disputes = vec![Open::Remark(remark("r1").id)];
+    let disputed = Need::Disputed(facts.disputes.clone());
+    assert_eq!(judge(&work, &facts), Verdict::Ask(disputed));
+}
+
+/// Copilot would read a commit that hardly stays, which costs money.
+#[test]
+fn a_check_of_another_service_comes_before_a_review_by_copilot() {
+    let work = Work {
+        copilot: Copilot::wanted(Some(&checking(queued()).pushed.expect("a commit"))),
+        ..checking(queued())
+    };
+    let clean = facts(&work);
+    assert_eq!(judge(&work, &clean), Verdict::AskCopilot);
+    let facts = with_checks(&work, vec![elsewhere("")]);
+    let asked = judge(&work, &facts);
+    assert!(
+        matches!(asked, Verdict::Ask(Need::CheckElsewhere { .. })),
+        "{asked:?}"
+    );
+}
+
 #[test]
 fn doubts_that_only_a_person_can_clear_are_a_question() {
     let work = checking(queued());

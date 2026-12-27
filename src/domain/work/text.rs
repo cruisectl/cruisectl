@@ -200,6 +200,7 @@ fn question(need: &Need) -> String {
             let name = quoted(name);
             format!("The check {name} needs you. Look at it on GitHub, then go on.")
         }
+        Need::CheckElsewhere { name, page, more } => failed_elsewhere(name, page.as_deref(), more),
         Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
@@ -212,6 +213,30 @@ fn question(need: &Need) -> String {
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn failed_elsewhere(name: &str, page: Option<&str>, more: &[String]) -> String {
+    let name = quoted(name);
+    let (failed, its) = match more.len() {
+        0 => (
+            format!(
+                "The check {name} failed. It isn't a run of GitHub Actions, so there is no log of \
+                 it. Go on once it has passed"
+            ),
+            "Its page",
+        ),
+        others => (
+            format!(
+                "The check {name} and {} failed. They aren't runs of GitHub Actions, so there are \
+                 no logs of them. Go on once all have passed",
+                count(others, "other check", "other checks")
+            ),
+            "The page of the first",
+        ),
+    };
+    let page = page.map(|page| format!(" {its}: {page}"));
+    let page = page.unwrap_or_default();
+    format!("{failed}, or tell the agent what to fix.{page}")
 }
 
 fn unproven(gaps: &[Gap]) -> String {

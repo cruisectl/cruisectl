@@ -28,6 +28,7 @@ struct Case {
     /// Each job with its whole log.
     failures: Vec<(u64, Failure)>,
     are_logs_read: bool,
+    pages: Vec<(Open, String)>,
     talk: Option<Talk>,
     review: Option<ReviewAnswer>,
     wanted: Vec<RemarkId>,
@@ -40,6 +41,7 @@ impl Case {
             told: vec![check(), remark_point("r"), finding_point("f")],
             failures: vec![(7, failure(vec![job(9, log(3))]))],
             are_logs_read: true,
+            pages: Vec::new(),
             talk: Some(talk(vec![thread(vec![remark("r", "Rounds down.")])])),
             review: Some(review(vec![finding("f", "Logs the card number.")])),
             wanted: Vec::new(),
@@ -90,6 +92,7 @@ impl Case {
         let known = PointFacts {
             head: &head(),
             failures: &failures,
+            pages: &self.pages,
             logs: &logs,
             talk: self.talk.as_ref(),
             review: self.review.as_ref(),
@@ -426,6 +429,7 @@ fn with_everywhere(text: &str) -> Case {
         told: vec![check, remark_point("r"), finding_point("f"), conflict],
         failures: vec![(7, failure(vec![job]))],
         are_logs_read: true,
+        pages: Vec::new(),
         talk: Some(talk(vec![thread])),
         review: Some(review(vec![finding])),
         wanted: Vec::new(),

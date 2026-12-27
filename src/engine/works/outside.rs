@@ -19,7 +19,7 @@ use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
     WorkPlace,
 };
-use crate::domain::{OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
+use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -68,6 +68,15 @@ pub enum Cut<T> {
     Stopped,
 }
 
+impl<T> Cut<T> {
+    pub fn map<U>(self, change: impl FnOnce(T) -> U) -> Cut<U> {
+        match self {
+            Self::Done(done) => Cut::Done(change(done)),
+            Self::Stopped => Cut::Stopped,
+        }
+    }
+}
+
 /// The folder of a work as it was made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Start {
@@ -100,12 +109,38 @@ pub struct Tested {
 #[derive(Clone, PartialEq, Eq)]
 pub struct TestRun {
     pub command: String,
+    /// It was the setup. If that fails, the tests don't run.
+    pub is_setup: bool,
     pub end: TestEnd,
 }
 
 impl TestRun {
     pub fn has_passed(&self) -> bool {
         self.end.how == TestStop::Ended && self.end.code == Some(0)
+    }
+}
+
+/// What came of the setup of a work folder.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Prepared {
+    /// The settings name no command.
+    Nothing,
+    /// It has worked there before, with the same command and the same files.
+    Already,
+    Now(TestRun),
+    /// The command failed or took too long. It runs again the next time.
+    Failed(TestRun),
+}
+
+/// Without what the command wrote.
+impl fmt::Debug for Prepared {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Nothing => "Nothing",
+            Self::Already => "Already",
+            Self::Now(_) => "Now",
+            Self::Failed(_) => "Failed",
+        })
     }
 }
 
@@ -218,9 +253,19 @@ pub trait Folders: Send + Sync {
     /// can run meanwhile.
     async fn clean_up(&self);
 
+    /// Before an agent starts in the folder: copies the files that the settings name, and
+    /// runs their setup unless it has worked there already. What it changes may only be
+    /// what Git ignores, the rest is a question.
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        stop: CancellationToken,
+    ) -> Result<Cut<Prepared>, Failure>;
+
     /// Runs our tests on a copy of the files that a commit would have, so that nothing
     /// else can make them pass. They change nothing in the folder, and what they do with
-    /// Git ends with the copy.
+    /// Git ends with the copy. The setup runs there first, and if that fails, it's the run
+    /// that is told.
     async fn test(&self, work: &WorkPlace, stop: CancellationToken)
     -> Result<Cut<Tested>, Failure>;
 
@@ -302,6 +347,8 @@ pub struct Built {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoJob {
     Failed(Failure),
+    /// The settings name another one for this step now, which needs a job of its own.
+    OtherAgent,
     /// The story isn't the one any more that was checked.
     Outdated,
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
@@ -356,6 +403,11 @@ pub trait Script: Judge {
     /// The job for this step of an agent. It can take minutes while a service doesn't
     /// answer, and ends at once if nobody waits for it any more.
     async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob>;
+
+    /// This job with the model and the limits that the settings have now, or
+    /// [`NoJob::OtherAgent`] if they name another one. An error if they don't let its program
+    /// see the code any more.
+    async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob>;
 
     /// What the agent has said after it came to its end. `given` comes from its assignment.
     async fn read(
@@ -437,8 +489,8 @@ pub trait Book: Send + Sync {
     /// Saves a note while a step runs, before something happens that it is about.
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
 
-    /// Deletes a work that nobody needs any more.
-    async fn forget(&self, work: WorkId) -> Result<(), StoreError>;
+    /// Deletes a work that nobody needs any more, once these lines are in the action log.
+    async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError>;
 
     async fn save_queue(&self, queue: Vec<WorkId>) -> Result<(), StoreError>;
 }
