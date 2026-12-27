@@ -437,6 +437,10 @@ pub trait Script: Judge {
     /// The criteria that the story has now. An error is for the user.
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String>;
 
+    /// What others may read of these reasons of the writer, or `None` for each that has to stay
+    /// here. Everybody can read the pull request if nobody knows better.
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>>;
+
     /// Whether the settings of now ask Copilot for a review of this work.
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;
 

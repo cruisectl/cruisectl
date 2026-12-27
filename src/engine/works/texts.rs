@@ -19,7 +19,7 @@ use super::words::{LOOK, Words, unread};
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, proven, reviewed, stricter, summary,
+    headings, name, our_part, proven, reason, reviewed, stricter, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -303,6 +303,28 @@ impl Words {
         let new = self.retitled(saved).await.map_err(|none| none.failure)?;
         let Retitled { title, was } = new.ok_or_else(|| last(NO_TITLE))?;
         Ok(LoopDeed::Retitle { pr, title, was })
+    }
+
+    /// See [`Script::for_others`](super::outside::Script::for_others).
+    pub(super) async fn reasons(
+        &self,
+        saved: &SavedWork,
+        reasons: &[String],
+    ) -> Vec<Option<String>> {
+        let none = vec![None; reasons.len()];
+        let about = self.about_soon(saved).await;
+        let Ok(facts) = self.facts_for(saved, about).await else {
+            return none;
+        };
+        // Then nobody can tell what is from the story.
+        if !facts.tells_story() && saved.beside.told.is_none() {
+            return none;
+        }
+        let shown = |private: &Private<'_>| {
+            let texts = reasons.iter().map(|text| reason(text, private));
+            texts.collect()
+        };
+        facts.with_private(shown)
     }
 
     async fn about(&self, saved: &SavedWork) -> Result<AboutRepo, Failure> {

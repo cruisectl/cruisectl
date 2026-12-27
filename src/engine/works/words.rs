@@ -629,6 +629,10 @@ impl Script for Words {
         self.sources.criteria(saved).await
     }
 
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        self.reasons(saved, reasons).await
+    }
+
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {
         Ok(self.sources.pr(saved).await?.copilot.is_some())
     }
