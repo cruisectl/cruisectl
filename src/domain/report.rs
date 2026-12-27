@@ -181,12 +181,12 @@ impl Period {
         self.from <= at && at < self.until
     }
 
-    /// All of its days, in their order.
     /// Whether it begins and ends with a day of this time zone.
     fn is_whole(&self, zone: &TimeZone) -> bool {
         Self::around(self.from, self.until, zone) == Ok(*self)
     }
 
+    /// All of its days, in their order.
     fn days(&self, zone: &TimeZone) -> Vec<Date> {
         let day = |at: Timestamp| zone.to_datetime(at).date();
         let last = day(self.until - SignedDuration::from_nanos(1));
