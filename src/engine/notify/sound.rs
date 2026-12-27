@@ -3,7 +3,7 @@
 use std::f64::consts::TAU;
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::{self, Seek, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -91,11 +91,11 @@ impl Speaker {
     }
 
     async fn ours(&self, tone: Tone) -> io::Result<()> {
-        // It has no name, so nothing is left behind.
+        // It has no name, so nothing is left behind. The program opens it anew, so it reads
+        // from the start.
         let give = || {
             let mut file: File = tempfile::tempfile()?;
             file.write_all(&wav(tone))?;
-            file.rewind()?;
             Ok((PathBuf::from("/dev/stdin"), file.into()))
         };
         self.first_that_plays(give).await
