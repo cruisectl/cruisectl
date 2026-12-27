@@ -35,8 +35,9 @@ impl AgentSheet {
                 others.join(" and to ")
             )),
         };
-        if self.must_read().is_some() {
-            // The user has read the warnings before, and now there is no room for them.
+        if self.is_asked() {
+            // A small window has no room for both. The user has read the warnings before they
+            // started this agent, and the question goes away when they choose another one.
             return who.into_iter().collect();
         }
         // One without advice can end with a command, so nothing may follow it in its row.

@@ -788,22 +788,37 @@ fn a_warning_leaves_room_for_every_answer_in_a_small_window() {
                 assert_eq!(ui.size, (80, 24));
                 says(&ui, warning);
                 let (ask, _) = starts(&ui.ctrl('s'));
-                let is_long = matches!(
-                    told,
-                    AgentAnswer::NeedsFresh { .. } | AgentAnswer::NeedsLogin { .. }
-                );
+                let is_question = matches!(told, AgentAnswer::NeedsFresh { .. });
                 answer(&mut ui, ask, told);
 
                 says(&ui, expected);
                 // Who gets the code belongs to what the user agrees to.
                 says(&ui, NOBODY_ELSE);
-                assert_eq!(!words(&ui).contains(warning), is_long, "{}", ui.text());
+                assert_eq!(!words(&ui).contains(warning), is_question, "{}", ui.text());
                 match key {
                     Some(key) => _ = starts(&ui.ctrl(key)),
                     None => assert_eq!(ui.ctrl('s'), []),
                 }
             }
         }
+    }
+}
+
+/// What the engine said was about the agent before, and the user hasn't read this warning.
+#[test]
+fn a_warning_is_there_after_a_change_of_agent() {
+    for told in [needs_login(), needs_fresh(LEFT)] {
+        let mut offer = with_models(QWEN, ("opencode", QWEN), vec![note(QWEN, Some(WEAK))]);
+        let claude = both().repos[0].agents[0].clone();
+        offer.repos[0].agents.insert(0, claude);
+        let mut ui = with_form(offer);
+        assert!(!words(&ui).contains(WEAK), "{}", ui.text());
+        let (ask, _) = starts(&ui.ctrl('s'));
+        answer(&mut ui, ask, told);
+
+        ui.click("Claude Code (1 of 2)");
+        says(&ui, "OpenCode, model ollama/qwen3:8b");
+        says(&ui, WEAK);
     }
 }
 

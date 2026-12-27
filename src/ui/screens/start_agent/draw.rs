@@ -465,10 +465,10 @@ impl AgentSheet {
         );
     }
 
-    /// A problem that the user has to see to its end.
-    pub(super) fn must_read(&self) -> Option<&Problem> {
+    /// Whether the user decides about a fresh Git folder.
+    pub(super) fn is_asked(&self) -> bool {
         let problem = self.problem.as_ref();
-        problem.filter(|problem| problem.command.is_some() || problem.fresh.is_some())
+        problem.is_some_and(|problem| problem.fresh.is_some())
     }
 
     /// The question about a fresh Git folder, if there is one. All of it has to be there, since
@@ -492,8 +492,10 @@ impl AgentSheet {
     }
 
     fn reasons(&self, columns: usize) -> Vec<String> {
+        let problem = self.problem.as_ref();
         let rows = self.why(columns);
-        let Some(problem) = self.must_read() else {
+        let must_read = |x: &&Problem| x.command.is_some() || x.fresh.is_some();
+        let Some(problem) = problem.filter(must_read) else {
             return cut_rows(rows, MOST_REASONS, columns);
         };
         // All of it, for those who can't copy it. So it comes before the rest, which is cut
@@ -518,7 +520,7 @@ impl AgentSheet {
         let start = self.why_not().is_none().then(|| with_ctrl('s', "Start"));
         let problem = self.problem.as_ref();
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
-        let is_asked = problem.is_some_and(|problem| problem.fresh.is_some());
+        let is_asked = self.is_asked();
         let others = [
             is_asked.then(|| with_ctrl('f', "Start fresh")),
             has_command.then(|| with_ctrl('y', "Copy command")),
