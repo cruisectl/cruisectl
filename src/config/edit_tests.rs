@@ -134,6 +134,23 @@ fn a_file_that_must_not_change_stays() {
     assert_eq!(settings.files(), 1);
 }
 
+/// The settings of a company can belong to somebody else, in a folder of the user.
+#[test]
+fn a_file_that_only_others_may_change_stays() {
+    if rustix::process::geteuid().is_root() {
+        // root may write everything.
+        return;
+    }
+    let settings = Settings::new(JIRA);
+    fs::set_permissions(&settings.file, Permissions::from_mode(0o420)).expect("chmod");
+
+    let error = settings.complete().expect_err("should fail").to_string();
+
+    assert!(error.contains("permission denied"), "{error}");
+    assert!(error.ends_with("board = 42"), "{error}");
+    assert_eq!(settings.text(), JIRA);
+}
+
 /// Someone may have edited the file while the setup asked its questions.
 #[test]
 fn a_file_that_has_changed_since_is_not_overwritten() {
@@ -448,6 +465,7 @@ impl Settings {
             Some(self.folder.path()),
             &folders,
             &entry(agent),
+            |_| true,
         )
     }
 }
@@ -628,4 +646,57 @@ fn the_line_to_add_is_named_if_the_file_can_not_change() {
     let settings = Settings::new("[[repos]]\npath = \"~/pay\"\nagents = [\"claud\"]\n");
     let error = settings.allow(&["pay"], "claude").expect_err("a mistake");
     assert!(error.to_string().contains("it has a mistake"), "{error}");
+}
+
+/// The yes was about the repo that the user saw, and the wait for the lock can be long.
+#[test]
+fn a_yes_counts_only_for_what_the_user_saw() {
+    let before = "[[repos]]\npath = \"~/pay\"\ngithub = \"shop/web\"\nagents = []\n";
+    let another_repo = before
+        .replace("shop/web", "bank/secret")
+        .replace("[]", "[\"copilot\"]");
+    let another_folder = format!("{before}[[repos]]\npath = \"~/pay-2\"\ngithub = \"shop/web\"\n");
+    for after in [another_repo, another_folder] {
+        let settings = Settings::new(before);
+        for repo in ["pay", "pay-2"] {
+            settings.repo(repo);
+        }
+        let seen = settings.config().repos;
+        let (file, home) = (&settings.file, settings.folder.path());
+        let allow = || {
+            let is_still = |config: &Config| config.repos == seen;
+            let folders = [home.join("pay")];
+            allow_agent(file, Some(home), &folders, &entry("claude"), is_still)
+        };
+        let other = fs::File::open(home).expect("open");
+        other.lock().expect("lock");
+
+        std::thread::scope(|scope| {
+            let ours = scope.spawn(allow);
+            // Long enough to begin, and it makes no difference if it isn't.
+            std::thread::sleep(Duration::from_millis(100));
+            fs::write(file, &after).expect("write");
+            drop(other);
+            let allowed = ours.join().expect("no panic").expect("no failure");
+            assert_eq!(allowed, Allowed::Changed);
+        });
+        assert_eq!(settings.text(), after);
+
+        fs::write(file, before).expect("write");
+        assert_eq!(allow().expect("no failure"), Allowed::Now);
+    }
+}
+
+#[test]
+fn a_yes_without_settings_leaves_nothing_behind() {
+    let folder = TempDir::new().expect("temp dir");
+    let (file, pay) = (
+        folder.path().join("new/default.toml"),
+        folder.path().join("pay"),
+    );
+
+    let allowed = allow_agent(&file, None, &[pay], &entry("claude"), |_| true);
+
+    assert_eq!(allowed.expect("no failure"), Allowed::Gone);
+    assert!(!folder.path().join("new").exists());
 }

@@ -46,6 +46,8 @@ pub enum Allowed {
     Before,
     /// The settings don't have all of the folders any more, so nothing was changed.
     Gone,
+    /// They say something else than what the user has seen, so nothing was changed.
+    Changed,
 }
 
 fn add_lines(lines: &str) -> String {
@@ -108,18 +110,29 @@ pub fn add_repo(
 
 /// Lets an agent see the code in all of these folders, or changes nothing. A folder is a
 /// path as the settings have it, with the home folder filled in. It can be missing right now.
+/// `is_still` says whether the settings are as the user saw them before the yes. It gets
+/// what they say once no other setup can change them, as the same folder can have another
+/// repo by then.
 pub fn allow_agent(
     file: &Path,
     home: Option<&Path>,
     folders: &[PathBuf],
     agent: &AgentEntry,
+    is_still: impl FnOnce(&Config) -> bool,
 ) -> Result<Allowed, EditError> {
     let entry = render_agent(agent);
     let try_it = || {
+        // Without settings there is no repo in them, and nothing to make a file for.
+        if files::is_missing(file) {
+            return Ok(Allowed::Gone);
+        }
         let old = Old::read(file, home)?;
         let repos = paths_of_repos(&old.text, home);
         if folders.is_empty() || !folders.iter().all(|folder| repos.contains(folder)) {
             return Ok(Allowed::Gone);
+        }
+        if !is_still(&old.config) {
+            return Ok(Allowed::Changed);
         }
         let (mut config, mut text) = (old.config.clone(), old.text.clone());
         for (at, path) in repos.iter().enumerate() {
@@ -251,6 +264,10 @@ impl Old {
         if metadata.permissions().readonly() {
             return Err("it is read-only".into());
         }
+        // In a folder of the user, even a file that only somebody else may write can be
+        // replaced.
+        let open = File::options().append(true).open(&self.file);
+        open.map_err(|error| kind(&error))?;
         // An editor knows nothing of the lock.
         let is_same = || Ok(fs::read_to_string(&self.file)? == self.text);
         let replaced = files::replace_if(&self.file, new, is_same);
