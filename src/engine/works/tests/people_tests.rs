@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::super::people::{self, Below};
 use super::answer_tests::{fixed_in, pushed, said, until_asked};
 use super::fix_tests::*;
 use super::review_tests::*;
@@ -574,7 +575,12 @@ async fn the_word_of_the_user_counts_for_what_the_ai_says_again_too() {
         at: fixtures::at(2),
         ..by(ME, "Use up.")
     };
-    let mut plan = said_twice([by("lena", LEAVE), mine]);
+    let blank = Remark {
+        id: RemarkId("blank".into()),
+        at: fixtures::at(4),
+        ..by(ME, "\u{200b}")
+    };
+    let mut plan = said_twice([by("lena", LEAVE), mine, blank]);
     let first = &mut plan.talk.as_mut().expect("a talk").threads[0];
     first.is_resolved = true;
     first.remarks[0].open = false;
@@ -585,6 +591,32 @@ async fn the_word_of_the_user_counts_for_what_the_ai_says_again_too() {
     let words = step_says(&stage, id).await.expect("words");
     let both = "\"Rounds down.\", answered with \"Use up.\"";
     assert!(words.contains(both), "{words}");
+}
+
+/// Otherwise a question would never count as new enough.
+#[test]
+fn the_pull_request_names_the_same_answers_as_its_talk() {
+    let late = Remark {
+        at: fixtures::at(6),
+        ..by("lena", LEAVE)
+    };
+    let mut talk = said_twice([late]).talk.expect("a talk");
+    talk.threads[1].remarks.push(Remark {
+        at: fixtures::at(4),
+        ..by("nina", "Do change it.")
+    });
+    let below = Below {
+        heads: &talk.heads(),
+        repeats: &talk.repeats(),
+        me: None,
+    };
+    for id in ["r1", "r2"].map(|id| RemarkId(id.into())) {
+        let (_, answers) = below.all_of(&id).expect("the comment");
+        let answers: Vec<_> = answers.into_iter().map(|(seen, _)| seen).collect();
+        let whole = talk.answers_to(&id).into_iter();
+        assert_eq!(answers, whole.map(Remark::as_seen).collect::<Vec<_>>());
+        assert_eq!(answers[0].id.0, "of-nina");
+    }
 }
 
 /// Both comments have the same answers.
@@ -713,6 +745,51 @@ async fn nobody_is_asked_before_the_question_can_be_read() {
     assert!(notes(&stage, id).iter().all(|note| note.id != "asked"));
     stage.world.truth().plan.people.hides_talk = false;
     until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked), [answer("lena", Answerer::Writer, LEAVE)]);
+}
+
+/// Without the answer, nobody would know why they are asked.
+#[tokio::test(start_paused = true)]
+async fn nobody_is_asked_about_an_answer_that_is_gone_by_now() {
+    let (stage, id) = office_in(answered([by("lena", LEAVE)]), [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let mut saved = stage.state(id).saved;
+    saved.work.hold = None;
+    let words = stage.words();
+    let findings = words.findings(&saved.work).await.expect("the notes");
+    let talk = {
+        let mut truth = stage.world.truth();
+        let talk = truth.plan.talk.as_mut().expect("a talk");
+        let before = talk.clone();
+        talk.threads[0].remarks.pop();
+        // So that the question is read again.
+        talk.threads[0].remarks[0].edited = Some(fixtures::at(5));
+        before
+    };
+    let mut heads = talk.heads();
+    heads[0].edited = Some(fixtures::at(5));
+    let below = Below {
+        heads: &heads,
+        repeats: &[],
+        me: None,
+    };
+    let (comments, people) = ([RemarkId("r1".into())], people::People::default());
+    let known = (&below, &people);
+    let questions = words.questions(&*words.github, &saved, &findings, &comments, known);
+    let Err(failure) = questions.await else {
+        panic!("a question without an answer");
+    };
+    assert!(failure.again);
+}
+
+/// The database can be damaged while the page is open. Nobody could answer it then.
+#[tokio::test(start_paused = true)]
+async fn a_lost_question_is_read_again() {
+    let (stage, id) = office_in(answered([by("lena", LEAVE)]), [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    stage.damage("UPDATE findings SET json = '[]' WHERE id = 'asked'");
+    sleep(LOOKS).await;
     let asked = question(&stage, id).await;
     assert_eq!(answers(&asked), [answer("lena", Answerer::Writer, LEAVE)]);
 }
