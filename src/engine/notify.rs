@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use tokio::sync::mpsc::{Sender, channel};
+use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
 pub use self::desktop::Desktop;
@@ -50,16 +51,9 @@ impl Engine {
         let mut calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
         // Nobody knows before the settings were read once.
         let mut wanted = Notifications::all(false);
-        // Whether they were read since there is something to tell.
-        let mut has_settings = false;
         loop {
             let next = calls.next();
             let is_due = next.is_some_and(|due| due <= Instant::now());
-            // It can take a while, so it comes before the newest state is looked at.
-            if is_due && !has_settings {
-                wanted = self.wanted_notifications().await.unwrap_or(wanted);
-            }
-            has_settings = is_due;
             let room = tokio::select! {
                 // First, so that no message is about an older state.
                 biased;
@@ -67,8 +61,7 @@ impl Engine {
                     if changed.is_err() {
                         return;
                     }
-                    let now: Arc<Snapshot> = updates.borrow_and_update().clone();
-                    calls.look(&now, Instant::now(), Timestamp::now());
+                    look(&mut calls, &mut updates);
                     continue;
                 }
                 () = sleep_until(next.unwrap_or_else(Instant::now)), if next.is_some() && !is_due => {
@@ -80,6 +73,13 @@ impl Engine {
             let Ok(room) = room else {
                 return;
             };
+            // Not before there is room, because the user can change their mind while the
+            // desktop takes its time.
+            wanted = self.wanted_notifications().await.unwrap_or(wanted);
+            // That can take a while too.
+            if updates.has_changed().is_ok_and(|has_changed| has_changed) {
+                look(&mut calls, &mut updates);
+            }
             let is_no_use = |call: &Call| self.is_seen(call) || !wanted.wants(call.why.kind());
             if let Some(text) = calls.take(Instant::now(), is_no_use) {
                 room.send(text);
@@ -94,6 +94,11 @@ impl Engine {
             Caller::Work(_) | Caller::Pr(_) | Caller::DefaultBranch(_) => false,
         }
     }
+}
+
+fn look(calls: &mut Calls, updates: &mut watch::Receiver<Arc<Snapshot>>) {
+    let now: Arc<Snapshot> = updates.borrow_and_update().clone();
+    calls.look(&now, Instant::now(), Timestamp::now());
 }
 
 /// What calls the user, and what of it wasn't told yet.

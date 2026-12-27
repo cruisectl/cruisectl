@@ -26,6 +26,14 @@ const EMAIL_MESSAGE: &str = "Write the email of your Jira account, like alex@exa
 const BOARD_MESSAGE: &str = "\"board\" must be the number of a board, like 42. To pick one from \
     a list, remove this line and run: cruisectl setup";
 
+/// Those that end up in a table by mistake if they come after it.
+const OF_NO_TABLE: [&str; 4] = [
+    "mouse",
+    "leave_terminal",
+    "notifications",
+    "continue_after_limit",
+];
+
 type Value<'a> = Spanned<DeValue<'a>>;
 
 struct Checker<'a> {
@@ -127,6 +135,13 @@ impl Checker<'_> {
             let name: &str = key.get_ref();
             // Tokens have their own message already.
             if known.contains(&name) || is_token(name) {
+                continue;
+            }
+            if OF_NO_TABLE.contains(&name) {
+                let message = format!(
+                    "\"{name}\" belongs to no table. Move it above the first line like [this]."
+                );
+                self.report(key.span().start, message);
                 continue;
             }
             let advice = match suggestion(name, known) {

@@ -60,3 +60,16 @@ fn a_mistake_in_the_notifications_is_explained() {
         )
     );
 }
+
+/// The table takes the place of a line that stood above them.
+#[test]
+fn a_setting_below_a_table_it_does_not_belong_to_is_explained() {
+    for name in ["mouse", "leave_terminal", "continue_after_limit"] {
+        let expected =
+            format!("\"{name}\" belongs to no table. Move it above the first line like [this].");
+        let found = problem(&format!(
+            "[notifications]\ncomments = false\n{name} = false"
+        ));
+        assert_eq!(found, (3, expected));
+    }
+}
