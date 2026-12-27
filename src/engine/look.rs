@@ -22,39 +22,43 @@ impl Engine {
             let to = self.story_to_review(story, repo).await?;
             return Ok(Box::new(Content::ToReview(to)));
         }
-        let turns = self.sources().turns(Feed::GitHub);
-        if let Some(why) = turns.closed() {
-            return Err(why.to_string());
-        }
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();
         let since = self.lock().github.begins_look();
         let ask = async move { github.look(&asked).await };
+        let content = self.ask_github_for_user(login, ask).await?;
+        let mut state = self.lock();
+        let is_same_login = *self.github_logins().borrow() == login;
+        if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
+            && is_same_login
+        {
+            state.github.keep_plan(id, plan, since);
+        }
+        Ok(Box::new(state.github.with_answers(&at, content)))
+    }
+
+    /// Asks something that somebody waits for, with this login. The error is for the user.
+    pub(super) async fn ask_github_for_user<T: Send + 'static>(
+        &self,
+        login: u64,
+        ask: impl Future<Output = Result<T, PortError>> + Send + 'static,
+    ) -> Result<T, String> {
+        if let Some(why) = self.sources().turns(Feed::GitHub).closed() {
+            return Err(why.to_string());
+        }
         let answer = tokio::select! {
             // First, so that nothing of an old login is ever told.
             biased;
             () = self.until_other_github_login(login) => return Err(LOGIN_CHANGED.into()),
             answer = fetch(LOOK_LIMIT, "GitHub", ask) => answer,
         };
-        match answer {
-            Ok(content) => {
-                let mut state = self.lock();
-                let is_same_login = *self.github_logins().borrow() == login;
-                if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
-                    && is_same_login
-                {
-                    state.github.keep_plan(id, plan, since);
-                }
-                Ok(Box::new(state.github.with_answers(&at, content)))
+        answer.map_err(|why| {
+            if why.closes_service() {
+                self.close_github(login, &why);
             }
-            Err(why) => {
-                if why.closes_service() {
-                    self.close_github(login, &why);
-                }
-                Err(why.to_string())
-            }
-        }
+            why.to_string()
+        })
     }
 
     /// From here on nobody asks, and everybody sees why.

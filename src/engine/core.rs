@@ -15,6 +15,7 @@ use super::create::Desk;
 use super::edit::Latest;
 use super::failure::Failure;
 use super::hosting::Host;
+use super::open_file::CodeFiles;
 use super::pace::MIN_PAUSE;
 use super::sessions::Terminals;
 use super::state::State;
@@ -73,6 +74,8 @@ struct Shared {
     desk: OnceLock<Arc<Desk>>,
     /// The works of agents. Without it, there are none.
     host: OnceLock<Arc<Host>>,
+    /// Without it, no file can be opened in an editor.
+    code_files: OnceLock<Arc<CodeFiles>>,
     /// Held by whoever changes a sprint: one at a time, since a change has several
     /// steps.
     sprint_turn: tokio::sync::Mutex<()>,
@@ -102,6 +105,7 @@ impl Engine {
                 next_news: tokio::sync::Mutex::new(Instant::now()),
                 desk: OnceLock::new(),
                 host: OnceLock::new(),
+                code_files: OnceLock::new(),
                 sprint_turn: tokio::sync::Mutex::default(),
             }),
         }
@@ -410,6 +414,18 @@ impl Engine {
     /// The first one counts.
     pub(super) fn set_host(&self, host: Host) {
         let _ = self.shared.host.set(Arc::new(host));
+    }
+
+    pub(super) fn code_files(&self) -> Option<Arc<CodeFiles>> {
+        self.shared.code_files.get().cloned()
+    }
+
+    /// The first ones count.
+    pub(super) fn set_code_files(&self, files: CodeFiles) -> Arc<CodeFiles> {
+        self.shared
+            .code_files
+            .get_or_init(|| Arc::new(files))
+            .clone()
     }
 
     pub(super) fn sprint_turn(&self) -> &tokio::sync::Mutex<()> {

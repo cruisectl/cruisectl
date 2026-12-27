@@ -185,6 +185,7 @@ fn snapshot() -> Snapshot {
         }],
         texts: vec![kept_text()],
         reviews: vec![review_draft()],
+        last_looks: vec![last_look()],
         cancelled: vec![Cancelled {
             repo: "shop/pay".into(),
             run: 7,
@@ -674,6 +675,36 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
     (drafts, drafted.map(|answer| ToUi::Draft { ask: 1, answer }))
 }
 
+/// What the UI says and asks about the code of a pull request.
+fn for_code() -> [ToEngine; 2] {
+    let wish = FileWish {
+        pr: pr_id(),
+        head: sha(),
+        path: "src/tax.rs".into(),
+        line: 45,
+        text: Some("let tax = net * rate;".into()),
+    };
+    [
+        ToEngine::Seen {
+            pr: pr_id(),
+            head: sha(),
+        },
+        ToEngine::OpenFile {
+            ask: 1,
+            wish: Box::new(wish),
+        },
+    ]
+}
+
+fn found_files() -> [ToUi; 2] {
+    let found = FoundFile {
+        path: "/work/src/tax.rs".into(),
+        line: 45,
+        copy: Some("This is a copy.".into()),
+    };
+    [Ok(found), Err("You're offline.".into())].map(|answer| ToUi::File { ask: 1, answer })
+}
+
 #[test]
 fn a_changed_format_needs_a_new_sample() {
     check_that_the_sample_has_all_variants();
@@ -736,6 +767,7 @@ fn a_changed_format_needs_a_new_sample() {
                 request: Box::new(request),
             }).collect::<Vec<_>>()),
             json!(drafts),
+            json!(for_code()),
             json!(screens),
             json!(ToEngine::Sync),
             json!([Service::Jira, Service::Github].map(ToEngine::LoginChanged)),
@@ -752,6 +784,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(answers),
             json!(seen),
             json!(drafted),
+            json!(found_files()),
             json!(terminal::to_ui()),
             json!(story_answers().map(|answer| ToUi::NewStory { ask: 1, answer })),
             json!(post::to_ui()),

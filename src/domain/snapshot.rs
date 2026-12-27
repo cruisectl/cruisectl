@@ -8,9 +8,9 @@ use uuid::Uuid;
 use super::sprint_name::called;
 use super::work::WorkView;
 use super::{
-    Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, Person, Pr, Repo,
-    Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, Unsaved, UnsavedEdit,
-    UnsentPost, Verdict,
+    Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
+    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, Unsaved,
+    UnsavedEdit, UnsentPost, Verdict,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,6 +170,9 @@ pub struct Snapshot {
     pub texts: Vec<KeptText>,
     /// The notes of reviews that the user has not sent.
     pub reviews: Vec<ReviewDraft>,
+    /// Up to which commits the user has seen the changes of these pull requests.
+    #[serde(default)]
+    pub last_looks: Vec<LastLook>,
     pub cancelled: Vec<Cancelled>,
     /// One entry for each action.
     pub log: Vec<LogEntry>,

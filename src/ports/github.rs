@@ -185,6 +185,11 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// Reads a file as it is in this commit of a pull request.
+    async fn file_at(&self, _: &PrId, _commit: &Sha, _path: &str) -> Result<Vec<u8>, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// The user logged in or out, or changed the settings, so the next call needs
     /// the login that is there now.
     fn login_changed(&self) {}

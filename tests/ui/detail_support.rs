@@ -1,5 +1,6 @@
 //! A list that names what is under its cursor, and changes to the demo sprint.
 
+use cruisectl::demo;
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::{App, Effect};
@@ -216,6 +217,7 @@ pub fn read_older(ui: &mut Ui) {
     assert_eq!(at, Subject::Changes(pr_id(77)));
     let file = FileChange {
         path: "src/queue.rs".into(),
+        has_odd_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -229,6 +231,24 @@ pub fn read_older(ui: &mut Ui) {
     };
     let answer = Ok(Box::new(Content::Changes(changes)));
     ui.app.on_message(ToUi::Look { ask, at, answer });
+}
+
+/// Answers the questions of the view after so many seconds as the demo does, with other
+/// changes.
+pub fn read_later(ui: &mut Ui, seconds: i64, change: impl Fn(&mut Changes)) {
+    let now_then = now() + SignedDuration::from_secs(seconds);
+    let mut has_changes = false;
+    while let Some((ask, at)) = ui.looks_for(now_then) {
+        let answer = wait(demo::ports(now()).github.look(&at));
+        let mut content = answer.expect("the demo has it");
+        if let Content::Changes(changes) = &mut content {
+            has_changes = true;
+            change(changes);
+        }
+        let answer = Ok(Box::new(content));
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+    assert!(has_changes, "nobody asked for them");
 }
 
 /// Changes the files of a pull request, but nothing else.

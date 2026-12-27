@@ -78,6 +78,7 @@ fn every_cmd() -> Vec<Cmd> {
             PaneRight,
             NextChange,
             PreviousChange,
+            OnlyNew,
             Help,
             ToggleSprint,
             ToSprint,
