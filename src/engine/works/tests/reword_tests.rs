@@ -421,6 +421,8 @@ async fn what_the_user_wants_is_tried_only_once_more() {
         rejects("The story has none"),
         says("still_there"),
         rejects("It is right"),
+        says("still_there"),
+        rejects("It is right"),
     ];
     let (stage, id) = office(turns).await;
     until_disputed(&stage, id).await;
@@ -431,13 +433,9 @@ async fn what_the_user_wants_is_tried_only_once_more() {
     assert_eq!(jobs(&stage).len(), 6);
     // Now the reviewer looks at what the user has corrected, and no agent writes again.
     stage.wish(id, Wish::Go).await;
-    sleep(LONG).await;
-    let jobs = jobs(&stage);
-    let writers = jobs
-        .iter()
-        .skip(2)
-        .filter(|job| job.data["changes"].is_null());
-    assert_eq!(writers.count(), 2);
+    sleep(SHORT).await;
+    stage.until_held(id).await;
+    assert_eq!(jobs(&stage).len(), 7);
 }
 
 /// Each "go on" of the user starts an agent for the same commit again.
