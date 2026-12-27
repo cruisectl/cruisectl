@@ -2,6 +2,7 @@
 
 mod ai;
 mod github;
+mod issues;
 mod network;
 mod notifications;
 mod prepare;
@@ -115,7 +116,7 @@ impl Checker<'_> {
                 let message = format!("Tokens don't belong in this file. Run: {login}");
                 self.report(key.span().start, message);
             }
-            let is_github = key.get_ref() == "github";
+            let is_github = key.get_ref() == "github" || key.get_ref() == "issues";
             self.find_tokens_in(value, if is_github { GITHUB_LOGIN } else { login });
         }
     }
@@ -160,6 +161,7 @@ impl Checker<'_> {
             document,
             &[
                 "jira",
+                "issues",
                 "github",
                 "repos",
                 "ai",
@@ -177,6 +179,7 @@ impl Checker<'_> {
             .map_or_else(Vec::new, |value| self.repos(value));
         Config {
             jira: document.get("jira").and_then(|value| self.jira(value)),
+            issues: self.issues(document),
             github: self.github(document),
             repos,
             missing_repos: std::mem::take(&mut self.missing_repos),

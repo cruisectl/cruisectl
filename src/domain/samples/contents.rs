@@ -469,6 +469,7 @@ fn talk() -> Talk {
         edited_by: Some(alex()),
         kind: RemarkKind::Thread,
         at: at(1),
+        sent: None,
         text: "Why twice?".into(),
         answer,
         open: true,

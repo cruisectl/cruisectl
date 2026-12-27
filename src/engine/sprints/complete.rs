@@ -12,10 +12,12 @@ use crate::engine::text::one_line;
 use crate::ports::PortError;
 
 const CHANGED: &str = "The sprint changed in the meantime. Nothing was done. Look at it again.";
-const OTHER_NAME: &str = "That isn't the name of the sprint, so nothing was changed.";
+const OTHER_NAME: &str = "That isn't the name of the sprint, so nothing was changed. Write it as \
+    it is shown.";
 const NO_TARGET: &str = "The sprint for the open stories isn't on the board any more, so nothing \
     was changed. Pick another place.";
-const NOT_ACTIVE: &str = "This sprint isn't active, so it can't be completed.";
+const NOT_ACTIVE: &str = "This sprint isn't active, so it can't be completed. Look at the board \
+    again.";
 
 impl Engine {
     pub(super) async fn before_end(

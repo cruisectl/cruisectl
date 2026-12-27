@@ -39,7 +39,7 @@ const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
 /// The programs that can do a step of a work without anybody beside them.
-const ABLE: [Program; 2] = [Program::Claude, Program::OpenCode];
+const ABLE: [Program; 3] = [Program::Claude, Program::OpenCode, Program::Codex];
 
 impl Engine {
     /// Counts once this returns, also after a crash. The user sees it by then.
@@ -444,7 +444,8 @@ pub(super) fn program_of(agent: &str) -> Result<Program, String> {
     let mut able = ABLE.into_iter();
     able.find(|program| program.command() == agent)
         .ok_or_else(|| {
-            let able = ABLE.map(Program::command).join(" or ");
+            let [first @ .., last] = ABLE.map(Program::command);
+            let able = format!("{} or {last}", first.join(", "));
             let agent = clean(agent);
             format!("{agent} can't work on a story by itself yet, only {able} can.")
         })

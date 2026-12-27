@@ -57,14 +57,15 @@ pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, Prepared, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings,
-    Start, TestRun, Tested,
+    Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate, Reviewer, Script,
+    Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};

@@ -114,7 +114,9 @@ async fn a_draft_of_another_account_is_neither_shown_nor_sent() {
         panic!("not sent")
     };
     let theirs = StoryPage { id, ..page };
-    let why = "This wasn't sent to Jira, because the account changed.".into();
+    let why = "This wasn't sent to Jira, because the account changed. Log in as before if you \
+        still want it."
+        .into();
     assert_eq!(ask(&theirs).await, StoryAnswer::NotSent { id, why });
     assert_eq!(w.count("create"), 0);
     // It's safe on the disk, but not for the eyes of this account.

@@ -181,6 +181,8 @@ pub struct App {
     theme: Theme,
     time_zone: TimeZone,
     demo: bool,
+    /// The option of the profile for commands in a shell.
+    flags: String,
     mouse: bool,
     pages: Vec<Page>,
     /// Index of the open screen in `pages`.
@@ -298,6 +300,7 @@ impl App {
             theme: Theme::default(),
             time_zone: TimeZone::UTC,
             demo: false,
+            flags: String::new(),
             mouse: true,
             pages,
             open: 0,
@@ -368,6 +371,13 @@ impl App {
     #[must_use]
     pub fn for_demo(self, demo: bool) -> Self {
         Self { demo, ..self }
+    }
+
+    /// The option of the profile, with a space in front, or nothing.
+    #[must_use]
+    pub fn with_flags(self, flags: &str) -> Self {
+        let flags = flags.into();
+        Self { flags, ..self }
     }
 
     /// Whether the terminal sends clicks, which then can't select text there.
@@ -490,7 +500,7 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
-            ToUi::Bye => self.on_disconnect(),
+            ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }
     }

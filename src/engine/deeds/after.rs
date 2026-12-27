@@ -33,8 +33,10 @@ const LOOKS_FOR_MERGE: &[Duration] = &[
 ];
 /// With each fetch, so many of the deeds that GitHub has only taken so far.
 const MOST_AT_ONCE: usize = 5;
-const NOT_ARRIVED: &str = "GitHub didn't get this.";
-const NOT_DONE: &str = "GitHub took this, but didn't do it.";
+const NOT_ARRIVED: &str = "GitHub didn't get this. Try again.";
+/// cruisectl offers to delete a branch only once, right after the merge.
+const BRANCH_IS_THERE: &str = "GitHub didn't get this. Delete it on GitHub.";
+const NOT_DONE: &str = "GitHub took this, but didn't do it. Look at it on GitHub.";
 
 fn looks(deed: &Deed) -> &'static [Duration] {
     match deed {
@@ -172,6 +174,8 @@ impl Engine {
             Ok(Found::NotMade(None)) if is_certain && is_shown => {
                 let why = if trail.is_taken {
                     NOT_DONE
+                } else if matches!(deed, Deed::DeleteBranch { .. }) {
+                    BRANCH_IS_THERE
                 } else {
                     NOT_ARRIVED
                 };
