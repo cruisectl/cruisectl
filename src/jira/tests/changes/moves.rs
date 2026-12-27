@@ -161,18 +161,45 @@ async fn of_many_other_ways_only_some_are_named() {
     let change = to_status(1, TO_DO, &["4"]);
 
     let few = reader.jira.move_story(&change).await;
-    reader.fake.edit(|data| {
-        add_way(data, way("65", "Hold", None, ("65", "On hold")));
-        add_way(data, way("66", "Drop", None, ("66", "Dropped")));
-    });
+    let hold = way("65", "Hold", None, ("65", "On hold"));
+    reader.fake.edit(|data| add_way(data, hold));
+    let four = reader.jira.move_story(&change).await;
+    let drop = way("66", "Drop", None, ("66", "Dropped"));
+    reader.fake.edit(|data| add_way(data, drop));
     let many = reader.jira.move_story(&change).await;
 
     let text = "Jira's workflow has no way from To Do to Done. From To Do, it can go to \
         Blocked, Planned or Testing.";
     assert_eq!(few, refused(text));
     let text = "Jira's workflow has no way from To Do to Done. From To Do, it can go to \
+        Blocked, Planned, Testing or On hold.";
+    assert_eq!(four, refused(text));
+    let text = "Jira's workflow has no way from To Do to Done. From To Do, it can go to \
         Blocked, Planned, Testing or 2 others.";
     assert_eq!(many, refused(text));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_way_that_is_not_available_is_neither_taken_nor_named() {
+    let (reader, _) = Reader::once(Data::scrum()).await;
+    let way = |id, name, is_available| {
+        json!({
+            "id": id, "name": name, "to": {"id": id, "name": name},
+            "isAvailable": is_available,
+        })
+    };
+    let ways = [
+        way("4", "Done", false),
+        way("61", "Blocked", false),
+        way("62", "Planned", true),
+    ];
+    let ways = Reply::json(200, &json!({"transitions": ways}));
+    reader.fake.edit(|data| data.once(WAYS, ways));
+
+    let moved = reader.jira.move_story(&to_status(1, TO_DO, &["4"])).await;
+
+    let text = "Jira's workflow has no way from To Do to Done. From To Do, it can go to Planned.";
+    assert_eq!(moved, refused(text));
 }
 
 /// After a restart, the engine has stories before the first fetch is done.
