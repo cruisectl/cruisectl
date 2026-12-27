@@ -21,6 +21,7 @@ mod exact_files;
 mod examples;
 mod finish;
 mod forget;
+mod given;
 mod hidden;
 mod import;
 mod keep;
