@@ -65,9 +65,7 @@ fn a_comment_of_a_colleague_goes_to_the_agent_after_a_yes() {
     for size in [(80, 24), (140, 45)] {
         let mut ui = review(with_work(|_| {}), |_| {});
         ui.size = size;
-        // A small window has room for the first ones only.
-        let has_room = size.0 > 80;
-        assert_eq!(hints(&ui).contains("s Give to agent"), has_room);
+        assert!(hints(&ui).contains("s Give to agent"), "{}", hints(&ui));
         assert_eq!(asked_for(&ui.keys("s")), []);
         let text = words(&ui);
         for part in [

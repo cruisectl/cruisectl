@@ -324,6 +324,47 @@ fn an_action_for_a_row_that_is_gone_does_nothing() {
     assert_ne!(ui.bottom(), CHANGED);
 }
 
+/// The keys of the last line change with each action, so something else is there then.
+#[test]
+fn the_second_click_never_reaches_what_came_into_its_place() {
+    // The search would end at once.
+    for size in [(80, 24), (100, 24), (160, 45)] {
+        for command in [":work", ":board", ":backlog", ":pipelines"] {
+            let start = || {
+                let mut ui = open(command, snapshot());
+                ui.size = size;
+                ui
+            };
+            // A small window has no room for it everywhere.
+            if start().shows("/ Filter") {
+                let (mut once, mut twice) = (start(), start());
+                once.click("/ Filter");
+                twice.double_click("/ Filter");
+                assert_eq!(once.hints(), twice.hints(), "{command}");
+                twice.keys("x");
+                assert!(twice.shows("/x"), "{command}\n{}", twice.text());
+            }
+
+            // Nor would the way back open the next item.
+            for text in ["PAY-142", "PAY-129", "PAY-148", "Nightly"] {
+                let mut ui = start();
+                if !ui.shows(text) {
+                    continue;
+                }
+                ui.keys("/a");
+                ui.key(ENTER);
+                if !ui.shows(text) {
+                    continue;
+                }
+                ui.double_click(text);
+                ui.double_click("Esc Back");
+                assert!(!ui.shows("1 Overview"), "{command}\n{}", ui.text());
+                assert!(ui.shows("Filter: a"), "{command}\n{}", ui.text());
+            }
+        }
+    }
+}
+
 #[test]
 fn an_action_for_another_pull_request_or_tab_does_nothing() {
     let mut ui = detail(two_prs(), story(142));

@@ -783,11 +783,11 @@ fn the_menu_of_a_work_offers_nothing_for_the_code() {
     works_in(&mut s)[0].story = StoryKey("PAY-142".into());
     let mut ui = detail(s, story(142));
     ui.keys("1");
-    ui.right_click("Agent");
+    ui.right_click("Points");
     assert!(ui.shows(" the code"), "{}", ui.text());
     ui.key(ESC);
     ui.keys("3");
-    ui.right_click("Agent");
+    ui.right_click("claude");
     assert!(ui.shows("Go on (a)"), "{}", ui.text());
     assert!(!ui.shows(" the code"), "{}", ui.text());
     assert!(!ui.shows("Request changes"), "{}", ui.text());

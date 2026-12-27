@@ -1941,7 +1941,9 @@ fn no_entry_says_something_else_than_the_hint() {
             let first = what.split_whitespace().next().expect("a word");
             // On an own pull request, the form is only for a comment.
             let is_own = (what, &*text) == ("Review", "comment on the code");
-            let is_same = text.contains(&first.to_lowercase()) || is_own;
+            // The next step can say why.
+            let is_step = (what, &*text) == ("Give your review", "approve the code");
+            let is_same = text.contains(&first.to_lowercase()) || is_own || is_step;
             assert!(is_same, "{name}: {offer} {entry:?}");
         }
     });
