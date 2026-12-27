@@ -189,8 +189,8 @@ mod tests {
     #[test]
     fn harmless_texts_stay() {
         let end = || with(|end| end.answer = Some(json!({"plan": "Add it."})));
-        assert!(checked(end(), Ok(logins())) == end());
-        assert!(checked(end(), Ok(LoginValues::default())) == end());
+        assert_eq!(checked(end(), Ok(logins())), end());
+        assert_eq!(checked(end(), Ok(LoginValues::default())), end());
     }
 
     /// Nobody may take silence for a no.

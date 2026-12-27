@@ -10,6 +10,8 @@ use crate::git::{Commit, Held, IsIn, WorkFolder};
 
 const VALUE: &str = "made-up-value-0123456789";
 
+type Change = fn(&World, &WorkFolder);
+
 fn is_in() -> IsIn {
     Arc::new(|text| {
         let mut parts = text.windows(VALUE.len());
@@ -37,8 +39,7 @@ async fn all_that_a_push_would_send_is_searched() {
     let folder = world.create().await;
     let path = folder.path().to_path_buf();
     let saved = world.save();
-    type Case = fn(&World, &WorkFolder);
-    let cases: [(&str, Case); 7] = [
+    let cases: [(&str, Change); 7] = [
         ("a file", |_, folder| {
             fs::write(folder.path().join("a.rs"), format!("x{VALUE}y")).expect("write");
         }),
