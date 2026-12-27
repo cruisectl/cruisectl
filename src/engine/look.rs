@@ -10,10 +10,10 @@ const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
     /// Works are here, and what a proof needs is in their folder and in the logs of GitHub.
-    /// Jira knows where a story goes. For the rest it asks GitHub, but not as long as for a
-    /// sync: somebody waits for it. Nothing of it is kept but a plan for a merge, whose
-    /// question needs it, and that nobody may ask now: an open view asks again and again.
-    /// The error is for the user.
+    /// Jira knows where a story goes, and a report needs all of them. For the rest it asks
+    /// GitHub, but not as long as for a sync: somebody waits for it. Nothing of it is kept
+    /// but a plan for a merge, whose question needs it, and that nobody may ask now: an open
+    /// view asks again and again. The error is for the user.
     pub async fn look_at(&self, at: Subject) -> Result<Box<Content>, String> {
         match &at {
             Subject::Work(work) => {
@@ -33,6 +33,10 @@ impl Engine {
         if let Subject::ToReview { story, repo } = at {
             let to = self.story_to_review(story, repo).await?;
             return Ok(Box::new(Content::ToReview(to)));
+        }
+        if let Subject::Report(of) = at {
+            let report = self.report_of(of).await?;
+            return Ok(Box::new(Content::Report(Box::new(report))));
         }
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();

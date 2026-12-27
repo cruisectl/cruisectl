@@ -158,6 +158,14 @@ pub enum GitError {
     Rejected(String),
     #[error("Git failed: {0}")]
     Failed(String),
+    /// Without this note, nobody knows whether something of a setup is left. Only the user can
+    /// judge that then.
+    #[error(
+        "Could not read the note about the setup, {}: {why}. Undo what the setup may have changed \
+         in the work folder, delete this note, and go on.",
+        path.display()
+    )]
+    SetupNote { path: PathBuf, why: String },
     #[error("Could not use {}: {why}.", path.display())]
     File { path: PathBuf, why: String },
 }

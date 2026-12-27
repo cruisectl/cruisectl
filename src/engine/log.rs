@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use tracing::{Level, Subscriber};
 
+use crate::cli::VERSION;
 use crate::secrets::{Secret, redact};
 
 const KEPT_FILES: usize = 7;
@@ -22,6 +23,13 @@ const TAIL_LINES: usize = 10;
 pub(crate) const CRASH: &str = "something went wrong at ";
 /// Where that entry is written.
 pub(crate) const CRASH_FILE: &str = "src/engine/lifecycle.rs";
+/// Around the version in the entries that say which build writes from there on: the first
+/// one of an engine, and the first one of each new file.
+pub(crate) const ENGINE: &str = "engine ";
+pub(crate) const STARTED: &str = " started";
+pub(crate) const GOES_ON: &str = " goes on";
+/// Where these entries are written.
+pub(crate) const BUILD_FILES: [&str; 2] = [CRASH_FILE, "src/engine/log.rs"];
 /// How many of the newest files [`recent`] reads, and how much of the end of each.
 const RECENT_FILES: usize = 2;
 const RECENT_BYTES: u64 = 1024 * 1024;
@@ -106,8 +114,10 @@ impl Write for DailyLog {
         // If the new file cannot be opened, the old one goes on, and the next
         // entry tries again.
         if day != self.day
-            && let Ok(file) = open_day(&self.folder, day)
+            && let Ok(mut file) = open_day(&self.folder, day)
         {
+            // Without it, only a report about a problem says less.
+            let _ = file.write_all(build_that_goes_on().as_bytes());
             self.file = file;
             self.day = day;
         }
@@ -119,6 +129,12 @@ impl Write for DailyLog {
     fn flush(&mut self) -> io::Result<()> {
         self.file.flush()
     }
+}
+
+/// Looks like any other entry, which can't be written from in here.
+fn build_that_goes_on() -> String {
+    let (now, file, line) = (Timestamp::now(), file!(), line!());
+    format!("{now}  INFO {file}:{line}: {ENGINE}{VERSION}{GOES_ON}\n")
 }
 
 /// Indents all lines of an entry but the first, so that no text from outside can look
@@ -174,25 +190,22 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// The newest lines of the log, oldest first.
+/// The newest lines of a file of the log, oldest first.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Recent {
     pub text: String,
-    /// Whether the files have older lines too, which nobody has read.
+    /// Whether the file has older lines too, which nobody has read.
     pub is_cut: bool,
 }
 
-/// The end of the newest files. `None` if there is no file yet.
-pub(crate) fn recent(folder: &Path) -> io::Result<Option<Recent>> {
+/// The ends of the newest files, the oldest first.
+pub(crate) fn recent(folder: &Path) -> io::Result<Vec<Recent>> {
     let files = files(folder)?;
     let newest = &files[files.len().saturating_sub(RECENT_FILES)..];
-    let mut recent = Recent::default();
-    for file in newest {
-        let Recent { text, is_cut } = end_of(file, RECENT_BYTES)?;
-        recent.text += &text;
-        recent.is_cut |= is_cut;
-    }
-    Ok((!files.is_empty()).then_some(recent))
+    newest
+        .iter()
+        .map(|file| end_of(file, RECENT_BYTES))
+        .collect()
 }
 
 /// At most so many bytes from the end of the file, without half a line at the start.
@@ -291,7 +304,8 @@ mod tests {
         assert_eq!(names.len(), 7, "{names:?}");
         assert_eq!(names[0], "engine-2026-12-03.log");
         let last = folder.path().join(&names[6]);
-        assert_eq!(fs::read_to_string(&last).expect("read"), "day 9\n");
+        let text = fs::read_to_string(&last).expect("read");
+        assert!(text.ends_with("\nday 9\n"), "{text}");
         let mode = last.metadata().expect("metadata").permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         assert!(other.exists(), "other files stay");
@@ -333,7 +347,35 @@ mod tests {
         writeln!(log, "free").expect("should write");
 
         assert_eq!(fs::read_to_string(first).expect("read"), "blocked\n");
-        assert_eq!(fs::read_to_string(second).expect("read"), "free\n");
+        let text = fs::read_to_string(second).expect("read");
+        assert!(text.ends_with("\nfree\n"), "{text}");
+        assert!(!text.contains("blocked"), "{text}");
+    }
+
+    /// The start of an engine can be many files ago.
+    #[test]
+    fn a_new_day_begins_with_the_build_that_writes() {
+        let folder = TempDir::new().expect("temp dir");
+        let mut log = open(&folder);
+        writeln!(log, "one").expect("should write");
+        DAY.set(2);
+        writeln!(log, "two").expect("should write");
+        writeln!(log, "three").expect("should write");
+
+        let read = |day| {
+            let file = folder.path().join(format!("engine-2026-12-0{day}.log"));
+            fs::read_to_string(file).expect("read")
+        };
+        assert_eq!(read(1), "one\n", "the start says it itself");
+        let text = read(2);
+        let (first, rest) = text.split_once('\n').expect("a line");
+        let (time, entry) = first.split_once("  INFO ").expect("its level");
+        time.parse::<Timestamp>().expect("a time");
+        let entry = entry.strip_prefix("src/engine/log.rs:").expect("its place");
+        let (line, message) = entry.split_once(": ").expect("a message");
+        line.parse::<u32>().expect("a number");
+        assert_eq!(message, format!("engine {VERSION} goes on"));
+        assert_eq!(rest, "two\nthree\n");
     }
 
     #[test]
@@ -369,9 +411,9 @@ mod tests {
     }
 
     fn read_recent(folder: &TempDir) -> String {
-        let recent = recent(folder.path()).expect("read").expect("a file");
-        assert!(!recent.is_cut);
-        recent.text
+        let files = recent(folder.path()).expect("read");
+        assert!(files.iter().all(|file| !file.is_cut));
+        files.into_iter().map(|file| file.text).collect()
     }
 
     #[test]
@@ -411,7 +453,10 @@ mod tests {
             writeln!(log, "day {day}").expect("write");
         }
 
-        assert_eq!(read_recent(&folder), "day 2\nday 3\n");
+        let text = read_recent(&folder);
+        let is_mine = |line: &&str| line.starts_with("day");
+        let days: Vec<_> = text.lines().filter(is_mine).collect();
+        assert_eq!(days, ["day 2", "day 3"]);
     }
 
     #[test]
@@ -447,7 +492,9 @@ mod tests {
         assert!(new.ends_with("line 12"), "{new}");
         DAY.set(2);
         writeln!(log, "tomorrow").expect("write");
-        assert_eq!(mark.new_lines(folder.path()).expect("read"), "tomorrow");
-        assert_eq!(nothing.new_lines(folder.path()).expect("read"), "tomorrow");
+        for mark in [mark, nothing] {
+            let new = mark.new_lines(folder.path()).expect("read");
+            assert!(new.ends_with(" goes on\ntomorrow"), "{new}");
+        }
     }
 }

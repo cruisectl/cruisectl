@@ -21,7 +21,7 @@ const LARGE: (u16, u16) = (160, 45);
 type Drop = (fn() -> Ui, &'static str, &'static str);
 /// One of each kind.
 const DROPS: [Drop; 3] = [
-    (board, "PAY-155", "Done  "),
+    (board, "PAY-155", "Done 1"),
     (tall, "PAY-155", "PAY-142"),
     (tall, "PAY-155", "Sprint 43  2"),
 ];
@@ -84,7 +84,7 @@ fn a_dropped_card_asks_like_its_key() {
         ui.keys("L")
     };
     let mut ui = board();
-    let sent = drag(&mut ui, "PAY-129", "Done  ");
+    let sent = drag(&mut ui, "PAY-129", "Done 1");
     assert_eq!(sent, by_key);
     assert_eq!(sent, [move_to(1, "PAY-129", "Done")]);
 
@@ -457,7 +457,7 @@ fn a_question_that_comes_up_cancels_the_drag() {
 
 #[test]
 fn a_story_that_is_gone_cancels_the_drag() {
-    for (mut ui, to) in [(board(), "Done  "), (tall(), "PAY-142")] {
+    for (mut ui, to) in [(board(), "Done 1"), (tall(), "PAY-142")] {
         let place = carry(&mut ui, "PAY-155", to);
         let mut data = snapshot();
         data.stories.retain(|story| story.key.0 != "PAY-155");

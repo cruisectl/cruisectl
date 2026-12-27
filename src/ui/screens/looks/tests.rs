@@ -355,3 +355,21 @@ fn what_nobody_has_read_goes_before_an_update() {
     let later = looks.due(&wanted(), at(141));
     assert_eq!(later, None, "the second one was asked for once");
 }
+
+/// To read the Markdown of all comments takes too long to do it for each frame.
+#[test]
+fn the_names_of_comments_are_worked_out_once_for_each_talk() {
+    let mut looks = Looks::default();
+    looks.ask(1, talk(1), &[], at(100));
+    looks.answer(1, Ok(content(false)));
+    assert!(looks.posted(&pr_id(1), None).is_some());
+    let is_there = |looks: &Looks| looks.known[0].names.get().is_some();
+    assert!(is_there(&looks));
+
+    looks.ask(2, talk(1), &[], at(130));
+    looks.answer(2, Ok(content(false)));
+    assert!(is_there(&looks), "nothing is new");
+    looks.ask(3, talk(1), &[], at(160));
+    looks.answer(3, Ok(content(true)));
+    assert!(!is_there(&looks), "the names are of the talk before");
+}

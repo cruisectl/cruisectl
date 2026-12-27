@@ -123,15 +123,22 @@ impl State {
             }
             Progress::Failed(failure) => failure,
         };
-        let is_made = change.steps.is_empty()
-            || self.worked(&change, &failure, checked)
-            || self.is_there(&change, &failure, checked);
+        let is_there = self.is_there(&change, &failure, checked);
+        let is_made =
+            change.steps.is_empty() || self.worked(&change, &failure, checked) || is_there;
         let outcome = if change.steps.is_empty() {
             self.complete(&change)
         } else {
             self.fail(&change, &failure, checked)
         };
-        self.log_end(id, &change.label, &text::result(&outcome));
+        // What was like this before has no way back, and an undo never has one.
+        let is_same = change.back.is_none() && change.undoes.is_none();
+        let result = if matches!(outcome, ActionOutcome::Done(_)) && (is_there || is_same) {
+            text::NOTHING_CHANGED.into()
+        } else {
+            text::result(&outcome)
+        };
+        self.log_end(id, &change.label, &result);
         let is_unseen = self.is_unseen(&change, &failure, checked);
         if is_made {
             self.drop_after(&change.refused_keys());
@@ -155,7 +162,7 @@ impl State {
     fn complete(&mut self, change: &Change) -> ActionOutcome {
         let stories = &self.board.stories;
         let back = change.back.clone().map(|back| back.after(stories));
-        let undo = back.map(|back| Undo::of(change, back));
+        let undo = back.map(|back| Undo::of(change, self.log.id_of(change.id), back));
         // After a plain refusal, the user may try the same undo again.
         let is_refused = change.done.is_empty() && !change.refused.is_empty();
         self.update_undo(change, undo, !is_refused);
@@ -195,7 +202,8 @@ impl State {
         // After a plain refusal, the user may try the same undo again.
         let spent =
             worked || failure.is_changed() || !change.done.is_empty() || (unclear && in_part);
-        self.update_undo(change, made.map(|back| Undo::of(change, back)), spent);
+        let undo = made.map(|back| Undo::of(change, self.log.id_of(change.id), back));
+        self.update_undo(change, undo, spent);
         if worked {
             if let Some(Step::Move { key, to, .. }) = step
                 && let Some(story) = find(&self.board.stories, key)

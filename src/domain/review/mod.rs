@@ -245,7 +245,7 @@ impl Said {
         self.0.ends_with('…')
     }
 
-    fn cut_at(text: &str, most: usize) -> Option<Self> {
+    pub(in crate::domain) fn cut_at(text: &str, most: usize) -> Option<Self> {
         let line = Self::whole(text);
         if !line.contains(char::is_alphanumeric) {
             return None;

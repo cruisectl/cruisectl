@@ -47,7 +47,7 @@ fn own(program: Program) -> &'static [&'static str] {
             // It can use the login of the GitHub CLI.
             "GH_CONFIG_DIR",
         ],
-        Program::OpenCode => &[],
+        Program::OpenCode | Program::Codex => &[],
     }
 }
 
@@ -94,6 +94,7 @@ fn risky(program: Program) -> &'static [&'static str] {
             "OPENCODE_CONFIG_CONTENT",
             "OPENCODE_PERMISSION",
         ],
+        Program::Codex => &[],
     }
 }
 
@@ -162,6 +163,18 @@ impl Environment {
         let names = names.chain(more.iter().map(String::as_str));
         let values = names.filter_map(|name| Some((name.into(), self.get(name)?.into())));
         values.collect()
+    }
+
+    /// So that no proxy gets what goes to an address of this computer.
+    pub(super) fn no_proxy_here(&self) -> Vec<(&'static str, OsString)> {
+        // A program looks at one of them, and nobody knows at which one.
+        let known = ["no_proxy", "NO_PROXY"].map(|name| self.get(name).unwrap_or_default());
+        let mut all: OsString = "127.0.0.1,localhost".into();
+        for value in known.into_iter().filter(|value| !value.is_empty()) {
+            all.push(",");
+            all.push(value);
+        }
+        vec![("no_proxy", all.clone()), ("NO_PROXY", all)]
     }
 
     /// What is set and would change the login or the safeguards of the program.

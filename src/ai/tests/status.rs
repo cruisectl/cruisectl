@@ -48,6 +48,29 @@ async fn an_installed_program_shows_its_version_and_login() {
     }
 }
 
+/// Nobody should have to install it only to hear that.
+#[tokio::test]
+async fn codex_can_not_write_yet_and_is_not_even_asked_for_its_version() {
+    let fake = Fake::new(Kind::Claude);
+    let mut choice = fake.choice();
+    choice.program = Program::Codex;
+    choice.allowed = vec![Program::Codex];
+    let problem = AiError::NotYet(Program::Codex);
+    assert_eq!(
+        problem.to_string(),
+        "Codex can't write stories yet. Choose another AI program."
+    );
+
+    let status = crate::ai::status(&fake.host(), &choice).await;
+    let asked = run(&fake.host(), &choice, &job(), &CancellationToken::new()).await;
+
+    assert_eq!(
+        (status.version, status.problem),
+        (None, Some(problem.clone()))
+    );
+    assert_eq!(asked.err(), Some(problem));
+}
+
 #[tokio::test]
 async fn a_missing_login_shows() {
     for kind in Kind::ALL {

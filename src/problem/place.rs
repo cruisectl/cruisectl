@@ -51,10 +51,26 @@ fn short(file: &str) -> Option<&str> {
     let short = if file.starts_with("src/") || file.starts_with("tests/") {
         file
     } else {
-        after("/registry/src/").or_else(|| after("/rustc/"))?
+        let library = after("/registry/src/").map(|file| in_our_package(file).unwrap_or(file));
+        library.or_else(|| after("/rustc/"))?
     };
     let is_usual = |c: char| c.is_ascii_alphanumeric() || "_-+./".contains(c);
     (short.chars().all(is_usual) && !short.contains("..")).then_some(short)
+}
+
+/// The path inside our own package. Cargo builds it like a library if it comes from a
+/// registry. The log can have lines of other versions, so any version counts.
+fn in_our_package(file: &str) -> Option<&str> {
+    let (package, path) = file.split_once('/')?;
+    let version = package.strip_prefix(concat!(env!("CARGO_PKG_NAME"), "-"))?;
+    // The name of another package can go on with a number too, as in `name-2-1.0.0`.
+    let mut numbers = version.splitn(3, '.');
+    let mut is_number = || {
+        numbers
+            .next()
+            .is_some_and(|part| part.parse::<u64>().is_ok())
+    };
+    (is_number() && is_number()).then_some(path)
 }
 
 #[cfg(test)]
@@ -81,6 +97,22 @@ mod tests {
             (
                 "/home/a/registry/src/secret/.cargo/registry/src/index/c-1.0.0/src/lib.rs:5",
                 "c-1.0.0/src/lib.rs:5",
+            ),
+            (
+                "/home/alex/.cargo/registry/src/index/cruisectl-0.1.0/src/engine/sync.rs:81",
+                "src/engine/sync.rs:81",
+            ),
+            (
+                "/home/alex/.cargo/registry/src/index/cruisectl-more-0.1.0/src/engine/sync.rs:81",
+                "cruisectl-more-0.1.0/src/engine/sync.rs:81",
+            ),
+            (
+                "/home/alex/.cargo/registry/src/index/cruisectl-2-1.0.0/src/engine/sync.rs:81",
+                "cruisectl-2-1.0.0/src/engine/sync.rs:81",
+            ),
+            (
+                "/home/alex/.cargo/registry/src/index/other-0.1.0/src/engine/sync.rs:81",
+                "other-0.1.0/src/engine/sync.rs:81",
             ),
             (
                 "/rustc/0a1b2c/library/core/src/option.rs:7:1",

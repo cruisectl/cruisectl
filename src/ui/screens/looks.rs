@@ -1,6 +1,8 @@
 //! What is read from GitHub only while somebody looks at it: when to ask for it,
 //! and the last answers.
 
+use std::cell::OnceCell;
+
 use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
@@ -8,9 +10,10 @@ use super::words::{LOADING, age};
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run,
-    Since, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, Person, PrId,
+    Run, Since, Subject, Talk,
 };
+use crate::ui::forms::posting::{Names, Posted};
 use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
@@ -34,6 +37,8 @@ struct Look {
     asked: Timestamp,
     /// With the time that it is from.
     content: Option<(Box<Content>, Timestamp)>,
+    /// Those of the talk in `content`, once somebody has asked for them.
+    names: OnceCell<Names>,
     /// Why the last question brought nothing.
     problem: Option<String>,
 }
@@ -97,6 +102,7 @@ impl Looks {
             at: at.clone(),
             asked: now,
             content: None,
+            names: OnceCell::new(),
             problem: None,
         };
         self.known.push(Look {
@@ -153,6 +159,9 @@ impl Looks {
                 let had_problem = look.problem.take().is_some();
                 let is_same = matches!(&look.content, Some((old, _)) if *old == content);
                 look.content = Some((content, look.asked));
+                if !is_same {
+                    look.names = OnceCell::new();
+                }
                 had_problem || !is_same
             }
             Err(why) => {
@@ -223,6 +232,17 @@ impl Looks {
             Content::Talk(talk) => Some(talk),
             _ => None,
         }
+    }
+
+    /// The same talk, to see what this user has answered there.
+    pub fn posted<'a>(&'a self, pr: &PrId, me: Option<&'a Person>) -> Option<Posted<'a>> {
+        let talk = self.talk(pr)?;
+        let names = &self.find(&Subject::Talk(pr.clone()))?.names;
+        Some(Posted {
+            talk,
+            names: names.get_or_init(|| Names::of(talk)),
+            me,
+        })
     }
 
     pub fn failure(&self, run: &Run) -> Option<&Failure> {

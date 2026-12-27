@@ -2,6 +2,7 @@
 //! own; this one only passes them on.
 
 use std::future::{Ready, ready};
+use std::ops::Range;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -14,13 +15,13 @@ use super::repos::{Lists, Watched};
 use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
-    changes, deeds, deployments, failure, file, merge_plan, now, repos, talk, texts, workflows,
-    writers,
+    activity, changes, deeds, deployments, failure, file, merge_plan, now, repos, talk, texts,
+    workflows, writers,
 };
 use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
 use crate::ports::{
-    AboutRepo, DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT,
-    LoginProblem, PortError, PrTexts, Sent, other_login,
+    AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
+    LOOK_LIMIT, LoginProblem, PortError, PrTexts, Sent, other_login,
 };
 
 /// The engine waits longer than all that a deed or a look can take here.
@@ -107,6 +108,9 @@ impl GitHubCloud {
                 Err(Failed::NotSent("GitHub doesn't know works.".into()))
             }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
+            Subject::Report(_) => Err(Failed::NotSent(
+                "GitHub doesn't know the whole report.".into(),
+            )),
         }
     }
 }
@@ -143,6 +147,11 @@ impl GitHub for GitHubCloud {
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
         Ok(texts::read(&self.reader().for_user(), pr).await?)
+    }
+
+    async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        let watched = self.lists.watched();
+        Ok(activity::read(&self.reader(), &watched, &time).await?)
     }
 
     async fn file_at(&self, pr: &PrId, commit: &Sha, path: &str) -> Result<Vec<u8>, PortError> {

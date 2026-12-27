@@ -15,6 +15,9 @@ use works::{held_works, item_of_work, open_works, works_under_way, works_waiting
 use super::work::WorkId;
 use super::{MergeState, Pr, PrId, Readiness, Review, Snapshot, Story, StoryKey, Verdict, checks};
 
+/// The reason of what has begun, but where nothing goes on.
+pub const IN_PROGRESS: &str = "in progress";
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ItemRef {
     Story(StoryKey),
@@ -252,7 +255,7 @@ fn idle_story(s: &Index, story: &Story) -> WorkItem {
     let reason = if all_merged {
         "merged, not done yet"
     } else {
-        "in progress"
+        IN_PROGRESS
     };
     story_item(story, reason)
 }
@@ -260,7 +263,7 @@ fn idle_story(s: &Index, story: &Story) -> WorkItem {
 fn idle_own_prs(s: &Index) -> Vec<WorkItem> {
     let mut items: Vec<WorkItem> = followed_prs(s)
         .filter(|(item, pr)| matches!(item, ItemRef::Pr(_)) && !is_with_agent(s, pr))
-        .map(|(item, _)| work_item(item, "in progress", Timestamp::MAX))
+        .map(|(item, _)| work_item(item, IN_PROGRESS, Timestamp::MAX))
         .collect();
     items.sort_by(|a, b| a.item.cmp(&b.item));
     items
