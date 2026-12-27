@@ -18,7 +18,8 @@ and the code. `12 +` is new, `-12 -` is gone, and `12  ` didn't change. `about` 
 the lines that are meant, or null if nobody knows them. With `lines_have_changed`, the code is \
 different now, and you can't see how. You see no other code, no pictures and no pages behind \
 links. Where a text ends with `[cut here]`, the rest was too long. `(hidden)` stands for something \
-that looks like a secret, such as a token. `left_out` names what you didn't get.
+that looks like a secret, such as a token, or in an address for a variable. In texts, but not in \
+lines, `~/` can stand for the home folder of any user. `left_out` names what you didn't get.
 
 Give one answer for each thread, by its `number`. If several remarks wait in it, answer all of \
 them in one.

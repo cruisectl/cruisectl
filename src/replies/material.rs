@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{ReplyGap, ThreadGap, ToAnswer};
 use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
-use crate::domain::pr_text::without_secrets;
+use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::{Person, Remark, Row, RowKind, Thread};
 use crate::git::{begins_key, is_private};
 
@@ -168,7 +168,7 @@ impl<'a> Shown<'a> {
         let gaps = gaps.into_iter().filter(|(_, is_there)| *is_there);
         Self {
             thread,
-            path: path.map(|path| without_secrets(&clean(path))),
+            path: path.map(|path| code_without_secrets(&clean(path))),
             lines,
             remarks,
             gaps: gaps.map(|(gap, _)| gap).collect(),
@@ -305,7 +305,7 @@ fn lines(rows: &[Row]) -> (Vec<String>, bool) {
         let line = format!(
             "{}{sign}{}",
             number.unwrap_or_default(),
-            without_secrets(code)
+            code_without_secrets(code)
         );
         let Some(rest) = room.checked_sub(length(&line) + AROUND_LINE) else {
             is_missing = true;

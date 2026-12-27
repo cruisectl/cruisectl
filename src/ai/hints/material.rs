@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{CRITERIA, ToReviewWithHints};
 use crate::ai::{length, start};
-use crate::domain::pr_text::without_secrets;
+use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, HintGap, HintLine, Hunk, LeftOut, NoLines, Row,
     RowKind, Side, StoryDetails, is_cut, missing, plain_without_names,
@@ -111,7 +111,7 @@ impl<'a> Material<'a> {
         let mut room = LEFT_OUT;
         let mut names = Vec::new();
         for gap in &self.gaps {
-            let words = without_secrets(&gap.words());
+            let words = code_without_secrets(&gap.words());
             let Some(rest) = room.checked_sub(size_of(&words)) else {
                 names.push(format!("and {} more", self.gaps.len() - names.len()));
                 break;
@@ -195,13 +195,13 @@ impl<'a> Shown<'a> {
         }
         let mut shown = Self {
             file,
-            path: without_secrets(&file.path),
-            old_path: file.old_path.as_deref().map(without_secrets),
+            path: code_without_secrets(&file.path),
+            old_path: file.old_path.as_deref().map(code_without_secrets),
             lines: Vec::new(),
             is_cut: false,
         };
         for hunk in hunks {
-            shown.lines.push((None, without_secrets(&hunk.header)));
+            shown.lines.push((None, code_without_secrets(&hunk.header)));
             hunk.lines.iter().for_each(|row| shown.add(row));
         }
         Ok(shown)
@@ -220,7 +220,7 @@ impl<'a> Shown<'a> {
         };
         let (code, is_cut) = row.code();
         self.is_cut |= is_cut;
-        let code = without_secrets(&code.replace('\t', "    "));
+        let code = code_without_secrets(&code.replace('\t', "    "));
         let end = if is_cut { CUT } else { "" };
         let line = number.map(|number| HintLine { side, number });
         let name = line.map(name_of).unwrap_or_default();

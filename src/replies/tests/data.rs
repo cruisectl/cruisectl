@@ -368,6 +368,9 @@ fn our_instructions_hold_nothing_of_the_pull_request() {
     for foreign in ["zebra", "Pay by card", "Adds Visa", "src/pay.rs"] {
         assert!(!job.instructions.contains(foreign), "{foreign}");
     }
+    // Some programs would read the file that is named after it.
+    let mut names = job.instructions.split('@').skip(1);
+    assert!(!names.any(|name| name.starts_with(char::is_alphanumeric)));
 }
 
 #[test]
@@ -383,7 +386,7 @@ fn a_token_is_hidden_wherever_it_stands() {
             RowKind::Added,
             None,
             Some(1),
-            &format!("key = {token}"),
+            &format!("COPY {token} /root/a"),
         )],
         ..asked("a", ANNA, &format!("Why {token}?"))
     };
@@ -402,7 +405,10 @@ fn a_token_is_hidden_wherever_it_stands() {
     assert!(!whole.contains(&token), "{whole}");
     assert_eq!(whole.matches("(hidden)").count(), 5, "{whole}");
     assert_eq!(data["threads"][0]["path"], "keys/(hidden)/a.rs");
-    assert_eq!(data["threads"][0]["lines"], json!(["1 +key = (hidden)"]));
+    assert_eq!(
+        data["threads"][0]["lines"],
+        json!(["1 +COPY (hidden) /root/a"])
+    );
 }
 
 #[test]
