@@ -47,7 +47,8 @@ async fn a_changed_story_is_not_taken_back() {
 
     for confirmed in [false, true] {
         let answer = a.ask(back(id, confirmed)).await;
-        let why = "Somebody has changed PAY-201 since it was created, so it stays.";
+        let why =
+            "Somebody has changed PAY-201 since it was created, so it stays. Look at it first.";
         assert_eq!(answer, StoryAnswer::Stays(why.into()));
     }
     assert!(has_story(&a));
@@ -60,7 +61,8 @@ async fn a_lost_answer_to_a_deletion_is_not_repeated() {
 
     let answer = a.ask(back(id, true)).await;
 
-    let why = "Jira's answer got lost, so it's unclear whether PAY-201 is deleted.";
+    let why = "Jira's answer got lost, so it's unclear whether PAY-201 is deleted. Look at it in \
+        Jira.";
     assert_eq!(answer, StoryAnswer::Stays(why.into()));
     wait_ms(120_000).await;
     assert_eq!(a.w.count("delete"), 1);

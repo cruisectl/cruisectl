@@ -14,9 +14,10 @@ use crate::ports::{
 use crate::store::wipe_tests::files_hold;
 use jiff::{SignedDuration, Timestamp};
 
-const NOT_SENT: &str = "This wasn't sent to Jira, because the account changed.";
+const NOT_SENT: &str = "This wasn't sent to Jira, because the account changed. Log in as before \
+    if you still want it.";
 const UNCLEAR: &str = "The account changed before Jira had answered, so it's unclear whether this \
-    worked.";
+    worked. Look at it in Jira.";
 
 const NOT_PINNED: &str = "the engine has to use the login that it looked at";
 

@@ -39,10 +39,12 @@ use crate::ports::{Jira, PortError};
 use crate::story_draft::{Draft, DraftStage, Removal};
 
 pub(super) const NO_DRAFTS: &str = "Stories can't be written here.";
-const GONE: &str = "This story isn't here any more. It was thrown away, or Jira has it.";
-const IS_SENT: &str = "This story is on its way to Jira, so it can't be changed now.";
-const CHANGED_ELSEWHERE: &str =
-    "This story was changed in another window meanwhile, so it was not thrown away.";
+const GONE: &str = "This story isn't here any more. It was thrown away, or Jira has it. \
+    Look for it on the board.";
+const IS_SENT: &str = "This story is on its way to Jira, so it can't be changed now. Look at \
+    it again in a moment.";
+const CHANGED_ELSEWHERE: &str = "This story was changed in another window meanwhile, so it was \
+    not thrown away. Look at it again first.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 pub(super) type Account = Option<JiraAccount>;

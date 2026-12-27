@@ -195,7 +195,10 @@ async fn sessions_end_with_the_engine_and_can_be_resumed_once() {
     );
     let new = match both {
         (Ok(new), Err(why)) | (Err(why), Ok(new)) => {
-            assert_eq!(why, "This session can't be resumed.");
+            assert_eq!(
+                why,
+                "This session can't be resumed. Look at :agents: it may run already."
+            );
             new
         }
         other => panic!("one of them should start: {other:?}"),
@@ -206,7 +209,14 @@ async fn sessions_end_with_the_engine_and_can_be_resumed_once() {
     let expected = (Actor::Me, "resume claude", "Started.");
     assert_eq!(log(&snapshot).last(), Some(&expected));
     let again = engine.start_session(resume()).await;
-    assert_eq!(again, Err("This session can't be resumed.".into()));
+    assert_eq!(
+        again,
+        Err(
+            "This session can't be resumed. Look at :agents: it may run \
+        already."
+                .into()
+        )
+    );
     close(&engine).await;
 }
 

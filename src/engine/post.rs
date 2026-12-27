@@ -18,14 +18,15 @@ pub use self::desk::Posts;
 use self::desk::{PostEntry, new_draft};
 use super::Engine;
 use super::create::{Account, Left, end_aside, on_disk, set_aside};
-use super::text::SLOW_DISK;
+use super::text::SLOW_DISK_NOW;
 use super::trouble::Source;
 use crate::domain::{KnownText, PostAnswer, PostForm, PostKind, PostPage, PostRequest, StoryKey};
 use crate::ports::{OpenPost, PortError};
 use crate::story_draft::{EditedPost, PostDraft, PostState};
 
 const NO_DRAFTS: &str = "Comments can't be written here.";
-const GONE: &str = "This isn't here any more. Jira has it, or it was thrown away.";
+const GONE: &str = "This isn't here any more. Jira has it, or it was thrown away. Look at \
+    the story.";
 const IS_SENT: &str = "This is on its way to Jira. Try again in a moment.";
 const STILL_UNCLEAR: &str = "Jira's answer got lost, and it's too early to say whether Jira has \
                              this. cruisectl goes on looking, and your text stays here.";
@@ -35,9 +36,9 @@ const ANSWERED_GONE: &str = "The comment that you answer was deleted in Jira. Yo
                              out, for the same people.";
 const NO_READERS: &str = "The comment that you answer was deleted in Jira, and cruisectl doesn't \
                           know who saw it. Your text stays here. Write a new comment with it.";
-const DELETED: &str = "This comment was deleted in Jira.";
-const CHANGED_ELSEWHERE: &str =
-    "This was changed in another window meanwhile, so it was not thrown away.";
+const DELETED: &str = "This comment was deleted in Jira. Write a new one instead.";
+const CHANGED_ELSEWHERE: &str = "This was changed in another window meanwhile, so it was \
+    not thrown away. Look at it again first.";
 
 /// Such as `Your comment on PAY-142`.
 fn title_of(draft: &PostDraft) -> String {
@@ -261,7 +262,7 @@ impl Engine {
         let desk = self.desk().ok_or(NO_DRAFTS)?;
         let (store, draft) = (desk.posts.clone(), self.lock().posts.for_disk(draft));
         let saved = on_disk(move || store.save(&draft)).await;
-        saved.unwrap_or_else(|_| Err(SLOW_DISK.into()))
+        saved.unwrap_or_else(|_| Err(SLOW_DISK_NOW.into()))
     }
 
     /// The caller has its turn.

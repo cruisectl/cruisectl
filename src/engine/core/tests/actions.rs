@@ -26,7 +26,10 @@ async fn refused_move_goes_back() {
 
     let outcome = t.act(move_to("PAY-133", "Done")).await;
 
-    assert_eq!(outcome, failed("PAY-133 needs one more approval first."));
+    assert_eq!(
+        outcome,
+        failed("PAY-133 needs one more approval first. Ask Lena to review #83.")
+    );
     assert_eq!(t.column("PAY-133"), "In Review");
     assert!(t.pending().is_empty());
 }
@@ -38,7 +41,8 @@ async fn changed_story_keeps_theirs() {
 
     let outcome = t.act(move_to("PAY-142", "In Review")).await;
 
-    let text = "PAY-142 was in In Progress and is now in Done. Someone else moved it.";
+    let text = "PAY-142 was in In Progress and is now in Done. Someone else moved it. Look at it \
+        before you move it again.";
     assert_eq!(outcome, failed(text));
     assert_eq!(t.column("PAY-142"), "Done");
 }
@@ -53,7 +57,7 @@ async fn a_changed_rank_loads_the_new_place() {
     let outcome = t.act(rank("PAY-160", None)).await;
 
     let text = "PAY-160 was in the backlog (before PAY-161) and is now in To Do. \
-                Someone else moved it.";
+                Someone else moved it. Look at it before you move it again.";
     assert_eq!(outcome, failed(text));
     assert_eq!(t.ranked(None), ["PAY-161", "PAY-160"]);
 }
@@ -144,11 +148,23 @@ async fn an_impossible_change_is_not_sent() {
     let itself = t.act(rank("PAY-142", Some("PAY-142"))).await;
     let elsewhere = t.act(rank("PAY-142", Some("PAY-163"))).await;
 
-    assert_eq!(unknown, failed("Can't find PAY-999."));
-    assert_eq!(empty, failed("No story was chosen."));
-    assert_eq!(neighbor, failed("Can't find PAY-998."));
-    assert_eq!(elsewhere, failed("PAY-163 is in another list."));
-    assert_eq!(itself, failed("Can't rank PAY-142 before itself."));
+    assert_eq!(
+        unknown,
+        failed("Can't find PAY-999 on your board. Sync, then try again.")
+    );
+    assert_eq!(empty, failed("No story was chosen. Choose one first."));
+    assert_eq!(
+        neighbor,
+        failed("Can't find PAY-998 on your board. Sync, then try again.")
+    );
+    assert_eq!(
+        elsewhere,
+        failed("PAY-163 is in another list. Look at the board again.")
+    );
+    assert_eq!(
+        itself,
+        failed("Can't rank PAY-142 before itself. Choose another place.")
+    );
     assert!(t.fake.changes().is_empty());
 }
 

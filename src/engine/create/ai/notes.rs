@@ -20,7 +20,7 @@ use crate::story_draft::{Draft, DraftStage, EPIC, Template};
 const NOTE_IN_TITLE: usize = 80;
 /// Why a draft has only the note while the user is asked.
 const WAITS: &str = "You haven't agreed yet that an AI program gets this note.";
-const IS_STORY: &str = "This note is a story already.";
+const IS_STORY: &str = "This note is a story already. Look for it on the board.";
 const USED_AGAIN: &str = "This note was used again meanwhile.";
 const CHANGED: &str = "Somebody has changed this draft, so no AI writes over it.";
 
@@ -282,7 +282,7 @@ pub(super) fn check(notes: &[AiNote]) -> Result<(), String> {
     }
     if notes.len() > MOST_AI_STORIES {
         return Err(format!(
-            "An AI writes at most {MOST_AI_STORIES} stories at once."
+            "An AI writes at most {MOST_AI_STORIES} stories at once. Choose fewer."
         ));
     }
     notes.iter().try_for_each(|note| check_length(&note.text))

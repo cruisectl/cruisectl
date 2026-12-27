@@ -79,6 +79,7 @@ impl<'a> Facts<'a> {
 
     /// For a change that failed, with or without a stop.
     pub fn check_rest(&self, text: &str, when: &str) {
+        let text = self.without_advice(text, when);
         let is_partly = text.starts_with("Only partly undone. ");
         assert_eq!(is_partly, !self.made.is_empty(), "{when}: {text}");
         let rest = self.rest();
@@ -87,6 +88,26 @@ impl<'a> Facts<'a> {
         } else if self.is_refused {
             assert!(!text.contains("Done: "), "{when}: {text}");
         }
+    }
+
+    /// Checks what the user can do next, and takes it off.
+    fn without_advice<'b>(&self, text: &'b str, when: &str) -> &'b str {
+        let is_overtaken = text.contains("Someone else moved a story in the meantime.");
+        let is_changed = matches!(self.open, Some((_, Some(Err(PortError::Changed { .. })))));
+        let advice: &[&str] = if is_overtaken {
+            &[" Look at the board again."]
+        } else if is_changed {
+            &[
+                " Look at it before you move it again.",
+                " If you still want that, move it yourself.",
+            ]
+        } else if self.open.is_none() && self.made.is_empty() {
+            &[" Try again after the next start."]
+        } else {
+            return text;
+        };
+        let without = advice.iter().find_map(|advice| text.strip_suffix(advice));
+        without.unwrap_or_else(|| panic!("{when}: {text} But expected one of: {advice:?}"))
     }
 
     fn rest(&self) -> String {
@@ -119,9 +140,12 @@ impl Endings {
         let outcome = running.task.await.expect("act");
         if running.plan.is_empty() {
             let is_told = match &outcome {
-                Failed(text) => ["sent to Jira.", "sent, because Jira didn't answer."]
-                    .iter()
-                    .any(|end| text.ends_with(end)),
+                Failed(text) => [
+                    "sent to Jira. Try again after the next start.",
+                    "sent, because Jira didn't answer. Try again later.",
+                ]
+                .iter()
+                .any(|end| text.ends_with(end)),
                 other => *other == done(""),
             };
             assert!(is_told, "{when}: {outcome:?}");
@@ -158,6 +182,7 @@ impl Endings {
         let is_unclear = text.contains("Jira didn't answer");
         assert_eq!(is_unclear, matches!(facts.open, Some((_, None))), "{when}");
         let end = facts.end();
+        let text = facts.without_advice(&text, &when);
         assert!(text.ends_with(&end), "{when} But expected: {end}");
         if let Some((_, Some(Err(PortError::Changed { now })))) = facts.open {
             let names_it = text.contains(now);

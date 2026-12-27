@@ -36,13 +36,13 @@ async fn every_action_writes_one_entry() {
             (
                 "move to Done",
                 Some("PAY-133"),
-                "PAY-133 needs one more approval first."
+                "PAY-133 needs one more approval first. Ask Lena to review #83."
             ),
             ("move to Sprint 43", Some("PAY-160, PAY-161"), "ok"),
             (
                 "move before PAY-142",
                 Some("PAY-999"),
-                "Can't find PAY-999."
+                "Can't find PAY-999 on your board. Sync, then try again."
             ),
             ("move to the end", Some("PAY-142"), OFFLINE),
             ("move to the end", Some("PAY-142"), OFFLINE),
@@ -61,7 +61,8 @@ async fn a_refused_undo_names_the_story() {
 
     t.undo().await;
 
-    let text = "PAY-160 was in Sprint 43 and is now in the backlog. Someone else moved it.";
+    let text = "PAY-160 was in Sprint 43 and is now in the backlog. Someone else moved it. Look \
+        at it before you move it again.";
     assert_eq!(lines(&t.now().log)[1..], [("undo", Some("PAY-160"), text)]);
 }
 

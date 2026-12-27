@@ -10,7 +10,7 @@ use super::super::wording::maybe_left;
 use super::super::{Account, Engine, is_unknown};
 use crate::domain::{Action, IssueId, SprintItem, SprintReport, StoryKey};
 use crate::engine::text::{one_line, refused};
-use crate::ports::{PortError, Refusal};
+use crate::ports::{LOOK_AT_STORY, PortError, Refusal};
 use crate::protocol::ActionOutcome;
 
 /// Jira takes no more stories at once.
@@ -56,7 +56,7 @@ impl Engine {
                 }
                 // Jira never asks anything about a sprint.
                 _ => {
-                    let why = "Not every story could be moved.";
+                    let why = "Not every story could be moved. Look at it again.";
                     result = Err(PortError::NotSent(why.into()));
                     break;
                 }
@@ -117,7 +117,7 @@ impl Engine {
             }
             let refusals = stuck.into_iter().map(|story| Refusal {
                 key: story.key,
-                why: "Jira didn't take it out of the sprint.".into(),
+                why: format!("Jira didn't take it out of the sprint. {LOOK_AT_STORY}"),
             });
             let refusals: Vec<Refusal> = refusals.collect();
             return Err(PortError::NotSent(refused(&refusals)));

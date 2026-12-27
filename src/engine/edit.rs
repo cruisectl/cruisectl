@@ -28,7 +28,7 @@ pub(super) use self::undo::Latest;
 use self::words::field_name;
 use super::Engine;
 use super::create::{Account, Left, NO_DRAFTS, Typed, Wanted, on_disk};
-use super::text::SLOW_DISK;
+use super::text::SLOW_DISK_NOW;
 use super::trouble::Source;
 use crate::domain::{
     AiRequest, EditPart, KnownText, Notice, StoryAnswer, StoryForm, StoryPage, StoryRequest, TEXT,
@@ -38,8 +38,8 @@ use crate::story_draft::{EditState, EditedText, StoryEdit};
 const GONE: &str = "This change isn't here any more. Jira has it, or it was thrown away. Close this \
                     and open the story again.";
 const IS_SENT: &str = "This change is on its way to Jira. Try again in a moment.";
-const CHANGED_ELSEWHERE: &str =
-    "This change was changed in another window meanwhile, so it was not thrown away.";
+const CHANGED_ELSEWHERE: &str = "This change was changed in another window meanwhile, so it was \
+    not thrown away. Look at it again first.";
 const UNCLEAR_STAYS: &str = "It's unclear whether Jira has this change, so it stays here until that \
                              is known.";
 const MAY_ARRIVE: &str = "Thrown away. Jira's answer to it got lost, so look at the story later: the \
@@ -266,7 +266,7 @@ impl Engine {
             }
             Ok(())
         });
-        let saved = saved.await.unwrap_or_else(|_| Err(SLOW_DISK.into()));
+        let saved = saved.await.unwrap_or_else(|_| Err(SLOW_DISK_NOW.into()));
         let is_more_left = {
             let mut state = self.lock();
             if let Some(entry) = state.edits.find_mut(id, &account) {

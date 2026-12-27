@@ -14,7 +14,7 @@ use super::own::Own;
 use super::wire::{issue_id, number};
 use crate::clock::{Clock, Moment};
 use crate::domain::IssueId;
-use crate::ports::PortError;
+use crate::ports::{LOOK_AT_STORY, PortError};
 
 /// How long a comparison with what others did counts.
 const FRESH: Duration = Duration::from_secs(1);
@@ -102,7 +102,12 @@ impl Writer<'_> {
         let sent = self
             .client
             .change(turn, (method, path, &[]), body, self.limit);
-        sent.await.map(Some)
+        let sent = sent.await.map(Some);
+        // Without stories, this is about the sprint.
+        if ids.is_empty() {
+            return sent;
+        }
+        sent.map_err(NotDone::with_advice)
     }
 
     /// The stories that Jira left out of a change, and why. A 207 looks like a
@@ -138,10 +143,28 @@ impl Writer<'_> {
         let errors: Vec<&str> = errors.filter_map(Value::as_str).collect();
         let text = self.client.presentable(&errors.join(" "));
         if text.is_empty() {
-            return format!("Jira refused this (error {status}).");
+            return advised(&format!("Jira refused this (error {status})."));
         }
-        text
+        advised(&text)
     }
+}
+
+impl NotDone {
+    /// Only Jira knows more about a rule of its own. The other refusals say
+    /// what to do already.
+    fn with_advice(mut self) -> Self {
+        if let (Some(400 | 409 | 422), PortError::Refused(why)) = (self.status, &mut self.error) {
+            *why = advised(why);
+        }
+        self
+    }
+}
+
+/// Jira's words can end without a full stop.
+fn advised(why: &str) -> String {
+    let is_whole = why.ends_with(['.', '!', '?', '…']);
+    let stop = if is_whole { "" } else { "." };
+    format!("{why}{stop} {LOOK_AT_STORY}")
 }
 
 fn issue_id_of(entry: &Value) -> Option<IssueId> {

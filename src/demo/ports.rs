@@ -246,7 +246,9 @@ impl Jira for Demo {
         let mut data = self.lock();
         let now = find(&data, key)?;
         if !is_ours || !fresh.contains(now) {
-            let why = format!("Somebody has changed {key} since it was created, so it stays.");
+            let why = format!(
+                "Somebody has changed {key} since it was created, so it stays. Look at it first."
+            );
             return Err(PortError::Refused(why));
         }
         if is_sure {
@@ -386,7 +388,7 @@ pub(super) fn find<'a>(data: &'a JiraData, key: &StoryKey) -> Result<&'a Story, 
 }
 
 fn missing(key: &StoryKey) -> PortError {
-    PortError::Refused(format!("{key} doesn't exist."))
+    PortError::Refused(format!("{key} doesn't exist. Look at the board again."))
 }
 
 fn move_story(data: &mut JiraData, change: &StatusMove) -> Result<Status, PortError> {
@@ -418,7 +420,7 @@ fn move_story(data: &mut JiraData, change: &StatusMove) -> Result<Status, PortEr
 fn may_be_done(change: &StatusMove) -> Result<(), PortError> {
     let key = &change.key;
     if key.0 == NEEDS_APPROVAL {
-        let why = format!("{key} needs one more approval first.");
+        let why = format!("{key} needs one more approval first. Ask Lena to review #83.");
         return Err(PortError::Refused(why));
     }
     match key.0.as_str() {
@@ -495,7 +497,7 @@ fn rank(data: &mut JiraData, change: &RankMove) -> Result<(), PortError> {
     }
     let (Place::Before(other) | Place::After(other)) = place;
     if find(data, other)?.sprint != sprint {
-        let why = format!("{other} is in another list.");
+        let why = format!("{other} is in another list. Look at the board again.");
         return Err(PortError::Refused(why));
     }
     if other == key {

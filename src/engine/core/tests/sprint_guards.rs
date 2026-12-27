@@ -412,7 +412,10 @@ async fn a_sprint_that_is_long_over_does_not_start() {
 
     let why = failure(ask(&t, request).await);
 
-    assert_eq!(why, "The last day of the sprint is already over.");
+    assert_eq!(
+        why,
+        "The last day of the sprint is already over. Choose a later one."
+    );
     assert_eq!(changes(&t), Vec::<String>::new());
 }
 

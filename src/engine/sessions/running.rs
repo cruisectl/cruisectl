@@ -92,7 +92,9 @@ impl Engine {
             if let Some(old) = resumes
                 && !state.own.claim(old)
             {
-                return Err("This session can't be resumed.".into());
+                return Err(
+                    "This session can't be resumed. Look at :agents: it may run already.".into(),
+                );
             }
             // The conversation goes on about the story of its own account.
             match resumes {
@@ -325,6 +327,9 @@ fn real_folder(folder: &Path) -> Result<PathBuf, String> {
     let real = folder.canonicalize().ok().filter(|real| real.is_dir());
     real.ok_or_else(|| {
         let folder = folder.display();
-        format!("The folder {folder} doesn't exist or can't be opened.")
+        format!(
+            "The folder {folder} doesn't exist or can't be opened. Check its path and its \
+             permissions."
+        )
     })
 }

@@ -323,7 +323,7 @@ async fn a_change_that_a_late_removal_takes_is_saved_again() {
     let too_late = store.until_too_late();
     let answer = e.unseen(throw_away(&page));
     let (answer, ()) = tokio::join!(answer, too_late);
-    let why = "The disk took too long.".to_string();
+    let why = "The disk took too long. Try again.".to_string();
     assert_eq!(answer, StoryAnswer::Failed(why));
     assert_eq!(e.are_on_disk(), [false]);
     drop(hang);

@@ -1,5 +1,6 @@
 //! Whatever goes wrong, the text stays.
 
+use super::super::OFFLINE;
 use super::super::fake::{Reply, failing};
 use super::*;
 use crate::ports::PortError;
@@ -76,7 +77,10 @@ async fn an_edit_shows_both_texts_if_jira_has_a_newer_one() {
     let mut window = w.start(TALK, PostKind::Edit(MINE.into())).await;
     assert_eq!(window.input.text.trim(), "No, only in new ones.");
     let same = why(w.send(&mut window, None).await);
-    assert_eq!(same, "Nothing was changed, so nothing was sent.");
+    assert_eq!(
+        same,
+        "Nothing was changed, so nothing was sent. Change something first."
+    );
     let mut window = window.typed("No, never.");
 
     // The demo changes this comment before the first edit arrives.
@@ -108,7 +112,10 @@ async fn a_comment_of_somebody_else_cannot_be_edited() {
         kind: PostKind::Edit("2".into()),
     };
     let reason = why(w.ask(request).await);
-    assert_eq!(reason, "You can only edit your own comments.");
+    assert_eq!(
+        reason,
+        "You can only edit your own comments. Answer this one instead."
+    );
     assert_eq!(w.stages(), []);
 }
 
@@ -141,7 +148,7 @@ async fn offline_and_at_the_end_the_text_stays() {
     w.t.fake.on_fetch(failing(PortError::Offline));
     w.t.engine.sync().await;
     let reason = why(w.send(&mut window, None).await);
-    assert_eq!(reason, "You're offline. Nothing was changed.");
+    assert_eq!(reason, OFFLINE);
 
     w.t.fake.on_fetch(Reply::default());
     w.t.engine.sync().await;

@@ -280,7 +280,10 @@ async fn a_story_of_another_account_is_never_touched() {
     let (text, is_whole) = read(w.agree_to(1, &errand).await);
 
     assert!(!is_whole);
-    assert!(text.ends_with("because the account changed."), "{text}");
+    assert!(
+        text.ends_with("because the account changed. Log in as before if you still want it."),
+        "{text}"
+    );
     assert!(w.t.fake.changes().is_empty());
 
     // Our log would name a story that this account may not have.
@@ -492,7 +495,10 @@ async fn what_was_not_read_never_moves_a_story() {
     w.t.engine
         .change(|state| state.board.stories.retain(|story| story.key != key(STORY)));
     let why = w.why_it_stays().await;
-    assert!(why.starts_with("The board doesn't show the story"), "{why}");
+    assert_eq!(
+        why,
+        "The board doesn't show the story, so it stays where it is. Move it in Jira."
+    );
 }
 
 /// The columns can be those of another board by then.

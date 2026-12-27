@@ -5,8 +5,9 @@ use super::waiting::{all, down, place, press, slow, slow_engine, told};
 use super::*;
 use crate::ports::PortError;
 
-const NOT_SENT: &str =
-    "PAY-155: the next change wasn't sent, because the one before it wasn't confirmed.";
+const NOT_SENT: &str = "PAY-155: the next change wasn't sent, because the one before it wasn't \
+    confirmed. Look at \
+        the board, then try again.";
 
 #[tokio::test(start_paused = true)]
 async fn a_refused_or_unclear_change_drops_what_waits_and_says_so_once() {
@@ -130,7 +131,7 @@ async fn at_a_stop_what_waits_is_not_done() {
     let outcomes = all(vec![first, second]).await;
     assert_eq!(
         outcomes[1],
-        failed("PAY-155: the last change wasn't sent to Jira.")
+        failed("PAY-155: the last change wasn't sent to Jira. Try again after the next start.")
     );
     wait_ms(3_000).await;
     assert_eq!(t.fake.changes().len(), 1);
@@ -168,7 +169,10 @@ async fn a_waiting_rank_that_lost_its_neighbor_is_refused() {
 
     let outcomes = all(vec![first, second]).await;
 
-    assert_eq!(outcomes[1], failed("PAY-142 is in another list."));
+    assert_eq!(
+        outcomes[1],
+        failed("PAY-142 is in another list. Look at the board again.")
+    );
     assert_eq!(t.fake.changes().len(), 1);
     t.assert_order_as_in_jira("at the end").await;
 }
@@ -204,7 +208,8 @@ async fn the_one_text_names_every_story_that_was_dropped() {
     let t = slow_engine().await;
     let tasks = one_and_two_after_it(&t).await;
     t.engine.give_up_running();
-    let text = "PAY-155, PAY-158: the last changes weren't sent to Jira.";
+    let text = "PAY-155, PAY-158: the last changes weren't sent to Jira. Try again after the next \
+        start.";
     assert_eq!(all(tasks).await[1..], [failed(text), done("")]);
 
     let t = synced_engine().await;
@@ -214,7 +219,7 @@ async fn the_one_text_names_every_story_that_was_dropped() {
     });
     let tasks = one_and_two_after_it(&t).await;
     let text = "PAY-155, PAY-158: the next changes weren't sent, \
-        because the one before them wasn't confirmed.";
+        because the one before them wasn't confirmed. Look at the board, then try again.";
     assert_eq!(all(tasks).await[1..], [failed(text), done("")]);
 }
 
@@ -234,7 +239,10 @@ async fn what_is_dropped_after_its_client_left_is_logged() {
     all(tasks).await;
 
     let text = |name| {
-        format!("{name}: the next change wasn't sent, because the one before it wasn't confirmed.")
+        format!(
+            "{name}: the next change wasn't sent, because the one before it wasn't confirmed. \
+            Look at the board, then try again."
+        )
     };
     let log = t.now().log.clone();
     let log: Vec<_> = log

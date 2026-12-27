@@ -173,7 +173,7 @@ impl Engine {
         let mark = mark.await.map_err(|error| match error {
             // Nothing was sent yet, whatever became of this question.
             PortError::NoAnswer(why) | PortError::Other(why) => {
-                PortError::NotSent(format!("{why} Nothing was sent."))
+                PortError::NotSent(format!("Nothing was sent. {why}"))
             }
             other => other,
         })?;

@@ -211,7 +211,7 @@ async fn ask_with_slow_disk(w: &Writer, disk: &AtomicUsize, at: usize, request: 
     let StoryAnswer::NotSent { why, .. } = &answer else {
         panic!("a slow disk, not {answer:?}")
     };
-    assert_eq!(why, "The disk took too long.");
+    assert_eq!(why, "The disk took too long. Try again.");
 }
 
 async fn with_slow_disk() -> (Writer, Arc<AtomicUsize>) {

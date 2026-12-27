@@ -10,7 +10,7 @@ use super::claim::{Claimed, STALE, Typed};
 use super::desk::{DISK_LIMIT, Entry, at_stage, remarks};
 use super::{Account, Engine, GONE, IS_SENT, NO_DRAFTS, State};
 use crate::domain::StoryAnswer;
-use crate::engine::text::{REPORT, SLOW_DISK};
+use crate::engine::text::{REPORT, SLOW_DISK_NOW};
 use crate::story_draft::{Draft, DraftError, DraftStage, DraftStore, Removal, Saved};
 
 /// What a save did: the new state of the draft, or why it wasn't saved and the
@@ -205,7 +205,7 @@ impl Engine {
             return Ok(());
         };
         // Nobody sent it after all.
-        let refused = at_stage(&draft, DraftStage::Refused(SLOW_DISK.into()));
+        let refused = at_stage(&draft, DraftStage::Refused(SLOW_DISK_NOW.into()));
         if let (Ok(saved), _) = write(desk.store.clone(), refused.clone()).await? {
             let mut state = self.lock();
             state.replace_draft(id, account, refused.after(&saved));
@@ -260,7 +260,7 @@ impl State {
                     entry.late = Some(late);
                     entry.is_going = false;
                 }
-                SLOW_DISK
+                SLOW_DISK_NOW
             }
         }
     }

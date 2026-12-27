@@ -75,9 +75,11 @@ use crate::protocol::UndoOffer;
 use crate::store::Store;
 
 const LISTS: [Option<u64>; 3] = [None, Some(42), Some(43)];
-const OFFLINE: &str = "You're offline. Nothing was changed.";
+const OFFLINE: &str = "You're offline. Nothing was changed. Check your connection and sync, \
+    then try again.";
 const NOTHING_TO_UNDO: &str = "Nothing to undo.";
-const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone.";
+const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you still \
+    want that, change it back yourself.";
 
 struct Setup {
     engine: Engine,
