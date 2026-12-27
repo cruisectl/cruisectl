@@ -182,7 +182,7 @@ fn the_way_ends_where_the_view_ends() {
             data.account = Some(JiraAccount {
                 site: "two.example".into(),
                 email: "alex@shop.example".into(),
-                board: 7,
+                board: cruisectl::domain::BoardId::Jira(7),
             });
             show(ui, data);
             assert!(is_list(ui), "{}", ui.text());
@@ -193,7 +193,7 @@ fn the_way_ends_where_the_view_ends() {
         data.account = Some(JiraAccount {
             site: "one.example".into(),
             email: "alex@shop.example".into(),
-            board: 7,
+            board: cruisectl::domain::BoardId::Jira(7),
         });
         let mut ui = third(data);
         leave(&mut ui);

@@ -1,7 +1,7 @@
 //! Clicking on what the frame around the screens offers.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
-use cruisectl::domain::{Action, JiraAccount, Snapshot};
+use cruisectl::domain::{Action, BoardId, JiraAccount, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
@@ -246,7 +246,7 @@ fn a_click_never_reaches_another_account() {
         data.account = Some(JiraAccount {
             site: site.into(),
             email: "alex@shop.example".into(),
-            board: 7,
+            board: BoardId::Jira(7),
         });
         data
     };

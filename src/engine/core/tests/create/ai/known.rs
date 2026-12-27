@@ -219,7 +219,7 @@ async fn a_draft_of_another_account_doesnt_count() {
     a.w.t.engine.lock().new_stories.open[0].draft.account = Some(JiraAccount {
         site: "other.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
 
     let result = ended(a.ask(write(NOTE)).await);
@@ -268,7 +268,7 @@ async fn offline_or_for_another_account_nothing_is_sent() {
     a.w.t.engine.lock().whose.account = Some(JiraAccount {
         site: "other.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
     let result = ended(task.await.expect("no panic"));
     assert!(!result.is_ok && result.made.is_empty(), "{}", result.text);

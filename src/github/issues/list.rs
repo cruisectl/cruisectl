@@ -16,7 +16,7 @@ use super::look::{
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use super::{reason, refused};
 use crate::clean::clean;
-use crate::domain::{IssueId, Person, Readiness, Story, StoryKey};
+use crate::domain::{IssueId, IssueParts, Person, Readiness, Story, StoryKey};
 use crate::github::budget::{Api, Pace};
 use crate::github::error::Failed;
 use crate::github::prs::{Account, Answer, PageInfo, denied, person};
@@ -54,6 +54,8 @@ macro_rules! issue {
           ...on Mannequin { databaseId login }
           ...on Organization { databaseId login }
         } }
+        labels(first: 100) { nodes { name } }
+        milestone { title }
         "
     };
 }
@@ -128,12 +130,31 @@ pub(super) struct Node {
     issue_type: Option<Kind>,
     parent: Option<Named>,
     assigned_actors: Nodes<Account>,
+    /// GitHub allows 100.
+    labels: Option<Nodes<Kind>>,
+    milestone: Option<Milestone>,
     pub status: Option<Planning>,
 }
 
+impl Node {
+    /// Whether GitHub left out a label or somebody it's assigned to, with a reason or
+    /// without one.
+    pub fn lacks_parts(&self) -> bool {
+        let labels = self.labels.as_ref().map(|labels| &labels.nodes);
+        self.assigned_actors.nodes.iter().any(Option::is_none)
+            || labels.is_none_or(|labels| labels.iter().any(Option::is_none))
+    }
+}
+
+/// The type of an issue, or a label.
 #[derive(Debug, Deserialize)]
 struct Kind {
     name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct Milestone {
+    title: String,
 }
 
 /// An issue as others name it.
@@ -372,6 +393,9 @@ impl All<'_> {
                     read.gaps.add(None);
                     continue;
                 };
+                if node.lacks_parts() {
+                    read.gaps.add(None);
+                }
                 let path = format!("repository.issues.nodes.{index}.status");
                 let is_unread = node.status.is_none() && refused(missing, &path).is_some();
                 read.nodes.push((node, is_unread));
@@ -611,8 +635,15 @@ impl Issue {
         let reason = node.state_reason.as_deref();
         let people = node.assigned_actors.nodes.iter().flatten();
         let mut people: Vec<_> = people.map(|account| person(Some(account))).collect();
-        // There is room for one, and whether it's the user matters most.
+        // A card names one, and whether it's the user matters most.
         people.sort_by_key(|person| person.id != me.id);
+        let mut people = people.into_iter();
+        let labels = node
+            .labels
+            .iter()
+            .flat_map(|labels| &labels.nodes)
+            .flatten();
+        let milestone = node.milestone.as_ref();
         let kind = node.issue_type.as_ref();
         let kind = kind.map_or("Issue".into(), |it| clean(&it.name));
         Story {
@@ -623,7 +654,7 @@ impl Issue {
             status: status::of(node.status.as_ref(), self.without, &node.state, reason),
             epic: node.parent.as_ref().map(Named::key),
             sub_task_of: None,
-            assignee: people.into_iter().next(),
+            assignee: people.next(),
             points: None,
             sprint: None,
             rank,
@@ -634,6 +665,11 @@ impl Issue {
             readiness: Readiness::Unknown,
             updated: Some(node.updated_at),
             mark: None,
+            on_github: Some(Box::new(IssueParts {
+                labels: labels.map(|label| clean(&label.name)).collect(),
+                milestone: milestone.map(|milestone| clean(&milestone.title)),
+                also_assigned: people.collect(),
+            })),
         }
     }
 }

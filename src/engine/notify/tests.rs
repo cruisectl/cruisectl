@@ -119,7 +119,7 @@ fn what_was_so_before_is_no_news() {
     other.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "sam@other.example".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
     other.sessions[0].account = other.account.clone();
     assert_eq!(calls(&other).all.len(), 1);
@@ -692,7 +692,7 @@ fn another_account_at_jira_keeps_the_news_of_github() {
     other.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "sam@other.example".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
     assert_eq!(
         told(&[commented(&[]), commented(&[1001]), other]),
