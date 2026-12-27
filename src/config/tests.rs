@@ -217,7 +217,7 @@ fn an_unknown_agent_gets_a_suggestion() {
         problems(&repo("agents = [\"xyz: m\"]")),
         one(
             3,
-            "\"xyz\" is not a known agent. Use claude, copilot, gemini or opencode."
+            "\"xyz\" is not a known agent. Use claude, codex, copilot, gemini or opencode."
         )
     );
     assert_eq!(
@@ -435,4 +435,21 @@ fn the_way_out_of_terminals_is_taken_as_written() {
     assert_eq!(way_out(""), None);
     assert_eq!(way_out("leave_terminal = \"f12\"").as_deref(), Some("f12"));
     assert_eq!(way_out("leave_terminal = 12").as_deref(), Some("12"));
+}
+
+#[test]
+fn codex_in_the_settings_is_understood() {
+    let text =
+        repo("agents = [\"claude\", \"codex: gpt-5\"]\nagent = \"codex\"\nreviewer = \"codex\"");
+    let config = parse(&text).expect("loads");
+    let agent = &config.repos[0].agents[1];
+    assert_eq!(
+        (&*agent.name, agent.model.as_deref()),
+        ("codex", Some("gpt-5"))
+    );
+    assert_eq!(config.repos[0].agent.as_deref(), Some("codex"));
+
+    let config = parse("[ai]\nprograms = [\"codex\"]\n").expect("loads");
+    let programs = config.ai.programs.expect("a list");
+    assert_eq!(programs[0].name, "codex");
 }

@@ -102,7 +102,7 @@ impl Engine {
             Some(live) => self.kept_branch(live, account, &story.key, name).await,
             None => None,
         };
-        let new = branch_of(&repo.branch, story, hides_title);
+        let new = branch_of(name, &repo.branch, story, hides_title);
         // Nobody can tell whether the title is in it: it could be an older one.
         let not_alone = match &kept {
             Some(Ok(kept)) if hides_title && new.as_ref() != Ok(kept) => Some(tells_title(kept)),
@@ -311,6 +311,9 @@ fn may_start(
         Some(program @ (Program::Claude | Program::OpenCode)) => program,
         Some(Program::Copilot) => {
             return Err(LiveError::UnknownRights(Program::Copilot).to_string());
+        }
+        Some(Program::Codex) => {
+            return Err(LiveError::NotYet(Program::Codex.name().into()).to_string());
         }
         None => return Err(LiveError::NotYet(clean(id)).to_string()),
     };

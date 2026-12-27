@@ -16,7 +16,7 @@ use super::outside::{
     Answers, Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script,
     Settings,
 };
-use super::readiness::doubts;
+use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::PrMeans;
 use super::{fix, plan, review, test_run};
@@ -517,6 +517,27 @@ impl Script for Words {
             },
             story: Some(told),
             given: fix.map(|fix| Given::Fix(fix.given)),
+        })
+    }
+
+    async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob> {
+        let means = self.sources.means(saved, step).await?;
+        // The conversation belongs to the other one, and its answer would get the wrong name.
+        if means.choice.program != job.choice.program {
+            return Err(NoJob::OtherAgent);
+        }
+        let limits = limits_of(&means, saved)?;
+        let limits = match step {
+            Step::Readiness => {
+                let share = share_of(&means, saved, limits);
+                share.map_err(|why| Failure { why, again: true })?
+            }
+            _ => limits,
+        };
+        Ok(StepJob {
+            choice: means.choice,
+            limits,
+            ..job
         })
     }
 

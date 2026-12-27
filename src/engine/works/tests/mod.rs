@@ -69,6 +69,7 @@ use crate::domain::{
     PartHash, Person, Pr, PrId, PrState as State, Readiness, ReadyAnswer, ReadyRecord, RemarkId,
     RerunWhat, Review, Sha, Source, Subject, Talk, Verdict as Said,
 };
+use crate::git::{branch_name, up_to_key};
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,
     LoopHands, PortError, PrTexts, Sent, other_login,

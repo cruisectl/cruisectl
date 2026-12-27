@@ -8,6 +8,7 @@
 
 mod account;
 mod action;
+pub mod agreed;
 mod ai_story;
 mod attention;
 mod checks;
@@ -21,11 +22,13 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+mod hint;
 mod last_look;
 mod likeness;
 mod live;
 mod merging;
 mod new_story;
+pub mod noticed;
 pub mod numbers;
 mod plain;
 mod post;
@@ -94,6 +97,9 @@ pub use edit::{
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
 };
 pub use entries::{Entries, valid_line, valid_row};
+pub use hint::{
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+};
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
@@ -104,7 +110,7 @@ pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };
 pub use new_story::{Created, FormField, FormKind, NewStory, StoryForm, cannot_fill_in, is_empty};
-pub use plain::{line as plain_line, plain, row as plain_row};
+pub use plain::{line as plain_line, plain, plain_without_names, row as plain_row};
 pub use post::{
     Audience, AudienceKind, Closed, PostAnswer, PostForm, PostInput, PostKind, PostNotice,
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,
