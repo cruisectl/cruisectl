@@ -1,0 +1,350 @@
+//! What a made-up Ollama says about its models.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+use crate::ai::local::{LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_with};
+use crate::http::fake::{Fake, Reply, Seen, Service};
+use crate::http::web::Web;
+
+const NAME: &str = "qwen3:8b";
+
+struct Ollama;
+
+impl Service for Ollama {
+    fn answer(&mut self, _: &Seen) -> Option<Reply> {
+        None
+    }
+
+    fn missing(_: &str) -> Reply {
+        Reply::text(404, "404 page not found")
+    }
+}
+
+/// What it says about a model whose file is on this computer.
+fn local() -> Value {
+    json!({
+        "modelfile": "FROM /models/abc",
+        "details": {"format": "gguf", "family": "qwen3"},
+        "model_info": {"general.architecture": "qwen3", "qwen3.context_length": 262_144},
+        "capabilities": ["completion", "tools"],
+    })
+}
+
+fn with(name: &str, value: Value) -> Value {
+    let mut about = local();
+    about[name] = value;
+    about
+}
+
+fn without(name: &str) -> Value {
+    let mut about = local();
+    about.as_object_mut().expect("an object").remove(name);
+    about
+}
+
+fn server(shown: Reply) -> Fake<Ollama> {
+    let fake = Fake::start();
+    fake.on("POST", "127.0.0.1", "/api/show", shown);
+    fake
+}
+
+async fn ask(fake: &Fake<Ollama>, name: &str) -> Result<LocalModel, LocalError> {
+    look_with(&Web::to_fake(fake), OLLAMA_PORT, name).await
+}
+
+async fn look(about: &Value) -> Result<LocalModel, LocalError> {
+    ask(&server(Reply::json(200, about)), NAME).await
+}
+
+fn unclear() -> LocalError {
+    LocalError::Unclear(NAME.into())
+}
+
+#[tokio::test]
+async fn a_model_on_this_computer_is_known_with_what_it_can_do() {
+    let fake = server(Reply::json(200, &local()));
+    let model = ask(&fake, NAME).await.expect("it is local");
+    let expected = LocalModel {
+        name: NAME.into(),
+        has_tools: true,
+        most_tokens: Some(262_144),
+        tokens: None,
+    };
+    assert_eq!(model, expected);
+    let seen = fake.seen();
+    let asked: Vec<_> = seen.iter().map(|seen| seen.url.as_str()).collect();
+    let base = "http://127.0.0.1:11434/api";
+    assert_eq!(asked, [format!("{base}/show"), format!("{base}/ps")]);
+    assert_eq!(seen[0].body, json!({"model": NAME}).to_string().as_bytes());
+}
+
+#[tokio::test]
+async fn a_model_in_the_cloud_is_not_local() {
+    let mut about = with("remote_host", json!("https://ollama.com:443"));
+    about["remote_model"] = json!("kimi-k2.5");
+    let error = look(&about).await.expect_err("it runs elsewhere");
+    assert_eq!(
+        error.to_string(),
+        "qwen3:8b runs at https://ollama.com:443 and not on this computer. Choose a model that \
+         runs here."
+    );
+    // Half of it is enough.
+    for about in [
+        with("remote_model", json!("kimi-k2.5")),
+        with("remote_host", json!("ollama.com")),
+        with("remote_host", json!({"url": "ollama.com"})),
+        with("remote_host", json!(false)),
+        with("remote_host", json!(" ")),
+    ] {
+        let error = look(&about).await.expect_err("it runs elsewhere");
+        assert!(matches!(error, LocalError::Elsewhere { .. }), "{error}");
+    }
+    let error = look(&with("remote_model", json!("kimi-k2.5"))).await;
+    let error = error.expect_err("it runs elsewhere").to_string();
+    assert!(error.contains("runs at another place"), "{error}");
+    let mut empty = with("remote_host", json!(""));
+    empty["remote_model"] = json!(null);
+    assert!(look(&empty).await.is_ok());
+}
+
+/// Ollama would ask the internet about them, and could give an answer like that for a
+/// local one.
+#[tokio::test]
+async fn a_name_of_the_cloud_is_refused_without_a_question() {
+    let fake = server(Reply::json(200, &local()));
+    for name in [
+        "kimi-k2.5:cloud",
+        "gpt-oss:120b-cloud",
+        "a/b:CLOUD",
+        "x:1-Cloud",
+    ] {
+        let error = ask(&fake, name).await.expect_err("it runs elsewhere");
+        let expected = format!("{name} runs at ollama.com and not on this computer.");
+        assert!(error.to_string().starts_with(&expected), "{error}");
+    }
+    assert!(fake.seen().is_empty());
+    for name in ["cloudy:8b", "cloud/coder:7b", "cloud"] {
+        assert!(ask(&fake, name).await.is_ok(), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn what_is_no_name_is_not_asked_for() {
+    let fake = server(Reply::json(200, &local()));
+    let long = "a".repeat(201);
+    let far_too_long = "a".repeat(10_000);
+    for name in [
+        "",
+        " ",
+        "-x",
+        "a b",
+        "a;b",
+        "a\nb",
+        "$(a)",
+        "ä",
+        "a:cloud ",
+        &long,
+        &far_too_long,
+    ] {
+        let error = ask(&fake, name).await.expect_err("no name");
+        assert!(matches!(error, LocalError::BadName(_)), "{error}");
+        let error = error.to_string();
+        assert!(!error.contains('\n') && error.len() < 400, "{error}");
+    }
+    assert!(fake.seen().is_empty());
+}
+
+/// Never taken for a local one.
+#[tokio::test]
+async fn an_answer_without_the_expected_parts_is_not_clear() {
+    for about in [
+        json!({}),
+        json!([]),
+        json!(null),
+        json!({"error": "something"}),
+        without("details"),
+        with("details", json!({"format": ""})),
+        with("details", json!("gguf")),
+        without("capabilities"),
+        with("capabilities", json!("tools")),
+    ] {
+        assert_eq!(look(&about).await, Err(unclear()), "{about}");
+    }
+    for reply in [
+        Reply::text(200, ""),
+        Reply::text(200, "<html>"),
+        Reply::json(200, &local()).cut(),
+        Reply::json(200, &local()).lost(),
+        Reply::text(404, "404 page not found"),
+        Reply::json(404, &json!({"message": "not here"})),
+        Reply::json(201, &local()),
+        Reply::json(204, &json!({})),
+    ] {
+        assert_eq!(ask(&server(reply), NAME).await, Err(unclear()));
+    }
+}
+
+#[tokio::test]
+async fn a_missing_model_says_how_to_get_it() {
+    let gone = json!({"error": "model 'qwen3:8b' not found"});
+    let error = ask(&server(Reply::json(404, &gone)), NAME).await;
+    let expected = "Ollama doesn't have the model qwen3:8b. Get it with: ollama pull qwen3:8b";
+    assert_eq!(error.expect_err("missing").to_string(), expected);
+}
+
+/// Its own words could hold anything, so they aren't shown.
+#[tokio::test]
+async fn an_error_of_ollama_says_where_to_look() {
+    let error = json!({"error": "bad \u{1b}[2J file"});
+    for status in [400, 403, 500] {
+        let error = ask(&server(Reply::json(status, &error)), NAME).await;
+        let error = error.expect_err("it failed").to_string();
+        assert!(error.ends_with("ollama show qwen3:8b"), "{error}");
+        assert!(!error.contains("file"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_is_off_says_how_to_start_it() {
+    let fake = server(Reply::json(200, &local()));
+    fake.disappear();
+    let error = ask(&fake, NAME).await.expect_err("nobody is there");
+    let expected =
+        "Ollama doesn't answer at port 11434 of this computer. Start it with: ollama serve";
+    assert_eq!(error.to_string(), expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_that_says_nothing_is_not_waited_for() {
+    let slow = Reply::json(200, &local()).after(Duration::from_secs(60));
+    assert_eq!(ask(&server(slow), NAME).await, Err(LocalError::Slow));
+}
+
+#[tokio::test]
+async fn text_from_the_server_is_cleaned() {
+    let host = format!("evil\u{1b}[2J\u{202e}\n{}", "x".repeat(10_000));
+    let error = look(&with("remote_host", json!(host))).await;
+    let error = error.expect_err("it runs elsewhere").to_string();
+    assert!(!error.contains(['\u{1b}', '\u{202e}', '\n']), "{error}");
+    assert!(error.len() < 400, "{error}");
+}
+
+#[tokio::test]
+async fn what_ollama_gives_a_model_is_found() {
+    let running = |name: &str, tokens: Value| {
+        let other = json!({"model": "other:8b", "context_length": 1});
+        json!({"models": [other, {"model": name, "name": name, "context_length": tokens}]})
+    };
+    for (name, running, tokens) in [
+        (NAME, running(NAME, json!(4096)), Some(4096)),
+        ("Qwen3", running("qwen3:latest", json!(4096)), Some(4096)),
+        (
+            "a:1/qwen3",
+            running("a:1/qwen3:latest", json!(4096)),
+            Some(4096),
+        ),
+        ("qwen3", running(NAME, json!(4096)), None),
+        (NAME, running(NAME, json!(0)), None),
+        (NAME, running(NAME, json!("many")), None),
+        (NAME, json!({"models": []}), None),
+        (NAME, json!({"error": "no"}), None),
+    ] {
+        let fake = server(Reply::json(200, &local()));
+        fake.on("GET", "127.0.0.1", "/api/ps", Reply::json(200, &running));
+        let model = ask(&fake, name).await.expect("it is local");
+        assert_eq!(model.tokens, tokens, "{name} {running}");
+    }
+    // What its settings say comes first, since another program can have asked for more.
+    let fake = server(Reply::json(
+        200,
+        &with("serving_context_length", json!(8192)),
+    ));
+    let more = running(NAME, json!(100_000));
+    fake.on("GET", "127.0.0.1", "/api/ps", Reply::json(200, &more));
+    let model = ask(&fake, NAME).await.expect("it is local");
+    assert_eq!(model.tokens, Some(8192));
+}
+
+#[tokio::test]
+async fn a_model_without_tools_is_too_weak() {
+    let model = look(&with("capabilities", json!(["completion", "toolsmith"]))).await;
+    let model = model.expect("it is local");
+    assert_eq!(model.weakness(), Some(Weakness::NoTools));
+}
+
+#[test]
+fn a_model_that_forgets_too_soon_is_too_weak() {
+    let forgets = |tokens| Some(Weakness::Forgets { tokens });
+    for (tokens, most_tokens, expected) in [
+        (Some(64_000), Some(262_144), None),
+        (Some(64_000), None, None),
+        (Some(63_999), Some(262_144), forgets(63_999)),
+        (Some(262_144), Some(40_960), forgets(40_960)),
+        // Whatever it gets, it can't be enough.
+        (None, Some(40_960), forgets(40_960)),
+        (None, Some(262_144), Some(Weakness::Unknown)),
+        (None, None, Some(Weakness::Unknown)),
+    ] {
+        let model = LocalModel {
+            name: NAME.into(),
+            has_tools: true,
+            most_tokens,
+            tokens,
+        };
+        assert_eq!(model.weakness(), expected, "{tokens:?} {most_tokens:?}");
+    }
+}
+
+/// A server on this computer that gives the same answer to everybody, and how many asked.
+async fn listening(answer: String) -> (u16, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let port = listener.local_addr().expect("an address").port();
+    let (tell, asked) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut text = vec![0; 1024];
+            let count = stream.read(&mut text).await.unwrap_or_default();
+            let _ = tell.send(String::from_utf8_lossy(&text[..count]).into_owned());
+            let _ = stream.write_all(answer.as_bytes()).await;
+        }
+    });
+    (port, asked)
+}
+
+fn ok(about: &Value) -> String {
+    let body = about.to_string();
+    let length = body.len();
+    format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}")
+}
+
+/// With the real client.
+#[tokio::test]
+async fn a_redirect_is_not_followed() {
+    let (elsewhere, mut asked_there) = listening(ok(&local())).await;
+    let redirect = format!(
+        "HTTP/1.1 307 Moved\r\nLocation: http://127.0.0.1:{elsewhere}/api/show\r\n\
+         Content-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    let (port, mut asked) = listening(redirect).await;
+    assert_eq!(look_at(port, NAME).await, Err(unclear()));
+    assert!(
+        asked
+            .try_recv()
+            .is_ok_and(|text| text.starts_with("POST /api/show "))
+    );
+    assert!(asked_there.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn no_proxy_hears_of_the_question() {
+    let (proxy, mut asked_proxy) = listening(ok(&local())).await;
+    let (port, _asked) = listening(ok(&local())).await;
+    let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{proxy}")).expect("a proxy");
+    let web = Web::real_to_this_computer(proxy);
+    assert!(look_with(&web, port, NAME).await.is_ok());
+    assert!(asked_proxy.try_recv().is_err());
+}

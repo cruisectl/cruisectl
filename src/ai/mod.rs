@@ -9,6 +9,7 @@ mod error;
 mod events;
 mod folder;
 mod group;
+pub mod local;
 mod open_code;
 mod open_code_settings;
 mod process;
