@@ -139,7 +139,7 @@ impl Site {
     }
 
     /// Somebody changes main on GitHub.
-    fn main_moves(&self, name: &str, text: &str) -> Sha {
+    pub fn main_moves(&self, name: &str, text: &str) -> Sha {
         self.world.write(&format!("repo/{name}"), text);
         self.world.git_in("repo", &["add", "."]);
         self.world

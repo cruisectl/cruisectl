@@ -10,7 +10,7 @@ use crate::ai::Program;
 use crate::config::DEFAULT_BRANCH;
 use crate::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, OpenWork,
-    StoryKey,
+    Preparing, StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::sessions::NewSession;
@@ -36,7 +36,9 @@ impl Engine {
                 Ok(AgentAnswer::Offer(Box::new(offer)))
             }
             AgentRequest::Start(start) => self.play(account, *start, screen).await,
-            AgentRequest::Resume(_) => Err(NO_CONVERSATION.into()),
+            AgentRequest::Resume(_) | AgentRequest::ResumeAfterSetup { .. } => {
+                Err(NO_CONVERSATION.into())
+            }
             // The scripts change no files.
             AgentRequest::OpenWork(_) => Ok(AgentAnswer::OpenWork(OpenWork::default())),
         }
@@ -65,6 +67,7 @@ impl Engine {
             agents: vec![claude.clone()],
             has_tests: false,
             asks_copilot: false,
+            prepare: Preparing::default(),
         };
         let names: Vec<_> = {
             let snapshot = self.updates().borrow();
