@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::io::Write;
 use std::panic;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -469,7 +470,7 @@ fn a_panic_is_reported_without_its_message() {
 
 /// It ends the process, so it gets one of its own.
 #[test]
-#[ignore = "started by the next test, in a process of its own"]
+#[ignore = "started by a test below, in a process of its own"]
 fn crash_on_a_disk_that_hangs() {
     end_after_crash("told".into(), || {
         loop {
@@ -479,11 +480,20 @@ fn crash_on_a_disk_that_hangs() {
 }
 
 #[test]
-fn a_disk_that_hangs_does_not_keep_the_terminal_after_a_crash() {
-    let test = "ui::terminal::tests::crash_on_a_disk_that_hangs";
+#[ignore = "started by a test below, in a process of its own"]
+fn crash_on_a_slow_disk() {
+    end_after_crash("told".into(), || {
+        thread::sleep(Duration::from_millis(100));
+        let _ = writeln!(io::stderr(), "kept");
+    });
+}
+
+/// What the test says until the crash ends it with 1.
+fn crash_in(test: &str) -> String {
+    let test = format!("ui::terminal::tests::{test}");
     let program = std::env::current_exe().expect("this program");
     let mut crashes = Command::new(program)
-        .args(["--exact", test, "--ignored", "--nocapture"])
+        .args(["--exact", &test, "--ignored", "--nocapture"])
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
@@ -498,10 +508,23 @@ fn a_disk_that_hangs_does_not_keep_the_terminal_after_a_crash() {
     };
     let _ = crashes.kill();
     let output = crashes.wait_with_output().expect("wait");
-
     assert_eq!(ended.and_then(|status| status.code()), Some(1));
-    let told = String::from_utf8_lossy(&output.stderr);
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+#[test]
+fn a_disk_that_hangs_does_not_keep_the_terminal_after_a_crash() {
+    let told = crash_in("crash_on_a_disk_that_hangs");
+
     assert!(told.contains("told"), "{told}");
+}
+
+#[test]
+fn the_end_after_a_crash_waits_a_moment_for_the_disk() {
+    let told = crash_in("crash_on_a_slow_disk");
+
+    let (told_at, kept_at) = (told.find("told"), told.find("kept"));
+    assert!(told_at.is_some() && told_at < kept_at, "{told}");
 }
 
 /// Terminals disagree about the width of some emojis, so half of one can stay
