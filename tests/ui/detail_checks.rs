@@ -358,3 +358,32 @@ fn a_check_without_a_known_run_says_what_started_it_too() {
         assert!(ui.shows(text), "{}", ui.text());
     }
 }
+
+#[test]
+fn a_running_job_names_its_step_in_the_tab() {
+    let step = |number, name: &str, state| StepState {
+        number,
+        name: name.into(),
+        state,
+    };
+    let running = Job {
+        steps: vec![
+            step(1, "Check out", RunState::Passed),
+            step(2, "Run\u{202e} tests\u{200b}", RunState::Running),
+        ],
+        ..job(1, RunState::Running)
+    };
+    let run = Run {
+        jobs: Some(vec![running, job(2, RunState::Queued)]),
+        ..run_of(502, RunState::Running, "bbb", 10)
+    };
+    let ui = tab(with_checks(vec![run], Vec::new()), story(133), "6");
+    let lines = ui.lines();
+    let named: Vec<_> = lines
+        .iter()
+        .filter(|line| line.contains("running: "))
+        .collect();
+    assert_eq!(named.len(), 1, "{}", ui.text());
+    assert!(named[0].contains("job 1"), "{}", ui.text());
+    assert!(named[0].contains("running: Run tests"), "{}", ui.text());
+}

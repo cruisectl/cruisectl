@@ -184,7 +184,8 @@ impl Form for Why {
             }
             None => {
                 let at = failure_of(&self.run);
-                let make = || why(view.looks.failure(&self.run), run, width, theme);
+                let now = view.looks.read_at(&at).unwrap_or(view.now);
+                let make = || why(view.looks.failure(&self.run), run, (width, theme), now);
                 self.found.draw(frame, body, with, (basis(&at), make));
             }
         }
