@@ -94,7 +94,10 @@ fn an_override_names_every_flaw() {
     assert!(text.ends_with(end), "{text}");
 
     // It is their own work, and nothing here promises that it's clean.
-    let (_, word) = asks(&errand(), &with(Cleanliness::NotClean { flaws, gaps }, None));
+    let (_, word) = asks(
+        &errand(),
+        &with(Cleanliness::NotClean { flaws, gaps }, None),
+    );
     assert_eq!(word, None);
 }
 
@@ -118,12 +121,24 @@ fn a_work_that_is_not_done_needs_the_word() {
         ..a_work(Phase::Clean)
     };
     let all = [
-        (doing, "cruisectl still works on it: fixing what is open. That stops then."),
-        (a_work(Phase::Checking), "cruisectl hasn't looked at it to the end."),
-        (held(Hold::Weakened(vec![WeakId("w".into())])), "It has a question for you: 1 check was weakened."),
+        (
+            doing,
+            "cruisectl still works on it: fixing what is open. That stops then.",
+        ),
+        (
+            a_work(Phase::Checking),
+            "cruisectl hasn't looked at it to the end.",
+        ),
+        (
+            held(Hold::Weakened(vec![WeakId("w".into())])),
+            "It has a question for you: 1 check was weakened.",
+        ),
         (rounds, "Rename x"),
         (paused, "You have paused it."),
-        (unpushed, "GitHub doesn't have everything of it. Left behind: \"Rename x\" isn't done"),
+        (
+            unpushed,
+            "GitHub doesn't have everything of it. Left behind: \"Rename x\" isn't done",
+        ),
     ];
     for (work, words) in all {
         let phase = work.phase;
@@ -241,6 +256,8 @@ fn the_work_hears_what_the_user_was_told() {
         check,
         Open::Remark(RemarkId("r1".into())),
         Open::Weakened(WeakId("w".into())),
+        // These are in the notes.
+        Open::Weakened(WeakId("w1".into())),
         Open::Finding(FindingId("f1".into())),
     ];
     let told = Told {

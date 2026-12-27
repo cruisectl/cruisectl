@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use super::{alex, at, key, pr_id, review_draft, sha, status};
-use crate::domain::work::FindingId;
+use crate::domain::work::{FindingId, Open, WeakId};
 use crate::domain::*;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -89,19 +89,24 @@ pub fn team_errand() -> Errand {
 
 /// Every field, and none is empty.
 pub fn to_team() -> ToTeam {
-    let left = |what: &str, reason: &str| Left {
-        what: what.into(),
-        reason: reason.into(),
+    let left = |point, what: &str, reason: Option<&str>| Left {
+        point,
+        what: Some(what.into()),
+        reason: reason.map(Into::into),
     };
+    let check = Open::Weakened(WeakId("w1".into()));
+    let comment = Open::Remark(RemarkId("r1".into()));
+    let finding = Open::Finding(FindingId("f1".into()));
+    let (wrong, once) = ("The old test was wrong.", "It is used only once.");
     ToTeam {
         owners: Owners {
             names: vec!["@shop/pay".into(), "@lena".into()],
             unread: Some("2 changed files have names that can't be read.".into()),
         },
         work: Some(AboutWork {
-            accepted: vec![left("tests/pay.rs, line 12", "The old test was wrong.")],
-            rejected: vec![left("Use a constant here.", "It is used only once.")],
-            findings: vec![(FindingId("f1".into()), "The amount can be negative.".into())],
+            accepted: vec![left(check, "tests/pay.rs, line 12", Some(wrong))],
+            rejected: vec![left(comment, "Use a constant here.", Some(once))],
+            findings: vec![left(finding, "The amount can be negative.", None)],
             unread: vec!["what became of the comments".into()],
         }),
     }

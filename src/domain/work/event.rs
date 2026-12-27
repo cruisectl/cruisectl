@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, LeftOver, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield,
+    FindingId, LeftOver, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why,
+    Work, Yield,
 };
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 

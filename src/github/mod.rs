@@ -29,6 +29,7 @@ mod mentions;
 mod merge_plan;
 mod now;
 mod one;
+mod owners;
 mod pages;
 mod patch;
 mod prs;

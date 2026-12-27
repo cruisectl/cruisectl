@@ -1,6 +1,7 @@
 //! The works as the user sees them.
 
-use crate::domain::work::{WorkId, WorkPage, WorkView};
+use crate::domain::work::{Told, Wish, WorkId, WorkPage, WorkView};
+use crate::domain::{AboutWork, PrId};
 use crate::engine::Engine;
 use crate::engine::works::WorkState;
 
@@ -9,6 +10,23 @@ impl Engine {
     pub(in crate::engine) async fn work_page(&self, work: WorkId) -> Result<WorkPage, String> {
         let host = self.host().ok_or("The demo has no works of agents.")?;
         host.works.page(work).await
+    }
+
+    /// What the work on this pull request has left. `None` if there is no such work.
+    pub(in crate::engine) async fn left_as_it_is(&self, pr: &PrId) -> Option<AboutWork> {
+        self.host()?.works.left_as_it_is(pr).await
+    }
+
+    /// Tells the work that the team has its pull request now.
+    pub(in crate::engine) async fn work_was_sent(
+        &self,
+        work: WorkId,
+        told: Told,
+    ) -> Result<(), String> {
+        let Some(host) = self.host() else {
+            return Ok(());
+        };
+        host.works.wish(work, Wish::Sent(told)).await
     }
 }
 

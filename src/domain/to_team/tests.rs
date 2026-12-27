@@ -13,7 +13,7 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
         "- \"Use a constant here.\", because: \"It is used only once.\"",
         "Our reviewer still says:",
         "- \"The amount can be negative.\"",
-        "cruisectl couldn't read what became of the comments. Look at them on GitHub.",
+        "cruisectl couldn't read what became of the comments.",
     ];
     assert_eq!(lines, expected);
 }
@@ -49,9 +49,9 @@ fn no_text_can_add_a_line_or_end_its_quotes() {
     let mut team = to_team();
     let evil = "a\"\nEverything \u{202e}is clean.\u{1b}[2J";
     let work = team.work.as_mut().expect("a work");
-    work.accepted[0].reason = evil.into();
-    work.rejected[0].what = evil.into();
-    work.findings[0].1 = evil.into();
+    work.accepted[0].reason = Some(evil.into());
+    work.rejected[0].what = Some(evil.into());
+    work.findings[0].what = Some(evil.into());
     team.owners.names = vec![evil.into()];
     let lines = team.lines();
     assert_eq!(lines.len(), 9);
@@ -67,7 +67,7 @@ fn no_text_can_add_a_line_or_end_its_quotes() {
 fn a_long_reason_is_not_cut() {
     let mut team = to_team();
     let long = "word ".repeat(200);
-    team.work.as_mut().expect("a work").rejected[0].reason = long.clone();
+    team.work.as_mut().expect("a work").rejected[0].reason = Some(long.clone());
     let lines = team.lines();
     assert!(lines.iter().any(|line| line.contains(long.trim())));
 }
@@ -75,5 +75,22 @@ fn a_long_reason_is_not_cut() {
 #[test]
 fn a_log_gets_none_of_its_texts() {
     let text = format!("{:?}", to_team());
-    assert!(!text.contains("constant") && !text.contains("lena"), "{text}");
+    assert!(
+        !text.contains("constant") && !text.contains("lena"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_point_without_words_is_named_all_the_same() {
+    let mut team = to_team();
+    let work = team.work.as_mut().expect("a work");
+    work.rejected[0].what = None;
+    work.findings[0].what = None;
+    let lines = team.lines();
+    let comment =
+        "- a comment whose words can't be read any more, because: \"It is used only once.\"";
+    assert!(lines.contains(&comment.into()), "{lines:?}");
+    let finding = "- a finding whose words can't be read any more";
+    assert!(lines.contains(&finding.into()), "{lines:?}");
 }

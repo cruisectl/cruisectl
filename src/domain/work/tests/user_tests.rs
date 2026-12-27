@@ -168,7 +168,10 @@ fn an_empty_text_and_a_text_to_a_running_step_change_nothing() {
 #[test]
 fn only_a_work_with_a_pr_can_be_sent() {
     let work = until(queued(), Step::Build);
-    assert_eq!(wish(&work, Wish::Sent(Told::default())), Next::rest(work.clone()));
+    assert_eq!(
+        wish(&work, Wish::Sent(Told::default())),
+        Next::rest(work.clone())
+    );
 
     // The user may send it although it isn't proven to be clean.
     let describing = until(queued(), Step::Describe);

@@ -13,6 +13,7 @@ mod folders;
 mod form_tests;
 mod github;
 mod judged_tests;
+mod left_tests;
 mod login_tests;
 mod look_tests;
 mod old_tests;

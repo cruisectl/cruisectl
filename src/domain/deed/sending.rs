@@ -2,8 +2,8 @@
 
 use super::question::{Ask, find, point};
 use super::{Deed, Errand};
-use crate::domain::work::{Hold, Open, Phase, Told, WorkId, WorkView, is_about_copilot};
-use crate::domain::{Cleanliness, Flaw, PrId, Sha, Snapshot, quoted};
+use crate::domain::work::{Hold, Open, Phase, Told, WorkId, WorkView, each_once, is_about_copilot};
+use crate::domain::{AboutWork, Cleanliness, Flaw, PrId, Sha, Snapshot, quoted};
 
 /// The user types it, so that no single key sends what isn't clean.
 const OVERRIDE: &str = "override";
@@ -102,9 +102,7 @@ fn is_done(id: &PrId, head: &Sha, work: &WorkView, s: &Snapshot) -> bool {
             && match &pr.clean {
                 Cleanliness::Clean(clean) => clean == head,
                 Cleanliness::NotClean { .. } => false,
-                Cleanliness::Unknown(gaps) => {
-                    !gaps.is_empty() && gaps.iter().all(is_about_copilot)
-                }
+                Cleanliness::Unknown(gaps) => !gaps.is_empty() && gaps.iter().all(is_about_copilot),
             }
     });
     let has_ended = work.phase == Phase::Clean && work.hold.is_none() && work.left.is_none();
@@ -122,11 +120,10 @@ pub fn told_to(errand: &Errand, s: &Snapshot) -> Option<(WorkId, Told)> {
         Cleanliness::Clean(_) | Cleanliness::Unknown(_) => &[],
     });
     let about = errand.team.iter().flat_map(|team| &team.work);
-    let findings = about.flat_map(|about| &about.findings);
-    let findings = findings.map(|(id, _)| Open::Finding(id.clone()));
+    let known = about.flat_map(AboutWork::points).cloned();
     let told = Told {
         left: work.left.clone(),
-        points: flaws.iter().map(as_point).chain(findings).collect(),
+        points: each_once(flaws.iter().map(as_point).chain(known)),
     };
     Some((work.id, told))
 }

@@ -5,7 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::quote::without_quotes;
-use super::work::FindingId;
+use super::work::Open;
 
 /// As the user saw it when they decided.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,24 +29,46 @@ pub struct Owners {
 pub struct AboutWork {
     /// The weakened checks that the user has accepted.
     pub accepted: Vec<Left>,
-    /// Comments and findings that nobody has to do anything about.
+    /// Comments and findings that somebody has rejected.
     pub rejected: Vec<Left>,
     /// What our reviewer has found and nobody has fixed or rejected.
-    pub findings: Vec<(FindingId, String)>,
+    pub findings: Vec<Left>,
     /// What could not be read, such as `the weakened checks`.
     pub unread: Vec<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Left {
-    pub what: String,
-    pub reason: String,
+    pub point: Open,
+    /// `None` if nobody can read it any more.
+    pub what: Option<String>,
+    pub reason: Option<String>,
 }
 
 /// Its texts must not get into a log.
 impl fmt::Debug for ToTeam {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ToTeam").finish_non_exhaustive()
+        let mut shown = f.debug_struct("ToTeam");
+        shown.field("work", &self.work).finish_non_exhaustive()
+    }
+}
+
+/// The same holds for these.
+impl fmt::Debug for AboutWork {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AboutWork")
+            .field("accepted", &self.accepted)
+            .field("rejected", &self.rejected)
+            .field("findings", &self.findings)
+            .field("unread", &self.unread)
+            .finish()
+    }
+}
+
+impl fmt::Debug for Left {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = f.debug_struct("Left");
+        shown.field("point", &self.point).finish_non_exhaustive()
     }
 }
 
@@ -78,28 +100,43 @@ impl Owners {
 
 impl AboutWork {
     fn lines(&self) -> Vec<String> {
-        let left = |left: &Left| {
-            let (what, reason) = (whole(&left.what), whole(&left.reason));
-            format!("- {what}, because: {reason}")
-        };
-        let accepted: Vec<_> = self.accepted.iter().map(left).collect();
-        let rejected: Vec<_> = self.rejected.iter().map(left).collect();
-        let findings = self.findings.iter();
-        let findings: Vec<_> = findings
-            .map(|(_, words)| format!("- {}", whole(words)))
-            .collect();
         let parts = [
-            ("You accepted these weakened checks:", accepted),
-            ("These points stay as they are:", rejected),
-            ("Our reviewer still says:", findings),
+            ("You accepted these weakened checks:", &self.accepted),
+            ("These points stay as they are:", &self.rejected),
+            ("Our reviewer still says:", &self.findings),
         ];
         let parts = parts.into_iter().filter(|(_, points)| !points.is_empty());
-        let parts = parts.flat_map(|(title, points)| std::iter::once(title.into()).chain(points));
-        let unread = self.unread.iter().map(|what| {
-            let what = without_quotes(what);
-            format!("cruisectl couldn't read {what}. Look at them on GitHub.")
+        let parts = parts.flat_map(|(title, points)| {
+            let points = points.iter().map(Left::line);
+            std::iter::once(title.into()).chain(points)
         });
+        let unread = self.unread.iter();
+        let unread =
+            unread.map(|what| format!("cruisectl couldn't read {}.", without_quotes(what)));
         parts.chain(unread).collect()
+    }
+
+    /// All that the user has read about. It is no news for them afterwards.
+    pub fn points(&self) -> impl Iterator<Item = &Open> {
+        let all = self.accepted.iter().chain(&self.rejected);
+        all.chain(&self.findings).map(|left| &left.point)
+    }
+}
+
+impl Left {
+    fn line(&self) -> String {
+        let what = self.what.as_ref().map(|what| whole(what));
+        let what = what.unwrap_or_else(|| {
+            let what = match self.point {
+                Open::Remark(_) => "a comment",
+                Open::Weakened(_) => "a weakened check",
+                _ => "a finding",
+            };
+            format!("{what} whose words can't be read any more")
+        });
+        let reason = self.reason.as_ref();
+        let reason = reason.map(|reason| format!(", because: {}", whole(reason)));
+        format!("- {what}{}", reason.unwrap_or_default())
     }
 }
 

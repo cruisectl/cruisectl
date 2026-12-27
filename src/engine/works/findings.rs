@@ -643,6 +643,19 @@ impl Findings {
         }
     }
 
+    /// All of the newest review, also what is settled by now.
+    pub fn known(&self) -> impl Iterator<Item = (Open, &AiFinding)> {
+        let known = self.review.iter().flat_map(|review| &review.findings);
+        known.map(|finding| (point_of(&finding.id), finding))
+    }
+
+    /// `None` if they can't be read.
+    pub fn words_of(&self, point: &Open) -> Option<String> {
+        let (_, finding) = self.known().find(|(known, _)| known == point)?;
+        let words = finding.words.as_str();
+        (words != NOT_THERE).then(|| words.into())
+    }
+
     /// What the user has to read about these points before they settle them.
     pub fn dispute(self, work: &Work, points: &[Open]) -> Dispute {
         let known = self.review.iter().flat_map(|review| &review.findings);

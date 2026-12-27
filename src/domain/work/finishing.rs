@@ -8,7 +8,8 @@ use super::next::is_same;
 use super::points::each_once;
 use super::turn::Turn;
 use super::{
-    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, Step, StepRecord, Told, Work,
+    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, Step, StepRecord, Told,
+    Work,
 };
 
 impl Work {

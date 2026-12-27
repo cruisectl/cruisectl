@@ -192,7 +192,12 @@ fn what_the_user_did_not_know_is_asked_before_it_is_left() {
         open: vec![order(1, "rename x")],
         ..until_clean(&checking(queued()))
     };
-    let knew = |left| Wish::Sent(Told { left, ..Told::default() });
+    let knew = |left| {
+        Wish::Sent(Told {
+            left,
+            ..Told::default()
+        })
+    };
     let all = work.left_over();
     assert_eq!(wish(&work, knew(all.clone())).work.phase, Phase::WithTeam);
 
@@ -205,7 +210,10 @@ fn what_the_user_did_not_know_is_asked_before_it_is_left() {
     // The same holds for an answer to a question that has changed since.
     let again = wish(&asked, knew(all)).work;
     assert!(matches!(need(&again), Need::NotFinished { .. }));
-    assert_eq!(wish(&asked, knew(more.left_over())).work.phase, Phase::WithTeam);
+    assert_eq!(
+        wish(&asked, knew(more.left_over())).work.phase,
+        Phase::WithTeam
+    );
 }
 
 /// GitHub can tell that it's ready before the work hears who made it ready.

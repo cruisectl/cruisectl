@@ -1,6 +1,6 @@
 //! What is only read while somebody looks at it, with every variant.
 
-use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review};
+use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review, to_team};
 use crate::domain::work::{
     HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
 };
@@ -21,7 +21,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Inputs { .. }
         | Subject::Deployments { .. }
         | Subject::Work(_)
-        | Subject::ToReview { .. } => {}
+        | Subject::ToReview { .. }
+        | Subject::ToTeam(_) => {}
     }
     match content {
         Content::Changes(_)
@@ -35,7 +36,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Inputs(_)
         | Content::Deployments(_)
         | Content::Work(_)
-        | Content::ToReview(_) => {}
+        | Content::ToReview(_)
+        | Content::ToTeam(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -143,6 +145,7 @@ pub fn subjects() -> Vec<Subject> {
             story: key(),
             repo: REPO.into(),
         },
+        Subject::ToTeam(pr_id()),
     ]
 }
 
@@ -190,6 +193,7 @@ pub fn contents() -> Vec<Content> {
             .map(|page| Content::Work(Box::new(page))),
     )
     .chain(to_review().map(Content::ToReview))
+    .chain([Content::ToTeam(Box::new(to_team()))])
     .collect()
 }
 

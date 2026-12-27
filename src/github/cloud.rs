@@ -14,10 +14,10 @@ use super::repos::{Lists, Watched};
 use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
-    changes, deeds, deployments, failure, file, merge_plan, now, repos, talk, texts, workflows,
-    writers,
+    changes, deeds, deployments, failure, file, merge_plan, now, owners, repos, talk, texts,
+    workflows, writers,
 };
-use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, ToTeam};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT,
     LoginProblem, PortError, PrTexts, Sent, other_login,
@@ -102,6 +102,11 @@ impl GitHubCloud {
             Subject::Deployments { repo, run } => {
                 let waiting = deployments::read(on, repo, *run).await;
                 waiting.map(Content::Deployments)
+            }
+            Subject::ToTeam(pr) => {
+                let owners = owners::read(on, pr).await?;
+                let work = None;
+                Ok(Content::ToTeam(Box::new(ToTeam { owners, work })))
             }
             Subject::Work(_) => Err(Failed::NotSent("GitHub doesn't know works.".into())),
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),

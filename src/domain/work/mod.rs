@@ -94,8 +94,8 @@ use uuid::Uuid;
 use super::StoryKey;
 pub use super::weakened::WeakId;
 
-pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
 pub(super) use copilot::is_about_copilot;
+pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
 pub use event::{Event, Facts, FirstError, Found, Next, Order, Told, Wish};
 pub use files::{Files, Folder};
 pub use hold::{
@@ -111,6 +111,7 @@ pub use order_text::{
 pub use own_words::OwnWords;
 pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
+pub(super) use points::each_once;
 pub use points::failed_checks;
 pub use progress::Fingerprint;
 pub use queue::may_start;

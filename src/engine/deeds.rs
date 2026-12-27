@@ -14,6 +14,7 @@ mod local;
 mod objections;
 mod queue;
 mod quick;
+mod sending;
 mod story;
 mod texts;
 mod tries;
@@ -136,6 +137,7 @@ impl Engine {
                 Turn::LooksFirst(_) => None,
             };
             let mover = engine.mover(&order, number.is_some());
+            let listener = engine.listener(&order, number.is_some());
             let doing = async {
                 match turn {
                     Turn::Goes(number) => engine.carry_out(number, &order).await,
@@ -151,6 +153,9 @@ impl Engine {
                 },
                 outcome = doing => outcome,
             };
+            if let Some(listener) = listener {
+                engine.tell_work(listener, &outcome).await;
+            }
             match mover {
                 Some(mover) => engine.move_story_after(mover, outcome).await,
                 None => outcome,
