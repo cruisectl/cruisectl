@@ -13,13 +13,13 @@ use super::dialogs::Dialog;
 use super::shown::Shown;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
-use crate::domain::work::HandOver;
+use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
     Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot, StoryKey,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::hits::Hits;
-use crate::ui::screens::start_agent::{AgentSheet, AgentWish, WayToWork, draw_waiting};
+use crate::ui::screens::start_agent::{AgentSheet, AgentWish, Told, WayToWork, draw_waiting};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -65,7 +65,7 @@ pub(super) struct Agents {
     /// What the engine hasn't answered.
     pub asked: Vec<Asked>,
     /// What the user wrote for a story before they closed its form.
-    told: HashMap<(Option<JiraAccount>, StoryKey), String>,
+    told: HashMap<(Option<JiraAccount>, StoryKey), Told>,
     /// What follows a start.
     to_move: Vec<Action>,
 }
@@ -207,16 +207,25 @@ impl App {
             ..
         } = *starting;
         let of = (account, story);
-        match sheet {
-            Some(sheet) if sheet.has_own_words() => {
-                self.agents.told.insert(of, sheet.told().into());
-                true
+        let Some(told) = sheet.map(AgentSheet::into_told) else {
+            return false;
+        };
+        let has_own = told.has_own();
+        if has_own {
+            self.agents.told.insert(of, told);
+        } else {
+            self.agents.told.remove(&of);
+        }
+        has_own
+    }
+
+    /// An agent has got these words. Later ones for the same story aren't used yet.
+    fn forget_words(&mut self, of: &(Option<JiraAccount>, StoryKey), is_alone: bool, sent: &str) {
+        if let Some(told) = self.agents.told.get_mut(of) {
+            told.forget(is_alone, sent);
+            if !told.has_own() {
+                self.agents.told.remove(of);
             }
-            Some(_) => {
-                self.agents.told.remove(&of);
-                false
-            }
-            None => false,
         }
     }
 
@@ -326,6 +335,9 @@ impl App {
                 if is_awaited {
                     self.close_agent_form();
                 }
+                let words = order.words.as_ref().map_or("", OwnWords::as_str);
+                let of = (order.account.clone(), order.story.clone());
+                self.forget_words(&of, true, words);
                 self.messages.inform(&format!("{text} {IN_QUEUE}"));
                 self.move_after(HANDED_OVER, &order.story, order.account.as_ref(), way);
             }
@@ -492,11 +504,8 @@ impl App {
             let text = format!("An agent works on {} now. It's in :agents.", asked.story);
             self.messages.inform(&text);
         }
-        // They are used. Later ones for the same story aren't.
         let of = (asked.account.clone(), asked.story.clone());
-        if self.agents.told.get(&of) == asked.told.as_ref() {
-            self.agents.told.remove(&of);
-        }
+        self.forget_words(&of, false, asked.told.as_deref().unwrap_or_default());
         self.move_after(STARTED, &asked.story, asked.account.as_ref(), asked.way);
     }
 

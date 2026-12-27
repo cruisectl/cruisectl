@@ -129,7 +129,17 @@ pub fn moved(key: &StoryKey, place: &str) -> String {
 
 /// Like [`moved_by_someone`], if the place that we took it from is known too.
 pub fn moved_between(key: &StoryKey, was: &str, now: &str) -> String {
-    format!("{key} was in {was} and is now in {now}. Someone else moved it.")
+    format!("{} Someone else moved it.", elsewhere(key, was, now))
+}
+
+/// The same if it can have been the user.
+pub fn elsewhere(key: &StoryKey, was: &str, now: &str) -> String {
+    format!("{key} was in {was} and is now in {now}.")
+}
+
+/// For a move that has nothing left to do.
+pub fn there_already(key: &StoryKey, place: &str) -> String {
+    one_line(&format!("{key} is in {place} already."))
 }
 
 /// For an undo of a move, if the story is not where that move put it.
