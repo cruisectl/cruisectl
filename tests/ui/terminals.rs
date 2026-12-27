@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use cruisectl::domain::Snapshot;
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
@@ -54,6 +55,24 @@ fn with_several_repos_the_user_chooses() {
     let mut ui = with_folders(&["/work/api", "/work/web"]);
     ui.keys("S");
     assert_eq!(ui.click("/work/web"), [start(1, "/work/web")]);
+}
+
+/// The list names each folder, so the story behind it doesn't matter.
+#[test]
+fn a_shell_starts_although_the_story_behind_the_list_got_its_pull_request() {
+    let mut ui = with_folders(&["/work/api", "/work/web"]);
+    let mut before = quiet_snapshot();
+    let prs = std::mem::take(&mut before.prs);
+    ui.app.on_message(ToUi::Snapshot(Box::new(before.clone())));
+    ui.command("/PAY-142");
+    ui.key(ENTER);
+    assert!(ui.shows("1 Overview"), "{}", ui.text());
+    ui.command(":shell");
+    assert!(ui.shows("/work/web"), "{}", ui.text());
+    let now = Snapshot { prs, ..before };
+    ui.app.on_message(ToUi::Snapshot(Box::new(now)));
+
+    assert_eq!(ui.keys("2"), [start(1, "/work/web")]);
 }
 
 #[test]

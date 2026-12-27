@@ -5,6 +5,9 @@ use std::io::Cursor;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::thread;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -13,7 +16,7 @@ use tempfile::TempDir;
 
 use super::desk::Desk;
 use super::form::{EMPTY_FORM, form_with};
-use super::known_size;
+use super::{known_size, unless_stopped};
 use crate::secrets::Secret;
 use crate::ui::editor::Edited;
 
@@ -431,4 +434,16 @@ fn a_file_that_can_not_be_saved_is_said() {
         output.contains("Could not save it: entity not found"),
         "{output}"
     );
+}
+
+/// Whoever stopped it waits for the signal, not for an exit code.
+#[test]
+fn a_report_that_was_stopped_goes_on_with_nothing() {
+    let (goes_on, went_on) = channel();
+    thread::spawn(move || goes_on.send(unless_stopped(None)));
+
+    let heard = went_on.recv_timeout(Duration::from_millis(300));
+
+    assert_eq!(heard, Err(RecvTimeoutError::Timeout));
+    assert_eq!(unless_stopped(Some(REPORT.into())), REPORT);
 }

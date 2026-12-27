@@ -232,6 +232,32 @@ fn a_long_message_changes_no_pane() {
     }
 }
 
+/// It stays until the engine is back, so it may not hide what a program shows. Half a
+/// command would be of no use.
+#[test]
+fn beside_terminals_the_command_for_the_report_is_whole_or_missing() {
+    const STOPPED: &str = "The engine stopped. Press r to restart it.";
+    for (flags, size, is_told) in [
+        ("", SMALL, true),
+        (" --demo", SMALL, false),
+        (" --demo", LARGE, true),
+    ] {
+        let mut ui = Ui::showing(with_shells(1));
+        ui.app = ui.app.with_flags(flags);
+        ui.size = size;
+        let mut split = Split::of(ui);
+        split.open("alpha");
+        let pane = split.size_of("alpha");
+        split.ui.app.on_disconnect();
+
+        let report = format!(" To report it: cruisectl bug-report{flags}");
+        let report = if is_told { &report } else { "" };
+        let shown = last(&split.ui, 1);
+        assert_eq!(shown, format!("{STOPPED}{report}"), "{}", split.ui.text());
+        assert_eq!(split.size_of("alpha"), pane);
+    }
+}
+
 /// It lies over them, and only takes itself away.
 #[test]
 fn a_click_on_a_long_message_does_not_reach_the_pane_behind_it() {

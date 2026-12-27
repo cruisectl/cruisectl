@@ -29,6 +29,7 @@ async fn other_commits_for_submodules_need_the_user() {
     let submodules = vec![PathBuf::from(":odd\nname"), "lib".into()];
     let expected = Imported::NeedsYou {
         submodules: submodules.clone(),
+        theirs: to.clone(),
     };
     assert_eq!(imported, Ok(expected.clone()));
     assert_eq!(world.commit_of(folder.path(), BRANCH), before);

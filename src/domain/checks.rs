@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Gap;
 use super::quote::without_quotes;
-use crate::clean::clean;
+use crate::clean::{clean, cut_after};
 
 pub use newest::newest;
 pub(super) use newest::{Weighed, weigh};
@@ -200,11 +200,10 @@ pub(super) fn in_order<T: Ord>(reasons: impl IntoIterator<Item = T>) -> Vec<T> {
 /// A name from outside for a text: safe, short and with clear ends.
 pub(super) fn quoted(name: &str) -> String {
     let name = without_quotes(name);
-    match name.char_indices().nth(MAX_NAME) {
-        Some((end, _)) => format!("\"{}…\"", &name[..end]),
-        None if name.is_empty() => "without a name".into(),
-        None => format!("\"{name}\""),
+    if name.is_empty() {
+        return "without a name".into();
     }
+    format!("\"{}\"", cut_after(&name, MAX_NAME))
 }
 
 mod newest;

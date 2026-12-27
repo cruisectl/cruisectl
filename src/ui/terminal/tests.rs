@@ -1,5 +1,7 @@
 use std::cell::RefCell;
+use std::io::Write;
 use std::panic;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc;
 use std::thread;
@@ -446,7 +448,7 @@ fn a_panic_is_reported_without_its_message() {
     let (end, me) = (Mutex::new(end), thread::current().id());
     let original = panic::take_hook();
 
-    on_panic(move |text| {
+    on_panic(" --profile work".into(), move |text, _| {
         // Tests in other threads may panic as well.
         if thread::current().id() == me {
             end.lock().expect("lock").send(text).expect("send");
@@ -461,8 +463,205 @@ fn a_panic_is_reported_without_its_message() {
         text.starts_with("cruisectl crashed at src/ui/terminal/tests.rs:"),
         "{text}"
     );
-    assert!(text.ends_with("Please report it: https://github.com/cruisectl/cruisectl/issues"));
+    let command = "\nTo report it, run: cruisectl bug-report --profile work";
+    assert!(text.ends_with(command), "{text}");
     assert!(!text.contains("made up"), "{text}");
+}
+
+const NOT_KEPT: &str =
+    "This crash couldn't be saved, so add the first line to the report yourself.";
+
+/// The tests that end the process, each in one of its own.
+mod crashes {
+    use std::fs;
+    use std::sync::Barrier;
+
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+
+    use super::*;
+
+    fn say(text: &str) {
+        let _ = writeln!(io::stderr(), "{text}");
+    }
+
+    /// From now on, there is only memory for this many threads, since each one needs
+    /// 2 MB. A limit for the threads themselves doesn't hold for root.
+    fn leave_threads(count: u64) {
+        const MB: u64 = 1024 * 1024;
+        let status = fs::read_to_string("/proc/self/status").expect("read");
+        let size = status.lines().find_map(|line| line.strip_prefix("VmSize:"));
+        let size = size.and_then(|size| size.trim().strip_suffix(" kB"));
+        let size = size.expect("a size").parse::<u64>().expect("a number") * 1024;
+        let limit = Rlimit {
+            current: Some(size + count * 2 * MB + MB),
+            ..getrlimit(Resource::As)
+        };
+        setrlimit(Resource::As, limit).expect("limit");
+        let (end, ended) = mpsc::channel::<()>();
+        let ended = std::sync::Arc::new(Mutex::new(ended));
+        let threads: Vec<_> = (0..count + 3)
+            .map_while(|_| {
+                let ended = std::sync::Arc::clone(&ended);
+                let wait = move || drop(ended.lock().map(|ended| ended.recv()));
+                thread::Builder::new().spawn(wait).ok()
+            })
+            .collect();
+        assert_eq!(threads.len() as u64, count, "of the system");
+        drop(end);
+        for thread in threads {
+            thread.join().expect("ended");
+        }
+    }
+
+    #[test]
+    #[ignore = "started by a test below, in a process of its own"]
+    fn on_a_disk_that_hangs() {
+        end_after_crash("told".into(), || {
+            loop {
+                thread::park();
+            }
+        });
+    }
+
+    #[test]
+    #[ignore = "started by a test below, in a process of its own"]
+    fn on_a_slow_disk() {
+        end_after_crash("told".into(), || {
+            thread::sleep(Duration::from_millis(100));
+            say("kept");
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[ignore = "started by a test below, in a process of its own"]
+    fn on_a_full_disk() {
+        end_after_crash("told".into(), || Err(io::ErrorKind::StorageFull.into()));
+    }
+
+    #[test]
+    #[ignore = "started by a test below, in a process of its own"]
+    fn without_another_thread() {
+        leave_threads(0);
+        end_after_crash("told".into(), || {
+            say("kept");
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[ignore = "started by a test below, in a process of its own"]
+    fn with_one_more_thread() {
+        leave_threads(1);
+        end_after_crash("told".into(), || {
+            say("kept");
+            Ok(())
+        });
+    }
+
+    /// It comes from the thread that keeps the first one.
+    #[test]
+    #[ignore = "started by a test below, in a process of its own"]
+    fn while_the_first_is_kept() {
+        on_panic(String::new(), |text, _| {
+            end_after_crash(text, || panic!("made up"));
+        });
+        panic!("made up");
+    }
+
+    #[test]
+    #[ignore = "started by a test below, in a process of its own"]
+    fn in_two_threads_at_once() {
+        on_panic(String::new(), |text, crash| {
+            let place = crash.place().unwrap_or_default().to_string();
+            end_after_crash(text, move || {
+                say(&format!("kept {place}."));
+                Ok(())
+            });
+        });
+        let both = std::sync::Arc::new(Barrier::new(2));
+        let other = std::sync::Arc::clone(&both);
+        thread::spawn(move || {
+            other.wait();
+            panic!("made up");
+        });
+        both.wait();
+        panic!("made up");
+    }
+}
+
+/// What the test says until the crash ends it with 1.
+fn crash(test: &str) -> String {
+    let test = format!("ui::terminal::tests::crashes::{test}");
+    let program = std::env::current_exe().expect("this program");
+    let mut crashes = Command::new(program)
+        .args(["--exact", &test, "--ignored", "--nocapture"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("should run");
+    let end = Instant::now() + Duration::from_secs(30);
+    let ended = loop {
+        match crashes.try_wait().expect("wait") {
+            Some(status) => break Some(status),
+            None if Instant::now() >= end => break None,
+            None => thread::sleep(Duration::from_millis(20)),
+        }
+    };
+    let _ = crashes.kill();
+    let output = crashes.wait_with_output().expect("wait");
+    let told = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(ended.and_then(|status| status.code()), Some(1), "{told}");
+    told
+}
+
+#[test]
+fn a_disk_that_hangs_does_not_keep_the_terminal_after_a_crash() {
+    assert_eq!(crash("on_a_disk_that_hangs"), format!("told\n{NOT_KEPT}\n"));
+}
+
+/// The report would have none, or an older one as the last.
+#[test]
+fn a_crash_that_could_not_be_kept_says_so() {
+    assert_eq!(crash("on_a_full_disk"), format!("told\n{NOT_KEPT}\n"));
+}
+
+#[test]
+fn the_end_after_a_crash_waits_a_moment_for_the_disk() {
+    assert_eq!(crash("on_a_slow_disk"), "told\nkept\n");
+}
+
+/// Which can be the reason for the crash. The terminal matters more than the disk.
+#[test]
+fn a_crash_gives_the_terminal_back_without_another_thread() {
+    assert_eq!(crash("without_another_thread"), "told\nkept\n");
+
+    let told = crash("with_one_more_thread");
+    let mut lines: Vec<_> = told.lines().collect();
+    lines.sort_unstable();
+    assert_eq!(lines, ["kept", "told"]);
+}
+
+#[test]
+fn a_crash_while_another_is_kept_says_nothing() {
+    let told = crash("while_the_first_is_kept");
+
+    assert_eq!(told.matches("cruisectl crashed").count(), 1, "{told}");
+    assert!(told.ends_with(&format!("{NOT_KEPT}\n")), "{told}");
+}
+
+/// Else the shell names one place and the report another.
+#[test]
+fn of_two_crashes_at_once_the_same_one_is_told_and_kept() {
+    for _ in 0..30 {
+        let told = crash("in_two_threads_at_once");
+
+        let place = told.split("kept ").nth(1).expect(&told);
+        let place = place.lines().next().expect("a line");
+        assert_eq!(told.matches("kept ").count(), 1, "{told}");
+        assert_eq!(told.matches("cruisectl crashed").count(), 1, "{told}");
+        assert!(told.contains(&format!("crashed at {place}\n")), "{told}");
+    }
 }
 
 /// Terminals disagree about the width of some emojis, so half of one can stay

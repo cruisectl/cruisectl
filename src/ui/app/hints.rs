@@ -248,7 +248,7 @@ impl App {
             return (Vec::new(), keys);
         }
         let optional = match self.engine {
-            Engine::Stopped | Engine::OtherVersion => {
+            Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion => {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }

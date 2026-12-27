@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use cruisectl::paths::{Paths, Profile};
 use cruisectl::protocol::{ToEngine, ToUi, read_frame, write_frame};
+use rustix::process::{Signal, kill_process};
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -38,7 +39,7 @@ fn a_killed_engine_comes_back_with_r() {
     let killed = home.engine();
 
     home.kill_engine();
-    ui.wait_for(&[STOPPED]);
+    ui.wait_for(&[STOPPED, "To report it: cruisectl", "--demo"]);
     ui.press("r");
 
     ui.wait_for(&["The demo started afresh, so your changes are gone."]);
@@ -77,6 +78,31 @@ fn a_new_engine_ends_what_a_killed_one_left() {
     let _ = left.wait();
     assert!(was_ended);
     ui.quit();
+}
+
+#[test]
+fn whoever_stops_the_engine_is_not_told_to_report_it() {
+    let stops: [fn(&Home, &mut Ui); 3] = [
+        |_, ui| ui.command(":shutdown"),
+        |home, _| {
+            let stopped = home.run(&["stop", "--demo"]);
+            assert!(stopped.status.success(), "{stopped:?}");
+        },
+        |home, _| kill_process(home.engine(), Signal::TERM).expect("should end"),
+    ];
+    for stop in stops {
+        let home = Home::new();
+        let (mut ui, other) = (demo(&home), demo(&home));
+
+        stop(&home, &mut ui);
+
+        for ui in [ui, other] {
+            ui.wait_for(&[STOPPED]);
+            until("the engine is gone", || home.engines().is_empty());
+            assert!(!ui.shows("bug-report"), "{}", ui.text());
+            ui.quit();
+        }
+    }
 }
 
 #[test]

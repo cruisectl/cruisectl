@@ -2,7 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, Reviewer,
+    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, Preparing,
+    Reviewer,
 };
 use cruisectl::domain::{Session, SessionState, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
@@ -57,6 +58,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 agents: vec![claude],
                 has_tests: true,
                 asks_copilot: false,
+                prepare: Preparing::default(),
             },
             AgentRepo {
                 name: "shop/web-shop".into(),
@@ -64,6 +66,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 agents: vec![with_model, copilot],
                 has_tests: false,
                 asks_copilot: true,
+                prepare: Preparing::default(),
             },
         ],
         instructions: "Work on the story.\nDon't push.".into(),
@@ -158,6 +161,7 @@ fn an_agent_starts_as_the_user_has_chosen_and_written() {
         branch: seen.repos[0].branch.clone().expect("a branch"),
         instructions: "Work on the story.\nDon't push. Plan first.".into(),
         task: seen.task,
+        prepare: Preparing::default(),
         fresh: None,
     };
     assert_eq!(start, wanted);

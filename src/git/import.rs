@@ -39,9 +39,11 @@ pub enum Imported {
         theirs: Commit,
     },
     /// The commits add submodules or change which commit those have. Nothing
-    /// changed. If the user agrees, see [`WorkFolders::import_submodules`].
+    /// changed, but `theirs` is there as above. If the user agrees, see
+    /// [`WorkFolders::import_submodules`].
     NeedsYou {
         submodules: Vec<PathBuf>,
+        theirs: Commit,
     },
 }
 
@@ -126,7 +128,7 @@ impl WorkFolders {
         let submodules = changed_submodules(&own, &theirs, &known).await?;
         if submodules.iter().any(|path| !agreed.contains(path)) {
             set_ref(&own, WAITING, &theirs).await?;
-            return Ok(Imported::NeedsYou { submodules });
+            return Ok(Imported::NeedsYou { submodules, theirs });
         }
         Ok(Imported::Commits {
             from: ours,
