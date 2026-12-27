@@ -649,8 +649,8 @@ async fn a_status_that_github_refuses_is_unknown() {
     )];
     let fetched = read(shop).await;
     assert_eq!(status_of(&fetched, 1), ("unread", "Unknown"));
-    let expected = "shop/7: GitHub left out something, so issues, statuses, sprints or estimates \
-                    can be missing. Something is SERVICE_UNAVAILABLE";
+    let expected = "shop/7: GitHub left out something, so issues or parts of them can be \
+                    missing. Something is SERVICE_UNAVAILABLE";
     assert_eq!(fetched.problems.len(), 1);
     assert!(
         fetched.problems[0].starts_with(expected),
@@ -678,6 +678,43 @@ async fn an_item_that_is_left_out_is_named() {
     let fetched = read(of(vec![todo(1), Value::Null])).await;
     assert_eq!(fetched.cut, [Part::Stories(None)]);
     assert!(fetched.problems[0].ends_with("Open the Project on GitHub to see all of it."));
+}
+
+#[tokio::test(start_paused = true)]
+async fn labels_and_assignees_that_are_left_out_are_missed() {
+    for part in [
+        json!({"labels": null}),
+        json!({"labels": {"nodes": [null, {"name": "tax"}]}}),
+        json!({"assignedActors": {"nodes": [null, user(103, "noa")]}}),
+    ] {
+        let one = item(with(issue(1), &part), &json!({}));
+        let fetched = read(of(vec![one])).await;
+        assert_eq!(keys(&fetched), ["shop/pay#1"], "{part}");
+        assert_eq!(fetched.cut, [Part::Stories(None)], "{part}");
+        assert!(fetched.problems[0].contains("GitHub left out something"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_issue_stays_without_its_refused_labels_or_milestone() {
+    for (part, path) in [
+        (
+            "labels",
+            "repositoryOwner.projectV2.items.nodes.0.content.labels",
+        ),
+        (
+            "milestone",
+            "repositoryOwner.projectV2.items.nodes.0.content.milestone",
+        ),
+    ] {
+        let one = item(with(issue(1), &json!({part: null})), &json!({}));
+        let mut shop = of(vec![one]);
+        shop.errors = vec![("FORBIDDEN", path)];
+        let fetched = read(shop).await;
+        assert_eq!(keys(&fetched), ["shop/pay#1"], "{part}");
+        assert_eq!(fetched.cut, [Part::Stories(None)], "{part}");
+        assert!(fetched.problems[0].contains("Something is FORBIDDEN"));
+    }
 }
 
 #[tokio::test(start_paused = true)]

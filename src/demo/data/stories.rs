@@ -43,6 +43,7 @@ fn story(number: u32, title: &str, status_name: &str, points: f32, description: 
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }
 

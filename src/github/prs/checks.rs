@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::Deserialize;
 
 use super::{Oid, Part};
-use crate::domain::{Check, CheckState, Gap, Need};
+use crate::domain::{Check, CheckState, Gap, MORE_CHECKS, Need, UNREAD_CHECKS};
 
 /// What a list tells about the checks of the newest commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -129,7 +129,7 @@ pub(super) fn of_list(commits: Option<Commits>, head: &str, lacks_checks: bool) 
     let commits = commits.into_iter().flat_map(|commits| commits.nodes);
     let newest = commits.flatten().next().map(|of_pr| of_pr.commit);
     let Some(newest) = newest.filter(|commit| commit.id.oid == head) else {
-        return nothing(Gap::SourceFailed("the checks".into()));
+        return nothing(Gap::SourceFailed(UNREAD_CHECKS.into()));
     };
     // Without a check, there is no summary of them either.
     let Some(rollup) = newest.status_check_rollup else {
@@ -146,7 +146,7 @@ pub(in crate::github) fn of_contexts(
     is_whole: bool,
 ) -> Checks {
     let gap = match contexts.is_empty() {
-        _ if !is_whole => Some(Gap::MoreThanWeRead("checks".into())),
+        _ if !is_whole => Some(Gap::MoreThanWeRead(MORE_CHECKS.into())),
         true => Some(Gap::NoCheckRan),
         false => None,
     };

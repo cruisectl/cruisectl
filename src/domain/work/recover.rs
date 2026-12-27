@@ -15,6 +15,8 @@ pub fn after_restart(work: &Work) -> Next {
     }
     match work.step.clone() {
         Some(record) if work.hold.is_none() => Turn::look(work, record),
+        // The user works in the folder, so they have to know whether nobody else does.
+        Some(record) if work.may_be_in_folder() => Turn::look(work, record),
         // Nobody looks before the user goes on, and its program ended with the
         // engine.
         Some(record) => {

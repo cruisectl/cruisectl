@@ -72,7 +72,6 @@ impl GitHub for World {
             };
             let pr = Pr {
                 title: truth.pr(id).title.clone(),
-                draft: !truth.plan.is_sent,
                 head: evidence.head.clone(),
                 checks: evidence.checks.clone(),
                 remarks: Some(truth.plan.talk.iter().flat_map(Talk::heads).collect()),

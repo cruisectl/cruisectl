@@ -109,6 +109,9 @@ impl Subject {
                     | Cmd::Answer
                     | Cmd::Rerun
                     | Cmd::WithoutCopilot
+                    | Cmd::Pause
+                    | Cmd::TakeOver
+                    | Cmd::Shell
             )
         ) && matches!(self.detail, Some((_, Tab::Review | Tab::Agent, _)));
         let part = |x: &Self| x.row.as_ref().map(|row| row.part.clone());
