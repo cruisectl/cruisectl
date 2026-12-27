@@ -78,6 +78,7 @@ fn every_cmd() -> Vec<Cmd> {
             PaneRight,
             NextChange,
             PreviousChange,
+            OnlyNew,
             Help,
             ToggleSprint,
             ToSprint,
@@ -120,7 +121,7 @@ fn every_cmd() -> Vec<Cmd> {
         Pane(every_pane_cmd()),
         Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log })),
         Sprint(every!(SprintCmd { Create, Start, Close })),
-        Ready(every!(ReadyCmd { Check, Ask, Yes, No })),
+        Ready(every!(ReadyCmd { Check, Ask, Yes, No, Sprint, Stop })),
         NotReady(["demo", "report"]),
     )
 }
@@ -201,7 +202,9 @@ fn only_a_board_with_sprints_has_something_for_sprints() {
         for &cmd in &everything {
             let expected = match cmd {
                 Cmd::ToggleSprint => board.has_backlog(),
-                Cmd::Sprints | Cmd::Sprint(_) | Cmd::ToSprint => board.has_sprints(),
+                Cmd::Sprints | Cmd::Sprint(_) | Cmd::ToSprint | Cmd::Ready(ReadyCmd::Sprint) => {
+                    board.has_sprints()
+                }
                 _ => true,
             };
             assert_eq!(listed.contains(&cmd), expected, "{board:?} {cmd:?}");

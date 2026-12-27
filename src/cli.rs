@@ -70,6 +70,8 @@ pub enum Command {
     },
     /// Log out of a service
     Logout { service: Service },
+    /// Print a report about a problem, without sending it
+    BugReport,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
@@ -109,7 +111,7 @@ mod tests {
 
     #[test]
     fn every_command_is_parsed() {
-        let cases: [(&[&str], Command); 9] = [
+        let cases: [(&[&str], Command); 10] = [
             (&["engine"], Command::Engine),
             (
                 &["open-network", "61217", "5432"],
@@ -120,6 +122,7 @@ mod tests {
             (&["stop"], Command::Stop { force: false }),
             (&["stop", "--force"], Command::Stop { force: true }),
             (&["setup"], Command::Setup),
+            (&["bug-report"], Command::BugReport),
             (
                 &["login", "jira"],
                 Command::Login {

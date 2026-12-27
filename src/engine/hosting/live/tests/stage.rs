@@ -25,7 +25,7 @@ use crate::domain::{
     Snapshot,
 };
 use crate::engine::Engine;
-use crate::engine::hosting::folders::{LiveFolders, Look, Opening};
+use crate::engine::hosting::folders::{LiveFolders, Look, NotOpen, Opening};
 use crate::engine::hosting::live::Live;
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::Failure;
@@ -64,7 +64,7 @@ pub struct Now {
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
-    pub opens: Result<(), Failure>,
+    pub opens: Result<(), NotOpen>,
     pub login_opens: Result<(), NotOpened>,
     pub looks: Result<Look, Failure>,
     /// What isn't saved while an agent works.
@@ -165,8 +165,9 @@ impl LiveFolders for Fake {
         self.now().before.clone()
     }
 
-    async fn open(&self, work: &WorkPlace) -> Result<Opening, Failure> {
-        self.note(format!("open {}", on(work)));
+    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {
+        let how = fresh.map_or_else(String::new, |why| format!(" afresh: {why}"));
+        self.note(format!("open {}{how}", on(work)));
         let is_slow = self.now().opens_slowly;
         if is_slow {
             self.go_on.notified().await;
@@ -302,11 +303,11 @@ impl Stage {
             std::fs::create_dir(dir.path().join(name)).expect("folder");
         }
         let folder = dir.path().canonicalize().expect("a path").join("folder");
-        let plan = Plan {
-            me: Some("github-alex".into()),
+        let mut plan = Plan {
             is_endless: true,
             ..Plan::default()
         };
+        plan.people.me = Some("github-alex".into());
         let stage = Self {
             engine: engine(&dir),
             fake: Arc::new(Fake::new(folder)),
@@ -481,6 +482,7 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         branch: repo.branch.clone().expect("a branch"),
         instructions: offer.instructions.clone(),
         task: offer.task.clone(),
+        fresh: None,
     }
 }
 

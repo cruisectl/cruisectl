@@ -282,9 +282,8 @@ async fn work_of_an_agent_brings_nothing_back_unasked() {
 
     many_others(&world).await;
 
-    let error = world.folders.prepare_agent(&folder).await;
-    let error = error.expect_err("it has other commits").to_string();
-    assert!(error.contains("removed commits with a rebase"), "{error}");
+    let refused = world.folders.prepare_agent(&folder).await;
+    assert_eq!(refused, Err(GitError::AgentWork), "it has other commits");
     let merge = ["merge", "--quiet", "--no-edit", "refs/agent/head"];
     world.git_in(folder.path(), &merge);
     let pushed = world.push(&folder).await;

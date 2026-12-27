@@ -56,7 +56,7 @@ fn opened(key: &str) -> Ui {
     ui
 }
 
-fn environment(id: u64, name: &str) -> Deployment {
+pub fn environment(id: u64, name: &str) -> Deployment {
     Deployment {
         environment: id,
         name: name.into(),
@@ -79,14 +79,14 @@ fn waits_for(ui: &mut Ui, waiting: &[Deployment]) {
 }
 
 /// The form for a run that waits for these.
-fn form(key: &str, waiting: &[Deployment]) -> Ui {
+pub fn form(key: &str, waiting: &[Deployment]) -> Ui {
     let mut ui = opened(key);
     waits_for(&mut ui, waiting);
     ui
 }
 
 /// The same after GitHub was asked once more, 20 seconds later.
-fn later(ui: &mut Ui, change: impl Fn(&mut Deployments)) {
+pub fn later(ui: &mut Ui, change: impl Fn(&mut Deployments)) {
     let at = now() + jiff::SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(at).expect("a question");
     let mut content = wait(cruisectl::demo::ports(now()).github.look(&at)).expect("an answer");

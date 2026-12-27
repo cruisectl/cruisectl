@@ -83,7 +83,7 @@ struct Parts {
 
 /// If settings are gone that were there once, the usual ones must not count: those of the
 /// user can be stricter.
-fn settings_in(file: PathBuf, flags: String) -> ReadSettings {
+pub(in crate::engine) fn settings_in(file: PathBuf, flags: String) -> ReadSettings {
     let were_there = AtomicBool::default();
     Arc::new(move |are_there| match Config::load_if_there(&file) {
         Ok(Some(config)) => {

@@ -12,6 +12,7 @@ mod deeds;
 mod deployments;
 mod error;
 mod failure;
+mod file;
 mod first_error;
 mod found;
 mod gh;
@@ -40,6 +41,7 @@ mod talk;
 mod texts;
 mod workflow_file;
 mod workflows;
+mod writers;
 mod writing;
 
 #[cfg(test)]
@@ -57,6 +59,7 @@ pub use first_error::{Annotation, Level, first_error};
 pub use found::{Denied, Found, Missing};
 pub use issues::Issues;
 pub use log_text::log_lines;
+pub(crate) use log_text::tidy_code;
 pub use login::{Abilities, Connected, Connecting, Source, Token, TokenKind, Wanted, connect};
 pub use logs::LogPart;
 pub use mentions::{Mention, Place, mentions};

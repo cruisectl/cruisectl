@@ -8,14 +8,15 @@ use uuid::Uuid;
 
 use super::support::{PATIENCE, SIZE, launch};
 use crate::ai::tests::fake::wait_until;
-use crate::domain::{Actor, How, LogEntry, Session, SessionState, Snapshot, StoryKey};
+use crate::domain::samples::saved_sessions;
+use crate::domain::{Actor, How, Limit, LogEntry, Session, SessionState, Snapshot, StoryKey};
 use crate::engine::Engine;
 use crate::engine::sessions::begin::left_note;
 use crate::engine::sessions::running::NewSession;
 use crate::family::fake::{Started, process};
 use crate::ports::not_connected;
 use crate::pty::Leftover;
-use crate::store::{Program, Store};
+use crate::store::{Program, SavedSession, Store};
 
 pub struct World {
     pub dir: TempDir,
@@ -121,6 +122,35 @@ async fn the_log_has_the_start_and_the_end_but_never_the_contents() {
     close(&engine).await;
     let stored = world.stored();
     assert!(stored.contains("start claude"), "the database was read");
+    assert!(!stored.contains("secret-"));
+}
+
+#[tokio::test]
+async fn the_words_about_a_limit_are_not_stored() {
+    let world = World::new();
+    let engine = world.engine();
+    let id = Uuid::from_u128(1);
+    let saved = |id, state| SavedSession {
+        id,
+        state,
+        conversation: None,
+        ..saved_sessions().remove(0)
+    };
+    let limit = Limit {
+        text: "secret-words".into(),
+        goes_on: true,
+    };
+    let _told = engine.pretend(saved(id, SessionState::Limited(limit.clone())));
+    let shown = until(&engine, |s| one(s, id).is_some()).await;
+    let state = &one(&shown, id).expect("there").state;
+    assert_eq!(*state, SessionState::Limited(limit));
+
+    // All sessions are saved again when another one starts.
+    let _other = engine.pretend(saved(Uuid::from_u128(2), SessionState::Working));
+    engine.saved().await;
+
+    let stored = world.stored();
+    assert!(stored.contains("Limited"), "the database was read");
     assert!(!stored.contains("secret-"));
 }
 

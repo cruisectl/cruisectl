@@ -247,6 +247,12 @@ impl<T> Part<T> {
     pub fn is_whole(&self) -> bool {
         self.nodes.iter().flatten().count() == self.total_count
     }
+
+    /// How many more there are.
+    pub fn unread(&self) -> usize {
+        let read = self.nodes.iter().flatten().count();
+        self.total_count.saturating_sub(read)
+    }
 }
 
 #[derive(Debug, Deserialize)]

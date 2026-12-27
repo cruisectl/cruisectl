@@ -26,6 +26,7 @@ const _: fn(SessionState, Readiness, Actor, Stage) = |session, readiness, actor,
         SessionState::Working
         | SessionState::Running { .. }
         | SessionState::Waiting(_)
+        | SessionState::Limited(_)
         | SessionState::Ended(How::Stopped | How::EngineStopped | How::EngineLost)
         | SessionState::Finished
         | SessionState::Failed(_)
@@ -171,6 +172,16 @@ pub fn sessions() -> Vec<Session> {
             text: "Which one?".into(),
         })
     });
+    let limited = [true, false].map(|goes_on| {
+        SessionState::Limited(Limit {
+            text: "It resets at 3 pm.".into(),
+            goes_on,
+        })
+    });
+    let is_over = SessionState::Waiting(Why {
+        wants: Wants::GoOn,
+        text: "Press Enter.".into(),
+    });
     let ends = [How::Stopped, How::EngineStopped, How::EngineLost].map(SessionState::Ended);
     let others = [
         SessionState::Running { quiet_since: None },
@@ -195,6 +206,8 @@ pub fn sessions() -> Vec<Session> {
         can_resume: true,
     };
     let states = others.into_iter().chain(waiting).chain(ends);
+    // The rows of a sample never change, so later ones come at the end.
+    let states = states.chain(limited).chain([is_over]);
     states.map(session).collect()
 }
 

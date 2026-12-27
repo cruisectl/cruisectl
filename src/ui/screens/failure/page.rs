@@ -106,6 +106,7 @@ impl<K: PartialEq> Page<K> {
         let rows = with_margin(rows);
         let matches = self.matches(doc);
         let (top, bottom) = self.pager.draw(frame, rows, doc, (true, &matches));
+        hits.choose(self.pager.cursor_in(rows));
         for (index, row) in (top..bottom).zip(rows.rows()) {
             hits.add(row, Target::Choice(index.to_string()));
         }

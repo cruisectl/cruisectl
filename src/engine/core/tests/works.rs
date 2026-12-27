@@ -91,11 +91,8 @@ fn of_repo(rest: &str) -> String {
 
 impl Office {
     /// The works aren't running yet.
-    async fn closed(plan: Plan) -> Self {
-        let plan = Plan {
-            me: Some(ME.into()),
-            ..plan
-        };
+    async fn closed(mut plan: Plan) -> Self {
+        plan.people.me = Some(ME.into());
         let home = tempfile::tempdir().expect("temp dir");
         std::fs::create_dir(home.path().join("billing")).expect("create");
         Self {
