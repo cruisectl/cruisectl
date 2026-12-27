@@ -258,6 +258,40 @@ fn open_code_reaches_only_the_service_of_its_model() {
     }
 }
 
+#[test]
+fn codex_starts_with_its_own_home_and_a_strict_reading_of_our_settings() {
+    let mut job = job(Program::Codex);
+    job.choice.model = Some("gpt-6-sol".into());
+
+    let start = start(&job, "");
+
+    assert_eq!(start.program, "codex");
+    let words = first_words(&start);
+    assert_eq!(
+        start.arguments,
+        [
+            "--no-daemon",
+            "--strict-config",
+            "--model=gpt-6-sol",
+            &format!(
+                "{words} Before you change anything, read the rules of the repo in `AGENTS.md`, \
+                 if it has that file."
+            ),
+        ]
+    );
+    assert_eq!(variables(&start), [("CODEX_HOME", "/h")]);
+    assert_eq!(start.network.hosts, ["api.openai.com"]);
+}
+
+/// Codex then takes the newest one that it knows.
+#[test]
+fn codex_needs_no_model() {
+    let start = start(&job(Program::Codex), "");
+
+    assert_eq!(start.arguments[..2], ["--no-daemon", "--strict-config"]);
+    assert_eq!(start.arguments.len(), 3);
+}
+
 /// It asks before the same things as with a service.
 #[test]
 fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_same() {
@@ -268,6 +302,7 @@ fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_sam
         has_tools: true,
         most_tokens: Some(40_960),
         tokens: None,
+        own_tokens: None,
         tokens_now: None,
     });
     let start = describe(&job, &places(), "", Some(&local));

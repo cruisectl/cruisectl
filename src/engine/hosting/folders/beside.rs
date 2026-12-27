@@ -17,7 +17,7 @@ use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, Newest, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, Newest, Prepared, RepoTemplate, Start, Tested,
 };
 
 pub struct Beside<F> {
@@ -159,6 +159,16 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             Ok(())
         });
         note(cleaned.await);
+    }
+
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        stop: CancellationToken,
+    ) -> Result<Cut<Prepared>, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.prepare(&work, stop).await })
+            .await
     }
 
     async fn test(

@@ -18,7 +18,7 @@ use super::window::window;
 use crate::domain::{BoardKind, ItemRef, StoryKey};
 use crate::ui::hits::{Pane, Spot, Target};
 use crate::ui::screens::View;
-use crate::ui::signs::LOOK;
+use crate::ui::signs::{self, LOOK};
 use crate::ui::text::{clean, fit, width};
 use crate::ui::unsaved::{is_saving, key_text};
 
@@ -27,11 +27,15 @@ const WITH_BACKLOG: &str = "Stories of a backlog may be in these columns too.";
 /// The room in a window of 100 columns. With less there is one column.
 const SIDE_BY_SIDE: u16 = 98;
 const LEAST_COLUMN_WIDTH: u16 = 22;
-const COLUMN_GAP: u16 = 2;
-const NAME_GAP: usize = 4;
+/// With a line in its middle.
+const COLUMN_GAP: u16 = 3;
+const NAME_GAP: usize = 1;
+/// Around the name of each column. Those of the one with the cursor can be seen, so that
+/// nothing moves with it.
+const BRACKETS: usize = 2;
 const CARD_GAP: usize = 1;
-/// The edge of a card and the space after it.
-const EDGE_WIDTH: u16 = 2;
+/// The cursor and the space after it.
+const CURSOR_WIDTH: u16 = 2;
 
 /// What was visible in the last frame, so that the view stays calm.
 #[derive(Default)]
@@ -125,11 +129,26 @@ impl Painter<'_> {
             .split(area);
         for (index, place) in visible.zip(places.iter()) {
             let mut place = *place;
+            if place.x > area.x {
+                self.line_before(frame, place);
+            }
             self.view
                 .hits
                 .add(place, Target::Spot(Spot::Column(self.board.id(index))));
             self.heading(frame, &mut place, index);
             self.cards(frame, place, index);
+        }
+    }
+
+    /// The line between a column and the one before.
+    fn line_before(&self, frame: &mut Frame, column: Rect) {
+        let place = Rect {
+            x: column.x - COLUMN_GAP / 2 - 1,
+            width: 1,
+            ..column
+        };
+        for row in place.rows() {
+            frame.render_widget(styled("│", self.view.theme.line()), row);
         }
     }
 
@@ -148,19 +167,20 @@ impl Painter<'_> {
 
     /// The names of all columns in one line, above the only visible one.
     fn names(&self, frame: &mut Frame, area: &mut Rect) {
-        let theme = self.view.theme;
         let room = usize::from(area.width);
         let label = |column: &Column| {
             let count = format!(" {}", self.count(column));
-            let name = fit(&clean(column.name), room.saturating_sub(width(&count)));
+            let room = room.saturating_sub(width(&count) + BRACKETS);
+            let name = fit(&clean(column.name), room);
             [name, count]
         };
         let labels: Vec<_> = self.board.columns.iter().map(label).collect();
-        let sizes: Vec<usize> = labels.iter().map(|[a, b]| width(a) + width(b)).collect();
+        let size = |[name, count]: &[String; 2]| width(name) + width(count) + BRACKETS;
+        let sizes: Vec<usize> = labels.iter().map(size).collect();
         let visible = self.visible_columns(|index| sizes[index], NAME_GAP, room);
         self.hidden_columns(frame, area, &visible);
 
-        let (mut names, mut rule) = (Vec::new(), Vec::new());
+        let mut names = Vec::new();
         let parts = visible.clone().flat_map(|index| {
             let column = Target::Spot(Spot::Column(self.board.id(index)));
             [(sizes[index], Some(column)), (NAME_GAP, None)]
@@ -178,40 +198,35 @@ impl Painter<'_> {
             self.add_rule(index, place.intersection(*area));
             place.x += place.width + cells(NAME_GAP);
             let [name, count] = labels[index].clone();
-            let (name_style, symbol, line_style) = if index == self.cursor.column {
-                (theme.title(), "━", theme.here())
-            } else {
-                (theme.dim(), "─", theme.line())
-            };
-            names.push(Span::styled(name, name_style));
-            names.push(Span::styled(count, self.count_style(index)));
+            names.extend(self.label(index, name, count));
             names.push(Span::raw(" ".repeat(NAME_GAP)));
-            rule.push(Span::styled(symbol.repeat(sizes[index]), line_style));
-            rule.push(Span::styled("─".repeat(NAME_GAP), theme.line()));
         }
-        rule.push(Span::styled("─".repeat(room), theme.line()));
         frame.render_widget(Line::from(names), take_top(area));
-        frame.render_widget(Line::from(rule), take_top(area));
+        take_top(area);
     }
 
-    /// The name of a column with a line below, which is thick at the cursor.
-    fn heading(&self, frame: &mut Frame, area: &mut Rect, index: usize) {
+    /// The name and the count, in brackets at the cursor.
+    fn label(&self, index: usize, name: String, count: String) -> [Span<'static>; 4] {
         let theme = self.view.theme;
+        let has_cursor = index == self.cursor.column;
+        let (brackets, style) = if has_cursor {
+            (["[", "]"], theme.here())
+        } else {
+            ([" ", " "], Style::new())
+        };
+        let [before, after] = brackets.map(|bracket| Span::styled(bracket, style));
+        let count = Span::styled(count, self.count_style(index));
+        [before, Span::styled(name, style), count, after]
+    }
+
+    /// The name of a column with an empty row below.
+    fn heading(&self, frame: &mut Frame, area: &mut Rect, index: usize) {
         let column = &self.board.columns[index];
         let [name, rule] = [take_top(area), take_top(area)];
-        let count = self.count(column);
-        let room = usize::from(name.width).saturating_sub(width(&count) + 1);
+        let count = format!(" {}", self.count(column));
+        let room = usize::from(name.width).saturating_sub(width(&count) + BRACKETS);
         let text = fit(&clean(column.name), room);
-        frame.render_widget(styled(text, theme.title()), name);
-        let style = self.count_style(index);
-        frame.render_widget(styled(count, style).right_aligned(), name);
-        let (symbol, style) = if index == self.cursor.column {
-            ("━", theme.here())
-        } else {
-            ("─", theme.line())
-        };
-        let line = symbol.repeat(usize::from(rule.width));
-        frame.render_widget(styled(line, style), rule);
+        frame.render_widget(Line::from_iter(self.label(index, text, count)), name);
         self.add_rule(index, rule);
     }
 
@@ -298,12 +313,12 @@ impl Painter<'_> {
             .add(area, Target::Pane(Pane::Column(id.clone())));
         self.view.hits.add(area, Target::Spot(Spot::Column(id)));
         if column.total == 0 {
-            let text = styled("No cards", self.view.theme.dim());
+            let text = styled(" No cards", self.view.theme.dim());
             frame.render_widget(text, area);
         }
         let mut row = (index == self.cursor.column).then_some(self.cursor.row);
         let is_turned = row.is_some() && self.scroll.is_turned.take();
-        let room = usize::from(area.width.saturating_sub(EDGE_WIDTH));
+        let room = usize::from(area.width.saturating_sub(CURSOR_WIDTH));
         let count = column.cards.len();
         // Only cards near the visible ones are made.
         let cards: Vec<OnceCell<Vec<Line>>> = vec![OnceCell::new(); count];
@@ -365,10 +380,13 @@ impl Painter<'_> {
 
     fn card(&self, frame: &mut Frame, area: Rect, lines: &[Line], has_cursor: bool) {
         let theme = self.view.theme;
+        if has_cursor {
+            frame.render_widget(styled(signs::CURSOR, theme.here()), area);
+        }
         for (row, line) in area.rows().zip(lines) {
             let mut text = row;
-            text.x += EDGE_WIDTH;
-            text.width = text.width.saturating_sub(EDGE_WIDTH);
+            text.x += CURSOR_WIDTH;
+            text.width = text.width.saturating_sub(CURSOR_WIDTH);
             if has_cursor {
                 // One plain block; colors would turn into a patchwork.
                 let block = Rect {
@@ -376,11 +394,9 @@ impl Painter<'_> {
                     width: row.width - 1,
                     ..row
                 };
-                frame.render_widget(styled("┃", theme.here()), row);
                 frame.render_widget(line.to_string(), text);
                 frame.buffer_mut().set_style(block, theme.selected());
             } else {
-                frame.render_widget(styled("│", theme.line()), row);
                 frame.render_widget(line, text);
             }
         }

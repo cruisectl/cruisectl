@@ -74,6 +74,9 @@ impl Beside {
         let were_lost = reader.part("are_words_lost");
         let words = reader.part("words");
         let are_words_lost = std::mem::replace(&mut reader.is_damaged, is_damaged);
+        let is_unknown = is_damaged || reader.saved.contains_key("only_here");
+        // Whoever can't read it has to take it for a yes.
+        let only_here = is_unknown && reader.part::<Option<bool>>("only_here").unwrap_or(true);
         let beside = Self {
             account: reader.part("account"),
             agent: reader.part("agent"),
@@ -81,6 +84,7 @@ impl Beside {
             words,
             are_words_lost: were_lost || are_words_lost,
             me,
+            only_here,
             earlier: reader.part("earlier"),
             prices: reader.part("prices"),
             sent: reader.part("sent"),

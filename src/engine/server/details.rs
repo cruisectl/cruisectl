@@ -11,6 +11,7 @@ use crate::protocol::{FrameError, ToUi, write_frame};
 
 const TOO_LARGE: &str = "This story is too large to show here. Open it in Jira.";
 const TOO_LARGE_TO_LOOK: &str = "This is too large to show here. Open it on GitHub.";
+const TOO_LARGE_REPORT: &str = "This report is too large to show. Choose fewer days.";
 
 /// The last questions of a client. A new one ends the one before of the same
 /// kind, and the end of this value ends both.
@@ -65,7 +66,11 @@ pub(super) async fn write_details(
             write_frame(writer, &ToUi::Details { ask, key, answer }).await
         }
         (Err(FrameError::TooLong(_)), ToUi::Look { ask, at, .. }) => {
-            let answer = Err(TOO_LARGE_TO_LOOK.into());
+            let why = match at {
+                Subject::Report(_) => TOO_LARGE_REPORT,
+                _ => TOO_LARGE_TO_LOOK,
+            };
+            let answer = Err(why.into());
             write_frame(writer, &ToUi::Look { ask, at, answer }).await
         }
         (written, _) => written,

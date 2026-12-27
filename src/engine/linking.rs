@@ -9,6 +9,7 @@ use super::state::State;
 use super::trouble::Source;
 use crate::domain::{Deed, Link, Pr, PrId, StoryKey};
 use crate::github::{Mention, Place, mentions};
+use crate::ports::ActivePr;
 use crate::store::{PrLink, Store};
 
 /// Keeps what the user said about the story of a pull request, for
@@ -114,15 +115,7 @@ impl Links {
     /// The pull request with its story. As it comes from GitHub, `also` has the
     /// keys of all its texts.
     pub fn linked(&self, pr: Pr, stories: &HashSet<StoryKey>) -> Pr {
-        // The branch of a fork comes with its owner, whose name can look like a key.
-        let branch = pr.branch.rsplit(':').next().unwrap_or_default();
-        let mut named = mentions(branch, &pr.title, "");
-        for key in &pr.also {
-            if !named.iter().any(|known| known.key == *key) {
-                let (key, place) = (key.clone(), Place::Body);
-                named.push(Mention { key, place });
-            }
-        }
+        let named = named(&pr.branch, &pr.title, &pr.also);
         let (link, story, also) = link(&named, stories, self.said.get(&pr.id));
         Pr {
             story,
@@ -131,6 +124,27 @@ impl Links {
             ..pr
         }
     }
+
+    /// The same for one that the board of pull requests may not have.
+    pub fn story_of(&self, pr: &ActivePr, stories: &HashSet<StoryKey>) -> (Link, Option<StoryKey>) {
+        let named = named(&pr.branch, &pr.title, &pr.names);
+        let (link, story, _) = link(&named, stories, self.said.get(&pr.id));
+        (link, story)
+    }
+}
+
+/// `all` are the keys of all texts.
+fn named(branch: &str, title: &str, all: &[StoryKey]) -> Vec<Mention> {
+    // The branch of a fork comes with its owner, whose name can look like a key.
+    let branch = branch.rsplit(':').next().unwrap_or_default();
+    let mut named = mentions(branch, title, "");
+    for key in all {
+        if !named.iter().any(|known| known.key == *key) {
+            let (key, place) = (key.clone(), Place::Body);
+            named.push(Mention { key, place });
+        }
+    }
+    named
 }
 
 #[cfg(test)]

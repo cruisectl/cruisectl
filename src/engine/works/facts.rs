@@ -9,6 +9,7 @@ use super::deeds::no_look;
 use super::findings::Findings;
 use super::texts::NoTitle;
 use super::words::Words;
+use crate::domain::proof::CriterionId;
 use crate::domain::work::{
     Facts, FirstError, Found, Phase, PrState, StepEnd, Work, Yield, failed_checks, refusing_title,
 };
@@ -84,6 +85,7 @@ impl Words {
             title,
             can_retitle: false,
             title_waits: None,
+            criteria: self.criteria_of(saved).await,
             since_push: self.since_push(work, &pushes),
             pr: state,
         };
@@ -94,6 +96,12 @@ impl Words {
             self.add_title(saved, &mut facts).await;
         }
         facts
+    }
+
+    /// `None` if nobody can tell them.
+    pub(super) async fn criteria_of(&self, saved: &SavedWork) -> Option<Vec<CriterionId>> {
+        let criteria = self.sources.criteria(saved).await.ok()?;
+        Some(CriterionId::of_all(&criteria))
     }
 
     /// The commits that this work has pushed, each with its time.
