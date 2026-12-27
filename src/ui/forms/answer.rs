@@ -12,7 +12,7 @@ use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::work::{Noted, UserWish, WorkId, WorkRequest, WorkView};
-use crate::domain::{BAR, Content, ReviewDraft, Sha, quoted};
+use crate::domain::{BAR, Content, ReviewDraft, Snapshot, quoted};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
@@ -73,13 +73,15 @@ struct SentBefore {
     news: Option<&'static str>,
 }
 
-/// `story` is its name, and it is safe to show. `head` is the newest commit of its pull request.
-pub fn open(work: &WorkView, story: &str, head: Option<&Sha>) -> Box<dyn Form> {
+pub fn open(work: &WorkView, s: &Snapshot) -> Box<dyn Form> {
+    let story = clean(&s.story_of_work(work));
+    let pr = s.prs.iter().find(|pr| Some(&pr.id) == work.pr.as_ref());
+    let head = pr.map(|pr| &pr.head);
     Box::new(AnswerForm {
         work: work.id,
         seen: work.since,
-        story: story.into(),
-        title: title(work, story),
+        title: title(work, &story),
+        story,
         about: question(work),
         top: Cell::default(),
         last_top: Cell::default(),

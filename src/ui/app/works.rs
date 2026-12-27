@@ -205,10 +205,7 @@ impl App {
         };
         let question = match cmd {
             Cmd::Answer => {
-                let mut prs = snapshot.prs.iter();
-                let pr = prs.find(|pr| Some(&pr.id) == work.pr.as_ref());
-                let story = clean(&snapshot.story_of_work(work));
-                let form = answer::open(work, &story, pr.map(|pr| &pr.head));
+                let form = answer::open(work, snapshot);
                 return Some(self.show_form(form, None));
             }
             Cmd::Approve if work.hold == Some(Hold::Paused) => {
