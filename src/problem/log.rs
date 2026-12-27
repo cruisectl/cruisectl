@@ -253,6 +253,24 @@ mod tests {
         assert_eq!(lines_of(&[first(), file(ERROR, true)]), [UNKNOWN, left_out]);
     }
 
+    /// Cargo builds a package from a registry with whole paths.
+    #[test]
+    fn an_engine_from_a_registry_is_known_too() {
+        let from = |package: &str| {
+            let folder = format!("/home/secret/.cargo/registry/src/index/{package}/src/");
+            let crash = "2026-12-01T10:20:00Z ERROR src/engine/lifecycle.rs:9: \
+                         something went wrong at src/a.rs:7:5\n";
+            let text = (start(MINE) + crash).replace("src/", &folder);
+            lines_of(&[file(&text, false)])
+        };
+        let shown = "2026-12-01 10:20 UTC, crash at src/a.rs:7";
+        assert_eq!(from("cruisectl-0.2.0"), [shown]);
+        // Another package can have a file with the same name.
+        let other = "2026-12-01 10:20 UTC, error at other-0.2.0/src/engine/lifecycle.rs:9, \
+                     from a version that isn't known";
+        assert_eq!(from("other-0.2.0"), [other]);
+    }
+
     #[test]
     fn an_engine_that_goes_on_the_next_day_says_its_build_too() {
         let goes_on = start(MINE)

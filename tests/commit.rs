@@ -148,18 +148,27 @@ fn a_link_to_the_repo_can_begin_in_this_folder() {
 }
 
 #[test]
-fn the_version_has_the_commit_behind_it() {
-    let folder = TempDir::new().expect("temp dir");
-    let version = |commit| {
-        let lines = lines("1.2.3", folder.path(), commit, true);
-        let start = "cargo::rustc-env=CRUISECTL_VERSION=";
-        let mut versions = lines.iter().filter_map(|line| line.strip_prefix(start));
-        let version = versions.next().map(str::to_string);
-        assert_eq!(versions.next(), None);
-        version.expect("a version")
+fn cargo_gets_the_version_with_the_commit_and_what_can_change_it() {
+    let always = |version: &str| {
+        vec![
+            "cargo::rerun-if-changed=build.rs".to_string(),
+            "cargo::rerun-if-env-changed=CRUISECTL_COMMIT".to_string(),
+            format!("cargo::rustc-env=CRUISECTL_VERSION={version}"),
+        ]
     };
-    assert_eq!(version(Some(FULL)), format!("1.2.3 ({SHORT})"));
-    assert_eq!(version(None), "1.2.3");
+    let folder = TempDir::new().expect("temp dir");
+    let of = |variable| lines("1.2.3", folder.path(), variable, true);
+    assert_eq!(of(None), always("1.2.3"));
+    assert_eq!(of(Some(FULL)), always(&format!("1.2.3 ({SHORT})")));
+
+    let (folder, first) = repo();
+    let (_, files) = commit(folder.path(), None, true);
+    assert!(!files.is_empty());
+    let files = files.iter();
+    let files = files.map(|file| format!("cargo::rerun-if-changed={}", file.display()));
+    let mut expected = always(&format!("1.2.3 ({first})"));
+    expected.extend(files);
+    assert_eq!(lines("1.2.3", folder.path(), None, true), expected);
 }
 
 /// Such as one that keeps the code of its libraries in a folder.
