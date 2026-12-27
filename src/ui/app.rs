@@ -419,7 +419,10 @@ impl App {
                 protocol,
                 version,
                 busy,
-            } => self.on_welcome(protocol, &version, busy),
+            } => {
+                self.on_welcome(protocol, &version, busy);
+                self.follow_all_actions();
+            }
             // The connection keeps the order, so the last one is the newest.
             // Revisions cannot tell, as they may start again with the engine.
             ToUi::Snapshot(mut snapshot) => {
@@ -451,6 +454,7 @@ impl App {
                 self.close_old_stops();
                 self.follow_names();
                 self.follow_deeds();
+                self.follow_all_actions();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {

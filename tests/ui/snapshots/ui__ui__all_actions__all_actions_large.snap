@@ -33,9 +33,9 @@ expression: ui.text()
      Log time on the story                                                                                                                                    T
      Start an agent                                                                                                                                           s
      Open a pull request                                                                                                                                    :pr
-     Let an AI rewrite the story                                                                                                                       :improve
-     Check if a story is ready                                                                                                                           :ready
-     Call a story ready                                                                                                                              :ready yes
+     Let an AI improve it                                                                                                                              :improve
+     Check if it's ready                                                                                                                                 :ready
+     Call it ready                                                                                                                                   :ready yes
      Start a workflow                                                                                                                                      :run
      Show all keys                                                                                                                                            ?
      Close, engine keeps running                                                                                                                             :q

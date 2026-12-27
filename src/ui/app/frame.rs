@@ -27,7 +27,7 @@ const MIN_HEIGHT: u16 = 24;
 /// The command that closes the UI.
 const QUIT: &str = ":q";
 /// What belongs to a chosen row or card below its first one.
-const AROUND_CHOSEN: u16 = 3;
+const AROUND_CHOSEN: u16 = 4;
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
@@ -264,9 +264,8 @@ impl App {
         {
             cell.set_symbol(" ");
         }
-        // A program stays where it is, and so does what is beside it.
-        let is_split = self.panes.count() > 1 || self.panes.open().is_some();
-        if self.has_panes_in_view() && is_split {
+        // The panes beside it would move too.
+        if self.has_panes_in_view() && self.panes.count() > 1 {
             return;
         }
         let last = (chosen.y + AROUND_CHOSEN).min(body.bottom().saturating_sub(1));

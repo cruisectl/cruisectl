@@ -8,31 +8,32 @@ use super::{App, Effect, Engine, Note};
 use crate::domain::AgentRequest;
 use crate::ui::text::clean;
 
+/// Why it isn't possible: for the message, and in a few words for the menu.
+type Problem = (&'static str, &'static str);
+
 const NOTHING: &str = "There is nothing to go on with.";
-const IS_SHELL: &str = "A shell can't go on. Open a new one instead.";
-const STILL_RUNS: &str = "This still runs.";
-const CAN_NOT: &str = "This session can't go on. Start an agent for its story instead: it finds \
-     the files as they are.";
+const IS_SHELL: Problem = (
+    "A shell can't go on. Open a new one instead.",
+    "a shell can't go on",
+);
+const STILL_RUNS: Problem = ("This still runs.", "it still runs");
+const CAN_NOT: Problem = (
+    "This session can't go on. Start an agent for its story instead: it finds the files as they \
+     are.",
+    "it can't go on",
+);
 const GOES_ON: &str = "Going on with it. This can take a moment.";
-const ON_ITS_WAY: &str = "It is about to go on already.";
+const ON_ITS_WAY: Problem = ("It is about to go on already.", "it goes on already");
 const COPIED: &str = "Copied the command. Run it in a terminal, then try again here.";
 
 impl App {
     /// For the key, on this session or on none.
     pub(super) fn go_on_with(&mut self, session: Option<Uuid>) -> Vec<Effect> {
-        let Some((id, agent)) = session.map(|id| (id, self.agent(id))) else {
+        let Some(id) = session else {
             self.messages.inform(NOTHING);
             return Vec::new();
         };
-        let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id));
-        let problem = match agent {
-            _ if self.session_name(id).is_none_or(|(_, x)| !x.is_over()) => Some(STILL_RUNS),
-            None => Some(IS_SHELL),
-            Some(_) if is_asked => Some(ON_ITS_WAY),
-            Some(agent) if !agent.can_resume => Some(CAN_NOT),
-            Some(_) => None,
-        };
-        if let Some(problem) = problem {
+        if let Some((problem, _)) = self.why_not_go_on(id) {
             self.messages.inform(problem);
             return Vec::new();
         }
@@ -40,12 +41,23 @@ impl App {
             self.note = Some(Note::NoEngine);
             return Vec::new();
         }
-        let Some(story) = agent.map(|agent| agent.story.clone()) else {
+        let Some(story) = self.agent(id).map(|agent| agent.story.clone()) else {
             return Vec::new();
         };
         let effect = self.ask_agent(story, AgentRequest::Resume(id), None);
         self.messages.inform(GOES_ON);
         vec![effect]
+    }
+
+    pub(super) fn why_not_go_on(&self, id: Uuid) -> Option<Problem> {
+        let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id));
+        match self.agent(id) {
+            _ if self.session_name(id).is_none_or(|(_, x)| !x.is_over()) => Some(STILL_RUNS),
+            None => Some(IS_SHELL),
+            Some(_) if is_asked => Some(ON_ITS_WAY),
+            Some(agent) if !agent.can_resume => Some(CAN_NOT),
+            Some(_) => None,
+        }
     }
 
     /// Shows the new session where the old one was, unless the user is elsewhere by now.
