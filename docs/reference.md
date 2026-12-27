@@ -241,7 +241,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `r` | Check the story again while cruisectl asks whether it is ready, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
 | `p` | Send the pull request to the team, also from `:queue` |
-| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. `PgDn` and `PgUp` move a long question |
+| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
 | `t` | Take over by hand, or hand the work back, each after a question |
 | `S` | Open a shell in the work folder that you have taken over, on the Agent tab |
@@ -275,6 +275,8 @@ Every commit takes all that has changed in the work folder, also what you change
 When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, and what the second agent still says. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. Work that nobody has pushed doesn't go along. While cruisectl is pushing, you can't send it: wait until that is done. From your yes until GitHub has answered, the agent begins nothing new, so the team gets what the question showed. If the answer gets lost, cruisectl asks you before the next push, unless GitHub says that it's still a draft. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
 
 Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
+
+Your notes on lines of the pull request go along with that text, or without one. Write them in the Changes tab with `c`, as for a review. `C` then lists them: `Tab` goes to the list, and `Space` or a click leaves one out or takes it along. The agent gets each with its file, its lines, their code and the commit that you read. A note that went along is off your list, those that you left out stay, and none of them gets to GitHub. If the code has changed since you wrote a note and cruisectl can't find its lines any more, the list says so, and the note only goes along if you choose it. The agent can have 30 notes at once, with 40,000 characters in all. If it can't do what a note asks for, cruisectl asks you.
 
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database, and the action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
@@ -311,9 +313,17 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 ## Prepare a repo
 
-`setup` is a command that installs what the tests need, such as packages. It runs in each copy before the tests, in the same sandbox and with the same programs and servers, so allow the servers that it needs as the next section says. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test. The setup runs again before each run of the tests, and the first line that fails ends it. So it has to work a second time too.
+`setup` is a command that installs what the tests need, such as packages. It runs in the same sandbox as the tests and with the same programs and servers, so allow the servers that it needs as the next section says. It runs:
 
-`copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied into each copy before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
+- In the copy for each run of the tests. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test.
+- In the work folder, before an agent that you start with `s` in a terminal. The form names the command and the files first, and nothing else runs or is copied, also if you change the settings meanwhile. If the setup fails, no agent starts and you see what it wrote. There it runs only once, until you change the command or one of the files.
+- In the same way before an agent goes on with `r`, if the setup has to run again. If the command or a file is new for that folder, or a file that looked harmless may hold a secret by now, the agent doesn't go on, and you start one with `s` to see them first.
+
+So it has to work a second time too. The first line that fails ends it. In the work folder it may only leave files that Git ignores. If it changes others, cruisectl names them and waits until you have undone that, because they would get into the pull request. If changes in a file are gone since a setup ran, cruisectl names the file at each start, until an agent has worked there and its notes in `:agents` say it.
+
+While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. Only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
+
+`copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 
 - a file that Git doesn't ignore on the main branch or in the work folder
 - a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`
@@ -385,7 +395,7 @@ It works without the UI and the engine, and also with `--demo` or `--profile`. I
 
 Everybody can read issues. To use the report in a script or to save it at once, add `> report.md`: then nothing is asked.
 
-The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot`, `opencode` and `codex`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
+The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, where in the code the last errors were, and when and where the window has crashed the last time. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot`, `opencode` and `codex`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
 
 ## Updates
 

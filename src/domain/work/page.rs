@@ -104,7 +104,7 @@ pub struct SeenPlan {
     pub is_old: bool,
 }
 
-/// The last run of our own tests.
+/// The last run of our own tests, or of a setup.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenTests {
     /// `None` if the settings name no command, so nobody has tested anything.
@@ -121,6 +121,15 @@ pub struct SeenTests {
     pub at: Timestamp,
 }
 
+/// What they wrote must not get into a log.
+impl fmt::Debug for SeenTests {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SeenTests")
+            .field("how", &self.how)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TestsEnd {
     NotRun,
@@ -128,4 +137,27 @@ pub enum TestsEnd {
     Code(i32),
     Signal,
     TimeUp,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_log_has_what_a_run_wrote() {
+        let run = SeenTests {
+            command: Some("npm ci # a secret".into()),
+            is_setup: true,
+            how: TestsEnd::Code(1),
+            output: "a secret".into(),
+            blocked: vec!["a secret".into()],
+            is_memory_open: false,
+            at: Timestamp::UNIX_EPOCH,
+        };
+        let text = format!("{run:?}");
+        assert!(
+            text.contains("Code(1)") && !text.contains("secret"),
+            "{text}"
+        );
+    }
 }

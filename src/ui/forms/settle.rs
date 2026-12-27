@@ -585,7 +585,8 @@ impl Form for SettleForm {
             ];
             let [_, above, reason] = Layout::vertical(rows).areas(below);
             frame.render_widget(ratatui::text::Text::from(said), above);
-            draw_text(frame, reason, &self.reason, "Say why this is fine.", view);
+            let empty = "Say why this is fine.";
+            draw_text(frame, reason, &self.reason, empty, true, view);
         }
     }
 

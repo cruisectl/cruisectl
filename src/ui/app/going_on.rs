@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::questions::{Answer, Question};
 use super::start_agent::Asked;
 use super::{App, Effect, Engine, Note};
-use crate::domain::AgentRequest;
+use crate::domain::{AgentRequest, StoryKey};
 use crate::ui::text::clean;
 
 /// Why it isn't possible: for the message, and in a few words for the menu.
@@ -24,6 +24,7 @@ const CAN_NOT: Problem = (
 );
 const GOES_ON: &str = "Going on with it. This can take a moment.";
 const ON_ITS_WAY: Problem = ("It is about to go on already.", "it goes on already");
+const NOT_ON: &str = "The engine is gone, so the agent doesn't go on. Try again in a moment.";
 const COPIED: &str = "Copied the command. Run it in a terminal, then try again here.";
 
 impl App {
@@ -49,8 +50,35 @@ impl App {
         vec![effect]
     }
 
+    /// The user has seen the command and the files when the agent started, but not that this
+    /// takes so long now.
+    pub(super) fn on_sets_up(&mut self, story: StoryKey, session: Uuid, minutes: u32) {
+        self.messages.inform(&format!(
+            "Going on with {}. The setup may run again first, for up to {minutes} min.",
+            clean(&story.0)
+        ));
+        self.agents.set_up.push((story, session, minutes));
+    }
+
+    pub(super) fn go_on_after_setup(&mut self) -> Vec<Effect> {
+        let all = std::mem::take(&mut self.agents.set_up);
+        if self.engine != Engine::Connected {
+            if !all.is_empty() {
+                self.messages.fail(NOT_ON);
+            }
+            return Vec::new();
+        }
+        all.into_iter()
+            .map(|(story, session, minutes)| {
+                let request = AgentRequest::ResumeAfterSetup { session, minutes };
+                self.ask_agent(story, request, None)
+            })
+            .collect()
+    }
+
     pub(super) fn why_not_go_on(&self, id: Uuid) -> Option<Problem> {
-        let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id));
+        let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id))
+            || self.agents.set_up.iter().any(|(_, x, _)| *x == id);
         match self.agent(id) {
             _ if self.session_name(id).is_none_or(|(_, x)| !x.is_over()) => Some(STILL_RUNS),
             None => Some(IS_SHELL),
