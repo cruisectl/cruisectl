@@ -299,6 +299,15 @@ fn a_key_inside_of_a_line_is_not_sent() {
                 .contains("MII")
         );
     }
+    // GitHub shows the line before a part beside its numbers.
+    let mut below = long("a.rs", 1, "MIIabc");
+    if let ChangeBody::Rows(hunks) = &mut below.body {
+        hunks[0].header = format!("@@ -2 +2 @@ let key = \"{begin}");
+    }
+    assert_eq!(
+        gaps(vec![card(), below]),
+        [no_lines("a.rs", NoLines::Private)]
+    );
     let public = begin.replace("PRIVATE", "PUBLIC");
     assert_eq!(
         gaps(vec![long("a.rs", 1, &format!("let key = \"{public}"))]),
@@ -347,7 +356,7 @@ fn a_hint_is_at_the_line_that_it_names() {
         ("-9", HintPlace::UnknownLine(path())),
         ("ten", HintPlace::UnknownLine(path())),
     ] {
-        let hints = read(vec![card()], &[place("src/card.rs", named)]);
+        let hints = read(vec![card()], &[place(" src/card.rs ", named)]);
         assert_eq!(
             (hints.places, hints.made_up),
             (vec![is_at(at)], 0),
@@ -568,6 +577,16 @@ fn no_more_criteria_are_sent_than_can_be_answered() {
     let hints = read_hints(&answer, &about).expect("hints");
     assert_eq!(hints.gaps, [HintGap::Story(LeftOut::Criteria)]);
     assert_eq!(hints.criteria.len(), 201);
+}
+
+#[test]
+fn many_short_criteria_take_no_more_room() {
+    let text = "x".repeat(45);
+    let story = story(&vec![text.as_str(); 200]);
+    let all = changes(vec![card()]);
+    let criteria = data(&about(&all, Some(&story)))["story"]["criteria"].clone();
+    let length = quote(&criteria, clean_lines).chars().count();
+    assert!((9_000..10_100).contains(&length), "{length}");
 }
 
 /// Nobody could check it, and nothing here is closer to a verdict.
