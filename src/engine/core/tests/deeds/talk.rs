@@ -62,6 +62,7 @@ impl World {
             thread: Some(ThreadHead {
                 id: thread(),
                 is_resolved,
+                unread: 0,
             }),
         };
         let heads: Vec<_> = names.iter().map(head).collect();
