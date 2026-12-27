@@ -245,9 +245,11 @@ fn a_home_folder_can_be_a_link() {
         suggest_within(LONG, start, home, &settings, environment)
     };
 
-    let suggested = suggest(real_home.clone());
-    assert_eq!(folders(&suggested), ["~/pay"], "not all of it is searched");
-    assert_eq!(suggested.repos[0].path, link.join("pay"));
+    for start in [&real_home, &link] {
+        let suggested = suggest(start.clone());
+        assert_eq!(folders(&suggested), ["~/pay"], "not all of it is searched");
+        assert_eq!(suggested.repos[0].path, link.join("pay"));
+    }
 
     let suggested = suggest(real_home.join("holidays"));
     assert_eq!(folders(&suggested), ["~/holidays/photos"]);
@@ -428,6 +430,7 @@ fn what_can_not_be_read_or_saved_is_a_gap() {
         },
     );
     assert_eq!(seen, ControlFlow::Break("unread"));
+    assert_eq!(repos_around(&home.path("file")), (vec![], true));
 
     // The disk with the code is missing, but a file is no folder with code.
     let home = Home::new();
