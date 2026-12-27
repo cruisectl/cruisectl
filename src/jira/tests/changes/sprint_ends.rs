@@ -123,6 +123,8 @@ async fn a_sprint_tells_type_points_and_epic_of_its_stories() {
     };
     data.set(1, "parent", epic(json!("Refunds")));
     data.set(8, "parent", epic(Value::Null));
+    let story = json!({"summary": "Its story", "issuetype": {"hierarchyLevel": 0}});
+    data.set(5, "parent", json!({"key": "PAY-1", "fields": story}));
     let reader = Reader::new(data);
 
     let facts = reader.jira.sprint_contents(1).await.expect("contents");

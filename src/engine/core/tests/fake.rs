@@ -952,6 +952,8 @@ impl Jira for Fake {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.note(format!("look into {id}"));
+        let takes = *self.look.lock().expect("lock");
+        sleep(takes).await;
         let error = self.looks.lock().expect("lock").pop_front();
         if let Some(error) = error.flatten() {
             return Err(error);

@@ -14,7 +14,7 @@ use super::board::Board;
 use super::from_works::Works;
 use super::past::Past;
 use super::{KnownPrs, from_log, from_works, is_same_pr, pr_of};
-use crate::domain::report::{Missing, Period, ReportOf, StoryLine, Unread};
+use crate::domain::report::{MOST_DAYS, Missing, Period, ReportOf, StoryLine, Unread};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::{PrId, Snapshot, SprintContents, StoryKey, is_done};
 use crate::engine::Engine;
@@ -48,7 +48,7 @@ impl Engine {
             let is_same = *self.logins().borrow() == login;
             is_same && *self.github_logins().borrow() == github_login
         };
-        let (period, _) = self.period_of(of.clone(), &jira, login).await?;
+        let (period, is_cut) = self.period_of(of.clone(), &jira, login).await?;
         let time = period.to_read();
         let ask_github = {
             let (github, time) = (self.ports().github.clone(), time.clone());
@@ -78,6 +78,10 @@ impl Engine {
             .chain(logged.live.iter().map(|live| &live.story))
             .collect();
         let mut unread = Vec::new();
+        if is_cut {
+            let why = format!("Only those of the last {MOST_DAYS} days of the sprint were read.");
+            unread.push(gap(Missing::PullRequests, why));
+        }
         let on_github = on_github.unwrap_or_else(|why| {
             unread.push(gap(Missing::PullRequests, why));
             GitHubActivity::default()
