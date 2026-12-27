@@ -48,7 +48,8 @@ async fn codex_does_a_step() {
     let mut stage = playing(
         "echo \"$*\" >\"$TMPDIR/options\"; echo done >made; env >\"$TMPDIR/env\"
          cat \"$CODEX_HOME/auth.json\" >\"$TMPDIR/key\"
-         cat \"$CODEX_HOME/config.toml\" >\"$TMPDIR/settings\"",
+         cat \"$CODEX_HOME/config.toml\" >\"$TMPDIR/settings\"
+         \"$(dirname \"$0\")/codex-code-mode-host\" >\"$TMPDIR/helper\"",
     );
     let secrets = ["OPENAI_API_KEY", "CODEX_API_KEY"];
     let secrets = secrets.map(|name| (name.to_string(), SECRET.to_string()));
@@ -63,6 +64,7 @@ async fn codex_does_a_step() {
     assert!(stage.0.note("task").contains("Build this story."));
     let options = "exec --strict-config --json --model=gpt-6-sol -\n";
     assert_eq!(stage.0.note("options"), options);
+    assert_eq!(stage.0.note("helper"), "helped\n");
     assert!(stage.0.note("key").contains(KEY));
     let env = stage.0.note("env");
     assert!(!env.contains(SECRET) && !env.contains(KEY), "{env}");

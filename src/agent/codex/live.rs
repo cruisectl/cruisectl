@@ -69,7 +69,11 @@ impl Runner {
         let folder = place.folder.to_str().ok_or_else(|| unusable(ODD_FOLDER))?;
         let (data_dir, folder) = (self.data_dir.clone(), folder.to_string());
         let company = self.company_folder(PROGRAM);
+<<<<<<< HEAD
         let opening = spawn_blocking(move || home::open(&data_dir, &folder, how, &company));
+=======
+        let opening = spawn_blocking(move || home::open(&data_dir, &folder, &company));
+>>>>>>> feat/codex-in-terminal
         let opened = opening.await.map_err(crashed)?.map_err(Refusal::Home);
         let (home, step, values) = opened?;
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);

@@ -395,6 +395,7 @@ async fn a_codex_right_beside_the_login_of_the_user_does_not_show_it() {
         script(&folder.join(name), "#!/bin/sh\n");
     }
     stage.is_at(&folder.join("bin/codex"));
+    stage.answering("codex-cli 0.180.0", "true");
 
     let why = failed(stage.open(live_job()).await);
 
