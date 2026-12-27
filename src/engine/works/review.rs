@@ -15,6 +15,7 @@ use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
+use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
@@ -87,6 +88,12 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     `still_there` if it isn't. `line` is where it is now, and `words` says why.\n\
     - `checked`: what you have looked at, in a few short sentences, also if you have found \
     nothing.";
+
+/// What to do, and the form of the answer.
+pub(super) fn order() -> (String, Value) {
+    let task = format!("{TASK}\n- {}", noticed::task());
+    (task, noticed::with_part(shape()))
+}
 
 /// What the reviewer was given. Its answer can only be read with it: it names things by
 /// their number.
@@ -195,7 +202,8 @@ impl Words {
             let what = "some of what earlier reviews have found, which can't be read any more";
             briefing.left_out.push(what.into());
         }
-        let (instructions, data) = briefing.end(TASK);
+        let (task, shape) = order();
+        let (instructions, data) = briefing.end(&task);
         let means = self.sources.means(saved, Step::Review).await?;
         let limits = limits_of(&means, saved)?;
         // The settings can have changed since the start.
@@ -207,7 +215,7 @@ impl Words {
                 rights: Rights::Read,
                 instructions,
                 data,
-                shape: Some(shape()),
+                shape: Some(shape),
                 limits,
             },
             // The writer still has to hear if the story has changed, but nobody else may hear

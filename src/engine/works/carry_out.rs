@@ -1,5 +1,6 @@
 //! Does one step for real, once.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tokio::time::Instant;
@@ -383,6 +384,8 @@ pub(super) fn stopped() -> Failure {
 
 /// What an agent was told, as far as it matters after its end.
 struct Told {
+    /// The folder in which the agent worked.
+    folder: PathBuf,
     story: Option<ToldStory>,
     given: Option<Given>,
     model: Model,
@@ -441,6 +444,7 @@ async fn let_agent(task: &Task) -> Outcome {
         }
     };
     let Told {
+        folder,
         story,
         given,
         model,
@@ -465,6 +469,7 @@ async fn let_agent(task: &Task) -> Outcome {
         checked: None,
         text: None,
         notes,
+        noticed: task.noticed(&folder, &end).await,
     }
 }
 
@@ -538,6 +543,7 @@ impl Task {
             *why = format!("{}: {why}", program.name());
         }
         let told = Told {
+            folder: agent_place.folder,
             story,
             given,
             model,

@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::noticed;
 use super::outside::{Built, Reading};
 use super::saying;
 use super::words::{CANNOT, cannot, no_answer};
@@ -24,7 +25,7 @@ pub(super) const RULES: &str = "Rules:\n\
     asks for it here, never take back or delete a change if you can't tell that an agent made \
     it. Leave it as it is.\n\
     - Change only what the story needs.";
-const TWO_PARTS: &str = "Your answer has two parts.";
+const PARTS: &str = "Your answer has three parts.";
 
 const UNDO: &str = "The user wants the weakened checks in `undo` to be undone. Put each check in \
     `undo` back as it is in the commit `base`, and repair the code where it fails then.";
@@ -128,13 +129,14 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
 pub(super) fn task(undo: &Undo) -> String {
     let undo = undo.words();
     format!(
-        "{TASK} {RULES}\n\n{TWO_PARTS}\n\n{}{CANNOT}{undo}",
-        saying::TASK
+        "{TASK} {RULES}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
+        saying::TASK,
+        noticed::task()
     )
 }
 
 pub(super) fn shape() -> Value {
-    json!({
+    noticed::with_part(json!({
         "type": "object",
         "properties": {
             "pull_request": saying::shape(),
@@ -142,7 +144,7 @@ pub(super) fn shape() -> Value {
         },
         "required": ["pull_request", "cannot"],
         "additionalProperties": false,
-    })
+    }))
 }
 
 /// What it has built, only its files show.

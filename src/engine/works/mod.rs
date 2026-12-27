@@ -21,6 +21,7 @@ mod fix;
 mod judged;
 mod left;
 mod look_up;
+mod noticed;
 mod old;
 mod open_points;
 mod outside;
@@ -70,6 +71,7 @@ pub(super) use self::texts::NO_KIND;
 pub use self::texts::PrMeans;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotPicked, Open, Picked, WeakId, Wish, Work,
@@ -223,6 +225,7 @@ impl Works {
             lines: Vec::new(),
             notes: Vec::new(),
             record: None,
+            noticed: StepNoticed::default(),
         };
         let book = &self.hub.outside.book;
         book.save(page).await.map_err(|error| trouble(&error))?;

@@ -11,6 +11,7 @@ mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod noticed;
 mod numbers;
 mod remarks;
 mod sessions;
@@ -205,6 +206,20 @@ const MIGRATIONS: &[&str] = &[
     "
     CREATE TABLE work_records (
         work TEXT PRIMARY KEY,
+        json TEXT NOT NULL
+    );
+",
+    // What agents noticed is kept until the user puts it away, also once the work is
+    // forgotten.
+    "
+    CREATE TABLE noticed (
+        step TEXT NOT NULL,
+        nth INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (step, nth)
+    );
+    CREATE TABLE noticed_gaps (
+        step TEXT PRIMARY KEY,
         json TEXT NOT NULL
     );
 ",

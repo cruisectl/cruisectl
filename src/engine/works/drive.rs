@@ -24,6 +24,7 @@ use super::record::Change;
 use super::shelf::Hub;
 use crate::agent::PriceBefore;
 use crate::domain::Fingerprint;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
@@ -76,6 +77,8 @@ pub(super) struct Outcome {
     pub checked: Option<Fingerprint>,
     pub text: Option<TextNow>,
     pub notes: Vec<(NoteKind, Note)>,
+    /// What an agent has noticed outside of its story.
+    pub noticed: StepNoticed,
 }
 
 impl From<Event> for Outcome {
@@ -90,6 +93,7 @@ impl From<Event> for Outcome {
             checked: None,
             text: None,
             notes: Vec::new(),
+            noticed: StepNoticed::default(),
         }
     }
 }
@@ -325,6 +329,7 @@ impl Driver {
                 lines,
                 notes,
                 record: record.clone(),
+                noticed: outcome.map_or_else(StepNoticed::default, |it| it.noticed.clone()),
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;

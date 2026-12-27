@@ -19,6 +19,7 @@ mod judged_tests;
 mod left_tests;
 mod login_tests;
 mod look_tests;
+mod noticed_tests;
 mod old_tests;
 mod page_tests;
 mod people_tests;
@@ -65,6 +66,7 @@ use crate::agent::{
 };
 use crate::ai;
 use crate::domain::fixtures;
+use crate::domain::noticed::{Noticed, NoticedGap};
 use crate::domain::numbers::{Corrected, End, Ending, Model, Stop, StopKind, WorkRecord};
 use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash};
 use crate::domain::proof::{HeadTests, Proposal, WantedFiles};

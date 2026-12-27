@@ -18,6 +18,7 @@ fn one(file: Value, line: Value, what: &str) -> Value {
 
 fn origin(step: u128, second: i64) -> Origin {
     Origin {
+        site: Some("example.atlassian.net".into()),
         repo: "shop/pay".into(),
         story: key("PAY-7"),
         step: Uuid::from_u128(step),
@@ -528,6 +529,7 @@ mod saved {
     #[test]
     fn what_was_saved_stays_readable() {
         let from = json!({
+            "site": "example.atlassian.net",
             "repo": "shop/pay",
             "story": "PAY-7",
             "step": "00000000-0000-0000-0000-000000000001",

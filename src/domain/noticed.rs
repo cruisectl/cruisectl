@@ -93,6 +93,9 @@ pub enum InCommit {
 /// The step in which an agent noticed something.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Origin {
+    /// The site of Jira that has the story, in lowercase, as for
+    /// [`WorkRecord`](super::numbers::WorkRecord). Another one can have the same key.
+    pub site: Option<String>,
     pub repo: String,
     pub story: StoryKey,
     pub step: Uuid,
@@ -123,6 +126,28 @@ pub enum NoticedFile {
     NotThere,
     /// Nobody could look, so it may be made up.
     Unread(FilePlace),
+}
+
+/// That a step has told more than what is kept of it. Show it beside the others, or the user
+/// thinks that they are all.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoticedGap {
+    pub from: Origin,
+    /// How many more. `None` if nobody could read the list, so that there can be any number.
+    pub left_out: Option<usize>,
+}
+
+/// What a step has told, to be saved with its end.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepNoticed {
+    pub noticed: Vec<Noticed>,
+    pub gap: Option<NoticedGap>,
+}
+
+impl StepNoticed {
+    pub fn is_empty(&self) -> bool {
+        self.noticed.is_empty() && self.gap.is_none()
+    }
 }
 
 impl Claims {

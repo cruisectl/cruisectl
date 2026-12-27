@@ -332,6 +332,14 @@ impl Stage {
         records.find(|record| record.work == id)
     }
 
+    /// What agents have noticed, as it is on disk, and what is missing there.
+    pub fn noticed(&self) -> (Vec<Noticed>, Vec<NoticedGap>) {
+        let store = self.store.lock().expect("the store");
+        let noticed = store.noticed().expect("load");
+        assert_eq!(noticed.problems, Vec::<String>::new());
+        (noticed.items, store.noticed_gaps().expect("load").items)
+    }
+
     /// What is on disk about the work.
     pub fn saved(&self, id: WorkId) -> SavedWork {
         let store = self.store.lock().expect("the store");

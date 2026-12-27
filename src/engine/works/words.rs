@@ -3,6 +3,7 @@
 //! Only our own words are instructions. The story, the guide of the repo, the output of
 //! tests and also the orders of the user are data beside them.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -599,6 +600,11 @@ impl Script for Words {
                 again: false,
             }),
         }
+    }
+
+    fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Value> {
+        let answer = end.answer.as_ref()?;
+        Some(self.noticed_in(folder, answer))
     }
 
     fn notes(&self, _: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {

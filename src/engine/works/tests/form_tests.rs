@@ -6,12 +6,12 @@ use serde_json::{Value, json};
 use crate::agent::opencode_answer;
 use crate::domain::Sha;
 use crate::domain::agreed::{Agreed, read_checks};
-use crate::domain::review::{Asked, read_review, shape as review_shape};
+use crate::domain::review::{Asked, read_review};
 use crate::domain::work::{FindingId, Open, read_answers};
 use crate::engine::works::outside::Reading;
 use crate::engine::works::plan::Checks;
 use crate::engine::works::tests::team::story;
-use crate::engine::works::{build, fix, plan};
+use crate::engine::works::{build, fix, plan, review};
 use crate::ready::{read_answer, ready_job};
 
 pub(super) fn find(answer: &Value, shape: &Value) -> Option<Value> {
@@ -150,7 +150,7 @@ fn what_opencode_says_about_a_story_is_read() {
 
 #[test]
 fn a_review_of_opencode_is_read() {
-    let shape = review_shape();
+    let shape = review::order().1;
     let commit = Sha("a1".into());
     let asked = Asked {
         commit: &commit,
@@ -197,5 +197,45 @@ fn a_review_of_opencode_is_read() {
         json!({ "findings": [] }),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+/// What an agent has noticed is never worth another try, whatever its form is.
+#[test]
+fn an_answer_of_opencode_counts_whatever_it_has_noticed() {
+    let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
+    let review = json!({
+        "criteria": [], "description": "fits", "findings": [], "earlier": [], "checked": [],
+    });
+    let answers = [
+        (
+            plan::shape(Checks::NotAsked),
+            json!({"steps": ["a"], "tests": [], "risks": [], "cannot": null}),
+        ),
+        (
+            plan::shape(Checks::Whole),
+            json!({"steps": ["a"], "tests": [], "risks": [], "checks": [], "cannot": null}),
+        ),
+        (
+            build::shape(),
+            json!({"pull_request": text, "cannot": null}),
+        ),
+        (
+            fix::shape(),
+            json!({"answers": [], "pull_request": text, "cannot": null}),
+        ),
+        (review::order().1, review),
+    ];
+    let good = json!([{ "file": "src/pay.rs", "line": 1, "what": "a", "why": "b" }]);
+    for (shape, answer) in answers {
+        assert_eq!(find(&answer, &shape).as_ref(), Some(&answer), "{shape}");
+        for noticed in [good.clone(), json!([]), json!([{ "what": 1 }]), json!("a")] {
+            let mut answer = answer.clone();
+            answer["noticed"] = noticed;
+            assert_eq!(find(&answer, &shape).as_ref(), Some(&answer), "{shape}");
+        }
+        // The program that checks the form shows the agent what is wanted.
+        let wanted = &shape["properties"]["noticed"]["anyOf"][0];
+        assert_eq!(*wanted, crate::domain::noticed::shape());
     }
 }
