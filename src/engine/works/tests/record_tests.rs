@@ -501,6 +501,42 @@ async fn a_kill_between_the_agents_leaves_the_model_known() {
     }
 }
 
+/// Only its pull request was looked at, and that was closed.
+#[tokio::test(start_paused = true)]
+async fn a_step_whose_agent_never_began_leaves_the_model_known() {
+    let plan = Plan {
+        model: Some("opus".into()),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    stage.until_step(ids[0], Step::Build).await;
+    let before = stage.saved(ids[0]);
+    let mut after = before.clone();
+    after.work.step = None;
+    let known = record(&stage, ids[0]);
+    let model = |spent| {
+        let event = Event::Found {
+            step: before.work.step.as_ref().expect("a step").id,
+            found: Found::ClosedPr(PrId {
+                repo: "shop/pay".into(),
+                number: 1,
+            }),
+            spent,
+        };
+        let change = Change {
+            before: &before,
+            after: &after,
+            event: Some(&event),
+            model: None,
+            now: stage.world.time(),
+        };
+        change.record(Some(&known)).expect("a record").ran.model
+    };
+
+    assert_eq!(model(Some(Spent::NO_AGENT)), Model::Named("opus".into()));
+    assert_eq!(model(None), Model::Several);
+}
+
 /// It counts among those that need the user as soon as records are kept, and for the time
 /// when it stopped.
 #[tokio::test(start_paused = true)]
@@ -529,11 +565,33 @@ async fn a_stop_from_before_the_record_keeps_its_time() {
     assert_eq!(record(&stage, id).stops, expected);
 }
 
+/// Or it would count in 1970.
+#[tokio::test(start_paused = true)]
+async fn a_stop_whose_time_is_lost_counts_from_now_on() {
+    let (mut stage, id) = at_step(Step::Plan).await;
+    stage.wish(id, Wish::TakeOver).await;
+    stage.works.close().await;
+    stage.damage("UPDATE works SET work = json_remove(work, '$.since')");
+    stage.damage("DELETE FROM work_records");
+    let start = stage.world.time();
+    stage.restart().await;
+    sleep(SHORT).await;
+
+    let record = record(&stage, id);
+
+    assert_eq!(kinds(&record), [StopKind::TakenOver]);
+    assert!(
+        record.stops.iter().all(|stop| stop.at >= start),
+        "{record:?}"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_work_that_can_not_be_read_twice_has_stopped_twice() {
     let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
     let id = ids[0];
     stage.until_phase(id, Phase::Clean).await;
+    let clean = stage.work(id).since;
     for _ in 0..2 {
         stage.works.close().await;
         stage.damage("UPDATE works SET work = json_set(work, '$.copilot', 'x')");
@@ -554,6 +612,8 @@ async fn a_work_that_can_not_be_read_twice_has_stopped_twice() {
     let record = record(&stage, id);
 
     assert_eq!(kinds(&record), [StopKind::NotReadable; 2]);
+    // It was fine until the engine read it.
+    assert!(record.stops[0].at >= clean + DAY, "{record:?}");
     let gap = record.stops[1].at.duration_since(record.stops[0].at);
     assert!(gap >= SignedDuration::from_hours(24), "{gap}");
 }
