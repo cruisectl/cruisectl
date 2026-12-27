@@ -1264,12 +1264,13 @@ fn a_long_card_is_whole_above_it() {
     ui.keys("llG");
     ui.buffer();
     let place = ui.app.chosen_place().expect("a card");
-    let column = usize::from(place.x);
+    // The menu hides the sign of the cursor.
+    let column = usize::from(place.x) + 1;
     let of_column = |line: &String| line.chars().skip(column).take(24).collect::<String>();
     let lines = ui.lines();
     let below = lines.iter().skip(usize::from(place.y)).map(of_column);
     let card: Vec<_> = below
-        .take_while(|line| line.trim_start().starts_with('┃'))
+        .take_while(|line| !line.trim().is_empty() && !line.contains("above"))
         .collect();
     assert_eq!(card.len(), 5, "{card:?}\n{}", ui.text());
     ui.key(SPACE);
