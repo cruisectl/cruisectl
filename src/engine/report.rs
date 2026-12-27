@@ -134,7 +134,8 @@ impl Engine {
         period.map_err(|why| why.to_string())
     }
 
-    /// The keys that these stories have now, and the stories of which nobody knows. A story that moved to another project gets a new one.
+    /// The keys that these stories have now, and the stories of which nobody knows. A story
+    /// that moved to another project gets a new one.
     async fn keys_of_now(
         &self,
         jira: &Arc<dyn Jira>,
