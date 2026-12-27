@@ -9,6 +9,7 @@ use jiff::{SignedDuration, Timestamp, civil::date, tz};
 use ratatui::style::{Color, Modifier};
 
 use super::lists::without_data;
+use super::signs::on_white;
 use super::support::*;
 
 const SCREENS: [&str; 6] = ["My work", "Board", "Backlog", "Pipelines", "Agents", "Log"];
@@ -169,11 +170,14 @@ fn the_open_screen_is_highlighted_without_relying_on_color() {
 }
 
 #[test]
-fn only_the_age_of_the_data_is_dimmed_beside_the_screens() {
-    let buffer = Ui::demo().buffer();
+fn only_the_age_of_the_data_is_pale_beside_the_screens() {
+    let mut ui = Ui::demo();
+    let theme = on_white();
+    ui.app = ui.app.with_theme(theme);
+    let buffer = ui.buffer();
 
     let dimmed: String = (0..80)
-        .filter(|x| buffer[(*x, 1)].modifier.contains(Modifier::DIM))
+        .filter(|x| Some(buffer[(*x, 1)].fg) == theme.dim().fg)
         .map(|x| buffer[(x, 1)].symbol())
         .collect();
     assert_eq!(dimmed, "synced 20s ago");

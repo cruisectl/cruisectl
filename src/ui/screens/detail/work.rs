@@ -1,6 +1,8 @@
 //! What an agent does with a story by itself: what it asks, what it has done and what that
 //! has cost.
 
+use crate::ui::signs::{self, LOOK};
+use crate::ui::theme::Tone;
 use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
@@ -59,7 +61,11 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
     let unread = page.into_iter().flat_map(|page| &page.unread);
     for text in unread {
         doc.gap();
-        doc.wrapped(Span::raw(""), &format!("! {text}"), doc.theme.warning());
+        doc.wrapped(
+            Span::raw(""),
+            &format!("{} {text}", signs::LOOK),
+            doc.theme.warning(),
+        );
     }
     if let Some(notes) = &work.last_run {
         doc.part(format!("{name} notes"));
@@ -91,12 +97,10 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
 pub fn head(work: &WorkView, context: &Context) -> (Long, Vec<Span<'static>>) {
     let dim = context.theme.dim();
     let since = age(context.now, work.since);
-    let rest = vec![
-        Span::raw(GAP),
-        work_mark(work, context.theme).span(),
-        Span::styled(format!("{GAP}{since}"), dim),
-        Span::styled(format!("{GAP}{}", clean(&work.repo)), dim),
-    ];
+    let mut rest = vec![Span::raw(GAP)];
+    rest.extend(work_mark(work, context.theme).spans());
+    rest.push(Span::styled(format!("{GAP}{since}"), dim));
+    rest.push(Span::styled(format!("{GAP}{}", clean(&work.repo)), dim));
     (Long::text(Span::raw(agent(work))), rest)
 }
 
@@ -146,7 +150,7 @@ fn draw_question(doc: &mut Doc, work: &WorkView) {
     let warning = doc.theme.warning();
     if let Some(trouble) = &work.trouble {
         doc.gap();
-        doc.wrapped(Span::raw(""), &format!("! {trouble}"), warning);
+        doc.wrapped(Span::raw(""), &format!("{LOOK} {trouble}"), warning);
     }
     let Some(hold) = &work.hold else {
         return;
@@ -238,7 +242,10 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
     }
     let used = used(&work.spent);
     if !used.is_empty() {
-        doc.field_list("Used", used.into_iter().map(Span::raw).collect());
+        doc.field_list(
+            "Used",
+            used.into_iter().map(|text| vec![Span::raw(text)]).collect(),
+        );
     }
 }
 
@@ -314,7 +321,11 @@ const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 
 fn warn(doc: &mut Doc, text: &str) {
     let style = doc.theme.warning();
-    doc.wrapped(Span::styled("! ", style), text, style);
+    doc.wrapped(
+        Span::styled(format!("{} ", signs::LOOK), style),
+        text,
+        style,
+    );
 }
 
 fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
@@ -328,14 +339,18 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
     };
     let theme = doc.theme;
     doc.field_with("Command", Long::text(Span::raw(clean(command))), Vec::new());
-    let (text, style) = match tests.how {
-        TestsEnd::Passed => ("✓ passed".into(), theme.good()),
-        TestsEnd::Code(code) => (format!("✗ failed with exit code {code}"), theme.danger()),
-        TestsEnd::Signal => ("✗ were ended from outside".into(), theme.danger()),
-        TestsEnd::TimeUp => ("✗ took too long".into(), theme.danger()),
-        TestsEnd::NotRun => ("? didn't start".into(), theme.warning()),
+    let (sign, text, tone) = match tests.how {
+        TestsEnd::Passed => (signs::DONE, "passed".into(), Tone::Good),
+        TestsEnd::Code(code) => {
+            let text = format!("failed with exit code {code}");
+            (signs::FAILED, text, Tone::Bad)
+        }
+        TestsEnd::Signal => (signs::FAILED, "were ended from outside".into(), Tone::Bad),
+        TestsEnd::TimeUp => (signs::FAILED, "took too long".into(), Tone::Bad),
+        TestsEnd::NotRun => (signs::LOOK, "didn't start".into(), Tone::Ask),
     };
-    doc.field("Result", vec![Span::styled(text, style)]);
+    let sign = Span::styled(format!("{sign} "), theme.sign(tone));
+    doc.field("Result", vec![sign, Span::styled(text, theme.word(tone))]);
     for text in &tests.blocked {
         warn(doc, text);
     }
@@ -346,7 +361,7 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
         doc.note("They wrote nothing.");
     } else {
         doc.gap();
-        let lead = doc.dim(BAR);
+        let lead = doc.edge(BAR);
         doc.recorded_behind(&lead, &tests.output, Style::new());
     }
 }
@@ -372,15 +387,19 @@ fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
     let theme = doc.theme;
     let how = past.end.as_ref().map(|end| &end.how);
     let (symbol, style, text) = match how {
-        None if runs => ("●", theme.active(), None),
-        None => ("?", theme.warning(), Some("Nobody has seen how it ended.")),
+        None if runs => (signs::AT_WORK, theme.active(), None),
+        None => (
+            signs::UNSURE,
+            theme.dim(),
+            Some("Nobody has seen how it ended."),
+        ),
         Some(HowEnded::Unknown) => {
             let text = "It isn't known how it ended.";
-            ("?", theme.warning(), Some(text))
+            (signs::UNSURE, theme.dim(), Some(text))
         }
-        Some(HowEnded::Done) => ("✓", theme.good(), None),
-        Some(HowEnded::Found(text)) => ("!", theme.warning(), Some(&**text)),
-        Some(HowEnded::Failed(text)) => ("✗", theme.danger(), Some(&**text)),
+        Some(HowEnded::Done) => (signs::DONE, theme.good(), None),
+        Some(HowEnded::Found(text)) => (signs::LOOK, theme.warning(), Some(&**text)),
+        Some(HowEnded::Failed(text)) => (signs::FAILED, theme.danger(), Some(&**text)),
     };
     let took = past.end.as_ref().map(|end| {
         let seconds = end.at.duration_since(past.began).as_secs().max(0);
