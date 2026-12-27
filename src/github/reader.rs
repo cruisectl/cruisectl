@@ -45,6 +45,11 @@ impl Reader {
     }
 
     /// See [`Client::pace`].
+    /// Where people open GitHub, such as `github.com`.
+    pub fn host(&self) -> &str {
+        self.0.host()
+    }
+
     pub fn pace(&self, api: Api) -> Pace {
         self.0.pace(api)
     }
