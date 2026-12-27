@@ -1647,3 +1647,17 @@ async fn the_address_of_a_run_is_never_that_of_somebody_else() {
         assert_eq!(facts.unread[0].why, why);
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_unknown_number_of_later_pull_requests_is_not_none() {
+    let later = with(pr(7, me()), "createdAt", json!(AFTER));
+    let early = commits(vec![made("a1", &me(), NOON)]);
+    let mut data = with_repos(alex(), &[(SHOP, mine(vec![with(later, "commits", early)]))]);
+    data.change("DoneInPrs", |answer| answer["data"]["later"] = Value::Null);
+    let (_fake, cloud) = cloud(data, &[SHOP]).await;
+
+    let facts = cloud.activity(day()).await.expect("facts").facts;
+
+    assert_eq!(words(&facts), ["commit a1"]);
+    assert_eq!(facts.unread, []);
+}
