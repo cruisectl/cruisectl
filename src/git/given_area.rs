@@ -276,13 +276,16 @@ impl Area {
         Ok(is_ours(self.now(own, &self.old, path).await?))
     }
 
-    /// The IDs that Git could give to what is at this path of the work folder.
+    /// The IDs that Git could give to the file at this path of the work folder, whoever has
+    /// written it. Fails if there is one that can't be read.
     pub async fn ids_now(&self, own: &StandIn<'_>, path: &Path) -> Result<Vec<String>, GitError> {
-        let Now::File(id) = self.now(own, &self.root, path).await? else {
+        let (root, file) = (self.root.clone(), path.to_path_buf());
+        let Some(file) = on_disk(move || file_at(&root, &file)).await? else {
             return Ok(Vec::new());
         };
         let other = other_form(own, &self.root, path).await?;
-        Ok([id].into_iter().chain(other).collect())
+        let ids = [id_of(own, file).await?].into_iter().chain(other);
+        Ok(ids.collect())
     }
 
     async fn now(&self, own: &StandIn<'_>, root: &Path, path: &Path) -> Result<Now, GitError> {
@@ -292,14 +295,12 @@ impl Area {
             Ok(file) => file,
             Err(now) => return Ok(now),
         };
-        let call = own.call(["hash-object", "--no-filters", "--stdin"]);
-        let id = own.ask(&call.input(file).long()).await?;
-        Ok(Now::File(one_line(&id)))
+        Ok(Now::File(id_of(own, file).await?))
     }
 }
 
 /// The ID that Git gives to this file if a rule lets it save every end of a line as a plain
-/// one. `None` if that changes nothing.
+/// one. `None` if that changes nothing, or if it is larger than any copy.
 pub(super) async fn other_form(
     own: &StandIn<'_>,
     root: &Path,
@@ -307,36 +308,50 @@ pub(super) async fn other_form(
 ) -> Result<Option<String>, GitError> {
     let (root, path) = (root.to_path_buf(), path.to_path_buf());
     let text = on_disk(move || {
-        let Ok(file) = look(&root, &path) else {
+        let Some(file) = file_at(&root, &path)? else {
             return Ok(None);
         };
-        let plain = with_plain_ends(file);
-        plain.map_err(|error| GitError::file(root.join(&path), &error))
+        with_plain_ends(file).map_err(|error| GitError::file(root.join(&path), &error))
     });
-    let Some(text) = text.await? else {
-        return Ok(None);
-    };
-    let call = own.call(["hash-object", "--no-filters", "--stdin"]);
-    let id = own.ask(&call.input(text).long()).await?;
-    Ok(Some(one_line(&id)))
+    match text.await? {
+        Some(text) => id_of(own, text).await.map(Some),
+        None => Ok(None),
+    }
 }
 
-/// Only in memory, since it may be a secret. `None` if the ends are plain already.
+/// Only in memory, since it may be a secret.
 fn with_plain_ends(file: File) -> io::Result<Option<File>> {
     let mut text = Vec::new();
-    file.take(MOST).read_to_end(&mut text)?;
+    file.take(MOST + 1).read_to_end(&mut text)?;
     let is_end = |at: usize| text[at..].starts_with(b"\r\n");
-    let plain: Vec<u8> = (0..text.len())
-        .filter(|at| !is_end(*at))
-        .map(|at| text[at])
-        .collect();
-    if plain.len() == text.len() {
+    let plain = (0..text.len()).filter(|at| !is_end(*at));
+    let plain: Vec<u8> = plain.map(|at| text[at]).collect();
+    if plain.len() == text.len() || text.len() as u64 > MOST {
         return Ok(None);
     }
     let mut file = File::from(memfd_create("text", MemfdFlags::CLOEXEC)?);
     file.write_all(&plain)?;
     file.rewind()?;
     Ok(Some(file))
+}
+
+async fn id_of(own: &StandIn<'_>, file: File) -> Result<String, GitError> {
+    let call = own.call(["hash-object", "--no-filters", "--stdin"]);
+    let id = own.ask(&call.input(file).long()).await?;
+    Ok(one_line(&id))
+}
+
+/// `None` if there is nothing, or something else than a file.
+fn file_at(root: &Path, path: &Path) -> Result<Option<File>, GitError> {
+    let here = open(root)?;
+    let file = here.entry(path).and_then(|entry| {
+        let file = entry.is_file.then(|| here.file(path));
+        file.transpose()
+    });
+    match file {
+        Err(error) if is_missing(&error) => Ok(None),
+        file => file.map_err(|error| GitError::file(root.join(path), &error)),
+    }
 }
 
 /// The file at this path, or what else is there.

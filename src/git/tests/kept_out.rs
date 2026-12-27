@@ -1,6 +1,7 @@
 //! Copies of files that Git ignores never get into a commit or a push.
 
 use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 
 use super::finish::in_conflict;
@@ -109,6 +110,40 @@ async fn the_content_of_a_changed_copy_counts_too() {
     let refused = story.try_commit(&story.start).await;
 
     assert_eq!(refused, given(&["a.txt", "b.txt"]));
+}
+
+/// Its content could be anywhere.
+#[tokio::test]
+async fn a_copy_that_cannot_be_read_stops_every_commit() {
+    if rustix::process::getuid().is_root() {
+        return;
+    }
+    let story = with_copy().await;
+    story.write("total.rs", "a longer line of code\n");
+    fs::set_permissions(story.path(FILE), PermissionsExt::from_mode(0o000)).expect("chmod");
+
+    let refused = story.try_commit(&story.start).await;
+
+    let Err(GitError::File { path, .. }) = refused else {
+        panic!("nobody can read it: {refused:?}");
+    };
+    assert_eq!(path, story.path(FILE));
+}
+
+/// Then there is no copy whose content could be compared.
+#[tokio::test]
+async fn whatever_is_no_file_stops_nothing() {
+    let story = with_copy().await;
+    story.write("total.rs", "a longer line of code\n");
+    fs::remove_file(story.path(FILE)).expect("delete");
+    symlink("/nowhere", story.path(FILE)).expect("link");
+    let first = story.commit(&story.start).await;
+    fs::remove_dir_all(story.path("local")).expect("delete");
+    symlink("/nowhere", story.path("local")).expect("link");
+    story.write("total.rs", "another line of code\n");
+
+    // Without a slash, the rule is also about a link.
+    story.commit(&first).await;
 }
 
 /// Git saves the same file with other ends of lines than the original has.

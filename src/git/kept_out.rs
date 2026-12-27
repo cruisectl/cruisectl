@@ -128,11 +128,7 @@ impl WorkFolders {
             .collect();
         let sizes = sizes_of(own, &same).await?;
         let sizes: HashMap<String, Option<u64>> = same.into_iter().zip(sizes).collect();
-        // One without a size can't be told from a long one.
-        let is_same = |id: &String| {
-            let size = sizes.get(id);
-            size.is_some_and(|size| size.is_none_or(|size| size >= LEAST))
-        };
+        let is_same = |id: &String| sizes.get(id).is_some_and(|size| *size >= Some(LEAST));
         let copies = taken
             .into_iter()
             .filter(|(path, id)| is_at(path) || is_same(id));
