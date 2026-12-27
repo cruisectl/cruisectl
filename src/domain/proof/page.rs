@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::{CriterionId, ProofState, Target, Why};
+use super::{CriterionId, ProofState, Target};
 use crate::domain::Sha;
 
 /// All of its texts are safe to show.
@@ -80,7 +80,7 @@ pub struct ProofFile {
 
 impl SeenProof {
     pub fn holds(&self) -> bool {
-        matches!(self.state, ProofState::Holds { .. })
+        self.state.holds()
     }
 
     pub fn is_disputed(&self) -> bool {
@@ -90,11 +90,9 @@ impl SeenProof {
     /// What needs a look comes first: what isn't met or failed, then what has no proof, then what
     /// somebody still disputes.
     pub fn rank(&self) -> u8 {
-        match &self.state {
-            ProofState::Missing(Why::NotMet | Why::Failed) => 0,
-            ProofState::Missing(_) | ProofState::Old => 1,
-            ProofState::Holds { .. } if self.is_disputed() => 2,
-            ProofState::Holds { .. } => 3,
+        match self.state.rank() {
+            2 if !self.is_disputed() => 3,
+            rank => rank,
         }
     }
 }

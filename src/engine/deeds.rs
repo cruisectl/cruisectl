@@ -38,8 +38,8 @@ use self::quick::Quick;
 pub use self::texts::Texts;
 pub use self::turns::is_told;
 use self::warning::with_past;
-use self::words::{End, ON_ITS_WAY, label, message, not_sent, refused, result};
-pub use self::words::{is_on_github, unchanged};
+use self::words::{End, ON_ITS_WAY, message, not_sent, refused, result};
+pub use self::words::{is_on_github, is_open_end, label, on_github, unchanged};
 use super::Engine;
 use super::action_log::NOTE_LIMIT;
 use super::failure::Failure;
@@ -47,7 +47,7 @@ use super::state::State;
 use super::sync::Feed;
 use super::text::{REPORT, STOPPING};
 use super::trouble::Source;
-use crate::domain::work::Wish;
+use crate::domain::work::{Told, Wish};
 use crate::domain::{Ask, Consent, Deed, DeedId, Errand, Made, Snapshot, question_about};
 use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
@@ -144,9 +144,10 @@ impl Engine {
                     Turn::LooksFirst(saved) => {
                         let listener = engine.listener(&order);
                         let outcome = engine.ask_github_first(&saved, &order).await;
-                        if let (ActionOutcome::Made { .. }, Some((work, told))) =
-                            (&outcome, listener)
+                        if let (ActionOutcome::Made { .. }, Some((work, _))) = (&outcome, listener)
                         {
+                            // Nobody has read what came up since the first yes.
+                            let told = Told::default();
                             engine.end_of_sending(work, Wish::Sent(told)).await;
                         }
                         outcome

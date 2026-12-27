@@ -1,6 +1,7 @@
 //! What the user can do at any time.
 
 use super::support::*;
+use crate::domain::samples;
 use crate::domain::work::*;
 
 #[test]
@@ -279,5 +280,52 @@ fn another_login_goes_on_only_with_a_failed_step_that_depends_on_it() {
         };
         let next = wish(&work, go_as(work.since));
         assert_eq!(next, Next::rest(work));
+    }
+}
+
+/// The window offers a key by these, and the rules decide what comes of it.
+#[test]
+fn the_window_offers_a_pause_and_a_way_there_and_back_only_where_they_are_possible() {
+    let folder = until(queued(), Step::Folder);
+    let build = until(queued(), Step::Build);
+    let checking = checking(queued());
+    let clean = Work {
+        phase: Phase::Clean,
+        ..checking.clone()
+    };
+    let with_team = Work {
+        phase: Phase::WithTeam,
+        ..checking.clone()
+    };
+    let begun = [&build, &checking, &clean, &with_team];
+    let held = begun.into_iter().flat_map(|work| {
+        samples::holds().into_iter().map(|hold| Work {
+            hold: Some(hold),
+            ..work.clone()
+        })
+    });
+    let over = [Phase::Merged, Phase::Dropped].into_iter();
+    let over = over.flat_map(|phase| {
+        [None, Some(Hold::TakenOver)].map(|hold| Work {
+            phase,
+            hold,
+            ..checking.clone()
+        })
+    });
+    let all = [queued(), folder].into_iter().chain(held).chain(over);
+    for work in all.chain(begun.map(Clone::clone)) {
+        let view = WorkView {
+            phase: work.phase,
+            hold: work.hold.clone(),
+            ..samples::work_views().remove(0)
+        };
+        let does = |what| wish(&work, what) != Next::rest(work.clone());
+        let what = format!("{:?} {:?}", work.phase, work.hold);
+        let back = Wish::HandBack(last_files(&work));
+        assert_eq!(view.can_be_taken_over(), does(Wish::TakeOver), "{what}");
+        assert_eq!(view.can_be_handed_back(), does(back), "{what}");
+        // Where nothing goes on by itself, a pause would only hide that it is done.
+        let rests = matches!(work.phase, Phase::Clean | Phase::WithTeam);
+        assert_eq!(view.can_pause(), does(Wish::Pause) && !rests, "{what}");
     }
 }

@@ -1,4 +1,5 @@
 use super::fake::failing;
+use super::shape::refusing;
 use super::*;
 use crate::domain::{Actor, LogEntry};
 use crate::ports::PortError;
@@ -77,4 +78,19 @@ async fn the_snapshot_holds_the_newest_100_entries() {
     assert_eq!(now.log[0].target.as_deref(), Some("PAY-9100"));
     let restarted = Engine::new(t.fake.ports(), open_store(&t.dir), true);
     assert_eq!(restarted.subscribe().borrow().log, now.log);
+}
+
+/// Afterwards there is nothing to take back, as after a move that had nothing to do.
+#[tokio::test(start_paused = true)]
+async fn a_change_of_which_jira_took_nothing_has_the_reason() {
+    let t = synced_engine().await;
+    t.fake.on_change(refusing(&["PAY-160"]));
+
+    let outcome = t.act(set_sprint(&["PAY-160"], Some(43))).await;
+
+    let Failed(why) = outcome else {
+        panic!("{outcome:?}");
+    };
+    let all = [("move to Sprint 43", Some("PAY-160"), &*why)];
+    assert_eq!(lines(&t.now().log), all);
 }

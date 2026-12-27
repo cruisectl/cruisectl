@@ -25,7 +25,7 @@ async fn office_when(
     clean: impl Fn(&Sha) -> Cleanliness,
     is_there: impl Fn(&WorkView) -> bool,
 ) -> (Office, Arc<Hands>, Pr) {
-    let mut office = Office::closed(plan).await;
+    let mut office = Box::pin(Office::closed(plan)).await;
     let hands = Hands::new(database(&office.t.dir));
     let ports = Ports {
         hands: hands.clone(),
@@ -36,7 +36,7 @@ async fn office_when(
     office.t.engine.sync().await;
     office.run();
     office.until("loaded", |now| now.works.is_some()).await;
-    office.begin().await;
+    Box::pin(office.begin()).await;
     let work = office.until_work("there", is_there).await;
     let head = office.world.truth().remote[&work.branch].sha.clone();
     let draft = Pr {
@@ -247,12 +247,12 @@ async fn a_change_between_the_question_and_the_yes_is_asked_about_again() {
 /// Nobody has reviewed these, so none has a proof.
 #[tokio::test(start_paused = true)]
 async fn a_look_names_the_criteria_without_a_proof() {
-    let (office, _, pr) = office(Plan::default(), clean).await;
-    let now = office.t.now();
-    let key = &office.works()[0].story;
-    let story = now.stories.iter().find(|story| story.key == *key);
-    let criteria = &story.expect("on the board").criteria;
-    assert!(!criteria.is_empty());
+    let criteria = ["Visa works", "An empty number is refused"].map(String::from);
+    let plan = Plan {
+        criteria: criteria.to_vec(),
+        ..Plan::default()
+    };
+    let (office, _, pr) = office(plan, clean).await;
 
     let look = office.t.engine.look_at(Subject::ToTeam(pr.id)).await;
 
@@ -378,6 +378,33 @@ async fn a_push_that_runs_comes_first() {
     assert_ne!(on_github(&office, &work), pr.head, "it wasn't stopped");
 }
 
+/// Nothing runs then, and nothing will by itself, so the user mustn't wait for it.
+#[tokio::test(start_paused = true)]
+async fn a_push_that_a_pause_has_stopped_is_not_called_running() {
+    let plan = Plan {
+        push_takes: Some(MINUTE),
+        ..to_fix()
+    };
+    let is_pushing = |work: &WorkView| work.step == Some(Step::Push) && work.round == 1;
+    let (office, hands, pr) = office_when(plan, unclean, is_pushing).await;
+    sleep(Duration::from_secs(5)).await;
+    let id = office.works()[0].id;
+    office.tell(id, UserWish::Pause).await;
+    let errand = errand(&pr);
+    let NeedsTyped { question, word } = order(&office, &errand, Consent::None).await else {
+        panic!("no question");
+    };
+    let refused = order(&office, &errand, Consent::Typed(word)).await;
+    let ActionOutcome::Failed(why) = refused else {
+        panic!("{refused:?}");
+    };
+    for text in [question, why] {
+        assert!(text.contains("Let the work go on first."), "{text}");
+        assert!(!text.contains("right now"), "{text}");
+    }
+    assert!(hands.deeds().is_empty());
+}
+
 /// The next engine doesn't know whether the team has it, and asks before it pushes.
 #[tokio::test(start_paused = true)]
 async fn an_end_of_the_engine_before_the_answer_does_not_stop_the_work_for_ever() {
@@ -500,4 +527,22 @@ async fn the_work_hears_it_if_it_is_found_later() {
     assert!(matches!(found, ActionOutcome::Made { .. }), "{found:?}");
     office.until_phase(Phase::WithTeam).await;
     assert_eq!(hands.deeds().len(), 1);
+}
+
+/// Nobody has read what came up since the first yes, so it is still a question.
+#[tokio::test(start_paused = true)]
+async fn what_came_up_before_it_is_found_is_not_left_out_in_silence() {
+    let (office, hands, pr) = office_when(to_fix(), unclean, before_a_push).await;
+    let errand = errand(&pr);
+    hands.answer(Err(PortError::NoAnswer("Gone.".into())));
+    overrides(&office, &hands, &errand).await;
+    let held = office.until_held().await;
+    assert!(held.left.is_some(), "{held:?}");
+    for _ in 0..5 {
+        hands.find(Ok(Found::Made(Made::Done)));
+    }
+    let found = order(&office, &errand, Consent::None).await;
+    assert!(matches!(found, ActionOutcome::Made { .. }), "{found:?}");
+    let work = office.works()[0].clone();
+    assert_eq!((work.hold, work.left), (held.hold, held.left));
 }

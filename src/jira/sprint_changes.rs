@@ -148,6 +148,7 @@ fn facts(sprint: &Value) -> Result<SprintFacts, PortError> {
         state,
         starts: time("startDate"),
         ends: time("endDate"),
+        closed: time("completeDate"),
     })
 }
 

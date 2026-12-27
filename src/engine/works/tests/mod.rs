@@ -13,6 +13,7 @@ mod fix_tests;
 mod folders;
 mod form_tests;
 mod github;
+mod hand_back_tests;
 mod judged_tests;
 mod left_tests;
 mod login_tests;
@@ -54,6 +55,7 @@ use tokio_util::sync::CancellationToken;
 use self::stage::*;
 use self::team::*;
 use self::world::*;
+use super::outside::Written;
 use super::*;
 use crate::agent::{
     Act, AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
@@ -65,11 +67,13 @@ use crate::domain::proof::{HeadTests, Proposal, WantedFiles};
 use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, WeakKind, Weakened};
 use crate::domain::work::*;
 use crate::domain::{
-    AiReview, Check, CheckState, Cleanliness, Content, CopilotReview, Deed, Effort, Evidence,
-    FailedJob, Failure as WhyFailed, Finding, Gap, Log, Made, Need as CheckNeed, OwnAnswer,
-    PartHash, Person, Pr, PrId, PrState as State, Readiness, ReadyAnswer, ReadyRecord, RemarkId,
-    RerunWhat, Review, Sha, Source, Subject, Talk, Verdict as Said,
+    Actor, AiReview, Check, CheckState, Cleanliness, Content, CopilotReview, Deed, Effort,
+    Evidence, FailedJob, Failure as WhyFailed, Finding, Gap, Log, LogEntry, Made,
+    Need as CheckNeed, OwnAnswer, PartHash, Person, Pr, PrId, PrState as State, Readiness,
+    ReadyAnswer, ReadyRecord, RemarkId, RerunWhat, Review, Sha, Source, Subject, Talk,
+    Verdict as Said,
 };
+use crate::git::{branch_name, up_to_key};
 use crate::ports::{
     AboutRepo, Found as Sought, GitHub, GitHubAsk, GitHubFetched, LoginProblem, LoopDeed,
     LoopHands, PortError, PrTexts, Sent, other_login,

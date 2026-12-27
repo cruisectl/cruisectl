@@ -8,6 +8,7 @@
 
 mod account;
 mod action;
+pub mod agreed;
 mod ai_story;
 mod attention;
 mod checks;
@@ -22,12 +23,14 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+mod hint;
 mod last_look;
 mod likeness;
 mod live;
 mod merging;
 mod new_story;
 pub mod noticed;
+pub mod numbers;
 mod plain;
 mod post;
 mod pr;
@@ -72,10 +75,10 @@ pub use ai_story::{
     MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    AgentCall, Caller, ItemRef, Reason, WorkItem, WorkList, agent_calls, is_done, is_mergeable,
-    is_unstarted, newest_sessions, work_list,
+    Call, Caller, CallsNow, IN_PROGRESS, ItemRef, Pipeline, Reason, WorkItem, WorkList, calls,
+    is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
 };
-pub use checks::{Check, CheckState, Need, Required, Sha, newest};
+pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
     RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,
@@ -88,7 +91,7 @@ pub use copilot_review::{
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
-    PUSHES, PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, question,
+    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, push_first, question,
     question_about, told_to,
 };
 pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
@@ -98,17 +101,20 @@ pub use edit::{
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
 };
 pub use entries::{Entries, valid_line, valid_row};
+pub use hint::{
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+};
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    OpenWork, Reviewer,
+    LocalNote, OpenWork, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };
 pub use new_story::{Created, FormField, FormKind, NewStory, StoryForm, cannot_fill_in, is_empty};
-pub use plain::{line as plain_line, plain, row as plain_row};
+pub use plain::{line as plain_line, plain, plain_without_names, row as plain_row};
 pub use post::{
     Audience, AudienceKind, Closed, PostAnswer, PostForm, PostInput, PostKind, PostNotice,
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,

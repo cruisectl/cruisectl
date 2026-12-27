@@ -9,8 +9,9 @@ use std::rc::Rc;
 
 use super::story::{Story, key_file};
 use super::world::{BRANCH, has_sandbox};
+use crate::git::originals::copy_all;
 use crate::git::stops::watch;
-use crate::git::{GitError, Given, NotGiven, WhyNot, give_copy};
+use crate::git::{GitError, Given, NotGiven, WhyNot};
 
 pub const FILE: &str = "config/.env.test";
 const SECRET: &str = "VALUE=made up 4711\n";
@@ -252,14 +253,14 @@ async fn an_error_says_in_which_folder_the_file_is() {
             steps.set(steps.get() + 1);
         };
 
-        let given = watch(swap, give_copy(&copy, &repo, &[FILE.into()])).await;
+        let given = watch(swap, copy_all(&repo, &[FILE.into()], &copy, Vec::new())).await;
 
         if count.get() <= after {
             assert!(after > 1, "before and after the look at the links");
             return;
         }
         let Err(GitError::File { path, .. }) = given else {
-            panic!("nobody can read it: {given:?}");
+            panic!("nobody can read it: {}", given.is_ok());
         };
         assert_eq!(path, file, "{after}");
         fs::remove_file(&file).expect("delete");
@@ -782,7 +783,11 @@ async fn a_folder_that_becomes_a_link_leads_nowhere() {
             steps.set(steps.get() + 1);
         };
 
-        let given = watch(swap, give_copy(&copy, &repo, &["local/a".into()])).await;
+        let given = watch(
+            swap,
+            copy_all(&repo, &["local/a".into()], &copy, Vec::new()),
+        )
+        .await;
 
         let text = fs::read_to_string(copy.join("local/a")).ok();
         if count.get() <= after {
@@ -805,7 +810,11 @@ async fn a_copy_for_tests_gets_them_from_the_user() {
     let from = story.world.path("repo");
     let (copy, elsewhere) = (story.world.path("copy"), story.world.path("home"));
     fs::create_dir(&copy).expect("folder");
-    let give = async |name: &str| give_copy(&copy, &from, &[name.to_string()]).await;
+    let folders = &story.world.folders;
+    let give = async |name: &str| {
+        let names = [name.to_string()];
+        folders.give_copy(&story.folder, &copy, &from, &names).await
+    };
 
     let given = give(FILE).await.expect("give");
     assert_eq!(is_other(&given), [false]);
@@ -841,4 +850,33 @@ async fn a_copy_for_tests_gets_them_from_the_user() {
         refused,
         GitError::NotGiven(NotGiven(vec![("../a".into(), WhyNot::Outside)]))
     );
+}
+
+/// What the tests print can reach the agent, and nothing else would know the file then.
+#[tokio::test]
+async fn a_file_is_known_before_it_is_in_a_copy_for_tests() {
+    let story = story().await;
+    let from = story.world.path("repo");
+    let copy = story.world.path("copy");
+    fs::create_dir(&copy).expect("folder");
+    let (file, list) = (copy.join(FILE), story.path(".git/cruisectl-given.json"));
+    let look = move || {
+        if file.exists() {
+            let text = fs::read_to_string(&list).expect("a list");
+            assert!(text.contains(FILE), "{text}");
+        }
+    };
+    let folders = &story.world.folders;
+    let names = [FILE.to_string()];
+
+    let given = folders.give_copy(&story.folder, &copy, &from, &names);
+    watch(look, given).await.expect("give");
+
+    assert!(copy.join(FILE).exists());
+    assert_eq!(story.read(FILE), None);
+    assert_eq!(ours(&story), ["cruisectl-given.json"]);
+    // It isn't in the work folder, so another file there is no copy of ours.
+    story.write(FILE, SECRET);
+    give(&story, &[]).await.expect("give");
+    assert_eq!(story.read(FILE).as_deref(), Some(SECRET));
 }

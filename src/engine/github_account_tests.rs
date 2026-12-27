@@ -416,6 +416,26 @@ async fn a_look_at_one_pull_request_notices_that_the_login_ended() {
 }
 
 #[tokio::test]
+async fn a_look_at_what_the_user_did_notices_it_too() {
+    let world = World::new();
+    let account = world.account();
+    repos(&account).await.expect("data");
+    world.fake.edit(|data| {
+        data.expire(TOKEN);
+        data.let_in("ghp_made-up-new", 101, "alex");
+    });
+    world.save("ghp_made-up-new");
+    let time = Timestamp::UNIX_EPOCH..Timestamp::now();
+    let did = account.activity(time).await;
+    assert!(matches!(did, Err(PortError::Login { .. })), "{did:?}");
+
+    account.try_login_again();
+
+    assert!(repos(&account).await.is_ok());
+    assert_eq!(world.logins(), 2);
+}
+
+#[tokio::test]
 async fn a_new_login_is_used_at_once() {
     let world = World::new();
     let account = world.account();

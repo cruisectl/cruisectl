@@ -158,7 +158,23 @@ fn draw_question(doc: &mut Doc, work: &WorkView) {
     doc.gap();
     doc.wrapped(Span::raw(""), &hold.to_string(), warning);
     draw_whole(doc, &hold.details(), &hold.unsaid());
+    if work.can_be_handed_back() && work.step.is_some() {
+        doc.wrapped(Span::raw(""), STILL_IN_FOLDER, Style::new());
+    }
+    if !work.conflict.is_empty() {
+        let files: Vec<_> = work.conflict.iter().map(|file| clean(file)).collect();
+        let text = format!(
+            "cruisectl was merging the main branch. Solve the marks of the conflict in {}, if \
+             there are any left.",
+            files.join(", ")
+        );
+        doc.gap();
+        doc.wrapped(Span::raw(""), &text, Style::new());
+    }
 }
+
+const STILL_IN_FOLDER: &str =
+    "Its last step is still ending. Wait with your changes until this line is gone.";
 
 /// What the words of a question have no room for.
 fn draw_whole(doc: &mut Doc, details: &[String], unsaid: &[String]) {
@@ -345,12 +361,23 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
             let text = format!("failed with exit code {code}");
             (signs::FAILED, text, Tone::Bad)
         }
+        TestsEnd::Signal if tests.is_setup => {
+            (signs::FAILED, "was ended from outside".into(), Tone::Bad)
+        }
         TestsEnd::Signal => (signs::FAILED, "were ended from outside".into(), Tone::Bad),
         TestsEnd::TimeUp => (signs::FAILED, "took too long".into(), Tone::Bad),
         TestsEnd::NotRun => (signs::LOOK, "didn't start".into(), Tone::Ask),
     };
     let sign = Span::styled(format!("{sign} "), theme.sign(tone));
     doc.field("Result", vec![sign, Span::styled(text, theme.word(tone))]);
+    if tests.is_setup {
+        doc.prose_note(if tests.how == TestsEnd::TimeUp {
+            "This was the setup, so the tests didn't run. If it needs more time, raise \
+             \"setup_minutes\" in your settings."
+        } else {
+            "This was the setup, so the tests didn't run."
+        });
+    }
     for text in &tests.blocked {
         warn(doc, text);
     }
@@ -358,7 +385,11 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
         warn(doc, NO_MEMORY_LIMIT);
     }
     if tests.output.trim().is_empty() {
-        doc.note("They wrote nothing.");
+        doc.note(if tests.is_setup {
+            "It wrote nothing."
+        } else {
+            "They wrote nothing."
+        });
     } else {
         doc.gap();
         let lead = doc.edge(BAR);

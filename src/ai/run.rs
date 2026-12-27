@@ -9,7 +9,7 @@ use super::claude::Claude;
 use super::copilot::{self, Copilot};
 use super::open_code::OpenCode;
 use super::prompt::{draft, judge};
-use super::talk::{Talk, agreed};
+use super::talk::{Talk, agreed, agreed_place, place};
 use super::{AiError, Answer, Choice, Host, Job, Program, Reply, Writer};
 
 /// Asks the chosen program, and never another one.
@@ -25,7 +25,7 @@ pub async fn run(
     let names = agreed(host, choice, writer.as_ref())?;
     talk.pass(&names);
     let left_out = host.environment.left_out(program, &names);
-    match answer(&writer, &talk, job).await {
+    match answer(&writer, &talk, choice, job).await {
         Ok(answer) => Ok(Reply { answer, left_out }),
         Err(AiError::NotLoggedIn { .. }) => Err(not_logged_in(host, program, left_out)),
         Err(error) => Err(error),
@@ -43,7 +43,12 @@ fn not_logged_in(host: &Host, program: Program, left_out: Vec<&'static str>) -> 
     }
 }
 
-async fn answer(writer: &Arc<dyn Writer>, talk: &Talk<'_>, job: &Job) -> Result<Answer, AiError> {
+async fn answer(
+    writer: &Arc<dyn Writer>,
+    talk: &Talk<'_>,
+    choice: &Choice,
+    job: &Job,
+) -> Result<Answer, AiError> {
     let mut answers = vec![talk.ask(&writer.version()).await?];
     while let Some(question) = writer.question(&answers)? {
         answers.push(talk.ask(&question).await?);
@@ -52,6 +57,12 @@ async fn answer(writer: &Arc<dyn Writer>, talk: &Talk<'_>, job: &Job) -> Result<
     let mut text = None;
     for _ in 0..2 {
         let launch = writer.command(job, &answers, problem.as_deref())?;
+        // Another model can have got the same name since the user agreed.
+        let place = place(talk, writer.as_ref(), &answers).await?;
+        if agreed_place(place.as_ref(), choice).is_err() {
+            let model = choice.model.clone().unwrap_or_default();
+            return Err(AiError::Moved { model });
+        }
         let output = talk.start(&launch).await?;
         let (writer, shape) = (Arc::clone(writer), job.shape.clone());
         // A long or hostile answer takes a moment, and the engine goes on.

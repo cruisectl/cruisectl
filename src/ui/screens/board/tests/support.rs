@@ -17,6 +17,7 @@ use crate::ui::ScreenId;
 use crate::ui::app::{App, Effect};
 use crate::ui::keymap::KeyMap;
 use crate::ui::screens::{Page, Screen};
+use crate::ui::signs;
 
 pub const SMALL: (u16, u16) = (80, 24);
 pub const LARGE: (u16, u16) = (160, 45);
@@ -60,10 +61,7 @@ pub fn demo_sprint() -> Snapshot {
 /// that a card can say: a reason, a failed check and a working agent.
 pub fn alarming_sprint(name: &str, commenter: &str) -> Snapshot {
     let demo = with(demo_sprint(), "PAY-148", |story| Story {
-        assignee: Some(Person {
-            name: name.into(),
-            ..person("Alex")
-        }),
+        assignee: Some(person(name)),
         ..story
     });
     let prs = demo.prs.iter().cloned().map(|pr| {
@@ -75,6 +73,7 @@ pub fn alarming_sprint(name: &str, commenter: &str) -> Snapshot {
                 is_bot: false,
                 kind: RemarkKind::Thread,
                 at: now(),
+                sent: None,
                 place: None,
                 open: true,
                 edited: None,
@@ -326,24 +325,26 @@ impl Ui {
         last.trim().to_string()
     }
 
-    /// The key on the card with the thick edge.
+    /// The key on the card with the cursor.
     pub fn card(&self) -> Option<String> {
         let buffer = self.buffer();
-        let (x, y) = find(&buffer, "┃")?;
-        let text = row(&buffer, x + 1, y);
+        let (x, y) = find(&buffer, signs::CURSOR)?;
+        let text = row(&buffer, x + SIGN_WIDTH, y);
         text.split_whitespace().next().map(String::from)
     }
 
-    /// The name and count above the thick line.
+    /// The name and count in brackets.
     pub fn column(&self) -> String {
         let buffer = self.buffer();
-        let (x, y) = find(&buffer, "━").expect("one column has the cursor");
-        let end = (x..buffer.area.width).find(|x| buffer[(*x, y)].symbol() != "━");
-        let end = end.unwrap_or(buffer.area.width);
-        let label: String = (x..end).map(|x| buffer[(x, y - 1)].symbol()).collect();
+        let (x, y) = find(&buffer, "[").expect("one column has the cursor");
+        let label = row(&buffer, x + 1, y);
+        let label = label.split(']').next().unwrap_or_default();
         label.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 }
+
+/// The cursor, a space, the sign and a space.
+pub const SIGN_WIDTH: u16 = 4;
 
 fn row(buffer: &Buffer, from: u16, y: u16) -> String {
     let cells = (from..buffer.area.width).map(|x| buffer[(x, y)].symbol());
@@ -364,7 +365,7 @@ pub fn board() -> Box<dyn Screen> {
     page.expect("the board is registered").screen
 }
 
-/// The text of one card, on a board with four columns.
+/// The text of one card with its sign, on a board with four columns.
 pub fn alone(snapshot: Snapshot, name: &str, width: u16) -> String {
     let stories = snapshot.stories.into_iter();
     let ui = Ui::showing(
@@ -374,10 +375,14 @@ pub fn alone(snapshot: Snapshot, name: &str, width: u16) -> String {
         },
         (width, 24),
     );
-    let lines = ui.lines();
-    let card = lines.iter().filter_map(|line| line.split_once('┃'));
-    let card = card.map(|(_, text)| text.split("No cards").next().unwrap_or(text));
-    card.map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .collect::<Vec<_>>()
-        .join(" / ")
+    let buffer = ui.buffer();
+    let (x, y) = find(&buffer, signs::CURSOR).expect("the card has the cursor");
+    let of_card = |y| {
+        let text = row(&buffer, x + 2, y);
+        let text = text.split('│').next().unwrap_or_default();
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let lines = (y..buffer.area.height).map(of_card);
+    let lines: Vec<String> = lines.take_while(|line| !line.is_empty()).collect();
+    lines.join(" / ")
 }

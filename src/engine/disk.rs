@@ -168,9 +168,19 @@ impl Disk {
         self.queue().add_part(Part { source, name, save });
     }
 
+    /// See [`SaveQueue::waits`].
+    pub fn waits(&self, source: Source) -> bool {
+        self.queue().waits(source)
+    }
+
     /// See [`SaveQueue::lacks`].
     pub fn lacks(&self, source: Source) -> bool {
         self.queue().lacks(source)
+    }
+
+    /// See [`SaveQueue::lacks_entry`].
+    pub fn lacks_entry(&self) -> bool {
+        self.queue().lacks_entry()
     }
 
     /// If something waits and nobody saves it, the caller has to call

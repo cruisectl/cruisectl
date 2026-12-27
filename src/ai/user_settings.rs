@@ -78,7 +78,7 @@ pub(super) fn provider(
 }
 
 /// The other models could have addresses of their own, and there can be many.
-fn with_one_model(provider: &Value, model: &str) -> Value {
+pub(super) fn with_one_model(provider: &Value, model: &str) -> Value {
     let mut provider = provider.clone();
     let models = provider.get_mut("models").and_then(Value::as_object_mut);
     if let Some(models) = models {

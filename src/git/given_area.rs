@@ -23,7 +23,7 @@ const LIST: &str = "cruisectl-given.json";
 const AREA: &str = "cruisectl-given";
 const VERSION: u32 = 1;
 
-/// What was copied into a work folder so far. The names were text, so none gets lost.
+/// What was copied into a work folder so far, or into a copy of it for tests. The names were text, so none gets lost.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct List {
     version: u32,
@@ -37,22 +37,14 @@ pub(super) struct List {
 }
 
 impl List {
-    /// Before a file with this ID is copied.
-    pub fn announce(&mut self, path: &Path, id: &str) {
-        for list in [&mut self.files, &mut self.placed] {
-            let ids = list.entry(key(path)).or_default();
-            if !ids.iter().any(|known| known == id) {
-                ids.push(id.into());
-            }
-        }
+    /// Before a file is copied that Git could save with this ID.
+    pub fn keep_out(&mut self, path: &Path, id: &str) {
+        add(&mut self.files, path, id);
     }
 
-    /// Before a file is copied that Git could also save with this ID.
-    pub fn announce_form(&mut self, path: &Path, id: String) {
-        let ids = self.files.entry(key(path)).or_default();
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
+    /// Before the one with this ID is placed in the work folder.
+    pub fn announce(&mut self, path: &Path, id: &str) {
+        add(&mut self.placed, path, id);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -93,6 +85,11 @@ impl List {
         self.placed.remove(&key(path));
     }
 
+    /// The copies that are there, by their path.
+    pub fn placed_ids(self) -> BTreeMap<String, Vec<String>> {
+        self.placed
+    }
+
     pub fn placed(&self) -> impl Iterator<Item = PathBuf> {
         self.placed.keys().map(PathBuf::from)
     }
@@ -100,6 +97,13 @@ impl List {
     fn is_placed(&self, path: &Path, id: &str) -> bool {
         let ids = self.placed.get(&key(path));
         ids.is_some_and(|ids| ids.iter().any(|known| known == id))
+    }
+}
+
+fn add(list: &mut BTreeMap<String, Vec<String>>, path: &Path, id: &str) {
+    let ids = list.entry(key(path)).or_default();
+    if !ids.iter().any(|known| known == id) {
+        ids.push(id.into());
     }
 }
 

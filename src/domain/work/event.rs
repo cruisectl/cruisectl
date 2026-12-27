@@ -8,6 +8,7 @@ use super::{
     FindingId, LeftOver, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why,
     Work, Yield,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +55,9 @@ pub enum Found {
     ForeignCommit,
     /// The branch has a pull request that somebody closed or merged.
     ClosedPr(PrId),
+    /// It was no push yet, and somebody has marked the pull request as ready for review
+    /// since the last facts.
+    ReadyPr,
 }
 
 /// All that is known about the pull request of a work.
@@ -82,6 +86,8 @@ pub struct Facts {
     pub can_retitle: bool,
     /// Why nobody can tell yet whether there is another title, if a check refuses this one.
     pub title_waits: Option<Why>,
+    /// The criteria that the story has now. `None` if nobody knows them.
+    pub criteria: Option<Vec<CriterionId>>,
     pub since_push: SignedDuration,
     pub pr: PrState,
 }

@@ -3,9 +3,11 @@
 
 mod handing_over;
 mod judged;
+mod real_board;
 mod sending;
 mod sources;
 mod start_and_end;
+mod told;
 mod wishes;
 
 use std::sync::Mutex;
@@ -200,7 +202,7 @@ impl Office {
             && *self.t.fake.about_takes.lock().expect("lock") < Duration::from_secs(10);
         let tells = is_private || repo.is_some_and(|repo| repo.public_story);
         let title = if tells { &story.title } else { "" };
-        let name = |pattern| branch_name(pattern, &story.key, title, &story.kind);
+        let name = |pattern| branch_name(REPO, pattern, &story.key, title, &story.kind);
         let branch = name(pattern).or_else(|_| name(crate::config::DEFAULT_BRANCH));
         branch.expect("a branch")
     }
@@ -225,6 +227,7 @@ impl Office {
             },
             words: None,
             asks_copilot: false,
+            only_here: false,
         }
     }
 

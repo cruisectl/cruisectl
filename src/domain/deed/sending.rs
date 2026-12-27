@@ -9,11 +9,18 @@ use crate::domain::{AboutWork, Cleanliness, Flaw, PrId, Sha, Snapshot, quoted};
 
 /// The user types it, so that no single key sends what isn't clean.
 const OVERRIDE: &str = "override";
-/// Also why it can't go out now.
-pub const PUSHES: &str =
-    "cruisectl is pushing to it right now. Look at it again once that is done.";
+const PUSHES: &str = "cruisectl is pushing to it right now. Look at it again once that is done.";
+/// The same if the push goes on only with the work.
+const PUSH_STOPPED: &str =
+    "Nobody knows yet whether the last push has arrived. Let the work go on first.";
 const NOT_READ: &str = "Nobody has looked yet which criteria lack a proof, and what was accepted or \
     rejected. Look at it again in a moment.";
+
+/// Why nothing goes to the team before the end of a push. A work that is held doesn't get
+/// there by itself.
+pub fn push_first(is_held: bool) -> &'static str {
+    if is_held { PUSH_STOPPED } else { PUSHES }
+}
 
 /// The pull request, if the deed gives a draft to the team.
 fn sent(deed: &Deed) -> Option<(&PrId, &Sha)> {
@@ -78,7 +85,8 @@ fn about(work: &WorkView) -> Vec<String> {
             own_words.extend(hold.unsaid());
         }
         (None, Phase::Clean | Phase::WithTeam) => {}
-        (None, Phase::Doing(_)) if work.step == Some(Step::Push) => lines.push(PUSHES.into()),
+        // Said below.
+        (None, Phase::Doing(_)) if work.step == Some(Step::Push) => {}
         (None, Phase::Doing(step)) => {
             let step = work.step.unwrap_or(step);
             lines.push(format!(
@@ -91,6 +99,9 @@ fn about(work: &WorkView) -> Vec<String> {
             let wait = wait.unwrap_or_default();
             lines.push(format!("cruisectl hasn't looked at it to the end.{wait}"));
         }
+    }
+    if work.step == Some(Step::Push) {
+        lines.push(push_first(work.hold.is_some()).into());
     }
     if let Some(left) = &work.left {
         lines.push(format!("GitHub doesn't have everything of it. {left}"));

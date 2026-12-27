@@ -144,6 +144,10 @@ pub struct Team {
     pub hidden: Hidden,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
+    /// The criteria that were read before and still count while Jira is silent.
+    pub known: Mutex<Option<Vec<String>>>,
+    /// Knows the story in place of this team.
+    pub jira: Mutex<Option<Arc<dyn Sources>>>,
 }
 
 impl Team {
@@ -174,6 +178,8 @@ impl Team {
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
+            known: Mutex::default(),
+            jira: Mutex::default(),
         })
     }
 
@@ -237,6 +243,10 @@ impl Team {
         }
     }
 
+    fn jira(&self) -> Option<Arc<dyn Sources>> {
+        self.jira.lock().expect("Jira").clone()
+    }
+
     pub fn change_story(&self, change: impl FnOnce(&mut StoryDetails)) {
         let mut story = self.story.lock().expect("a story");
         change(story.as_mut().expect("a story"));
@@ -245,13 +255,28 @@ impl Team {
 
 #[async_trait]
 impl Sources for Team {
-    async fn story(&self, _: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+    async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+        if let Some(jira) = self.jira() {
+            return jira.story(saved).await;
+        }
         if self.is_silent.load(Ordering::Relaxed) {
             std::future::pending::<()>().await;
         }
         let time = *self.story_takes.lock().expect("a time");
         sleep(time).await;
         self.story.lock().expect("a story").clone().map(Box::new)
+    }
+
+    async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        if let Some(jira) = self.jira() {
+            return jira.criteria(saved).await;
+        }
+        if self.is_silent.load(Ordering::Relaxed) {
+            let known = self.known.lock().expect("criteria").clone();
+            return known.ok_or_else(|| "Jira is silent.".into());
+        }
+        let story = self.story.lock().expect("a story").clone();
+        story.map(|it| it.criteria).map_err(|failure| failure.why)
     }
 
     async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {

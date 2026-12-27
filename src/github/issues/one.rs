@@ -242,15 +242,9 @@ pub(super) async fn read(
 
 /// The owner, the repo and the number of a key such as `shop/pay#12`.
 pub(super) fn parts(key: &StoryKey) -> Option<(&str, &str, u32)> {
-    let (repo, number) = key.0.split_once('#')?;
+    let (repo, number) = key.issue()?;
     let (owner, name) = repo.split_once('/')?;
-    let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
-    let is_name = |name: &str| !name.is_empty() && name.chars().all(is_plain);
-    let is_number = number.chars().all(|c| c.is_ascii_digit());
-    if !(is_name(owner) && is_name(name) && is_number) {
-        return None;
-    }
-    Some((owner, name, number.parse().ok()?))
+    Some((owner, name, number))
 }
 
 fn stopping() -> Failed {

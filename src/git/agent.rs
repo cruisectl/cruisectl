@@ -412,7 +412,10 @@ pub(super) async fn mark_unattended(data: &Path, is_unattended: bool) -> Result<
 
 /// The full paths of these folders, with no link on the way: the sandbox would
 /// cover another place.
-async fn covers(folder: &WorkFolder, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, GitError> {
+pub(super) async fn covers(
+    folder: &WorkFolder,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<PathBuf>, GitError> {
     let root = folder.path.clone();
     on_disk(move || {
         let place = Place::open(&root).map_err(|error| GitError::file(&root, &error))?;

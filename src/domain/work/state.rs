@@ -9,6 +9,7 @@ use super::{
     RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting,
     Why, WorkId,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
 
 /// A work and how far it is. [`Work::read`] reads what any version has saved,
@@ -75,6 +76,8 @@ pub struct Work {
     pub files: Files,
     /// The commit that the text of the pull request calls clean.
     pub described: Option<Sha>,
+    /// The criteria that the story had then, if somebody knew them.
+    pub described_criteria: Option<Vec<CriterionId>>,
     /// What it waits for, if that passes without the user.
     pub wait: Option<Waiting>,
     /// How long it has waited for this commit, once per kind of wait.
@@ -234,6 +237,7 @@ impl Work {
             since: now,
             files: Files::default(),
             described: None,
+            described_criteria: None,
             wait: None,
             waited: Vec::new(),
             counts: Counts::default(),
@@ -276,6 +280,28 @@ impl Work {
     pub fn runs_agent(&self) -> bool {
         let may_run = |record: &StepRecord| record.step.needs_agent() && !record.is_gone;
         self.step.as_ref().is_some_and(may_run)
+    }
+
+    /// Whether the user has the work folder while a program of the last step may still be
+    /// in it.
+    pub fn may_be_in_folder(&self) -> bool {
+        let may_be = |record: &StepRecord| {
+            let is_there = !record.step.needs_login() && record.step != Step::Push;
+            is_there && !record.is_gone
+        };
+        self.hold == Some(Hold::TakenOver) && self.step.as_ref().is_some_and(may_be)
+    }
+
+    /// The files with the marks of a conflict that the user has to solve while they have the
+    /// folder.
+    pub fn conflict_for_user(&self) -> Vec<String> {
+        let files = |open: &Open| match open {
+            Open::Conflict(files) => files.clone(),
+            _ => Vec::new(),
+        };
+        let open = self.open.iter();
+        let open = open.filter(|_| self.hold == Some(Hold::TakenOver));
+        open.flat_map(files).collect()
     }
 
     /// Whether it could go on at once if it had an agent.

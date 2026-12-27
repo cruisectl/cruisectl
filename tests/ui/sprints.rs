@@ -25,6 +25,7 @@ fn sprint(id: u64, state: SprintState) -> SprintFacts {
         state,
         starts: None,
         ends: None,
+        closed: None,
     }
 }
 

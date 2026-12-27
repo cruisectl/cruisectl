@@ -18,7 +18,7 @@ pub use errand::{
     Cancelled, DeedId, Doubt, Ended, Errand, KeptText, MadeItem, StartNames, TextRef,
 };
 pub use question::{Ask, question, question_about};
-pub use sending::{PUSHES, told_to};
+pub use sending::{push_first, told_to};
 
 /// One that is about a certain commit names it. If there is a newer one, GitHub
 /// has to refuse, because nobody looked at that.

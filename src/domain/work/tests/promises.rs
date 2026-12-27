@@ -28,7 +28,9 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     assert_time_is_quiet(before, event, after);
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
         assert_eq!(after.step.as_ref(), Some(record), "{}", context());
-        assert_eq!(after.hold, None, "{}", context());
+        // The user has to know when their folder is free.
+        let is_for_user = matches!(next.order, Some(Order::LookUp(_))) && after.may_be_in_folder();
+        assert!(after.hold.is_none() || is_for_user, "{}", context());
         assert!(!after.phase.is_over(), "{}", context());
     }
     let is_user = matches!(event, Event::User(_));
@@ -61,8 +63,13 @@ fn assert_stands_still(before: &Work, next: &Next) {
     if !after.is_sending {
         return;
     }
-    let is_stop = matches!(next.order, None | Some(Order::Stop));
-    assert!(is_stop, "it stands still: {next:?}");
+    let begins_nothing = match &next.order {
+        None | Some(Order::Stop) => true,
+        // It only looks whether the folder of the user is free, and that is never a push.
+        Some(Order::LookUp(_)) => after.may_be_in_folder(),
+        Some(_) => false,
+    };
+    assert!(begins_nothing, "it stands still: {next:?}");
     assert!(after.pr.is_some() && !after.phase.is_over(), "{after:?}");
     assert!(before.is_sending || !after.is_pushing(), "{after:?}");
 }

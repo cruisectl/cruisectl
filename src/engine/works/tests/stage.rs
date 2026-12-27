@@ -96,13 +96,13 @@ impl Book for Fused {
         Ok(())
     }
 
-    async fn forget(&self, work: WorkId) -> Result<(), StoreError> {
+    async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError> {
         self.world.point().await;
         if self.is_slow.load(Ordering::Relaxed) {
             sleep(SHORT).await;
         }
         self.has_space()?;
-        self.book.forget(work).await?;
+        self.book.forget(work, lines).await?;
         self.world.point().await;
         Ok(())
     }
@@ -168,6 +168,7 @@ pub fn new_work(number: usize) -> NewWork {
         story: fixtures::key(&format!("PAY-{number}")),
         repo: "shop/pay".into(),
         branch: format!("feat/pay-{number}"),
+        up_to_key: format!("feat/pay-{number}"),
         beside: Beside {
             me: Some(ME.into()),
             ..Beside::default()

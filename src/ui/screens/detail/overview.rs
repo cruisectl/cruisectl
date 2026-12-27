@@ -42,7 +42,12 @@ pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) 
         }
     }
     if subject.prs.is_empty() {
-        doc.field("Pull request", vec![Span::raw("None yet")]);
+        let nothing = if subject.knows_prs() {
+            "None yet"
+        } else {
+            "Not known"
+        };
+        doc.field("Pull request", vec![Span::raw(nothing)]);
     }
     for pr in &subject.prs {
         doc.gap();
