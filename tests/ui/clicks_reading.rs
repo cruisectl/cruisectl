@@ -248,12 +248,16 @@ fn a_click_in_the_help_never_calls_a_story_ready() {
 /// Its keys do there what they always do in the help.
 #[test]
 fn a_key_in_the_help_does_what_the_key_does() {
-    // The first keys come below all the commands.
-    let size = (80, 39);
     let mut ui = Ui::demo();
-    ui.size = size;
+    ui.size = (80, 200);
     ui.keys("?");
+    // The first keys come below all the commands. Below this one is only the
+    // position, so there is more to scroll to.
+    let size = (80, ui.place_of("j, Down").1 + 3);
+    ui.size = size;
+    let before = ui.text();
     ui.click("j, Down");
+    assert_ne!(ui.text(), before);
     let mut keyed = Ui::demo();
     keyed.size = size;
     keyed.keys("?j");

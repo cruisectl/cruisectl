@@ -45,10 +45,16 @@ fn the_help_names_commands_of_two_words() {
 
     for (name, what) in [
         (":ready ask", "Ask its open questions"),
+        (":ready yes", "Call it ready"),
+        (":ready no", "Don't call it ready any more"),
+        (":sprint create", "Create a sprint"),
         (":sprint start", "Start a sprint"),
         (":sprint close", "Complete a sprint"),
     ] {
-        let is_there = |line: &str| line.contains(name) && line.contains(what);
+        let is_there = |line: &str| {
+            let rest = line.trim_start().strip_prefix(name);
+            rest.is_some_and(|rest| rest.trim_start().starts_with(what))
+        };
         assert!(help.lines().any(is_there), "{name}\n{help}");
     }
 }
@@ -83,9 +89,16 @@ fn the_position_in_the_help_covers_no_text() {
     let row = |ui: &Ui| ui.lines().swap_remove(22).trim().to_string();
     assert!(row(&ui).starts_with("1-18 of "), "{}", row(&ui));
 
-    ui.size = (120, 59);
-    let last = ui.lines().swap_remove(57);
-    assert_eq!(last, "", "everything is in view");
+    ui.size.0 = 120;
+    let position = row(&ui);
+    let (_, total) = position.rsplit_once(" of ").expect("a position");
+    let total: u16 = total.parse().expect("a number");
+    // 19 of the 24 rows are for the help.
+    ui.size.1 = total + 5;
+    assert!(!ui.shows(&format!(" of {total}")), "{}", ui.text());
+    ui.size.1 -= 1;
+    let position = format!("1-{} of {total}", total - 2);
+    assert!(ui.shows(&position), "{position}\n{}", ui.text());
 }
 
 #[test]

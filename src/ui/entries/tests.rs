@@ -208,6 +208,15 @@ fn only_a_board_with_sprints_has_something_for_sprints() {
     }
 }
 
+/// It lists all three, and the commands for each of them stand beside it.
+#[test]
+fn the_text_of_sprint_covers_all_that_it_offers() {
+    let sprints = entry(Cmd::Sprints, BoardKind::Sprints);
+
+    let text = "What you can do with sprints";
+    assert_eq!(sprints.command_text(), Some(text));
+}
+
 #[test]
 fn a_text_fits_to_the_board() {
     for (board, backlog) in [

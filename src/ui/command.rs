@@ -238,7 +238,8 @@ const fn command(cmd: Cmd, names: &'static [&'static str], description: &'static
     }
 }
 
-/// Every usable command, in the order of the help.
+/// Every usable command, in the order of the help. `:ai!` isn't here, because it
+/// is only another way to run `:ai`, which [`ai`] reads with its note.
 #[rustfmt::skip]
 pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Help, &["help"], "All keys"),
@@ -263,7 +264,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask its open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call it ready"),
     command(Cmd::Ready(ReadyCmd::No), &["ready no"], "Don't call it ready any more"),
-    command(Cmd::Sprints, &["sprint"], "Start or end a sprint"),
+    command(Cmd::Sprints, &["sprint"], "What you can do with sprints"),
     command(Cmd::Sprint(SprintCmd::Create), &["sprint create"], "Create a sprint"),
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
     command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),

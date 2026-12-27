@@ -264,7 +264,7 @@ fn fill(groups: &[Group], height: usize) -> Vec<Column<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::command::complete;
+    use crate::ui::command::COMMANDS;
 
     #[test]
     fn every_usable_command_is_explained() {
@@ -276,11 +276,11 @@ mod tests {
             .iter()
             .flat_map(|row| row.keys.split(", "))
             .map(|name| name.trim_start_matches(':'))
-            // Completion offers these only after the first word.
-            .filter(|name| !name.contains(' '))
             .collect();
         explained.sort_unstable();
-        assert_eq!(explained, complete(""));
+        let mut known: Vec<_> = COMMANDS.iter().flat_map(|x| x.names).copied().collect();
+        known.sort_unstable();
+        assert_eq!(explained, known);
     }
 
     #[test]
