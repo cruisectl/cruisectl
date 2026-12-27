@@ -432,14 +432,15 @@ fn draw_tries(doc: &mut Doc, page: &WorkPage, context: &Context) {
 }
 
 /// What an agent had to settle, and what it says about it.
-fn draw_tried(doc: &mut Doc, tried: &Tried) {
+fn draw_tried(doc: &mut Doc, tried: &Tried, runs: bool) {
     let Tried {
         about,
         fixed,
         rejected,
     } = tried;
     let lead = " ".repeat(INDENT);
-    let text = format!("It was about {}.", listed(about));
+    let is = if runs { "is" } else { "was" };
+    let text = format!("It {is} about {}.", listed(about));
     doc.wrapped(Span::raw(lead.clone()), &text, Style::new());
     let points = |number| count(number, "point", "points");
     let says = match (*fixed, *rejected) {
@@ -452,10 +453,18 @@ fn draw_tried(doc: &mut Doc, tried: &Tried) {
     doc.wrapped(Span::raw(lead), &text, Style::new());
 }
 
-/// As in a sentence.
+/// Points of one try that are named. A change can break every check of a big repo.
+const MOST_NAMED: usize = 5;
+
+/// As in a sentence. It says how many it leaves out.
 fn listed(names: &[String]) -> String {
-    match names {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+    let (named, rest) = names.split_at(names.len().min(MOST_NAMED));
+    match (named, rest) {
+        (_, [_, _, ..]) => format!("{} and {} more", named.join(", "), rest.len()),
+        (_, [last]) => format!("{} and {last}", named.join(", ")),
+        ([first @ .., last], []) if !first.is_empty() => {
+            format!("{} and {last}", first.join(", "))
+        }
         _ => names.concat(),
     }
 }
@@ -493,7 +502,7 @@ fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
         rest,
     );
     if let Some(tried) = &past.tried {
-        draw_tried(doc, tried);
+        draw_tried(doc, tried, runs);
     }
     if let Some(text) = text {
         doc.quoted(INDENT, text);

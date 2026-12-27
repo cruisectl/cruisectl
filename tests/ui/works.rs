@@ -713,6 +713,51 @@ fn each_step_says_what_the_agent_had_to_settle() {
 }
 
 #[test]
+fn a_try_that_runs_is_not_told_as_if_it_was_over() {
+    let mut page = red_page();
+    let tried = Some(Tried {
+        about: vec!["a conflict".into()],
+        fixed: 0,
+        rejected: 0,
+    });
+    page.steps.push(PastStep {
+        tried,
+        ..past(4, Step::Fix, None)
+    });
+    let runs = one(|x| x.step = Some(Step::Fix));
+
+    let ui = open_work(runs, page.clone());
+    assert!(ui.shows("It is about a conflict."), "{}", ui.text());
+    let ui = open_work(one(|_| {}), page);
+    assert!(ui.shows("It was about a conflict."), "{}", ui.text());
+}
+
+/// A change can break every check of a big repo.
+#[test]
+fn a_try_about_many_checks_does_not_fill_the_page() {
+    let mut page = red_page();
+    let about = (1..=30).map(|number| format!("the check \"c{number}\""));
+    page.steps[1].tried = Some(Tried {
+        about: about.collect(),
+        fixed: 0,
+        rejected: 0,
+    });
+    let ui = open_work(one(|_| {}), page.clone());
+    assert!(ui.shows("\"c5\" and 25 more."), "{}", ui.text());
+    assert!(!ui.shows("\"c6\""), "{}", ui.text());
+
+    // The words "1 more" take as much room as the one that they leave out.
+    page.steps[1]
+        .tried
+        .as_mut()
+        .expect("a try")
+        .about
+        .truncate(6);
+    let ui = open_work(one(|_| {}), page);
+    assert!(ui.shows("\"c5\" and the check \"c6\"."), "{}", ui.text());
+}
+
+#[test]
 fn a_question_names_only_the_newest_tries() {
     let mut page = red_page();
     let nth = |number: u128| PastStep {
