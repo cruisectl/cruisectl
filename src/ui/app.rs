@@ -268,6 +268,8 @@ pub struct App {
     before: RefCell<Option<before::Before>>,
     /// What the last frame offers for a click, and what it was about.
     hits: Hits,
+    /// What a form says about sending if nothing else is to be said.
+    how_to_send: Option<&'static str>,
     seen: RefCell<Option<Seen>>,
     /// When this window first looked at the clock.
     started: Option<Timestamp>,
@@ -345,6 +347,7 @@ impl App {
             drawn_at: Cell::new(Timestamp::UNIX_EPOCH),
             before: RefCell::new(None),
             hits: Hits::default(),
+            how_to_send: None,
             seen: RefCell::new(None),
             started: None,
             snapshots: 0,

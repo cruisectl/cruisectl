@@ -5,9 +5,10 @@ use std::iter::once;
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 
+use super::start::list::{draw_text, is_arrow};
 use super::{Form, FormStep, Opened};
 use crate::domain::{Deed, Link, Pr, PrId, Snapshot, Story, StoryKey};
 use crate::ui::app::hints::{Hint, place};
@@ -86,6 +87,8 @@ struct LinkForm {
     /// Among those that match. Nothing is chosen at first, so that a stray `Enter`
     /// links nothing.
     cursor: Option<usize>,
+    /// Whether the last key was an arrow, so that the user reads the entries.
+    is_reading: bool,
     /// The first visible entry of the last frame.
     top: Cell<usize>,
 }
@@ -109,6 +112,7 @@ impl LinkForm {
             entries: entries.chain(others.into_iter().map(Entry::of)).collect(),
             search: Input::default(),
             cursor: None,
+            is_reading: false,
             top: Cell::new(0),
         }
     }
@@ -190,6 +194,9 @@ impl LinkForm {
             };
             frame.render_widget(line, row);
             view.hits.add(row, Target::Choice(entry.id()));
+            if self.cursor == Some(index) {
+                view.hits.choose(row);
+            }
         }
     }
 
@@ -222,20 +229,10 @@ impl Form for LinkForm {
         let now_text = fit(&format!("Now: {}", self.now), room);
         frame.render_widget(Line::styled(now_text, view.theme.dim()), now);
 
-        // The cursor behind the text needs a column too.
-        let limit = room.saturating_sub(width(SEARCH) + 1);
-        let (before, after) = self.search.visible(limit);
-        let sign = Span::styled(SEARCH, view.theme.key());
-        let line = Line::from(vec![sign, Span::raw(format!("{before}{after}"))]);
-        frame.render_widget(line, search);
-        let column = u16::try_from(width(SEARCH) + width(before)).unwrap_or(0);
-        frame.set_cursor_position(Position::new(search.x + column, search.y));
-        let text = Target::Input {
-            text: self.search.text().into(),
-            limit,
-        };
-        view.hits
-            .add_row(search, [(width(SEARCH), None), (limit + 1, Some(text))]);
+        let typed = draw_text(frame, search, SEARCH, &self.search, view);
+        if !self.is_reading || self.found().is_empty() {
+            frame.set_cursor_position(typed);
+        }
 
         self.draw_entries(frame, list, view);
         let hints = self.hints();
@@ -248,6 +245,7 @@ impl Form for LinkForm {
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
+        self.is_reading = is_arrow(key);
         match key.code {
             KeyCode::Esc => return FormStep::Close,
             KeyCode::Enter => return self.send(),
@@ -278,10 +276,12 @@ impl Form for LinkForm {
 
     fn on_point(&mut self, text: &str, limit: usize, column: usize) {
         self.search.point(text, limit, column);
+        self.is_reading = false;
     }
 
     fn on_paste(&mut self, text: &str) {
         self.search.insert(text);
+        self.is_reading = false;
         self.search_changed();
     }
 }
