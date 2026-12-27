@@ -10,11 +10,15 @@ pub mod edit;
 mod github;
 #[cfg(test)]
 mod github_tests;
+pub mod issues;
+#[cfg(test)]
+mod issues_tests;
 #[cfg(test)]
 mod loop_tests;
 mod notifications;
 #[cfg(test)]
 mod notifications_tests;
+mod quiet;
 pub mod setup;
 mod sounds;
 #[cfg(test)]
@@ -33,7 +37,9 @@ pub use ai::{AiConfig, AiProject, AiStories};
 pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
+pub use issues::IssuesConfig;
 pub use notifications::Notifications;
+pub use quiet::Quiet;
 pub use sounds::{Play, Sound, Sounds, Tone};
 
 use crate::domain::Effort;
@@ -48,6 +54,8 @@ pub const DEFAULT_BRANCH: &str = "{type}/{key}-{title}";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub jira: Option<JiraConfig>,
+    /// Where the stories are instead. There is never both.
+    pub issues: Option<IssuesConfig>,
     pub github: GitHubConfig,
     pub repos: Vec<RepoConfig>,
     /// Those that are left out of `repos` because their folder is missing.
@@ -212,6 +220,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             jira: None,
+            issues: None,
             github: GitHubConfig::default(),
             repos: Vec::new(),
             missing_repos: Vec::new(),

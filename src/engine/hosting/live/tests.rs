@@ -3,6 +3,7 @@
 mod after;
 mod before;
 mod notifications;
+mod prepared;
 mod real;
 mod resume;
 mod shells;

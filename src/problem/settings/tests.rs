@@ -106,6 +106,7 @@ fn nothing_set_is_said_too() {
         "Own keys: 0",
         "Notifications: yes",
         "Sounds: no",
+        "Quiet hours: no",
         "Agents go on after a usage limit: no",
     ] {
         assert!(lines.contains(&line.to_string()), "{line}: {lines:?}");
@@ -192,6 +193,8 @@ tidy = "daily"
 [[repos]]
 path = "~/secret-gone"
 ai_stories = "draft"
+[notifications]
+quiet = "21:43-06:17"
 [notifications.sounds]
 needs_me = "~/secret.oga"
 failed = false
@@ -201,6 +204,7 @@ failed = false
         lines,
         [
             "Jira: set up, without a board",
+            "Issues of GitHub: not set up",
             "GitHub: another host, without a user, own login",
             "AI for texts: copilot, claude with a model, 1 variable",
             "Stories that AI writes: drafts in 2, created at once in 1, not set in 0 of the repos",
@@ -209,6 +213,7 @@ failed = false
             "Mouse: no",
             "Notifications: yes",
             "Sounds: an own one for what needs the user, the usual one for what finished, none for what failed",
+            "Quiet hours: yes",
             "Agents go on after a usage limit: yes",
             "Key that leaves a terminal: an own one",
             "Own keys: 0",
@@ -238,6 +243,21 @@ fn tidying_up_is_shown_without_its_topics() {
     let own = of("tidy = \"weekly\"\ntidy_topics = [\"secret\"]");
     assert_eq!(own, format!("{weekly}, 1 own topic for tidying up"));
     assert_eq!(of("tidy = \"off\""), "Repo 1: no agent");
+}
+
+#[test]
+fn issues_as_stories_are_only_counted() {
+    let of = |text: &str| {
+        let lines = lines(text);
+        assert_eq!(lines[0], "Jira: not set up");
+        assert!(!lines.concat().contains("secret"), "{lines:?}");
+        lines[1].clone()
+    };
+    assert_eq!(of(""), "Issues of GitHub: not set up");
+    let one = "[issues]\nrepos = [\"secret/one\"]\n";
+    assert_eq!(of(one), "Issues of GitHub: of 1 repo, without a Project");
+    let two = "[issues]\nrepos = [\"secret/one\", \"secret/two\"]\nproject = \"secret/7\"\n";
+    assert_eq!(of(two), "Issues of GitHub: of 2 repos, with a Project");
 }
 
 /// A list of its own would not have the next one.

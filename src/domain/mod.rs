@@ -70,15 +70,15 @@ pub(crate) mod samples;
 pub use cruisectl_weakened as weakened;
 
 pub use account::{BoardId, IssueBoard, JiraAccount};
-pub(crate) use account::{cloud_site, github_host, is_github_repo};
+pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,
     MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    Call, Caller, CallsNow, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem, WorkList,
-    calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
+    Call, Caller, CallsNow, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem,
+    WorkList, calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
@@ -110,7 +110,7 @@ pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    LocalNote, OpenWork, Reviewer,
+    CopiedFile, LocalNote, OpenWork, Preparing, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
