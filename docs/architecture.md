@@ -64,7 +64,7 @@ From the top to the bottom:
 | Ports | `src/ports` | Rules |
 | Messages | `src/protocol.rs` | `src/terminal` and rules |
 | Screens of programs | `src/terminal` | Only `src/clean.rs` |
-| Rules and types | `src/domain` | Only `src/clean.rs` and `src/columns.rs` |
+| Rules and types | `src/domain` | Only `crates/weakened`, `src/clean.rs` and `src/columns.rs` |
 
 All layers but the last two may also use the helpers, such as `src/clean.rs`, `src/files.rs`, `src/paths.rs`, `src/secrets.rs` and the settings in `src/config`.
 
