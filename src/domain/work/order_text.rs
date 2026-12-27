@@ -63,7 +63,7 @@ pub struct PointFacts<'a> {
     /// ones have any, but an agent gets up to 200. So read each log by itself. A job
     /// that isn't here is told with the few lines, and that they are few.
     pub logs: &'a [(u64, Log)],
-    /// Where another service says more about its check. See [`page_of`](super::page_of).
+    /// Where checks that aren't runs of GitHub Actions say more. See [`page_of`](super::page_of).
     pub pages: &'a [(Open, String)],
     /// `None` if nobody could read it.
     pub talk: Option<&'a Talk>,
@@ -111,6 +111,8 @@ pub enum NotTold {
     NotMerged,
     /// There are too many for one round.
     TooMany,
+    /// A check that isn't a run of GitHub Actions, and there is nothing else to do.
+    NoLog,
     /// An order of the user or a weakened check. This order doesn't tell those.
     Elsewhere,
 }
@@ -168,9 +170,14 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
             Err(why) => not_told.push((point.clone(), why)),
         }
     }
-    let has_others = told.iter().any(|point| point.order().is_some());
-    if has_others || !(checks.is_empty() && comments.is_empty() && files.is_empty()) {
+    let has_orders = told.iter().any(|point| point.order().is_some());
+    let has_run = checks.iter().any(|check| check.run.is_some());
+    if has_orders || has_run || !(comments.is_empty() && files.is_empty()) {
         comments.extend(comments::small(known, &texts));
+    } else {
+        // An agent could only guess why these failed.
+        let checks = checks.drain(..).map(|check| check.as_point());
+        not_told.extend(checks.map(|point| (point, NotTold::NoLog)));
     }
     comments.sort_by_key(|(_, comment)| comment.rank);
     let later = comments.split_off(fitting(&comments)).into_iter();

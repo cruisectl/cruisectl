@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::super::Open;
 use super::{PointFacts, Texts, log};
 use crate::domain::{FailedJob, Failure, Finding, Log, LogLine, NoLog};
 
@@ -22,7 +23,7 @@ const LONGEST_MESSAGE: usize = 4_000;
 const LONGEST_NAME: usize = 200;
 
 const NOT_READ: &str = "Nobody could read why it failed";
-const OTHER_SERVICE: &str = "It's the check of another service, so its log isn't on GitHub";
+const NO_RUN: &str = "It isn't a run of GitHub Actions, so there is no log of it";
 const NOT_LISTED: &str = "Other jobs of the run may have failed too, but nobody could read them";
 const BROKEN: &str = "GitHub can't read the file of the workflow, so there are no jobs";
 const ELSEWHERE: &str = "Its failed jobs are at the other checks";
@@ -37,8 +38,18 @@ pub(super) struct FailedCheck<'a> {
     pub run: Option<u64>,
     /// `None` if it is a whole run, or the check of another service.
     pub job: Option<u64>,
-    /// Of another service.
+    /// Only if it isn't a run of GitHub Actions.
     pub page: Option<&'a str>,
+}
+
+impl FailedCheck<'_> {
+    pub fn as_point(&self) -> Open {
+        Open::Check {
+            name: self.name.into(),
+            run: self.run,
+            job: self.job,
+        }
+    }
 }
 
 struct Found<'a> {
@@ -130,9 +141,7 @@ fn look_up<'a>(
     };
     let Some((_, failure)) = failure else {
         let is_ours = check.run.is_some();
-        found
-            .missing
-            .push(if is_ours { NOT_READ } else { OTHER_SERVICE });
+        found.missing.push(if is_ours { NOT_READ } else { NO_RUN });
         return found;
     };
     let is_elsewhere = |job: &&FailedJob| all.iter().any(|other| other.job == Some(job.id));

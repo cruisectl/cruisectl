@@ -208,7 +208,7 @@ fn elsewhere(url: &str) -> Check {
 }
 
 #[test]
-fn a_check_that_failed_at_another_service_is_a_question_with_its_page() {
+fn a_failed_check_that_is_no_run_is_a_question_with_its_page() {
     let work = checking(queued());
     let page = "https://sonar.example/pay/1";
     let long = format!("https://sonar.example/{}", "a".repeat(300));
@@ -217,17 +217,80 @@ fn a_check_that_failed_at_another_service_is_a_question_with_its_page() {
         ("https://sonar.example/\u{202e}pay/1", Some(page)),
         // Nobody could open these from the question.
         ("javascript:alert(1)", None),
+        ("http://sonar.example/1", Some("http://sonar.example/1")),
+        ("https://", None),
+        // More words could look like ours there.
         ("https://sonar.example/a b", None),
+        ("https://sonar.example/1\u{a0}All\u{a0}is\u{a0}fine.", None),
+        ("https://sonar.example/1\u{3000}All", None),
+        ("https://sonar.example/1\"All", None),
+        ("https://sonar.example/1\u{201d}All", None),
         (long.as_str(), None),
     ];
     for (url, page) in cases {
         let need = Need::CheckElsewhere {
             name: "sonar".into(),
             page: page.map(String::from),
+            more: Vec::new(),
         };
         let facts = with_checks(&work, vec![elsewhere(url)]);
         assert_eq!(judge(&work, &facts), Verdict::Ask(need), "{url}");
     }
+}
+
+/// Whoever goes on or tells the agent what to do has to know about each of them.
+#[test]
+fn a_question_names_all_failed_checks_that_are_no_runs() {
+    let work = checking(queued());
+    let named = |name: &str, number| Check {
+        name: name.into(),
+        ..elsewhere(&format!("https://{name}.example/{number}"))
+    };
+    let checks = vec![named("sonar", 1), named("vercel", 2), named("e2e", 3)];
+    // Two services can have given the same name.
+    let checks = [checks, vec![named("sonar", 4), named("e2e", 5)]].concat();
+    let need = Need::CheckElsewhere {
+        name: "e2e".into(),
+        page: Some("https://e2e.example/3".into()),
+        more: vec!["sonar".into(), "vercel".into()],
+    };
+    let asked = judge(&work, &with_checks(&work, checks));
+    assert_eq!(asked, Verdict::Ask(need));
+}
+
+/// The user has read about it, and the team has it all the same.
+#[test]
+fn what_the_question_has_named_is_no_news_once_the_team_has_the_work() {
+    let work = checking(queued());
+    let facts = with_checks(&work, vec![elsewhere("https://sonar.example/1")]);
+    let asked = told(&work, facts.clone()).work;
+    assert!(matches!(need(&asked), Need::CheckElsewhere { .. }));
+    let sent = wish(&asked, Wish::Sent).work;
+    assert_eq!(sent.phase, Phase::WithTeam);
+    let ready = Facts {
+        pr: PrState::Ready,
+        ..facts.clone()
+    };
+    assert_eq!(told(&sent, ready.clone()).work.hold, None);
+
+    // Another one is.
+    let vercel = Check {
+        name: "vercel".into(),
+        ..elsewhere("")
+    };
+    let mut both = with_checks(&work, vec![elsewhere(""), vercel]);
+    both.pr = PrState::Ready;
+    let news = told(&sent, both).work;
+    assert!(matches!(need(&news), Need::NotCleanWithTeam(_)));
+
+    // The way out if the check can't pass.
+    let known = told(&asked, ready.clone()).work;
+    assert_eq!(known.hold, asked.hold);
+    let gone_on = wish(&known, Wish::Go).work;
+    let news = told(&gone_on, ready.clone()).work;
+    assert!(matches!(need(&news), Need::NotCleanWithTeam(_)));
+    let left = told(&wish(&news, Wish::Go).work, ready).work;
+    assert_eq!((left.phase, left.hold), (Phase::WithTeam, None));
 }
 
 /// The agent gets their logs, and only GitHub's own address would be there.

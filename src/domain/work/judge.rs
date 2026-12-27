@@ -2,7 +2,7 @@
 
 use super::copilot::is_about_copilot;
 use super::points::{
-    checks_to_fix, fixable_points, is_for_agent, page_of, places, startup_failures,
+    checks_to_fix, each_once, fixable_points, is_for_agent, page_of, places, startup_failures,
 };
 use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
@@ -112,13 +112,16 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     }
 }
 
-/// The first failed check that only another service knows more about.
+/// The failed checks that aren't runs of GitHub Actions. Nobody but their page knows why.
 fn failed_elsewhere(work: &Work, facts: &Facts) -> Option<Need> {
     let failed = checks_to_fix(work, facts);
-    let check = failed.iter().find(|check| check.run.is_none())?;
+    let mut failed = failed.iter().filter(|check| check.run.is_none());
+    let check = failed.next()?;
+    let others = failed.map(|other| other.name.clone());
     Some(Need::CheckElsewhere {
         name: check.name.clone(),
         page: page_of(check),
+        more: each_once(others.filter(|name| *name != check.name)),
     })
 }
 

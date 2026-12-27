@@ -136,6 +136,7 @@ fn a_question_about_another_service_shows_the_whole_address() {
     let need = Need::CheckElsewhere {
         name: "sonar".into(),
         page: Some(page.clone()),
+        more: vec!["vercel".into()],
     };
     let mut ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), red_page());
     for size in [(80, 24), (160, 45)] {
@@ -143,7 +144,9 @@ fn a_question_about_another_service_shows_the_whole_address() {
         assert!(without_breaks(&words(&ui)).contains(&page), "{}", ui.text());
         ui.keys("a");
         let framed = framed_words(&ui);
-        assert!(framed.contains("Look why, then go on"), "{}", ui.text());
+        for part in ["and 1 other check failed", "Go on once all", "\"vercel\""] {
+            assert!(framed.contains(part), "{part}\n{}", ui.text());
+        }
         assert!(without_breaks(&framed).contains(&page), "{}", ui.text());
         ui.keys("n");
     }

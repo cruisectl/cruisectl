@@ -91,19 +91,22 @@ pub(super) fn places(e: &Evidence, name: &str, is_wanted: impl Fn(&Check) -> boo
         .collect()
 }
 
-/// Whether an agent can find out what to do about it. Only runs on GitHub have a log, and no
-/// agent starts for the check of another service alone.
+/// Whether an agent can find out what to do about it. Only runs of GitHub Actions have a log,
+/// and no agent starts for another check alone.
 pub(super) fn is_for_agent(point: &Open) -> bool {
     !matches!(point, Open::Check { run: None, .. })
 }
 
-/// Where another service says more about its check. `None` if a user or an agent couldn't
-/// open that, or if it's too long to be shown as a whole.
+/// Where a check that isn't a run of GitHub Actions says more. `None` if a user or an agent
+/// couldn't open that, or if it's too long to be shown as a whole. It stands in a question
+/// without quotes, so nothing may follow it there that looks like words of ours.
 pub fn page_of(check: &Check) -> Option<String> {
     let page = clean(check.url.as_deref()?);
-    let is_web = page.starts_with("https://") || page.starts_with("http://");
-    let is_whole = page.len() <= LONGEST_PAGE && !page.contains([' ', '"']);
-    (check.run.is_none() && is_web && is_whole).then_some(page)
+    let mut starts = ["https://", "http://"].into_iter();
+    let has_place = starts.any(|start| page.strip_prefix(start).is_some_and(|at| !at.is_empty()));
+    let is_address = |sign: char| sign.is_ascii_graphic() && sign != '"';
+    let is_whole = page.len() <= LONGEST_PAGE && page.chars().all(is_address);
+    (check.run.is_none() && has_place && is_whole).then_some(page)
 }
 
 fn as_point(check: &Check) -> Open {
@@ -114,7 +117,7 @@ fn as_point(check: &Check) -> Open {
     }
 }
 
-pub(super) fn each_once(points: impl Iterator<Item = Open>) -> Vec<Open> {
+pub(super) fn each_once<T: PartialEq>(points: impl Iterator<Item = T>) -> Vec<T> {
     points.fold(Vec::new(), |mut all, point| {
         if !all.contains(&point) {
             all.push(point);

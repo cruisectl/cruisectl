@@ -943,25 +943,55 @@ async fn what_the_user_sends_back_is_an_order_without_comments() {
     assert_eq!(looked, [], "there is nothing to read");
 }
 
+const SONAR: &str = "https://sonar.example/1";
+
+/// It isn't a run of GitHub Actions.
+fn sonar_failed() -> Check {
+    Check {
+        run: None,
+        job: None,
+        url: Some(SONAR.into()),
+        ..agents::check("sonar", 0, 1, CheckState::Failed)
+    }
+}
+
+fn about_sonar() -> Hold {
+    Hold::Needs(Need::CheckElsewhere {
+        name: "sonar".into(),
+        page: Some(SONAR.into()),
+        more: Vec::new(),
+    })
+}
+
+/// It passes while the agent waits for its place, for example since somebody has started it
+/// again.
+#[tokio::test(start_paused = true)]
+async fn no_agent_starts_once_only_a_check_without_a_log_is_left() {
+    let small = json!([finding("Name it better", "low")]);
+    let small = review("met", &small, &json!([]));
+    for first in [finds_nothing(), small] {
+        let plan = Plan {
+            elsewhere: Some(sonar_failed()),
+            ..red()
+        };
+        let (stage, id) = office_in(plan, [first]).await;
+        until_fix_waits(&stage, id).await;
+        stage.world.truth().plan.needs_fix = false;
+        assert_eq!(stage.until_held(id).await, about_sonar());
+        assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+    }
+}
+
 /// An agent could only guess why it failed.
 #[tokio::test(start_paused = true)]
-async fn for_a_check_of_another_service_an_agent_starts_only_with_the_word_of_the_user() {
-    let page = "https://sonar.example/1";
+async fn for_a_check_without_a_log_an_agent_starts_only_with_the_word_of_the_user() {
     let plan = Plan {
-        elsewhere: Some(Check {
-            run: None,
-            job: None,
-            url: Some(page.into()),
-            ..agents::check("sonar", 0, 1, CheckState::Failed)
-        }),
+        elsewhere: Some(sonar_failed()),
         ..plan()
     };
     let turns = [finds_nothing(), Turn::fixes("+fix"), finds_nothing()];
     let (stage, id) = office_in(plan, turns).await;
-    let asked = Hold::Needs(Need::CheckElsewhere {
-        name: "sonar".into(),
-        page: Some(page.into()),
-    });
+    let asked = about_sonar();
     assert_eq!(stage.until_held(id).await, asked);
     assert_eq!(jobs(&stage).len(), 3, "no agent has tried to fix it");
 
@@ -979,7 +1009,7 @@ async fn for_a_check_of_another_service_an_agent_starts_only_with_the_word_of_th
     assert_eq!(fix.data["orders"], json!(["It wants shorter names"]));
     let told = &fix.data["failed_checks"][0];
     assert_eq!(told["check"], "sonar");
-    assert_eq!(told["page"], page);
+    assert_eq!(told["page"], SONAR);
     assert!(
         fix.instructions.contains("Never guess why"),
         "{}",

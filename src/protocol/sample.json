@@ -9649,6 +9649,9 @@
             "hold": {
               "Needs": {
                 "CheckElsewhere": {
+                  "more": [
+                    "vercel"
+                  ],
                   "name": "sonar",
                   "page": "https://sonar.example/pay/1"
                 }

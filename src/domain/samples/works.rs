@@ -153,6 +153,7 @@ pub fn holds() -> Vec<Hold> {
         Need::CheckElsewhere {
             name: "sonar".into(),
             page: Some("https://sonar.example/pay/1".into()),
+            more: vec!["vercel".into()],
         },
     ];
     let others = [

@@ -1,6 +1,8 @@
 //! All that belongs to a question. Its words have room for the start only, and the user has
 //! to know the rest before they answer.
 
+use std::iter;
+
 use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, Need, Open, Standstill};
 use crate::domain::quote::without_quotes;
@@ -36,6 +38,10 @@ impl Hold {
                     |open: &&Open| *sign == Standstill::Undone && matches!(open, Open::Undo { .. });
                 named(open.iter().filter(|open| !is_undone(open)))
             }
+            Need::CheckElsewhere { name, more, .. } if !more.is_empty() => iter::once(name)
+                .chain(more)
+                .map(|name| check(name))
+                .collect(),
             _ => Vec::new(),
         };
         unless_said(all, &need.to_string())
@@ -132,11 +138,15 @@ fn details(left: &LeftOver, points: &[Open]) -> Vec<String> {
     all
 }
 
+fn check(name: &str) -> String {
+    format!("the check \"{}\"", without_quotes(name))
+}
+
 /// The checks by their names. Of the others only an ID is known here, so they are counted.
 fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
     let points: Vec<&Open> = points.collect();
     let checks = points.iter().filter_map(|point| match point {
-        Open::Check { name, .. } => Some(format!("the check \"{}\"", without_quotes(name))),
+        Open::Check { name, .. } => Some(check(name)),
         _ => None,
     });
     let count = |is_it: fn(&Open) -> bool, one: &str, more: &str| match points

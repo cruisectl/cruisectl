@@ -25,7 +25,7 @@ pub(super) struct OnGitHub {
     /// Checks that nobody has looked at, since an order has no room for more, and comments that
     /// the user has to decide about first. The next look finds them again.
     pub later: Vec<Open>,
-    /// Where other services say more about their checks.
+    /// Where checks that aren't runs of GitHub Actions say more.
     pub pages: Vec<(Open, String)>,
     pub failures: Vec<(u64, WhyFailed)>,
     pub logs: Vec<(u64, Log)>,
