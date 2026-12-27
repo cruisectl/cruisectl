@@ -5,15 +5,18 @@ pub mod jira;
 
 use std::collections::HashSet;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD_NO_PAD, BASE64_URL_SAFE_NO_PAD};
+use keyring_core::api::CredentialStoreApi;
+use keyring_core::{Entry, Error};
 use serde::Serialize;
 use tokio::sync::watch;
 use tokio::time::{Instant, timeout_at};
+use zbus_secret_service_keyring_store::Store;
 use zeroize::Zeroizing;
 
 use crate::cli::Service;
@@ -71,6 +74,11 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, service: Service) -> Result<bool, SecretError>;
 }
 
+/// The connection to the keyring, as long as it works: some keyrings remember for it
+/// what their owner has allowed. Locked while somebody asks, so that a locked keyring
+/// doesn't put several questions to its owner at once.
+static KEPT: Mutex<Option<Arc<Store>>> = Mutex::new(None);
+
 /// The system keyring, with separate entries for each profile.
 pub struct Keyring {
     profile: String,
@@ -83,39 +91,89 @@ impl Keyring {
         }
     }
 
-    fn entry(&self, service: Service) -> Result<keyring::Entry, SecretError> {
+    fn ask<T>(
+        &self,
+        service: Service,
+        repeat: Repeat,
+        question: impl Fn(&Entry) -> keyring_core::Result<T>,
+    ) -> Result<Option<T>, SecretError> {
         let kind = match service {
             Service::Jira => "jira",
             Service::Github => "github",
         };
         let user = format!("{}/{kind}", self.profile);
-        keyring::Entry::new(KEYRING_NAME, &user).map_err(|_| SecretError::Unreachable)
+        let answer = ask_over(&KEPT, Store::new, repeat, |store| {
+            question(&store.build(KEYRING_NAME, &user, None)?)
+        });
+        match answer {
+            Ok(answer) => Ok(Some(answer)),
+            Err(Error::NoEntry) => Ok(None),
+            Err(_) => Err(SecretError::Unreachable),
+        }
     }
 }
 
 impl SecretStore for Keyring {
     fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
-        match self.entry(service)?.get_password() {
-            Ok(token) => Ok(Some(token.into())),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(_) => Err(SecretError::Unreachable),
-        }
+        let token = self.ask(service, Repeat::Once, Entry::get_password)?;
+        Ok(token.map(Secret::from))
     }
 
     fn set(&self, service: Service, secret: &Secret) -> Result<(), SecretError> {
-        let entry = self.entry(service)?;
-        entry
-            .set_password(secret.expose())
-            .map_err(|_| SecretError::Unreachable)
+        let save = |entry: &Entry| entry.set_password(secret.expose());
+        let saved = self.ask(service, Repeat::Never, save)?;
+        saved.ok_or(SecretError::Unreachable)
     }
 
     fn delete(&self, service: Service) -> Result<bool, SecretError> {
-        match self.entry(service)?.delete_credential() {
-            Ok(()) => Ok(true),
-            Err(keyring::Error::NoEntry) => Ok(false),
-            Err(_) => Err(SecretError::Unreachable),
+        let deleted = self.ask(service, Repeat::Never, Entry::delete_credential)?;
+        Ok(deleted.is_some())
+    }
+}
+
+/// Whether to ask again if the kept connection turns out to be dead.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Repeat {
+    Once,
+    /// For changes: the first try may have changed something, and a "no" to saving
+    /// looks like a dead connection.
+    Never,
+}
+
+/// Asks over the kept connection, or over a new one. A connection ends with the
+/// keyring, so one that failed is never kept.
+fn ask_over<C, T>(
+    kept: &Mutex<Option<C>>,
+    connect: impl Fn() -> keyring_core::Result<C>,
+    repeat: Repeat,
+    question: impl Fn(&C) -> keyring_core::Result<T>,
+) -> keyring_core::Result<T> {
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(connection) = kept.take() {
+        let answer = question(&connection);
+        if is_from_the_keyring(&answer) {
+            *kept = Some(connection);
+            return answer;
+        }
+        if repeat == Repeat::Never {
+            return answer;
         }
     }
+    let connection = connect()?;
+    let answer = question(&connection);
+    if is_from_the_keyring(&answer) {
+        *kept = Some(connection);
+    }
+    answer
+}
+
+/// Such an answer is final. Asked again after a "no", the owner of a locked keyring
+/// would get a second window.
+fn is_from_the_keyring<T>(answer: &keyring_core::Result<T>) -> bool {
+    matches!(
+        answer,
+        Ok(_) | Err(Error::NoEntry | Error::NoStorageAccess(_))
+    )
 }
 
 /// Enough for an entry of the keyring with texts of so many bytes in all, however

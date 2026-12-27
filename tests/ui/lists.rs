@@ -92,6 +92,7 @@ pub fn log_entry(minutes: i64, actor: Actor, what: &str, target: &str, result: &
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     }
 }
 

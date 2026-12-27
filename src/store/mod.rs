@@ -6,6 +6,7 @@
 mod cache;
 mod deeds;
 mod drafts;
+mod go_back;
 mod last_looks;
 mod links;
 mod log;
@@ -15,6 +16,8 @@ mod sessions;
 mod wipe;
 mod works;
 
+#[cfg(test)]
+mod go_back_tests;
 #[cfg(test)]
 mod sample_tests;
 #[cfg(test)]
@@ -38,6 +41,7 @@ use thiserror::Error;
 
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
+pub use go_back::WayBack;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
 pub use sessions::{Program, SavedSession};
@@ -219,7 +223,8 @@ pub enum StoreError {
         source: rusqlite::Error,
     },
     #[error(
-        "Could not update the database {}: {source}. Your data is unchanged. Please report this.",
+        "Could not update the database {}: {source}. Your data is as before, and the version \
+         of cruisectl from before the update still opens it. Please report this.",
         path.display()
     )]
     Migration {
@@ -292,7 +297,7 @@ pub struct Store {
     path: PathBuf,
     /// Set while the files may still hold a board that was deleted.
     rest: Option<Copies>,
-    /// The same for what GitHub told before a logout.
+    /// The same for what GitHub told before a logout or to somebody else.
     old_github: Option<OldGitHub>,
 }
 
@@ -323,7 +328,7 @@ impl Store {
         let mut conn = Connection::open(path)?;
         // Version 0 is a new file: there is nothing to keep yet.
         if version > 0 && version < latest {
-            let copy = suffixed(path, &format!(".before-v{latest}"));
+            let copy = go_back::name_of_copy(path, latest);
             back_up(&conn, &copy, version)?;
         }
         // Deleted rows are overwritten, not just left out.

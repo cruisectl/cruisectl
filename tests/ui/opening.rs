@@ -107,7 +107,7 @@ fn from_the_details_of_the_pipelines() {
     look_at(&mut ui, "PAY-148  ", "6 Checks");
 }
 
-/// The card with the thick edge is part of the text.
+/// The sign of the cursor is part of the text.
 #[test]
 fn from_the_board() {
     for size in [(80, 24), (160, 45)] {
@@ -116,10 +116,10 @@ fn from_the_board() {
         ui.buffer();
         ui.keys("lj");
         let card = |ui: &Ui| {
-            let line = ui.lines().into_iter().find(|line| line.contains('┃'));
+            let line = ui.lines().into_iter().find(|line| line.contains('▌'));
             let line = line.expect("a card with the cursor");
-            let after = line.split_once('┃').expect("the edge").1.to_string();
-            after.split_whitespace().next().expect("a key").to_string()
+            let after = line.split_once('▌').expect("the edge").1.to_string();
+            after.split_whitespace().nth(1).expect("a key").to_string()
         };
         let (title, tab) = (format!("{}  ", card(&ui)), open_tab_of(&ui));
         look_at(&mut ui, &title, &tab);

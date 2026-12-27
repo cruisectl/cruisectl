@@ -276,12 +276,31 @@ pub enum TestEnd {
     Failed,
 }
 
+impl ProofState {
+    pub fn holds(&self) -> bool {
+        matches!(self, Self::Holds { .. })
+    }
+
+    /// What needs a look comes first: what isn't met or failed, then what has no proof.
+    pub fn rank(&self) -> u8 {
+        match self {
+            Self::Missing(Why::NotMet | Why::Failed) => 0,
+            Self::Missing(_) | Self::Old => 1,
+            Self::Holds { .. } => 2,
+        }
+    }
+}
+
 impl CriterionId {
     pub fn of(text: &str) -> Self {
         let text = ComposingNormalizerBorrowed::new_nfc().normalize(text);
         let words: Vec<_> = text.split_whitespace().collect();
         let bytes = Sha256::digest(format!("{FORM}\n{}", words.join(" ")));
         Self(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
+    pub fn of_all(texts: &[String]) -> Vec<Self> {
+        texts.iter().map(|text| Self::of(text)).collect()
     }
 }
 

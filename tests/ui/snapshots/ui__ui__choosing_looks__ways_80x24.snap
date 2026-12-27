@@ -6,16 +6,16 @@ expression: ui.text()
  My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
 
 ────────────────────────────────────────────────────────────────────────────────
- To Do 3    In Progress 3    In Review 3    Done 1
- ━━━━━━━───────────────────────────────────────────────────────────────────────
- ┃ PAY-155  Cache customer lookup                                         3 pts
- ┃ Alex
+ [To Do 3]  In Progress 3   In Review 3   Done 1
 
- │ PAY-157┌ Choose a way ────────────────────────────────────────────┐    5 pts
- │ Alex · │ Which way should PAY-129 go to Done?                     │
+ ▌ ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
+
+   ! PAY-1┌ Choose a way ────────────────────────────────────────────┐    5 pts
+          │ Which way should PAY-129 go to Done?                     │
           │                                                          │
- │ PAY-158│  1  Approve                                              │    2 pts
- │ Unassig│ ▌2  Approve without a second review                      │
+   ○ PAY-1│  1  Approve                                              │    2 pts
+          │ ▌2  Approve without a second review                      │
           │  3  Skip                                                 │
           │                                                          │
           │ Enter Choose   j Down   k Up   Esc Cancel                │

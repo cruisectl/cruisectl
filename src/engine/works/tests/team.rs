@@ -4,8 +4,10 @@ use std::collections::VecDeque;
 
 use serde_json::{Value, json};
 
+use super::folders::COPY;
 use super::*;
 use crate::agent::PriceOf;
+use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::engine::log::Hidden;
 
@@ -127,6 +129,10 @@ pub struct Team {
     pub seen: Mutex<Vec<(String, String)>>,
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
+    /// How long the disk takes for the settings.
+    pub means_take: Mutex<Duration>,
+    /// The program that reviews, if it is another one than the writer.
+    pub reviewer: Mutex<Option<Program>>,
     /// The settings change to these once a review has read them.
     pub next_means: Mutex<Option<Means>>,
     pub pr: Mutex<PrMeans>,
@@ -138,6 +144,10 @@ pub struct Team {
     pub hidden: Hidden,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
+    /// The criteria that were read before and still count while Jira is silent.
+    pub known: Mutex<Option<Vec<String>>>,
+    /// Knows the story in place of this team.
+    pub jira: Mutex<Option<Arc<dyn Sources>>>,
 }
 
 impl Team {
@@ -156,6 +166,8 @@ impl Team {
             check_jobs: Mutex::default(),
             story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
+            means_take: Mutex::default(),
+            reviewer: Mutex::default(),
             next_means: Mutex::default(),
             pr: Mutex::new(PrMeans {
                 copilot: Some(Effort::Lite),
@@ -166,12 +178,34 @@ impl Team {
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
             is_silent: AtomicBool::new(false),
+            known: Mutex::default(),
+            jira: Mutex::default(),
         })
     }
 
     pub fn change_rules(&self, change: impl FnOnce(&mut LoopRules)) {
         let mut means = self.means.lock().expect("means");
         change(&mut means.as_mut().expect("means").rules);
+    }
+
+    /// The settings change to these while the agent with this number gets its folder ready.
+    /// With `is_review`, only the copies for reviews count.
+    pub fn change_at_place(
+        self: &Arc<Self>,
+        world: &World,
+        (mut number, is_review): (usize, bool),
+        next: Result<Means, Failure>,
+    ) {
+        let team = self.clone();
+        world.truth().at_place = Some(Box::new(move |name| {
+            if is_review && !name.starts_with(COPY) {
+                return;
+            }
+            number = number.wrapping_sub(1);
+            if number == 0 {
+                *team.means.lock().expect("means") = next.clone();
+            }
+        }));
     }
 
     /// These come after the others.
@@ -209,6 +243,10 @@ impl Team {
         }
     }
 
+    fn jira(&self) -> Option<Arc<dyn Sources>> {
+        self.jira.lock().expect("Jira").clone()
+    }
+
     pub fn change_story(&self, change: impl FnOnce(&mut StoryDetails)) {
         let mut story = self.story.lock().expect("a story");
         change(story.as_mut().expect("a story"));
@@ -217,7 +255,10 @@ impl Team {
 
 #[async_trait]
 impl Sources for Team {
-    async fn story(&self, _: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+    async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+        if let Some(jira) = self.jira() {
+            return jira.story(saved).await;
+        }
         if self.is_silent.load(Ordering::Relaxed) {
             std::future::pending::<()>().await;
         }
@@ -226,9 +267,27 @@ impl Sources for Team {
         self.story.lock().expect("a story").clone().map(Box::new)
     }
 
+    async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        if let Some(jira) = self.jira() {
+            return jira.criteria(saved).await;
+        }
+        if self.is_silent.load(Ordering::Relaxed) {
+            let known = self.known.lock().expect("criteria").clone();
+            return known.ok_or_else(|| "Jira is silent.".into());
+        }
+        let story = self.story.lock().expect("a story").clone();
+        story.map(|it| it.criteria).map_err(|failure| failure.why)
+    }
+
     async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {
+        let time = *self.means_take.lock().expect("a time");
+        sleep(time).await;
         let mut means = self.means.lock().expect("means");
-        let now = means.clone();
+        let mut now = means.clone();
+        let reviewer = *self.reviewer.lock().expect("a program");
+        if let (Step::Review, Some(program), Ok(now)) = (step, reviewer, &mut now) {
+            now.choice.program = program;
+        }
         if step == Step::Review
             && let Some(next) = self.next_means.lock().expect("means").take()
         {

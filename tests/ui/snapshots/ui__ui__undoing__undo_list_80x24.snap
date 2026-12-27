@@ -6,16 +6,16 @@ expression: ui.text()
  My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
 
 ────────────────────────────────────────────────────────────────────────────────
- To Do 3  ┌ PAY-155 ─────────────────────────────────────────────────┐
- ━━━━━━━──│  1  Card right (L)                                       │─────────
- ┃ PAY-155│  2  Filter (/)                                           │    3 pts
- ┃ Alex   │  3  Open (Enter)                                         │
+ [To Do 3]┌ PAY-155 ─────────────────────────────────────────────────┐
+          │  1  Card right (L)                                       │
+ ▌ ○ PAY-1│  2  Filter (/)                                           │    3 pts
+          │  3  Open (Enter)                                         │
           │  4  New story (w)                                        │
- │ PAY-157│  5  Edit (e)                                             │    5 pts
- │ Alex · │  6  Sprints (B)                                          │
+   ! PAY-1│  5  Edit (e)                                             │    5 pts
+          │  6  Sprints (B)                                          │
           │  7  Comment (c)                                          │
- │ PAY-158│  8  Log time (T)                                         │    2 pts
- │ Unassig│  9  Start an agent (s)                                   │
+   ○ PAY-1│  8  Log time (T)                                         │    2 pts
+          │  9  Start an agent (s)                                   │
           │     Undo: PAY-158 to In Progress (u)                     │
           │     Open a pull request (:pr)                            │
           │     Type a command (:)                                   │

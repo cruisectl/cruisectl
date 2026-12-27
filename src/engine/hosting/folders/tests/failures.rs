@@ -1,6 +1,7 @@
 //! What the user hears, and whether a step is tried again by itself.
 
 use super::*;
+use crate::agent::{TestEnd, TestStop};
 use crate::domain::work::{Need, Step};
 use crate::git::{Commit, DroppedBranch, GitError, LostCommit, Refused};
 
@@ -148,12 +149,12 @@ fn only_a_full_disk_is_no_failure_of_the_tests() {
             is_memory_open: false,
             blocked: Vec::new(),
         };
-        let cut = result_of(Tree("abc".into()), "just test", end)?;
+        let cut = ended("just test", end, "the tests were")?;
         Ok::<_, Failure>(match cut {
             Cut::Stopped => None,
-            Cut::Done(tested) => {
-                assert_eq!(tested.tree, Tree("abc".into()));
-                Some(tested.is_fine())
+            Cut::Done(run) => {
+                assert_eq!(run.command, "just test");
+                Some(run.has_passed())
             }
         })
     };
@@ -163,6 +164,10 @@ fn only_a_full_disk_is_no_failure_of_the_tests() {
     assert_eq!(has_passed(TestStop::TimeUp, None), Ok(Some(false)));
     assert_eq!(has_passed(TestStop::Stopped, None), Ok(None));
     let failure = has_passed(TestStop::DiskFull, None).expect_err("no result");
+    assert_eq!(
+        failure.why,
+        "The disk is nearly full, so the tests were stopped"
+    );
     assert!(failure.again, "{failure:?}");
 }
 

@@ -36,6 +36,7 @@ mod questions;
 mod races;
 mod random;
 mod refused_undo;
+mod report;
 mod shape;
 mod silence;
 mod slow_disk;

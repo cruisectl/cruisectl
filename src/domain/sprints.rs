@@ -17,7 +17,10 @@ pub struct SprintFacts {
     pub goal: String,
     pub state: SprintState,
     pub starts: Option<Timestamp>,
+    /// As it was planned.
     pub ends: Option<Timestamp>,
+    /// When somebody closed it, which can be earlier or later.
+    pub closed: Option<Timestamp>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

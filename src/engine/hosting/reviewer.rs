@@ -86,6 +86,8 @@ mod tests {
     #[test]
     fn another_program_than_the_writer_reviews_if_all_folders_allow_it() {
         let any_model = "agents = [\"claude\", \"opencode\"]";
+        // It can't do that yet.
+        let with_codex = "agents = [\"codex\", \"claude\"]";
         let one_that_only_reviews_on_github = "agents = [\"claude\", \"copilot\"]";
         for (writer, folders, expected) in [
             ("claude", &[("pay", BOTH)][..], "opencode"),
@@ -97,6 +99,8 @@ mod tests {
             ("claude", &[("pay", BOTH), ("gone", CLAUDE)], "claude"),
             // It can't start without a model.
             ("claude", &[("pay", any_model)], "claude"),
+            ("claude", &[("pay", with_codex)], "claude"),
+            ("opencode", &[("pay", with_codex)], "claude"),
             (
                 "claude",
                 &[("pay", one_that_only_reviews_on_github)],
@@ -147,6 +151,12 @@ mod tests {
         ] {
             assert_eq!(reviewer("claude", folders), Err(expected.into()));
         }
+        let codex = gemini.replace("gemini", "codex");
+        let why = reviewer("claude", &[("pay", &*codex)]).expect_err("it can't yet");
+        assert!(
+            why.starts_with("codex can't work on a story by itself yet"),
+            "{why}"
+        );
         let forbidden = reviewer("claude", &[("pay", &*opencode), ("gone", CLAUDE)]);
         let why = forbidden.expect_err("not allowed there");
         assert!(why.contains("don't allow opencode in"), "{why}");

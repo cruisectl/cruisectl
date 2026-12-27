@@ -201,6 +201,8 @@ pub struct Plan {
     pub bad_looks: Vec<PortError>,
     /// The failed check is a whole run, not one of its jobs.
     pub is_check_whole_run: bool,
+    /// The check of another service.
+    pub elsewhere: Option<Check>,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
     /// What stands in the file of the work, if it matters.
@@ -222,6 +224,8 @@ pub struct People {
     /// The talk lacks its threads for now, although the pull request has them.
     pub hides_talk: bool,
 }
+
+type AtPlace = Box<dyn FnMut(&str) + Send>;
 
 #[derive(Default)]
 pub struct Truth {
@@ -252,6 +256,8 @@ pub struct Truth {
     pub runs: Vec<(WorkId, String)>,
     /// The places that agents got and that nobody has given back.
     pub places: usize,
+    /// Happens while an agent gets the folder with this name ready.
+    pub at_place: Option<AtPlace>,
     /// How often old things were cleaned up.
     pub cleaned: usize,
     pub agents: usize,

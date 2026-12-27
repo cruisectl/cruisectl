@@ -126,6 +126,9 @@ impl Sandbox {
         for path in &home.reads {
             self.show("--ro-bind", path, path);
         }
+        for (place, file) in &home.elsewhere {
+            self.bind("--ro-bind", file, place);
+        }
     }
 
     /// Shows an empty folder there that can't be changed.
@@ -248,11 +251,12 @@ impl Sandbox {
             return file.into();
         }
         let real = file.canonicalize().unwrap_or_else(|_| file.into());
+        if self.holds(&real) {
+            return real;
+        }
         // A link that is there already can't be replaced, but it can be left out.
         let place = if self.holds(file) { &real } else { file };
-        if !self.holds(&real) {
-            self.show("--ro-bind", &real, place);
-        }
+        self.show("--ro-bind", &real, place);
         place.into()
     }
 

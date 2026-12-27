@@ -16,6 +16,7 @@
 
 mod brief;
 mod claude;
+mod codex;
 mod copilot;
 mod error;
 mod limit;
@@ -141,6 +142,7 @@ fn describe(
         Program::Claude => &claude::Claude,
         Program::Copilot => &copilot::Copilot,
         Program::OpenCode => &open_code::OpenCode,
+        Program::Codex => &codex::Codex,
     };
     let command = adapter.command(ask)?;
     let hosts = command.hosts.iter().map(ToString::to_string);
@@ -195,7 +197,7 @@ pub fn check_model(program: Program, model: Option<&str>) -> Result<(), LiveErro
     match (program, model) {
         (Program::OpenCode, Some(model)) => Service::of(model).map(drop).map_err(LiveError::Model),
         (Program::OpenCode, None) => Err(LiveError::NoModel(program)),
-        (Program::Claude | Program::Copilot, _) => Ok(()),
+        (Program::Claude | Program::Copilot | Program::Codex, _) => Ok(()),
     }
 }
 

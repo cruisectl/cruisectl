@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::proof::{CriterionId, ProofFile, ProofPage};
+use super::report::{Report, ReportOf};
 use super::work::{WorkId, WorkPage};
 use super::{Input, PrId, Sha, StoryKey, ToReview};
 
@@ -79,6 +80,8 @@ pub enum Subject {
         story: StoryKey,
         repo: String,
     },
+    /// What the user and their agents did. The engine puts it together.
+    Report(ReportOf),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -98,6 +101,7 @@ pub enum Content {
     Proofs(ProofPage),
     Proof(ProofFile),
     ToReview(ToReview),
+    Report(Box<Report>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

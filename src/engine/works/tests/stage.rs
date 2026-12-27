@@ -96,13 +96,13 @@ impl Book for Fused {
         Ok(())
     }
 
-    async fn forget(&self, work: WorkId) -> Result<(), StoreError> {
+    async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError> {
         self.world.point().await;
         if self.is_slow.load(Ordering::Relaxed) {
             sleep(SHORT).await;
         }
         self.has_space()?;
-        self.book.forget(work).await?;
+        self.book.forget(work, lines).await?;
         self.world.point().await;
         Ok(())
     }
@@ -168,6 +168,7 @@ pub fn new_work(number: usize) -> NewWork {
         story: fixtures::key(&format!("PAY-{number}")),
         repo: "shop/pay".into(),
         branch: format!("feat/pay-{number}"),
+        up_to_key: format!("feat/pay-{number}"),
         beside: Beside {
             me: Some(ME.into()),
             ..Beside::default()
@@ -264,6 +265,17 @@ impl Stage {
                 work.phase, work.hold, work.wait
             );
         }
+    }
+
+    /// The same for what no change of a work tells.
+    pub async fn until_soon(&self, id: WorkId, is_true: impl Fn(&WorkState) -> bool) {
+        let wait = async {
+            while !is_true(&self.state(id)) {
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let end = tokio::time::timeout(FOREVER, wait).await;
+        end.expect("it never came");
     }
 
     pub async fn until_step(&self, id: WorkId, step: Step) {
