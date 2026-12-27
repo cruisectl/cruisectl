@@ -45,7 +45,7 @@ pub(super) fn run(profile: &Profile) -> Result<(), String> {
     let is_done = Arc::new(AtomicBool::new(false));
     let editing = Editing::default();
     end_with_this(sources.started.clone(), is_done.clone(), editing.clone());
-    let report = report(&sources);
+    let report = unless_stopped(report(&sources));
     // Somebody has to be there to see it and to answer.
     if io::stdin().is_terminal() && io::stdout().is_terminal() {
         is_done.store(wait_for_editors(&editing.may_end), Ordering::SeqCst);
@@ -53,6 +53,16 @@ pub(super) fn run(profile: &Profile) -> Result<(), String> {
     } else {
         print(&report, &mut io::stdout(), &mut io::stderr())
     }
+}
+
+/// Without a report, a signal has ended its programs and ends this one in a moment. Until
+/// then nothing may go on here, or it could end first, as if all were well.
+fn unless_stopped(report: Option<String>) -> String {
+    report.unwrap_or_else(|| {
+        loop {
+            thread::park();
+        }
+    })
 }
 
 /// What a signal has to know about the editor of the user.
