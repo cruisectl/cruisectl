@@ -60,6 +60,7 @@ mod terminals;
 mod together;
 mod typed;
 mod undoing;
+mod unheard;
 mod way;
 mod works;
 

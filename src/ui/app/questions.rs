@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, OnceCell};
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -15,12 +15,14 @@ use uuid::Uuid;
 use super::deeds::Asked;
 use super::dialogs::{SKIP, STILL_FIRST};
 use super::hints::{Hint, place};
+use super::keys::is_plain;
 use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
 use super::shown::Shown;
 use super::sprints;
 use super::stopping::Unsaved;
+use super::unheard;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
@@ -108,7 +110,22 @@ pub(super) struct Question {
     last_offset: Cell<Option<usize>>,
     /// Whether the end of the text was drawn.
     read: Cell<bool>,
+    /// Why the last key or click did nothing.
+    unheard: Option<Unheard>,
     shown: Shown,
+}
+
+#[derive(Debug)]
+enum Unheard {
+    TooSoon {
+        /// What the user can do about it.
+        why: String,
+        /// Whether it counts only after the end of the text. Then nobody has to press
+        /// it again before that.
+        needs_reading: bool,
+    },
+    /// It isn't one of those that count now. Only a drawing knows which ones do.
+    Other,
 }
 
 impl Question {
@@ -123,6 +140,7 @@ impl Question {
             offset: 0,
             last_offset: Cell::new(None),
             read: Cell::new(false),
+            unheard: None,
             shown: Shown::default(),
         }
     }
@@ -275,7 +293,9 @@ impl Question {
     /// It says something else now, so it has to be read again.
     pub fn show_again(&mut self) {
         self.offset = 0;
+        self.last_offset.set(None);
         self.read.set(false);
+        self.unheard = None;
         self.shown = Shown::default();
     }
 
@@ -309,12 +329,66 @@ impl Question {
         self.read.get() || !self.needs_reading
     }
 
+    /// Any key that is no answer, or none yet: it scrolls, or the question says why it
+    /// did nothing.
+    pub fn on_other_key(&mut self, event: KeyEvent, now: Timestamp) {
+        let scrolls = self.last_offset.get().is_some_and(|last| last > 0);
+        match event.code {
+            KeyCode::Down if scrolls => self.scroll_down(),
+            KeyCode::Up if scrolls => self.scroll_up(),
+            _ if scrolls && is_plain(event, 'j') => self.scroll_down(),
+            _ if scrolls && is_plain(event, 'k') => self.scroll_up(),
+            _ => self.unheard = Some(self.why_not(event, now)),
+        }
+    }
+
+    pub fn on_early_click(&mut self) {
+        self.unheard = Some(Unheard::TooSoon {
+            why: unheard::CLICK.into(),
+            needs_reading: false,
+        });
+    }
+
+    /// It only scrolls. Nobody means an answer with it.
+    pub fn on_wheel(&mut self, is_down: bool) {
+        match self.last_offset.get() {
+            None | Some(0) => {}
+            Some(_) if is_down => self.scroll_down(),
+            Some(_) => self.scroll_up(),
+        }
+    }
+
+    fn why_not(&self, event: KeyEvent, now: Timestamp) -> Unheard {
+        let is_yes = is_plain(event, 'y');
+        // Esc is a no, though only n is shown.
+        let is_no = is_plain(event, 'n') || event.code == KeyCode::Esc;
+        let is_skip = self.undo().is_some() && is_plain(event, SKIP);
+        let is_answer = is_yes || is_no || is_skip;
+        if !is_answer || self.takes_answers(now) {
+            return Unheard::Other;
+        }
+        Unheard::TooSoon {
+            why: unheard::too_soon(event),
+            needs_reading: is_yes || is_no && self.notice.is_some(),
+        }
+    }
+
+    fn read_first(&self) -> &'static str {
+        if self.notice.is_some() {
+            "Read to the end, then you can answer."
+        } else {
+            "Read to the end, then you can say yes."
+        }
+    }
+
     pub fn scroll_down(&mut self) {
+        self.unheard = None;
         let last = self.last_offset.get().unwrap_or(0);
         self.offset = (self.offset + 1).min(last);
     }
 
     pub fn scroll_up(&mut self) {
+        self.unheard = None;
         // The window may have grown since the last key.
         let last = self.last_offset.get().unwrap_or(0);
         self.offset = self.offset.min(last).saturating_sub(1);
@@ -343,7 +417,22 @@ impl Question {
         }
         let shown = rows[offset..offset + visible].iter();
         let mut lines: Vec<Line> = shown.map(|row| Line::raw(row.as_str())).collect();
-        lines.push(Line::default());
+        let is_read = self.was_read();
+        lines.push(match &self.unheard {
+            None if !is_read => Line::styled(self.read_first(), theme.dim()),
+            None => Line::default(),
+            Some(
+                Unheard::Other
+                | Unheard::TooSoon {
+                    needs_reading: true,
+                    ..
+                },
+            ) if !is_read => unheard::row(Some(self.read_first()), theme),
+            Some(Unheard::TooSoon { why, .. }) => unheard::row(Some(why), theme),
+            Some(Unheard::Other) => {
+                unheard::row(Some(&unheard::others(&self.answers(false))), theme)
+            }
+        });
         let answers = self.answers(last > 0);
         lines.push(answers.iter().flat_map(|hint| hint.draw(theme)).collect());
         let row = lines.len() - 1;
@@ -494,5 +583,38 @@ mod tests {
         assert_eq!(buffer[(0, 0)].symbol(), "a");
         assert_eq!(buffer[(1, 0)].symbol(), " ");
         assert_eq!(buffer[(3, 0)].symbol(), "本");
+    }
+
+    /// Otherwise the end of the new words counts as read, although nobody saw how
+    /// they begin.
+    #[test]
+    fn new_words_begin_at_the_top_whatever_came_before_they_were_drawn() {
+        let lines = |count| vec!["A line about this.".to_string(); count];
+        let draw = |question: &Question| {
+            let backend = ratatui::backend::TestBackend::new(80, 20);
+            let mut terminal = ratatui::Terminal::new(backend).expect("a terminal");
+            let draw = |frame: &mut Frame| {
+                let hits = Hits::default();
+                question.draw(
+                    frame,
+                    frame.area(),
+                    Theme::default(),
+                    Timestamp::UNIX_EPOCH,
+                    0,
+                    &hits,
+                );
+            };
+            terminal.draw(draw).expect("a drawing");
+        };
+        let mut question = Question::new(lines(60), Answer::Quit);
+        draw(&question);
+        question.say(lines(20));
+        question.show_again();
+        for _ in 0..30 {
+            question.on_other_key(KeyCode::Down.into(), Timestamp::UNIX_EPOCH);
+            question.on_wheel(true);
+        }
+        draw(&question);
+        assert!(!question.was_read());
     }
 }
