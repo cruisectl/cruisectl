@@ -92,7 +92,7 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 - `programs = []` under `[ai]` turns off the programs that write and check issues.
 - `notifications = false` at the top turns off notifications.
 
-Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If the first program in your settings doesn't work, it asks again each time before it uses another one.
+Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking, but not if nobody knows where a model of Ollama runs. If the first program in your settings doesn't work, it asks again each time before it uses another one.
 
 ### Only models on your computer
 
@@ -108,7 +108,7 @@ agents = ["opencode: ollama/qwen3:8b"] # who may see the code
 ```
 
 - **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. It has to rely on the answer. The servers under `package_servers` can still receive data, so leave that empty. Agents that run already keep their AI until they end.
-- **`:ai`, `:improve` and `:ready`:** cruisectl doesn't ask Ollama here, and Ollama also has models that run on the internet. To turn those off, set `OLLAMA_NO_CLOUD=1` for Ollama and start it again, as [its documentation](https://docs.ollama.com/faq) says. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
+- **`:ai`, `:improve` and `:ready`:** cruisectl asks Ollama here too, before it asks you and again before each text. The question says where the model runs, or that nobody knows it. With only models of Ollama in `agents`, as above, the issues of that repo's project go to no model elsewhere. cruisectl has to rely on the answer. To turn off the models on the internet in Ollama itself, set `OLLAMA_NO_CLOUD=1` for it and start it again, as [its documentation](https://docs.ollama.com/faq) says. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
 
 cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review a pull request, it reads that too.
 
