@@ -100,6 +100,35 @@ coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov")
     cp "${parts[@]}" {{ coverage_target }}/
     cargo llvm-cov report {{ coverage_rules }}
 
+# The compiler finds unused code only where nobody outside could use it, and the
+# tests need most modules to be public. So this checks links to the same files
+# with a `lib.rs` that opens only what `main.rs` uses. It is no gate: some code is
+# there before its screen. What only tests use is in the list too, but no
+# implementations of traits.
+
+# List code that the program can't reach
+unused:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    used=$(grep -oE 'cruisectl::[a-z_]+' src/main.rs | sed 's/.*:://' | sort -u | paste -sd '|')
+    copy=target/unused
+    rm -rf "$copy"
+    mkdir -p "$copy/src"
+    find "$PWD" -mindepth 1 -maxdepth 1 ! -name target ! -name src ! -name .git -exec ln -s -t "$copy" {} +
+    find "$PWD/src" -mindepth 1 -maxdepth 1 ! -name lib.rs -exec ln -s -t "$copy/src" {} +
+    {
+        echo '#![allow(unused)]'
+        echo '#![warn(dead_code)]'
+        sed -E "/^pub mod ($used);/! s/^pub mod /mod /" src/lib.rs
+    } > "$copy/src/lib.rs"
+    log=$copy/log.txt
+    cargo check --locked --lib --message-format short --manifest-path "$copy/Cargo.toml" \
+        --target-dir "${CARGO_TARGET_DIR:-target}" 2> "$log" || { cat "$log"; exit 1; }
+    sed -nE 's/^(.*src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sort -V | tee "$copy/list.txt"
+    echo
+    echo "$(wc -l < "$copy/list.txt") places that the program can't reach, by folder:"
+    sed -E 's/^(src\/[^/:.]+).*/\1/' "$copy/list.txt" | sort | uniq -c | sort -rn
+
 # If cargo-machete cannot read a manifest, it only prints that and is content.
 
 # Look for security holes, unsuitable licenses and unused dependencies
