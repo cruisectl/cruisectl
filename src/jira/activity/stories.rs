@@ -74,7 +74,9 @@ pub(super) async fn read(
         },
         ask(days.changed()),
     );
-    touched.stories.truncate(MOST_TOUCHED);
+    let taken = touched.stories.len().min(MOST_TOUCHED);
+    let dropped = touched.stories.split_off(taken);
+    let has_more_touched = touched.is_cut;
     // Only this search finds time that was logged ahead. A Jira that refuses it does so each
     // time, and nobody needs to hear that in every report.
     let is_refused = matches!(worked.problem, Some(PortError::Refused(_)));
@@ -100,7 +102,11 @@ pub(super) async fn read(
     got.problem = match all.problem {
         Some(why @ PortError::Login { .. }) => return Err(why),
         Some(why) if got.found.is_empty() => return Err(why),
-        None if is_cut => Some(too_many(&days, failure.as_ref())),
+        None if is_cut => {
+            let has_lost = |story: &Touched| got.found.iter().all(|x| x.id != story.id);
+            let lacks_touched = has_more_touched || dropped.iter().any(has_lost);
+            Some(too_many(&days, failure.as_ref(), lacks_touched))
+        }
         None if all.has_odd => Some(PortError::Other(UNREADABLE.into())),
         problem => problem,
     };
@@ -271,18 +277,21 @@ fn whole(field: &Value, name: &str) -> Option<Vec<Value>> {
     is_whole.then(|| entries.clone())
 }
 
-/// `failure` is why a search for the user's own changes has not told everything.
-fn too_many(days: &Days, failure: Option<&PortError>) -> PortError {
+/// `failure` is why a search for the user's own changes has not told everything, and
+/// `lacks_touched` whether it told more than we took.
+fn too_many(days: &Days, failure: Option<&PortError>, lacks_touched: bool) -> PortError {
     let first = days.first;
-    let start = format!(
-        "More than {MOST_STORIES} stories changed since {first}. Only {MOST_STORIES} of them were \
-         read"
-    );
-    PortError::Other(match failure {
-        None => format!("{start}, first those that you changed."),
+    let end = match failure {
         Some(why) => format!(
-            "{start}. Some that you changed may be missing, because the search for them failed: \
-             {why}"
+            ". Some that you changed may be missing, because the search for them failed: {why}"
         ),
-    })
+        None if lacks_touched => ". Some that you commented on may be missing, because there are \
+                                  too many of them."
+            .into(),
+        None => ", first those that you changed.".into(),
+    };
+    PortError::Other(format!(
+        "More than {MOST_STORIES} stories changed since {first}. Only {MOST_STORIES} of them were \
+         read{end}"
+    ))
 }

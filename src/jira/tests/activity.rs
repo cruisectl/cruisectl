@@ -1162,6 +1162,51 @@ async fn a_cut_list_does_not_promise_what_a_failed_search_has_lost() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn answers_on_more_stories_than_we_take_are_not_promised() {
+    let why = "More than 200 stories changed since 2026-12-21. Only 200 of them were read. Some \
+               that you commented on may be missing, because there are too many of them.";
+    let promise = "More than 200 stories changed since 2026-12-21. Only 200 of them were read, \
+                   first those that you changed.";
+    // How many of them the last search finds, too.
+    for (count, found_twice, others, expected) in [
+        (50, 0, 250, Some(promise)),
+        (60, 0, 250, Some(why)),
+        (60, 60, 250, Some(promise)),
+        (60, 0, 20, None),
+        (300, 0, 250, Some(why)),
+        (300, 200, 250, Some(why)),
+    ] {
+        let mut data = Data::scrum();
+        data.issues.clear();
+        for number in 1..=count + others {
+            data.add(number, None);
+            let is_late = number > count || number <= found_twice;
+            let day = if is_late { 24 } else { 10 };
+            data.issue(number).updated = at(&format!("2026-12-{day}T12:00:00Z"));
+            if number <= found_twice {
+                data.issue(number).updated = at("2026-12-24T13:00:00Z");
+            }
+        }
+        for number in 1..=count {
+            let thread = vec![
+                said(1, LENA, "2026-12-01T07:00:00.000+0000"),
+                said(2, ME, "2026-12-23T07:00:00.000+0000"),
+            ];
+            data.comment(number, thread);
+        }
+
+        let (_reader, facts) = read(data).await;
+
+        let told: Vec<_> = facts.unread.iter().map(|x| x.why.as_str()).collect();
+        assert_eq!(
+            told,
+            Vec::from_iter(expected),
+            "{count} {found_twice} {others}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_failed_search_for_logged_time_is_named() {
     let [_, slow, broken] = failures();
     for (start, reply, is_named) in [
