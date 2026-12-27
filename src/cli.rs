@@ -70,7 +70,7 @@ pub enum Command {
     },
     /// Log out of a service
     Logout { service: Service },
-    /// Print a report about a problem, without sending it
+    /// Show a report about a problem. Nothing is sent without you
     BugReport,
 }
 

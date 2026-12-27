@@ -1,8 +1,8 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
 use super::{Detail, Prepared, Subject, Tab};
-use crate::domain::{self, Content, Run, Snapshot};
-use crate::ui::screens::looks::{Looks, failure_of};
+use crate::domain::{self, Content, Run, RunState, Snapshot};
+use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
 impl Detail {
     /// Nobody will answer any more.
@@ -18,9 +18,13 @@ impl Detail {
         let Some(subject) = Subject::find(&self.item, s) else {
             return Vec::new();
         };
-        let failures = |runs: Vec<&Run>| {
-            let failed = runs.into_iter().filter(|run| run.state.has_failed());
-            failed.map(failure_of).collect()
+        let of_runs = |runs: Vec<&Run>| {
+            let subject = |run: &Run| match run.state {
+                // They are asked for one by one, and a decision waits for this.
+                RunState::WaitingForApproval => Some(deployments_of(run)),
+                state => state.has_failed().then(|| failure_of(run)),
+            };
+            runs.into_iter().filter_map(subject).collect()
         };
         let pr = self.shown_pr(&subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
@@ -37,8 +41,8 @@ impl Detail {
                 let works = subject.works.iter();
                 works.map(|work| domain::Subject::Work(work.id)).collect()
             }
-            (Tab::Checks, Some(pr)) => failures(subject.runs_of(pr).0),
-            (Tab::Checks, None) => failures(subject.run.into_iter().collect()),
+            (Tab::Checks, Some(pr)) => of_runs(subject.runs_of(pr).0),
+            (Tab::Checks, None) => of_runs(subject.run.into_iter().collect()),
             _ => Vec::new(),
         }
     }

@@ -43,13 +43,15 @@ A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to l
 
 On the board, `/@lena` shows the cards of one person and `/@me` your own. More words after the name search in these cards.
 
-In `:pipelines`, the same shows the runs of their pull requests. Words can name the repo, the workflow and the branch, such as `/api deploy main`.
+In `:pipelines`, the same shows the runs of their pull requests. Words can name the repo, the workflow and the branch, such as `/api deploy main`. `is:failed`, `is:waiting`, `is:running` and `is:passed` show the runs in that state, and several of them show all that fit one. Cancelled runs and those that passed before today aren't in the list.
 
-The Checks tab says what started each run, for example `push`, `pull request`, `by hand` or `by schedule`. `:pipelines` says so in the details of a run, and in the list if two rows would look the same without it.
+The Checks tab says what started each run, for example `push`, `pull request`, `by hand` or `by schedule`. `:pipelines` says so in the details of a run, and in the list if two rows would look the same without it. A running job names the step it is at.
 
 On a run, `r` runs the failed jobs, all of them or a single one again, on the same commit as before, and `x` cancels it. `:run` starts a workflow and asks for what it needs.
 
 On a run that waits for an approval, `a` approves and `x` rejects it. You see the run and its attempt, the commit, who started it and who may approve, and to approve you type the name of the environment. For environments in the setting `quick_environments`, a yes is enough.
+
+Before you answer, you see what is new for the environment: the commits since the last deployment to it that worked, and a warning if commits that are there now would be gone, if a later deployment failed or still runs, or if GitHub calls the last one inactive. `PgDn` shows more commits. If GitHub doesn't tell, it says so. The Checks tab shows the same.
 
 In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. The [guide](guide.md#comments-on-a-pull-request) says more.
 
@@ -57,7 +59,9 @@ On a pull request, `a` approves the code, `x` asks for changes and `p` sends it 
 
 In a story, `Enter` also opens the link in the selected row, and `Esc` then goes back to the story before.
 
-On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done.
+On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done. On a run that has begun and didn't fail, `Enter` lists its jobs, and `Enter` on a job shows its log.
+
+If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only with runs whose failure it has read since the engine started, so "in none of them" doesn't mean that a test never failed before.
 
 | Command | What it does |
 |---|---|
@@ -252,7 +256,17 @@ If something doesn't work, this prints what helps to find out why:
 cruisectl bug-report
 ```
 
-It works without the UI and the engine, and also with `--demo` or `--profile`. Nothing is sent. Look through the report, then paste it into [a new issue](https://github.com/cruisectl/cruisectl/issues/new/choose). Everybody can read issues. To save it as a file, add `> report.md`.
+It works without the UI and the engine, and also with `--demo` or `--profile`. In a terminal, it shows the report and asks what to do with it. Type a letter and press Enter:
+
+| Letter | What happens |
+|---|---|
+| `e` | Your editor opens with the report. What you add stays, except for invisible signs and what looks like a token, a password or the path of a home folder. Then you see the whole text again |
+| `c` | Your terminal gets it for the clipboard |
+| `s` | It's saved in a new file that only you can read |
+| `o` | After a question, your browser opens the form for a new issue on GitHub, with the report in the address. It becomes public only when you submit it there. Your browser keeps the address in its history, even if you don't submit the form, and other users of the computer can see it while the browser runs. A report that is too long for that is copied instead |
+| `q` | Nothing |
+
+Everybody can read issues. To use the report in a script or to save it at once, add `> report.md`: then nothing is asked.
 
 The report has the versions of cruisectl, your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, and where in the code the last errors were. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot` and `opencode`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, and its place in the code. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
 
