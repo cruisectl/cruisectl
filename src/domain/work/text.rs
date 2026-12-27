@@ -200,17 +200,7 @@ fn question(need: &Need) -> String {
             let name = quoted(name);
             format!("The check {name} needs you. Look at it on GitHub, then go on.")
         }
-        Need::CheckElsewhere { name, page } => {
-            let text = format!(
-                "The check {} of another service failed, and GitHub has no log of it. Look why, \
-                 then go on, or tell the agent what to fix.",
-                quoted(name)
-            );
-            match page {
-                Some(page) => format!("{text} Its page: {page}"),
-                None => text,
-            }
-        }
+        Need::CheckElsewhere { name, page } => failed_elsewhere(name, page.as_deref()),
         Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
@@ -223,6 +213,16 @@ fn question(need: &Need) -> String {
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn failed_elsewhere(name: &str, page: Option<&str>) -> String {
+    let page = page.map(|page| format!(" Its page: {page}"));
+    format!(
+        "The check {} of another service failed, and GitHub has no log of it. Look why, then go \
+         on, or tell the agent what to fix.{}",
+        quoted(name),
+        page.unwrap_or_default()
+    )
 }
 
 fn unproven(gaps: &[Gap]) -> String {

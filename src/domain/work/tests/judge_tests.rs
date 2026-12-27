@@ -230,6 +230,16 @@ fn a_check_that_failed_at_another_service_is_a_question_with_its_page() {
     }
 }
 
+/// The agent gets their logs, and only GitHub's own address would be there.
+#[test]
+fn a_check_of_github_has_no_page_of_another_service() {
+    let check = Check {
+        run: Some(7),
+        ..elsewhere("https://github.com/shop/pay/actions/runs/7")
+    };
+    assert_eq!(page_of(&check), None);
+}
+
 /// An agent starts anyway, and after its fix all checks begin anew.
 #[test]
 fn a_check_of_another_service_goes_along_with_other_points() {

@@ -129,6 +129,30 @@ fn a_question_about_changes_in_the_folder_says_in_every_window_that_they_are_pus
     }
 }
 
+/// Without its end, nobody could open it.
+#[test]
+fn a_question_about_another_service_shows_the_whole_address() {
+    let page = format!("https://sonar.example/pay/{}/end", "1234567890".repeat(26));
+    let need = Need::CheckElsewhere {
+        name: "sonar".into(),
+        page: Some(page.clone()),
+    };
+    let mut ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), red_page());
+    for size in [(80, 24), (160, 45)] {
+        ui.size = size;
+        assert!(without_breaks(&words(&ui)).contains(&page), "{}", ui.text());
+        ui.keys("a");
+        let framed = framed_words(&ui);
+        assert!(framed.contains("Look why, then go on"), "{}", ui.text());
+        assert!(without_breaks(&framed).contains(&page), "{}", ui.text());
+        ui.keys("n");
+    }
+}
+
+fn without_breaks(text: &str) -> String {
+    text.split_whitespace().collect()
+}
+
 /// The words of a short one are all in the question.
 #[test]
 fn a_short_reason_is_there_only_once() {
