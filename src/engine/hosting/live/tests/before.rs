@@ -562,7 +562,7 @@ reviewer = \"gemini\"
 }
 
 #[tokio::test]
-async fn codex_can_start_in_a_terminal_but_not_by_itself() {
+async fn codex_can_start_in_a_terminal_and_by_itself() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
 [[repos]]
@@ -576,8 +576,8 @@ agents = [\"codex: gpt-6-sol\", \"claude\"]
     assert_eq!((&*codex.id, &*codex.name), ("codex", "Codex"));
     assert_eq!(codex.why_not, None);
     assert_eq!(codex.model.as_deref(), Some("gpt-6-sol"));
-    let why = codex.by_itself.clone().expect_err("it can't");
-    assert!(why.contains("can't work on a story by itself yet"), "{why}");
+    let reviewer = codex.by_itself.as_ref().expect("it can");
+    assert_eq!(reviewer.reviewer.id, "claude");
 }
 
 /// Nobody should see a choice that can't be made.

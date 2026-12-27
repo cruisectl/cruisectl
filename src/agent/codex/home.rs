@@ -1,28 +1,46 @@
 //! The home of an agent of Codex: its key, our settings and nothing of the user's.
 //!
 //! Both are files that the agent can't change. The rest is new for each start and gone at
-//! the end, so an answer "don't ask again" of one agent never counts for the next.
+//! the end, so an answer "don't ask again" of one agent never counts for the next. Only a step
+//! keeps its conversation, for the next one in it.
 
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
+use uuid::Uuid;
 
-use super::{key, settings::settings};
-use crate::agent::copy::delete;
-use crate::agent::home::{Folders, HomeError, LOGIN, make_file, prepare};
+use super::key;
+use super::meter::Meter;
+use super::settings::{Questions, settings};
+use super::thread::Thread;
+use crate::agent::copy::{delete, digest};
+use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
 use crate::agent::leak::{self, Values};
 use crate::agent::plain::{self, is_file_with_text};
 use crate::agent::steps;
 use crate::ai::Program;
+use crate::domain::work::{Conversation, WorkId};
 use crate::files;
+use crate::git::delete_folder;
+use crate::paths::create_private_dir;
 use crate::pty::{AgentHome, HomeLock};
 
 /// Where Codex looks for its login.
 const KEY: &str = "auth.json";
 const SETTINGS: &str = "config.toml";
 const SERVICE: &str = "openai";
+/// Where Codex keeps its conversations.
+const SESSIONS: &str = "sessions";
+
+/// What a home is for.
+#[derive(Clone, Copy)]
+pub(super) enum Use {
+    Terminal,
+    /// A step in this conversation.
+    Step(WorkId, Conversation),
+}
 /// What a company demands, which counts more than all settings.
 const DEMANDS: &str = "requirements.toml";
 /// What else a company can set.
@@ -41,14 +59,55 @@ pub(in crate::agent) fn login_command(folder: &str) -> String {
 
 /// The folder of one agent. As long as somebody has its lock, nobody else touches it.
 pub(in crate::agent) struct StepHome {
+    folders: Folders,
     folder: PathBuf,
     _lock: HomeLock,
+    /// What tells the key from another one.
+    used: String,
+    /// Where the conversation of a step is kept.
+    own: Option<PathBuf>,
+    /// What a step goes on with.
+    thread: Option<Thread>,
 }
 
 impl StepHome {
-    /// Nothing of the agent may run any more.
-    pub fn close(self) {
+    /// Nothing of the agent may run any more. Says whether the user has given another key
+    /// meanwhile, so that one that didn't work was only an old one.
+    pub fn close(self) -> bool {
         delete(&self.folder);
+        let login = plain::read(&self.folders.login.join(LOGIN));
+        let now = login.ok().and_then(|login| key::find(&login));
+        now.is_some_and(|key| digest(key.as_bytes()) != self.used)
+    }
+
+    pub(super) fn thread(&self) -> Option<Thread> {
+        self.thread
+    }
+
+    /// Counts what a step does here from now on.
+    pub(super) fn meter(&self, most: u32) -> Option<Meter> {
+        let own = self.own.as_ref()?;
+        Some(Meter::new(own.join(SESSIONS), self.thread, most))
+    }
+
+    /// What the conversation had used up before this step. `None` if nobody knows.
+    pub fn tokens_before(&self) -> Option<u64> {
+        self.thread.map_or(Some(0), |thread| thread.tokens)
+    }
+
+    /// Keeps the name of the conversation for the next step. Without one, or if that fails,
+    /// the next step begins a new conversation.
+    pub fn remember(&self, thread: Option<Thread>) {
+        let Some(own) = &self.own else {
+            return;
+        };
+        let kept = match thread {
+            Some(thread) => thread.save(own),
+            None => Thread::forget(own),
+        };
+        if let Err(error) = kept {
+            tracing::warn!("could not keep a conversation of Codex: {}", error.kind());
+        }
     }
 }
 
@@ -58,6 +117,7 @@ impl StepHome {
 pub(super) fn open(
     data_dir: &Path,
     folder: &str,
+    how: Use,
     company: &Path,
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::Codex)?;
@@ -69,17 +129,35 @@ pub(super) fn open(
     let key = key::find(&login).ok_or(HomeError::NoKey(SERVICE))?;
     // One that doesn't look like a key could not be found in a result later.
     let values = leak::one(&key).ok_or(HomeError::NoKey(SERVICE))?;
-    let (own, lock) = steps::begin(&folders)?;
+    let (questions, own, thread) = match how {
+        Use::Terminal => (Questions::User, None, None),
+        Use::Step(work, conversation) => {
+            let own = folders.own(&work, conversation.id);
+            let thread = begin_or_go_on(&own, conversation)?;
+            (Questions::Never, Some(own), thread)
+        }
+    };
+    let (folder_of_step, lock) = steps::begin(&folders)?;
     drop(all);
     let step = StepHome {
-        folder: own,
+        folders,
+        folder: folder_of_step,
         _lock: lock.clone(),
+        used: digest(key.as_bytes()),
+        own,
+        thread,
     };
-    match fill(&step.folder, &key, &settings(folder), company) {
+    let own = step.own.as_deref();
+    match fill(
+        &step.folder,
+        &key,
+        &settings(folder, questions),
+        own,
+        company,
+    ) {
         Ok(home) => {
             let home = AgentHome {
                 lock: Some(lock),
-                reads: OF_COMPANY.map(|name| company.join(name)).into(),
                 ..home
             };
             Ok((home, step, values))
@@ -91,18 +169,56 @@ pub(super) fn open(
     }
 }
 
-fn fill(folder: &Path, key: &str, settings: &str, company: &Path) -> io::Result<AgentHome> {
+/// Codex would only say that it doesn't know the conversation once it runs.
+fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<Option<Thread>, HomeError> {
+    let sessions = own.join(SESSIONS);
+    if conversation.is_started {
+        let thread = Thread::read(own).filter(|thread| thread.file_in(&sessions).is_some());
+        return thread.map(Some).ok_or(HomeError::Lost);
+    }
+    if own.symlink_metadata().is_ok() {
+        delete_folder(own)?;
+    }
+    create_private_dir(&sessions)?;
+    Ok(None)
+}
+
+/// Whether the next step in this conversation begins a new one.
+pub(in crate::agent) fn has_forgotten(folders: &Folders, work: &WorkId, id: Uuid) -> bool {
+    Thread::read(&folders.own(work, id)).is_none()
+}
+
+/// `own` is there for a step.
+fn fill(
+    folder: &Path,
+    key: &str,
+    settings: &str,
+    own: Option<&Path>,
+    company: &Path,
+) -> io::Result<AgentHome> {
     let home = folder.join(steps::HOME);
     let files = [(KEY, key::file_with(key)), (SETTINGS, settings.into())];
     for (name, text) in &files {
         files::create(&folder.join(name), text)?;
         make_file(&home.join(name))?;
     }
-    let demands = folder.join(DEMANDS);
-    files::create(&demands, &with_questions(&company.join(DEMANDS))?)?;
+    if own.is_some() {
+        make_folder(&home.join(SESSIONS))?;
+    }
+    let (mut reads, mut elsewhere) = (vec![company.to_path_buf()], Vec::new());
+    if own.is_none() {
+        let demands = folder.join(DEMANDS);
+        files::create(&demands, &with_questions(&company.join(DEMANDS))?)?;
+        elsewhere.push((company.join(DEMANDS), demands));
+        // The folder itself would lie below ours, and nothing new can be shown in there.
+        reads = OF_COMPANY.map(|name| company.join(name)).into();
+    }
+    let own = own.map(|own| (SESSIONS, own.join(SESSIONS)));
     Ok(AgentHome {
+        own: own.into_iter().collect(),
         fixed: files.map(|(name, _)| (name, folder.join(name))).into(),
-        elsewhere: vec![(company.join(DEMANDS), demands)],
+        reads,
+        elsewhere,
         ..AgentHome::new(home)
     })
 }
@@ -130,4 +246,24 @@ fn take_new_login(folders: &Folders) -> io::Result<()> {
         fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Codex could then ask less than the company wants, and nobody would know.
+    #[test]
+    fn demands_that_nobody_can_read_are_an_error() {
+        let folder = tempfile::TempDir::new().expect("temp dir");
+        let demands = folder.path().join(DEMANDS);
+        assert!(with_questions(&demands).is_ok(), "there are none");
+        for text in [&b"rules = ["[..], b"\xff"] {
+            fs::write(&demands, text).expect("write");
+            assert!(with_questions(&demands).is_err());
+        }
+        fs::remove_file(&demands).expect("remove");
+        fs::create_dir(&demands).expect("create");
+        assert!(with_questions(&demands).is_err());
+    }
 }

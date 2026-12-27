@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::Cmd;
 use super::layout::{Border, PaneId};
+use super::screens::detail::Link;
 use crate::domain::{Action, Caller, ItemRef, Snapshot, StoryKey};
 use crate::protocol::UndoOffer;
 
@@ -49,6 +50,8 @@ pub enum Target {
     Spot(Spot),
     /// Selects the row, or opens the link with this number in it.
     Row(RowId, Option<usize>),
+    /// Opens this link, wherever it stands by now.
+    Link(Link),
     /// Opens this, wherever the user is.
     Item(ItemRef),
     /// Opens what a message of the engine is about, or the first list if it's about more

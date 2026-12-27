@@ -48,7 +48,7 @@ fn samples() -> Vec<Work> {
         send(&inspect, &ends(&inspect, weak)).work,
         push,
         checking(queued()),
-        wish(&checking(queued()), Wish::Sent).work,
+        wish(&checking(queued()), Wish::Sent(Told::default())).work,
     ]
 }
 

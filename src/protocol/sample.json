@@ -985,6 +985,17 @@
             }
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "ToTeam": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
       }
     ],
     [
@@ -1003,6 +1014,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1024,6 +1036,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1050,6 +1063,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1072,6 +1086,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1095,6 +1110,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1121,6 +1137,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1173,6 +1190,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1225,6 +1243,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1279,6 +1298,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1302,6 +1322,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1327,6 +1348,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1352,6 +1374,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1375,6 +1398,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1401,6 +1425,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1426,6 +1451,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1449,6 +1475,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1472,6 +1499,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1497,6 +1525,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1520,6 +1549,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1543,6 +1573,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1566,6 +1597,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1592,6 +1624,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1613,6 +1646,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1636,6 +1670,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1659,6 +1694,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1688,6 +1724,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1719,6 +1756,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1741,6 +1779,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1765,6 +1804,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1796,6 +1836,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1822,6 +1863,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": {
               "id": "00000000-0000-0000-0000-000000000000",
               "instead": [],
@@ -1867,6 +1909,7 @@
               "workflow": "Deploy"
             },
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1902,6 +1945,58 @@
                   "id": "in-review",
                   "name": "In Review"
                 }
+              }
+            },
+            "team": {
+              "owners": {
+                "names": [
+                  "@shop/pay",
+                  "@lena"
+                ],
+                "unread": "2 changed files have names that can't be read."
+              },
+              "work": {
+                "accepted": [
+                  {
+                    "point": {
+                      "Weakened": "w1"
+                    },
+                    "reason": "The old test was wrong.",
+                    "what": "tests/pay.rs, line 12"
+                  }
+                ],
+                "findings": [
+                  {
+                    "point": {
+                      "Finding": "f1"
+                    },
+                    "reason": null,
+                    "what": "The amount can be negative."
+                  }
+                ],
+                "notes": [
+                  "Some of what the review has said can't be read any more."
+                ],
+                "rejected": [
+                  {
+                    "point": {
+                      "Remark": "r1"
+                    },
+                    "reason": "It is used only once.",
+                    "what": "Use a constant here."
+                  }
+                ],
+                "unproven": [
+                  {
+                    "criterion": "Visa works",
+                    "state": {
+                      "Missing": "NotSeen"
+                    }
+                  }
+                ],
+                "unread": [
+                  "what became of the comments"
+                ]
               }
             },
             "text": null,
@@ -2912,6 +3007,16 @@
               "fresh": "The agent before has a commit.",
               "instructions": "Build it.",
               "model": "opus",
+              "prepare": {
+                "files": [
+                  {
+                    "may_be_secret": true,
+                    "path": ".env.test"
+                  }
+                ],
+                "minutes": 15,
+                "setup": "npm ci"
+              },
               "repo": "shop/pay",
               "story": "PAY-1",
               "task": "# Rules"
@@ -2933,6 +3038,26 @@
           "ask": 1,
           "request": {
             "Resume": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "ResumeAfterSetup": {
+              "minutes": 15,
+              "session": "00000000-0000-0000-0000-000000000000"
+            }
           },
           "size": {
             "columns": 80,
@@ -14636,6 +14761,73 @@
       {
         "Look": {
           "answer": {
+            "Ok": {
+              "ToTeam": {
+                "owners": {
+                  "names": [
+                    "@shop/pay",
+                    "@lena"
+                  ],
+                  "unread": "2 changed files have names that can't be read."
+                },
+                "work": {
+                  "accepted": [
+                    {
+                      "point": {
+                        "Weakened": "w1"
+                      },
+                      "reason": "The old test was wrong.",
+                      "what": "tests/pay.rs, line 12"
+                    }
+                  ],
+                  "findings": [
+                    {
+                      "point": {
+                        "Finding": "f1"
+                      },
+                      "reason": null,
+                      "what": "The amount can be negative."
+                    }
+                  ],
+                  "notes": [
+                    "Some of what the review has said can't be read any more."
+                  ],
+                  "rejected": [
+                    {
+                      "point": {
+                        "Remark": "r1"
+                      },
+                      "reason": "It is used only once.",
+                      "what": "Use a constant here."
+                    }
+                  ],
+                  "unproven": [
+                    {
+                      "criterion": "Visa works",
+                      "state": {
+                        "Missing": "NotSeen"
+                      }
+                    }
+                  ],
+                  "unread": [
+                    "what became of the comments"
+                  ]
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
             "Err": "You're offline."
           },
           "ask": 1,
@@ -15844,7 +16036,17 @@
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 },
                 {
                   "agents": [
@@ -15863,7 +16065,17 @@
                     "Err": "That can't be a branch."
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 }
               ],
               "story": "PAY-1",
@@ -15917,7 +16129,17 @@
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 },
                 {
                   "agents": [
@@ -15936,7 +16158,17 @@
                     "Err": "That can't be a branch."
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 }
               ],
               "story": "PAY-1",
@@ -15988,6 +16220,42 @@
             "NeedsFresh": {
               "instead": "Merge it.",
               "why": "The agent before has a commit."
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "NotPrepared": {
+              "lost": "All changes in a.rs are gone.",
+              "notes": [
+                "The branch was there already."
+              ],
+              "run": {
+                "at": "1970-01-01T00:00:02Z",
+                "blocked": [
+                  "example.com"
+                ],
+                "command": "npm ci",
+                "how": {
+                  "Code": 1
+                },
+                "is_memory_open": true,
+                "is_setup": true,
+                "output": "1 failed"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "SetsUp": {
+              "minutes": 15
             }
           },
           "ask": 1

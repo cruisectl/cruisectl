@@ -123,7 +123,8 @@ async fn an_older_number_is_refused() {
 
     let outcome = t.act(old.clone()).await;
 
-    let why = "There is a newer change now: PAY-142 to Done. Nothing was undone.";
+    let why = "There is a newer change now: PAY-142 to Done. Nothing was undone. Undo that one \
+        first.";
     assert_eq!(outcome, failed(why));
     assert_eq!(t.fake.changes().len(), sent);
     assert_eq!(t.now().log[0].result, why);
@@ -159,7 +160,8 @@ async fn the_refusal_names_only_the_newest_of_several_changes() {
 
     let outcome = act(&t, 3, old).await;
 
-    let why = "There is a newer change now: PAY-155 to Sprint 43. Nothing was undone.";
+    let why = "There is a newer change now: PAY-155 to Sprint 43. Nothing was undone. Undo that \
+        one first.";
     assert_eq!(outcome, failed(why));
     first.await.expect("act");
     second.await.expect("act");
@@ -217,7 +219,8 @@ async fn an_older_number_is_refused_while_the_newer_change_is_on_its_way() {
 
     let outcome = t.act(old).await;
 
-    let why = "There is a newer change now: PAY-142 to Done. Nothing was undone.";
+    let why = "There is a newer change now: PAY-142 to Done. Nothing was undone. Undo that one \
+        first.";
     assert_eq!(outcome, failed(why));
     assert_eq!(newer.await.expect("act"), done("Moved PAY-142 to Done."));
     assert_eq!(t.column("PAY-155"), "In Progress");

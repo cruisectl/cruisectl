@@ -90,11 +90,14 @@ fn folders_of_a_repo_that_name_different_agents_leave_it_to_the_user() {
 }
 
 #[test]
-fn only_claude_code_and_opencode_can_work_by_themselves() {
+fn copilot_can_not_work_by_itself() {
     let opencode = "agents = [\"opencode: openai/gpt-5\"]";
     assert_eq!(agent(&[("pay", opencode)], None), Ok("opencode".into()));
+    let codex = "agents = [\"codex\"]";
+    assert_eq!(agent(&[("pay", codex)], None), Ok("codex".into()));
 
-    let refusal = "copilot can't work on a story by itself yet, only claude or opencode can.";
+    let refusal =
+        "copilot can't work on a story by itself yet, only claude, opencode or codex can.";
     for wanted in [None, Some("copilot")] {
         let result = agent(&[("pay", COPILOT)], wanted);
         assert_eq!(result, Err(refusal.into()));

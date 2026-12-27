@@ -65,7 +65,7 @@ pub(super) struct Compared<'a> {
 }
 
 impl<'a> Compared<'a> {
-    fn new(files: &'a [FilePair], sides: &'a [Sides]) -> Self {
+    pub(super) fn new(files: &'a [FilePair], sides: &'a [Sides]) -> Self {
         let old = tests(sides, |i| (&sides[i].was, false));
         let new = tests(sides, |i| {
             let had_tests = !sides[i].was.reading.tests.is_empty();

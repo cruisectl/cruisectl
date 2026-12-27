@@ -15,7 +15,9 @@ mod workflows;
 use jiff::Timestamp;
 
 use super::data::{ago, key};
-use crate::domain::{Content, Job, Person, PrId, Repo, RepoRight, Run, SeenCommit, Sha, Subject};
+use crate::domain::{
+    Content, Job, Owners, Person, PrId, Repo, RepoRight, Run, SeenCommit, Sha, Subject, ToTeam,
+};
 use crate::ports::{GitHubData, PortError};
 
 const REPO: &str = "shop/billing-api";
@@ -122,6 +124,14 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         Subject::Deployments { repo, run } => {
             let run = find_run(data, repo, *run);
             run.map(|run| Content::Deployments(deployments::of(run)))
+        }
+        Subject::ToTeam(pr) => {
+            let owners = Owners {
+                names: vec!["@shop/payments".into()],
+                unread: None,
+            };
+            let team = ToTeam { owners, work: None };
+            find(data, pr).map(|_| Content::ToTeam(Box::new(team)))
         }
         Subject::Work(_)
         | Subject::Proofs(_)

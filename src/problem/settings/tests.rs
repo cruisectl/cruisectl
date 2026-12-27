@@ -201,6 +201,7 @@ failed = false
         lines,
         [
             "Jira: set up, without a board",
+            "Issues of GitHub: not set up",
             "GitHub: another host, without a user, own login",
             "AI for texts: copilot, claude with a model, 1 variable",
             "Stories that AI writes: drafts in 2, created at once in 1, not set in 0 of the repos",
@@ -224,6 +225,21 @@ failed = false
             "Repo 2: no agent",
         ]
     );
+}
+
+#[test]
+fn issues_as_stories_are_only_counted() {
+    let of = |text: &str| {
+        let lines = lines(text);
+        assert_eq!(lines[0], "Jira: not set up");
+        assert!(!lines.concat().contains("secret"), "{lines:?}");
+        lines[1].clone()
+    };
+    assert_eq!(of(""), "Issues of GitHub: not set up");
+    let one = "[issues]\nrepos = [\"secret/one\"]\n";
+    assert_eq!(of(one), "Issues of GitHub: of 1 repo, without a Project");
+    let two = "[issues]\nrepos = [\"secret/one\", \"secret/two\"]\nproject = \"secret/7\"\n";
+    assert_eq!(of(two), "Issues of GitHub: of 2 repos, with a Project");
 }
 
 /// A list of its own would not have the next one.
