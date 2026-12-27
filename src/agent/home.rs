@@ -15,9 +15,10 @@ use uuid::Uuid;
 
 use super::about;
 use super::account;
+use super::codex;
 use super::copy::StepCopy;
+use super::opencode::{self, HAD_KEY};
 use super::plain::{self, is_file_with_text};
-use super::{codex, opencode};
 use crate::ai::Program;
 use crate::domain::work::WorkId;
 use crate::files;
@@ -247,7 +248,13 @@ pub(super) fn delete_unused(folders: &Folders, work: &WorkId, conversation: Uuid
         let _ = fs::remove_dir(own.join(name));
     }
     let _ = fs::remove_dir(&own);
-    let _ = own.parent().map(fs::remove_dir);
+    let work = folders.of_work(work);
+    let is_other = |one: io::Result<fs::DirEntry>| one.is_ok_and(|one| one.file_name() != HAD_KEY);
+    // The mark is only about conversations that are there.
+    if work.read_dir().is_ok_and(|mut all| !all.any(is_other)) {
+        let _ = fs::remove_file(work.join(HAD_KEY));
+    }
+    let _ = fs::remove_dir(work);
 }
 
 /// Whether the program surely has nothing of this conversation any more. An agent
