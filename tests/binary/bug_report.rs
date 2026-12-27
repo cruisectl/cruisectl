@@ -3,13 +3,16 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::SystemTime;
 
 use cruisectl::paths::Profile;
+use rustix::process::{Pid, Signal, kill_process};
+use uuid::Uuid;
 
-use super::home::Home;
+use super::home::{Home, until};
 use super::restart::{When, old_engine};
 use super::text;
 
@@ -214,17 +217,57 @@ fn the_report_is_apart_from_what_to_do_with_it() {
 
 #[test]
 fn it_works_without_a_home_folder() {
+    // The system knows the folder of this user anyway, so only a profile that nobody has
+    // keeps this away from the real settings and the real engine.
+    let profile = Uuid::new_v4().simple().to_string();
     let output = Command::new(env!("CARGO_BIN_EXE_cruisectl"))
-        .arg("bug-report")
+        .args(["bug-report", "--profile", &profile])
         .env_clear()
         .env("HOME", "")
         .stdin(Stdio::null())
         .output()
         .expect("should run");
 
-    // Some systems know the folder without the variable, then it is read from there.
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
     assert!(text(&output.stdout).contains("## Settings\n"));
+}
+
+/// They lead groups of their own, so the terminal doesn't reach them.
+#[test]
+fn whoever_stops_it_stops_the_programs_too() {
+    for signal in [Signal::INT, Signal::TERM, Signal::HUP] {
+        let home = Home::new();
+        let programs = home.path().join("programs");
+        fs::create_dir(&programs).expect("create");
+        let write = "printf '%s\\n' '#!/bin/sh' 'sleep 1000' >\"$1\" && chmod 700 \"$1\"";
+        let done = Command::new("/bin/sh")
+            .args(["-c", write, "sh"])
+            .arg(programs.join("git"))
+            .status();
+        assert!(done.expect("should run").success());
+        let path = format!("{}:/usr/bin:/bin", programs.display());
+        let mut child = Command::new(home.program())
+            .arg("bug-report")
+            .env_clear()
+            .envs(home.env())
+            .env("PATH", path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("should start");
+        // The report, the script and what it runs. Others may be there for a moment.
+        until("the program hangs", || home.has_running("sleep\x001000\0"));
+
+        let id = Pid::from_child(&child);
+        kill_process(id, signal).expect("should get it");
+
+        let status = child.wait().expect("should end");
+        assert_eq!(status.signal(), Some(signal.as_raw()));
+        until("the program is gone", || {
+            !home.has_running("sleep\x001000\0")
+        });
+    }
 }
 
 #[test]

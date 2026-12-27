@@ -27,6 +27,7 @@ pub(super) fn sources_with(variables: &[(&str, &str)]) -> Sources {
         system: vec!["/missing".into()],
         kernel: "/missing".into(),
         size: None,
+        started: Started::default(),
     }
 }
 
@@ -163,6 +164,32 @@ fn a_part_that_hangs_or_crashes_is_named() {
     let part = crashes.end(Instant::now() + Duration::from_secs(30));
     let line = "\n## Data\n\n- couldn't be read: something went wrong in cruisectl\n";
     assert_eq!(part.to_string(), line);
+}
+
+/// The hook is for the whole process, so it gets one of its own.
+#[test]
+#[ignore = "started by the next test, in a process of its own"]
+#[expect(clippy::panic, reason = "this is what it is about")]
+fn report_that_crashes() {
+    hide_crashes();
+    let part = look("Data", &sources_with(&[]), |_| panic!("secret"));
+    print!("{}", part.end(Instant::now() + Duration::from_secs(30)));
+}
+
+/// The message could quote anything, and somebody may copy all that the terminal shows.
+#[test]
+fn a_crash_says_only_where_it_was() {
+    let test = "problem::tests::report_that_crashes";
+    let output = Command::new(std::env::current_exe().expect("this program"))
+        .args(["--exact", test, "--ignored", "--nocapture"])
+        .output()
+        .expect("should run");
+
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let line = "- couldn't be read: something went wrong in cruisectl at src/problem/tests.rs:";
+    assert!(said.contains(line), "{said}");
+    let all = said + &String::from_utf8_lossy(&output.stderr);
+    assert!(!all.contains("secret"), "{all}");
 }
 
 #[test]

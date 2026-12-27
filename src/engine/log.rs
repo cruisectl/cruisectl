@@ -174,30 +174,41 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// The end of the newest files, oldest first.
-pub(crate) fn recent(folder: &Path) -> io::Result<String> {
+/// The newest lines of the log, oldest first.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Recent {
+    pub text: String,
+    /// Whether the files have older lines too, which nobody has read.
+    pub is_cut: bool,
+}
+
+/// The end of the newest files. `None` if there is no file yet.
+pub(crate) fn recent(folder: &Path) -> io::Result<Option<Recent>> {
     let files = files(folder)?;
     let newest = &files[files.len().saturating_sub(RECENT_FILES)..];
-    newest
-        .iter()
-        .map(|file| end_of(file, RECENT_BYTES))
-        .collect()
+    let mut recent = Recent::default();
+    for file in newest {
+        let Recent { text, is_cut } = end_of(file, RECENT_BYTES)?;
+        recent.text += &text;
+        recent.is_cut |= is_cut;
+    }
+    Ok((!files.is_empty()).then_some(recent))
 }
 
 /// At most so many bytes from the end of the file, without half a line at the start.
-fn end_of(file: &Path, most: u64) -> io::Result<String> {
+fn end_of(file: &Path, most: u64) -> io::Result<Recent> {
     let mut file = File::open(file)?;
     let length = file.metadata()?.len();
+    let is_cut = length > most;
     // One byte more shows whether a line begins there.
-    let start = length.saturating_sub(most + 1);
-    file.seek(SeekFrom::Start(start))?;
+    file.seek(SeekFrom::Start(length.saturating_sub(most + 1)))?;
     let mut bytes = Vec::new();
     file.take(most + 1).read_to_end(&mut bytes)?;
-    let text = String::from_utf8_lossy(&bytes);
-    if length <= most {
-        return Ok(text.into_owned());
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if is_cut {
+        text = text.split_once('\n').map_or("", |(_, rest)| rest).into();
     }
-    Ok(text.split_once('\n').map_or("", |(_, rest)| rest).into())
+    Ok(Recent { text, is_cut })
 }
 
 /// The end of the log at one moment, to tell later what is new.
@@ -357,6 +368,12 @@ mod tests {
         assert_eq!(hidden.list().len(), 2);
     }
 
+    fn read_recent(folder: &TempDir) -> String {
+        let recent = recent(folder.path()).expect("read").expect("a file");
+        assert!(!recent.is_cut);
+        recent.text
+    }
+
     #[test]
     fn an_entry_says_where_it_comes_from() {
         let folder = TempDir::new().expect("temp dir");
@@ -364,7 +381,7 @@ mod tests {
             tracing::warn!("a text");
         });
 
-        let text = recent(folder.path()).expect("read");
+        let text = read_recent(&folder);
         let (_, entry) = text.split_once(" WARN ").expect("its level");
         let line = entry.strip_prefix("src/engine/log.rs:").expect("its place");
         let (line, message) = line.split_once(": ").expect("a message");
@@ -381,7 +398,7 @@ mod tests {
             .expect("write");
         log.write_all(b"next\n").expect("write");
 
-        let text = recent(folder.path()).expect("read");
+        let text = read_recent(&folder);
         assert_eq!(text, "one\n    2026-12-01 ERROR two\n    three\nnext\n");
     }
 
@@ -394,7 +411,7 @@ mod tests {
             writeln!(log, "day {day}").expect("write");
         }
 
-        assert_eq!(recent(folder.path()).expect("read"), "day 2\nday 3\n");
+        assert_eq!(read_recent(&folder), "day 2\nday 3\n");
     }
 
     #[test]
@@ -402,7 +419,7 @@ mod tests {
         let folder = TempDir::new().expect("temp dir");
         let file = folder.path().join("a");
         fs::write(&file, "one\ntwo\nthree\n").expect("write");
-        let end = |most| end_of(&file, most).expect("read");
+        let end = |most| end_of(&file, most).expect("read").text;
 
         assert_eq!(end(6), "three\n");
         assert_eq!(end(7), "three\n");

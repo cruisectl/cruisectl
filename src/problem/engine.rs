@@ -44,28 +44,35 @@ fn about_lock(error: &LockError) -> Words {
     }
 }
 
+/// Why an engine that runs couldn't be asked.
+fn about_error(error: &ClientError) -> Words {
+    match error {
+        ClientError::Connect { path: _, source } => {
+            Words::of(&[&"running, but it can't be reached: ", &source.kind()])
+        }
+        ClientError::Lock(error) => about_lock(error),
+        _ => NO_ANSWER.into(),
+    }
+}
+
 async fn ask(end: Instant, paths: &Paths, now: Timestamp) -> Part {
     let mut client = match timeout_at(end, connect(paths)).await {
         Ok(Ok(Some(client))) => client,
         // It has stopped just now.
         Ok(Ok(None)) => return Part::only(TITLE, "not running"),
-        Ok(Err(ClientError::Connect { path: _, source })) => {
-            let why = Words::of(&[&"running, but it can't be reached: ", &source.kind()]);
-            return Part::only(TITLE, why);
-        }
-        Ok(Err(ClientError::Lock(error))) => return Part::only(TITLE, about_lock(&error)),
-        Ok(Err(_)) | Err(_) => return Part::only(TITLE, NO_ANSWER),
+        Ok(Err(error)) => return Part::only(TITLE, about_error(&error)),
+        Err(_) => return Part::only(TITLE, NO_ANSWER),
     };
     let mut part = Part::new(TITLE);
-    while let Ok(Some(message)) = timeout_at(end, client.next()).await {
-        match message {
-            ToUi::Welcome {
+    let why = loop {
+        match timeout_at(end, client.next()).await {
+            Ok(Some(ToUi::Welcome {
                 protocol,
                 version,
                 busy,
-            } => {
+            })) => {
                 part.say("State", "running");
-                let version = Version::find(&version);
+                let version = Version::find_exact(&version);
                 let version = version.map_or("not known".into(), |x| Words::of(&[&x]));
                 part.say("Version", version);
                 part.say("Running sessions", Words::of(&[&busy]));
@@ -77,17 +84,17 @@ async fn ask(end: Instant, paths: &Paths, now: Timestamp) -> Part {
                 }
                 part.say("Protocol", Words::of(&[&protocol]));
             }
-            ToUi::Snapshot(snapshot) => {
+            Ok(Some(ToUi::Snapshot(snapshot))) => {
                 tell(&mut part, &snapshot, now);
                 return part;
             }
-            _ => {}
+            Ok(Some(ToUi::Bye)) => break "the engine is stopping right now",
+            Ok(Some(_)) => {}
+            Ok(None) => break "the engine hung up",
+            Err(_) => break "there was no answer in time",
         }
-    }
-    if part.lines.is_empty() {
-        return Part::only(TITLE, NO_ANSWER);
-    }
-    part.say("Its data", "couldn't be read: there was no answer in time");
+    };
+    part.say("Its data", Words::of(&[&"couldn't be read: ", &why]));
     part
 }
 
@@ -132,6 +139,7 @@ mod tests {
     use super::super::tests::paths;
     use super::*;
     use crate::domain::fixtures;
+    use crate::protocol::{ToEngine, read_frame, write_frame};
 
     fn lines(paths: &Paths) -> Vec<String> {
         let part = part_within(Duration::from_millis(300), paths, Timestamp::now());
@@ -155,6 +163,78 @@ mod tests {
         let place = format!("{}\n{}\n", Uuid::new_v4(), socket.display());
         fs::write(&paths.lock, place).expect("write");
         assert_eq!(lines(&paths), ["running, but it didn't answer in time"]);
+    }
+
+    /// Greets one client, says this and hangs up. It runs as long as the file is open.
+    fn engine_that_says(paths: &Paths, last: Option<ToUi>) -> File {
+        fs::create_dir_all(&paths.data_dir).expect("create");
+        let lock = File::create(&paths.lock).expect("create");
+        lock.try_lock().expect("free");
+        let socket = paths.data_dir.join("s");
+        let listens = UnixListener::bind(&socket).expect("bind");
+        let place = format!("{}\n{}\n", Uuid::new_v4(), socket.display());
+        fs::write(&paths.lock, place).expect("write");
+        std::thread::spawn(move || {
+            let (client, _) = listens.accept().expect("accept");
+            client.set_nonblocking(true).expect("should set");
+            let runtime = Builder::new_current_thread().enable_all().build();
+            runtime.expect("runtime").block_on(async {
+                let mut client = tokio::net::UnixStream::from_std(client).expect("stream");
+                let hello: Option<ToEngine> = read_frame(&mut client).await.expect("read");
+                assert!(hello.is_some());
+                let welcome = ToUi::Welcome {
+                    protocol: PROTOCOL,
+                    version: "1.2.3".into(),
+                    busy: 0,
+                };
+                for message in [Some(welcome), last].iter().flatten() {
+                    write_frame(&mut client, message).await.expect("write");
+                }
+            });
+        });
+        lock
+    }
+
+    #[test]
+    fn an_engine_that_goes_away_did_not_take_too_long() {
+        let cases = [
+            (None, "Its data: couldn't be read: the engine hung up"),
+            (
+                Some(ToUi::Bye),
+                "Its data: couldn't be read: the engine is stopping right now",
+            ),
+        ];
+        for (last, expected) in cases {
+            let folder = TempDir::new().expect("temp dir");
+            let paths = paths(folder.path());
+            let _runs = engine_that_says(&paths, last);
+
+            let part = part_within(Duration::from_secs(30), &paths, Timestamp::now());
+
+            let line = part.lines.last().expect("a line").to_string();
+            assert_eq!(line, expected);
+            assert_eq!(part.lines[0].to_string(), "State: running");
+        }
+    }
+
+    #[test]
+    fn an_engine_that_can_not_be_reached_is_told_from_a_slow_one() {
+        let source = std::io::ErrorKind::PermissionDenied.into();
+        let path = "/secret".into();
+        let cases = [
+            (
+                ClientError::Connect { path, source },
+                "running, but it can't be reached: permission denied",
+            ),
+            (ClientError::NoAnswer, NO_ANSWER),
+            (
+                ClientError::Lock(LockError::Unsupported("/secret".into())),
+                "couldn't be read: the disk has no locks",
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(about_error(&error).to_string(), expected);
+        }
     }
 
     #[test]

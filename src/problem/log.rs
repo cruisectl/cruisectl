@@ -9,19 +9,19 @@ use jiff::Timestamp;
 
 use super::place::Place;
 use super::{Part, Words};
-use crate::engine::log::{CRASH, CRASH_FILE, recent};
+use crate::engine::log::{CRASH, CRASH_FILE, Recent, recent};
 use crate::paths::Paths;
 
 pub(super) const TITLE: &str = "Last errors of the engine";
+const NO_LOG: &str = "there is no log yet";
 /// The newest ones say the most.
 const MOST: usize = 20;
 
 pub(super) fn part(paths: &Paths) -> Part {
     match recent(&paths.log_dir) {
-        Ok(text) => read(&text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            Part::only(TITLE, "there is no log yet")
-        }
+        Ok(Some(recent)) => read(&recent),
+        Ok(None) => Part::only(TITLE, NO_LOG),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Part::only(TITLE, NO_LOG),
         Err(error) => Part::only(TITLE, Words::unread(error.kind())),
     }
 }
@@ -43,10 +43,10 @@ enum Line {
     Unknown,
 }
 
-fn read(text: &str) -> Part {
+fn read(recent: &Recent) -> Part {
     let mut all: Vec<Trouble> = Vec::new();
     let mut unknown = 0_usize;
-    for line in text.lines() {
+    for line in recent.text.lines() {
         match line_of(line) {
             Line::Trouble(new) => {
                 let same = |old: &Trouble| old.kind == new.kind && old.place == new.place;
@@ -67,12 +67,16 @@ fn read(text: &str) -> Part {
     if older > 0 {
         part.say("Older ones that are left out", Words::of(&[&older]));
     }
-    if all.is_empty() && unknown == 0 {
+    if all.is_empty() && unknown == 0 && !recent.is_cut {
         part.lines
             .push("none in the last two files of the log".into());
     }
     if unknown > 0 {
         part.say("Lines that couldn't be read", Words::of(&[&unknown]));
+    }
+    if recent.is_cut {
+        let why = "The log is long, so only its newest lines were read";
+        part.lines.push(why.into());
     }
     part
 }
@@ -134,10 +138,23 @@ fn place_and_message(text: &str) -> Option<(Place, &str)> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::super::tests::{paths, write};
     use super::*;
 
     fn lines(text: &str) -> Vec<String> {
-        read(text).lines.iter().map(ToString::to_string).collect()
+        let recent = Recent {
+            text: text.into(),
+            is_cut: false,
+        };
+        read(&recent)
+            .lines
+            .iter()
+            .map(ToString::to_string)
+            .collect()
     }
 
     #[test]
@@ -208,6 +225,42 @@ secret
 ";
         assert_eq!(lines(text), ["Lines that couldn't be read: 4"]);
         assert_eq!(lines(""), ["none in the last two files of the log"]);
+    }
+
+    #[test]
+    fn a_log_without_a_file_is_not_there_yet() {
+        let folder = TempDir::new().expect("temp dir");
+        let paths = paths(folder.path());
+        let said = || part(&paths).to_string();
+        assert!(said().contains("\n- there is no log yet\n"), "{}", said());
+
+        fs::create_dir_all(&paths.log_dir).expect("create");
+        assert!(said().contains("\n- there is no log yet\n"), "{}", said());
+    }
+
+    /// The error at the start isn't seen any more.
+    #[test]
+    fn a_log_that_is_not_read_as_a_whole_says_so() {
+        let folder = TempDir::new().expect("temp dir");
+        let paths = paths(folder.path());
+        let error = "2026-12-01T10:20:00Z ERROR src/a.rs:1: x\n";
+        let quiet = "2026-12-01T10:20:00Z  INFO src/a.rs:2: x\n".repeat(40_000);
+        let log = paths.log_dir.join("engine-2026-12-01.log");
+        let said = || {
+            let part = part(&paths);
+            let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
+            lines
+        };
+        let left_out = "The log is long, so only its newest lines were read";
+
+        write(&log, &format!("{error}{quiet}"));
+        assert_eq!(said(), [left_out]);
+
+        write(&log, &format!("{quiet}{error}"));
+        assert_eq!(
+            said(),
+            ["2026-12-01 10:20 UTC, error at src/a.rs:1", left_out]
+        );
     }
 
     #[test]

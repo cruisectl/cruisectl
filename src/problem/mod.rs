@@ -3,7 +3,7 @@
 //! The report holds only what cruisectl itself chose: words from this code and
 //! numbers. A text from outside, such as a name, a path, an address or a message in
 //! the log, never gets in. It becomes a number or one of our words, or is left out. So
-//! there is nothing to black out, and nothing that could be missed. [`Harmless`] lets
+//! there is nothing to black out, and nothing that could be missed. [`Words`] lets
 //! the compiler watch over that.
 
 mod data;
@@ -12,24 +12,28 @@ mod log;
 mod place;
 mod programs;
 mod settings;
+mod started;
 mod system;
 mod terminal;
 #[cfg(test)]
 mod tests;
+mod words;
 
+use std::cell::RefCell;
 use std::fmt::{self, Display};
-use std::io;
+use std::panic::{self, AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 
-use crate::ai::Version;
 use crate::engine::blocking::{NoAnswer, begin};
 use crate::paths::{PathError, Paths, Profile};
 use place::Place;
+pub use started::Started;
+use words::{Harmless, Words, known};
 
 /// For everything together. A disk or a program that hangs may be the problem.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -50,68 +54,8 @@ pub struct Sources {
     pub kernel: PathBuf,
     /// Columns and rows of the terminal.
     pub size: Option<(u16, u16)>,
-}
-
-/// Something that gives nothing away, however it looks. Never implement this for a
-/// type that can hold a text from outside.
-trait Harmless: Display {}
-
-/// Only texts of this code live that long.
-impl Harmless for &'static str {}
-impl Harmless for u16 {}
-impl Harmless for u32 {}
-impl Harmless for u64 {}
-impl Harmless for usize {}
-impl Harmless for Version {}
-/// One of the texts of the standard library.
-impl Harmless for io::ErrorKind {}
-impl Harmless for Place {}
-impl Harmless for Words {}
-
-/// A text of harmless parts.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Words(String);
-
-impl Words {
-    fn of(parts: &[&dyn Harmless]) -> Self {
-        Self(parts.iter().map(ToString::to_string).collect())
-    }
-
-    fn list(all: &[Self]) -> Self {
-        let all: Vec<_> = all.iter().map(|words| words.0.as_str()).collect();
-        Self(all.join(", "))
-    }
-
-    fn yes_or_no(is_so: bool) -> Self {
-        if is_so { "yes" } else { "no" }.into()
-    }
-
-    /// When something happened, to the minute.
-    fn time(at: Timestamp) -> Self {
-        Self(at.strftime("%Y-%m-%d %H:%M UTC").to_string())
-    }
-
-    fn unread(why: io::ErrorKind) -> Self {
-        Self::of(&[&"couldn't be read: ", &why])
-    }
-}
-
-impl From<&'static str> for Words {
-    fn from(text: &'static str) -> Self {
-        Self(text.into())
-    }
-}
-
-impl Display for Words {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-/// The same text in our own list, if it is there.
-fn known(text: &str, list: &[&'static str]) -> &'static str {
-    let found = list.iter().find(|known| **known == text);
-    found.copied().unwrap_or("another one")
+    /// Gets the programs that the report asks for their versions.
+    pub started: Started,
 }
 
 /// A heading with what is known about it.
@@ -201,7 +145,7 @@ fn about_program(profile: &Profile) -> Part {
 /// A part that is on its way, on a thread of its own.
 struct Look {
     title: &'static str,
-    part: Result<std::sync::mpsc::Receiver<Part>, NoAnswer>,
+    part: Result<Receiver<Part>, NoAnswer>,
 }
 
 fn look(
@@ -210,22 +154,44 @@ fn look(
     part: impl FnOnce(&Sources) -> Part + Send + 'static,
 ) -> Look {
     let sources = sources.clone();
-    let part = begin(move || part(&sources));
+    let part = begin(move || {
+        // It holds nothing that somebody uses later.
+        let part = catch_unwind(AssertUnwindSafe(|| part(&sources)));
+        part.unwrap_or_else(|_| crashed(title))
+    });
     Look { title, part }
 }
 
 impl Look {
     fn end(self, end: Instant) -> Part {
         let left = end.saturating_duration_since(Instant::now());
-        let why = match self.part.map(|part| part.recv_timeout(left)) {
-            Ok(Ok(part)) => return part,
-            Ok(Err(RecvTimeoutError::Timeout)) | Err(NoAnswer) => {
-                "couldn't be read: there was no answer in time"
+        match self.part.map(|part| part.recv_timeout(left)) {
+            Ok(Ok(part)) => part,
+            Ok(Err(_)) | Err(NoAnswer) => {
+                Part::only(self.title, "couldn't be read: there was no answer in time")
             }
-            Ok(Err(RecvTimeoutError::Disconnected)) => {
-                "couldn't be read: something went wrong in cruisectl"
-            }
-        };
-        Part::only(self.title, why)
+        }
+    }
+}
+
+thread_local! {
+    /// Where this thread has crashed, if [`hide_crashes`] was called.
+    static CRASHED: RefCell<Option<Place>> = const { RefCell::new(None) };
+}
+
+/// From now on, no crash writes its message to the terminal: it can quote a text, and
+/// whoever copies the report from there would copy it too. The report says where it was.
+pub fn hide_crashes() {
+    panic::set_hook(Box::new(|crash| {
+        let place = crash.location().map(ToString::to_string);
+        CRASHED.set(place.and_then(|place| Place::read(&place)));
+    }));
+}
+
+fn crashed(title: &'static str) -> Part {
+    let why = "couldn't be read: something went wrong in cruisectl";
+    match CRASHED.take() {
+        Some(place) => Part::only(title, Words::of(&[&why, &" at ", &place])),
+        None => Part::only(title, why),
     }
 }

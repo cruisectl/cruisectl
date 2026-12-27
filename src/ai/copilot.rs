@@ -140,6 +140,15 @@ impl Copilot {
     }
 }
 
+/// Without our own folder for its settings.
+pub(super) fn version() -> Launch {
+    let arguments = OPTIONS.into_iter().chain(["--version"]);
+    Launch {
+        arguments: arguments.map(String::from).collect(),
+        ..Launch::default()
+    }
+}
+
 impl Writer for Copilot {
     fn version(&self) -> Launch {
         self.launch(["--version"])

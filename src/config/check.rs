@@ -3,7 +3,7 @@
 mod ai;
 mod github;
 mod network;
-mod repo;
+pub(super) mod repo;
 mod templates;
 pub(super) mod tools;
 mod work_loop;

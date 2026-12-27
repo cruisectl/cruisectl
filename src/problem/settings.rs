@@ -4,8 +4,8 @@ use std::fs;
 
 use super::{Part, Sources, Words, known};
 use crate::config::{
-    AgentEntry, AiConfig, Config, ConfigProblem, DEFAULT_BRANCH, GitHubConfig, JiraConfig,
-    LoopConfig, RepoConfig, TokenFrom,
+    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
+    GitHubConfig, JiraConfig, LoopConfig, RepoConfig, TokenFrom,
 };
 use crate::domain::Effort;
 use crate::files::is_missing;
@@ -80,6 +80,9 @@ fn about(config: &Config) -> Part {
     part.say("Jira", about_jira(jira.as_ref()));
     part.say("GitHub", about_github(github));
     part.say("AI for texts", about_ai(ai));
+    if !ai.projects.is_empty() {
+        part.say("Stories that AI writes", about_stories(&ai.projects));
+    }
     part.say("Limits for agents", about_loop(*of_loop));
     part.say("Mouse", Words::yes_or_no(*mouse));
     let leave = if leave_terminal.is_some() {
@@ -160,7 +163,7 @@ fn about_ai(ai: &AiConfig) -> Words {
     let AiConfig {
         programs,
         variables,
-        // The entries of the repos say the same.
+        // They have a line of their own.
         projects: _,
     } = ai;
     let programs = programs
@@ -170,10 +173,33 @@ fn about_ai(ai: &AiConfig) -> Words {
     Words::list(&[programs, variables])
 }
 
+/// These are also the repos whose folder is missing.
+fn about_stories(repos: &[AiProject]) -> Words {
+    let stories = repos.iter().map(|repo| {
+        let AiProject {
+            // The repos say this themselves.
+            jira_projects: _,
+            agents: _,
+            stories,
+        } = repo;
+        *stories
+    });
+    let stories: Vec<_> = stories.collect();
+    let count = |what| stories.iter().filter(|stories| **stories == what).count();
+    let drafts = count(Some(AiStories::Draft));
+    let created = count(Some(AiStories::Create));
+    let silent = count(None);
+    Words::list(&[
+        Words::of(&[&"drafts in ", &drafts]),
+        Words::of(&[&"created at once in ", &created]),
+        Words::of(&[&"not set in ", &silent, &" of the repos"]),
+    ])
+}
+
 /// Those that cruisectl knows, and whether a model is chosen.
 fn agents(all: &[AgentEntry]) -> Words {
     let all = all.iter().map(|AgentEntry { name, model }| {
-        let name = known(name, &["claude", "copilot", "gemini", "opencode"]);
+        let name = known(name, &AGENTS);
         let model = if model.is_some() { " with a model" } else { "" };
         Words::of(&[&name, &model])
     });
@@ -271,109 +297,4 @@ fn about_repo(repo: &RepoConfig) -> Words {
 }
 
 #[cfg(test)]
-mod tests {
-    use tempfile::TempDir;
-
-    use super::super::tests::{paths, sources_with, write};
-    use super::*;
-
-    fn lines(text: &str) -> Vec<String> {
-        let folder = TempDir::new().expect("temp dir");
-        for repo in ["secret-one", "secret-two"] {
-            fs::create_dir_all(folder.path().join(repo).join(".git")).expect("create");
-        }
-        let paths = paths(folder.path());
-        write(&paths.config_file, text);
-        let mut sources = sources_with(&[]);
-        sources.home = Some(folder.path().into());
-        let part = part(&sources, &paths);
-        part.lines.iter().map(ToString::to_string).collect()
-    }
-
-    #[test]
-    fn missing_or_unreadable_settings_are_said() {
-        let folder = TempDir::new().expect("temp dir");
-        let paths = paths(folder.path());
-        let said = || part(&sources_with(&[]), &paths).lines[0].to_string();
-        assert_eq!(said(), "there are none yet");
-
-        fs::create_dir_all(&paths.config_file).expect("create");
-        assert_eq!(said(), "couldn't be read: is a directory");
-    }
-
-    #[test]
-    fn mistakes_are_shown_only_with_their_lines() {
-        let text = "[jira]\nsite = \"secret/\"\nemail = \"secret\"\nsecret = 1\nsecret = 1\n";
-        assert_eq!(lines(text), ["1 mistake, on line 5"]);
-        let text = "[jira]\nsite = \"secret/\"\nemail = \"secret\"\nsecret = 1\n";
-        assert_eq!(lines(text), ["3 mistakes, on lines 2, 3, 4"]);
-        let text = "jira = { site = \"secret/\", email = \"secret\" }\n";
-        assert_eq!(lines(text), ["2 mistakes, on line 1"]);
-    }
-
-    #[test]
-    fn many_mistakes_do_not_fill_the_report() {
-        let text: String = (0..23).map(|at| format!("secret{at} = 1\n")).collect();
-        let said = lines(&text).concat();
-        assert!(said.starts_with("23 mistakes, on lines 1, 2, 3,"), "{said}");
-        assert!(said.ends_with(", 20, 3 more"), "{said}");
-    }
-
-    #[test]
-    fn settings_become_numbers_and_words_of_ours() {
-        let lines = lines(
-            r#"
-mouse = false
-[jira]
-site = "secret.atlassian.net"
-email = "secret@example.com"
-board = 7771
-[github]
-user = "secret"
-login = "gh"
-ai_reviewers = ["secret"]
-[loop]
-agents = 3
-[ai]
-programs = ["claude"]
-[keys]
-help = ["secret"]
-[[repos]]
-path = "~/secret-one"
-github = "secret/secret"
-jira_projects = ["SECRET"]
-agents = ["claude"]
-agent = "claude"
-test = "secret"
-[[repos]]
-path = "~/secret-two"
-[[repos]]
-path = "~/secret-gone"
-github = "secret/gone"
-"#,
-        );
-        let has = |line: &str| assert!(lines.iter().any(|x| x == line), "{line}: {lines:#?}");
-        has("Jira: set up, with a board");
-        has("GitHub: github.com, with a user, login from gh, 1 more AI that reviews");
-        has("Mouse: no");
-        has("Own keys: 1, with 1 mistake");
-        has("Warnings: 1");
-        has("Repos: 2");
-        has("Repos of GitHub without their folder: 1");
-        has("AI for texts: claude, 0 variables");
-        has("Repo 1: claude, a name on GitHub, a chosen agent, a test, 1 project in Jira");
-        has("Repo 2: no agent");
-        assert!(
-            !lines.concat().to_lowercase().contains("secret"),
-            "{lines:?}"
-        );
-        assert!(!lines.concat().contains("777"), "{lines:?}");
-    }
-
-    #[test]
-    fn nothing_set_is_said_too() {
-        let lines = lines("");
-        assert_eq!(lines[0], "Jira: not set up");
-        assert!(lines.contains(&"Own keys: 0".to_string()), "{lines:?}");
-    }
-}
+mod tests;

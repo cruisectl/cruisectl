@@ -5,7 +5,7 @@ use toml::de::{DeTable, DeValue};
 use super::{Checker, Value, suggestion};
 use crate::config::{AgentEntry, AiProject, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home};
 
-const AGENTS: [&str; 4] = ["claude", "copilot", "gemini", "opencode"];
+pub const AGENTS: [&str; 4] = ["claude", "copilot", "gemini", "opencode"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";

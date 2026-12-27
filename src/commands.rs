@@ -72,9 +72,7 @@ pub fn run(cli: &Cli) -> ExitCode {
     }
     // It has to work without a home folder.
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(cli)) {
-        let sources = bug_report::sources(&profile);
-        let result = bug_report::print(&sources, &mut io::stdout(), &mut io::stderr());
-        return end(result);
+        return end(bug_report::run(&profile));
     }
     let result = profile_of(cli)
         .and_then(|profile| Ok((Paths::for_profile(&profile)?, profile)))

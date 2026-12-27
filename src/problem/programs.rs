@@ -5,17 +5,17 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::runtime::Builder;
+use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout, timeout_at};
 
-use super::{Part, Sources, Words};
+use super::{Part, Sources, Started, Words};
 use crate::agent::has_login;
-use crate::ai::{Program, Version};
+use crate::ai::{Environment, Program, Version, version_question};
 use crate::cli::Service;
-use crate::pty::find_bwrap;
+use crate::pty::{find_bwrap, watch_exit};
 use crate::secrets::{from_env, variable};
 
 pub(super) const TITLE: &str = "Programs and logins";
@@ -39,14 +39,23 @@ pub(super) fn part(sources: &Sources) -> Part {
 fn part_within(patience: Duration, sources: &Sources) -> Part {
     let mut part = Part::new(TITLE);
     let path = (sources.variables)("PATH").unwrap_or_default();
-    let programs = NAMES.map(|name| match name {
-        // Only there does cruisectl look for it.
-        "bwrap" => find_bwrap(),
-        name => find(&path, name),
+    let environment = Environment::of_this_process();
+    let commands = NAMES.iter().map(|name| {
+        let program = match *name {
+            // Only there does cruisectl look for it.
+            "bwrap" => find_bwrap(),
+            name => find(&path, name),
+        };
+        program.map(|program| question(&program, name, &environment))
     });
+    let commands = commands.collect();
     match Builder::new_current_thread().enable_all().build() {
         Ok(runtime) => {
-            let answers = runtime.block_on(ask_all(Instant::now() + patience, programs));
+            let answers = runtime.block_on(ask_all(
+                Instant::now() + patience,
+                &sources.started,
+                commands,
+            ));
             for (name, answer) in NAMES.into_iter().zip(answers) {
                 part.say(name, answer);
             }
@@ -81,15 +90,17 @@ fn find(path: &str, name: &str) -> Option<PathBuf> {
     })
 }
 
-async fn ask_all<const N: usize>(end: Instant, programs: [Option<PathBuf>; N]) -> Vec<Words> {
-    let asked = programs.map(|program| {
+async fn ask_all(end: Instant, started: &Started, commands: Vec<Option<Command>>) -> Vec<Words> {
+    let asked = commands.into_iter().map(|command| {
+        let started = started.clone();
         tokio::spawn(async move {
-            match program {
-                Some(program) => ask(end, &program).await,
+            match command {
+                Some(command) => ask(end, &started, command).await,
                 None => "not found".into(),
             }
         })
     });
+    let asked: Vec<_> = asked.collect();
     let mut answers = Vec::new();
     for answer in asked {
         answers.push(
@@ -101,19 +112,35 @@ async fn ask_all<const N: usize>(end: Instant, programs: [Option<PathBuf>; N]) -
     answers
 }
 
-async fn ask(end: Instant, program: &Path) -> Words {
+/// The question which version it is, without what the program doesn't need to know.
+fn question(program: &Path, name: &str, environment: &Environment) -> Command {
     let mut command = Command::new(program);
-    // It leads a group, so that it can be ended with its children.
-    command.arg("--version").current_dir("/").process_group(0);
-    command.stdin(Stdio::null()).stderr(Stdio::null());
-    command.stdout(Stdio::piped()).kill_on_drop(true);
-    for service in [Service::Jira, Service::Github] {
-        command.env_remove(variable(service));
+    let of_agents = Program::ALL.into_iter().find(|one| one.command() == name);
+    if let Some(program) = of_agents {
+        let (arguments, variables) = version_question(program, environment);
+        command.args(arguments).env_clear().envs(variables);
+    } else {
+        command.arg("--version").env("GH_NO_UPDATE_NOTIFIER", "1");
+        for service in [Service::Jira, Service::Github] {
+            command.env_remove(variable(service));
+        }
     }
-    let mut child = match command.spawn() {
-        Ok(child) => child,
+    command
+}
+
+async fn ask(end: Instant, started: &Started, mut command: Command) -> Words {
+    command.current_dir("/").kill_on_drop(true);
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    command.stdout(Stdio::piped());
+    let (mut child, group) = match started.start(&mut command) {
+        Ok(started) => started,
         Err(error) => return Words::of(&[&"there, but it didn't start: ", &error.kind()]),
     };
+    let (sender, exited) = oneshot::channel();
+    // Without this, it is ended at once, but only after it has closed its output.
+    let _ = watch_exit(group, move || {
+        let _ = sender.send(());
+    });
     let mut text = Vec::new();
     let mut is_late = false;
     if let Some(output) = child.stdout.take() {
@@ -122,15 +149,10 @@ async fn ask(end: Instant, program: &Path) -> Words {
         // What came before counts: a child of it can keep the output open.
         is_late = read.await.is_err();
     }
-    if is_late || timeout_at(end, child.wait()).await.is_err() {
-        // Nobody has waited for it, so the number still is its own.
-        let id = child.id().and_then(|id| i32::try_from(id).ok());
-        if let Some(group) = id.and_then(Pid::from_raw) {
-            let _ = kill_process_group(group, Signal::KILL);
-        }
-        let _ = timeout(LAST_WAIT, child.wait()).await;
-    }
-    match Version::find(&String::from_utf8_lossy(&text)) {
+    let _ = timeout_at(end, exited).await;
+    started.end(group);
+    let _ = timeout(LAST_WAIT, child.wait()).await;
+    match Version::find_exact(&String::from_utf8_lossy(&text)) {
         Some(version) => Words::of(&[&version]),
         None if is_late => "there, but it didn't answer in time".into(),
         None => "there, but it didn't tell its version".into(),
@@ -142,7 +164,7 @@ mod tests {
     use std::fs;
     use std::time::Instant;
 
-    use rustix::process::test_kill_process;
+    use rustix::process::{Pid, test_kill_process};
     use tempfile::TempDir;
 
     use super::super::tests::{program, sources_with};
@@ -165,11 +187,7 @@ mod tests {
         program(&folder, "git", "echo git secret version 2.43.0 secret");
         program(&folder, "claude", "echo secret");
         program(&folder, "copilot", "echo $1 1.0.0 $PWD >&2");
-        program(
-            &folder,
-            "opencode",
-            "[ \"$1 $PWD\" = '--version /' ] && echo 1.2.3",
-        );
+        program(&folder, "opencode", "[ \"$PWD\" = / ] && echo 1.2.3");
         fs::write(folder.path().join("gh"), "not a program").expect("write");
 
         let lines = lines(LONG, &folder, &[]);
@@ -187,6 +205,82 @@ mod tests {
                 "opencode: 1.2.3".to_string(),
             ]
         );
+    }
+
+    /// Such as from a script around it that says which proxy it uses.
+    #[test]
+    fn an_address_is_no_version() {
+        let folder = TempDir::new().expect("temp dir");
+        program(
+            &folder,
+            "git",
+            "echo 'proxy 10.20.30.40:80'; echo 'git version 2.4.1.'",
+        );
+        program(&folder, "gh", "echo 'gh 2.4.2 by 10.20.30.40'");
+        program(&folder, "claude", "echo 10.20.30.40");
+
+        let lines = lines(LONG, &folder, &[]);
+
+        assert_eq!(lines[0], "git: 2.4.1");
+        assert_eq!(lines[1], "gh: 2.4.2");
+        assert_eq!(lines[3], "claude: there, but it didn't tell its version");
+    }
+
+    /// As everywhere else, so that none looks for an update or writes a log.
+    #[test]
+    fn programs_of_agents_get_what_keeps_them_quiet() {
+        let folder = TempDir::new().expect("temp dir");
+        for name in ["gh", "claude", "copilot", "opencode"] {
+            let file = folder.path().join(format!("{name}.saw"));
+            let script = format!("(echo \"$@\"; /usr/bin/env) >'{}'", file.display());
+            program(&folder, name, &script);
+        }
+
+        lines(LONG, &folder, &[]);
+
+        let saw = |name: &str, what: &[&str]| {
+            let file = folder.path().join(format!("{name}.saw"));
+            let text = fs::read_to_string(file).expect("it should have run");
+            for what in what {
+                assert!(text.contains(what), "{name}, {what}: {text}");
+            }
+            // Cargo sets this for tests, and nobody has said that they may see it.
+            let sees_all = text.contains("CARGO_PKG_NAME=");
+            assert_eq!(sees_all, name == "gh", "{name}: {text}");
+        };
+        saw("gh", &["GH_NO_UPDATE_NOTIFIER=1"]);
+        saw(
+            "claude",
+            &["--safe-mode", " --version\n", "DISABLE_AUTOUPDATER=1"],
+        );
+        let options = ["--no-auto-update", "--log-level=none", " --version\n"];
+        saw("copilot", &options);
+        saw(
+            "opencode",
+            &["--version\n", "OPENCODE_DISABLE_AUTOUPDATE=1"],
+        );
+    }
+
+    #[test]
+    fn a_program_can_finish_what_it_does_after_its_answer() {
+        let folder = TempDir::new().expect("temp dir");
+        let done = folder.path().join("done");
+        let script = "echo 1.2.3; exec >/dev/null; sleep 0.3; echo >";
+        program(&folder, "git", &format!("{script}'{}'", done.display()));
+
+        assert_eq!(lines(LONG, &folder, &[])[0], "git: 1.2.3");
+        assert!(done.exists());
+    }
+
+    #[test]
+    fn a_child_that_a_program_leaves_behind_is_ended() {
+        let folder = TempDir::new().expect("temp dir");
+        let pid = folder.path().join("pid");
+        let script = "echo 1.2.3; sleep 1000 >/dev/null & echo $! >";
+        program(&folder, "git", &format!("{script}'{}'", pid.display()));
+
+        assert_eq!(lines(LONG, &folder, &[])[0], "git: 1.2.3");
+        wait_until_gone(&pid);
     }
 
     /// It would depend on the folder that the user is in.
@@ -219,11 +313,16 @@ mod tests {
         assert_eq!(lines[3], "claude: 1.2.3");
         assert_eq!(lines[4], "copilot: there, but it didn't answer in time");
         assert_eq!(lines[5], "opencode: there, but it didn't tell its version");
-        let pid = fs::read_to_string(pid).expect("it should have started");
+        wait_until_gone(&pid);
+    }
+
+    /// Looks for the process whose number is in this file.
+    fn wait_until_gone(file: &Path) {
+        let pid = fs::read_to_string(file).expect("it should have started");
         let child = Pid::from_raw(pid.trim().parse().expect("a number")).expect("a pid");
         let end = Instant::now() + LONG;
         while test_kill_process(child).is_ok() {
-            assert!(Instant::now() < end, "it should be gone with its children");
+            assert!(Instant::now() < end, "it should be gone");
             std::thread::sleep(Duration::from_millis(5));
         }
     }
