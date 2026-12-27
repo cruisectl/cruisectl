@@ -12,8 +12,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
-| `Enter` | Open |
-| `Esc` | Back |
+| `Enter` | Open what is chosen |
+| `Esc` | Go back |
 | `/` | Filter or search |
 | `H` | Card left |
 | `L` | Card right |
@@ -21,10 +21,10 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `K` | Rank up |
 | `M` | Move to a sprint |
 | `o` | Open in the browser |
-| `R` | Read the story again |
+| `R` | Reload the story |
 | `w` | New story |
-| `e` | Edit |
-| `c` | Comment |
+| `e` | Edit a story or code |
+| `c` | Comment on the story |
 | `C` | Answer a comment |
 | `E` | Edit your comment |
 | `T` | Log time |
@@ -35,9 +35,12 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `x` | Stop or reject |
 | `p` | Send to the team |
 | `r` | Run again or go on |
-| `u` | Undo |
+| `u` | Undo the last change |
+| `Space` | Menu to search in |
 | `:` | Type a command |
-| `?` | All keys |
+| `?` | Show all keys |
+
+`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
 
@@ -67,6 +70,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 
 | Command | What it does |
 |---|---|
+| `:menu` | Search everything you can do, like `Space` |
 | `:work` | What needs you, and what is next |
 | `:board` | The board of the sprint, or the whole board if it has no sprints |
 | `:backlog` | The sprints and the backlog in order |
@@ -96,7 +100,7 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [keys]
-half_down = ["ctrl+d", "space"]
+half_down = ["ctrl+d", "z"]
 undo = ["U"]
 next_tab = ["g t"]
 ```

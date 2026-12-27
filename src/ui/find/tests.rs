@@ -14,7 +14,7 @@ fn among<'a>(typed: &str, texts: &[&'a str]) -> Vec<&'a str> {
         keys: &[],
     };
     let all: Vec<_> = texts.iter().map(findable).collect();
-    let found = find(typed, &all).into_iter();
+    let found = find(typed, &all).places.into_iter();
     found.map(|index| texts[index]).collect()
 }
 
@@ -35,7 +35,7 @@ fn found(typed: &str) -> Vec<Cmd> {
             .map_or(&[], |binding| &binding.keys),
     };
     let all: Vec<_> = entries.iter().map(findable).collect();
-    let found = find(typed, &all).into_iter();
+    let found = find(typed, &all).places.into_iter();
     found.map(|index| entries[index].cmd).collect()
 }
 
@@ -192,9 +192,9 @@ fn the_beginning_of_a_key_finds_all_that_begin_with_it() {
         commands: &[],
         keys,
     });
-    assert_eq!(find("ctrl+e", &all), [1, 0]);
+    assert_eq!(find("ctrl+e", &all).places, [1, 0]);
     // This is rather the start of a word.
-    assert!(find("g", &all).is_empty());
+    assert!(find("g", &all).places.is_empty());
 }
 
 #[test]
@@ -273,12 +273,13 @@ fn words_that_people_bring_along_find_it() {
         ("retry", "Run again or go on"),
         ("restart", "Run again or go on"),
         ("reply", "Answer a comment"),
+        ("write a comment", "Comment on the story"),
         ("reload", "Get the newest data now"),
-        ("update", "Edit"),
+        ("update", "Edit a story or code"),
         ("finish sprint", "Complete a sprint"),
         ("zoom", "Full screen and back"),
         ("fullscreen", "Full screen and back"),
-        ("shortcuts", "All keys"),
+        ("shortcuts", "Show all keys"),
         ("mr", "Merge a pull request"),
     ] {
         let entries = entries(BoardKind::Sprints);
@@ -355,7 +356,7 @@ fn the_keys_of_the_user_count() {
             keys: &keys,
         },
     ];
-    assert_eq!(find("ctrl+e", &all), [1]);
+    assert_eq!(find("ctrl+e", &all).places, [1]);
 }
 
 /// Pieces of what users type, and of what they may paste.
