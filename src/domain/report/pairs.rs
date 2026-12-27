@@ -1,11 +1,11 @@
 //! Finds out which entries of two sources belong together.
 
-/// For each of ours, the place of the one of theirs that belongs to it. `way` tells how far
-/// the two are apart, or `None` if they can't belong together.
+/// For each of ours, the place of the one of theirs that belongs to it. `way` tells how badly
+/// two of them fit, or `None` if they can't belong together.
 ///
-/// There are as many pairs as possible, and among all ways to do that, it is one in which
-/// they are closest together. Taking the nearest one first would leave others alone, and
-/// taking the first one that fits would mix them up.
+/// There are as many pairs as possible, and among all ways to do that, it is one with the
+/// smallest sum of `way`. Taking the best one first would leave others alone, and taking the
+/// first one that fits would mix them up.
 pub fn partners(
     ours: usize,
     theirs: usize,
@@ -23,7 +23,7 @@ pub fn partners(
 }
 
 struct Pairs {
-    /// Every pair that is possible, with how far it is apart.
+    /// Every pair that is possible, with how badly it fits.
     ways: Vec<(usize, usize, i64)>,
     of_ours: Vec<Option<usize>>,
     of_theirs: Vec<Option<usize>>,

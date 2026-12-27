@@ -159,7 +159,9 @@ fn in_pairs(items: Vec<Known>) -> Vec<Known> {
     left
 }
 
-/// How far they are apart, in nanoseconds, if they can be the same.
+/// How far they are apart, if they can be the same. It is the square of the milliseconds,
+/// or two pairs that cross would be as good as two in their order whenever the clocks differ
+/// by more than the time between the two.
 fn way(ours: &Item, theirs: &Item) -> Option<i64> {
     let can_be_same = match (&ours.done, &theirs.done) {
         (Done::Moved(one), Done::Moved(other)) => is_same_place(one, other),
@@ -176,7 +178,7 @@ fn way(ours: &Item, theirs: &Item) -> Option<i64> {
     let is_near = way.is_none_or(|way| way <= NEAR);
     // One without a time can be anything, so all others are nearer.
     let way = way.unwrap_or(NEAR * 2);
-    let way = i64::try_from(way.as_nanos()).ok()?;
+    let way = i64::try_from(way.as_millis()).ok()?.checked_pow(2)?;
     (can_be_same && is_near).then_some(way)
 }
 

@@ -286,6 +286,48 @@ fn of_two_answers_close_together_the_right_one_is_the_agents() {
     assert_eq!(left, [mine, by(agent(), theirs)]);
 }
 
+/// The clock of the service is further ahead than the two are apart, so all sums of the
+/// distances are the same.
+#[test]
+fn two_quick_answers_stay_in_their_order_if_the_clocks_differ() {
+    let answer = |when| item(when, Done::Answered(Place::Pr(pr(7))));
+    let ours = by(agent(), from_log(answer("2026-12-08T10:00:00Z")));
+    let mine = from_log(answer("2026-12-08T10:00:01Z"));
+    let first = answer("2026-12-08T10:00:02Z");
+    let second = answer("2026-12-08T10:00:03Z");
+
+    let expected = [by(agent(), first.clone()), second.clone()];
+    for all in [
+        vec![ours.clone(), mine.clone(), first.clone(), second.clone()],
+        vec![mine.clone(), ours.clone(), first.clone(), second.clone()],
+        vec![second.clone(), first.clone(), ours.clone(), mine.clone()],
+        vec![second, first, mine, ours],
+    ] {
+        assert_eq!(left(all), expected);
+    }
+}
+
+#[test]
+fn a_move_made_again_right_after_undoing_it_stays() {
+    let to = |when, to: &str| item(when, moved(to));
+    let again = to("2026-12-08T10:00:07Z", "Done");
+    let facts = Facts {
+        items: vec![
+            to("2026-12-08T10:00:05Z", "Done"),
+            to("2026-12-08T10:00:06Z", "To Do"),
+            again.clone(),
+            from_log(to("2026-12-08T10:00:02Z", "Done")),
+        ],
+        undone: vec![
+            from_log(to("2026-12-08T10:00:00Z", "Done")),
+            from_log(to("2026-12-08T10:00:01Z", "To Do")),
+        ],
+        ..Facts::default()
+    };
+
+    assert_eq!(report(facts).facts.items, [again]);
+}
+
 #[test]
 fn a_move_that_was_undone_is_left_out_in_both_sources() {
     let there = "2026-12-08T10:00:00Z";
