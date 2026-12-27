@@ -88,6 +88,33 @@ async fn a_change_of_the_settings_counts_for_the_next_message() {
     }
 }
 
+/// The second one waits for the desktop while the user turns them off.
+#[tokio::test(start_paused = true)]
+async fn what_waits_for_a_slow_desktop_follows_the_newest_settings() {
+    let office = Office::open(Plan::default()).await;
+    let mut messages = messages(&office).await;
+    let mut data = commented(&office, 9001, later()).await;
+    let second = commented(&office, 9002, later()).await.prs.pop();
+    data.prs.extend(second);
+    tell(&office.t, data);
+    office.t.engine.sync().await;
+    others_run().await;
+    let is_first_there = async {
+        while messages.is_empty() {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    let in_time = tokio::time::timeout(FOREVER, is_first_there).await;
+    in_time.expect("a message");
+    others_run().await;
+
+    office.set(Ok("[notifications]\ncomments = false"));
+
+    assert!(messages.recv().await.is_some());
+    let told = tokio::time::timeout(FOREVER, messages.recv()).await;
+    assert!(told.is_err(), "{told:?}");
+}
+
 /// They can lie on a slow disk.
 #[tokio::test(start_paused = true)]
 async fn what_is_over_once_the_settings_are_read_is_not_told() {

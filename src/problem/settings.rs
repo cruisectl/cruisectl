@@ -280,9 +280,9 @@ fn about_sounds(sounds: &Sounds) -> Words {
     ];
     let all = all.map(|(sound, name)| {
         let which = match sound {
-            Sound::Off => "none for ",
-            Sound::Ours => "the usual one for ",
-            Sound::File(_) => "an own one for ",
+            Sound::Off => "none for what ",
+            Sound::Ours => "the usual one for what ",
+            Sound::File(_) => "an own one for what ",
         };
         Words::of(&[&which, &name])
     });

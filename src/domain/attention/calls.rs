@@ -154,3 +154,7 @@ pub fn calls(s: &Snapshot) -> CallsNow {
         pipelines: pipelines(s),
     }
 }
+
+#[cfg(test)]
+#[path = "calls_tests.rs"]
+mod tests;

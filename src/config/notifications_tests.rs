@@ -167,3 +167,20 @@ fn the_most_urgent_sound_that_is_wanted_is_for_all() {
     assert_eq!(own, Some("/a.oga".into()));
     assert_eq!(tone(&Sounds::default(), &all), None);
 }
+
+/// The table takes the place of a line that stood above them.
+#[test]
+fn a_setting_below_a_table_it_does_not_belong_to_is_explained() {
+    for name in ["mouse", "leave_terminal", "continue_after_limit"] {
+        let expected =
+            format!("\"{name}\" belongs to no table. Move it above the first line like [this].");
+        let found = problem(&format!(
+            "[notifications]\ncomments = false\n{name} = false"
+        ));
+        assert_eq!(found, (3, expected));
+    }
+    let below_another = problem("[loop]\nagents = 1\nnotifications = false");
+    let expected =
+        "\"notifications\" belongs to no table. Move it above the first line like [this].";
+    assert_eq!(below_another, (3, expected.into()));
+}

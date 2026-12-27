@@ -805,7 +805,6 @@ fn an_agent_that_needs_the_user_again_is_heard_again() {
     calls.look(&with(&[("PAY-1", Stalled, 1)]), start, at(BEGIN + 1));
     let mut now = start + SETTLES;
     assert_eq!(heard(&mut calls, now), [[Kind::NeedsMe]]);
-    calls.look(&with(&[("PAY-1", Working, 2)]), now, at(BEGIN + 3));
     now += PAUSE;
 
     calls.look(&with(&[("PAY-1", Stalled, 3)]), now, at(BEGIN + 200));

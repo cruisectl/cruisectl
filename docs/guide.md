@@ -270,7 +270,7 @@ This needs the program `notify-send`, which is in the package `libnotify-bin` or
 notifications = false
 ```
 
-Or choose what you want to hear of. What you leave out stays on. Like every `[table]`, this has to come after the settings that belong to none:
+Or choose what you want to hear of, with this table in place of that line. What you leave out stays on. Like every `[table]`, it has to come after the settings that belong to none, such as `mouse`:
 
 ```toml
 [notifications]
@@ -282,14 +282,16 @@ comments = false   # A colleague commented on your pull request
 pipelines = false  # A pipeline failed
 ```
 
-With `sounds`, you also hear them. There is one sound for what needs you, which includes reviews and comments, one for an agent that has finished, and one for what failed, which includes pipelines. When several notifications come at the same moment, you hear only the most urgent one:
+What a colleague writes together with a yes or a wish for changes belongs to `reviews`, not to `comments`.
+
+With `sounds` in the same table, you also hear them. There is one sound for what needs you, which includes reviews and comments, one for an agent that has finished, and one for what failed, which includes pipelines. When several notifications come at the same moment, you hear only the most urgent one:
 
 ```toml
 [notifications]
 sounds = true
 ```
 
-Or choose them, with a file of your own or `false` for none. What you leave out has the usual sound:
+Or choose them in a table of their own in place of that line, with a file of your own or `false` for none. What you leave out has the usual sound:
 
 ```toml
 [notifications.sounds]

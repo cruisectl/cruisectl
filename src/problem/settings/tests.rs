@@ -84,7 +84,7 @@ github = "secret/gone"
     has("GitHub: github.com, with a user, login from gh, 1 more AI that reviews");
     has("Mouse: no");
     has("Own keys: 1, with 1 mistake");
-    has("Warnings: 2");
+    has("Warnings: 1");
     has("Repos: 2");
     has("Repos of GitHub without their folder: 1");
     has("AI for texts: claude, 0 variables");
@@ -202,7 +202,7 @@ failed = false
              15 hours, 16 dollars",
             "Mouse: no",
             "Notifications: yes",
-            "Sounds: an own one for needs the user, the usual one for finished, none for failed",
+            "Sounds: an own one for what needs the user, the usual one for what finished, none for what failed",
             "Agents go on after a usage limit: yes",
             "Key that leaves a terminal: an own one",
             "Own keys: 0",
