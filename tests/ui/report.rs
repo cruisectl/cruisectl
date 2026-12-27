@@ -212,10 +212,7 @@ fn written(effects: &[Effect]) -> NewFile {
 
 #[test]
 fn it_opens_the_sprint_on_the_page_of_today() {
-    let mut ui = open(":report", real_snapshot());
-
-    assert!(ui.shows("Putting the report together"), "{}", ui.text());
-    answer(&mut ui, Ok(report(facts())));
+    let ui = showing(facts());
 
     assert_shows(
         &ui,
@@ -239,6 +236,7 @@ fn it_opens_the_sprint_on_the_page_of_today() {
 fn the_question_is_about_the_active_sprint() {
     let mut ui = open(":report", real_snapshot());
     assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
+    assert!(ui.shows("Putting the report together"), "{}", ui.text());
 }
 
 #[test]
@@ -340,6 +338,12 @@ fn without_the_engine_nothing_is_promised() {
     ui.app.on_disconnect();
     ui.keys("R");
     assert!(!ui.shows("together again"), "{}", ui.text());
+
+    let mut ui = open(":report", real_snapshot());
+    assert!(asked(&mut ui).is_some());
+    ui.app.on_disconnect();
+    assert_shows(&ui, &["The report isn't here yet."]);
+    assert!(!ui.shows("Putting"), "{}", ui.text());
 }
 
 #[test]
@@ -373,7 +377,10 @@ fn keys_and_clicks_go_from_day_to_day() {
     ui.keys("h");
     assert_shows(&ui, &["Yesterday", "Nothing was found."]);
     ui.key(crossterm::event::KeyCode::Left);
-    assert_shows(&ui, &["Sun 8 March", "Moved to In Review", "1h of work"]);
+    assert_shows(
+        &ui,
+        &["Sun 8 March  2026   1h of work", "Moved to In Review"],
+    );
     ui.keys("h");
     assert_shows(&ui, &["Sun 8 March", "This is the first day."]);
 
@@ -724,7 +731,8 @@ fn elsewhere_the_commands_lead_to_the_report() {
         assert_eq!(ui.command(typed), [], "{typed}");
         assert_shows(&ui, &["Open the report first, with :report."]);
         ui.click(":report");
-        assert_shows(&ui, &["Putting the report together"]);
+        assert_shows(&ui, &["The report isn't here yet."]);
+        assert_eq!(asked(&mut ui), Some(ReportOf::Sprint(42)));
     }
 }
 

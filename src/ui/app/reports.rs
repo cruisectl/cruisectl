@@ -15,12 +15,11 @@ use crate::ui::browser;
 use crate::ui::command::{ReportCmd, ReportCommand};
 use crate::ui::hits::Target;
 use crate::ui::saving::Format;
-use crate::ui::screens::report::ReportScreen;
+use crate::ui::screens::report::{NOT_HERE, ReportScreen};
 use crate::ui::text::{clean, width};
 use crate::ui::{Cmd, ScreenId};
 
 const NOT_OPEN: &str = "Open the report first, with :report.";
-const NOT_HERE: &str = "The report isn't here yet.";
 const OTHER_ENDING: &str =
     "The name has to end with .md or .csv, for example \":report save week.md\".";
 /// How many days before today a report has where there is no sprint.

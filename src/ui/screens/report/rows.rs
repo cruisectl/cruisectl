@@ -249,7 +249,9 @@ fn pr_of(done: &Done) -> Option<PrId> {
         | Done::Merged { pr, .. }
         | Done::Reviewed { pr, .. }
         | Done::Answered(Place::Pr(pr)) => Some(pr.clone()),
-        Done::Moved(_) | Done::Committed { .. } | Done::Answered(Place::Story) => None,
-        Done::Deployed { .. } => None,
+        Done::Moved(_)
+        | Done::Committed { .. }
+        | Done::Answered(Place::Story)
+        | Done::Deployed { .. } => None,
     }
 }

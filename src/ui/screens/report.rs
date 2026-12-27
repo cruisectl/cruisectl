@@ -32,6 +32,8 @@ use crate::ui::text::{clean, fit, width, wrap};
 use rows::Row;
 
 const COMING: &str = "Putting the report together. This can take half a minute.";
+/// Nobody has asked for it yet, such as without the engine.
+pub const NOT_HERE: &str = "The report isn't here yet.";
 const HAS_GAPS: &str = "Not everything could be read.";
 const FOR_CLIENT: &str = "For a client: without agents, commit IDs and names of repos.";
 const NOTHING: &str = "Nothing was found.";
@@ -242,7 +244,7 @@ impl ReportScreen {
 
     fn copy(&mut self) -> Vec<Effect> {
         let Some(text) = self.text(Format::Markdown) else {
-            self.notice = Some("The report isn't here yet.".into());
+            self.notice = Some(NOT_HERE.into());
             return Vec::new();
         };
         let days = self.with_page(|_, page| days_of(page, " to "));
@@ -333,9 +335,10 @@ impl ReportScreen {
             }
             Span::Day(day) => {
                 let name = day_name(day, self.today.get());
-                // The name of an older day is its date.
+                // The name of an older day is its date, without the year.
                 let is_word = !name.contains(' ');
-                (name, if is_word { long(day) } else { String::new() })
+                let year = || day.year().to_string();
+                (name, if is_word { long(day) } else { year() })
             }
         }
     }
@@ -354,9 +357,11 @@ impl Screen for ReportScreen {
         let Some(head) = head else {
             let failed = view.looks.has_failed(std::slice::from_ref(&at));
             let state = view.looks.state(&at, view.now, view.theme);
+            let is_coming = view.looks.awaited() == Some(&at);
+            let text = if is_coming { COMING } else { NOT_HERE };
             let (text, style) = state
                 .filter(|_| failed)
-                .unwrap_or((COMING.into(), view.theme.dim()));
+                .unwrap_or((text.into(), view.theme.dim()));
             let rows = wrap(&text, columns).into_iter();
             let lines: Vec<Line> = rows.map(|row| Line::styled(row, style)).collect();
             frame.render_widget(Paragraph::new(lines), area);

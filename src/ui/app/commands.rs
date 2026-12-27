@@ -166,7 +166,8 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        if let Some(effects) = self.run_on_works(cmd) {
+        let effects = self.run_on_works(cmd);
+        if let Some(effects) = effects.or_else(|| self.run_on_report(cmd)) {
             return effects;
         }
         // Below what was said about a pull request, a comment is for that one, and on its
@@ -192,9 +193,6 @@ impl App {
         }
         if cmd == Cmd::Open && self.has_link_at_cursor() {
             return self.open_links();
-        }
-        if let Some(effects) = self.run_on_report(cmd) {
-            return effects;
         }
         if cmd == Cmd::Reload && self.has_failed_look() {
             return self.look_again();
