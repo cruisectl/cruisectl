@@ -62,7 +62,8 @@ pub use account::JiraAccount;
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
-    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, LONGEST_NOTE, MOST_AI_STORIES,
+    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,
+    MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
     ItemRef, WorkItem, WorkList, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,

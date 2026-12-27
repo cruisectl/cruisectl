@@ -6,8 +6,8 @@ use uuid::Uuid;
 use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
-    AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, StoryKey,
-    StoryRequest, Unsaved, UnsavedStage,
+    AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
+    StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -22,10 +22,14 @@ const NOTE_IS_THERE: &str = "Nothing was sent. Your note is a draft in :backlog.
 const NOTES_ARE_THERE: &str = "Nothing was sent. Your notes are drafts in :backlog.";
 const LOOKS: &str = "The AI looks for stories that are missing. Type :ai again to stop it.";
 const CHECKS: &str = "The story is being checked. Type :ready on it again to stop that.";
+const READS: &str = "The stories are being read, to see which ones need a check.";
+const CHECKS_MANY: &str =
+    "The stories are being checked, one after the other. :ready stop ends that.";
 const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
                              ask again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
+const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
 const LOST: &str = "The engine stopped while an AI was writing. Your note is a draft in :backlog, \
                     unless Jira has the story already.";
 const LOST_NOTE: &str = "The engine stopped before your note was saved. Press : and then Up to get it \
@@ -57,12 +61,15 @@ pub(super) struct Request {
 }
 
 impl Request {
-    /// Whether it is about one story of Jira. Nothing of it is a draft, so nothing on this
+    /// Whether it is about stories of Jira. Nothing of it is a draft, so nothing on this
     /// computer gets lost without an answer.
     pub fn is_about_story(&self) -> bool {
         matches!(
             self.wanted,
-            AiRequest::Check { .. } | AiRequest::Improve { .. }
+            AiRequest::Check { .. }
+                | AiRequest::CountChecks { .. }
+                | AiRequest::CheckMany { .. }
+                | AiRequest::Improve { .. }
         )
     }
 }
@@ -99,6 +106,8 @@ impl App {
         match &request {
             AiRequest::Suggest { .. } => self.messages.inform(LOOKS),
             AiRequest::Check { .. } => self.messages.inform(CHECKS),
+            AiRequest::CountChecks { .. } => self.messages.inform(READS),
+            AiRequest::CheckMany { .. } => self.messages.inform(CHECKS_MANY),
             AiRequest::Improve { story, .. } => self.messages.inform(&format!(
                 "The AI rewrites {story}. You see the change before Jira gets it. Type :improve on \
                  it again to stop."
@@ -146,6 +155,64 @@ impl App {
         })
     }
 
+    /// The engine asks before it starts, and names the number of checks.
+    pub(in crate::ui::app) fn check_many(&mut self, of: ManyStories) -> Vec<Effect> {
+        let id = Uuid::new_v4();
+        let account = self.account();
+        self.send_to_ai(account, AiRequest::CountChecks { id, of })
+    }
+
+    /// Whether this window waits for the checks of several stories with this one.
+    pub(in crate::ui::app) fn is_checked_with_others(&self, key: &StoryKey) -> bool {
+        let account = self.account();
+        let sprint = self.story(key).and_then(|story| story.sprint);
+        let mut asked = self.ai.asked.iter().filter(|one| one.account == account);
+        asked.any(|one| match &one.wanted {
+            AiRequest::CountChecks {
+                of: ManyStories::Selected(stories),
+                ..
+            }
+            | AiRequest::CheckMany { stories, .. } => stories.contains(key),
+            AiRequest::CountChecks {
+                of: ManyStories::Sprint(id),
+                ..
+            } => Some(*id) == sprint,
+            _ => false,
+        })
+    }
+
+    /// Whether several stories are read or checked for this window, or checked for any.
+    pub(in crate::ui::app) fn checks_many(&self) -> bool {
+        let mut asked = self.ai.asked.iter();
+        let is_list = |request: &AiRequest| {
+            let is_counted = matches!(request, AiRequest::CountChecks { .. });
+            is_counted || matches!(request, AiRequest::CheckMany { .. })
+        };
+        let is_here = asked.any(|one| is_list(&one.wanted));
+        is_here || self.snapshot.iter().any(|s| s.checks.is_some())
+    }
+
+    fn on_checks_question(
+        &mut self,
+        asked: Option<Request>,
+        question: &str,
+        target: AiTarget,
+        stories: Vec<StoryKey>,
+    ) {
+        let Some(mut asked) = asked else {
+            return;
+        };
+        let AiRequest::CountChecks { id, .. } = asked.wanted else {
+            return;
+        };
+        asked.wanted = AiRequest::CheckMany {
+            id,
+            stories,
+            agreed: target.clone(),
+        };
+        self.on_ai_consent(Some(asked), question, target, &[]);
+    }
+
     /// The first request of this account that `find` knows and that has no answer yet.
     pub(super) fn request_under_way(
         &self,
@@ -168,25 +235,58 @@ impl App {
 
     /// What an AI does right now, for the top of the screen: its card may be out
     /// of sight.
-    pub(in crate::ui::app) fn ai_at_work(&self) -> Option<&'static str> {
+    pub(in crate::ui::app) fn ai_at_work(&self) -> Option<String> {
+        if let Some(checks) = self.snapshot.as_ref().and_then(|s| s.checks) {
+            let now = (checks.done + 1).min(checks.all);
+            return Some(format!("Checking story {now} of {}", checks.all));
+        }
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Suggest { .. })) {
-            return Some("AI looks for stories");
+            return Some("AI looks for stories".into());
         }
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Check { .. })) {
-            return Some("Checking a story");
+            return Some("Checking a story".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        let list = asked.find_map(|one| match one.wanted {
+            AiRequest::CountChecks { .. } => Some("Reading stories"),
+            AiRequest::CheckMany { .. } => Some("Checking stories"),
+            _ => None,
+        });
+        if list.is_some() {
+            return list.map(Into::into);
         }
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Improve { .. })) {
-            return Some("AI rewrites a story");
+            return Some("AI rewrites a story".into());
         }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
-        is_writing.then_some("AI is writing")
+        is_writing.then(|| "AI is writing".into())
     }
 
-    pub(super) fn on_ideas(&mut self, account: Option<JiraAccount>, ideas: AiIdeas) {
+    /// What only an AI has to do with.
+    pub(super) fn on_ai_answer(&mut self, asked: Option<Request>, answer: StoryAnswer) {
+        match answer {
+            StoryAnswer::NeedsAiConsent {
+                question,
+                target,
+                unsaved,
+            } => self.on_ai_consent(asked, &question, *target, &unsaved),
+            StoryAnswer::NeedsChecks {
+                question,
+                target,
+                stories,
+            } => self.on_checks_question(asked, &question, *target, stories),
+            StoryAnswer::Improved { question, page } => self.on_improved(asked, &question, page),
+            StoryAnswer::Ideas(ideas) => self.on_ideas(asked.and_then(|one| one.account), ideas),
+            StoryAnswer::AiEnded(result) => self.on_ai_ended(asked.as_ref(), result),
+            _ => {}
+        }
+    }
+
+    fn on_ideas(&mut self, account: Option<JiraAccount>, ideas: AiIdeas) {
         self.messages.forget_news();
         let ideas = Ideas::new(account, ideas);
         self.dialogs
@@ -290,7 +390,7 @@ impl App {
         Some(self.ai.asked.remove(at))
     }
 
-    pub(super) fn on_ai_consent(
+    fn on_ai_consent(
         &mut self,
         asked: Option<Request>,
         question: &str,
@@ -339,7 +439,7 @@ impl App {
         self.send_to_ai(waiting.account, waiting.wanted)
     }
 
-    pub(super) fn on_ai_ended(&mut self, asked: Option<&Request>, result: AiResult) {
+    fn on_ai_ended(&mut self, asked: Option<&Request>, result: AiResult) {
         self.messages.forget_news();
         if let Some(asked) = asked {
             self.settle_request(asked, &result.unsaved);
@@ -407,6 +507,11 @@ impl App {
         let is_saved = unsaved.any(|story| story.is_on_disk && ids.contains(&story.id));
         if matches!(request, AiRequest::Check { .. }) {
             LOST_CHECK
+        } else if matches!(
+            request,
+            AiRequest::CountChecks { .. } | AiRequest::CheckMany { .. }
+        ) {
+            LOST_CHECKS
         } else if matches!(request, AiRequest::Improve { .. }) {
             LOST_IMPROVED
         } else if ids.is_empty() {
