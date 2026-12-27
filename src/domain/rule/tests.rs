@@ -389,6 +389,7 @@ mod rules_from_comments {
         }
         for guide in [
             "We do it so since\n2024. Write the test first.",
+            "We did it until\n1999. Write the test first.",
             "#1 Write the test first.",
             "3. Write the test first 3 times.",
         ] {

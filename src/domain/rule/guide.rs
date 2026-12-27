@@ -63,7 +63,8 @@ impl Passage {
             Some((Mark::Heading | Mark::Bullet, _)) => true,
             // A sentence can go on with a number, such as a year.
             Some((Mark::Number, _)) => {
-                self.mark == Some(Mark::Number) || line.trim().starts_with(['1'])
+                let is_first = line.trim().starts_with("1.") || line.trim().starts_with("1)");
+                is_first || self.mark == Some(Mark::Number)
             }
             None => self.mark == Some(Mark::Heading),
         }
