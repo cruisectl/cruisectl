@@ -78,6 +78,7 @@ impl World {
         let start = Start {
             id,
             is_agent: true,
+            stalled: None,
             launch: launch(script, self.folder.path()),
             size: SIZE,
             colors: Colors::default(),

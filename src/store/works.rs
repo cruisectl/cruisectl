@@ -70,6 +70,10 @@ pub struct Beside {
     /// They told it something that can't be read any more.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub are_words_lost: bool,
+    /// The user was told that only models on this computer get the code. That stays true,
+    /// whatever the settings say later.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only_here: bool,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,

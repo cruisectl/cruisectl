@@ -71,6 +71,7 @@ fn offer() -> AgentOffer {
             model: "ollama/qwen3:8b".into(),
             is_here: true,
             warning: Some("It keeps too little in mind.".into()),
+            advice: Some("Choose another model.".into()),
         }],
     }
 }

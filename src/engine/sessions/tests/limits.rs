@@ -68,6 +68,7 @@ async fn the_user_hears_which_login_an_agent_did_not_get() {
     let start = Start {
         id: Uuid::new_v4(),
         is_agent: true,
+        stalled: None,
         launch,
         size: SIZE,
         colors: Colors::default(),
@@ -100,6 +101,7 @@ async fn the_user_hears_what_an_agent_wanted_to_reach() {
     let start = Start {
         id: Uuid::new_v4(),
         is_agent: true,
+        stalled: None,
         launch,
         size: SIZE,
         colors: Colors::default(),

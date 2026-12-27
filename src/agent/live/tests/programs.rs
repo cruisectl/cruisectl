@@ -268,6 +268,7 @@ fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_sam
         has_tools: true,
         most_tokens: Some(40_960),
         tokens: None,
+        own_tokens: None,
         tokens_now: None,
     });
     let start = describe(&job, &places(), "", Some(&local));

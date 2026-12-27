@@ -439,6 +439,7 @@ impl Stage {
             },
             words: None,
             asks_copilot: false,
+            only_here: false,
         }
     }
 

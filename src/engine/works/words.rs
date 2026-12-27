@@ -21,7 +21,7 @@ use super::saying::Saying;
 use super::texts::PrMeans;
 use super::{fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
-use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, local_model, start_of};
+use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::Effort;
@@ -35,9 +35,6 @@ use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
 /// How long nothing may move before an agent counts as stalled.
 const QUIET: Duration = Duration::from_secs(10 * 60);
-/// The same for a model on this computer. Until its first word, the program of the agent waits
-/// up to 15 minutes, and it says nothing before a part of the answer is done.
-const QUIET_HERE: Duration = Duration::from_secs(45 * 60);
 /// How long a push waits for the story.
 pub(super) const LOOK: Duration = Duration::from_secs(30);
 /// In bytes, of each file of the guide. An agent hardly keeps more in mind, and it can
@@ -391,8 +388,7 @@ pub(super) fn limits_of(means: &Means, saved: &SavedWork) -> Result<StepLimits, 
         return Err(nothing("money"));
     }
     let choice = &means.choice;
-    let is_here = local_model(choice.program.command(), choice.model.as_deref()).is_some();
-    let quiet = if is_here { QUIET_HERE } else { QUIET };
+    let quiet = quiet_here(choice.program.command(), choice.model.as_deref()).unwrap_or(QUIET);
     Ok(StepLimits {
         time,
         quiet: time.min(quiet),

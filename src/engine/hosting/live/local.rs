@@ -37,14 +37,18 @@ pub(super) async fn add_local_notes(agents: &Arc<dyn LiveAgents>, offer: &mut Ag
         looks.spawn(async move {
             let looked = timeout(PATIENCE, agents.look_for_model(&name)).await;
             let looked = looked.unwrap_or(Err(LocalError::Slow));
+            let is_here = looked.is_ok();
+            let warning = match looked {
+                Ok(model) => model.warning(),
+                Err(error) => Some(error.to_string().into()),
+            };
+            let (warning, advice) = warning.map(|it| (it.what, it.advice)).unzip();
             LocalNote {
                 agent,
                 model,
-                is_here: looked.is_ok(),
-                warning: match looked {
-                    Ok(model) => model.warning(),
-                    Err(error) => Some(error.to_string()),
-                },
+                is_here,
+                warning,
+                advice: advice.flatten(),
             }
         });
     }

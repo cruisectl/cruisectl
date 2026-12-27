@@ -7,7 +7,7 @@ use tokio::time::timeout;
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
-use crate::ai::local::{LocalError, LocalModel};
+use crate::ai::local::{LocalError, LocalModel, Warning};
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
@@ -581,6 +581,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         has_tools: true,
         most_tokens: None,
         tokens: Some(4_096),
+        own_tokens: None,
         tokens_now: None,
     };
     let away = LocalError::Elsewhere {
@@ -592,14 +593,16 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
 
     let offer = stage.look().await;
 
-    let note = |model: &str, is_here, warning: String| LocalNote {
+    let note = |model: &str, is_here, about: Warning| LocalNote {
         agent: "opencode".into(),
         model: model.into(),
         is_here,
-        warning: Some(warning),
+        warning: Some(about.what),
+        advice: about.advice,
     };
     let small = note("ollama/small", true, small.warning().expect("it is weak"));
-    let away = note("ollama/away", false, away.to_string());
+    assert!(small.advice.is_some());
+    let away = note("ollama/away", false, away.to_string().into());
     assert_eq!(offer.local.len(), 2);
     assert_eq!(offer.local("opencode", Some("ollama/small")), Some(&small));
     assert_eq!(offer.local("opencode", Some("ollama/away")), Some(&away));

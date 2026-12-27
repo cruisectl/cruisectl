@@ -110,6 +110,7 @@ impl Engine {
                 me: order.me,
                 kind: Some(story.kind),
                 words,
+                only_here: order.only_here,
                 ..Beside::default()
             },
         };

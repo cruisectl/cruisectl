@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::pace::Turn;
 use super::painter::Painter;
 use super::signals::Signals;
+use super::status::Patience;
 use super::terminals::{Entry, Shared, lock};
 use super::viewers::Viewers;
 use super::watch::Watch;
@@ -40,6 +41,8 @@ pub struct Start {
     pub id: Uuid,
     /// Only agents can stall, and only they fail with a code.
     pub is_agent: bool,
+    /// How long an agent may be silent, if it needs more patience than others.
+    pub stalled: Option<Duration>,
     pub launch: Launch,
     pub size: Size,
     pub colors: Colors,
@@ -74,6 +77,7 @@ pub async fn begin(place: Place, start: Start) -> Result<watch::Receiver<Told>, 
     let Start {
         id,
         is_agent,
+        stalled,
         mut launch,
         size,
         colors,
@@ -104,6 +108,10 @@ pub async fn begin(place: Place, start: Start) -> Result<watch::Receiver<Told>, 
     let mut budget = shared.budget.subscribe();
     // It can be smaller than the one of a new screen.
     budget.mark_changed();
+    let patience = Patience {
+        stalled: stalled.unwrap_or(shared.patience.stalled),
+        ..shared.patience
+    };
     let worker = Worker {
         id,
         is_shell: !is_agent,
@@ -113,7 +121,7 @@ pub async fn begin(place: Place, start: Start) -> Result<watch::Receiver<Told>, 
         viewers: viewers.subscribe(),
         budget,
         told: Arc::clone(&told),
-        watch: Watch::new(shared.patience, folder),
+        watch: Watch::new(patience, folder),
         painter: Painter::new(),
         signals: Signals::default(),
         output: Output::new(Turn::new(shared.busy.clone())),

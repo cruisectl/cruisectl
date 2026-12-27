@@ -35,6 +35,8 @@ pub struct LocalNote {
     pub is_here: bool,
     /// Why it isn't good enough for an agent, or can't work at all.
     pub warning: Option<String>,
+    /// What helps, if the warning doesn't say it. Several models can have the same.
+    pub advice: Option<String>,
 }
 
 /// How far an agent goes with a story by itself before it asks the user.

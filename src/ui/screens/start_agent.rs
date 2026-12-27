@@ -295,6 +295,7 @@ impl AgentSheet {
             reviewer: alone.reviewer,
             words,
             asks_copilot: repo.asks_copilot,
+            only_here: self.is_only_here(),
         })
     }
 

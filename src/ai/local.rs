@@ -17,8 +17,6 @@ use crate::http::web::{Failure, Reply, Web};
 pub const OLLAMA_PORT: u16 = 11434;
 /// How many tokens an agent should be able to keep in mind, as Ollama's guide says.
 pub const ENOUGH_TOKENS: u64 = 64_000;
-/// The setting counts for all models that don't have one of their own.
-const FIX: &str = "Start Ollama with OLLAMA_CONTEXT_LENGTH=64000";
 /// In bytes, for a name.
 const MOST_NAME: usize = 200;
 /// In characters, for the place where a model runs.
@@ -34,9 +32,20 @@ pub struct LocalModel {
     pub most_tokens: Option<u64>,
     /// How many Ollama gives it for sure, by its settings. `None` if they don't say so.
     pub tokens: Option<u64>,
+    /// How many the model itself sets with `num_ctx`. Ollama takes that before its own
+    /// settings.
+    pub own_tokens: Option<u64>,
     /// How many it has now, if it runs. Another program can have asked for that many, and
     /// Ollama loads the model again with fewer for somebody who doesn't ask.
     pub tokens_now: Option<u64>,
+}
+
+/// What the user should know before an agent uses a model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Warning {
+    pub what: String,
+    /// What helps, if it isn't in the text yet. It can be the same for several models.
+    pub advice: Option<String>,
 }
 
 /// Why a model may not be good enough for an agent.
@@ -96,31 +105,33 @@ impl LocalModel {
     }
 
     /// What the user should know before an agent uses it.
-    pub fn warning(&self) -> Option<String> {
+    pub fn warning(&self) -> Option<Warning> {
         let name = &self.name;
         let enough = grouped(ENOUGH_TOKENS);
-        Some(match self.weakness()? {
-            Weakness::NoTools => no_tools(name),
+        let what = match self.weakness()? {
+            Weakness::NoTools => return Some(no_tools(name).into()),
             Weakness::Forgets { tokens } => {
                 if let Some(most) = self.most_tokens.filter(|most| is_too_few(*most)) {
                     // Then no setting helps.
-                    format!(
+                    let what = format!(
                         "{name} can keep at most {} tokens in mind, and agents need about \
                          {enough}. Better choose another model.",
                         grouped(most)
-                    )
-                } else {
-                    format!(
-                        "{name} keeps only {} tokens in mind, and agents need about {enough}. \
-                         {FIX}.",
-                        grouped(tokens)
-                    )
+                    );
+                    return Some(what.into());
                 }
+                format!("{name} keeps only {} tokens in mind.", grouped(tokens))
             }
-            Weakness::Unknown => format!(
-                "Ollama can't say how many tokens {name} will keep in mind, and agents need \
-                 about {enough}. {FIX} to be sure."
-            ),
+            Weakness::Unknown => format!("Ollama can't say how much {name} keeps in mind."),
+        };
+        let how = if self.own_tokens.is_some() {
+            format!("raise num_ctx in {name}")
+        } else {
+            format!("start Ollama with OLLAMA_CONTEXT_LENGTH={ENOUGH_TOKENS}")
+        };
+        Some(Warning {
+            what,
+            advice: Some(format!("Agents need about {enough} tokens: {how}.")),
         })
     }
 
@@ -141,6 +152,12 @@ impl LocalModel {
         // An older Ollama would take a single `local` for a tag, so for another model.
         let tag = if has_tag(name) { "" } else { ":latest" };
         format!("{name}{tag}:local")
+    }
+}
+
+impl From<String> for Warning {
+    fn from(what: String) -> Self {
+        Self { what, advice: None }
     }
 }
 
@@ -284,6 +301,7 @@ fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalMod
             .into(),
         });
     }
+    let own_tokens = about.own_tokens();
     // Only a model whose file is here has a format.
     let format = about.details.map(|details| details.0.format);
     let has_file = format.is_some_and(|format| format.text().is_some() && !format.is_nothing());
@@ -295,7 +313,9 @@ fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalMod
             .iter()
             .any(|ability| ability.text() == Some("tools")),
         most_tokens: about.model_info.and_then(|info| info.most_tokens()),
-        tokens: about.serving_context_length.count(),
+        // An older Ollama doesn't say what it gives the model, but what the model sets.
+        tokens: about.serving_context_length.count().or(own_tokens),
+        own_tokens,
         tokens_now: None,
     })
 }

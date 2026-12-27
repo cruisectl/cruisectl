@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{AgentSheet, Row};
-use crate::domain::{AgentKind, ByItself};
+use crate::domain::{AgentKind, ByItself, Reviewer};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
@@ -28,8 +28,7 @@ const TOO_SMALL: &str = "Make the window larger to see all that you agree to.";
 const TASK: usize = usize::MAX;
 const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
-const NO_TESTS: &str =
-    "Your settings name no test command for this repo, so nobody tests what it builds.";
+const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const BACK: &str = "back";
@@ -93,8 +92,6 @@ impl AgentSheet {
         let values_height = values.iter().map(|value| value.rows.len()).sum();
         let reasons = self.reasons(columns);
         let fixed = 1 + values_height + self.branch(columns).len();
-        let has_room =
-            |about: &Vec<String>| fixed + about.len() + reasons.len() <= usize::from(inside.height);
         let texts = if self.is_alone { 1 } else { 2 };
         let used = |about: &Vec<String>| fixed + about.len() + texts * LEAST_OF_TEXT;
         let about = self.about(columns, How::Whole);
@@ -105,7 +102,7 @@ impl AgentSheet {
         } else {
             // The user has read how it works before there was a reason.
             Some(about)
-                .filter(has_room)
+                .filter(|about| used(about) + reasons.len() <= usize::from(inside.height))
                 .unwrap_or_else(|| self.about(columns, How::Nothing))
         };
         let used = used(&about);
@@ -286,14 +283,22 @@ impl AgentSheet {
         let mut texts: Vec<String> = how.into_iter().collect();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
-            let reviewer = named(&alone.reviewer.name, alone.reviewer.model.as_deref());
+            let Reviewer { id, name, model } = &alone.reviewer;
+            let is_same = model.is_some() && *model == alone.model;
+            let is_same = is_same && self.agent().is_some_and(|agent| agent.id == *id);
+            // The name of the model is above, and a small window has no room for it twice.
+            let reviewer = if is_same {
+                format!("{} with the same model", clean(name))
+            } else {
+                named(name, model.as_deref())
+            };
             let copilot = if self.repo().is_some_and(|repo| repo.asks_copilot) {
                 COPILOT
             } else {
                 ""
             };
             texts.push(format!(
-                "After the push, a second agent reviews it: {reviewer}.{copilot}"
+                "Then a second agent reviews it: {reviewer}.{copilot}"
             ));
         }
         texts.extend(self.about_local());

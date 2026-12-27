@@ -449,6 +449,7 @@ async fn no_story_can_be_handed_over_yet() {
         },
         words: None,
         asks_copilot: false,
+        only_here: false,
     });
     let request = Box::new(request);
     client

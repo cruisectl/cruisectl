@@ -101,8 +101,8 @@ impl Hub {
         self.has_changed();
     }
 
-    pub fn rules_of(&self, repo: &str) -> LoopRules {
-        lock(&self.settings).rules_of(repo)
+    pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
+        lock(&self.settings).rules_for(saved)
     }
 
     fn has_changed(&self) {

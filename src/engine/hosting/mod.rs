@@ -223,7 +223,7 @@ impl Engine {
         let works = host.works.states();
         let judged = works.iter().filter_map(WorkState::judged).collect();
         let works = works.into_iter().map(|state| {
-            let asks_copilot = host.works.rules_of(&state.saved.work.repo).copilot;
+            let asks_copilot = host.works.rules_for(&state.saved).copilot;
             view(state, &queue, asks_copilot)
         });
         let works = Some(works.collect());

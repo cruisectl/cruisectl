@@ -117,6 +117,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         reviewer: alone(None).reviewer,
         words: None,
         asks_copilot: true,
+        only_here: false,
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
@@ -140,7 +141,7 @@ fn the_user_sees_how_far_it_goes_by_itself() {
     assert!(!words(&ui).contains("no test command"), "{}", ui.text());
 
     ui.click("shop/billing-api");
-    says(&ui, "Your settings name no test command for this repo");
+    says(&ui, "Without a test command in your settings");
 }
 
 /// It sees the code and costs money too.
@@ -149,7 +150,7 @@ fn the_agent_that_reviews_is_named() {
     let ui = by_itself(both());
     says(
         &ui,
-        "After the push, a second agent reviews it: OpenCode, model openai/gpt-5.",
+        "Then a second agent reviews it: OpenCode, model openai/gpt-5.",
     );
 
     let mut offer = both();
@@ -415,7 +416,7 @@ fn the_user_reads_that_all_changes_of_the_folder_are_pushed() {
         ui.size = size;
         says(&ui, text);
         says(&ui, "after 4 hours or $20");
-        says(&ui, "Your settings name no test command for this repo");
+        says(&ui, "Without a test command in your settings");
         says(&ui, "You can tell the agent more:");
     }
     // An agent in a terminal pushes nothing.
@@ -537,7 +538,7 @@ fn in_a_small_window_the_whole_reason_of_a_refusal_is_there() {
         .on_message(outcome(id, ActionOutcome::Failed(why.into())));
     says(&ui, why);
     says(&ui, "On GitHub, it acts as Alex");
-    says(&ui, "Your settings name no test command for this repo");
+    says(&ui, "Without a test command in your settings");
 
     // As soon as something else is chosen, all of it is there to agree to.
     ui.click("shop/billing-api");
@@ -659,8 +660,9 @@ fn kept_words_are_seen_when_the_form_opens_again() {
     assert!(ui.shows("Only Visa."), "{}", ui.text());
 }
 
-const WEAK: &str = "qwen3:8b keeps only 4,096 tokens in mind, and agents need about 64,000. Start \
-    Ollama with OLLAMA_CONTEXT_LENGTH=64000.";
+const WEAK: &str = "qwen3:8b keeps only 4,096 tokens in mind.";
+const ADVICE: &str =
+    "Agents need about 64,000 tokens: start Ollama with OLLAMA_CONTEXT_LENGTH=64000.";
 
 fn note(model: &str, warning: Option<&str>) -> LocalNote {
     LocalNote {
@@ -668,6 +670,7 @@ fn note(model: &str, warning: Option<&str>) -> LocalNote {
         model: model.into(),
         is_here: true,
         warning: warning.map(Into::into),
+        advice: warning.map(|_| ADVICE.into()),
     }
 }
 
@@ -708,12 +711,44 @@ fn a_weak_model_is_named_before_the_loop_and_not_refused() {
 
     ui.click(LIVE);
     says(&ui, WEAK);
-    says(&ui, "the model runs on this computer");
-    // There is no room for all of it, but the user has to know when it stops.
+    says(&ui, NOBODY_ELSE);
+    says(&ui, "OpenCode with the same model.");
     says(&ui, "asks you before it goes on after 4 hours or $20");
     assert_eq!(words(&ui).matches(WEAK).count(), 1, "{}", ui.text());
     assert_snapshot!("a_weak_model_by_itself_80x24", ui.text());
-    hands_over(&mut ui);
+    assert!(hands_over(&mut ui).1.only_here);
+}
+
+/// A warning refuses nothing, so it must not take the room that the start needs.
+#[test]
+fn a_warning_leaves_room_for_the_start_in_a_small_window() {
+    let gemma = "ollama/gemma3:4b";
+    let unknown = "Ollama can't say how much qwen3:8b keeps in mind.";
+    let other = "gemma3:4b keeps only 8,192 tokens in mind.";
+    for (reviewer, of_reviewer, warning) in [
+        (("opencode", QWEN), None, unknown),
+        (("opencode", QWEN), None, WEAK),
+        (("opencode", gemma), Some(other), unknown),
+        (("opencode", gemma), Some(other), WEAK),
+        (("claude", "opus"), None, unknown),
+    ] {
+        for has_tests in [true, false] {
+            let mut notes = vec![note(QWEN, Some(warning))];
+            notes.extend(of_reviewer.map(|of| note(gemma, Some(of))));
+            let mut offer = with_models(QWEN, reviewer, notes);
+            offer.repos[0].has_tests = has_tests;
+            let mut ui = by_itself(offer);
+            assert_eq!(ui.size, (80, 24));
+            // There isn't always room for all of it, but the user has to know when it stops.
+            says(&ui, "before it goes on after 4 hours or $20");
+            says(&ui, warning);
+            says(&ui, of_reviewer.unwrap_or_default());
+            assert_eq!(words(&ui).matches(ADVICE).count(), 1, "{}", ui.text());
+            assert_eq!(!ui.shows("nobody tests what it builds"), has_tests);
+            let is_only_here = reviewer.0 == "opencode";
+            assert_eq!(hands_over(&mut ui).1.only_here, is_only_here);
+        }
+    }
 }
 
 #[test]
@@ -722,27 +757,63 @@ fn a_reviewer_elsewhere_is_named() {
     let notes = || vec![note(QWEN, None), note(gemma, None)];
     let sees = "runs on this computer, but your code also goes to ";
 
-    let ui = by_itself(with_models(QWEN, ("claude", "opus"), notes()));
-    says(&ui, &format!("{sees}Claude Code, model opus."));
+    let mut ui = by_itself(with_models(QWEN, ("claude", "opus"), notes()));
+    says(&ui, "reviews it: Claude Code, model opus.");
+    says(&ui, &format!("{sees}Claude Code."));
     assert!(!words(&ui).contains(NOBODY_ELSE), "{}", ui.text());
+    assert!(!hands_over(&mut ui).1.only_here);
 
     let mut offer = with_models(QWEN, ("claude", "opus"), notes());
     offer.repos[0].asks_copilot = true;
     let mut ui = by_itself(offer);
     ui.size = (120, 40);
-    says(
-        &ui,
-        &format!("{sees}Claude Code, model opus and to Copilot."),
-    );
+    says(&ui, &format!("{sees}Claude Code and to Copilot."));
 
     let mut offer = with_models(QWEN, ("opencode", gemma), notes());
     let ui = by_itself(offer.clone());
-    says(&ui, "both models run on this computer");
     says(&ui, NOBODY_ELSE);
     offer.repos[0].asks_copilot = true;
-    let ui = by_itself(offer);
+    let mut ui = by_itself(offer);
     says(&ui, &format!("{sees}Copilot."));
+    assert!(!hands_over(&mut ui).1.only_here);
     assert!(!words(&ui).contains(NOBODY_ELSE), "{}", ui.text());
+}
+
+#[test]
+fn a_reviewer_is_named_with_its_model_unless_the_agent_has_the_same() {
+    let review = |writer: Option<&str>, id: &str, model: Option<&str>| {
+        let mut offer = with_models(QWEN, (id, QWEN), Vec::new());
+        let agent = &mut offer.repos[0].agents[0];
+        let alone = agent.by_itself.as_mut().expect("it can");
+        alone.model = writer.map(Into::into);
+        alone.reviewer.model = model.map(Into::into);
+        words(&by_itself(offer))
+    };
+    for (writer, id, model, expected) in [
+        (
+            Some(QWEN),
+            "opencode",
+            Some(QWEN),
+            "OpenCode with the same model.",
+        ),
+        (
+            Some(QWEN),
+            "opencode",
+            Some("openai/x"),
+            "OpenCode, model openai/x.",
+        ),
+        (
+            Some("opus"),
+            "claude",
+            Some("opus"),
+            "Claude Code, model opus.",
+        ),
+        (None, "opencode", None, "OpenCode."),
+    ] {
+        let words = review(writer, id, model);
+        let expected = format!("Then a second agent reviews it: {expected}");
+        assert!(words.contains(&expected), "{expected} {words}");
+    }
 }
 
 /// Ollama could hand on all texts.

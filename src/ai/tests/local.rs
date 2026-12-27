@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::ai::local::{
-    LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_for_agent_with, look_with,
+    LocalError, LocalModel, OLLAMA_PORT, Warning, Weakness, look_at, look_for_agent_with, look_with,
 };
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
@@ -75,6 +75,7 @@ async fn a_model_on_this_computer_is_known_with_what_it_can_do() {
         has_tools: true,
         most_tokens: Some(262_144),
         tokens: None,
+        own_tokens: None,
         tokens_now: None,
     };
     assert_eq!(model, expected);
@@ -290,6 +291,33 @@ async fn what_a_running_model_has_is_found() {
     assert_eq!(fake.seen().len(), 1);
 }
 
+/// Ollama takes it before its own settings. An older one only tells it here.
+#[tokio::test]
+async fn what_the_model_sets_itself_is_known() {
+    let sets = |line: &str| format!("stop                           \"num_ctx 9\"\n{line}");
+    let num_ctx = sets("num_ctx                        4096");
+    for (parameters, expected) in [
+        (json!(num_ctx), Some(4096)),
+        (json!("num_ctx 64000\ntemperature 0.6"), Some(64_000)),
+        (json!(sets("num_ctx                        0")), None),
+        (json!(sets("num_ctx                        many")), None),
+        (json!(sets("num_ctx")), None),
+        (json!("my_num_ctx 4096"), None),
+        (json!(["num_ctx 4096"]), None),
+    ] {
+        let model = look(&with("parameters", parameters.clone())).await;
+        let model = model.expect("it is local");
+        assert_eq!(model.own_tokens, expected, "{parameters}");
+        assert_eq!(model.tokens, expected, "{parameters}");
+    }
+
+    // What Ollama itself says counts more.
+    let mut about = with("parameters", json!(num_ctx));
+    about["serving_context_length"] = json!(8192);
+    let model = look(&about).await.expect("it is local");
+    assert_eq!((model.tokens, model.own_tokens), (Some(8192), Some(4096)));
+}
+
 #[tokio::test]
 async fn a_model_without_tools_is_too_weak() {
     let model = look(&with("capabilities", json!(["completion", "toolsmith"]))).await;
@@ -319,6 +347,7 @@ fn a_model_that_forgets_too_soon_is_too_weak() {
             has_tools: true,
             most_tokens,
             tokens,
+            own_tokens: None,
             tokens_now,
         };
         let numbers = (tokens, tokens_now, most_tokens);
@@ -405,6 +434,7 @@ fn named(name: &str) -> LocalModel {
         has_tools: true,
         most_tokens: None,
         tokens: None,
+        own_tokens: None,
         tokens_now: None,
     }
 }
@@ -467,38 +497,49 @@ fn a_weak_model_says_what_the_user_can_do() {
         tokens_now,
         ..named(NAME)
     };
-    let set = "Start Ollama with OLLAMA_CONTEXT_LENGTH=64000";
+    let set = "Agents need about 64,000 tokens: start Ollama with OLLAMA_CONTEXT_LENGTH=64000.";
+    let raise = "Agents need about 64,000 tokens: raise num_ctx in qwen3:8b.";
+    let sets_itself = LocalModel {
+        own_tokens: Some(4_096),
+        ..with(Some(4_096), None, Some(131_072))
+    };
     for (model, expected) in [
         (with(Some(64_000), None, Some(131_072)), None),
         (
             with(Some(4_096), None, Some(131_072)),
-            Some(format!(
-                "{NAME} keeps only 4,096 tokens in mind, and agents need about 64,000. {set}."
-            )),
+            Some(("qwen3:8b keeps only 4,096 tokens in mind.", Some(set))),
         ),
-        // The setting wouldn't help.
+        // The setting of Ollama wouldn't help.
+        (
+            sets_itself,
+            Some(("qwen3:8b keeps only 4,096 tokens in mind.", Some(raise))),
+        ),
+        // Neither would.
         (
             with(Some(4_096), None, Some(40_960)),
-            Some(format!(
-                "{NAME} can keep at most 40,960 tokens in mind, and agents need about 64,000. \
-                 Better choose another model."
+            Some((
+                "qwen3:8b can keep at most 40,960 tokens in mind, and agents need about 64,000. \
+                 Better choose another model.",
+                None,
             )),
         ),
         // What it has now doesn't count for the next one who asks.
         (
             with(None, Some(1_048_576), None),
-            Some(format!(
-                "Ollama can't say how many tokens {NAME} will keep in mind, and agents need \
-                 about 64,000. {set} to be sure."
+            Some((
+                "Ollama can't say how much qwen3:8b keeps in mind.",
+                Some(set),
             )),
         ),
         (
             with(None, Some(999), None),
-            Some(format!(
-                "{NAME} keeps only 999 tokens in mind, and agents need about 64,000. {set}."
-            )),
+            Some(("qwen3:8b keeps only 999 tokens in mind.", Some(set))),
         ),
     ] {
+        let expected = expected.map(|(what, advice)| Warning {
+            what: what.into(),
+            advice: advice.map(Into::into),
+        });
         assert_eq!(model.warning(), expected);
     }
     let only_talks = LocalModel {
@@ -506,5 +547,6 @@ fn a_weak_model_says_what_the_user_can_do() {
         ..with(Some(64_000), None, None)
     };
     let warning = only_talks.warning().expect("a warning");
-    assert!(warning.contains("can't use tools"), "{warning}");
+    assert!(warning.what.contains("can't use tools"), "{warning:?}");
+    assert_eq!(warning.advice, None);
 }
