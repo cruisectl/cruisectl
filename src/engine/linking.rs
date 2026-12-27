@@ -176,8 +176,12 @@ impl State {
         let mut prs = self.github.shown_prs().into_iter();
         let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
         let said = self.links.said.get(id);
-        let named = named(&pr.branch, &pr.title, &pr.also).into_iter();
-        let mut keys: Vec<_> = named.map(|mention| mention.key).collect();
+        let mut keys = Vec::new();
+        for Mention { key, .. } in named(&pr.branch, &pr.title, &pr.also) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
         match said {
             Some(None) => keys.clear(),
             Some(Some(story)) if !keys.contains(story) => keys.push(story.clone()),
