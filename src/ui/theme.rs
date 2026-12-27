@@ -4,7 +4,7 @@
 
 use ratatui::style::{Color, Modifier, Style};
 
-use self::readable::{LINE, TEXT, nearest, quiet, readable};
+use self::readable::{LINE, TEXT, nearest, of_index, quiet, readable};
 use crate::terminal::{self, Colors, Marks, Rgb, Underline};
 
 mod readable;
@@ -112,23 +112,28 @@ impl Theme {
         if depth == Depth::Sixteen {
             return self;
         }
-        let shown = |color: Rgb, least| match depth {
+        let shown = |color: Rgb, ground, least| match depth {
             Depth::Full => rgb(color),
             Depth::Sixteen | Depth::Indexed => Color::Indexed(nearest(color, ground, least)),
         };
         let hue = |index: u8, own: Color| {
             let color = colors.indexed.get(&index);
             let better = color.and_then(|color| readable(*color, text, ground));
-            better.map_or(own, |color| shown(color, TEXT))
+            better.map_or(own, |color| shown(color, ground, TEXT))
         };
         let pointer = colors.indexed.get(&3).map(|yellow| {
-            let color = readable(*yellow, text, ground).unwrap_or(*yellow);
-            (rgb(ground), rgb(color))
+            // Its text has the color of the background, or the one most like it.
+            let under = match depth {
+                Depth::Full => ground,
+                Depth::Sixteen | Depth::Indexed => of_index(nearest(ground, ground, 1.0)),
+            };
+            let color = readable(*yellow, text, under).unwrap_or(*yellow);
+            (shown(under, under, 1.0), shown(color, under, TEXT))
         });
         Self {
             colors: Some(Palette {
-                quiet: Some(shown(quiet(text, ground, TEXT), TEXT)),
-                line: Some(shown(quiet(text, ground, LINE), LINE)),
+                quiet: Some(shown(quiet(text, ground, TEXT), ground, TEXT)),
+                line: Some(shown(quiet(text, ground, LINE), ground, LINE)),
                 here: hue(2, SIXTEEN.here),
                 good: hue(2, SIXTEEN.good),
                 busy: hue(6, SIXTEEN.busy),
