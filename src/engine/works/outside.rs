@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
+use crate::domain::agreed;
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
@@ -321,8 +322,11 @@ pub trait Folders: Send + Sync {
 /// What an agent has said, as far as its step needs it.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Reading {
-    /// The text of the plan.
-    Plan(String),
+    Plan {
+        text: String,
+        /// The checks that it names, which are saved together with the end of the step.
+        checks: Option<Note>,
+    },
     Built(Built),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
@@ -390,6 +394,8 @@ pub struct Assignment {
 /// What an agent was given, if its answer can only be read with it.
 #[derive(Clone)]
 pub enum Given {
+    /// The criteria that need a check.
+    Plan(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
 }

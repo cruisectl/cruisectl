@@ -200,7 +200,10 @@ impl Script for World {
         let misreads = self.truth().plan.misreads;
         assert_ne!(misreads, Some(saved.work.id), "a mistake");
         match record.step {
-            Step::Plan => Reading::Plan("First the form".into()),
+            Step::Plan => Reading::Plan {
+                text: "First the form".into(),
+                checks: None,
+            },
             Step::Review => Reading::Reviewed(vec![Note {
                 id: "f1".into(),
                 version: 1,

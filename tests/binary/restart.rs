@@ -26,19 +26,29 @@ fn demo(home: &Home) -> Ui {
 fn a_killed_engine_comes_back_with_r() {
     let home = Home::new();
     let mut ui = demo(&home);
+    ui.command(":board");
+    ui.wait_for(&["To Do 3", "▌ ○ PAY-155"]);
+    ui.press("L");
+    ui.wait_for(&["To Do 2", "In Progress 4", "Moved PAY-155"]);
+    // This message goes with the next key and would hide the one about the engine.
+    ui.press("j");
+    ui.wait_until("the message goes", |screen| {
+        !screen.contains("Moved PAY-155")
+    });
     let killed = home.engine();
 
     home.kill_engine();
     ui.wait_for(&[STOPPED]);
     ui.press("r");
 
-    ui.wait_until("connection", |screen| {
-        !screen.contains("engine") && screen.contains("PAY-155")
-    });
-    assert_ne!(home.engine(), killed);
     ui.wait_for(&["The demo started afresh, so your changes are gone."]);
+    assert_ne!(home.engine(), killed);
+    // The old board stays until the new engine has read its own.
+    ui.wait_for(&["To Do 3", "In Progress 3"]);
+    assert!(!ui.shows("engine"), "{}", ui.text());
     // It takes orders again.
-    ui.command(":board");
+    ui.press("/PAY-155\r");
+    ui.wait_for(&["1 of ", "▌ ○ PAY-155"]);
     ui.press("L");
     ui.wait_for(&["Moved PAY-155 to In Progress."]);
     ui.quit();

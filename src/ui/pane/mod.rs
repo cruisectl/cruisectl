@@ -366,6 +366,11 @@ impl Pane {
         Wish::Say("")
     }
 
+    /// Whether a search is on, with matches to go to.
+    pub fn is_searched(&self) -> bool {
+        !self.search.is_empty()
+    }
+
     /// With every character typed after `/`. An empty text ends the search.
     pub fn set_search(&mut self, text: &str) {
         self.search = text.into();
