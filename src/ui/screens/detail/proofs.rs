@@ -71,17 +71,12 @@ fn summary(page: &ProofPage) -> String {
     let holds = all.iter().filter(|proof| proof.holds()).count();
     let has = if all.len() == 1 { "has" } else { "have" };
     let at = page.commit.as_ref().map(|commit| {
-        let commit = short(&commit.0);
+        let commit = commit.short();
         format!(" at {commit}")
     });
     let all = count(all.len(), "criterion", "criteria");
     let at = at.unwrap_or_default();
     format!("{holds} of {all} {has} a proof{at}")
-}
-
-/// So much of a commit is enough to know it.
-pub fn short(commit: &str) -> String {
-    clean(commit).chars().take(7).collect()
 }
 
 fn draw_page(doc: &mut Doc, work: WorkId, page: &ProofPage) {

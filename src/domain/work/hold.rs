@@ -34,6 +34,32 @@ impl Hold {
         matches!(self, Self::Needs(Need::StepFailed { step, .. })
             if step.needs_login() || *step == Step::Push)
     }
+
+    /// What it names that stands in the way of "clean". The orders of the user aren't
+    /// among them.
+    pub fn points(&self) -> Vec<Open> {
+        let open = match self {
+            Self::Weakened(ids) => return ids.iter().cloned().map(Open::Weakened).collect(),
+            Self::Needs(Need::CheckElsewhere { name, more, .. }) => {
+                let check = |name: &String| Open::Check {
+                    name: name.clone(),
+                    run: None,
+                    job: None,
+                };
+                return [name].into_iter().chain(more).map(check).collect();
+            }
+            Self::Needs(
+                Need::RoundsUsed(open)
+                | Need::Disputed(open)
+                | Need::NotCleanWithTeam(open)
+                | Need::NoProgress { open, .. }
+                | Need::NotFinished { points: open, .. },
+            ) => open,
+            _ => return Vec::new(),
+        };
+        let is_point = |open: &&Open| open.order().is_none();
+        open.iter().filter(is_point).cloned().collect()
+    }
 }
 
 /// A question to the user. The words for it are in `text.rs`.

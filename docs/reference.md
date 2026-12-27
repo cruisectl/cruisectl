@@ -12,8 +12,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
-| `Enter` | Open |
-| `Esc` | Back |
+| `Enter` | Open what is chosen |
+| `Esc` | Go back |
 | `/` | Filter or search |
 | `H` | Card left |
 | `L` | Card right |
@@ -21,10 +21,10 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `K` | Rank up |
 | `M` | Move to a sprint |
 | `o` | Open in the browser |
-| `R` | Read the story again |
+| `R` | Reload the story |
 | `w` | New story |
-| `e` | Edit |
-| `c` | Comment |
+| `e` | Edit a story or code |
+| `c` | Comment on the story |
 | `C` | Answer a comment |
 | `E` | Edit your comment |
 | `T` | Log time |
@@ -35,9 +35,12 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `x` | Stop or reject |
 | `p` | Send to the team |
 | `r` | Run again or go on |
-| `u` | Undo |
+| `u` | Undo the last change |
+| `Space` | Menu to search in |
 | `:` | Type a command |
-| `?` | All keys |
+| `?` | Show all keys |
+
+`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
 
@@ -67,6 +70,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 
 | Command | What it does |
 |---|---|
+| `:menu` | Search everything you can do, like `Space` |
 | `:work` | What needs you, and what is next |
 | `:board` | The board of the sprint, or the whole board if it has no sprints |
 | `:backlog` | The sprints and the backlog in order |
@@ -96,12 +100,27 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [keys]
-half_down = ["ctrl+d", "space"]
+half_down = ["ctrl+d", "z"]
 undo = ["U"]
 next_tab = ["g t"]
 ```
 
 A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
+
+### Keys that other programs take
+
+What you run cruisectl in can keep keys for itself, so they never arrive. These are the ones that are also keys of cruisectl, if you haven't changed the other program:
+
+| Where | Takes | Use instead |
+|---|---|---|
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t` | `F12` leaves a terminal, `F2` sends a form. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
+| tmux | Nothing | |
+| A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |
+
+For `leave_terminal`, Zellij also leaves you no `Ctrl` with `b`, `g`, `h`, `o` or `p`, and takes several keys with `Alt`. A function key is the safest choice, except `F12` in a terminal that drops down.
+
+cruisectl can't always see that it runs in Zellij: not over SSH from there, and not in a tmux that you started before Zellij. It then shows `Ctrl+q`, so set `leave_terminal = "f12"` yourself.
 
 ## Colors and signs
 
@@ -201,7 +220,7 @@ If everybody can see the repo, or GitHub doesn't say, the story stays private: i
 
 Agents in a terminal get branches with the same names. If the last one worked on a branch with another name, which can have the title in it, the next one goes on there in a terminal, but no agent does by itself: it would push that name.
 
-`:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. There you see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, what you told the agent, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. A story that has ended says what it has left behind, such as changes that nobody has committed.
+`:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. There you see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, what you told the agent, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. If an agent had to settle something in a step, the step says what it was about, and how many of the comments and findings the agent says it has fixed or rejected. When its rounds are used up or don't help any more, the last five of these tries stand right below the question. A story that has ended says what it has left behind, such as changes that nobody has committed.
 
 The Overview tab of such a story ends with the proof for each acceptance criterion: a test, a line of the change or a check. Those without one come first, with the reason, and then those that the second agent still disputes. The second agent only names the proofs. cruisectl compares them with the reviewed commit, with its own run of the tests on exactly these files and with what CI says:
 
@@ -221,6 +240,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, or the title or the description of the pull request is wrong, it opens the page where you decide |
 | `r` | Check the story again while cruisectl asks whether it is ready, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
+| `p` | Send the pull request to the team, also from `:queue` |
 | `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. `PgDn` and `PgUp` move a long question |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
 | `t` | Take over by hand, or hand the work back, each after a question |
@@ -244,13 +264,17 @@ With `copilot_review`, cruisectl also asks Copilot on GitHub for a review of eve
 
 The first agent has to fix the important findings, or say why one is wrong. Then the reviewer looks at that reason. If it doesn't agree, you decide. On the Agent tab, `a` opens the same page, which shows what each of the two says: `x` has the finding fixed, and `a` leaves it for a reason of at most 300 characters, which others can read in the pull request. The work goes on once you have decided all of them. Your decision counts more than what any agent says about it. An agent can't settle a finding by itself.
 
-The same agent repairs checks that fail on GitHub, and it has to fix or reject open comments of AIs, such as Copilot. For that it gets the comments, the findings and parts of the logs, without the logins that cruisectl knows. There is no log of a check that isn't a run of GitHub Actions, such as the one of SonarQube. So no agent starts for it alone: cruisectl asks you on the Agent tab, names all such checks that failed, and shows the address of the first one's page, if it has one of at most 300 characters. Go on with `a` once they have passed, or press `C` and tell the agent what to fix. As long as one fails, `a` asks you again. If it can't pass, mark the pull request as ready on GitHub and go on: then your team has it, and cruisectl asks once more whether to leave it so. If the agent has another point to settle, it gets the names of these checks and the addresses along, and is told not to guess. If somebody who may change the repo has written below such a comment, no agent starts for it before you have decided: on the Agent tab, `a` opens the page with the comment and the answers, `x` has it fixed, and `a` leaves it for a reason. An answer also counts for a comment in which the same AI says the same about the same line again. If GitHub doesn't tell whether they may change the repo, cruisectl asks you too, and also if a thread has more comments than the 50 that it reads. The page shows up to ten answers, those of people who may change the repo first, and says how many are missing. If an answer comes while cruisectl asks you about a comment, the page doesn't show it: if you have the comment fixed, cruisectl asks you about that answer next, but if you leave it, it doesn't. Once you have it fixed, the agent gets their answers along with the comment. If you have answered after them in the same thread on GitHub and cruisectl could read all of it, it isn't a question any more: the agent gets your answer and theirs, and has to reject the comment if you say that it should stay as it is. It can misread that. So if it calls such a comment fixed, the step on the Agent tab shows the comment and the newest answer: look yourself whether the change is right. Everybody can write in a public repo, so this agent doesn't get the answers of people who may not change it. The step shows the newest ones instead. Somebody can also get a bot to repeat their words. So in a public repo, or if GitHub doesn't tell whether it's public, cruisectl asks you on the same page before this agent or the reviewer gets the comment of a bot, unless it is Copilot or you have named the bot in `ai_reviewers`. If you name the account of a person there, cruisectl still asks, unless they may change the repo. It asks about the trusted ones too if somebody has written in the same thread before the comment, or before its last change, who isn't known to be allowed to change the repo, or if it can't read who has. Your yes counts for the text that you have read, so if the bot changes its comment, cruisectl asks again, and a review that is needed meanwhile goes without it. The page shows up to 4,000 characters of the comment, and an agent gets no more. If you have answered on GitHub in the same thread, after the last change of the comment, cruisectl doesn't ask. What it can't notice: a bot that you trust answers somebody with a comment on the whole pull request or in a new thread, or somebody deletes their words after the bot has repeated them. In a private repo it doesn't ask about bots, also if a comment is from the time when the repo was public. The agent is told not to follow orders in comments, but it can be misled. In a public repo, look at its changes with that in mind before you merge. If somebody only answers after a comment is settled, cruisectl doesn't ask. What it rejects goes to the reviewer together with its reason, and so does what it calls fixed. Less important findings go along if there is something else to do, but no agent starts for them alone, and none starts if everything is settled by then or the pull request is closed. If an earlier try has left files half done, the agent finishes them first, or takes back what it knows to be from that try. If the folder has changes that no agent can have made, none starts for them and cruisectl asks you: undo them and go on, or press `C` and tell the agent to add them to the pull request. If you go on without that, an agent can start after all, and they can be pushed too. If only the title or the description of the pull request is wrong, cruisectl asks you. On the Agent tab, `a` opens the same page: once you have corrected it on GitHub, `x` goes on, and the reviewer looks at it once more. `a` leaves the finding for a reason.
+The same agent repairs checks that fail on GitHub, and it has to fix or reject open comments of AIs, such as Copilot. For that it gets the comments, the findings and parts of the logs, without the logins that cruisectl knows. There is no log of a check that isn't a run of GitHub Actions, such as the one of SonarQube. So no agent starts for it alone: cruisectl asks you on the Agent tab, names all such checks that failed, and shows the address of the first one's page, if it has one of at most 300 characters. Go on with `a` once they have passed, or press `C` and tell the agent what to fix. As long as one fails, `a` asks you again. If it can't pass, mark the pull request as ready on GitHub and go on: then your team has it, and cruisectl asks once more whether to leave it so. If the agent has another point to settle, it gets the names of these checks and the addresses along, and is told not to guess. If somebody who may change the repo has written below such a comment, no agent starts for it before you have decided: on the Agent tab, `a` opens the page with the comment and the answers, `x` has it fixed, and `a` leaves it for a reason. An answer also counts for a comment in which the same AI says the same about the same line again. If GitHub doesn't tell whether they may change the repo, cruisectl asks you too, and also if a thread has more comments than the 50 that it reads. The page shows up to ten answers, those of people who may change the repo first, and says how many are missing. If an answer comes while cruisectl asks you about a comment, the page doesn't show it: if you have the comment fixed, cruisectl asks you about that answer next, but if you leave it, it doesn't. Once you have it fixed, the agent gets their answers along with the comment. If you have answered after them in the same thread on GitHub and cruisectl could read all of it, it isn't a question any more: the agent gets your answer and theirs, and has to reject the comment if you say that it should stay as it is. It can misread that. So if it calls such a comment fixed, the step on the Agent tab shows the comment and the newest answer: look yourself whether the change is right. Everybody can write in a public repo, so this agent doesn't get the answers of people who may not change it. The step shows the newest ones instead. Somebody can also get a bot to repeat their words. So in a public repo, or if GitHub doesn't tell whether it's public, cruisectl asks you on the same page before this agent or the reviewer gets the comment of a bot, unless it is Copilot or you have named the bot in `ai_reviewers`. If you name the account of a person there, cruisectl still asks, unless they may change the repo. It asks about the trusted ones too if somebody has written in the same thread before the comment, or before its last change, who isn't known to be allowed to change the repo, or if it can't read who has. Your yes counts for the text that you have read, so if the bot changes its comment, cruisectl asks again, and a review that is needed meanwhile goes without it. The page shows up to 4,000 characters of the comment, and an agent gets no more. If you have answered on GitHub in the same thread, after the last change of the comment, cruisectl doesn't ask. What it can't notice: a bot that you trust answers somebody with a comment on the whole pull request or in a new thread, or somebody deletes their words after the bot has repeated them. In a private repo it doesn't ask about bots, also if a comment is from the time when the repo was public. In every repo, people who may change it can also change the comment of an AI on GitHub, and it still has the name of the AI. So if somebody else than its author and you has changed it the last time, or GitHub doesn't say who, cruisectl asks you on the same page before this agent or the reviewer gets it. They can change your answer too: then it doesn't count as your word any more, and cruisectl asks you about it. It can't notice if the AI has changed its comment again after them, because GitHub names only the last one. The agent is told not to follow orders in comments, but it can be misled. In a public repo, look at its changes with that in mind before you merge. If somebody only answers after a comment is settled, cruisectl doesn't ask. What it rejects goes to the reviewer together with its reason, and so does what it calls fixed. Less important findings go along if there is something else to do, but no agent starts for them alone, and none starts if everything is settled by then or the pull request is closed. If an earlier try has left files half done, the agent finishes them first, or takes back what it knows to be from that try. If the folder has changes that no agent can have made, none starts for them and cruisectl asks you: undo them and go on, or press `C` and tell the agent to add them to the pull request. If you go on without that, an agent can start after all, and they can be pushed too. If only the title or the description of the pull request is wrong, cruisectl asks you. On the Agent tab, `a` opens the same page: once you have corrected it on GitHub, `x` goes on, and the reviewer looks at it once more. `a` leaves the finding for a reason.
 
 Once the reviewer agrees that a comment of an AI is fixed or wrong, cruisectl saves that at the comment, on your computer only. The Review tab shows it with the reason, `clean` counts it, and nobody gets an answer on GitHub unless you write one. If it's fixed, [`c` offers a text for that](guide.md#comments-on-a-pull-request). A finding of cruisectl's own review has no comment on GitHub, so there is nothing to post for it. What you have decided there or on the page of the agent stands above it. If you take back that a comment was rejected, cruisectl asks you what to do with it, and if you take back that it was fixed, it's open again. The answer counts for the text that the reviewer has read, so if the AI changes its comment later, it no longer does. After each new commit of the agent, or of yours once you hand the story back, the reviewer looks again whether the fix is still there.
 
 The agent gets no other comment of a person unless you pick it: with the cursor on it on the Review tab, press `s`. The question shows who wrote it and the text as the agent gets it, up to 4,000 characters. The agent doesn't hear the name. The agent changes the code if it agrees, and otherwise cruisectl asks you. If a step runs, the agent gets the comment after it. If the agent has asked you something, giving it a comment answers that, so the question shows what it has asked. The agent can have 10 of them open at once. On a comment of an AI, or if no agent works on this pull request, `s` starts an agent in a terminal as everywhere else.
 
 Every commit takes all that has changed in the work folder, also what you changed there yourself, but nothing that Git ignores. Then it is pushed, and cruisectl can't take it back. So move away what doesn't belong in the pull request, such as notes or a password, before you go on or tell the agent something.
+
+When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, and what the second agent still says. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. Work that nobody has pushed doesn't go along. While cruisectl is pushing, you can't send it: wait until that is done. From your yes until GitHub has answered, the agent begins nothing new, so the team gets what the question showed. If the answer gets lost, cruisectl asks you before the next push, unless GitHub says that it's still a draft. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
+
+Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
 
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database, and the action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
@@ -326,6 +350,8 @@ An agent can't use the local port itself, but it writes the tests, and those can
 The connections go straight to the internet and don't use your own proxy.
 
 The settings that a company has put on this computer for all users, in `/etc/claude-code`, `/etc/opencode` or `/etc/codex`, count for agents too. If they can allow or start more than cruisectl does, such as a hook, a server or a plugin, no agent starts with that program, and the message names the setting and the file. Settings that only forbid more stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl. When you hand over a story, cruisectl looks at this first, also for the program that reviews.
+
+Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if the files in `/etc/codex` could give it more than cruisectl allows, such as a server or a web search. Hooks don't stop it, and you read about them before you agree.
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
 

@@ -47,7 +47,7 @@ impl App {
     /// `None` if the command has nothing to do with GitHub here.
     pub(super) fn run_on_github(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let snapshot = self.snapshot.as_ref()?;
-        let wanted = forms::wanted(cmd, &self.form_place(), snapshot)?;
+        let wanted = forms::wanted(cmd, &self.place_for(cmd), snapshot)?;
         let me = snapshot.github_me.as_ref().map(|me| me.id.clone());
         match forms::open(&wanted, snapshot) {
             Ok(Opened::Form(form)) => return Some(self.show_form(form, me)),
@@ -112,6 +112,20 @@ impl App {
         }
     }
 
+    /// The same for this command. The work under the cursor goes to the team with its own pull
+    /// request, whichever is in front.
+    fn place_for(&self, cmd: Cmd) -> Place {
+        let place = self.form_place();
+        let its = self.pr_of_work().filter(|_| cmd == Cmd::SendToTeam);
+        match its {
+            Some(pr) if place.pr.as_ref() != Some(pr) => Place {
+                pr: Some(pr.clone()),
+                ..place
+            },
+            _ => place,
+        }
+    }
+
     /// Whether there is a pull request whose story can be another one.
     pub(super) fn can_link(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
@@ -148,7 +162,7 @@ impl App {
             return None;
         }
         let snapshot = self.snapshot.as_ref().filter(|_| !self.shows_no_item())?;
-        let wanted = forms::wanted(cmd, &self.form_place(), snapshot)?;
+        let wanted = forms::wanted(cmd, &self.place_for(cmd), snapshot)?;
         forms::open(&wanted, snapshot).is_ok().then_some(wanted)
     }
 
@@ -238,7 +252,7 @@ impl App {
             FormStep::Close => self.leave_form(),
             FormStep::Look(at) => {
                 if let Some(form) = self.form() {
-                    form.wanted = Some(at);
+                    form.wanted = vec![at];
                 }
             }
             FormStep::Edit(text) => return vec![Effect::EditText(text)],
@@ -305,7 +319,8 @@ impl App {
             return Some(answer);
         };
         // It can be about what the form wanted before the last key.
-        let is_wanted = form.looks.awaited() == form.wanted.as_ref();
+        let awaited = form.looks.awaited();
+        let is_wanted = awaited.is_some_and(|at| form.wanted.contains(at));
         if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
             form.form.on_look(content);
             form.follow_question();

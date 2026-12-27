@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::bots::{NotKnown, Readers};
 use super::words::Words;
 use crate::domain::work::{Answerer, Open};
-use crate::domain::{Person, RemarkHead, RemarkId, Same, SeenRemark, Talk, ThreadId};
+use crate::domain::{Person, Remark, RemarkHead, RemarkId, Same, SeenRemark, Talk, ThreadId};
 use crate::ports::{GitHub, PortError};
 
 /// So many people hardly ever write below the open comments of one pull request. Each one
@@ -58,19 +58,25 @@ impl<'a> Below<'a> {
         threads.map(|thread| thread.unread).sum()
     }
 
-    /// The comment and its answers, each with its author. `None` if it isn't there.
+    /// The comment and its answers. `None` if it isn't there.
     pub fn all_of(
         &self,
         comment: &RemarkId,
-    ) -> Option<(SeenRemark, Vec<(SeenRemark, &'a Person)>)> {
+    ) -> Option<(SeenRemark, Vec<(SeenRemark, &'a RemarkHead)>)> {
         let found = self.heads.iter().find(|head| head.id == *comment)?;
         let answers = self.answers(comment).into_iter();
-        let answers = answers.map(|head| (as_seen(head), &head.author));
+        let answers = answers.map(|head| (as_seen(head), head));
         Some((as_seen(found), answers.collect()))
     }
 
     pub fn is_me(&self, person: &Person) -> bool {
         self.me == Some(person.id.as_str())
+    }
+
+    /// Whether these are the words of the user. Whoever may change the comment of an AI may
+    /// also change theirs, so an answer that somebody else has changed is none of the user.
+    pub fn is_mine(&self, head: &RemarkHead) -> bool {
+        self.is_me(&head.author) && head.edited_by.is_none()
     }
 
     /// Those that the user hasn't heard of. What was there before the user has written
@@ -80,7 +86,7 @@ impl<'a> Below<'a> {
         let mut answers = self.answers(comment);
         let mut last: HashMap<Option<&ThreadId>, Timestamp> = HashMap::new();
         let thread = |head: &'a RemarkHead| head.thread.as_ref().map(|thread| &thread.id);
-        for head in answers.iter().filter(|head| self.is_me(&head.author)) {
+        for head in answers.iter().filter(|head| self.is_mine(head)) {
             // The newest one comes last.
             last.insert(thread(head), head.at);
         }
@@ -88,7 +94,7 @@ impl<'a> Below<'a> {
             let last = last.get(&thread(head));
             last.is_none_or(|last| newest(head) >= *last)
         };
-        answers.retain(|head| !self.is_me(&head.author) && is_new(head));
+        answers.retain(|head| !self.is_mine(head) && is_new(head));
         answers.retain(|head| !heard.contains(&as_seen(head)));
         answers
     }
@@ -103,8 +109,8 @@ impl<'a> Below<'a> {
         }
         let mut known = HashSet::new();
         let heads = self.heads.iter().filter(|head| words.contains(&head.id));
-        let authors = heads.map(|head| &head.author);
-        authors
+        let people = heads.flat_map(|head| [&head.author].into_iter().chain(&head.edited_by));
+        people
             .filter(|person| !self.is_me(person) && known.insert(person.id.as_str()))
             .collect()
     }
@@ -123,11 +129,13 @@ impl<'a> Below<'a> {
             let (answers, unread) = heard.map_or((&[][..], 0), |heard| {
                 (heard.answers.as_slice(), heard.unread)
             });
+            // What the user has written there can have been against the comment.
+            let has_say = |head: &RemarkHead| {
+                self.is_me(&head.author) || people.who_wrote(head) != Answerer::Reader
+            };
             let mut unheard = self.unheard(comment, answers).into_iter();
             // Nobody knows who has written those that nobody has read.
-            self.unread(comment) > unread
-                || unheard.any(|head| people.who(&head.author) != Answerer::Reader)
-                || echoes.contains(comment)
+            self.unread(comment) > unread || unheard.any(has_say) || echoes.contains(comment)
         };
         comments.iter().filter(is_asked).cloned().collect()
     }
@@ -178,6 +186,36 @@ impl People {
             Some(None) | None => Answerer::Unknown,
         }
     }
+
+    /// The same for a text. If somebody else has changed it, nobody can tell which words are
+    /// whose, so it counts no more than the one of them who has less of a say.
+    pub fn who_wrote<'a>(&self, text: impl Into<Hands<'a>>) -> Answerer {
+        let Hands { author, editor } = text.into();
+        let author = self.who(author);
+        editor.map_or(author, |editor| author.weaker(self.who(editor)))
+    }
+}
+
+/// Through whose hands a text went.
+pub(super) struct Hands<'a> {
+    author: &'a Person,
+    editor: Option<&'a Person>,
+}
+
+impl<'a> From<&'a RemarkHead> for Hands<'a> {
+    fn from(head: &'a RemarkHead) -> Self {
+        let editor = head.edited_by.as_ref();
+        let author = &head.author;
+        Self { author, editor }
+    }
+}
+
+impl<'a> From<&'a Remark> for Hands<'a> {
+    fn from(remark: &'a Remark) -> Self {
+        let editor = remark.edited_by.as_ref();
+        let author = &remark.author;
+        Self { author, editor }
+    }
 }
 
 /// An answer that an agent doesn't get.
@@ -197,24 +235,28 @@ pub(super) fn without_strangers(
     comments: &[RemarkId],
     people: &People,
 ) -> (Talk, Vec<Withheld>) {
-    let counts = |person: &Person| matches!(people.who(person), Answerer::User | Answerer::Writer);
+    let counts =
+        |answer: &Remark| matches!(people.who_wrote(answer), Answerer::User | Answerer::Writer);
     let known = talk.answers();
     let of_talk = talk.threads.iter().flat_map(|thread| &thread.remarks);
     let told = of_talk.filter(|one| comments.contains(&one.id));
     let withheld = told.flat_map(|comment| {
         let answers = known.to(&comment.id).into_iter();
-        let strange = answers.filter(|answer| !counts(&answer.author));
+        let strange = answers.filter(|answer| !counts(answer));
         strange.map(|answer| Withheld {
             point: Open::Remark(comment.id.clone()),
             comment: comment.text.clone(),
-            name: answer.author.name.clone(),
+            name: match &answer.edited_by {
+                Some(editor) => format!("{}, changed by {}", answer.author.name, editor.name),
+                None => answer.author.name.clone(),
+            },
             text: answer.text.clone(),
         })
     });
     let withheld = withheld.collect();
     let mut threads = talk.threads;
     for thread in &mut threads {
-        (thread.remarks).retain(|remark| remark.from_ai || counts(&remark.author));
+        (thread.remarks).retain(|remark| remark.from_ai || counts(remark));
     }
     (Talk { threads, ..talk }, withheld)
 }

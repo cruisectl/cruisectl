@@ -12,6 +12,7 @@ use self::material::{Material, Shown};
 use super::story::one_line;
 use super::tidy::tidy;
 use super::{Field, Job, Shape};
+use crate::clean::cut_to;
 use crate::domain::{
     Changes, CriterionHint, HintPlace, IsThere, ReviewHints, RiskyPlace, StoryDetails,
 };
@@ -262,13 +263,8 @@ fn criteria(
 /// One line that is safe to show. `None` if it says nothing.
 fn line(text: &str, most: usize) -> Option<String> {
     let text = one_line(&tidy(text));
-    if !text.contains(char::is_alphanumeric) {
-        return None;
-    }
-    Some(match text.char_indices().nth(most - 1) {
-        Some((end, last)) if end + last.len_utf8() < text.len() => format!("{}…", &text[..end]),
-        _ => text,
-    })
+    text.contains(char::is_alphanumeric)
+        .then(|| cut_to(&text, most))
 }
 
 #[cfg(test)]

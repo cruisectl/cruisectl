@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Gap;
 use super::quote::without_quotes;
+use crate::clean::clean;
 
 pub use newest::newest;
 pub(super) use newest::{Weighed, weigh};
@@ -27,6 +28,11 @@ impl Sha {
     /// Whether it can go into an address or a command as one.
     pub fn is_id(&self) -> bool {
         !self.0.is_empty() && self.0.chars().all(|c| c.is_ascii_hexdigit())
+    }
+
+    /// As many characters as it takes to tell it from others, safe to show.
+    pub fn short(&self) -> String {
+        clean(&self.0).chars().take(7).collect()
     }
 }
 

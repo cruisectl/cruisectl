@@ -195,7 +195,10 @@ impl Script for World {
         let misreads = self.truth().plan.misreads;
         assert_ne!(misreads, Some(saved.work.id), "a mistake");
         match record.step {
-            Step::Plan => Reading::Plan("First the form".into()),
+            Step::Plan => Reading::Plan {
+                text: "First the form".into(),
+                checks: None,
+            },
             Step::Review => Reading::Reviewed(vec![Note {
                 id: "f1".into(),
                 version: 1,
@@ -261,7 +264,11 @@ impl Script for World {
     }
 
     async fn criteria(&self, _: &SavedWork) -> Result<Vec<String>, String> {
-        Err("No page of proofs needs these agents.".into())
+        let criteria = self.truth().plan.criteria.clone();
+        if criteria.is_empty() {
+            return Err("The plan has no criteria.".into());
+        }
+        Ok(criteria)
     }
 
     async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {

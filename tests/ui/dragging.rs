@@ -2,7 +2,9 @@
 //! another place or into another sprint. Each drop sends what a key sends.
 
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
-use cruisectl::domain::{Action, BoardKind, Denied, JiraAccount, Right, Snapshot, UnsavedStage};
+use cruisectl::domain::{
+    Action, BoardId, BoardKind, Denied, JiraAccount, Right, Snapshot, UnsavedStage,
+};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
@@ -490,7 +492,7 @@ fn another_account_cancels_the_drag() {
         account: Some(JiraAccount {
             site: site.into(),
             email: "alex@shop.example".into(),
-            board: 7,
+            board: BoardId::Jira(7),
         }),
         ..snapshot()
     };

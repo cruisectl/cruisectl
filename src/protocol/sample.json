@@ -985,6 +985,17 @@
             }
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "ToTeam": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
       }
     ],
     [
@@ -1003,6 +1014,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1024,6 +1036,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1050,6 +1063,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1072,6 +1086,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1095,6 +1110,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1121,6 +1137,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1173,6 +1190,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1225,6 +1243,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1279,6 +1298,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1302,6 +1322,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1327,6 +1348,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1352,6 +1374,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1375,6 +1398,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1401,6 +1425,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1426,6 +1451,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1449,6 +1475,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1472,6 +1499,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1497,6 +1525,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1520,6 +1549,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1543,6 +1573,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1566,6 +1597,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1592,6 +1624,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1613,6 +1646,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1636,6 +1670,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1659,6 +1694,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1688,6 +1724,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1719,6 +1756,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1741,6 +1779,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1765,6 +1804,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1796,6 +1836,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1822,6 +1863,7 @@
             },
             "start": null,
             "story": null,
+            "team": null,
             "text": {
               "id": "00000000-0000-0000-0000-000000000000",
               "instead": [],
@@ -1867,6 +1909,7 @@
               "workflow": "Deploy"
             },
             "story": null,
+            "team": null,
             "text": null,
             "then": null
           },
@@ -1902,6 +1945,58 @@
                   "id": "in-review",
                   "name": "In Review"
                 }
+              }
+            },
+            "team": {
+              "owners": {
+                "names": [
+                  "@shop/pay",
+                  "@lena"
+                ],
+                "unread": "2 changed files have names that can't be read."
+              },
+              "work": {
+                "accepted": [
+                  {
+                    "point": {
+                      "Weakened": "w1"
+                    },
+                    "reason": "The old test was wrong.",
+                    "what": "tests/pay.rs, line 12"
+                  }
+                ],
+                "findings": [
+                  {
+                    "point": {
+                      "Finding": "f1"
+                    },
+                    "reason": null,
+                    "what": "The amount can be negative."
+                  }
+                ],
+                "notes": [
+                  "Some of what the review has said can't be read any more."
+                ],
+                "rejected": [
+                  {
+                    "point": {
+                      "Remark": "r1"
+                    },
+                    "reason": "It is used only once.",
+                    "what": "Use a constant here."
+                  }
+                ],
+                "unproven": [
+                  {
+                    "criterion": "Visa works",
+                    "state": {
+                      "Missing": "NotSeen"
+                    }
+                  }
+                ],
+                "unread": [
+                  "what became of the comments"
+                ]
               }
             },
             "text": null,
@@ -3627,6 +3722,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -3945,6 +4041,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -4271,6 +4368,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -5147,6 +5245,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -5561,6 +5660,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -6037,6 +6137,7 @@
                   "name": "Alex"
                 },
                 "edited": "1970-01-01T00:00:02Z",
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -6460,6 +6561,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -7274,6 +7376,29 @@
               }
             },
             "story": "PAY-1"
+          },
+          {
+            "account": {
+              "board": {
+                "project": "shop/7",
+                "repos": [
+                  "shop/pay"
+                ]
+              },
+              "email": "alex",
+              "site": "github.com"
+            },
+            "agent": "claude",
+            "can_resume": true,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "notes": [
+              "It got no login."
+            ],
+            "output": "Done",
+            "repo": "shop/pay",
+            "since": "1970-01-01T00:00:05Z",
+            "state": "Finished",
+            "story": "PAY-1"
           }
         ],
         "shells": [
@@ -7652,6 +7777,54 @@
             },
             "title": "Pay by card",
             "updated": "1970-01-01T00:00:09Z"
+          },
+          {
+            "assignee": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "comments": [
+              {
+                "at": "1970-01-01T00:00:01Z",
+                "author": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "from_ai": false,
+                "place": "src/card.rs:3",
+                "resolved": true,
+                "text": "Please rename this."
+              }
+            ],
+            "criteria": [
+              "Visa works"
+            ],
+            "description": "Cards",
+            "epic": "PAY-9",
+            "id": "10001",
+            "key": "shop/pay#12",
+            "kind": "Story",
+            "on_github": {
+              "also_assigned": [
+                {
+                  "id": "a1",
+                  "name": "Alex"
+                }
+              ],
+              "labels": [
+                "good first issue"
+              ],
+              "milestone": "Spring"
+            },
+            "points": 1.5,
+            "rank": 1,
+            "readiness": "Unknown",
+            "sprint": 1,
+            "status": {
+              "id": "to-do",
+              "name": "To Do"
+            },
+            "title": "Pay by card"
           }
         ],
         "synced_at": "1970-01-01T00:00:07Z",
@@ -10516,6 +10689,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10533,6 +10710,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10555,6 +10736,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10574,6 +10759,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10591,6 +10780,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10662,6 +10855,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10679,6 +10876,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10701,6 +10902,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10720,6 +10925,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10737,6 +10946,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10808,6 +11021,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10825,6 +11042,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10847,6 +11068,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10866,6 +11091,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10883,6 +11112,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -11629,7 +11862,15 @@
                     "began": "1970-01-01T00:00:01Z",
                     "end": null,
                     "id": "00000000-0000-0000-0000-000000000001",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": {
+                      "about": [
+                        "the check \"unit\"",
+                        "3 comments of AIs"
+                      ],
+                      "fixed": 2,
+                      "rejected": 1
+                    }
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11645,7 +11886,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000002",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11663,7 +11905,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000003",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11681,7 +11924,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000004",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   },
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -11697,7 +11941,8 @@
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000005",
-                    "step": "Test"
+                    "step": "Test",
+                    "tried": null
                   }
                 ],
                 "story_changed": "1970-01-01T00:00:03Z",
@@ -12013,6 +12258,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12047,6 +12293,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12085,6 +12332,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12124,6 +12372,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12163,6 +12412,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12204,6 +12454,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12238,21 +12489,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -12263,6 +12522,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12328,6 +12588,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12362,6 +12623,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12400,6 +12662,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12439,6 +12702,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12478,6 +12742,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12519,6 +12784,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12553,21 +12819,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -12578,6 +12852,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12643,6 +12918,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12677,6 +12953,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12715,6 +12992,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12754,6 +13032,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12793,6 +13072,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12834,6 +13114,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12868,21 +13149,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -12893,6 +13182,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12958,6 +13248,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12992,6 +13283,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13030,6 +13322,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13069,6 +13362,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13108,6 +13402,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13149,6 +13444,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13183,21 +13479,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -13208,6 +13512,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -13273,6 +13578,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13307,6 +13613,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13345,6 +13652,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13384,6 +13692,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13423,6 +13732,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13464,6 +13774,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13498,21 +13809,29 @@
                             "more_with_say": 1,
                             "shown": [
                               {
+                                "editor": null,
+                                "is_yours": true,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "user"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "writer"
                               },
                               {
+                                "editor": null,
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "reader"
                               },
                               {
+                                "editor": "sam",
+                                "is_yours": false,
                                 "name": "lena",
                                 "text": "Leave it",
                                 "who": "unknown"
@@ -13523,6 +13842,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -14348,6 +14668,73 @@
                 "period": {
                   "from": "1970-01-01T00:00:00Z",
                   "until": "1970-01-03T00:00:00Z"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "ToTeam": {
+                "owners": {
+                  "names": [
+                    "@shop/pay",
+                    "@lena"
+                  ],
+                  "unread": "2 changed files have names that can't be read."
+                },
+                "work": {
+                  "accepted": [
+                    {
+                      "point": {
+                        "Weakened": "w1"
+                      },
+                      "reason": "The old test was wrong.",
+                      "what": "tests/pay.rs, line 12"
+                    }
+                  ],
+                  "findings": [
+                    {
+                      "point": {
+                        "Finding": "f1"
+                      },
+                      "reason": null,
+                      "what": "The amount can be negative."
+                    }
+                  ],
+                  "notes": [
+                    "Some of what the review has said can't be read any more."
+                  ],
+                  "rejected": [
+                    {
+                      "point": {
+                        "Remark": "r1"
+                      },
+                      "reason": "It is used only once.",
+                      "what": "Use a constant here."
+                    }
+                  ],
+                  "unproven": [
+                    {
+                      "criterion": "Visa works",
+                      "state": {
+                        "Missing": "NotSeen"
+                      }
+                    }
+                  ],
+                  "unread": [
+                    "what became of the comments"
+                  ]
                 }
               }
             }

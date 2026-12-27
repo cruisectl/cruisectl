@@ -32,8 +32,8 @@ pub struct Typing {
     /// Keys that the program saw going down. It also gets their end, wherever the
     /// user is by then.
     down: Vec<KeyCode>,
-    /// The last short way out, unless something else came after it.
-    last_way_out: Option<Timestamp>,
+    /// The last short way out and its key, unless something else came after it.
+    last_way_out: Option<(KeyCode, Timestamp)>,
 }
 
 impl Typing {
@@ -82,7 +82,7 @@ impl Typing {
         }
         if self.way_out.is(event) {
             self.leave();
-            self.last_way_out = Some(now);
+            self.last_way_out = Some((event.code, now));
             return Fate::Leave;
         }
         if self.is_holding() && is_ctrl(event, 'n') {
@@ -123,9 +123,13 @@ impl Typing {
         if event.kind == KeyEventKind::Release {
             return None;
         }
-        let is_it = self.way_out.is(event) && self.was_just_out(now);
+        // In Zellij there are two, and whoever tries both wants out.
+        let is_same = self
+            .last_way_out
+            .is_some_and(|(code, _)| is_same(code, event.code));
+        let is_it = is_same && self.way_out.is(event) && self.was_just_out(now);
         let is_again = is_it && !self.repeats(event, now);
-        self.last_way_out = is_it.then_some(now);
+        self.last_way_out = is_it.then_some((event.code, now));
         if !is_again {
             return None;
         }
@@ -135,13 +139,13 @@ impl Typing {
     }
 
     fn was_just_out(&self, now: Timestamp) -> bool {
-        let since = self.last_way_out.map(|last| now.duration_since(last));
+        let since = self.last_way_out.map(|(_, last)| now.duration_since(last));
         since.is_some_and(|since| since < TOGETHER)
     }
 
     /// Whether it is the same press as the last one.
     fn repeats(&self, event: KeyEvent, now: Timestamp) -> bool {
-        let since = self.last_way_out.map(|last| now.duration_since(last));
+        let since = self.last_way_out.map(|(_, last)| now.duration_since(last));
         let is_soon = since.is_some_and(|since| (SignedDuration::ZERO..REPEATS).contains(&since));
         is_soon || event.kind == KeyEventKind::Repeat
     }
@@ -275,6 +279,24 @@ mod tests {
         assert_eq!(typing.takes_back(plain('j'), at(1_300)), None);
         assert_eq!(typing.takes_back(ctrl('q'), at(1_600)), None);
         assert!(!typing.is_on());
+    }
+
+    /// Whoever tries the one they know and then the one on the screen wants out.
+    #[test]
+    fn two_different_ways_out_are_not_the_same_one_twice() {
+        let f12 = KeyEvent::from(KeyCode::F(12));
+        for (first, second) in [(ctrl('q'), f12), (f12, ctrl('q'))] {
+            let mut typing = typing();
+            typing.set_way_out(WayOut::usual(true));
+            assert_eq!(typing.on_key(first, false, at(0)), Fate::Leave);
+            assert_eq!(typing.takes_back(second, at(400)), None, "{second:?}");
+            assert!(!typing.is_on());
+
+            // Each still goes to the program when it is pressed twice.
+            typing.begin();
+            typing.on_key(first, false, at(5_000));
+            assert_eq!(typing.takes_back(first, at(5_400)), Some(first));
+        }
     }
 
     /// The way out must work for a finger that stays on the key as well.

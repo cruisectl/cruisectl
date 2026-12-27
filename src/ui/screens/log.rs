@@ -93,6 +93,11 @@ impl Screen for Log {
         None
     }
 
+    fn has_match(&self, snapshot: &Snapshot) -> bool {
+        self.list.update(&rows(snapshot));
+        self.list.has_match()
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         let settle = self.doubt(snapshot).map(|_| Cmd::Approve);
         settle.into_iter().chain(self.list.hints()).collect()

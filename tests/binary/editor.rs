@@ -138,7 +138,8 @@ fn a_comment_that_was_only_in_the_editor_is_offered_again() {
 #[test]
 fn ctrl_c_ends_only_the_editor() {
     let home = Home::new();
-    let mut ui = form(&home, "echo Ready; sleep 30");
+    // A shell can lose the signal while it starts a program beside itself.
+    let mut ui = form(&home, "echo Ready; exec sleep 30");
     ui.press("\r");
     ui.wait_for(&["Ready"]);
 

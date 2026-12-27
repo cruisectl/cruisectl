@@ -3,6 +3,8 @@
 
 mod address;
 mod claude;
+mod codex;
+mod codex_company;
 mod copilot;
 mod environment;
 mod error;
@@ -143,6 +145,8 @@ pub struct Host {
     /// A folder of this user only, for nothing else. Each run gets a folder of
     /// its own in it, and the login for Copilot stays there.
     pub folder: PathBuf,
+    /// Where the programs look for what an organization has set on this computer.
+    pub company: PathBuf,
     pub limits: Limits,
     /// Says whether a model of Ollama runs on this computer.
     pub models: Arc<dyn Models>,
