@@ -116,8 +116,10 @@ fn a_word_within_a_name_with_another_number_is_a_guess() {
 
 #[test]
 fn a_number_that_the_branch_says_twice_is_no_guess() {
-    let found = found("feat/12-close-issue-12");
-    assert_eq!(found[0], ("shop/pay#12".into(), Link::Branch));
+    for branch in ["feat/12-close-issue-12", "fix-issue-12-see-gh-12"] {
+        let first = found(branch).remove(0);
+        assert_eq!(first, ("shop/pay#12".into(), Link::Branch), "{branch}");
+    }
 }
 
 /// Every name that [`StoryKey::in_branch`] makes leads back to its story.
