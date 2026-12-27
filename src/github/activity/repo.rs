@@ -291,7 +291,7 @@ impl<'a> Repo<'a> {
             None => {}
             Some(Missing::Items) => {
                 let why = Failed::Sso { link: None };
-                note(&mut self.unread, Lacks::Something, self.id, why);
+                note(&mut self.unread, Lacks::Something, self.id, &why);
             }
             Some(Missing::Denied(all)) => {
                 for denied in all {

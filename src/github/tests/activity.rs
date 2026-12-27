@@ -41,13 +41,14 @@ fn bot() -> Value {
     json!({"__typename": "Bot", "login": "copilot", "databaseId": 103})
 }
 
-fn list(nodes: Vec<Value>) -> Value {
+fn list(nodes: impl IntoIterator<Item = Value>) -> Value {
+    let nodes: Vec<_> = nodes.into_iter().collect();
     json!({"totalCount": nodes.len(), "nodes": nodes})
 }
 
 /// Opened before that day, with nothing in it.
 fn pr(number: u32, author: Value) -> Value {
-    json!({
+    let pr = json!({
         "number": number,
         "title": format!("Change {number}"),
         "body": "",
@@ -59,11 +60,11 @@ fn pr(number: u32, author: Value) -> Value {
         "updatedAt": NOON,
         "mergedAt": null,
         "mergedBy": null,
-        "author": author,
         "commits": list(vec![]),
         "reviews": list(vec![]),
         "comments": list(vec![]),
-    })
+    });
+    with(pr, "author", author)
 }
 
 fn with(mut pr: Value, field: &str, value: Value) -> Value {
@@ -91,7 +92,7 @@ fn made(sha: &str, by: &Value, at: &str) -> Value {
 }
 
 fn commits(all: Vec<Value>) -> Value {
-    list(all.into_iter().map(|x| json!({"commit": x})).collect())
+    list(all.into_iter().map(|x| json!({"commit": x})))
 }
 
 /// On the default branch, where it came with these pull requests of the repo.
@@ -124,7 +125,8 @@ fn line(id: u32, answers: Option<Value>) -> Value {
 }
 
 fn said(id: u32, by: Value, at: &str) -> Value {
-    json!({"url": format!("https://github.com/said/{id}"), "createdAt": at, "author": by})
+    let said = json!({"url": format!("https://github.com/said/{id}"), "createdAt": at});
+    with(said, "author", by)
 }
 
 /// Of a run with this number.

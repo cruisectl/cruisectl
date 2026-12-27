@@ -91,7 +91,7 @@ pub(super) fn waiting(
         let Some((run, link)) = run else {
             let why =
                 format!("GitHub doesn't say which run a deployment to {environment} belongs to.");
-            note(unread, Missing::Deployments, repo, why);
+            note(unread, Missing::Deployments, repo, &why);
             continue;
         };
         match all.iter_mut().find(|known| known.run == run) {
@@ -110,7 +110,7 @@ pub(super) fn waiting(
             "Of {} runs that waited for a yes, only {MOST_RUNS} were read.",
             all.len()
         );
-        note(unread, Missing::Deployments, repo, why);
+        note(unread, Missing::Deployments, repo, &why);
         all.truncate(MOST_RUNS);
     }
     all

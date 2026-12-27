@@ -116,7 +116,7 @@ fn ends_all(why: &Failed, end: Instant) -> bool {
 }
 
 /// What the user gets to know once, even if several questions end like this.
-fn note(all: &mut Vec<Unread>, what: Missing, place: &str, why: impl ToString) {
+fn note(all: &mut Vec<Unread>, what: Missing, place: &str, why: &(impl ToString + ?Sized)) {
     let place = Some(place.into());
     let why = why.to_string();
     let unread = Unread { what, place, why };

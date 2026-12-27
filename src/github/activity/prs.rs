@@ -217,7 +217,7 @@ impl MyPr {
                 "GitHub doesn't know who wrote {unknown} of its commits. If that was you, add the \
                  email address of your commits to your account on GitHub."
             );
-            note(lacks.unread, Missing::Commits, lacks.place, why);
+            note(lacks.unread, Missing::Commits, lacks.place, &why);
         }
         let mine = commits
             .into_iter()
