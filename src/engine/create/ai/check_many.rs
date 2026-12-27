@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::check::{Checked, First, Told, Trouble};
-use super::consent::{Chosen, target};
+use super::consent::{AskFirst, Chosen, target};
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, Engine};
 use crate::ai::LONGEST_ANSWER;
@@ -132,19 +132,10 @@ impl Engine {
         let named = projects.join(", ");
         let mut found = Vec::new();
         for project in projects {
-            let chosen = self
-                .choose_checker(account, (project, &named), None)
-                .await?;
-            found.push(match chosen {
-                Chosen::Ask(question, target) => (question, target),
-                Chosen::Go(choice) => {
-                    let what = number(stories.len());
-                    let name = choice.program.name();
-                    (format!("Check {what} with {name}?"), target(&choice))
-                }
-            });
+            let choose = self.choose_checker(account, (project, &named), None);
+            found.push(choose.await?);
         }
-        the_same_ai(found)
+        one_question(found, stories.len())
     }
 
     /// The user has said yes to a check of each story.
@@ -171,7 +162,7 @@ impl Engine {
                     has_just_failed = false;
                     continue;
                 }
-                Ok(Checked::NeedsYes(..)) => Trouble::from(OTHER_SETTINGS),
+                Ok(Checked::NeedsYes(_)) => Trouble::from(OTHER_SETTINGS),
                 Err(_) if cancel.is_cancelled() => {
                     end = Some(End::Stopped);
                     break;
@@ -349,15 +340,34 @@ impl Tally {
     }
 }
 
-/// A yes is about one program and address. Each project can have its own.
-fn the_same_ai(found: Vec<(String, AiTarget)>) -> Result<(String, AiTarget), String> {
-    let mut found = found.into_iter();
-    let first = found.next().ok_or(NONE)?;
-    if found.all(|(_, target)| target == first.1) {
-        Ok(first)
-    } else {
-        Err(SEVERAL_AIS.into())
+/// A yes is about one program and address, and each project can have its own. What the user
+/// has to know about one of the projects is in the question for all.
+fn one_question(found: Vec<Chosen>, stories: usize) -> Result<(String, AiTarget), String> {
+    let whom = |chosen: &Chosen| match chosen {
+        Chosen::Go(choice) => target(choice),
+        Chosen::Ask(ask) => ask.target.clone(),
+    };
+    let target = found.first().map(whom).ok_or(NONE)?;
+    if found.iter().any(|chosen| whom(chosen) != target) {
+        return Err(SEVERAL_AIS.into());
     }
+    let (mut name, mut asks) = ("", Vec::new());
+    for chosen in found {
+        match chosen {
+            Chosen::Go(choice) => name = choice.program.name(),
+            Chosen::Ask(ask) => asks.push(ask),
+        }
+    }
+    let mut asks = asks.into_iter();
+    let Some(mut ask) = asks.next() else {
+        return Ok((format!("Check {} with {name}?", number(stories)), target));
+    };
+    for problem in asks.flat_map(|other| other.problems) {
+        if !ask.problems.contains(&problem) {
+            ask.problems.push(problem);
+        }
+    }
+    Ok((ask.text(), target))
 }
 
 /// In the same order.
@@ -381,23 +391,61 @@ fn number(stories: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::{Choice, Program};
 
-    fn ai(program: &str) -> (String, AiTarget) {
-        let target = AiTarget {
-            program: program.into(),
+    fn go(program: Program) -> Chosen {
+        Chosen::Go(Choice {
+            program,
+            model: None,
+            allowed: vec![program],
+            services: Vec::new(),
+            variables: Vec::new(),
+        })
+    }
+
+    fn ask(problems: &[&str]) -> Chosen {
+        Chosen::Ask(AskFirst {
+            problems: problems.iter().map(|line| (*line).into()).collect(),
+            question: "May Claude Code?".into(),
+            target: claude(),
+        })
+    }
+
+    fn claude() -> AiTarget {
+        AiTarget {
+            program: "claude".into(),
             provider: None,
             services: Vec::new(),
-        };
-        (format!("May {program}?"), target)
+        }
     }
 
     #[test]
     fn projects_with_different_ais_are_not_asked_about_at_once() {
-        let one = the_same_ai(vec![ai("claude"), ai("claude")]);
-        assert_eq!(one, Ok(ai("claude")));
+        let one = one_question(vec![go(Program::Claude), go(Program::Claude)], 2);
+        let question = "Check 2 stories with Claude Code?";
+        assert_eq!(one, Ok((question.into(), claude())));
 
-        let several = the_same_ai(vec![ai("claude"), ai("copilot")]);
-        assert_eq!(several, Err(SEVERAL_AIS.into()));
+        for other in [go(Program::Claude), ask(&[])] {
+            let several = one_question(vec![other, go(Program::Copilot)], 2);
+            assert_eq!(several, Err(SEVERAL_AIS.into()));
+        }
+    }
+
+    /// The AI isn't the first choice of each project.
+    #[test]
+    fn whatever_one_project_has_to_ask_is_in_the_question_for_all() {
+        let found = vec![
+            go(Program::Claude),
+            ask(&["Copilot isn't logged in."]),
+            ask(&["Copilot isn't logged in.", "OpenCode isn't installed."]),
+        ];
+
+        let (question, _) = one_question(found, 3).expect("a question");
+
+        assert_eq!(
+            question,
+            "Copilot isn't logged in.\nOpenCode isn't installed.\nMay Claude Code?"
+        );
     }
 
     #[test]

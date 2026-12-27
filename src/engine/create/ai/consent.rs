@@ -60,7 +60,21 @@ impl Purpose {
 pub(super) enum Chosen {
     Go(Choice),
     /// The user has to say yes first.
-    Ask(String, AiTarget),
+    Ask(AskFirst),
+}
+
+pub(super) struct AskFirst {
+    /// Why it isn't the user's first choice.
+    pub problems: Vec<String>,
+    pub question: String,
+    pub target: AiTarget,
+}
+
+impl AskFirst {
+    pub fn text(&self) -> String {
+        let lines = self.problems.iter().chain([&self.question]);
+        lines.map(String::as_str).collect::<Vec<_>>().join("\n")
+    }
 }
 
 impl AiDesk {
@@ -104,13 +118,12 @@ impl AiDesk {
             if at == 0 && self.has(consent).await {
                 return Ok(Chosen::Go(choice));
             }
-            let question = question(
-                &choice,
-                &status,
-                &purpose.question(program.name(), project),
-                &problems,
-            );
-            return Ok(Chosen::Ask(question, target));
+            let ask = purpose.question(program.name(), project);
+            return Ok(Chosen::Ask(AskFirst {
+                problems,
+                question: question(&choice, &status, &ask),
+                target,
+            }));
         }
         if problems.is_empty() {
             return Err(format!(
@@ -201,7 +214,7 @@ fn provider(choice: &Choice) -> Option<&str> {
     (choice.program == Program::OpenCode).then_some(provider)
 }
 
-fn question(choice: &Choice, status: &Status, ask: &str, problems: &[String]) -> String {
+fn question(choice: &Choice, status: &Status, ask: &str) -> String {
     let own = match choice.program {
         Program::Claude => "Anthropic, or the service you logged in to",
         Program::Copilot => "GitHub",
@@ -216,9 +229,7 @@ fn question(choice: &Choice, status: &Status, ask: &str, problems: &[String]) ->
     } else {
         places.join(", ")
     };
-    let ask = format!("{ask} They go to: {place}.");
-    let mut lines = problems.to_vec();
-    lines.push(ask);
+    let mut lines = vec![format!("{ask} They go to: {place}.")];
     lines.extend(status.notes.iter().cloned());
     lines.join("\n")
 }

@@ -140,10 +140,10 @@ impl Engine {
             .await?
         {
             Chosen::Go(choice) => choice,
-            Chosen::Ask(question, target) => {
+            Chosen::Ask(first) => {
                 return Ok(Start::Ask(StoryAnswer::NeedsAiConsent {
-                    question,
-                    target: Box::new(target),
+                    question: first.text(),
+                    target: Box::new(first.target),
                     unsaved: Vec::new(),
                 }));
             }

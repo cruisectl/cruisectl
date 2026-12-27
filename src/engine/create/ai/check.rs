@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::consent::{Chosen, Purpose};
+use super::consent::{AskFirst, Chosen, Purpose};
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, STOPPED};
 use crate::ai::{AiError, Answer, Choice};
@@ -59,7 +59,7 @@ impl Told {
 pub(super) enum Checked {
     Told(Told),
     /// The AI got nothing, because the user has to say yes to this first.
-    NeedsYes(String, AiTarget),
+    NeedsYes(AskFirst),
 }
 
 /// Why a story isn't checked.
@@ -135,13 +135,13 @@ impl Engine {
             let project = key.project().unwrap_or_default();
             // Whoever has to say yes first doesn't wait for the checks before this one.
             let choose = self.choose_checker(account, (project, project), agreed);
-            if let Chosen::Ask(question, target) = unless_stopped(&cancel, choose).await? {
-                return Ok(needs_yes(question, target));
+            if let Chosen::Ask(first) = unless_stopped(&cancel, choose).await? {
+                return Ok(needs_yes(first));
             }
             let checked = self.check_in_turn(account, key, agreed, &cancel).await?;
             Ok(match checked {
                 Checked::Told(told) => told.into_answer(),
-                Checked::NeedsYes(question, target) => needs_yes(question, target),
+                Checked::NeedsYes(first) => needs_yes(first),
             })
         };
         let checked: Result<_, Trouble> = work.await;
@@ -192,7 +192,7 @@ impl Engine {
         let choose = self.choose_checker(account, (project, project), agreed);
         let choice = match unless_stopped(cancel, choose).await? {
             Chosen::Go(choice) => choice,
-            Chosen::Ask(question, target) => return Ok(Checked::NeedsYes(question, target)),
+            Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
         };
         let record = self.judge(ai, &choice, &story, cancel).await?;
         Ok(Checked::Told(self.tell_judged(*story, record).await))
@@ -415,10 +415,10 @@ fn ask_about_newer(key: &StoryKey, now: &StoryDetails) -> StoryAnswer {
     }
 }
 
-fn needs_yes(question: String, target: AiTarget) -> StoryAnswer {
+fn needs_yes(first: AskFirst) -> StoryAnswer {
     StoryAnswer::NeedsAiConsent {
-        question,
-        target: Box::new(target),
+        question: first.text(),
+        target: Box::new(first.target),
         unsaved: Vec::new(),
     }
 }
