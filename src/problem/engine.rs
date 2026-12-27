@@ -166,7 +166,8 @@ mod tests {
     }
 
     /// Greets one client, says this and hangs up. It runs as long as the file is open.
-    fn engine_that_says(paths: &Paths, last: Option<ToUi>) -> File {
+    fn engine_that_says(paths: &Paths, version: &str, last: Option<ToUi>) -> File {
+        let version = version.to_string();
         fs::create_dir_all(&paths.data_dir).expect("create");
         let lock = File::create(&paths.lock).expect("create");
         lock.try_lock().expect("free");
@@ -184,7 +185,7 @@ mod tests {
                 assert!(hello.is_some());
                 let welcome = ToUi::Welcome {
                     protocol: PROTOCOL,
-                    version: "1.2.3".into(),
+                    version,
                     busy: 0,
                 };
                 for message in [Some(welcome), last].iter().flatten() {
@@ -198,22 +199,31 @@ mod tests {
     #[test]
     fn an_engine_that_goes_away_did_not_take_too_long() {
         let cases = [
-            (None, "Its data: couldn't be read: the engine hung up"),
             (
+                "1.2.3",
+                None,
+                "Version: 1.2.3",
+                "Its data: couldn't be read: the engine hung up",
+            ),
+            // An address is no version either.
+            (
+                "10.20.30.40",
                 Some(ToUi::Bye),
+                "Version: not known",
                 "Its data: couldn't be read: the engine is stopping right now",
             ),
         ];
-        for (last, expected) in cases {
+        for (version, last, shown, expected) in cases {
             let folder = TempDir::new().expect("temp dir");
             let paths = paths(folder.path());
-            let _runs = engine_that_says(&paths, last);
+            let _runs = engine_that_says(&paths, version, last);
 
             let part = part_within(Duration::from_secs(30), &paths, Timestamp::now());
 
             let line = part.lines.last().expect("a line").to_string();
             assert_eq!(line, expected);
             assert_eq!(part.lines[0].to_string(), "State: running");
+            assert_eq!(part.lines[1].to_string(), shown);
         }
     }
 

@@ -261,6 +261,12 @@ secret
             said(),
             ["2026-12-01 10:20 UTC, error at src/a.rs:1", left_out]
         );
+
+        // A short one after it doesn't make up for that.
+        write(&log, &format!("{error}{quiet}"));
+        let next = paths.log_dir.join("engine-2026-12-02.log");
+        write(&next, "2026-12-02T10:20:00Z  INFO src/a.rs:2: x\n");
+        assert_eq!(said(), [left_out]);
     }
 
     #[test]

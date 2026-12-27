@@ -29,14 +29,25 @@ impl Started {
     }
 
     pub(super) fn start(&self, command: &mut Command) -> io::Result<(Child, Pid)> {
-        let mut groups = self.groups();
-        if groups.is_over {
+        command.process_group(0);
+        self.start_with(|| command.spawn())
+    }
+
+    /// Nobody may have to wait for `spawn`: it takes until the program has really begun,
+    /// and its file can be on a disk that is gone.
+    fn start_with(&self, spawn: impl FnOnce() -> io::Result<Child>) -> io::Result<(Child, Pid)> {
+        if self.groups().is_over {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let child = command.process_group(0).spawn()?;
+        let child = spawn()?;
         let id = child.id().and_then(|id| i32::try_from(id).ok());
         let id = id.and_then(Pid::from_raw);
         let id = id.ok_or_else(|| io::Error::other("the program has no id"))?;
+        let mut groups = self.groups();
+        if groups.is_over {
+            end(id);
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         groups.running.push(id);
         Ok((child, id))
     }
@@ -61,14 +72,60 @@ fn end(group: Pid) {
 
 #[cfg(test)]
 mod tests {
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use tokio::io::AsyncReadExt;
+    use tokio::time::timeout;
+
     use super::*;
 
+    const LONG: Duration = Duration::from_secs(10);
+
+    /// As if its file were on a disk that is gone.
     #[tokio::test]
-    async fn once_it_is_over_nothing_starts() {
+    async fn a_program_that_hangs_while_it_starts_holds_up_nobody() {
+        let started = Started::default();
+        let (starts, starting) = mpsc::channel();
+        let (ends, ended) = mpsc::channel();
+        let other = started.clone();
+        thread::spawn(move || {
+            starting.recv().expect("it should start");
+            other.end_all();
+            let _ = ends.send(());
+        });
+        let mut output = None;
+
+        let result = started.start_with(|| {
+            starts.send(()).expect("somebody waits");
+            ended.recv_timeout(LONG).expect("nobody should wait for it");
+            let mut command = Command::new("/bin/sleep");
+            let mut child = command
+                .arg("1000")
+                .process_group(0)
+                .stdout(Stdio::piped())
+                .spawn()?;
+            output = child.stdout.take();
+            Ok(child)
+        });
+
+        let error = result.err().expect("should be refused");
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        let mut output = output.expect("it has started");
+        let read = timeout(LONG, output.read_to_end(&mut Vec::new())).await;
+        read.expect("it should be ended").expect("read");
+    }
+
+    #[test]
+    fn once_it_is_over_nothing_starts() {
         let started = Started::default();
         started.end_all();
 
-        let error = started.start(&mut Command::new("/bin/true")).err();
+        let error = started
+            .start_with(|| panic!("it should not even try"))
+            .err();
 
         let kind = error.expect("should be refused").kind();
         assert_eq!(kind, io::ErrorKind::Interrupted);

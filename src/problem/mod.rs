@@ -54,7 +54,8 @@ pub struct Sources {
     pub kernel: PathBuf,
     /// Columns and rows of the terminal.
     pub size: Option<(u16, u16)>,
-    /// Gets the programs that the report asks for their versions.
+    /// Gets the programs that the report asks for their versions. Once the report is done,
+    /// no other one starts, so each report needs its own.
     pub started: Started,
 }
 
@@ -119,13 +120,16 @@ fn report_within(limit: Duration, sources: &Sources) -> String {
     }
     let end = Instant::now() + limit;
     let parts = looks.into_iter().map(|look| look.end(end).to_string());
+    let parts: String = parts.collect();
+    // Those of a part that nobody waits for any more.
+    sources.started.end_all();
     let head = format!(
         "# Bug report\n\n\
          Names, addresses, paths, tokens and the texts of stories, code and agents are left out.\n\
          {}",
         about_program(&sources.profile)
     );
-    head + &parts.collect::<String>()
+    head + &parts
 }
 
 fn about_program(profile: &Profile) -> Part {

@@ -166,6 +166,20 @@ fn a_part_that_hangs_or_crashes_is_named() {
     assert_eq!(part.to_string(), line);
 }
 
+/// Not even one that comes to life after everybody has stopped waiting for it.
+#[tokio::test]
+async fn once_the_report_is_done_no_program_starts() {
+    let sources = sources_with(&[]);
+
+    report_within(Duration::ZERO, &sources);
+
+    let late = sources
+        .started
+        .start(&mut tokio::process::Command::new("/bin/true"));
+    let error = late.err().expect("should be refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::Interrupted);
+}
+
 /// The hook is for the whole process, so it gets one of its own.
 #[test]
 #[ignore = "started by the next test, in a process of its own"]
