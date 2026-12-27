@@ -15,7 +15,10 @@ use super::writer::{Rounds, Writer};
 use crate::domain::{Choice, Status, StatusId};
 use crate::ports::{PortError, StatusMove};
 
-/// A transition that leads to one of the wanted statuses.
+/// Of the statuses that a story can go to instead, so many are named.
+const MOST_NAMED: usize = 3;
+
+/// A transition that the story can take.
 struct Way {
     id: String,
     name: String,
@@ -81,7 +84,12 @@ impl Writer<'_> {
         }
         if ways.is_empty() {
             let target = self.outline().await?.target_name(&change.to);
-            return Err(no_way(&now, &target, all.is_empty()));
+            if all.is_empty() {
+                return Err(no_way_out(&now));
+            }
+            let others = all.iter().filter_map(usable).map(|way| way.to);
+            let others = others.filter(|to| to.id != now.id);
+            return Err(no_way(&now, &target, others.map(|to| to.name)));
         }
         let way = choose(ways, change, &now)?;
         let fields = fill(&way.fields, &change.fields, &story["fields"])?;
@@ -142,9 +150,13 @@ fn status(status: &Value) -> Option<Status> {
     })
 }
 
-/// A looped way leads back to where the story is.
 fn way(way: &Value, change: &StatusMove) -> Option<Way> {
-    let to = status(&way["to"]).filter(|to| change.to.contains(&to.id))?;
+    usable(way).filter(|way| change.to.contains(&way.to.id))
+}
+
+/// A looped way leads back to where the story is.
+fn usable(way: &Value) -> Option<Way> {
+    let to = status(&way["to"])?;
     let is_usable = way["looped"] != true && way["isAvailable"] != false;
     let id = text(&way["id"]).filter(|_| is_usable)?;
     Some(Way {
@@ -155,15 +167,38 @@ fn way(way: &Value, change: &StatusMove) -> Option<Way> {
     })
 }
 
-fn no_way(from: &Status, to: &str, has_none: bool) -> PortError {
+fn no_way_out(from: &Status) -> PortError {
+    PortError::Refused(format!(
+        "Jira offers you no way out of {}. You may lack the permission to move stories. Ask a \
+         Jira administrator.",
+        from.name
+    ))
+}
+
+/// `others` are where the story can go instead. Several ways can lead to the same.
+fn no_way(from: &Status, to: &str, others: impl Iterator<Item = String>) -> PortError {
     let from = &from.name;
-    PortError::Refused(if has_none {
-        format!(
-            "Jira offers you no way out of {from}. You may lack the permission to move stories."
-        )
-    } else {
-        format!("Jira's workflow has no way from {from} to {to}.")
-    })
+    let mut names: Vec<String> = Vec::new();
+    for name in others {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    // "1 other" would be no shorter than its name.
+    if names.len() > MOST_NAMED + 1 {
+        let left = names.split_off(MOST_NAMED).len();
+        names.push(format!("{left} others"));
+    }
+    let next = match names.split_last() {
+        None => "Look at the story in Jira.".to_string(),
+        Some((only, [])) => format!("From {from}, it can go to {only}."),
+        Some((last, names)) => {
+            format!("From {from}, it can go to {} or {last}.", names.join(", "))
+        }
+    };
+    PortError::Refused(format!(
+        "Jira's workflow has no way from {from} to {to}. {next}"
+    ))
 }
 
 /// What the user gets to pick. The same way can start from several statuses, so

@@ -256,7 +256,8 @@ async fn a_lost_answer_is_unknown_and_nothing_is_sent_again() {
 async fn a_sprint_that_is_gone_is_no_technical_error() {
     let reader = Reader::new(Data::scrum());
 
-    let gone = "Jira doesn't have this sprint any more, or your account can't see it.";
+    let gone = "Jira doesn't have this sprint any more, or your account can't see it. \
+        Sync, then look at the board again.";
     assert_eq!(reader.jira.sprint(9).await, refused(gone));
 }
 

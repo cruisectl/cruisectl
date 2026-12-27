@@ -136,8 +136,43 @@ async fn no_way_says_so() {
         .move_story(&to_status(1, TO_DO, &IN_PROGRESS))
         .await;
 
-    let text = "Jira's workflow has no way from To Do to In Progress.";
+    let text =
+        "Jira's workflow has no way from To Do to In Progress. From To Do, it can go to Done.";
     assert_eq!(moved, refused(text));
+}
+
+/// A workflow can let a story go nearly everywhere.
+#[tokio::test(start_paused = true)]
+async fn of_many_other_ways_only_some_are_named() {
+    let (reader, _) = Reader::once(Data::scrum()).await;
+    let gone = Way {
+        looped: true,
+        ..way("60", "Hidden", None, ("60", "Nowhere"))
+    };
+    reader.fake.edit(|data| {
+        data.writes.ways = vec![
+            gone,
+            way("61", "Block", None, ("61", "Blocked")),
+            way("62", "Wait", None, ("61", "Blocked")),
+            way("63", "Plan", None, ("63", "Planned")),
+            way("64", "Test", None, ("64", "Testing")),
+        ];
+    });
+    let change = to_status(1, TO_DO, &["4"]);
+
+    let few = reader.jira.move_story(&change).await;
+    reader.fake.edit(|data| {
+        add_way(data, way("65", "Hold", None, ("65", "On hold")));
+        add_way(data, way("66", "Drop", None, ("66", "Dropped")));
+    });
+    let many = reader.jira.move_story(&change).await;
+
+    let text = "Jira's workflow has no way from To Do to Done. From To Do, it can go to \
+        Blocked, Planned or Testing.";
+    assert_eq!(few, refused(text));
+    let text = "Jira's workflow has no way from To Do to Done. From To Do, it can go to \
+        Blocked, Planned, Testing or 2 others.";
+    assert_eq!(many, refused(text));
 }
 
 /// After a restart, the engine has stories before the first fetch is done.
@@ -151,7 +186,7 @@ async fn without_a_fetch_the_board_is_read_for_the_name_of_the_target() {
 
     let moved = reader.jira.move_story(&to_status(1, TO_DO, &["4"])).await;
 
-    let text = "Jira's workflow has no way from To Do to Done.";
+    let text = "Jira's workflow has no way from To Do to Done. Look at the story in Jira.";
     assert_eq!(moved, refused(text));
 }
 
@@ -165,7 +200,8 @@ async fn without_the_permission_there_is_no_way_at_all() {
         .move_story(&to_status(1, TO_DO, &IN_PROGRESS))
         .await;
 
-    let text = "Jira offers you no way out of To Do. You may lack the permission to move stories.";
+    let text = "Jira offers you no way out of To Do. You may lack the permission to move stories. \
+        Ask a Jira administrator.";
     assert_eq!(moved, refused(text));
 }
 

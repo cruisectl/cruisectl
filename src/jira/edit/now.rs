@@ -121,6 +121,6 @@ pub(super) fn gone(key: &StoryKey, failure: NotRead) -> PortError {
 
 pub(super) fn is_gone(key: &StoryKey) -> PortError {
     PortError::Refused(format!(
-        "{key} isn't in Jira any more, or you may not see it now."
+        "{key} isn't in Jira any more, or you may not see it now. Look for it there."
     ))
 }
