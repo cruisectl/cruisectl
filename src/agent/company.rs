@@ -63,6 +63,35 @@ impl Runner {
     }
 }
 
+impl Runner {
+    /// All that a company has set for this program, or why nobody knows it. It doesn't look
+    /// whether an agent may start with that.
+    pub(super) async fn settings_of_company(
+        &self,
+        program: Program,
+    ) -> Result<Vec<Map<String, Value>>, String> {
+        let Some(company) = company_of(program) else {
+            return Ok(Vec::new());
+        };
+        let folder = self.company_folder(program);
+        let looked = folder.clone();
+        let read = move || {
+            let paths = company.files.iter().map(|name| looked.join(name));
+            let all = paths.filter_map(|path| match plain::read(&path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => None,
+                text => {
+                    let text = text.ok().and_then(|text| String::from_utf8(text).ok());
+                    let settings = text.and_then(|text| settings(&path, &text));
+                    Some(settings.ok_or_else(|| unread(program, &path)))
+                }
+            });
+            all.collect()
+        };
+        let reading = spawn_blocking(read).await;
+        reading.unwrap_or_else(|_| Err(unread(program, &folder)))
+    }
+}
+
 /// No agent starts with Copilot CLI yet.
 fn company_of(program: Program) -> Option<&'static Company> {
     match program {

@@ -51,10 +51,20 @@ impl Open {
 
     /// From now on, it says this about its agents. `MORE` are our rules without brackets.
     pub(super) fn has_agents(&self, agents: &str) {
+        self.saying(AGENTS, agents);
+    }
+
+    /// From now on, it lists its models with this command.
+    fn has_models(&self, command: &str) {
+        self.saying(MODELS, command);
+    }
+
+    fn saying(&self, usual: &str, other: &str) {
         self.answering("2.6.7", "true");
         let program = self.0.fake.root.join("bin/opencode");
         let text = fs::read_to_string(&program).expect("read");
-        script(&program, &text.replacen(AGENTS, agents, 1));
+        assert!(text.contains(usual));
+        script(&program, &text.replacen(usual, other, 1));
     }
 
     pub(super) async fn open(&self, job: LiveJob) -> Result<Opened, NotOpened> {
@@ -276,6 +286,51 @@ async fn an_opencode_that_would_not_ask_does_not_start() {
     assert!(stage.open(live_job()).await.is_ok());
 }
 
+/// Its window takes the first model of its list if it doesn't find ours in there, and then
+/// the code goes to that one.
+#[tokio::test]
+async fn an_opencode_that_knows_another_model_does_not_start() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Open::in_terminal("true");
+    let ours = "cruisectl/claude-sonnet-5";
+    for (command, words) in [
+        (
+            &*format!("echo {ours}; echo opencode/big-pickle"),
+            "another model",
+        ),
+        (
+            &format!("echo opencode/big-pickle; echo {ours}"),
+            "another model",
+        ),
+        ("echo opencode/big-pickle", "another model"),
+        ("echo cruisectl/claude-sonnet-5-6", "another model"),
+        ("true", "didn't answer a question"),
+        (&format!("echo {ours}; exit 1"), "didn't answer a question"),
+    ] {
+        stage.has_models(command);
+        let why = failed(stage.open(live_job()).await);
+        assert!(why.contains(words), "{command}: {why}");
+        assert!(stage.is_clean(), "{command}");
+    }
+    stage.has_models(&format!("echo; echo {ours}"));
+    assert!(stage.open(live_job()).await.is_ok());
+}
+
+/// How much the model should think is no part of its name.
+#[tokio::test]
+async fn a_model_that_should_think_more_starts() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Open::in_terminal("true");
+    stage.has_models("echo cruisectl/claude-sonnet-5");
+    let mut job = live_job();
+    job.choice.model = Some("anthropic/claude-sonnet-5#high".into());
+    assert!(stage.open(job).await.is_ok());
+}
+
 /// Such as when the user closes it before it has said anything.
 #[tokio::test]
 async fn only_a_conversation_that_has_begun_stays() {
@@ -401,4 +456,41 @@ async fn a_company_that_only_forbids_more_counts_for_the_agent() {
     stage.see(live_job()).await;
 
     assert_eq!(stage.0.note("company"), settings.to_string());
+}
+
+/// We give the service another name there, so `OpenCode` wouldn't notice it.
+#[tokio::test]
+async fn a_service_that_a_company_forbids_does_not_start() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Open::in_terminal("true");
+    let deny = |action: &str, resource: &str| json!({"policies": [{"action": action, "resource": resource, "effect": "deny"}]});
+    for (settings, is_forbidden) in [
+        (deny("provider.use", "anthropic"), true),
+        (deny("provider.use", "*"), true),
+        (deny("provider.use", "**thr?pic*"), true),
+        (deny("integration.use", "anthropic"), true),
+        (json!({"disabled_providers": ["openai", "anthropic"]}), true),
+        (deny("provider.use", "openai"), false),
+        (deny("provider.use", "anthropic?"), false),
+        (deny("provider.use", "anthropi"), false),
+        (deny("mcp.use", "*"), false),
+        (json!({"disabled_providers": ["openai"]}), false),
+    ] {
+        for name in ["opencode.json", "opencode.jsonc"] {
+            let text = settings.to_string();
+            let file = stage.0.of_company(Program::OpenCode, name, &text);
+            let opened = stage.open(live_job()).await;
+            if is_forbidden {
+                let why = failed(opened);
+                assert!(why.contains("don't allow anthropic"), "{text}: {why}");
+                assert!(stage.is_clean(), "{text}");
+            } else {
+                opened.expect("opens").login.finish().await;
+                let _ = fs::remove_file(stage.0.fake.temp.join("cruisectl-task.md"));
+            }
+            fs::remove_file(file).expect("remove");
+        }
+    }
 }

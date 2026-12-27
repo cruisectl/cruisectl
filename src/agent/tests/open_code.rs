@@ -21,6 +21,10 @@ const KEY: &str = "made-up-key-0123456789";
 /// What it says about its agents. `RULES` are those of our settings for all of them.
 const AGENTS: &str = r#"[{"id":"build","permissions":RULES},{"id":"plan","permissions":RULES}]"#;
 
+/// How it lists its models: only the one of our settings.
+const MODELS: &str =
+    r#"printf %s "$OPENCODE_CONFIG_CONTENT" | sed 's/.*"model":"\([^"]*\)".*/\1/'"#;
+
 /// The same stage with another program on it.
 struct Open(Stage);
 
@@ -66,6 +70,9 @@ impl Open {
                  rules=$(printf %s \"$OPENCODE_CONFIG_CONTENT\" |
                      sed 's/.*\"permissions\":\\[\\([^]]*\\)\\],\"p.*/\\1/')
                  sed \"s|RULES|[$rules]|g;s|MORE|$rules|\" <<'AGENTS'\n{AGENTS}\nAGENTS
+                 exit;;
+             models) [ \"$2 $#\" = '--standalone 2' ] || exit 2
+                 {MODELS}
                  exit;;
              esac
              {body}\n"

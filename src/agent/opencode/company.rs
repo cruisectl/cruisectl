@@ -1,8 +1,13 @@
-//! What a company may say about `OpenCode` without allowing an agent more than we do.
+//! What a company may say about `OpenCode` without allowing an agent more than we do, and
+//! which services it forbids.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
+use super::Service;
+use crate::agent::Runner;
 use crate::agent::company::{Company, Stop};
+use crate::agent::refusal::Refusal;
+use crate::ai::Program;
 
 pub(in crate::agent) const COMPANY: Company = Company {
     folder: "opencode",
@@ -15,6 +20,56 @@ pub(in crate::agent) const COMPANY: Company = Company {
 };
 /// What our rules forbid the agent, at least in part. A question about it would be more.
 pub(in crate::agent) const FORBIDDEN: [&str; 3] = ["execute", "read", "edit"];
+
+impl Runner {
+    /// In a terminal, the service has another name in our settings, see
+    /// [`only`](super::only). So `OpenCode` wouldn't notice that a company forbids it.
+    pub(super) async fn company_allows(&self, service: &Service) -> Result<(), Refusal> {
+        let name = service.name();
+        let settings = self.settings_of_company(Program::OpenCode).await;
+        let settings = settings.map_err(Refusal::Company)?;
+        if settings.iter().any(|settings| forbids(settings, name)) {
+            return Err(Refusal::Company(format!(
+                "Your company's settings for OpenCode on this computer don't allow {name}. Choose \
+                 another model or AI program, or ask whoever manages this computer."
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// All rules in there forbid something, see [`is_harmless`].
+fn forbids(settings: &Map<String, Value>, service: &str) -> bool {
+    let list = |key: &str| settings.get(key).and_then(Value::as_array);
+    let mut disabled = list("disabled_providers").into_iter().flatten();
+    let mut policies = list("policies").into_iter().flatten();
+    // What can't be read counts for all.
+    let fits =
+        |pattern: &Value, name: &str| pattern.as_str().is_none_or(|text| is_like(text, name));
+    disabled.any(|name| fits(name, service))
+        || policies.any(|rule| {
+            let mut actions = ["provider.use", "integration.use"].into_iter();
+            actions.any(|action| fits(&rule["action"], action)) && fits(&rule["resource"], service)
+        })
+}
+
+/// `OpenCode` has `*` for any text in its rules, and `?` for one letter.
+fn is_like(pattern: &str, name: &str) -> bool {
+    let Some(first) = pattern.chars().next() else {
+        return name.is_empty();
+    };
+    let rest = &pattern[first.len_utf8()..];
+    if first == '*' {
+        let rest = rest.trim_start_matches('*');
+        let mut ends = name.char_indices().map(|(at, _)| &name[at..]);
+        return is_like(rest, "") || ends.any(|end| is_like(rest, end));
+    }
+    let mut letters = name.chars();
+    letters
+        .next()
+        .is_some_and(|letter| first == '?' || first == letter)
+        && is_like(rest, letters.as_str())
+}
 
 /// Whether this rule allows no more than ours, if it counts after them.
 pub(super) fn is_stricter(rule: &Value) -> bool {

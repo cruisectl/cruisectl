@@ -1,4 +1,5 @@
-//! Looks whether `OpenCode` asks the user in a terminal, before it starts there.
+//! Looks whether `OpenCode` asks the user in a terminal and has only the model that they
+//! chose, before it starts there.
 //!
 //! It drops rules that it doesn't understand without a word and keeps the rest of the
 //! settings, also the key. By default it asks for nearly nothing. So a version with other
@@ -42,6 +43,7 @@ impl Runner {
         }
         let stop = CancellationToken::new();
         self.check_open_code(place, &stop).await?;
+        self.company_allows(service).await?;
         let source = self.find_source(service, &stop).await?;
         let opened = self.open_code_home(work, conversation, &source).await;
         let (home, step) = opened?;
@@ -62,7 +64,7 @@ impl Runner {
         let asked = Some(without_conversation(home));
         let agents = self.ask(&question, place, asked, &stop).await?.whole()?;
         match keep(&agents, &rules) {
-            Some(true) => Ok(()),
+            Some(true) => self.has_only_our_model(home, place, &stop).await,
             Some(false) => Err(Refusal::Home(HomeError::Unusable(ASKS_NOTHING.into()))),
             None => Err(Refusal::Silent),
         }
@@ -71,7 +73,7 @@ impl Runner {
 
 /// `OpenCode` makes the file at each start, and then the conversation would seem to have
 /// begun.
-fn without_conversation(home: &AgentHome) -> AgentHome {
+pub(super) fn without_conversation(home: &AgentHome) -> AgentHome {
     let mut home = home.clone();
     let other = home.folder.join("cache").join(DATABASE);
     for (name, value) in &mut home.variables {
