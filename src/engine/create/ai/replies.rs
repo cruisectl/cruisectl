@@ -1,7 +1,7 @@
 //! Answers to the comments of colleagues in a pull request of the user. They are drafts
 //! that only the user sees.
 
-use super::about_pr::{Asked, Logins, Question, Wish};
+use super::about_pr::{Asked, Logins, Question, Wish, not_open};
 use super::consent::Purpose;
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
@@ -72,7 +72,7 @@ impl Engine {
     /// The stories that it names, its newest commit and who opened it, if that is the user.
     fn own_pr(&self, pr: &PrId) -> Result<(Vec<StoryKey>, Sha, Person), String> {
         let state = self.lock();
-        let not_open = || format!("{pr} isn't among the open pull requests.");
+        let not_open = || not_open(pr);
         let keys = state.named_by_pr(pr).ok_or_else(not_open)?.keys;
         let mut prs = state.github.data.prs.iter();
         let known = prs.find(|known| known.id == *pr).ok_or_else(not_open)?;

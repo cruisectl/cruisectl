@@ -700,7 +700,8 @@ async fn nobody_pays_for_changes_without_a_line() {
         ..a.changes().await
     };
     a.w.t.fake.tell_changes(changes);
-    let why = "This pull request has no changed line that an AI may see, so nothing was sent.";
+    let why = "This pull request has no changed line that an AI may see, so nothing was sent. \
+               Look at it yourself.";
     assert_eq!(failed(a.asks().await), why);
     assert!(a.sent().is_empty());
 }
@@ -720,7 +721,8 @@ async fn hints_go_with_the_closed_pull_request() {
         a.turns(|pr| pr.state = state).await;
 
         assert_eq!(a.known().await, None);
-        let why = "shop/billing-api#91 isn't among the open pull requests.";
+        let why = "shop/billing-api#91 isn't among the open pull requests. Sync, then look \
+                   for it again.";
         assert_eq!(failed(a.ask(request).await), why);
         assert_eq!(a.sent().len(), 1);
         a.w.t.engine.saved().await;

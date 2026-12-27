@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use super::about_pr::{Asked, Logins, Question, Wish};
+use super::about_pr::{Asked, Logins, Question, Wish, not_open};
 use super::consent::Purpose;
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
@@ -14,7 +14,7 @@ use crate::engine::text::REPORT;
 use crate::ports::PrTexts;
 
 const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
-                              nothing was sent.";
+                              nothing was sent. Look at it yourself.";
 
 pub(super) struct ForReviewer {
     pub pr: PrId,
@@ -73,8 +73,7 @@ impl Wish for ForReviewer {
     ) -> Result<Question<ReviewHints>, String> {
         let pr = &self.pr;
         let named = engine.lock().named_by_pr(pr);
-        let NamedByPr { story, keys } =
-            named.ok_or_else(|| format!("{pr} isn't among the open pull requests."))?;
+        let NamedByPr { story, keys } = named.ok_or_else(|| not_open(pr))?;
         let changes = engine.changes_now(logins, self).await?;
         let texts = engine.texts_of_pr(logins, pr).await?;
         let story = match story {
