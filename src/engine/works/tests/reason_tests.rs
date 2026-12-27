@@ -93,10 +93,18 @@ fn the_engine_goes_on_while_the_reasons_are_written() {
     let runtime = runtime.max_blocking_threads(1).build().expect("a runtime");
     runtime.block_on(async {
         let (stage, _, pr) = rejected(true).await;
+        let turn = &stage.team.as_ref().expect("a team").reasons;
+        let turn = turn.take().await;
+        let mut shown = Box::pin(reasons(&stage, &pr, &[WHY]));
+        // It reads all that it needs, and then waits for its turn.
+        tokio::select! {
+            early = &mut shown => panic!("it has not waited: {early:?}"),
+            () = sleep(Duration::from_secs(1)) => {}
+        }
         // The only thread for slow things is busy.
         let (go_on, wait) = std::sync::mpsc::channel::<()>();
         let busy = tokio::task::spawn_blocking(move || wait.recv());
-        let mut shown = Box::pin(reasons(&stage, &pr, &[WHY]));
+        drop(turn);
         for _ in 0..1_000 {
             tokio::select! {
                 biased;
