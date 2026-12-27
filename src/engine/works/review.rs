@@ -97,6 +97,8 @@ pub struct Given {
     earlier: Vec<AiFinding>,
     /// Of the comments among them.
     texts: Texts,
+    /// The comments among them that only have to be confirmed.
+    fixed_before: Vec<RemarkId>,
 }
 
 impl Words {
@@ -121,14 +123,7 @@ impl Words {
             .pr_texts(pr)
             .await
             .map_err(|error| no_job(&error))?;
-        let known = self.findings(work).await?;
-        let fixes = older_fixes(&self.answers.of(pr).await?, &commit);
-        let mut asked = [known.for_review(work, &commit), known.reviewed_comments()].concat();
-        // The writer can have fixed one of them once more.
-        let fixes = fixes.into_keys().filter(|id| !asked.contains(id));
-        let fixes: Vec<RemarkId> = fixes.collect();
-        asked.extend(fixes);
-        let comments = self.comments(pr, &asked).await?;
+        let comments = self.comments_for(work, pr, &commit).await?;
         let read = comments.iter();
         let seen = read.filter_map(|one| one.seen.clone());
         let of_comments: Texts = seen.map(|seen| (seen.id, seen.edited)).collect();
@@ -146,6 +141,7 @@ impl Words {
 
         let given = Given {
             by: means.choice.program.command(),
+            fixed_before: known.only_fixed_before(&commit),
             earlier: known.earlier(work, &commit, comments),
             criteria: story.criteria.clone(),
             changes: changed.files,
@@ -219,6 +215,23 @@ impl Words {
         Ok(Findings::of(&notes.map_err(|error| unread(&error))?, work))
     }
 
+    /// The comments of other AIs that a review of this commit has to know.
+    async fn comments_for(
+        &self,
+        work: &Work,
+        pr: &PrId,
+        commit: &Sha,
+    ) -> Result<Vec<Comment>, NoJob> {
+        let known = self.findings(work).await?;
+        let fixes = older_fixes(&self.answers.of(pr).await?, commit);
+        let mut asked = [known.for_review(work, commit), known.reviewed_comments()].concat();
+        // The writer can have fixed one of them once more.
+        let fixes = fixes.into_keys().filter(|id| !asked.contains(id));
+        let fixes: Vec<RemarkId> = fixes.collect();
+        asked.extend(fixes);
+        self.comments(pr, &asked).await
+    }
+
     /// The words of these comments of other AIs. Without them nobody can judge what the
     /// writer says about them.
     async fn comments(&self, pr: &PrId, ids: &[RemarkId]) -> Result<Vec<Comment>, NoJob> {
@@ -277,6 +290,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
             given.by,
             &given.criteria,
             &given.texts,
+            &given.fixed_before,
         )]),
         Err(why) => Reading::Failed(Failure {
             why,

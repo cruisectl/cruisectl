@@ -661,3 +661,105 @@ async fn the_user_is_not_asked_while_nobody_can_read_what_was_found() {
     let work = after_a_colleague_pushes(&stage, id).await.saved.work;
     assert_eq!((work.phase, work.hold), (Phase::WithTeam, None));
 }
+
+/// Sends a settled fix back for something else, and waits until the new commit is reviewed.
+async fn until_next_review(stage: &Stage, id: WorkId) {
+    stage.until_phase(id, Phase::Clean).await;
+    stage.wish(id, Wish::SendBack("Make it blue".into())).await;
+    let is_asked = |_: &WorkState| jobs(stage).len() == 7;
+    stage.until(id, "the next review", is_asked).await;
+}
+
+/// The reviewer only confirms what was there, and that is gone.
+#[tokio::test(start_paused = true)]
+async fn a_fix_that_the_user_takes_back_during_the_next_review_does_not_return() {
+    let turns = [
+        finds_nothing(),
+        Turn::fixes("+up"),
+        says("gone"),
+        Turn::fixes("+blue"),
+        says("gone"),
+        Turn::fixes("+again"),
+        says("gone"),
+    ];
+    let (stage, id) = office_in(comments(), turns).await;
+    until_next_review(&stage, id).await;
+    let before = pushed(&stage, id);
+    stage.world.truth().answers.clear();
+    stage.until_step(id, Step::Fix).await;
+    assert_eq!(saved(&stage), None);
+    stage.until_phase(id, Phase::Clean).await;
+    let now = pushed(&stage, id);
+    assert_ne!(now, before);
+    assert_eq!(said(&stage), Some((fixed_in(now), true)));
+}
+
+/// What the review was about is still known after a restart.
+#[tokio::test(start_paused = true)]
+async fn a_fix_that_the_user_takes_back_after_a_crash_does_not_return() {
+    let mut reviewed = 0;
+    for after in 1..=25 {
+        let turns = [
+            finds_nothing(),
+            Turn::fixes("+up"),
+            says("gone"),
+            Turn::fixes("+blue"),
+            says("gone"),
+            Turn::fixes("+again"),
+            says("gone"),
+        ];
+        let (mut stage, id) = office_in(comments(), turns).await;
+        until_next_review(&stage, id).await;
+        sleep(LONG / 2).await;
+        let world = &stage.world;
+        world.die_at(Some(world.points() + after));
+        tokio::select! {
+            () = stage.until_phase(id, Phase::Clean) => {}
+            () = stage.world.died.notified() => {}
+        }
+        stage.world.die_at(None);
+        // Otherwise the comment is just open for the review that follows.
+        let commit = pushed(&stage, id).0;
+        let notes = notes(&stage, id);
+        let review = notes.iter().find(|note| note.id == "review");
+        if review.expect("a review").json["commit"] != json!(commit) {
+            continue;
+        }
+        reviewed += 1;
+        stage.world.truth().answers.clear();
+        stage.restart().await;
+        stage.until_step(id, Step::Fix).await;
+        assert_eq!(saved(&stage), None, "after {after}");
+    }
+    assert!(reviewed > 1);
+}
+
+/// Nobody has to fix it once more: the older answer is still there.
+#[tokio::test(start_paused = true)]
+async fn a_confirmed_fix_is_saved_whenever_the_engine_dies() {
+    for after in 1..=25 {
+        let turns = [
+            finds_nothing(),
+            Turn::fixes("+up"),
+            says("gone"),
+            Turn::fixes("+blue"),
+            says("gone"),
+            says("gone"),
+        ];
+        let (mut stage, id) = office_in(comments(), turns).await;
+        until_next_review(&stage, id).await;
+        sleep(LONG / 2).await;
+        let world = &stage.world;
+        world.die_at(Some(world.points() + after));
+        tokio::select! {
+            () = stage.until_phase(id, Phase::Clean) => {}
+            () = stage.world.died.notified() => {}
+        }
+        stage.world.die_at(None);
+        stage.restart().await;
+        stage.until_phase(id, Phase::Clean).await;
+        let fixed = fixed_in(pushed(&stage, id));
+        assert_eq!(said(&stage), Some((fixed, true)), "after {after}");
+        assert_eq!(stage.world.truth().answered.len(), 2, "after {after}");
+    }
+}

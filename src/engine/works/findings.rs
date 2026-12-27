@@ -41,6 +41,8 @@ const BY: &str = "by";
 const WORDS: &str = "words_of_criteria";
 /// Also there: when the texts of the comments were changed that the reviewer has read.
 const TEXTS: &str = "texts";
+/// Also there: the comments that it only got because they were fixed in an older commit.
+const FIXED_BEFORE: &str = "fixed_before";
 
 const NOT_KNOWN: &str =
     "Nobody has asked about this, so nothing was changed. Look at the work again.";
@@ -143,6 +145,8 @@ pub(super) struct Findings {
     /// Comments that were fixed in an older commit, as our reviewer has seen. Only the next
     /// review can tell whether the new commit still has that.
     fixed_before: Vec<RemarkId>,
+    /// Those that the newest review got only for that.
+    confirmed: Vec<RemarkId>,
     /// The comments that are settled by now.
     settled: Vec<Settlement>,
     /// What of that was saved as an answer already. `None` if nobody can read it.
@@ -203,6 +207,7 @@ impl Findings {
             claims: None,
             texts: Texts::new(),
             fixed_before: Vec::new(),
+            confirmed: Vec::new(),
             settled: Vec::new(),
             written: notes.problems.is_empty().then(BTreeMap::new),
             is_complete: notes.problems.is_empty(),
@@ -215,6 +220,8 @@ impl Findings {
                 found.by = json[BY].as_str().map(Into::into);
                 found.words = serde_json::from_value(json[WORDS].clone()).unwrap_or_default();
                 found.texts = serde_json::from_value(json[TEXTS].clone()).unwrap_or_default();
+                let before = json[FIXED_BEFORE].clone();
+                found.confirmed = serde_json::from_value(before).unwrap_or_default();
                 found.review = serde_json::from_value(json).ok();
                 found.is_complete &= found.review.is_some();
             } else if note.id == FIXED {
@@ -318,6 +325,7 @@ impl Findings {
                 token: format!("user/{}", at.unwrap_or_default()),
                 answer,
                 by_agent: false,
+                confirms: false,
                 at: decided.at,
                 seen: decided.seen.clone(),
             })
@@ -333,13 +341,15 @@ impl Findings {
             };
             let reason = reason.as_str().to_owned();
             let token = format!("rejected/{reason}");
-            (*reply == Reply::Agrees).then_some((remark, token, Answered::Rejected(reason)))
+            let answer = Answered::Rejected(reason);
+            (*reply == Reply::Agrees).then_some((remark, token, answer, false))
         });
         let fixed = fixed.iter().map(|(remark, commit)| {
             let token = format!("fixed/{}", commit.0);
-            (remark.clone(), token, fixed_in(commit))
+            let confirms = self.confirmed.contains(remark);
+            (remark.clone(), token, fixed_in(commit), confirms)
         });
-        for (remark, token, answer) in agreed.chain(fixed) {
+        for (remark, token, answer, confirms) in agreed.chain(fixed) {
             if settled.iter().any(|one| one.remark == remark) {
                 continue;
             }
@@ -353,6 +363,7 @@ impl Findings {
                 token: format!("{token}/{}", edited.unwrap_or_default()),
                 answer: Some(answer),
                 by_agent: true,
+                confirms,
                 at: None,
                 seen: Some(seen),
             });
@@ -424,23 +435,38 @@ impl Findings {
         unseen.chain(self.called_fixed(work, head)).collect()
     }
 
-    /// The comments that the writer calls fixed since the newest review, and those that were
-    /// fixed before. What the user has left meanwhile is settled, and what was rejected is a
-    /// question of its own.
-    fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
-        let is_newer = |claims: &&Claims| {
+    /// What the writer calls fixed since the newest review.
+    fn claimed<'a>(&'a self, head: &'a Sha) -> impl Iterator<Item = &'a Open> {
+        let is_newer = move |claims: &&Claims| {
             let review = self.review.as_ref();
             // In the commit that it was told about, nothing is fixed.
             claims.at != *head && review.is_none_or(|review| review.commit == claims.at)
         };
         let claims = self.claims.iter().filter(is_newer);
-        let points = claims.flat_map(|claims| &claims.points);
+        claims.flat_map(|claims| &claims.points)
+    }
+
+    /// The comments that were fixed in an older commit, and that the writer hasn't fixed once
+    /// more since.
+    pub fn only_fixed_before(&self, head: &Sha) -> Vec<RemarkId> {
+        let is_claimed = |id: &RemarkId| {
+            let mut claimed = self.claimed(head);
+            claimed.any(|point| matches!(point, Open::Remark(its) if its == id))
+        };
+        let before = self.fixed_before.iter().filter(|id| !is_claimed(id));
+        before.cloned().collect()
+    }
+
+    /// The comments that the writer calls fixed since the newest review, and those that were
+    /// fixed before. What the user has left meanwhile is settled, and what was rejected is a
+    /// question of its own.
+    fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
         let is_open = |point: &Open| {
             let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
             !is_left && !work.rejected.iter().any(|old| old.point == *point)
         };
         let before = self.fixed_before.iter().cloned().map(Open::Remark);
-        let points = points.cloned().chain(before);
+        let points = self.claimed(head).cloned().chain(before);
         let remarks = points.filter(is_open).filter_map(|point| match point {
             Open::Remark(remark) => Some(remark),
             _ => None,
@@ -698,12 +724,14 @@ fn id_of(point: &Open) -> Option<FindingId> {
 }
 
 /// `by` is the program that reviewed, and `criteria` are those that it was given.
-/// `texts` are those of the comments that it was given.
+/// `texts` are those of the comments that it was given, and `fixed_before` those among them
+/// that nobody has called fixed since the review before.
 pub(super) fn review_note(
     review: &ReviewAnswer,
     by: &str,
     criteria: &[String],
     texts: &Texts,
+    fixed_before: &[RemarkId],
 ) -> Note {
     let named = review
         .findings
@@ -716,6 +744,7 @@ pub(super) fn review_note(
     json[BY] = by.into();
     json[WORDS] = json!(words);
     json[TEXTS] = json!(texts);
+    json[FIXED_BEFORE] = json!(fixed_before);
     note(REVIEW, json)
 }
 
@@ -791,7 +820,7 @@ mod tests {
             checked: vec![said("The form")],
             left_out: LeftOut::default(),
         };
-        review_note(&review, "claude", &[], &Texts::new())
+        review_note(&review, "claude", &[], &Texts::new(), &[])
     }
 
     fn decision_note(id: &FindingId, decision: &Decision) -> Note {
@@ -1201,7 +1230,7 @@ mod tests {
             .expect("one");
         review.commit = Sha("b2".into());
         let seen = vec![
-            review_note(&review, "claude", &[], &Texts::new()),
+            review_note(&review, "claude", &[], &Texts::new(), &[]),
             claim.clone(),
         ];
         assert_eq!(asked(seen, &nobody, "c3"), nothing);
@@ -1314,7 +1343,7 @@ mod tests {
                 findings: vec![fixed(words)],
                 ..serde_json::from_value(review(Vec::new()).json).expect("a review")
             };
-            let review = review_note(&review, "claude", &[], texts);
+            let review = review_note(&review, "claude", &[], texts, &[]);
             Findings::of(&loaded(vec![review]), work).settled().len()
         };
         let texts = Texts::from([(RemarkId("r1".into()), None)]);
@@ -1325,6 +1354,24 @@ mod tests {
         // The writer has changed its mind since.
         let rejects = work(&[(comment("r1"), WHY)]);
         assert_eq!(settled("Round it", &texts, &rejects), 0);
+    }
+
+    /// Its word is new, so it doesn't depend on the older answer.
+    #[test]
+    fn what_the_writer_has_fixed_once_more_is_not_only_confirmed() {
+        let notes = loaded(vec![review(Vec::new())]);
+        let known = Findings::of(&notes, &work(&[]));
+        let asked = [comment("r1")];
+        let fixed = [Answer {
+            point: comment("r1"),
+            how: Settled::Fixed,
+        }];
+        let claims = known.claims_note(&sha(), &asked, &fixed).expect("a note");
+        let fixes: Texts = ["r1", "r2"].map(|id| (RemarkId(id.into()), None)).into();
+        let notes = loaded(vec![review(Vec::new()), claims]);
+        let known = Findings::of(&notes, &work(&[])).with_fixes(&fixes, &fixes);
+        let next = Sha("b2".into());
+        assert_eq!(known.only_fixed_before(&next), [RemarkId("r2".into())]);
     }
 
     #[test]

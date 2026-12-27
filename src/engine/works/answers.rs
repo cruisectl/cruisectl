@@ -33,6 +33,9 @@ pub(super) struct Settlement {
     /// `None` if the user wants it fixed, so that no answer may be left.
     pub answer: Option<Answered>,
     pub by_agent: bool,
+    /// Whether our reviewer has only seen that an older fix is still there. If the user has
+    /// taken that back meanwhile, there is nothing to confirm.
+    pub confirms: bool,
     /// When the user has decided it. `None` if that isn't known, or if it was an agent.
     pub at: Option<Timestamp>,
     /// The text that it is about. `None` if nobody could read that, and the user has decided
@@ -123,6 +126,9 @@ impl Now<'_> {
             return None;
         }
         let known = self.own.get(remark).filter(|own| own.edited == edited);
+        if settlement.confirms && known.and_then(agents_fix).is_none() {
+            return Some(Vec::new());
+        }
         let is_there = known.is_some_and(|own| {
             let is_of_user = !own.by_agent && own.answer != Answered::Seen;
             let is_same = own.answer == *answer && own.by_agent == settlement.by_agent;
@@ -148,10 +154,11 @@ impl Now<'_> {
         let mut changes = Vec::new();
         for settlement in settled {
             let is_written = tokens.get(&settlement.remark) == Some(&settlement.token);
-            let is_unknown = written.is_none() && settlement.by_agent;
-            // A wish only takes away what is older, so it can be carried out twice.
-            let is_wish = settlement.answer.is_none();
-            if is_written && !is_wish || settlement.by_agent && !self.is_ours {
+            // These only change what is there: a wish takes away what is older, and a fix that
+            // is confirmed needs the answer of before. So they can be carried out twice.
+            let is_repeatable = settlement.answer.is_none() || settlement.confirms;
+            let is_unknown = written.is_none() && settlement.by_agent && !is_repeatable;
+            if is_written && !is_repeatable || settlement.by_agent && !self.is_ours {
                 continue;
             }
             let Some(new) = self.changes_for(settlement) else {
@@ -300,6 +307,7 @@ mod tests {
             token: "new".into(),
             answer,
             by_agent,
+            confirms: false,
             at: (!by_agent).then(|| at(5)),
             seen: Some(SeenRemark {
                 id: id("r1"),
@@ -357,6 +365,29 @@ mod tests {
         let written = BTreeMap::from([(id("r1"), "new".to_owned())]);
         let again = after(&known, &wants, None, Some(&written));
         assert_eq!(again, (HashMap::new(), false));
+    }
+
+    /// It only confirms the older answer, so it can do that at any time.
+    #[test]
+    fn a_confirmed_fix_needs_the_answer_of_an_agent() {
+        let confirms = Settlement {
+            confirms: true,
+            ..settled(Some(fixed_in(&sha("b2"))), true)
+        };
+        let old = fixed_in(&sha("a1"));
+        let new = own(fixed_in(&sha("b2")), true);
+        let new = OwnAnswer { at: at(9), ..new };
+        let written = BTreeMap::from([(id("r1"), "new".to_owned())]);
+        for written in [Some(&written), Some(&nothing_written()), None] {
+            let known = [("r1", own(old.clone(), true))];
+            let (now, _) = after(&known, &confirms, None, written);
+            assert_eq!(now[&id("r1")], new, "{written:?}");
+            for other in [own(old.clone(), false), own(no(WHY), true)] {
+                let (now, _) = after(&[("r1", other.clone())], &confirms, None, written);
+                assert_eq!(now[&id("r1")], other, "{written:?}");
+            }
+            assert_eq!(after(&[], &confirms, None, written).0, HashMap::new());
+        }
     }
 
     #[test]
