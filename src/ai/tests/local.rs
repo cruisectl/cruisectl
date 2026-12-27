@@ -1,6 +1,6 @@
 //! What a made-up Ollama says about its models.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -8,6 +8,7 @@ use tokio::net::TcpListener;
 
 use crate::ai::local::{
     LocalError, LocalModel, OLLAMA_PORT, Weakness, look_at, look_for_agent_with, look_with,
+    runs_here,
 };
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
@@ -211,7 +212,7 @@ async fn an_answer_without_the_expected_parts_is_not_clear() {
 async fn a_missing_model_says_how_to_get_it() {
     let gone = json!({"error": "model 'qwen3:8b' not found"});
     let error = ask(&server(Reply::json(404, &gone)), NAME).await;
-    let expected = "Ollama doesn't have the model qwen3:8b. Get it with: ollama pull qwen3:8b";
+    let expected = "Ollama doesn't have the model qwen3:8b. Get it with \"ollama pull qwen3:8b\".";
     assert_eq!(error.expect_err("missing").to_string(), expected);
 }
 
@@ -222,7 +223,10 @@ async fn an_error_of_ollama_says_where_to_look() {
     for status in [400, 403, 500] {
         let error = ask(&server(Reply::json(status, &error)), NAME).await;
         let error = error.expect_err("it failed").to_string();
-        assert!(error.ends_with("ollama show qwen3:8b"), "{error}");
+        assert!(
+            error.ends_with("run \"ollama show qwen3:8b\" in a terminal."),
+            "{error}"
+        );
         assert!(!error.contains("file"), "{error}");
     }
 }
@@ -233,7 +237,7 @@ async fn a_server_that_is_off_says_how_to_start_it() {
     fake.disappear();
     let error = ask(&fake, NAME).await.expect_err("nobody is there");
     let expected =
-        "Ollama doesn't answer at port 11434 of this computer. Start it with: ollama serve";
+        "Ollama doesn't answer at port 11434 of this computer. Start it with \"ollama serve\".";
     assert_eq!(error.to_string(), expected);
 }
 
@@ -387,6 +391,33 @@ async fn a_redirect_is_not_followed() {
             .is_ok_and(|text| text.starts_with("POST /api/show "))
     );
     assert!(asked_there.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn where_a_model_runs_is_a_single_question() {
+    let most = Duration::from_secs(20);
+    let (port, mut asked) = listening(ok(&with("serving_context_length", json!(null)))).await;
+    assert_eq!(runs_here(port, NAME, most).await, Ok(()));
+    let question = asked.try_recv().expect("a question");
+    assert!(question.starts_with("POST /api/show "), "{question}");
+    // Ollama would ask the internet itself.
+    let error = runs_here(port, "a:cloud", most).await.expect_err("a cloud");
+    assert!(matches!(error, LocalError::Elsewhere { .. }), "{error:?}");
+    assert!(asked.try_recv().is_err());
+
+    let (port, _asked) = listening(ok(&with("remote_host", json!("a.example")))).await;
+    let error = runs_here(port, NAME, most).await.expect_err("elsewhere");
+    assert!(matches!(error, LocalError::Elsewhere { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn an_ollama_that_says_nothing_is_not_waited_for() {
+    let silent = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let port = silent.local_addr().expect("an address").port();
+    let (most, start) = (Duration::from_millis(50), Instant::now());
+    assert_eq!(runs_here(port, NAME, most).await, Err(LocalError::Slow));
+    // The client itself waits for longer.
+    assert!(start.elapsed() < Duration::from_secs(10));
 }
 
 #[tokio::test]

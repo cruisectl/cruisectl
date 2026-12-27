@@ -8,6 +8,7 @@
 
 mod account;
 mod action;
+pub mod agreed;
 mod ai_story;
 mod attention;
 mod checks;
@@ -26,6 +27,7 @@ mod likeness;
 mod live;
 mod merging;
 mod new_story;
+pub mod noticed;
 mod plain;
 mod post;
 mod pr;

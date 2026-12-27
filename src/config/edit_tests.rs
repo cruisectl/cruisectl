@@ -134,6 +134,23 @@ fn a_file_that_must_not_change_stays() {
     assert_eq!(settings.files(), 1);
 }
 
+/// The settings of a company can belong to somebody else, in a folder of the user.
+#[test]
+fn a_file_that_only_others_may_change_stays() {
+    if rustix::process::geteuid().is_root() {
+        // root may write everything.
+        return;
+    }
+    let settings = Settings::new(JIRA);
+    fs::set_permissions(&settings.file, Permissions::from_mode(0o420)).expect("chmod");
+
+    let error = settings.complete().expect_err("should fail").to_string();
+
+    assert!(error.contains("permission denied"), "{error}");
+    assert!(error.ends_with("board = 42"), "{error}");
+    assert_eq!(settings.text(), JIRA);
+}
+
 /// Someone may have edited the file while the setup asked its questions.
 #[test]
 fn a_file_that_has_changed_since_is_not_overwritten() {
@@ -438,4 +455,248 @@ fn settings_that_another_setup_makes_first_are_completed() {
 
     let text = fs::read_to_string(&file).expect("read");
     assert_eq!(text, format!("mouse = false\n\n{JIRA}board = 42\n"));
+}
+
+impl Settings {
+    fn allow(&self, repos: &[&str], agent: &str) -> Result<Allowed, EditError> {
+        let folders: Vec<_> = repos.iter().map(|x| self.folder.path().join(x)).collect();
+        allow_agent(
+            &self.file,
+            Some(self.folder.path()),
+            &folders,
+            &entry(agent),
+            |_| true,
+        )
+    }
+}
+
+/// As it is written in the settings.
+fn entry(agent: &str) -> AgentEntry {
+    let (name, model) = agent.split_once(": ").unzip();
+    AgentEntry {
+        name: name.unwrap_or(agent).into(),
+        model: model.map(Into::into),
+    }
+}
+
+/// The agents of each repo, also of those whose folder is missing.
+fn agents(config: &Config) -> Vec<Vec<AgentEntry>> {
+    let repos = config.ai.projects.iter();
+    repos.map(|repo| repo.agents.clone()).collect()
+}
+
+#[test]
+fn an_agent_is_allowed_and_comments_stay() {
+    // As the setup writes it, and with the line ends of Windows.
+    let old = format!(
+        "# Mine\n\n{}\n[keys]\n# vim\nundo = [\"U\"]\n",
+        render_repo("~/pay", &["PAY".into()])
+    );
+    for old in [old.clone(), old.replace('\n', "\r\n")] {
+        let settings = Settings::new(&old);
+        let pay = settings.repo("pay");
+
+        let allowed = settings.allow(&["pay"], "claude").expect("no failure");
+
+        assert_eq!(allowed, Allowed::Now);
+        let wanted = old.replace("agents = []", "agents = [\"claude\"]");
+        assert_eq!(settings.text(), wanted);
+        let config = settings.config();
+        assert_eq!(paths(&config), [pay]);
+        assert_eq!(config.repos[0].agents, [entry("claude")]);
+        assert_eq!(settings.files(), 2, "nothing else is left");
+    }
+}
+
+#[test]
+fn an_agent_is_allowed_in_every_way_to_write_a_repo() {
+    let cases = [
+        // Without agents, also at the end of the file, and indented.
+        (
+            "[[repos]]\npath = \"~/pay\" # mine\ntest = \"just test\"\n",
+            "[[repos]]\npath = \"~/pay\" # mine\nagents = [\"claude\"]\ntest = \"just test\"\n",
+        ),
+        (
+            "[[repos]]\n  path = \"~/pay\"",
+            "[[repos]]\n  path = \"~/pay\"\n  agents = [\"claude\"]",
+        ),
+        // Beside others.
+        (
+            "[[repos]]\nagents = [\"opencode: ollama/*\"]\npath = \"~/pay\"\n",
+            "[[repos]]\nagents = [\"opencode: ollama/*\", \"claude\"]\npath = \"~/pay\"\n",
+        ),
+        (
+            "[[repos]]\npath = \"~/pay\"\nagents = [\n  \"copilot\", # on GitHub\n]\n",
+            "[[repos]]\npath = \"~/pay\"\nagents = [\n  \"copilot\", \"claude\", # on GitHub\n]\n",
+        ),
+        // In one piece.
+        (
+            "repos = [{ path = \"~/pay\", jira_projects = [\"PAY\"] }]\n",
+            "repos = [{ path = \"~/pay\", agents = [\"claude\"], jira_projects = [\"PAY\"] }]\n",
+        ),
+        (
+            "repos = [\n  { path = \"~/pay\", agents = [] }, # mine\n]\n",
+            "repos = [\n  { path = \"~/pay\", agents = [\"claude\"] }, # mine\n]\n",
+        ),
+    ];
+
+    for (before, after) in cases {
+        let settings = Settings::new(before);
+        settings.repo("pay");
+
+        let allowed = settings.allow(&["pay"], "claude").expect(before);
+
+        assert_eq!(allowed, Allowed::Now);
+        assert_eq!(settings.text(), after);
+    }
+}
+
+#[test]
+fn other_repos_keep_their_agents() {
+    let settings = Settings::new(
+        "[[repos]]\npath = \"~/web\"\n[[repos]]\npath = \"~/pay\"\nagents = []\n\
+         [[repos]]\npath = \"~/docs\"\nagents = [\"copilot\"]\n",
+    );
+    for repo in ["web", "pay", "docs"] {
+        settings.repo(repo);
+    }
+
+    let model = "opencode: ollama/qwen3:8b";
+    settings.allow(&["pay"], model).expect("should succeed");
+
+    let config = settings.config();
+    let wanted = [vec![], vec![entry(model)], vec![entry("copilot")]];
+    assert_eq!(agents(&config), wanted);
+    let repos: Vec<_> = config.repos.iter().map(|x| x.agents.clone()).collect();
+    assert_eq!(repos, wanted);
+}
+
+#[test]
+fn an_agent_that_is_allowed_already_changes_nothing() {
+    let before = "[[repos]]\npath = \"~/pay\"\nagents = [\"claude\", \"opencode: ollama/*\"]\n";
+    let settings = Settings::new(before);
+    settings.repo("pay");
+
+    for agent in ["claude", "claude: opus", "opencode: ollama/qwen3:8b"] {
+        let allowed = settings.allow(&["pay"], agent).expect("no failure");
+        assert_eq!(allowed, Allowed::Before, "{agent}");
+    }
+
+    assert_eq!(settings.text(), before);
+}
+
+/// An agent may only see a repo that allows it in every folder, so half of it is no yes.
+#[test]
+fn all_folders_are_changed_or_none() {
+    let before = "[[repos]]\npath = \"~/pay\"\n[[repos]]\npath = \"~/pay-2\"\nagents = []\n\
+                  [[repos]]\npath = \"~/pay-3\"\nagents = [\"claude\"]\n";
+    let settings = Settings::new(before);
+    for repo in ["pay", "pay-2", "pay-3"] {
+        settings.repo(repo);
+    }
+
+    for folders in [&["pay", "gone"][..], &[]] {
+        let allowed = settings.allow(folders, "claude");
+        assert_eq!(allowed.expect("no failure"), Allowed::Gone);
+    }
+    assert_eq!(settings.text(), before);
+
+    let allowed = settings.allow(&["pay", "pay-2", "pay-3"], "claude");
+    assert_eq!(allowed.expect("no failure"), Allowed::Now);
+    let claude = || vec![entry("claude")];
+    assert_eq!(agents(&settings.config()), [claude(), claude(), claude()]);
+}
+
+/// It may be on a disk that isn't plugged in.
+#[test]
+fn a_folder_that_is_missing_right_now_counts_too() {
+    let settings = Settings::new(
+        "[[repos]]\npath = \"~/pay\"\n[[repos]]\npath = \"~/disk\"\ngithub = \"shop/pay\"\n\
+         [[repos]]\npath = \"~/other\"\n",
+    );
+    settings.repo("pay");
+
+    let allowed = settings.allow(&["pay", "disk", "other"], "claude");
+
+    assert_eq!(allowed.expect("no failure"), Allowed::Now);
+    let config = settings.config();
+    assert_eq!(config.repos[0].agents, [entry("claude")]);
+    assert_eq!(config.missing_repos[0].agents, [entry("claude")]);
+    assert_eq!(agents(&config)[2], [entry("claude")]);
+}
+
+#[test]
+fn the_line_to_add_is_named_if_the_file_can_not_change() {
+    let before = "[[repos]]\npath = \"~/pay\"\n[[repos]]\npath = \"~/pay-2\"\n";
+    let settings = Settings::new(before);
+    for repo in ["pay", "pay-2"] {
+        settings.repo(repo);
+    }
+    fs::set_permissions(&settings.file, Permissions::from_mode(0o400)).expect("chmod");
+
+    let error = settings.allow(&["pay", "pay-2"], "claude: opus");
+
+    let error = error.expect_err("should fail").to_string();
+    let wanted = "it is read-only. Add \"claude: opus\" to \"agents\" of the repo in ~/pay and in \
+                  ~/pay-2, like this:\nagents = [\"claude: opus\"]";
+    assert!(error.ends_with(wanted), "{error}");
+    assert_eq!(settings.text(), before);
+
+    // Nobody can tell what a file with a mistake means.
+    let settings = Settings::new("[[repos]]\npath = \"~/pay\"\nagents = [\"claud\"]\n");
+    let error = settings.allow(&["pay"], "claude").expect_err("a mistake");
+    assert!(error.to_string().contains("it has a mistake"), "{error}");
+}
+
+/// The yes was about the repo that the user saw, and the wait for the lock can be long.
+#[test]
+fn a_yes_counts_only_for_what_the_user_saw() {
+    let before = "[[repos]]\npath = \"~/pay\"\ngithub = \"shop/web\"\nagents = []\n";
+    let another_repo = before
+        .replace("shop/web", "bank/secret")
+        .replace("[]", "[\"copilot\"]");
+    let another_folder = format!("{before}[[repos]]\npath = \"~/pay-2\"\ngithub = \"shop/web\"\n");
+    for after in [another_repo, another_folder] {
+        let settings = Settings::new(before);
+        for repo in ["pay", "pay-2"] {
+            settings.repo(repo);
+        }
+        let seen = settings.config().repos;
+        let (file, home) = (&settings.file, settings.folder.path());
+        let allow = || {
+            let is_still = |config: &Config| config.repos == seen;
+            let folders = [home.join("pay")];
+            allow_agent(file, Some(home), &folders, &entry("claude"), is_still)
+        };
+        let other = fs::File::open(home).expect("open");
+        other.lock().expect("lock");
+
+        std::thread::scope(|scope| {
+            let ours = scope.spawn(allow);
+            // Long enough to begin, and it makes no difference if it isn't.
+            std::thread::sleep(Duration::from_millis(100));
+            fs::write(file, &after).expect("write");
+            drop(other);
+            let allowed = ours.join().expect("no panic").expect("no failure");
+            assert_eq!(allowed, Allowed::Changed);
+        });
+        assert_eq!(settings.text(), after);
+
+        fs::write(file, before).expect("write");
+        assert_eq!(allow().expect("no failure"), Allowed::Now);
+    }
+}
+
+#[test]
+fn a_yes_without_settings_leaves_nothing_behind() {
+    let folder = TempDir::new().expect("temp dir");
+    let (file, pay) = (
+        folder.path().join("new/default.toml"),
+        folder.path().join("pay"),
+    );
+
+    let allowed = allow_agent(&file, None, &[pay], &entry("claude"), |_| true);
+
+    assert_eq!(allowed.expect("no failure"), Allowed::Gone);
+    assert!(!folder.path().join("new").exists());
 }

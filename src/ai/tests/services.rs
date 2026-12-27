@@ -99,7 +99,9 @@ async fn an_address_in_the_settings_of_open_code_counts() {
     let settings = json!({ "provider": provider }).to_string();
     for kind in [Kind::OpenCode1, Kind::OpenCode2] {
         let fake = Fake::new(kind);
-        fake.reply("debug-config", &settings);
+        if matches!(kind, Kind::OpenCode1) {
+            fake.reply("debug-config", &settings);
+        }
         fake.put(".config/opencode/opencode.json", &settings);
         let mut choice = fake.choice();
 
