@@ -162,6 +162,11 @@ impl Screen for Work {
         None
     }
 
+    fn has_match(&self, snapshot: &Snapshot) -> bool {
+        self.update(snapshot);
+        self.list.has_match()
+    }
+
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
         let new = [Cmd::NewStory].into_iter();
         self.list.hints().into_iter().chain(new).collect()

@@ -5,6 +5,7 @@ mod ui {
     mod agents;
     mod ai_ideas;
     mod ai_stories;
+    mod all_actions;
     mod areas;
     mod backlog;
     mod browser;
@@ -138,4 +139,5 @@ mod ui {
     mod work_take_over;
     mod works;
     mod works_support;
+    mod zellij;
 }

@@ -145,6 +145,8 @@ fn asked_points() -> Vec<AskedPoint> {
     ];
     let answers = all.into_iter().map(|who| PersonsAnswer {
         name: "lena".into(),
+        is_yours: who == Answerer::User,
+        editor: (who == Answerer::Unknown).then(|| "sam".into()),
         who,
         text: "Leave it".into(),
     });
@@ -163,6 +165,7 @@ fn asked_points() -> Vec<AskedPoint> {
         echo: Echo {
             bot: Some("helper[bot]".into()),
             stranger: Some("mallory".into()),
+            editor: Some("lena".into()),
         },
     };
     points.chain([lost]).collect()

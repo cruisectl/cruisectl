@@ -48,7 +48,8 @@ fn short(file: &str) -> Option<&str> {
         // What comes next is a mark of the registry or of the compiler.
         rest.split_once('/').map(|(_, rest)| rest)
     };
-    let short = if file.starts_with("src/") || file.starts_with("tests/") {
+    let ours = ["src/", "tests/", "crates/"];
+    let short = if ours.iter().any(|folder| file.starts_with(folder)) {
         file
     } else {
         let library = after("/registry/src/").map(|file| in_our_package(file).unwrap_or(file));
@@ -86,6 +87,7 @@ mod tests {
         let cases = [
             ("src/engine/sync.rs:81", "src/engine/sync.rs:81"),
             ("src/engine/sync.rs:81:9", "src/engine/sync.rs:81"),
+            ("crates/part/src/scan.rs:7:5", "crates/part/src/scan.rs:7"),
             (
                 "/home/alex/.cargo/registry/src/index.crates.io-1949cf/reqwest-0.13.1/src/a_b.rs:5",
                 "reqwest-0.13.1/src/a_b.rs:5",

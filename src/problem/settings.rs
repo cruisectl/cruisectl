@@ -5,8 +5,8 @@ use std::fs;
 use super::{Part, Sources, Words, known};
 use crate::config::{
     AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig,
-    TokenFrom,
+    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
+    Sounds, TokenFrom,
 };
 use crate::domain::Effort;
 use crate::files::is_missing;
@@ -75,6 +75,7 @@ fn about(config: &Config) -> Part {
         mouse,
         leave_terminal,
         notifications,
+        sounds,
         continue_after_limit,
         keys,
         key_lines: _,
@@ -91,6 +92,7 @@ fn about(config: &Config) -> Part {
     part.say("Limits for agents", about_loop(*of_loop));
     part.say("Mouse", Words::yes_or_no(*mouse));
     part.say("Notifications", about_notifications(*notifications));
+    part.say("Sounds", about_sounds(sounds));
     part.say(
         "Agents go on after a usage limit",
         Words::yes_or_no(*continue_after_limit),
@@ -275,6 +277,32 @@ fn about_notifications(wanted: Notifications) -> Words {
     let names = all.into_iter().filter(|(is_wanted, _)| *is_wanted);
     let names: Vec<Words> = names.map(|(_, name)| name.into()).collect();
     Words::of(&[&"only ", &Words::list(&names)])
+}
+
+/// Never where a file is.
+fn about_sounds(sounds: &Sounds) -> Words {
+    if *sounds == Sounds::ours() || *sounds == Sounds::default() {
+        return Words::yes_or_no(*sounds == Sounds::ours());
+    }
+    let Sounds {
+        needs_me,
+        finished,
+        failed,
+    } = sounds;
+    let all = [
+        (needs_me, "needs the user"),
+        (finished, "finished"),
+        (failed, "failed"),
+    ];
+    let all = all.map(|(sound, name)| {
+        let which = match sound {
+            Sound::Off => "none for what ",
+            Sound::Ours => "the usual one for what ",
+            Sound::File(_) => "an own one for what ",
+        };
+        Words::of(&[&which, &name])
+    });
+    Words::list(&all)
 }
 
 fn about_repo(repo: &RepoConfig) -> Words {

@@ -59,7 +59,7 @@ impl Question {
             Some((thread, comment))
         })?;
         let answers = known.to(id);
-        let of = |answer: &&Remark| (answer.as_seen(), people.who(&answer.author));
+        let of = |answer: &&Remark| (answer.as_seen(), people.who_wrote(*answer));
         Some(Self {
             seen: comment.as_seen(),
             words: Said::of_comment(&words.hidden.redact(&comment.text), comment.is_cut),
@@ -88,7 +88,7 @@ impl Question {
             return false;
         };
         let answers = answers.into_iter();
-        let heard = answers.map(|(seen, person)| (seen, people.who(person)));
+        let heard = answers.map(|(seen, head)| (seen, people.who_wrote(head)));
         self.seen == seen
             && self.answers.unread == below.unread(comment)
             && self.echo == below.echo(comment, people)
@@ -122,7 +122,7 @@ impl Question {
 /// If there isn't room for all, those of people who have a say in it come first. In a public
 /// repo, others could push them out.
 fn shown(answers: Vec<&Remark>, words: &Words, people: &People) -> PersonsAnswers {
-    let rank = |answer: &Remark| match people.who(&answer.author) {
+    let rank = |answer: &Remark| match people.who_wrote(answer) {
         // An agent doesn't get one without words, so it takes no room from the others.
         Answerer::User | Answerer::Writer if answer.has_words() => 0,
         Answerer::User | Answerer::Writer => 1,
@@ -134,10 +134,14 @@ fn shown(answers: Vec<&Remark>, words: &Words, people: &People) -> PersonsAnswer
     answers.sort_by_key(|(number, answer)| (rank(answer), Reverse(*number)));
     let left_out = answers.split_off(answers.len().min(MOST_ANSWERS));
     answers.sort_by_key(|(number, _)| *number);
-    let has_say = |(_, answer): &&(usize, &Remark)| people.who(&answer.author) != Answerer::Reader;
+    let has_say = |(_, answer): &&(usize, &Remark)| people.who_wrote(*answer) != Answerer::Reader;
     let shown = answers.into_iter().map(|(_, answer)| PersonsAnswer {
         name: clean(&answer.author.name),
-        who: people.who(&answer.author),
+        is_yours: people.who(&answer.author) == Answerer::User,
+        who: people.who_wrote(answer),
+        editor: (answer.edited_by.as_ref())
+            .filter(|editor| people.who(editor) != Answerer::User)
+            .map(|editor| clean(&editor.name)),
         text: cut(&clean_lines(&words.hidden.redact(&answer.text))),
     });
     PersonsAnswers {

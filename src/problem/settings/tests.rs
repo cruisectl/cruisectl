@@ -105,6 +105,7 @@ fn nothing_set_is_said_too() {
     for line in [
         "Own keys: 0",
         "Notifications: yes",
+        "Sounds: no",
         "Agents go on after a usage limit: no",
     ] {
         assert!(lines.contains(&line.to_string()), "{line}: {lines:?}");
@@ -139,7 +140,6 @@ fn every_setting_is_in_the_report() {
     let lines = lines(
         r#"
 mouse = false
-notifications = true
 continue_after_limit = true
 leave_terminal = "ctrl+g"
 [jira]
@@ -189,6 +189,9 @@ ai_stories = "create"
 [[repos]]
 path = "~/secret-gone"
 ai_stories = "draft"
+[notifications.sounds]
+needs_me = "~/secret.oga"
+failed = false
 "#,
     );
     assert_eq!(
@@ -203,10 +206,11 @@ ai_stories = "draft"
              15 hours, 16 dollars",
             "Mouse: no",
             "Notifications: yes",
+            "Sounds: an own one for what needs the user, the usual one for what finished, none for what failed",
             "Agents go on after a usage limit: yes",
             "Key that leaves a terminal: an own one",
             "Own keys: 0",
-            "Warnings: 1",
+            "Warnings: 2",
             "Repos: 2",
             "Repos of GitHub without their folder: 0",
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \

@@ -55,7 +55,6 @@ mod subject;
 mod to_review;
 mod unsaved;
 mod waiting;
-pub mod weakened;
 pub mod work;
 mod work_time;
 
@@ -63,6 +62,8 @@ mod work_time;
 pub(crate) mod fixtures;
 #[cfg(test)]
 pub(crate) mod samples;
+
+pub use cruisectl_weakened as weakened;
 
 pub use account::{BoardId, IssueBoard, JiraAccount};
 pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
