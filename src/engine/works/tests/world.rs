@@ -96,6 +96,8 @@ pub struct Plan {
     pub merges_cleanly: bool,
     /// The conversation is gone when an agent wants to go on with it.
     pub loses_conversation: bool,
+    /// The program of the next agent doesn't start, as with a wrong name of a model.
+    pub has_no_start: bool,
     /// Nobody can tell whether a program of the last engine still runs.
     pub is_loud: bool,
     /// The agent changes nothing and is stopped by the limit of its provider.

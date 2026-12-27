@@ -1,6 +1,8 @@
 //! What is kept for the figures about the loop.
 
+use super::super::record::Change;
 use super::*;
+use crate::domain::work::LimitKind;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -387,4 +389,217 @@ async fn a_record_is_saved_with_its_work_or_not_at_all() {
     stage.wish(id, Wish::TakeOver).await;
 
     assert_eq!(kinds(&record(&stage, id)), [StopKind::TakenOver]);
+}
+
+/// The user can give several orders before an agent is free, and they become one fix.
+#[tokio::test(start_paused = true)]
+async fn a_round_counts_once_its_fix_begins() {
+    let settings = Settings {
+        limits: LoopLimits {
+            agents: 1,
+            ..LoopLimits::default()
+        },
+        ..settings()
+    };
+    let (stage, ids) = Stage::with(Plan::default(), settings, 1).await;
+    let id = ids[0];
+    stage.until_phase(id, Phase::Clean).await;
+    // The only agent is busy with another story.
+    let other = stage.works.add(new_work(2)).await.expect("add");
+    stage.until_step(other, Step::Plan).await;
+    for text in ["Shorter", "Blue", "Round"] {
+        stage.wish(id, Wish::SendBack(text.into())).await;
+        stage.wish(id, Wish::Pause).await;
+        assert_eq!(record(&stage, id).rounds, Some(0));
+    }
+    stage.wish(id, Wish::Go).await;
+    stage.until_step(id, Step::Fix).await;
+    assert_eq!(record(&stage, id).rounds, Some(1));
+
+    // Another try of the same fix is no other round.
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    stage.wish(id, Wish::Go).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert_eq!(record(&stage, id).rounds, Some(1));
+}
+
+/// Such as one with a wrong name, or one that the settings forbid.
+#[tokio::test(start_paused = true)]
+async fn a_model_that_never_ran_has_built_nothing() {
+    let plan = Plan {
+        model: Some("opsu".into()),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    stage.until_step(ids[0], Step::Readiness).await;
+    sleep(SHORT).await;
+    stage.world.truth().plan.has_no_start = true;
+    let hold = stage.until_held(ids[0]).await;
+    let step = Step::Plan;
+    assert!(
+        matches!(&hold, Hold::Needs(Need::StepFailed { step: failed, .. }) if *failed == step),
+        "{hold:?}"
+    );
+    assert_eq!(record(&stage, ids[0]).ran.model, Model::Unknown);
+
+    stage.world.truth().plan.model = Some("opus".into());
+    stage.wish(ids[0], Wish::Go).await;
+    stage.until_phase(ids[0], Phase::Clean).await;
+
+    let model = record(&stage, ids[0]).ran.model;
+    assert_eq!(model, Model::Named("opus".into()));
+}
+
+/// Nobody knows which one ran when the engine was killed.
+#[tokio::test(start_paused = true)]
+async fn the_model_of_an_agent_that_was_lost_is_not_guessed() {
+    let plan = Plan {
+        model: Some("opus".into()),
+        ..Plan::default()
+    };
+    for is_dropped in [false, true] {
+        let (mut stage, ids) = Stage::with(plan.clone(), settings(), 1).await;
+        stage.until_step(ids[0], Step::Build).await;
+        stage.world.truth().plan.model = Some("haiku".into());
+        if is_dropped {
+            stage.wish(ids[0], Wish::Drop).await;
+        }
+        stage.restart().await;
+        if is_dropped {
+            stage
+                .until(ids[0], "quiet", |state| state.saved.work.step.is_none())
+                .await;
+        } else {
+            stage.until_phase(ids[0], Phase::Clean).await;
+        }
+
+        let model = record(&stage, ids[0]).ran.model;
+
+        assert_eq!(model, Model::Several, "dropped: {is_dropped}");
+    }
+}
+
+/// A test or a push has no model, and neither has the agent that only reviews.
+#[tokio::test(start_paused = true)]
+async fn a_kill_between_the_agents_leaves_the_model_known() {
+    let plan = Plan {
+        model: Some("opus".into()),
+        ..Plan::default()
+    };
+    for step in [Step::Test, Step::Push, Step::Review] {
+        let (mut stage, ids) = Stage::with(plan.clone(), settings(), 1).await;
+        stage.until_step(ids[0], step).await;
+        stage.restart().await;
+        stage.until_phase(ids[0], Phase::Clean).await;
+
+        let model = record(&stage, ids[0]).ran.model;
+
+        assert_eq!(model, Model::Named("opus".into()), "{step:?}");
+    }
+}
+
+/// It counts among those that need the user as soon as records are kept, and for the time
+/// when it stopped.
+#[tokio::test(start_paused = true)]
+async fn a_stop_from_before_the_record_keeps_its_time() {
+    let plan = Plan {
+        weakened: Some("w1".into()),
+        ..Plan::default()
+    };
+    let (mut stage, ids) = Stage::with(plan, settings(), 1).await;
+    let id = ids[0];
+    stage.until_held(id).await;
+    let since = stage.work(id).since;
+    stage.works.close().await;
+    stage.damage("DELETE FROM work_records");
+    sleep(DAY * 20).await;
+    stage.restart().await;
+    sleep(SHORT).await;
+
+    let kind = StopKind::WeakenedChecks;
+    let expected = [Stop { kind, at: since }];
+    assert_eq!(record(&stage, id).stops, expected);
+
+    sleep(DAY * 20).await;
+    stage.restart().await;
+    stage.wish(id, Wish::Drop).await;
+    assert_eq!(record(&stage, id).stops, expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_work_that_can_not_be_read_twice_has_stopped_twice() {
+    let (mut stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
+    stage.until_phase(id, Phase::Clean).await;
+    for _ in 0..2 {
+        stage.works.close().await;
+        stage.damage("UPDATE works SET work = json_set(work, '$.copilot', 'x')");
+        sleep(DAY).await;
+        for _ in 0..2 {
+            stage.restart().await;
+            let hold = stage.until_held(id).await;
+            assert!(
+                matches!(hold, Hold::Needs(Need::NotReadable(_))),
+                "{hold:?}"
+            );
+            sleep(SHORT).await;
+        }
+        stage.wish(id, Wish::Go).await;
+        stage.until_phase(id, Phase::Clean).await;
+    }
+
+    let record = record(&stage, id);
+
+    assert_eq!(kinds(&record), [StopKind::NotReadable; 2]);
+    let gap = record.stops[1].at.duration_since(record.stops[0].at);
+    assert!(gap >= SignedDuration::from_hours(24), "{gap}");
+}
+
+/// The user was needed for each of them, but not for each part of one answer.
+#[tokio::test(start_paused = true)]
+async fn another_question_of_the_same_kind_is_another_stop() {
+    let (stage, id) = at_step(Step::Plan).await;
+    let saved = stage.saved(id);
+    let known = record(&stage, id);
+    let held = |hold: &Hold| SavedWork {
+        work: Work {
+            hold: Some(hold.clone()),
+            ..saved.work.clone()
+        },
+        beside: saved.beside.clone(),
+    };
+    let stops = |first: &Hold, second: &Hold, event: Event| {
+        let [none, first, second] = [saved.clone(), held(first), held(second)];
+        let change = |before, after, event| Change {
+            before,
+            after,
+            event,
+            model: None,
+            now: stage.world.time(),
+        };
+        let known = change(&none, &first, Some(&Event::Time)).record(Some(&known));
+        let next = change(&first, &second, Some(&event)).record(known.as_ref());
+        next.expect("a record").stops.len()
+    };
+    let limit = |kind| Hold::Needs(Need::WorkLimit(kind));
+    let step = Step::Plan;
+    let kind = LimitKind::Turns;
+    let of_step = Hold::Needs(Need::StepLimit { step, kind });
+    let time = limit(LimitKind::Time);
+    let price = limit(LimitKind::Price);
+    let go = || Event::User(Wish::Go);
+    assert_eq!(stops(&of_step, &time, go()), 2);
+    assert_eq!(stops(&time, &price, go()), 2);
+    // A yes that leads straight to the same question.
+    assert_eq!(stops(&time, &time, go()), 1);
+    // It only says more by now.
+    assert_eq!(stops(&time, &price, Event::Time), 1);
+    // The user answers one part after the other.
+    let [one, two] = ["w1", "w2"].map(|id| WeakId(id.into()));
+    let both = Hold::Weakened(vec![one.clone(), two.clone()]);
+    let accept = Event::User(Wish::Accept(vec![one]));
+    assert_eq!(stops(&both, &Hold::Weakened(vec![two]), accept), 1);
 }

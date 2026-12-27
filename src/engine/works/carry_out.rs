@@ -457,8 +457,9 @@ async fn let_agent(task: &Task) -> Outcome {
         event,
         price: Some((conversation.id, end.price_after(task.price))),
         run: Some(run_notes(step, &end)),
-        // A reviewer only reads what another one has written.
-        model: (!task.record.step.is_apart()).then_some(model),
+        // A reviewer only reads what another one has written, and a program that didn't start
+        // has written nothing.
+        model: (!task.record.step.is_apart() && spent != nothing).then_some(model),
         story: story.filter(|_| has_answered),
         weakened: None,
         checked: None,

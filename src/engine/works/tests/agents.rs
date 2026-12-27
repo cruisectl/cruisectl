@@ -35,6 +35,10 @@ impl StepRunner for World {
                 ..Act::ending(StepEnd::Failed { why, again: false }).end
             };
         }
+        if self.takes(|plan| &mut plan.has_no_start) {
+            let why = "there is no such model".into();
+            return AgentEnd::only(StepEnd::Failed { why, again: false });
+        }
         let is_endless = self.truth().plan.is_endless;
         tokio::select! {
             () = sleep(LONG), if !is_endless => {}

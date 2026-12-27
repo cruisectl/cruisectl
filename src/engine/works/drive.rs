@@ -311,15 +311,16 @@ impl Driver {
         let lines = lines(&before.work, event, &saved.work, now);
         let has_changed = saved != *before || !lines.is_empty() || !notes.is_empty();
         let is_new = has_changed || order.is_some();
-        if has_changed {
-            let change = Change {
-                before,
-                after: &saved,
-                event,
-                model: outcome.and_then(|outcome| outcome.model.as_ref()),
-                now,
-            };
-            let record = change.record(self.record.as_ref());
+        let change = Change {
+            before,
+            after: &saved,
+            event,
+            model: outcome.and_then(|outcome| outcome.model.as_ref()),
+            now,
+        };
+        let record = change.record(self.record.as_ref());
+        // A work that waits for the user may not change for weeks, and it counts already.
+        if has_changed || record != self.record {
             let page = Page {
                 saved: saved.clone(),
                 lines,

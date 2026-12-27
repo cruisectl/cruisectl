@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 
 use crate::domain::numbers::{Corrected, End, Ending, Model, Ran, Stop, StopKind, WorkRecord};
-use crate::domain::work::{Event, Phase, Spent, Work};
+use crate::domain::work::{Event, Hold, Phase, Spent, StepRecord, Wish};
 use crate::store::SavedWork;
 
 /// A change of a work.
@@ -80,14 +80,31 @@ impl Change<'_> {
 
     fn ran(&self, ran: Ran, is_complete: bool) -> Ran {
         let model = match (ran.model, self.model) {
-            (known, None) => known,
             // Another one can have run before.
-            (known, Some(_)) if !is_complete => known,
+            (known, _) if !is_complete => known,
+            (_, None) if self.has_lost_a_run() => Model::Several,
+            (known, None) => known,
             (Model::Unknown, Some(new)) => new.clone(),
             (known, Some(new)) if known == *new => known,
             _ => Model::Several,
         };
         Ran { model, ..ran }
+    }
+
+    /// Whether an agent may have written something, and nobody has heard which model it was.
+    /// That is so after a kill.
+    fn has_lost_a_run(&self) -> bool {
+        let is_writer = |open: &&StepRecord| open.step.needs_agent() && !open.step.is_apart();
+        let Some(open) = self.before.work.step.as_ref().filter(is_writer) else {
+            return false;
+        };
+        let has_none = match self.event {
+            Some(Event::Ended { .. }) => true,
+            Some(Event::Found { spent, .. }) => *spent == Some(Spent::NO_AGENT),
+            _ => false,
+        };
+        let now = self.after.work.step.as_ref();
+        !has_none && now.is_none_or(|now| now.id != open.id)
     }
 
     fn end(&self) -> Option<End> {
@@ -102,17 +119,43 @@ impl Change<'_> {
         Some(End { how, at })
     }
 
-    /// With each new kind of stop. The hold before can be one that nobody has noted: a work
-    /// that can't be read is held without any event.
+    /// With each new stop. The hold before can be one that nobody has noted: a work can be
+    /// older than its record, and one that can't be read is held without any event.
     fn stops(&self, mut stops: Vec<Stop>) -> Vec<Stop> {
-        let kind = |work: &Work| work.hold.as_ref().map(StopKind::of);
-        let before = kind(&self.before.work);
-        let last = stops.last().map(|stop| stop.kind);
-        let missed = before.filter(|before| last != Some(*before));
-        let new = kind(&self.after.work).filter(|after| before != Some(*after));
-        let at = self.now;
-        stops.extend(missed.into_iter().chain(new).map(|kind| Stop { kind, at }));
+        let (before, after) = (&self.before.work, &self.after.work);
+        if let Some(hold) = &before.hold {
+            let kind = StopKind::of(hold);
+            let is_unread = kind == StopKind::NotReadable;
+            let is_noted = |last: &Stop| {
+                // The same can happen again after a yes, and nothing else tells.
+                last.kind == kind && (!is_unread || last.at >= before.since)
+            };
+            if !stops.last().is_some_and(is_noted) {
+                // It can't be read since this start, whatever it says itself.
+                let is_known = !is_unread && before.since != Timestamp::UNIX_EPOCH;
+                let at = if is_known { before.since } else { self.now };
+                stops.push(Stop { kind, at });
+            }
+        }
+        if let Some(hold) = after.hold.as_ref().filter(|hold| self.is_new(hold)) {
+            let kind = StopKind::of(hold);
+            let at = self.now;
+            stops.push(Stop { kind, at });
+        }
         stops
+    }
+
+    /// Whether the user is needed once more. A yes that leads straight to the same question is
+    /// part of the first stop, and so is a question that only says more by now.
+    fn is_new(&self, hold: &Hold) -> bool {
+        let Some(before) = &self.before.work.hold else {
+            return true;
+        };
+        // These two answer one part of a question after the other.
+        let has_answered = matches!(self.event,
+            Some(Event::User(wish)) if !matches!(wish, Wish::Accept(_) | Wish::Decide { .. }));
+        let is_other_kind = StopKind::of(before) != StopKind::of(hold);
+        is_other_kind || has_answered && before != hold
     }
 }
 
