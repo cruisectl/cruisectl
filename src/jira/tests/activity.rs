@@ -16,6 +16,7 @@ use crate::domain::StoryKey;
 use crate::domain::report::{
     Day, Done, Facts, Hours, HoursSource, Item, Missing, Place, Source, To, Unread, Who,
 };
+use crate::jira::activity::before;
 use crate::jira::fake::data::Data;
 use crate::ports::{Jira, LOOK_LIMIT, LoginProblem};
 
@@ -927,4 +928,97 @@ async fn once_the_time_is_over_nothing_else_is_asked() {
     let place = "PAY-4, PAY-5, PAY-6 and 3 more";
     let why = "Jira didn't answer in time.";
     assert_eq!(facts.unread, [unread(Missing::Hours, Some(place), why)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_too_late_does_not_even_start() {
+    let mut has_started = false;
+    let asked = async {
+        has_started = true;
+        Ok::<_, PortError>(())
+    };
+
+    let answer = before(tokio::time::Instant::now(), asked).await;
+
+    let why = "Jira didn't answer in time.";
+    assert_eq!(answer, Err(PortError::NoAnswer(why.into())));
+    assert!(!has_started);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_problem_has_its_own_line() {
+    let mut data = busy(2);
+    for (number, why) in [(1, "Not now."), (2, "Not for you.")] {
+        data.broken
+            .insert(work_path(number), Reply::error(400, why));
+    }
+
+    let (_reader, facts) = read(data).await;
+
+    let lines = [
+        unread(Missing::Hours, Some("PAY-1"), "Not now."),
+        unread(Missing::Hours, Some("PAY-2"), "Not for you."),
+    ];
+    assert_eq!(facts.unread, lines);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_story_on_two_pages_counts_once() {
+    let mut data = Data::scrum();
+    let work = logged(1, ME, "2026-12-23T08:00:00.000+0000", 3600);
+    let work = json!({"worklogs": [work], "total": 1});
+    let issue = json!({"id": "10001", "key": "PAY-1", "fields": {"worklog": work}});
+    for next in [json!("1"), Value::Null] {
+        let page = json!({"issues": [issue], "nextPageToken": next});
+        data.once(SEARCH, Reply::json(200, &page));
+    }
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!(facts.hours, [hours(1, "2026-12-23T08:00:00Z", 60)]);
+    assert_eq!(facts.stories.len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_else_changed_with_the_status_is_no_move() {
+    let mut data = Data::scrum();
+    data.i_write(1, "status", status("Done"));
+    let mut entry = data.issue(1).history[0].clone();
+    let other = json!({"field": "resolution", "fieldId": "resolution", "toString": "Fixed"});
+    entry["items"].as_array_mut().expect("items").push(other);
+    let page = json!({"issueChangeLogs": [{"issueId": "10001", "changeHistories": [entry]}]});
+    data.once(CHANGES, Reply::json(200, &page));
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!(moves(&facts), ["PAY-1 to Done"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn all_answers_of_the_day_are_read() {
+    let mut data = Data::scrum();
+    let turn = |n: u64| {
+        let author = if n % 2 == 0 { LENA } else { ME };
+        said(n, author, &format!("2026-12-23T07:{n}:00.000+0000"))
+    };
+    data.comment(1, (10..40).map(turn).collect());
+    data.page = 10;
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!(answers(&facts).len(), 15);
+}
+
+#[tokio::test(start_paused = true)]
+async fn somebody_who_was_answered_long_ago_is_looked_for() {
+    let mut data = Data::scrum();
+    let hers = said(1, LENA, "2026-12-01T07:00:00.000+0000");
+    let old = (10..35).map(|n| said(n, ME, &format!("2026-12-10T07:{n}:00.000+0000")));
+    let mine = said(70, ME, "2026-12-23T07:00:00.000+0000");
+    data.comment(1, [hers].into_iter().chain(old).chain([mine]).collect());
+    data.page = 10;
+
+    let (_reader, facts) = read(data).await;
+
+    assert_eq!(answers(&facts), ["70"]);
 }

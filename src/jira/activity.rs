@@ -53,18 +53,11 @@ struct Asking<'a> {
 }
 
 impl Asking<'_> {
-    /// Gives up once the time for everything is over.
     async fn before_end<T, E: Into<PortError>>(
         &self,
         asked: impl Future<Output = Result<T, E>>,
     ) -> Result<T, PortError> {
-        let too_slow = || PortError::NoAnswer(TOO_SLOW.into());
-        // Else the request would still be sent, and nobody would wait for it.
-        if Instant::now() >= self.end {
-            return Err(too_slow());
-        }
-        let answer = timeout_at(self.end, asked).await;
-        answer.map_err(|_| too_slow())?.map_err(Into::into)
+        before(self.end, asked).await
     }
 
     fn is_mine(&self, entry: &Value) -> bool {
@@ -74,6 +67,20 @@ impl Asking<'_> {
     fn address(&self, key: &StoryKey) -> String {
         format!("https://{}/browse/{key}", self.site)
     }
+}
+
+/// Gives up at that time.
+pub(super) async fn before<T, E: Into<PortError>>(
+    end: Instant,
+    asked: impl Future<Output = Result<T, E>>,
+) -> Result<T, PortError> {
+    let too_slow = || PortError::NoAnswer(TOO_SLOW.into());
+    // Else the request could still be sent, and nobody would wait for its answer.
+    if Instant::now() >= end {
+        return Err(too_slow());
+    }
+    let answer = timeout_at(end, asked).await;
+    answer.map_err(|_| too_slow())?.map_err(Into::into)
 }
 
 /// What one list has told. After a problem it lacks something.
