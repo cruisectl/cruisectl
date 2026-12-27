@@ -4,7 +4,7 @@ use std::f64::consts::TAU;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -41,6 +41,8 @@ const LOUDNESS: f64 = 8_000.0;
 pub struct Speaker {
     env: Vec<(&'static str, OsString)>,
     patience: Duration,
+    /// For temporary files.
+    folder: PathBuf,
     /// Whether the last sound failed. One line in the log is enough.
     has_failed: AtomicBool,
 }
@@ -60,6 +62,7 @@ impl Speaker {
                 .filter_map(|name| Some((name, variable(name)?)))
                 .collect(),
             patience: PATIENCE,
+            folder: std::env::temp_dir(),
             has_failed: AtomicBool::new(false),
         }
     }
@@ -113,7 +116,15 @@ impl Speaker {
         for (program, options) in PLAYERS {
             let mut command = Command::new(program);
             command.args(options).arg("--");
-            let Err(error) = self.run(command, source).await else {
+            match source {
+                Source::File(file) => command.arg(file).stdin(Stdio::null()),
+                Source::Ours(tone) => {
+                    let file = self.temporary(tone);
+                    let file = file.map_err(|error| format!("no temporary file ({error})"))?;
+                    command.arg("/dev/stdin").stdin(file)
+                }
+            };
+            let Err(error) = run(command, &self.env, self.patience).await else {
                 return Ok(());
             };
             match (error.kind(), source) {
@@ -133,18 +144,12 @@ impl Speaker {
         Err(problems.join(" and "))
     }
 
-    async fn run(&self, mut command: Command, source: Source<'_>) -> io::Result<()> {
-        match source {
-            Source::File(file) => command.arg(file).stdin(Stdio::null()),
-            Source::Ours(tone) => {
-                // It has no name, so nothing is left behind. The program opens it anew, so it
-                // reads from the start.
-                let mut file: File = tempfile::tempfile()?;
-                file.write_all(&wav(tone))?;
-                command.arg("/dev/stdin").stdin(file)
-            }
-        };
-        run(command, &self.env, self.patience).await
+    /// It has no name, so nothing is left behind. The program opens it anew, so it reads from
+    /// the start.
+    fn temporary(&self, tone: Tone) -> io::Result<File> {
+        let mut file = tempfile::tempfile_in(&self.folder)?;
+        file.write_all(&wav(tone))?;
+        Ok(file)
     }
 }
 

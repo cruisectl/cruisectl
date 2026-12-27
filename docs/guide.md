@@ -309,7 +309,7 @@ needs_me = "~/sounds/hello.oga"
 finished = false
 ```
 
-This needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on most systems, or `pw-play` of PipeWire. Without both, you hear nothing, also not the sound that your desktop may have for notifications. Files such as `.wav`, `.oga` and `.flac` work, and a sound ends after five seconds. If your file can't be played, you hear the usual sound.
+This needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on most systems, or `pw-play` of PipeWire. If you have neither, you hear nothing, also not the sound that your desktop may have for notifications. Files such as `.wav`, `.oga` and `.flac` work, and a sound ends after five seconds. If your file can't be played, you hear the usual sound.
 
 cruisectl plays the sounds itself, so you also hear them while your desktop is set to "do not disturb". They come from the computer that the engine runs on, so you don't hear them over SSH.
 

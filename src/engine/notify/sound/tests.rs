@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use tempfile::TempDir;
 
 use super::*;
+use crate::engine::captured::Captured;
 
 /// Programs with these names, which note how they were called.
 struct Computer {
@@ -173,6 +174,58 @@ async fn the_log_says_which_program_could_not_play_what() {
 
         assert_eq!(problem, Some(expected));
     }
+}
+
+#[tokio::test]
+async fn a_program_that_may_not_be_run_is_named() {
+    let computer = Computer::with(&[("paplay", "")]);
+    let program = computer.folder.path().join("paplay");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o644)).expect("chmod");
+    let speaker = Speaker {
+        env: vec![("PATH", computer.folder.path().into())],
+        ..computer.speaker()
+    };
+
+    let problem = speaker.problem_with(&play(Tone::Failed, None)).await;
+
+    let expected = "paplay didn't start: Permission denied (os error 13) and pw-play isn't there";
+    assert_eq!(problem.as_deref(), Some(expected));
+}
+
+/// Then the programs aren't to blame.
+#[tokio::test]
+async fn a_folder_for_temporary_files_that_is_gone_is_told_as_that() {
+    let computer = Computer::with(&[("paplay", ""), ("pw-play", "")]);
+    let speaker = Speaker {
+        folder: computer.folder.path().join("gone"),
+        ..computer.speaker()
+    };
+
+    let problem = speaker.problem_with(&play(Tone::Failed, None)).await;
+
+    let problem = problem.expect("a problem");
+    let expected = "no temporary file (No such file or directory (os error 2)";
+    assert!(problem.starts_with(expected), "{problem}");
+    assert_eq!(computer.read("calls"), "");
+}
+
+#[tokio::test]
+async fn a_problem_is_logged_again_only_after_a_sound_that_worked() {
+    let does = "test -e \"${0%/*}/works\"";
+    let computer = Computer::with(&[("paplay", does), ("pw-play", does)]);
+    let (speaker, works) = (computer.speaker(), computer.folder.path().join("works"));
+    let (sound, log) = (play(Tone::Failed, None), Captured::start());
+    let lines = || log.text().matches("could not play a sound").count();
+
+    speaker.play(&sound).await;
+    speaker.play(&sound).await;
+    assert_eq!(lines(), 1);
+
+    fs::write(&works, "").expect("write");
+    speaker.play(&sound).await;
+    fs::remove_file(&works).expect("remove");
+    speaker.play(&sound).await;
+    assert_eq!(lines(), 2);
 }
 
 #[tokio::test]

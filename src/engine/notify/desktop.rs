@@ -103,11 +103,15 @@ pub(super) async fn run(
         .stderr(Stdio::null())
         .kill_on_drop(true);
     let status = timeout(patience, command.status()).await;
-    let status = status.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    let status = status.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?;
+    let program = command.as_std().get_program().display();
+    let status = status.map_err(|error| {
+        let text = format!("{program} didn't start: {error}");
+        io::Error::new(error.kind(), text)
+    })?;
     if status.success() {
         return Ok(());
     }
-    let program = command.as_std().get_program().display();
     Err(io::Error::other(format!("{program} ended with {status}")))
 }
 
