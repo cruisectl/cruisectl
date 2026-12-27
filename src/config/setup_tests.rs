@@ -198,7 +198,7 @@ fn each_repo_is_saved_before_the_next_question() {
 fn a_repo_whose_path_is_no_text_is_left_out() {
     use std::os::unix::ffi::OsStringExt;
     let home = Home::new();
-    let odd = std::ffi::OsString::from_vec(b"caf\xe9".to_vec());
+    let odd = std::ffi::OsString::from_vec(b"pay\xe9".to_vec());
     let odd = home.home.path().join(odd);
     fs::create_dir(&odd).expect("create");
     let found = FoundRepo {

@@ -421,6 +421,9 @@ fn set_up_with_a_change(
 }
 
 const BROKEN: &str = "[jira\n";
+/// Settings with another account.
+const SAM: &str =
+    "[jira]\nsite = \"example.atlassian.net\"\nemail = \"sam@example.com\"\nboard = 9\n";
 
 #[test]
 fn a_board_that_can_not_be_saved_does_not_hide_what_is_missing() {
@@ -474,7 +477,7 @@ fn a_repo_that_can_not_be_saved_does_not_hide_what_is_missing() {
 fn settings_that_can_not_be_read_are_not_called_saved() {
     let gone = "Your settings have changed meanwhile, so look at what they say.";
     let unreadable = "It isn't clear what is saved, as your settings can't be read. ";
-    for (text, said) in [(BROKEN, unreadable), ("mouse = false\n", gone)] {
+    for (text, said) in [(BROKEN, unreadable), ("mouse = false\n", gone), (SAM, gone)] {
         for before in [
             NEW_LOGIN,
             "example.atlassian.net\nalex@example.com\npay\n~/work\n",
