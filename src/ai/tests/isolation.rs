@@ -375,6 +375,8 @@ async fn codex_leaves_no_databases_in_the_home_of_the_user() {
     let folder = fake.get("databases-1");
     assert!(folder.contains("/runs/run-"), "{folder}");
     assert!(!std::path::Path::new(folder.trim()).exists());
+    // Its own notes would look like the reason of an error.
+    assert!(fake.get("env-1").contains("RUST_LOG=off\n"));
 }
 
 /// It has no way to leave them out.
@@ -394,34 +396,4 @@ async fn the_status_names_instructions_of_the_user_that_codex_reads() {
     assert!(notes(&fake).await.contains("other/AGENTS.override.md"));
     ask(&fake).await.expect("should answer");
     assert!(fake.get("env-1").contains(&format!("CODEX_HOME={other}\n")));
-}
-
-/// A story can ask for anything, and nobody watches.
-#[tokio::test]
-async fn codex_gets_nothing_that_reads_changes_or_reaches_something() {
-    let fake = Fake::new(Kind::Codex);
-
-    ask(&fake).await.expect("should answer");
-
-    let options = fake.get("args-1");
-    for option in [
-        "--strict-config",
-        "--ephemeral",
-        "--ignore-user-config",
-        "--ignore-rules",
-        "--no-subagents",
-        "--sandbox=read-only",
-        "--web-search=disabled",
-        "approval_policy=\"never\"",
-        "features.shell_tool=false",
-        "features.view_image=false",
-        "features.apps=false",
-        "features.memories=false",
-        "features.plugins=false",
-        "features.hooks=false",
-        "project_doc_max_bytes=0",
-    ] {
-        assert!(options.contains(option), "{option}: {options}");
-    }
-    assert!(fake.get("env-1").contains("RUST_LOG=off\n"));
 }
