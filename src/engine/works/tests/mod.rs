@@ -16,6 +16,7 @@ mod form_tests;
 mod github;
 mod hand_back_tests;
 mod judged_tests;
+mod left_tests;
 mod login_tests;
 mod look_tests;
 mod old_tests;

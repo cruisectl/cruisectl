@@ -75,6 +75,10 @@ pub enum After {
     Deed(Deed),
     /// Move the story to where the board has those that are done.
     Finish(StoryKey),
+    /// Make it a draft again, after a question of the engine.
+    DraftAgain(PrId),
+    /// Move the story back to where the board has the work.
+    GoBack(StoryKey),
 }
 
 /// A form that takes all keys while it is open.
@@ -112,6 +116,11 @@ pub trait Form: Debug {
     /// What to read as soon as it opens. See [`FormStep::Look`].
     fn first_look(&self) -> Option<Subject> {
         None
+    }
+
+    /// What to read beside that, for as long as it's open.
+    fn also_looks(&self) -> Vec<Subject> {
+        Vec::new()
     }
 
     /// The answer to [`FormStep::Draft`]: the notes as they are now, or why they

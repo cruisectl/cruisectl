@@ -19,6 +19,7 @@ pub(super) fn merge_and_delete(pr: &Pr) -> Errand {
         text: None,
         start: None,
         story: None,
+        team: None,
     }
 }
 
@@ -135,6 +136,7 @@ async fn only_what_belongs_together_can_follow() {
             text: None,
             start: None,
             story: None,
+            team: None,
         };
         let text = text(w.order(1, &errand, &Consent::None).await);
         assert!(text.starts_with("Nothing was changed. "), "{text}");

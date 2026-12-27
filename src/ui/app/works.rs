@@ -6,9 +6,9 @@ use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
 use crate::domain::work::{
-    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkPage, WorkRequest, WorkView,
+    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest, WorkView,
 };
-use crate::domain::{Person, Snapshot, Subject};
+use crate::domain::{Person, PrId, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::command::{Cmd, ScreenId};
 use crate::ui::forms::{answer, settle};
@@ -18,6 +18,7 @@ use crate::ui::screens::words::POINT;
 use crate::ui::text::clean;
 
 const OVER: &str = "This work is over.";
+const NO_PR: &str = "The agent hasn't opened a pull request yet.";
 const WITH_USER: &str = "You have taken over. {take_over} hands it back to the agent.";
 const IS_PAUSED: &str = "It is paused already. {approve} lets it go on.";
 const WAITS_FOR_YOU: &str = "It waits for you already.";
@@ -87,6 +88,8 @@ pub(super) struct Asked {
     request: WorkRequest,
     /// Where the story goes once it is handed over.
     way: Option<WayToWork>,
+    /// This work goes back to its agent, and people can read it or the team had it.
+    leaves_team: Option<WorkId>,
 }
 
 impl App {
@@ -103,6 +106,17 @@ impl App {
             }
         };
         work.map(|work| (work, snapshot))
+    }
+
+    /// The pull request of the work under the cursor.
+    pub(super) fn pr_of_work(&self) -> Option<&PrId> {
+        self.work_at_cursor()?.0.pr.as_ref()
+    }
+
+    /// Whether the header says that the work under the cursor can go to the team.
+    pub(super) fn offers_team(&self) -> bool {
+        self.work_at_cursor()
+            .is_some_and(|(work, _)| work.is_done())
     }
 
     /// Whether the key is for the work under the cursor and for nothing else there.
@@ -147,7 +161,7 @@ impl App {
 
     /// `None` if the command has nothing to do with a work here.
     pub(super) fn run_on_works(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
-        if let Some(why) = self.why_no_work(cmd) {
+        if let Some(why) = self.why_no_work(cmd).or_else(|| self.why_no_pr(cmd)) {
             self.messages.inform(why);
             return Some(Vec::new());
         }
@@ -332,6 +346,16 @@ impl App {
         Some(works.map_or(UNKNOWN, |_| nothing))
     }
 
+    /// Why the work under the cursor can't go to the team, if it is about that.
+    fn why_no_pr(&self, cmd: Cmd) -> Option<&'static str> {
+        if cmd != Cmd::SendToTeam || self.form_place().pr.is_some() {
+            return None;
+        }
+        let (work, _) = self.work_at_cursor()?;
+        let why = if work.phase.is_over() { OVER } else { NO_PR };
+        work.pr.is_none().then_some(why)
+    }
+
     /// Without an engine nothing is sent, and the user hears why.
     pub(super) fn ask_works(&mut self, request: WorkRequest) -> Vec<Effect> {
         if self.engine != Engine::Connected {
@@ -364,15 +388,35 @@ impl App {
         if is_move(&request) && asked.any(|asked| is_move(&asked.request)) {
             return None;
         }
+        let leaves_team = self.leaves_team(&request);
         self.last_id += 1;
         let id = self.last_id;
         self.works_asked.push(Asked {
             id,
             request: request.clone(),
             way: None,
+            leaves_team,
         });
         let request = Box::new(request);
         Some(Effect::Send(ToEngine::Work { id, request }))
+    }
+
+    fn leaves_team(&self, request: &WorkRequest) -> Option<WorkId> {
+        let WorkRequest::Tell {
+            work,
+            what: UserWish::SendBack(_),
+            ..
+        } = request
+        else {
+            return None;
+        };
+        let s = self.snapshot.as_ref()?;
+        let its = s.works.iter().flatten().find(|its| its.id == *work)?;
+        // People can read it as soon as somebody has marked it as ready on GitHub.
+        let mut prs = s.prs.iter();
+        let pr = prs.find(|pr| Some(&pr.id) == its.pr.as_ref());
+        let is_ready = pr.is_some_and(|pr| pr.is_open() && !pr.draft);
+        (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
     }
 
     /// The form waits until the engine has its text.
@@ -389,13 +433,21 @@ impl App {
         let Some(index) = self.works_asked.iter().position(|asked| asked.id == id) else {
             return self.on_deed_outcome(id, outcome);
         };
-        let Asked { request, way, .. } = self.works_asked.remove(index);
+        let Asked {
+            request,
+            way,
+            leaves_team,
+            ..
+        } = self.works_asked.remove(index);
         if let WorkRequest::Start(order) = request {
             return self.on_handed_over(id, &order, way, outcome);
         }
         match outcome {
             ActionOutcome::Done(text) => {
                 self.finish_told(id);
+                if let Some(work) = leaves_team {
+                    self.offer_way_back(work);
+                }
                 if !text.is_empty() {
                     self.messages.inform(&text);
                 }
@@ -444,7 +496,7 @@ impl App {
             if form.form.on_works(&works) {
                 form.shown = Shown::default();
                 // What it has read was about something else.
-                if let Some(at) = &form.wanted {
+                for at in &form.wanted {
                     form.looks.read_again(at);
                 }
             }
