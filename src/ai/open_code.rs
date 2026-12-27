@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::error::explain;
 use super::events::{candidate, events};
 use super::open_code_settings::{AGENT, of_version_1, of_version_2};
-use super::place::{Server, UNREAD, Wanted, wanted};
+use super::place::{Form, Server, UNREAD, Wanted, wanted};
 use super::prompt::prompt;
 use super::services::Service;
 use super::user_settings::{Provider, with_one_model};
@@ -107,8 +107,9 @@ impl OpenCode {
     /// Fails if the user hasn't agreed to an address in it.
     fn settings(&self, answers: &[Output]) -> Result<(Release, Provider), AiError> {
         let found = self.found(answers)?;
+        let all = found.settings(&self.provider);
         services::check(
-            &self.addresses(&found.settings(&self.provider))?,
+            &self.addresses(all.iter().map(|(_, one)| *one))?,
             &self.choice,
         )?;
         let ours = match found.release {
@@ -142,7 +143,7 @@ impl OpenCode {
         }
     }
 
-    fn addresses(&self, all: &[&Value]) -> Result<Vec<Service>, AiError> {
+    fn addresses<'a>(&self, all: impl Iterator<Item = &'a Value>) -> Result<Vec<Service>, AiError> {
         let place = format!("provider.{}", self.provider);
         let mut found = Vec::new();
         for provider in all {
@@ -181,12 +182,17 @@ struct Found {
 }
 
 impl Found {
-    /// All settings of the provider, each from another place.
-    fn settings(&self, provider: &str) -> Vec<&Value> {
-        let names = ["provider", "providers"];
-        let ours = names.map(|name| self.provider.settings.get(name)?.get(provider));
+    /// All settings of the provider, each from another place and with the form it has there.
+    fn settings(&self, provider: &str) -> Vec<(Form, &Value)> {
+        let names = [("provider", Form::One), ("providers", Form::Two)];
+        let ours = names.map(|(name, form)| {
+            let settings = self.provider.settings.get(name)?.get(provider)?;
+            Some((form, settings))
+        });
         let said = self.said.iter().flatten();
-        let more = said.flat_map(|said| names.map(|name| said.get(name)?.get(provider)));
+        let more = said.flat_map(|said| {
+            names.map(|(name, form)| Some((form, said.get(name)?.get(provider)?)))
+        });
         ours.into_iter().chain(more).flatten().collect()
     }
 }
@@ -255,9 +261,11 @@ impl Writer for OpenCode {
         let model = self.model_name();
         let settings = found.settings(&self.provider).into_iter();
         // The other models don't get the text.
-        let settings: Vec<_> = settings.map(|one| with_one_model(one, model)).collect();
-        let settings: Vec<_> = settings.iter().collect();
-        let addresses = self.addresses(&settings)?.into_iter();
+        let settings: Vec<_> = settings
+            .map(|(form, one)| (form, with_one_model(one, model)))
+            .collect();
+        let addresses = self.addresses(settings.iter().map(|(_, one)| one))?;
+        let addresses = addresses.into_iter();
         let addresses: Vec<_> = addresses.filter_map(|one| one.address).collect();
         let wanted = wanted((&self.provider, model), &settings, &addresses);
         Ok(wanted.map(|wanted| Wanted {

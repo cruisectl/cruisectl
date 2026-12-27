@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::super::local::{LocalError, OLLAMA_PORT};
-use super::super::place::{Server, wanted};
+use super::super::place::{Form, Server, wanted};
 use super::fake::sources;
 use super::*;
 use crate::ai::Status;
@@ -197,6 +197,15 @@ async fn what_an_organization_sets_for_version_2_counts_too() {
     assert!(note.contains("can lead to another place"), "{note}");
     assert!(fake.ollama.asked().is_empty());
 
+    // The user's own settings can have the new form too, where `options` mean nothing.
+    say(json!({}));
+    let own = json!({"canonical": "ollama-cloud", "options": {"baseURL": "http://127.0.0.1:1/v1"}});
+    let own = json!({"providers": {"ollama": own}}).to_string();
+    fake.put(".config/opencode/opencode.json", &own);
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.contains("can lead to another place"), "{note}");
+    assert!(fake.ollama.asked().is_empty());
+
     // Beside another address of the user, nobody knows which one counts.
     put_settings(
         &fake,
@@ -298,14 +307,15 @@ async fn no_proxy_gets_a_text_for_this_computer() {
     assert!(fake.get("env-1").contains("\nNO_PROXY=example.org\n"));
 }
 
-fn server(provider: &str, model: &str, settings: &Value, addresses: &[&str]) -> Option<Server> {
+fn server(provider: &str, model: &str, addresses: &[&str]) -> Option<Server> {
     let addresses: Vec<_> = addresses.iter().map(ToString::to_string).collect();
-    wanted((provider, model), &[settings], &addresses).map(|wanted| wanted.server)
+    let settings = [(Form::One, json!({}))];
+    wanted((provider, model), &settings, &addresses).map(|wanted| wanted.server)
 }
 
 #[test]
 fn only_an_address_of_this_computer_is_asked() {
-    let ask = |address: &str| server("ollama", "a:b", &json!({}), &[address]);
+    let ask = |address: &str| server("ollama", "a:b", &[address]);
     for (address, port) in [
         ("http://127.0.0.1:11434/v1", 11434),
         ("http://localhost:11434", 11434),
@@ -327,65 +337,107 @@ fn only_an_address_of_this_computer_is_asked() {
     }
 }
 
+/// Whether `OpenCode` has only one place to go to, with these settings in one place and these
+/// addresses in all of them.
+fn is_clear(form: Form, settings: &Value, addresses: &[&str]) -> bool {
+    let addresses: Vec<_> = addresses.iter().map(ToString::to_string).collect();
+    let all = [(form, settings.clone())];
+    let wanted = wanted(("ollama", "a:b#high"), &all, &addresses);
+    !matches!(
+        wanted.expect("a model of Ollama").server,
+        Server::Unclear(_)
+    )
+}
+
+fn model(own: &Value) -> Value {
+    json!({"models": {"a:b": own}})
+}
+
+const HERE: &str = "http://localhost:11434/v1";
+const FORMS: [Form; 2] = [Form::One, Form::Two];
+
 #[test]
 fn settings_that_are_not_clear_are_not_called_local() {
-    let here = "http://localhost:11434/v1";
-    let models = |own: Value| json!({"models": {"a:b": own}});
-    let is_clear = |settings: &Value, addresses: &[&str]| {
-        let server = server("ollama", "a:b#high", settings, addresses);
-        assert!(server.is_some());
-        !matches!(server, Some(Server::Unclear(_)))
-    };
-    for settings in [
-        json!({}),
-        json!({"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": here}}),
-        json!({"canonical": "x", "package": "x", "settings": {"baseURL": here}}),
-        models(json!({"id": "a:b", "name": "Mine", "variants": [{"id": "high"}]})),
-        models(json!({"modelID": "a:b"})),
-    ] {
-        assert!(is_clear(&settings, &[here]), "{settings}");
+    for form in FORMS {
+        for settings in [
+            json!({}),
+            json!({"name": "Mine"}),
+            model(&json!({"id": "a:b", "name": "Mine", "variants": [{"id": "high"}]})),
+            model(&json!({"modelID": "a:b", "limit": {"context": 1}})),
+        ] {
+            assert!(is_clear(form, &settings, &[HERE]), "{settings}");
+            assert!(is_clear(form, &settings, &[]), "{settings}");
+        }
+        let is_clear = |addresses: &[&str]| is_clear(form, &json!({}), addresses);
+        assert!(is_clear(&[HERE, "http://127.0.0.1:11434"]));
+        assert!(!is_clear(&[HERE, "https://a.example"]));
+        assert!(!is_clear(&[HERE, "http://localhost:1"]));
     }
-    assert!(is_clear(&json!({"name": "Mine"}), &[]));
-    assert!(is_clear(&models(json!({"limit": {"context": 1}})), &[]));
-    assert!(is_clear(&json!({}), &[here, "http://127.0.0.1:11434"]));
-
-    assert!(!is_clear(&json!({}), &[here, "https://a.example"]));
-    assert!(!is_clear(&json!({}), &[here, "http://localhost:1"]));
     for settings in [
         json!({"npm": "@ai-sdk/anthropic"}),
-        models(json!({"provider": {"npm": "@ai-sdk/anthropic"}})),
+        model(&json!({"provider": {"npm": "@ai-sdk/anthropic"}})),
         json!({"package": "x"}),
         json!({"canonical": "ollama-cloud"}),
         json!({"nobody": "knows it yet"}),
-        models(json!({"canonical": "ollama-cloud"})),
-        models(json!({"nobody": "knows it yet"})),
-        json!({"canonical": "x", "settings": {"baseURL": ""}}),
-        json!({"canonical": "x", "models": {"c:d": {"settings": {"baseURL": here}}}}),
-    ] {
-        assert!(!is_clear(&settings, &[]), "{settings}");
-        // The address is from another place, and nobody knows which one counts.
-        assert!(!is_clear(&settings, &[here]), "{settings}");
-    }
-    for settings in [
-        models(json!({"id": "x:cloud"})),
-        models(json!({"modelID": "x:cloud"})),
-        models(json!({"variants": [{"id": "high", "body": {"model": "x:cloud"}}]})),
+        model(&json!({"canonical": "ollama-cloud"})),
+        model(&json!({"nobody": "knows it yet"})),
+        model(&json!({"id": "x:cloud"})),
+        model(&json!({"modelID": "x:cloud"})),
+        model(&json!({"variants": [{"id": "high", "body": {"model": "x:cloud"}}]})),
         json!({"options": {"model": "x:cloud"}}),
         json!({"request": {"body": {"Model_ID": "x:cloud"}}}),
     ] {
-        assert!(!is_clear(&settings, &[here]), "{settings}");
+        for form in FORMS {
+            assert!(!is_clear(form, &settings, &[]), "{settings}");
+            // The address is from another place, and nobody knows which one counts.
+            assert!(!is_clear(form, &settings, &[HERE]), "{settings}");
+        }
+    }
+}
+
+/// `OpenCode` drops all others without a word.
+#[test]
+fn only_an_address_that_open_code_reads_counts() {
+    let there = json!({"baseURL": HERE});
+    for (form, other, field) in [
+        (Form::One, "settings", "options"),
+        (Form::Two, "options", "settings"),
+    ] {
+        for (settings, expected) in [
+            (json!({field: there}), true),
+            (json!({"canonical": "x", "npm": "x", field: there}), true),
+            (model(&json!({field: there})), true),
+            (json!({"canonical": "x", field: {"baseURL": " "}}), false),
+            (json!({"canonical": "x", field: {"baseURL": 1}}), false),
+            (
+                json!({"canonical": "x", "models": {"c:d": {field: there}}}),
+                false,
+            ),
+            (json!({"canonical": "x", other: there}), false),
+            (json!({other: there}), false),
+            (json!({other: {}}), false),
+            (model(&json!({other: {}})), false),
+            (json!({field: there, other: there}), false),
+            (json!({field: there, "body": there}), false),
+            (
+                json!({field: there, "models": {"a:b": {other: there}}}),
+                false,
+            ),
+            (model(&json!({"variants": [{field: there}]})), false),
+        ] {
+            assert_eq!(is_clear(form, &settings, &[HERE]), expected, "{settings}");
+        }
     }
 }
 
 /// The name of the provider is only a word of the user.
 #[test]
 fn an_ollama_with_another_name_is_asked_too() {
-    let settings = json!({});
-    let ask = |address: &str| server("mine", "a:b", &settings, &[address]);
+    let ask = |address: &str| server("mine", "a:b", &[address]);
     assert_eq!(ask("http://localhost:11434/v1"), Some(Server::Here(11434)));
     assert_eq!(ask("http://localhost:1234/v1"), None);
     assert_eq!(ask("https://a.example"), None);
-    assert_eq!(server("anthropic", "a", &settings, &[]), None);
+    assert_eq!(server("anthropic", "a", &[]), None);
 }
 
 /// It is what a server says, and the user reads it in a question.

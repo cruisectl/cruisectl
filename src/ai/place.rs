@@ -9,9 +9,10 @@ use async_trait::async_trait;
 use reqwest::Url;
 use serde_json::Value;
 
+use super::Program;
 use super::address::shown;
 use super::local::{LocalError, OLLAMA_PORT, runs_here};
-use super::services::Service;
+use super::services::{Service, in_settings};
 
 /// How long Ollama may take to say where a model runs. The user waits for the question
 /// meanwhile, and Ollama only reads a small file for it.
@@ -109,6 +110,32 @@ const OTHER_NAME: &str = "OpenCode's settings give it another name. Use the name
 pub(super) const UNREAD: &str = "OpenCode doesn't say what your organization has set for it. \
                                  Update OpenCode and try again.";
 
+/// How the settings of a provider are written, which says where `OpenCode` looks for an
+/// address. It drops one in the field of the other form without a word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Form {
+    /// Under `provider`.
+    One,
+    /// Under `providers`, only in version 2.
+    Two,
+}
+
+impl Form {
+    fn field(self) -> &'static str {
+        match self {
+            Self::One => "options",
+            Self::Two => "settings",
+        }
+    }
+
+    fn other_field(self) -> &'static str {
+        match self {
+            Self::One => Self::Two.field(),
+            Self::Two => Self::One.field(),
+        }
+    }
+}
+
 /// What a provider can have without another address coming from it. A new version of
 /// `OpenCode` can add something that leads elsewhere, as `canonical` and `package` do.
 const HARMLESS: [&str; 7] = [
@@ -142,7 +169,7 @@ const HARMLESS_IN_MODEL: [&str; 20] = [
 /// only this model, each from another file, and `addresses` are all that are set for it.
 pub(super) fn wanted(
     (provider, model): (&str, &str),
-    settings: &[&Value],
+    settings: &[(Form, Value)],
     addresses: &[String],
 ) -> Option<Wanted> {
     let mut servers: Vec<_> = addresses.iter().map(|address| port_here(address)).collect();
@@ -154,12 +181,9 @@ pub(super) fn wanted(
     }
     let model = model.split('#').next().unwrap_or(model);
     let server = match *servers {
-        _ if settings.iter().any(|one| is_renamed(model, one)) => Server::Unclear(OTHER_NAME),
+        _ if settings.iter().any(|(_, one)| is_renamed(model, one)) => Server::Unclear(OTHER_NAME),
         // The address of one place doesn't help against what another one sets after it.
-        _ if !settings
-            .iter()
-            .all(|one| is_harmless(one) || has_address(one)) =>
-        {
+        _ if !settings.iter().all(|(form, one)| is_clear(*form, one)) => {
             Server::Unclear(NO_ADDRESS)
         }
         [] => Server::Here(OLLAMA_PORT),
@@ -180,19 +204,30 @@ fn port_here(address: &str) -> Option<u16> {
     (is_here && url.scheme() == "http").then(|| url.port_or_known_default())?
 }
 
-/// Whether these settings of a provider say themselves where its texts go. The address of a
-/// single model doesn't count, as it says nothing about the others.
-fn has_address(settings: &Value) -> bool {
-    let places = [&settings["options"], &settings["settings"]];
-    let mut found = places.into_iter().map(|place| &place["baseURL"]);
-    found.any(|address| address.as_str().is_some_and(|text| !text.trim().is_empty()))
+/// Whether these settings of a provider can't lead to another place than their addresses say.
+fn is_clear(form: Form, settings: &Value) -> bool {
+    let path = format!("/{}/baseURL", form.field());
+    let mut rest = settings.clone();
+    // The one of a single model says nothing about the others, so it doesn't count here.
+    let own = rest.pointer_mut(&path).map(Value::take);
+    let has_own = own.is_some_and(|own| own.as_str().is_some_and(|text| !text.trim().is_empty()));
+    let models = rest.get_mut("models").and_then(Value::as_object_mut);
+    for model in models.into_iter().flat_map(|models| models.values_mut()) {
+        model.pointer_mut(&path).map(Value::take);
+    }
+    // Nobody knows whether OpenCode reads an address that is anywhere else. One of another
+    // computer is never called local, so the user reads about it in any case.
+    let is_here = |one: &Service| one.address.as_deref().and_then(port_here).is_some();
+    let more = in_settings(Program::OpenCode, "", &rest);
+    let has_more = more.map_or(true, |more| more.iter().any(is_here));
+    !has_more && (has_own || is_harmless(form, settings))
 }
 
 /// Whether these settings of a provider lead nowhere else, if there is no address in them.
-fn is_harmless(settings: &Value) -> bool {
+fn is_harmless(form: Form, settings: &Value) -> bool {
     let has_only = |value: &Value, known: &[&str]| {
         let mut fields = value.as_object().into_iter().flatten();
-        fields.all(|(key, _)| known.contains(&key.as_str()))
+        fields.all(|(key, _)| known.contains(&key.as_str()) && key != form.other_field())
     };
     let mut models = settings["models"].as_object().into_iter().flatten();
     has_only(settings, &HARMLESS) && models.all(|(_, model)| has_only(model, &HARMLESS_IN_MODEL))
