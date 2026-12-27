@@ -226,6 +226,24 @@ impl FromIterator<(OsString, OsString)> for Environment {
     }
 }
 
+/// Which programs are there to connect to.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Installed {
+    pub gh: bool,
+    pub programs: Vec<Program>,
+}
+
+impl Installed {
+    /// Only looks for their files. It starts none.
+    pub fn look(environment: &Environment) -> Self {
+        let is_there = |program: &Program| environment.find(program.command()).is_some();
+        Self {
+            gh: environment.find("gh").is_some(),
+            programs: Program::ALL.into_iter().filter(is_there).collect(),
+        }
+    }
+}
+
 /// Tells the user which login is used, if they may expect another one.
 pub fn note(program: Program, left_out: &[&'static str]) -> Option<String> {
     if left_out.is_empty() {
