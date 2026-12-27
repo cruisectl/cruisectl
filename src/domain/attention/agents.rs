@@ -106,7 +106,12 @@ fn reason_of_work(work: &WorkView) -> Option<Reason> {
     match &work.hold {
         // The user wanted that.
         Some(Hold::Paused | Hold::TakenOver) => None,
-        Some(Hold::Needs(Need::UsageLimit)) => Some(Reason::Limit),
+        Some(Hold::Needs(
+            Need::UsageLimit
+            | Need::PriceUnknown {
+                is_limited: true, ..
+            },
+        )) => Some(Reason::Limit),
         Some(Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_)) => Some(Reason::Asks),
         None => (work.phase == Phase::Clean).then_some(Reason::Finished),
     }
@@ -117,6 +122,7 @@ mod tests {
     use super::*;
     use crate::domain::Why;
     use crate::domain::fixtures::{at, key, session, snapshot, work};
+    use crate::domain::work::Step;
 
     fn with_state(state: SessionState) -> Snapshot {
         Snapshot {
@@ -197,6 +203,14 @@ mod tests {
 
     #[test]
     fn an_agent_that_works_by_itself_calls_too() {
+        let unpriced = |is_limited| {
+            let (step, why) = (Step::Build, "Secret".into());
+            Some(Hold::Needs(Need::PriceUnknown {
+                step,
+                why,
+                is_limited,
+            }))
+        };
         let cases = [
             (Phase::Clean, None, Some("has finished")),
             (Phase::Checking, None, None),
@@ -218,6 +232,12 @@ mod tests {
                 Some(Hold::Needs(Need::UsageLimit)),
                 Some("stopped at its usage limit"),
             ),
+            (
+                Phase::Checking,
+                unpriced(true),
+                Some("stopped at its usage limit"),
+            ),
+            (Phase::Checking, unpriced(false), Some("asks you")),
             (Phase::Merged, Some(Hold::AskPush), None),
         ];
         for (phase, hold, expected) in cases {

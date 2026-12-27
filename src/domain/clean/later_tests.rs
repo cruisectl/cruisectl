@@ -21,6 +21,7 @@ fn reading(is_resolved: bool, names: &[&str]) -> Pr {
         thread: Some(ThreadHead {
             id: thread(),
             is_resolved,
+            unread: 0,
         }),
         ..remark(lena(), 1)
     };

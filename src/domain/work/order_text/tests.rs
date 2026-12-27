@@ -16,8 +16,8 @@ use crate::domain::review::{
 };
 use crate::domain::work::FindingId;
 use crate::domain::{
-    FailedJob, FailedStep, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark, RemarkId,
-    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark,
+    RemarkId, RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 
 const ERROR: &str = "error: expected 3 cards, found 2";
@@ -165,8 +165,10 @@ fn wish() -> Open {
 fn failure(jobs: Vec<FailedJob>) -> Failure {
     Failure {
         jobs,
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         is_workflow_broken: false,
-        is_running: false,
+        state: crate::domain::RunState::Failed,
         missing: None,
     }
 }
@@ -236,6 +238,7 @@ fn thread(remarks: Vec<Remark>) -> Thread {
         about: None,
         is_resolved: false,
         is_outdated: false,
+        unread: 0,
         can: ThreadRights {
             reply: true,
             resolve: true,

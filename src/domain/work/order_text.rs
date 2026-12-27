@@ -120,6 +120,7 @@ pub enum NotTold {
 /// starts an agent for them alone.
 pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let texts = Texts { hide: known.hide };
+    let answers = known.talk.map(Talk::answers);
     let mut not_told = Vec::new();
     let mut comments = Vec::new();
     let mut checks = Vec::new();
@@ -150,7 +151,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
                 continue;
             }
             Open::Finding(id) => comments::finding(id, known, &texts),
-            Open::Remark(id) => comments::remark(id, known, &texts),
+            Open::Remark(id) => comments::remark(id, known, answers.as_ref(), &texts),
             Open::Picked { comment, .. } => {
                 picked.push(comments::picked(comment, &texts));
                 continue;

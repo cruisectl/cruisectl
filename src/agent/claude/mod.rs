@@ -139,10 +139,19 @@ impl Claude {
         outcome.filter(|_| self.rest == Rest::Nothing)
     }
 
+    /// It couldn't start. Once the agent has done something, nothing in the output can prove
+    /// that any more.
+    fn has_not_begun(&self) -> bool {
+        !self.has_answered && !self.has_gone_on && self.last().is_some_and(|one| one.is_free)
+    }
+
     /// When a conversation goes on, the price in the result isn't that of this
     /// step. A work goes on with any conversation that had a turn, but if a
     /// login or a start failed, there may be none in spite of the number.
     fn spent(&self, took: Duration) -> Spent {
+        if self.has_not_begun() {
+            return Spent::NO_AGENT;
+        }
         let turns = self.outcome.as_ref().and_then(|one| one.turns);
         let price = self.last().and_then(|one| one.micro_dollars);
         let price = price.filter(|_| !self.conversation.is_started);
@@ -178,7 +187,11 @@ impl Program for Claude {
                 .map_or_else(|| words.unwrap_or(&self.words).text(), events::advice),
             refused: self.refused.list(),
             spent: self.spent(took),
-            price_of: PriceOf::Conversation,
+            price_of: if self.has_not_begun() {
+                PriceOf::Step
+            } else {
+                PriceOf::Conversation
+            },
             is_conversation_lost: false,
             left_out: Vec::new(),
             blocked: Vec::new(),

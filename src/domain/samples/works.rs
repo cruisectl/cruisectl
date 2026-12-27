@@ -106,6 +106,11 @@ pub fn holds() -> Vec<Hold> {
             why: "no".into(),
         },
         Need::Stalled(Step::Plan),
+        Need::PriceUnknown {
+            step: Step::Fix,
+            why: "it stopped".into(),
+            is_limited: true,
+        },
         Need::StepLimit {
             step: Step::Build,
             kind: LimitKind::Turns,

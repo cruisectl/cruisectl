@@ -9,6 +9,7 @@ use super::*;
 use crate::domain::fixtures::snapshot;
 use crate::domain::{RunIndex, RunState, Sha, Snapshot};
 use crate::github::client::Client;
+use crate::github::fake::deployments::{user, waiting as environment};
 use crate::github::fake::{API, Data, Fake, Reply, Seen};
 use crate::github::tests::start;
 
@@ -103,6 +104,18 @@ impl Repo {
 
     fn put_jobs(&self, run: u64, jobs: Vec<Value>) {
         self.fake.edit(|github| github.actions.put_jobs(run, jobs));
+    }
+
+    /// What the run waits for.
+    fn put_environments(&self, run: u64, names: &[&str]) {
+        let alex = [user("alex")];
+        let pending = names.iter().map(|name| environment(5, name, true, &alex));
+        self.put_pending(run, &pending.collect::<Vec<_>>());
+    }
+
+    fn put_pending(&self, run: u64, pending: &[Value]) {
+        let path = format!("{RUNS}/{run}/pending_deployments");
+        self.fake.edit(|github| github.put(&path, json!(pending)));
     }
 
     async fn try_read(&self, round: RunRound<'_>) -> Result<ReadRuns, Failed> {
@@ -208,6 +221,7 @@ async fn a_run_says_what_github_says() {
         pr: None,
         state: RunState::Failed,
         jobs: None,
+        waits_for: None,
         // The time of this attempt, not of the first one.
         at: "2026-12-24T11:30:00Z".parse().expect("a time"),
     };
@@ -271,6 +285,82 @@ async fn an_old_waiting_run_is_found() {
     assert_eq!(find(&read, 1).state, RunState::WaitingForApproval);
     let not_due = repo.read(RunRound::default()).await;
     assert!(!ids(&not_due).contains(&1) && not_due.is_cut);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_that_waits_names_its_environments() {
+    let repo = Repo::with([waiting(1), running(2)]).await;
+    repo.put_environments(1, &["production", "shop\u{1b}[31m"]);
+
+    let read = repo.read(due()).await;
+
+    let names = ["production", "shop"].map(String::from).to_vec();
+    assert_eq!(find(&read, 1).waits_for, Some(names));
+    assert_eq!(find(&read, 2).waits_for, None);
+    assert!(read.trouble.is_none(), "{:?}", read.trouble);
+    let asked = repo.asked().into_iter();
+    let asked = asked.filter(|path| path.ends_with("pending_deployments"));
+    assert_eq!(asked.collect::<Vec<_>>(), ["runs/1/pending_deployments"]);
+}
+
+/// The first one is what the user reads.
+#[tokio::test(start_paused = true)]
+async fn an_environment_that_waits_for_the_user_comes_first() {
+    let repo = Repo::with([waiting(1)]).await;
+    let (alex, lena) = ([user("alex")], [user("lena")]);
+    let mut unknown = environment(8, "unknown", true, &lena);
+    unknown["current_user_can_approve"] = Value::Null;
+    repo.put_pending(
+        1,
+        &[
+            environment(5, "of lena", false, &lena),
+            // Only its timer decides.
+            environment(6, "timer", true, &[]),
+            environment(7, "of alex", true, &alex),
+            unknown,
+        ],
+    );
+
+    let read = repo.read(due()).await;
+
+    let names = find(&read, 1).waits_for.clone().expect("names");
+    assert_eq!(names, ["of alex", "unknown", "of lena", "timer"]);
+}
+
+/// Some tokens may not read them. The run waits all the same.
+#[tokio::test(start_paused = true)]
+async fn environments_that_nobody_may_read_are_no_trouble() {
+    for (status, is_trouble) in [(404, false), (403, false), (502, true)] {
+        let repo = Repo::with([waiting(1)]).await;
+        repo.put_jobs(1, vec![job(10, "deploy", "waiting", None)]);
+        let path = format!("{RUNS}/1/pending_deployments");
+        let text = r#"{"message": "Resource not accessible by personal access token"}"#;
+        repo.fake.on("GET", API, &path, Reply::text(status, text));
+
+        let read = repo.read(due()).await;
+
+        let run = find(&read, 1);
+        assert_eq!(run.state, RunState::WaitingForApproval);
+        assert_eq!((names(run), &run.waits_for), (Some(vec!["deploy"]), &None));
+        assert_eq!(read.trouble.is_some(), is_trouble, "{:?}", read.trouble);
+    }
+}
+
+/// Each request without an answer takes a while.
+#[tokio::test(start_paused = true)]
+async fn after_two_failures_nobody_asks_for_environments() {
+    let repo = Repo::with([waiting(1), waiting(2)]).await;
+    for run in [1, 2] {
+        repo.put_environments(run, &["production"]);
+        repo.break_down(&format!("{RUNS}/{run}/jobs"));
+    }
+
+    let read = repo.read(due()).await;
+
+    assert!(matches!(read.trouble, Some(Failed::NoAnswer(_))));
+    let asked = repo.asked().into_iter();
+    let asked = asked.filter(|path| path.ends_with("pending_deployments"));
+    assert_eq!(asked.count(), 1, "only the first one's");
 }
 
 #[tokio::test(start_paused = true)]
@@ -553,6 +643,7 @@ async fn a_run_of_an_unknown_workflow_is_not_shown_under_a_wrong_name() {
 async fn unchanged_runs_cost_nothing() {
     let runs = (3..=25).map(passed).chain([waiting(1), running(26)]);
     let repo = Repo::with(runs).await;
+    repo.put_environments(1, &["production"]);
     let round = || RunRound {
         named: vec![3],
         on_screen: Some(25),
