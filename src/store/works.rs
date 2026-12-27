@@ -11,11 +11,10 @@ use uuid::Uuid;
 
 use super::log;
 use super::{Loaded, Store, StoreError};
-use crate::agent::PriceBefore;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
-    CheckWord, Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId,
-    WorkPlace, Yield,
+    CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
+    Work, WorkId, WorkPlace, Yield,
 };
 use crate::domain::{Fingerprint, JiraAccount, LogEntry, PrId, ReadyRecord, Sha, StoryKey};
 
