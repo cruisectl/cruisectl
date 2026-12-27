@@ -107,6 +107,7 @@ fn known(environment: &Environment, choice: &Choice) -> Vec<String> {
             found
         }
         Program::Copilot => COPILOT.to_vec(),
+        Program::Codex => Vec::new(),
         Program::OpenCode => {
             let model = choice.model.as_deref().unwrap_or_default();
             let provider = model.split('/').next().unwrap_or_default();

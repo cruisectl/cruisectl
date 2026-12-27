@@ -66,16 +66,21 @@ pub enum Program {
     Claude,
     Copilot,
     OpenCode,
+    Codex,
 }
 
 impl Program {
-    pub const ALL: [Self; 3] = [Self::Claude, Self::Copilot, Self::OpenCode];
+    pub const ALL: [Self; 4] = [Self::Claude, Self::Copilot, Self::OpenCode, Self::Codex];
+    /// Those that write stories if the settings name none. A newer one has to be named,
+    /// since it may be there for something else.
+    pub const USUAL: [Self; 3] = [Self::Claude, Self::Copilot, Self::OpenCode];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Claude => "Claude Code",
             Self::Copilot => "GitHub Copilot CLI",
             Self::OpenCode => "OpenCode",
+            Self::Codex => "Codex",
         }
     }
 
@@ -85,6 +90,7 @@ impl Program {
             Self::Claude => "claude",
             Self::Copilot => "copilot",
             Self::OpenCode => "opencode",
+            Self::Codex => "codex",
         }
     }
 
@@ -93,6 +99,7 @@ impl Program {
             Self::Claude => "claude auth login",
             Self::Copilot => "copilot login",
             Self::OpenCode => "opencode auth login",
+            Self::Codex => "codex login",
         }
     }
 

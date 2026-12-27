@@ -247,6 +247,7 @@ fn question(choice: &Choice, status: &Status, ask: &str) -> String {
         Program::Claude => "Anthropic, or the service you logged in to",
         Program::Copilot => "GitHub",
         Program::OpenCode => "the provider of its model",
+        Program::Codex => "OpenAI",
     };
     let mut places: Vec<String> = choice.services.iter().map(shown).collect();
     if let Some(provider) = provider(choice) {

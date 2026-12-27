@@ -47,7 +47,7 @@ fn own(program: Program) -> &'static [&'static str] {
             // It can use the login of the GitHub CLI.
             "GH_CONFIG_DIR",
         ],
-        Program::OpenCode => &[],
+        Program::OpenCode | Program::Codex => &[],
     }
 }
 
@@ -94,6 +94,7 @@ fn risky(program: Program) -> &'static [&'static str] {
             "OPENCODE_CONFIG_CONTENT",
             "OPENCODE_PERMISSION",
         ],
+        Program::Codex => &[],
     }
 }
 
