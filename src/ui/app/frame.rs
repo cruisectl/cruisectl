@@ -158,15 +158,13 @@ impl App {
         let rows = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
             Constraint::Fill(1),
             Constraint::Length(1),
+            Constraint::Length(1),
         ]);
-        let [top, tabs, hints, rule, body, bottom] = rows.areas(window);
+        let [tabs, rule, body, bottom, hints] = rows.areas(window);
         // The names of the screens bring their own padding.
-        let [top, hints, body, bottom] =
-            [top, hints, body, bottom].map(|area| area.inner(Margin::new(1, 0)));
+        let [body, bottom, hints] = [body, bottom, hints].map(|area| area.inner(Margin::new(1, 0)));
         let work = self.snapshot.as_ref().map(work_list);
         let numbers = self.names.numbers();
         let view = self.snapshot.as_ref().zip(work.as_ref());
@@ -180,7 +178,7 @@ impl App {
             theme: self.theme,
             hits: &self.hits,
         });
-        self.draw_header(frame, top, tabs, view.as_ref());
+        self.draw_header(frame, tabs, view.as_ref());
         // What a drop would do is only known once the rest is drawn.
         let is_dragging = self.is_dragging_story() || self.is_dragging();
         let columns = usize::from(bottom.width);
@@ -214,7 +212,7 @@ impl App {
             self.draw_body(frame, body, view.as_ref());
         }
         // A screen may offer other keys in a window of another size.
-        self.draw_hints(frame, hints);
+        self.draw_last_row(frame, hints, view.as_ref());
         let words = if is_dragging {
             let message = self.prompt.is_none().then(|| self.message());
             self.bottom(message.flatten(), columns, 1)
@@ -279,22 +277,35 @@ impl App {
         }
     }
 
-    /// The sprint with the counters, and the names of the screens with the age
-    /// of the data.
-    fn draw_header(&self, frame: &mut Frame, top: Rect, tabs: Rect, view: Option<&View>) {
-        self.draw_tabs(frame, tabs);
+    /// The names of the screens and the sprint.
+    fn draw_header(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
+        let taken = self.draw_tabs(frame, area, view);
         let Some(view) = view else {
             return;
         };
-        let (left, right) = header::sprint_and_counters(view, top.width);
-        frame.render_widget(left, top);
-        frame.render_widget(right.right_aligned(), top);
-        // A styled line would dim the names of the screens as well.
-        // There is no room for both in a small window.
-        let work = self.ai_at_work();
-        let age = work.unwrap_or_else(|| header::age(view));
-        let age = Line::from(Span::styled(age, self.theme.dim()));
-        frame.render_widget(age.right_aligned(), tabs.inner(Margin::new(1, 0)));
+        // One column stays free on both sides.
+        let room = usize::from(area.width).saturating_sub(taken + 2);
+        let sprint = header::sprint_in(view, room).right_aligned();
+        frame.render_widget(sprint, area.inner(Margin::new(1, 0)));
+    }
+
+    /// The keys that work now, and the age of the data or what an AI is doing.
+    fn draw_last_row(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
+        let room = usize::from(area.width);
+        let work = self.ai_at_work().filter(|_| view.is_some());
+        let age = view.map(header::age);
+        let (text, style, has_to_stay) = match (work, age) {
+            (_, Some(age)) if age.is_late => (age.text, self.theme.warning(), true),
+            (Some(work), _) => (work, self.theme.dim(), true),
+            (None, Some(age)) => (age.text, self.theme.dim(), false),
+            (None, None) => (String::new(), Style::new(), false),
+        };
+        let kept = if has_to_stay { width(&text) } else { 0 };
+        let left = room.saturating_sub(self.draw_hints(frame, area, kept) + 1);
+        if has_to_stay || width(&text) <= left {
+            let text = Span::styled(fit(&text, left), style);
+            frame.render_widget(Line::from(text).right_aligned(), area);
+        }
     }
 
     fn draw_too_small(&self, frame: &mut Frame, window: Rect) {
@@ -332,20 +343,32 @@ impl App {
         }
     }
 
-    /// The names of the screens. Numbers are for the tabs of a detail view.
-    fn draw_tabs(&self, frame: &mut Frame, area: Rect) {
+    /// The names of the screens, with how much needs the user there. Returns their width.
+    fn draw_tabs(&self, frame: &mut Frame, area: Rect, view: Option<&View>) -> usize {
         let tab = |(index, page): (usize, &Page)| {
-            let style = if index == self.open {
-                self.theme.selected()
-            } else {
-                Style::new()
-            };
             let name = match page.id {
                 // Then it lists all stories in order.
                 ScreenId::Backlog if self.board() == BoardKind::Columns => "Stories",
                 _ => page.name,
             };
-            Span::styled(format!(" {name} "), style)
+            let is_open = index == self.open;
+            let style = if is_open {
+                self.theme.tab()
+            } else {
+                Style::new()
+            };
+            let count = view.and_then(|view| header::count(page.id, view));
+            let count = count.map_or_else(String::new, |count| format!(" {count}"));
+            let count_style = match page.id {
+                ScreenId::Work => self.theme.warning().bold(),
+                _ => style,
+            };
+            let [before, after] = if is_open { ["[", "]"] } else { [" ", " "] };
+            vec![
+                Span::styled(format!("{before}{name}"), style),
+                Span::styled(count, count_style),
+                Span::styled(after, style),
+            ]
         };
         let works = self.snapshot.as_ref().and_then(|s| s.works.as_ref());
         let has_works = works.is_some_and(|works| !works.is_empty());
@@ -354,12 +377,15 @@ impl App {
             page.id != ScreenId::Queue || has_works || *index == self.open
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
-        let names: Line = pages().map(tab).collect();
+        let names: Vec<Vec<Span>> = pages().map(tab).collect();
         let shows = pages().map(|(_, page)| Cmd::Show(page.id));
-        let widths = names.spans.iter().map(Span::width);
+        let widths = names.iter().map(|name| taken(name));
         let parts = widths.zip(shows.map(|cmd| Some(Target::Cmd(cmd))));
         self.hits.add_row(area, parts);
-        frame.render_widget(names, area);
+        let line: Line = names.into_iter().flatten().collect();
+        let taken = line.width();
+        frame.render_widget(line, area);
+        taken
     }
 
     /// The message and the keys so far. `area` has a row for each part of it.
@@ -424,6 +450,7 @@ impl App {
             };
         };
         let Message { text, more, .. } = message;
+        let says = text.clone();
         let text = match &message.name {
             Some(name) => with_short_name(&text, name, room),
             None => text,
@@ -441,7 +468,7 @@ impl App {
         };
         let beside = with_gap(&agent);
         let undo = |columns| match &message.offer {
-            Some(Target::Undo(undo)) => self.draw_undo(undo, columns),
+            Some(Target::Undo(undo)) => self.draw_undo(undo, &says, columns),
             _ => Vec::new(),
         };
         // Beside an agent the text says the same, so that counts more.

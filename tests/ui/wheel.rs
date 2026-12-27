@@ -20,14 +20,14 @@ fn part(ui: &Ui, from: usize, count: usize) -> Vec<String> {
 fn a_list_scrolls_by_three_lines_and_takes_the_cursor_along() {
     for command in [":backlog", ":work"] {
         let mut ui = open(command, long());
-        let before = part(&ui, 4, 18);
+        let before = part(&ui, 2, 19);
         assert!(ui.shows("1 of "), "it is cut\n{}", ui.text());
 
         ui.mouse(ScrollDown, MIDDLE);
 
         let total = before.len();
         assert_eq!(
-            part(&ui, 5, 10)[..],
+            part(&ui, 3, 10)[..],
             before[4..14],
             "{command}\n{}",
             ui.text()
@@ -36,7 +36,7 @@ fn a_list_scrolls_by_three_lines_and_takes_the_cursor_along() {
 
         ui.mouse(ScrollUp, MIDDLE);
         ui.mouse(ScrollUp, MIDDLE);
-        assert_eq!(part(&ui, 4, 1), before[..1], "{command}\n{}", ui.text());
+        assert_eq!(part(&ui, 2, 1), before[..1], "{command}\n{}", ui.text());
     }
 }
 
@@ -63,20 +63,20 @@ fn a_list_stops_at_both_ends() {
     let end = ui.text();
     let mut keyed = open(":backlog", long());
     keyed.keys("G");
-    assert_eq!(part(&ui, 4, 18).len(), part(&keyed, 4, 18).len());
+    assert_eq!(part(&ui, 2, 19).len(), part(&keyed, 2, 19).len());
     assert_eq!(ui.lines()[20], keyed.lines()[20], "{end}");
     for _ in 0..30 {
         ui.mouse(ScrollUp, MIDDLE);
     }
-    assert!(part(&ui, 4, 1)[0].contains("Sprint 42"), "{}", ui.text());
+    assert!(part(&ui, 2, 1)[0].contains("Sprint 42"), "{}", ui.text());
 }
 
 #[test]
 fn a_text_scrolls_by_three_lines() {
     let mut ui = reading(whole(142));
-    let before = part(&ui, 4, 18);
+    let before = part(&ui, 2, 19);
     ui.mouse(ScrollDown, MIDDLE);
-    let after = part(&ui, 4, 18);
+    let after = part(&ui, 2, 19);
     let without_cursor = |rows: &[String]| -> Vec<String> {
         let clean = rows
             .iter()
@@ -86,7 +86,7 @@ fn a_text_scrolls_by_three_lines() {
     let (before, after) = (without_cursor(&before), without_cursor(&after));
     assert_eq!(after[3..10], before[6..13], "{}", ui.text());
     ui.mouse(ScrollUp, MIDDLE);
-    assert_eq!(without_cursor(&part(&ui, 4, 18)), before);
+    assert_eq!(without_cursor(&part(&ui, 2, 19)), before);
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn the_help_and_a_long_question_scroll() {
 fn the_wheel_does_nothing_where_nothing_scrolls() {
     let mut ui = open(":backlog", long());
     let before = ui.text();
-    for place in [(5, 0), (5, 1), (5, 2), (5, 23)] {
+    for place in [(5, 0), (5, 1), (5, 22), (5, 23)] {
         assert_eq!(ui.mouse(ScrollDown, place), []);
         assert_eq!(ui.text(), before, "{place:?}");
     }

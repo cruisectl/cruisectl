@@ -41,14 +41,14 @@ fn numbers_do_not_change_the_screen() {
 #[test]
 fn the_available_actions_change_with_the_screen() {
     let mut ui = Ui::probes();
-    let hints = |ui: &Ui| ui.lines().swap_remove(2);
+    let hints = |ui: &Ui| ui.hints();
 
     assert!(hints(&ui).contains("s Start an agent"), "{}", hints(&ui));
     ui.command(":board");
 
     assert!(!hints(&ui).contains("Start an agent"));
     assert!(hints(&ui).contains("L Card right"));
-    assert!(hints(&ui).contains("? All keys"));
+    assert!(hints(&ui).contains("? Keys"));
 }
 
 #[test]

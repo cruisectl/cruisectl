@@ -1,0 +1,238 @@
+//! The last line: the keys that work now, and the age of the data.
+
+use std::collections::BTreeMap;
+
+use cruisectl::domain::{Pause, Snapshot};
+use cruisectl::ui::app::App;
+use cruisectl::ui::keymap::KeyMap;
+use jiff::SignedDuration;
+
+use super::signs::on_white;
+use super::support::*;
+
+const SPACE: crossterm::event::KeyCode = crossterm::event::KeyCode::Char(' ');
+const FIXED: &str = "Space Menu   ? Keys";
+const SIZES: [(u16, u16); 2] = [(80, 24), (160, 45)];
+
+fn synced(seconds: i64) -> Snapshot {
+    Snapshot {
+        synced_at: Some(now() - SignedDuration::from_secs(seconds)),
+        ..snapshot()
+    }
+}
+
+/// Wide enough for everything.
+fn wide(data: Snapshot) -> String {
+    let mut ui = Ui::showing(data);
+    ui.size = SIZES[1];
+    ui.hints()
+}
+
+fn with_key(key: &[&str]) -> Ui {
+    let keys = key.iter().map(ToString::to_string).collect();
+    let own = BTreeMap::from([("menu".to_string(), keys)]);
+    let keymap = KeyMap::with(&own).expect("valid keys");
+    let mut ui = Ui::with(App::new(keymap));
+    ui.app.on_message(same_version());
+    ui.app
+        .on_message(cruisectl::protocol::ToUi::Snapshot(Box::new(snapshot())));
+    ui
+}
+
+/// A screen reader reads out every change of the line.
+#[test]
+fn the_age_of_the_data_changes_once_a_minute() {
+    for (seconds, says) in [
+        (-30, "   synced just now"),
+        (0, "   synced just now"),
+        (59, "   synced just now"),
+        (60, "   synced 1m ago"),
+        (119, "   synced 1m ago"),
+        (599, "   synced 9m ago"),
+        (600, "   ! synced 10m ago"),
+        (3 * 3600, "   ! synced 3h ago"),
+        (50 * 3600, "   ! synced 2d ago"),
+    ] {
+        let hints = wide(synced(seconds));
+        assert!(hints.ends_with(says), "{says} in {hints}");
+    }
+    let never = Snapshot {
+        synced_at: None,
+        ..snapshot()
+    };
+    assert!(wide(never).ends_with("   not synced yet"));
+}
+
+/// What is fine can give way to the keys, but nobody may take old data for new.
+#[test]
+fn old_data_says_so_even_without_room() {
+    for command in [":work", ":board", ":backlog", ":pipelines", ":agents"] {
+        let mut ui = Ui::showing(synced(700));
+        ui.command(command);
+        assert!(ui.hints().ends_with(" ! synced 11m ago"), "{}", ui.hints());
+        assert!(ui.hints().contains(FIXED), "{}", ui.hints());
+        // While a question or a program has the keys, too.
+        ui.key(SPACE);
+        assert!(ui.hints().ends_with(" ! synced 11m ago"), "{}", ui.hints());
+    }
+    let mut paused = synced(5);
+    paused.pauses = vec![Pause {
+        service: "Jira".into(),
+        until: Some(now() + SignedDuration::from_mins(5)),
+        is_shortened: false,
+    }];
+    let ui = Ui::showing(paused);
+    let says = " ! paused, synced just now";
+    assert!(ui.hints().ends_with(says), "{}", ui.hints());
+}
+
+#[test]
+fn only_the_age_of_the_data_is_pale() {
+    let mut ui = Ui::showing(synced(60));
+    ui.size = SIZES[1];
+    ui.app = ui.app.with_theme(on_white());
+    let buffer = ui.buffer();
+    let last = buffer.area.height - 1;
+    let pale: String = (0..buffer.area.width)
+        .filter(|x| Some(buffer[(*x, last)].fg) == on_white().dim().fg)
+        .map(|x| buffer[(x, last)].symbol())
+        .collect();
+    assert_eq!(pale, "synced 1m ago");
+}
+
+#[test]
+fn the_key_of_the_menu_is_on_every_screen() {
+    for size in SIZES {
+        for command in [
+            ":work",
+            ":board",
+            ":backlog",
+            ":pipelines",
+            ":agents",
+            ":log",
+        ] {
+            let mut ui = Ui::demo();
+            ui.size = size;
+            ui.command(command);
+            assert!(ui.hints().contains(FIXED), "{command} {}", ui.hints());
+            // In a story too, and in the help.
+            ui.key(ENTER);
+            assert!(ui.hints().contains("Space Menu"), "{}", ui.text());
+            ui.keys("?");
+            assert!(ui.hints().contains("Space Menu"), "{}", ui.text());
+            assert!(!ui.text().contains("Type a command   "), "{}", ui.text());
+        }
+    }
+    // Before any data and without an engine it helps as well.
+    assert!(Ui::fresh().hints().contains(FIXED));
+}
+
+#[test]
+fn where_the_keys_belong_to_something_else_it_isnt_shown() {
+    let mut ui = Ui::demo();
+    ui.command(":board");
+    for keys in ["/", ":", "?/", " "] {
+        ui.keys(keys);
+        if keys != "?/" {
+            assert!(!ui.hints().contains("Space Menu"), "{keys} {}", ui.text());
+        }
+        ui.key(ESC);
+        ui.key(ESC);
+    }
+}
+
+#[test]
+fn a_click_on_it_opens_the_menu() {
+    let mut ui = Ui::demo();
+    ui.click("Space Menu");
+    assert!(ui.shows("━ Menu"), "{}", ui.text());
+}
+
+#[test]
+fn your_own_key_for_the_menu_is_shown() {
+    let ui = with_key(&["Z"]);
+    assert!(ui.hints().contains("Z Menu   ? Keys"), "{}", ui.hints());
+
+    // Without a key there is still the command.
+    let mut ui = with_key(&[]);
+    assert!(ui.hints().contains(":menu Menu   ? Keys"), "{}", ui.hints());
+    ui.click(":menu Menu");
+    assert!(ui.shows("━ Menu"), "{}", ui.text());
+}
+
+/// More of them nobody reads. All are in the menu.
+#[test]
+fn a_small_window_shows_six_keys_at_most() {
+    for command in [
+        ":work",
+        ":board",
+        ":backlog",
+        ":pipelines",
+        ":agents",
+        ":log",
+    ] {
+        let mut ui = Ui::demo();
+        ui.command(command);
+        for _ in 0..2 {
+            let hints = ui.hints();
+            let keys = hints.split("   ").filter(|x| !x.trim().is_empty());
+            let keys = keys.filter(|x| !x.contains("synced")).count();
+            assert!((3..=6).contains(&keys), "{keys} in {hints}");
+            assert!(!hints.contains('…'), "{hints}");
+            ui.key(ENTER);
+        }
+    }
+}
+
+#[test]
+fn the_likely_next_step_comes_first() {
+    let mut ui = Ui::demo();
+    let first = |ui: &Ui, says: &str| {
+        let hints = ui.hints();
+        assert!(hints.starts_with(&format!(" {says}   ")), "{says}: {hints}");
+        assert!(hints.contains(FIXED), "{hints}");
+        // The same key isn't there twice.
+        let key = says.split(' ').next().expect("a key");
+        assert_eq!(hints.matches(&format!(" {key} ")).count(), 1, "{hints}");
+    };
+    ui.command(":board");
+    ui.keys("/PAY-157");
+    ui.key(ENTER);
+    first(&ui, "Enter See what is unclear");
+}
+
+/// With several stories selected, a step for one of them would mislead.
+#[test]
+fn several_stories_have_no_next_step() {
+    let mut ui = Ui::demo();
+    ui.command(":backlog");
+    ui.keys("vjv");
+    assert!(ui.shows("2 selected"), "{}", ui.text());
+    let hints = ui.hints();
+    assert!(hints.starts_with(" Esc Clear the selection   "), "{hints}");
+}
+
+#[test]
+fn the_key_to_go_back_says_what_it_does_now() {
+    let mut ui = Ui::demo();
+    for command in [":board", ":backlog", ":work", ":pipelines"] {
+        ui.command(command);
+        ui.keys("/a");
+        ui.key(ENTER);
+        let hints = ui.hints();
+        assert!(hints.contains("Esc Clear the filter"), "{command} {hints}");
+        ui.key(ESC);
+        let hints = ui.hints();
+        assert!(!hints.contains("Clear the filter"), "{command} {hints}");
+    }
+    ui.command(":board");
+    ui.key(ENTER);
+    assert!(ui.hints().contains("Esc Back"), "{}", ui.hints());
+    ui.keys("/a");
+    ui.key(ENTER);
+    assert!(
+        ui.hints().contains("Esc Clear the search"),
+        "{}",
+        ui.hints()
+    );
+}

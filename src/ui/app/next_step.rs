@@ -16,7 +16,7 @@ use crate::ui::{Cmd, ScreenId};
 const WHY_STOPPED: &str = "See why the agent stopped";
 const WHAT_FAILED: &str = "See what failed";
 const REASON: &str = "See the reason";
-const GO_ON: &str = "Let it go on";
+const GO_ON: &str = "Go on";
 const ANSWER: &str = "Answer it";
 
 /// Does the same as the key of its command.
@@ -69,7 +69,6 @@ struct About<'a> {
 
 impl App {
     /// `None` if nothing is to do, or nothing of it is possible now.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the hints show it next"))]
     pub(super) fn next_step(&self) -> Option<Suggestion> {
         let is_free = !self.shows_no_item() && !self.awaits_story() && !self.subject().is_several();
         let snapshot = self.snapshot.as_ref().filter(|_| is_free)?;
@@ -290,7 +289,7 @@ impl<'a> About<'a> {
     fn finished(&self) -> Option<Matter> {
         let s = self.snapshot;
         let is_mergeable = |pr: &&Pr| s.is_me(&pr.author) && is_mergeable(pr);
-        if !self.has_agent && self.prs.iter().any(|pr| is_mergeable(pr)) {
+        if !self.has_agent && self.prs.iter().any(is_mergeable) {
             let merge = (Cmd::Merge, "Merge it");
             return Some(Matter::new("See what can be merged", &[merge]));
         }

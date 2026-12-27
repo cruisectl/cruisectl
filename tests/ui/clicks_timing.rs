@@ -185,7 +185,7 @@ fn quick_clicks_on_a_hint_at_hidden_cards_all_count() {
     let mut ui = open(":board", long());
     let place = ui.place_of("below");
     let above = |ui: &Ui| {
-        let line = ui.lines()[22].clone();
+        let line = ui.lines()[21].clone();
         line.trim().trim_start_matches("↑ ").chars().next()
     };
     for (count, time) in [('1', 1000), ('2', 1100), ('3', 1200)] {
@@ -328,7 +328,7 @@ fn an_action_for_a_row_that_is_gone_does_nothing() {
 fn an_action_for_another_pull_request_or_tab_does_nothing() {
     let mut ui = detail(two_prs(), story(142));
     ui.keys("4");
-    let shown = ui.lines()[7].clone();
+    let shown = ui.lines()[5].clone();
     ui.mouse(RIGHT, (12, 12));
     assert!(ui.shows("Next tab ("), "{}", ui.text());
     let mut data = two_prs();

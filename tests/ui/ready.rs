@@ -187,7 +187,7 @@ fn the_menu_of_a_begun_story_offers_no_check() {
         let mut ui = on_backlog(data, "PAY-155");
         ui.size = (100, 45);
         ui.right_click("PAY-155");
-        assert!(ui.shows("Type a command ("), "{}", ui.text());
+        assert!(ui.shows("Menu (Space"), "{}", ui.text());
         ui
     };
 

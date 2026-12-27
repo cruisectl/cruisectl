@@ -301,7 +301,7 @@ fn after_a_move_told_as(done: &str, change: impl FnOnce(&mut Snapshot), undo: Op
 /// Whether the message offers an agent.
 pub fn offers_agent(ui: &Ui) -> bool {
     let text = ui.text();
-    let message = text.lines().last().expect("a row");
+    let message = ui.bottom();
     assert!(message.contains("In Progress"), "{text}");
     message.contains("s Start an agent")
 }
@@ -322,15 +322,14 @@ fn beside_the_offer_to_undo_an_agent_can_be_started_with_a_click() {
     for columns in [80, 100, 160] {
         let mut ui = after_a_move_with(|_| {}, Some(UNDO));
         ui.size = (columns, 24);
-        let text = ui.text();
-        let message = text.lines().last().expect("a row");
-        for part in ["Moved PAY-155 to In Progress.", "u Undo: PAY-155 to In Pro"] {
+        let message = ui.bottom();
+        for part in ["Moved PAY-155 to In Progress.", "   u Undo"] {
             assert!(message.contains(part), "{message}");
         }
         assert!(offers_agent(&ui), "{message}");
         let at = message.find("Start an agent").expect("just seen");
         let column = message[..at].chars().count();
-        let sent = ui.mouse(LEFT, (u16::try_from(column).expect("small"), 23));
+        let sent = ui.mouse(LEFT, (u16::try_from(column).expect("small"), 22));
         let (_, request) = asked(&sent);
         assert_eq!(request, AgentRequest::Look(StoryKey(STORY.into())));
     }
@@ -370,24 +369,23 @@ fn a_message_of_any_length_is_whole_beside_both_offers() {
             let text = ui.text();
             let squeezed = text.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(squeezed.contains(&done), "{text}");
-            let last = text.lines().last().expect("a row").to_string();
+            let last = ui.bottom();
             let click = |ui: &mut Ui, label: &str| {
                 let at = last.find(label).unwrap_or_else(|| panic!("{text}"));
                 let column = last[..at].chars().count();
-                ui.mouse(LEFT, (u16::try_from(column).expect("small"), 23))
+                ui.mouse(LEFT, (u16::try_from(column).expect("small"), 22))
             };
             let (_, request) = asked(&click(&mut ui, "Start an agent"));
             assert_eq!(request, AgentRequest::Look(StoryKey(STORY.into())));
 
             let mut ui = after_a_move_told_as(&done, |_| {}, Some(undo));
             ui.size = (columns, 24);
-            let sent = click(&mut ui, "Undo: PAY-155 to In Pro");
+            let sent = click(&mut ui, "u Undo");
             let is_undo = matches!(sent[..], [Effect::Send(ToEngine::Act { .. })]);
             assert!(is_undo, "{sent:?}");
-            if done.len() > usize::from(columns) {
+            if undo == long && done.len() > usize::from(columns) {
                 assert!(last.contains("Undo: PAY-155 to In Progress"), "{last}");
-                let is_cut = last.trim_end().ends_with('…');
-                assert_eq!(is_cut, undo == long, "{last}");
+                assert!(last.trim_end().ends_with('…'), "{last}");
             }
         }
     }

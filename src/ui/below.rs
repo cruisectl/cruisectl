@@ -12,12 +12,12 @@ use super::text::{fit, width};
 const LINE: &str = "━";
 
 /// The rows for it in a window: at most three fifths of that, counted from the last row,
-/// so that a message below it takes nothing from the content. `bottom` is where that
+/// so that a long message below it takes nothing from the content. `bottom` is where that
 /// begins.
 pub fn area(window: Rect, body: Rect, bottom: Rect) -> Rect {
     let most = window.height * 3 / 5;
-    // The last row is for messages in any case.
-    let height = most.saturating_sub(1);
+    // The last two rows are for messages and keys in any case.
+    let height = most.saturating_sub(2);
     let top = bottom.y.saturating_sub(height).max(body.y);
     Rect {
         y: top,

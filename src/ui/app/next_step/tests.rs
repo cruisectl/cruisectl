@@ -185,7 +185,7 @@ fn leads(s: &Snapshot, what: &str, tab: Tab, there: Option<(Cmd, &'static str)>)
 #[test]
 fn an_agent_that_asks_is_answered_after_a_look_at_its_question() {
     let what = "See what the agent asks";
-    let go_on = Some((Cmd::Approve, "Let it go on"));
+    let go_on = Some((Cmd::Approve, "Go on"));
     let answer = Some((Cmd::Answer, "Answer it"));
 
     let gave_up = Hold::Needs(Need::GaveUp("Which shop?".into()));
@@ -214,7 +214,7 @@ fn a_failed_agent_offers_to_show_why() {
         step: Step::Build,
         why: "No network.".into(),
     });
-    let go_on = Some((Cmd::Approve, "Let it go on"));
+    let go_on = Some((Cmd::Approve, "Go on"));
     leads(&held(broken), what, Tab::Agent, go_on);
 }
 
@@ -450,7 +450,7 @@ fn in_the_list_of_agents_it_is_about_the_agent() {
     let answer = Some((Cmd::Type, "Answer it"));
     assert_eq!(at_agent(asks(Wants::Answer), false), answer);
     assert_eq!(at_agent(asks(Wants::Turn), false), answer);
-    assert_eq!(at_agent(failed(), true), Some((Cmd::Rerun, "Let it go on")));
+    assert_eq!(at_agent(failed(), true), Some((Cmd::Rerun, "Go on")));
     assert_eq!(
         at_agent(failed(), false),
         Some((Cmd::Open, "See why the agent stopped"))

@@ -55,7 +55,7 @@ fn show(ui: &mut Ui, snapshot: Snapshot) {
 }
 
 fn hints(ui: &Ui) -> String {
-    ui.lines()[..3].join("\n")
+    ui.hints()
 }
 
 /// The number of the question to the engine about going on.

@@ -126,7 +126,7 @@ fn a_failure_comes_before_the_title() {
     };
     answer(&mut ui, ask, answered);
     // It takes two rows.
-    let rows = [22, 23].map(|row| ui.lines()[row].trim().to_string());
+    let rows = [21, 22].map(|row| ui.lines()[row].trim().to_string());
     assert_eq!(rows.join(" "), why);
 }
 

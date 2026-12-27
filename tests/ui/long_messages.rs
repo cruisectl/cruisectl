@@ -15,12 +15,18 @@ use super::terminal_support::Running;
 const REFUSAL: &str = "GitHub doesn't let your login do this: Resource not accessible by personal \
                        access token (needs deployments: write). Nothing was changed on GitHub.";
 
-/// The last rows as one text.
+/// The rows of the message as one text.
 fn last(ui: &Ui, rows: usize) -> String {
-    let lines = ui.lines();
+    let mut lines = ui.lines();
+    // The keys stand below it.
+    lines.pop();
     let rows = lines[lines.len() - rows..].iter();
     let words: Vec<&str> = rows.flat_map(|row| row.split_whitespace()).collect();
     words.join(" ")
+}
+
+fn row_of_message(text: &str) -> &str {
+    text.lines().nth_back(1).expect("a row")
 }
 
 /// With two changes that have no answer yet, 1 and 2.
@@ -50,7 +56,7 @@ fn a_long_refusal_can_be_read_to_its_end() {
         // It goes with the next key, and gives the rows back.
         ui.key(ESC);
         // Only the card is back in its place.
-        let same = |text: &str| text.lines().skip(22).map(String::from).collect::<Vec<_>>();
+        let same = |text: &str| text.lines().skip(21).map(String::from).collect::<Vec<_>>();
         assert_eq!(same(&ui.text()), same(&before));
     }
 }
@@ -65,11 +71,12 @@ fn a_long_refusal_says_how_many_wait_behind_it() {
 
 #[test]
 fn a_long_message_hides_neither_the_cursor_nor_a_question() {
-    let mut ui = open(":backlog", snapshot());
+    let mut ui = open(":backlog", long());
     ui.size = (80, 24);
     ui.keys("G");
-    let row = ui.lines()[22].clone();
-    assert!(row.contains("PAY-"), "{}", ui.text());
+    let row = cursor_row(&ui);
+    let is_below = ui.lines().iter().rposition(|line| *line == row) >= Some(19);
+    assert!(is_below && row.contains("PAY-"), "{}", ui.text());
     ui.keys("b");
     ui.app.on_message(failed(1, REFUSAL));
     assert_shows(&ui, &[row.trim_end()]);
@@ -77,11 +84,11 @@ fn a_long_message_hides_neither_the_cursor_nor_a_question() {
 
     // The help takes all the room that it gets.
     ui.keys("?");
-    let end = ui.lines()[23].clone();
+    let end = ui.lines()[22].clone();
     let mut ui = open(":backlog", snapshot());
     ui.size = (80, 24);
     ui.keys("b?");
-    assert_eq!(ui.lines()[23], end);
+    assert_eq!(ui.lines()[22], end);
     ui.app.on_message(failed(1, REFUSAL));
     assert_eq!(last(&ui, 2), REFUSAL, "{}", ui.text());
 }
@@ -98,12 +105,12 @@ fn what_is_cut_says_so_beside_a_long_offer_too() {
     let what = format!("PAY-160, PAY-161 to {}", "Sprint ".repeat(20));
     ui.app.on_message(can_undo(1, &what));
     ui.app.on_message(failed(1, &many_reasons()));
-    let [text, offer] = [22, 23].map(|row| ui.lines()[row].trim_end().to_string());
+    let [text, offer] = [21, 22].map(|row| ui.lines()[row].trim_end().to_string());
     assert!(text.ends_with('…'), "{}", ui.text());
     assert!(offer.starts_with(" u Undo: PAY-160"), "{}", ui.text());
 
     ui.app.on_message(failed(2, "Try again."));
-    let [text, offer] = [22, 23].map(|row| ui.lines()[row].trim_end().to_string());
+    let [text, offer] = [21, 22].map(|row| ui.lines()[row].trim_end().to_string());
     assert!(text.ends_with("… (1 more)"), "{}", ui.text());
     assert!(offer.starts_with(" u Undo: PAY-160"), "{}", ui.text());
     assert!(offer.ends_with('…'), "{}", ui.text());
@@ -133,7 +140,14 @@ fn nothing_of_a_long_message_is_lost_at_any_width() {
             let mut ui = waiting((columns, 24));
             ui.app.on_message(failed(1, &text));
             let wanted = squeeze(&cruisectl::ui::text::clean(&text));
-            assert!(squeeze(&ui.text()).ends_with(&wanted), "{}", ui.text());
+            let mut lines = ui.lines();
+            // The keys stand below it.
+            lines.pop();
+            assert!(
+                squeeze(&lines.join("\n")).ends_with(&wanted),
+                "{}",
+                ui.text()
+            );
         }
     }
 }
@@ -154,7 +168,7 @@ fn the_cursor_of_a_terminal_is_not_within_a_message() {
         let place = terminal.backend_mut().get_cursor_position();
         place.expect("a place").y
     };
-    assert_eq!(cursor(&split), 22);
+    assert_eq!(cursor(&split), 21);
     split.ui.app.on_message(failed(1, REFUSAL));
     assert_eq!(cursor(&split), 0, "{}", split.ui.text());
 }
@@ -177,9 +191,9 @@ fn an_endless_message_leaves_room_for_the_rest() {
     let mut ui = waiting((80, 24));
     ui.app.on_message(failed(1, &"word ".repeat(1_000)));
     let lines = ui.lines();
-    assert!(!lines[11].contains("word word"), "{}", ui.text());
-    assert!(lines[12].contains("word word"), "{}", ui.text());
-    assert!(lines[23].ends_with('…'), "{}", ui.text());
+    assert!(!lines[10].contains("word word"), "{}", ui.text());
+    assert!(lines[11].contains("word word"), "{}", ui.text());
+    assert!(lines[22].ends_with('…'), "{}", ui.text());
 }
 
 #[test]
@@ -213,7 +227,7 @@ fn a_long_message_changes_no_pane() {
         assert_eq!(last(&split.ui, rows), long, "{}", split.ui.text());
         assert_eq!(split.size_of("bravo"), before);
 
-        split.mouse(LEFT, (10, size.1 - 2));
+        split.mouse(LEFT, (10, size.1 - 3));
         assert_eq!(split.ui.text(), text);
     }
 }
@@ -240,7 +254,7 @@ fn a_click_on_a_long_message_does_not_reach_the_pane_behind_it() {
         };
         let long = format!("{REFUSAL} {REFUSAL}");
         let text = split.ui.text();
-        let place = (from, 43);
+        let place = (from, 42);
 
         split.ui.app.on_message(failed(1, &long));
         assert_eq!(last(&split.ui, 2), long, "{}", split.ui.text());
@@ -250,8 +264,8 @@ fn a_click_on_a_long_message_does_not_reach_the_pane_behind_it() {
         assert_eq!(split.ui.text(), text);
 
         // Now it does.
-        split.mouse(LEFT, (100, 43));
-        split.mouse(UP, (100, 43));
+        split.mouse(LEFT, (100, 42));
+        split.mouse(UP, (100, 42));
         assert_ne!(told(&mut split), 0);
     }
 }
@@ -262,10 +276,10 @@ fn a_click_on_a_long_message_opens_nothing_that_lies_behind_it() {
     split.window("v");
     // It says that there is room for only one of them.
     split.ui.app.on_message(failed(2, "No."));
-    split.mouse(LEFT, (30, 22));
+    split.mouse(LEFT, (30, 21));
     let before = split.ui.buffer();
-    let (_, row) = split.ui.place_of("/work/flint");
-    assert!((12..23).contains(&row), "{}", split.ui.text());
+    let (_, row) = split.ui.place_of("Retry failed webhooks");
+    assert!((11..22).contains(&row), "{}", split.ui.text());
 
     split.ui.app.on_message(failed(1, &"word ".repeat(1_000)));
     assert!(split.ui.lines()[usize::from(row)].contains("word word"));
@@ -323,7 +337,7 @@ fn what_a_program_did_can_be_read_behind_a_long_name() {
     let folder = "payment-service-".repeat(5);
     let of = |signals: &[Signal], keys| {
         let text = said_of([&folder, &folder], (80, 24), signals, keys);
-        text.lines().last().expect("a row").trim_end().to_string()
+        row_of_message(&text).trim_end().to_string()
     };
     let copy = || Signal::Copy("evil".into());
     for (text, start, end) in [
@@ -363,7 +377,7 @@ fn a_message_says_which_program_it_is_about_as_far_as_there_is_room() {
         (Signal::Attention(long), LARGE),
     ] {
         let text = said_of(folders, size, &[signal], "");
-        let bottom = text.lines().last().expect("a row");
+        let bottom = row_of_message(&text);
         assert!(
             bottom.contains("shell in customer-notification-api"),
             "{text}"
@@ -419,5 +433,5 @@ fn what_a_drop_would_do_never_takes_a_second_row() {
     split.mouse(DRAG, (10, 20));
     let bottom = split.ui.bottom();
     assert!(bottom.ends_with('…'), "{}", split.ui.text());
-    assert!(split.ui.lines()[43].starts_with('╚'), "{}", split.ui.text());
+    assert!(split.ui.lines()[42].starts_with('╚'), "{}", split.ui.text());
 }

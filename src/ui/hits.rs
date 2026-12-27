@@ -33,8 +33,6 @@ pub enum Target {
     Undo(UndoOffer),
     /// Restarts a stopped engine, whatever its key is.
     Restart,
-    /// The list of everything that can be done now.
-    Menu,
     /// The same as this key, in the prompt or in a dialog.
     Key(KeyEvent),
     /// Writes this into the prompt.
