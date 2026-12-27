@@ -29,6 +29,8 @@ struct Open {
 #[derive(Default)]
 pub(super) struct LineReader<'a> {
     shelf: Option<&'a Shelf>,
+    /// The text is an issue or a comment of GitHub.
+    pub is_github: bool,
     /// What looks like a placeholder but isn't one of ours.
     pub unknown: Vec<String>,
     pieces: Vec<Piece>,
@@ -43,6 +45,13 @@ impl<'a> LineReader<'a> {
     pub fn new(shelf: Option<&'a Shelf>) -> Self {
         Self {
             shelf,
+            ..Self::default()
+        }
+    }
+
+    pub fn of_github() -> Self {
+        Self {
+            is_github: true,
             ..Self::default()
         }
     }
@@ -153,11 +162,16 @@ impl<'a> LineReader<'a> {
             Piece::Break => false,
         };
         let empty = !self.pieces.iter().skip(open.start).any(is_text);
+        let title = open.link.as_ref().map(|link| link.title.clone());
+        let title = title.filter(|title| self.is_github && !title.is_empty());
         if open.link.is_none() || empty {
             let tail = open.tail.clone();
             self.plain(&tail);
         }
         self.links.pop();
+        if let Some(title) = title {
+            self.plain(&format!(" \"{title}\""));
+        }
     }
 
     pub fn take(&mut self) -> Vec<Inline> {

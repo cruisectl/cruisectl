@@ -1,9 +1,10 @@
 //! A pull request goes to the team: no draft any more, and with reviewers.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::*;
-use cruisectl::protocol::{ActionOutcome, ToEngine};
+use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use jiff::{SignedDuration, Timestamp};
 
 use super::detail_support::*;
 use super::support::*;
@@ -16,10 +17,56 @@ fn head(number: u32) -> Sha {
     pr_in(&mut snapshot(), number).head.clone()
 }
 
+/// Jira has said that the story is there already.
 fn form(number: u32) -> Ui {
-    let mut ui = detail(snapshot(), pr(number));
+    form_of(snapshot(), number, |trip| ToReview::There {
+        key: trip.key,
+        status: "In Review".into(),
+    })
+}
+
+/// The form with what Jira says about a story that could move.
+fn form_of(data: Snapshot, number: u32, say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
+    let trip = trip(&data, number);
+    let mut ui = detail(data, pr(number));
     assert_eq!(ui.keys("p"), []);
+    tell(&mut ui, now(), say(trip));
     ui
+}
+
+fn goes(trip: ReviewTrip) -> ToReview {
+    ToReview::Goes(Box::new(trip))
+}
+
+fn stays(trip: ReviewTrip) -> ToReview {
+    let why = "The story could go to \"Review\" or \"Test\", so it stays where it is.".into();
+    ToReview::Stays { key: trip.key, why }
+}
+
+fn trip(data: &Snapshot, number: u32) -> ReviewTrip {
+    let id = pr_id(number);
+    let pr = data.prs.iter().find(|pr| pr.id == id).expect("in the demo");
+    ReviewTrip {
+        key: pr.story.clone().expect("a story"),
+        account: data.account.clone(),
+        from: status("In Progress"),
+        to: status("In Review"),
+        column: Some("In Review".into()),
+    }
+}
+
+/// The engine answers the question of the form.
+fn tell(ui: &mut Ui, at: Timestamp, to: ToReview) {
+    let (ask, asked) = ui.looks_for(at).expect("a question");
+    let story = to.key().clone();
+    let repo = pr_id(DRAFT).repo;
+    assert_eq!(asked, Subject::ToReview { story, repo });
+    let answer = Ok(Box::new(Content::ToReview(to)));
+    ui.app.on_message(ToUi::Look {
+        ask,
+        at: asked,
+        answer,
+    });
 }
 
 fn sent(effects: &[Effect]) -> (u64, Errand) {
@@ -106,8 +153,7 @@ fn flaws_and_gaps_are_named_before_it_goes_out() {
             gaps: vec![Gap::NotReadYet],
         };
     });
-    let mut ui = detail(data, pr(DRAFT));
-    ui.keys("p");
+    let ui = form_of(data, DRAFT, goes);
     let texts = [
         "It isn't clean:".to_string(),
         format!("- {}", Flaw::Conflict),
@@ -201,4 +247,232 @@ fn copilot_is_not_among_the_people() {
     assert_eq!(ui.ctrl('s'), []);
     let why = "Choose Copilot below, it can cost money.";
     assert!(ui.shows(why), "{}", ui.text());
+}
+
+#[test]
+fn the_story_goes_along_and_the_form_says_where() {
+    let trip = trip(&snapshot(), DRAFT);
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.keys("lena");
+    insta::assert_snapshot!(ui.text());
+
+    let errand = sent(&ui.ctrl('s')).1;
+
+    assert_eq!(errand.deed, ready());
+    assert_eq!(errand.then, Some(ask(DRAFT, &["lena"])));
+    assert_eq!(errand.story, Some(goes(trip)));
+}
+
+#[test]
+fn a_story_that_stays_says_why_in_the_form_and_in_the_question() {
+    let to = stays(trip(&snapshot(), DRAFT));
+    let mut ui = form_of(snapshot(), DRAFT, stays);
+    insta::assert_snapshot!(ui.text());
+
+    let errand = sent(&ui.ctrl('s')).1;
+
+    assert_eq!(errand.story, Some(to));
+    let Some(Ask::Yes(question)) = question_about(&errand, &snapshot()) else {
+        panic!("no question");
+    };
+    assert!(
+        question.contains("could go to \"Review\" or \"Test\""),
+        "{question}"
+    );
+}
+
+#[test]
+fn a_story_that_is_there_already_needs_no_word_in_the_question() {
+    let mut ui = form(DRAFT);
+    assert!(ui.shows("is in \"In Review\" already."), "{}", ui.text());
+    assert_eq!(sent(&ui.ctrl('s')).1.story, None);
+}
+
+#[test]
+fn the_user_can_leave_the_story_with_the_mouse_and_the_keys() {
+    let key = trip(&snapshot(), DRAFT).key;
+    let left = format!("{key} stays where it is.");
+
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.click("Leave it");
+    assert!(ui.shows(&left), "{}", ui.text());
+    assert_eq!(sent(&ui.ctrl('s')).1.story, None);
+
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Right);
+    assert!(ui.shows(&left), "{}", ui.text());
+    ui.click("Move to review");
+    assert!(!ui.shows(&left), "{}", ui.text());
+    assert!(sent(&ui.ctrl('s')).1.story.is_some());
+}
+
+/// Otherwise the pull request would go alone, and nobody would hear of it.
+#[test]
+fn nothing_goes_out_before_it_is_known_where_the_story_goes() {
+    let mut ui = detail(snapshot(), pr(DRAFT));
+    ui.keys("p");
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(
+        ui.shows("Wait until Jira says where the story goes"),
+        "{}",
+        ui.text()
+    );
+
+    let answer = Err("Jira didn't answer in time.".into());
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert!(ui.shows("Jira didn't answer in time."), "{}", ui.text());
+    assert!(ui.shows("Ctrl+r Try again"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+
+    ui.click("Leave it");
+    let errand = sent(&ui.ctrl('s')).1;
+    assert_eq!((errand.deed, errand.story), (ready(), None));
+}
+
+#[test]
+fn the_newest_answer_counts() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    let later = now() + SignedDuration::from_secs(21);
+    let to = stays(trip(&snapshot(), DRAFT));
+
+    tell(&mut ui, later, to.clone());
+
+    assert_eq!(sent(&ui.ctrl('s')).1.story, Some(to));
+}
+
+/// The team asked for changes, or the first try had a question of Jira.
+#[test]
+fn what_is_with_the_team_already_can_move_its_story_alone() {
+    let trip = trip(&snapshot(), READY);
+    let mut ui = form_of(snapshot(), READY, goes);
+
+    let effects = ui.ctrl('s');
+
+    assert_eq!(effects, [act(1, trip.action(), false)]);
+    assert!(!ui.shows("Reviewers >"), "{}", ui.text());
+    let options = vec![Choice {
+        via: "31".into(),
+        label: "Review".into(),
+    }];
+    let question = "Which way?".into();
+    let choose = ActionOutcome::Choose { question, options };
+    ui.app.on_message(outcome(1, choose));
+    assert!(ui.shows("Which way?"), "{}", ui.text());
+    let mut answered = trip.action();
+    if let Action::MoveStory { via, .. } = &mut answered {
+        *via = Some("31".into());
+    }
+    assert_eq!(ui.keys("1"), [act(1, answered, false)]);
+
+    let mut ui = form_of(snapshot(), READY, stays);
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(ui.shows("Name a reviewer first."), "{}", ui.text());
+}
+
+#[test]
+fn a_story_of_another_account_does_not_move_alone() {
+    let other = JiraAccount {
+        site: "other.example.com".into(),
+        email: "alex@example.com".into(),
+        board: 7,
+    };
+    let mut ui = form_of(snapshot(), READY, |trip| {
+        goes(ReviewTrip {
+            account: Some(other.clone()),
+            ..trip
+        })
+    });
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(ui.shows("The Jira account changed"), "{}", ui.text());
+}
+
+#[test]
+fn a_guess_never_moves_a_story() {
+    let guessed = with(|s| pr_in(s, DRAFT).link = Link::Guess);
+    let key = trip(&guessed, DRAFT).key;
+    let gone = with(|s| s.stories.retain(|story| story.key != key));
+    let none = with(|s| {
+        let pr = pr_in(s, DRAFT);
+        (pr.story, pr.link) = (None, Link::Manual);
+    });
+    let cases = [
+        (guessed, "Only the text of the pull request names"),
+        (gone, "The board doesn't show"),
+        (none, "Send shop/"),
+    ];
+    for (data, text) in cases {
+        let mut ui = detail(data, pr(DRAFT));
+        ui.keys("p");
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+        assert!(!ui.shows("Leave it"), "{}", ui.text());
+        let asked = ui.looks_for(now()).map(|(_, at)| at);
+        assert!(
+            !matches!(asked, Some(Subject::ToReview { .. })),
+            "{asked:?}"
+        );
+        assert_eq!(sent(&ui.ctrl('s')).1.story, None);
+    }
+}
+
+#[test]
+fn another_draft_of_the_story_is_named() {
+    let story = pr_in(&mut snapshot(), DRAFT).story.clone();
+    let data = with(|s| {
+        let other = pr_in(s, READY);
+        other.draft = true;
+        other.story.clone_from(&story);
+    });
+    let ui = form_of(data.clone(), DRAFT, goes);
+    let text = format!("still a draft: {}.", pr_id(READY));
+    assert!(ui.shows(&text), "{}", ui.text());
+
+    // Neither one that is ready nor one that is closed.
+    let no_drafts: [fn(&mut Pr); 2] = [
+        |pr| pr.draft = false,
+        |pr| pr.state = PrState::Closed(now()),
+    ];
+    for change in no_drafts {
+        let mut data = data.clone();
+        change(pr_in(&mut data, READY));
+        let ui = form_of(data, DRAFT, goes);
+        assert!(!ui.shows("still a draft"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn without_an_engine_the_form_stays() {
+    let mut ui = form_of(snapshot(), READY, goes);
+    ui.app.on_disconnect();
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(ui.shows("The engine isn't running."), "{}", ui.text());
+    assert!(ui.shows("Move to review"), "{}", ui.text());
+}
+
+/// If only the story moves, no question comes after the key.
+#[test]
+fn a_key_before_the_place_was_on_the_screen_moves_nothing() {
+    let send = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    let later = now() + SignedDuration::from_secs(21);
+    let trip = trip(&snapshot(), READY);
+    let mut ui = detail(snapshot(), pr(READY));
+    ui.keys("p");
+    ui.buffer();
+    tell(&mut ui, now(), goes(trip.clone()));
+    assert_eq!(ui.app.on_key(send, later), []);
+
+    // The next answer names another place.
+    let mut ui = form_of(snapshot(), READY, goes);
+    ui.buffer();
+    let to = status("Done");
+    tell(&mut ui, later, goes(ReviewTrip { to, ..trip.clone() }));
+    assert_eq!(ui.app.on_key(send, later), []);
+
+    // The same one again changes nothing on the screen.
+    let mut ui = form_of(snapshot(), READY, goes);
+    ui.buffer();
+    tell(&mut ui, later, goes(trip.clone()));
+    assert_eq!(ui.app.on_key(send, later), [act(1, trip.action(), false)]);
 }

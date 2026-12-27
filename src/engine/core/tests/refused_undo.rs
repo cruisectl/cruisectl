@@ -25,6 +25,7 @@ async fn move_out_of_done(t: &Setup) {
             to: status(to).id,
             via: None,
             fields,
+            exactly: None,
         };
         assert!(matches!(t.act(action).await, Done(_)));
     }
@@ -183,6 +184,7 @@ async fn an_undo_that_had_to_wait_can_be_answered_too() {
         to: status("Done").id,
         via: None,
         fields: vec![fixed()],
+        exactly: None,
     };
     t.act(done_with).await;
     t.fake.on_change(after(5));

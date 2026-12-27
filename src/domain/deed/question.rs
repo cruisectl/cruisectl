@@ -51,18 +51,20 @@ impl Ask {
     }
 }
 
-/// One question for the deed and for what follows it.
+/// One question for the deed and for all that follows it.
 pub fn question_about(errand: &Errand, s: &Snapshot) -> Option<Ask> {
-    let first = ask_about(&errand.deed, errand.start.as_ref(), s)?;
-    let Some(then) = &errand.then else {
-        return Some(with_doubts(first, &errand.deed, s));
-    };
-    // All that can follow needs only a yes.
-    let Ask::Yes(second) = ask_about(then, None, s)? else {
-        return None;
-    };
-    let both = first.map(|text| format!("{text}\nAfter that: {second}"));
-    Some(with_doubts(both, &errand.deed, s))
+    let mut ask = ask_about(&errand.deed, errand.start.as_ref(), s)?;
+    if let Some(then) = &errand.then {
+        // All that can follow needs only a yes.
+        let Ask::Yes(second) = ask_about(then, None, s)? else {
+            return None;
+        };
+        ask = ask.map(|text| format!("{text}\nAfter that: {second}"));
+    }
+    if let Some(story) = &errand.story {
+        ask = ask.map(|text| format!("{text}\n{}", story.text(s)));
+    }
+    Some(with_doubts(ask, &errand.deed, s))
 }
 
 /// The question to ask before the deed, or `None` if it stays on this computer.

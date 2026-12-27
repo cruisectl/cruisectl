@@ -77,6 +77,12 @@ fn column((name, statuses): (&str, &[&str])) -> Column {
     }
 }
 
+/// All that a story can have.
+pub(super) fn statuses() -> Vec<Status> {
+    let names = COLUMNS.iter().flat_map(|(_, statuses)| *statuses);
+    names.map(|name| status(name)).collect()
+}
+
 fn status(name: &str) -> Status {
     Status {
         id: StatusId(name.to_lowercase().replace(' ', "-")),

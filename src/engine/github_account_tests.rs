@@ -953,3 +953,55 @@ async fn a_late_answer_never_makes_an_environment_quick() {
     let quick = account.quick_environments("shop/pay");
     assert_eq!(quick, [""; 0], "taken out meanwhile");
 }
+
+#[tokio::test]
+async fn the_place_for_reviews_is_read_anew_and_never_guessed() {
+    let world = World::new();
+    world.write("", &["shop/web", "shop/pay"]);
+    world.add("review_column = \"QA\"");
+    let account = world.account();
+    let place = |repo: &str| account.review_column(repo);
+
+    assert_eq!(place("Shop/Pay"), Ok(Some("QA".into())));
+    assert_eq!(place("shop/web"), Ok(None));
+
+    world.write("", &["shop/pay"]);
+    assert_eq!(place("shop/pay"), Ok(None), "removed");
+
+    world.add("review_column = \"QA\"\nreview_column = \"QA\"");
+    assert!(place("shop/pay").is_err(), "settings that can't be read");
+
+    world.write("host = \"example.ghe.com\"", &["shop/pay"]);
+    assert!(
+        place("shop/pay").is_err(),
+        "another repo with the same name"
+    );
+}
+
+/// Also if one of the folders is on a disk that isn't plugged in.
+#[test]
+fn two_folders_of_a_repo_can_not_name_two_places_for_reviews() {
+    let folders = TempDir::new().expect("temp dir");
+    let place = |other: &str, lists: [&str; 2]| {
+        let folder = folders.path().display();
+        let text = format!(
+            "[[repos]]\npath = \"{folder}\"\ngithub = \"shop/pay\"\n{}\n\
+             [[repos]]\npath = \"{folder}/{other}\"\ngithub = \"Shop/Pay\"\n{}\n",
+            lists[0], lists[1]
+        );
+        review_column(&Config::parse(&text, None).expect("fine"), "shop/pay")
+    };
+    fs::create_dir(folders.path().join("second")).expect("create");
+    let (qa, done) = ("review_column = \"QA\"", "review_column = \"Checked\"");
+
+    for other in ["second", "missing"] {
+        assert_eq!(place(other, [qa, qa]), Ok(Some("QA".into())));
+        assert_eq!(place(other, [qa, ""]), Ok(Some("QA".into())));
+        assert_eq!(place(other, ["", qa]), Ok(Some("QA".into())));
+        assert_eq!(place(other, ["", ""]), Ok(None));
+        let why = place(other, [qa, done])
+            .expect_err("two places")
+            .to_string();
+        assert!(why.contains("\"QA\" and \"Checked\". Keep one."), "{why}");
+    }
+}

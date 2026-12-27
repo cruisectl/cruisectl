@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::sprint_name::called;
-use super::{ON_BOARD, Snapshot, StatusId, Story, StoryKey};
+use super::{ON_BOARD, Person, Snapshot, Status, StatusId, Story, StoryKey};
 
 /// A question names no more stories than these and counts the rest.
 const MOST_NAMES: usize = 3;
@@ -19,6 +19,9 @@ pub enum Action {
         via: Option<String>,
         /// What the user filled in, if Jira needs more for this move.
         fields: Vec<FieldAnswer>,
+        /// If no other status of that column will do.
+        #[serde(default)]
+        exactly: Option<Box<Exactly>>,
     },
     /// Puts the story before another one, or last when `before` is `None`.
     Rank {
@@ -41,6 +44,15 @@ pub enum Action {
     /// Answers the question about an undo: leaves that change as it is and takes
     /// back the one before it.
     SkipUndo,
+}
+
+/// What the user saw when they chose one status, and not just its column.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exactly {
+    /// The name of the target. The board only knows those that a story has.
+    pub name: String,
+    /// The move is only meant from there. If the story isn't there any more, it stays.
+    pub from: Status,
 }
 
 /// The value of a field that a move needs.
@@ -84,7 +96,31 @@ impl Action {
             to,
             via: None,
             fields: Vec::new(),
+            exactly: None,
         }
+    }
+
+    /// A move from one status to another one, and to no other in its column.
+    pub fn move_exactly(key: StoryKey, from: Status, to: Status) -> Self {
+        let name = to.name;
+        Self::MoveStory {
+            key,
+            to: to.id,
+            via: None,
+            fields: Vec::new(),
+            exactly: Some(Box::new(Exactly { name, from })),
+        }
+    }
+
+    /// Whether it means one status, and only from where the user saw the story.
+    pub fn is_exact(&self) -> bool {
+        matches!(
+            self,
+            Self::MoveStory {
+                exactly: Some(_),
+                ..
+            }
+        )
     }
 
     /// Whether it is an undo that says how Jira should make it.
@@ -107,10 +143,15 @@ fn move_question(key: &StoryKey, s: &Snapshot) -> Option<String> {
     others_question(&[story], s)
 }
 
+/// Whose story it is, if it's somebody else's.
+pub(super) fn other_owner<'a>(story: &'a Story, s: &Snapshot) -> Option<&'a Person> {
+    story.assignee.as_ref().filter(|owner| owner.id != s.me.id)
+}
+
 /// The question before stories of other people move.
 fn others_question(moving: &[&Story], s: &Snapshot) -> Option<String> {
     let owned = moving.iter().filter_map(|story| {
-        let owner = story.assignee.as_ref().filter(|a| a.id != s.me.id)?;
+        let owner = other_owner(story, s)?;
         Some((story.key.0.as_str(), owner.name.as_str()))
     });
     let owned: Vec<_> = owned.collect();

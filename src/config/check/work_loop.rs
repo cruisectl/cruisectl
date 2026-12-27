@@ -111,7 +111,10 @@ impl Checker<'_> {
         let (column, at) = self.text(repo, "review_column")?;
         let column = column.trim();
         if column.is_empty() {
-            self.report(at, "\"review_column\" must be the name of a column.");
+            self.report(
+                at,
+                "\"review_column\" must be the name of a status or a column of the board.",
+            );
             return None;
         }
         Some(column.into())

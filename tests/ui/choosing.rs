@@ -54,6 +54,7 @@ pub fn moved(via: Option<&str>, answers: &[(&str, &str)]) -> Vec<Effect> {
         to,
         via: via.map(Into::into),
         fields: answers.iter().map(|(id, v)| answer(id, v)).collect(),
+        exactly: None,
     };
     // A choice is no yes to a question that the engine may have.
     vec![act(1, action, false)]
