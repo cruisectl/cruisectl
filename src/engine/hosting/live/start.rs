@@ -77,6 +77,7 @@ impl Engine {
             repo: start.repo,
             branch: start.branch,
         };
+        let (config, _) = host.settings.read(false).await?;
         let claim = self.claim_for(host, live, &work).await?;
         let job = LiveJob {
             choice: Choice {
@@ -88,6 +89,7 @@ impl Engine {
             },
             conversation,
             brief: Some(Brief::new(start.instructions, &offer.story)),
+            continues_after_limit: config.continue_after_limit,
         };
         // Before anything is made for it.
         if let Some(brief) = &job.brief {

@@ -14,6 +14,7 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use super::lock::{Lock, LockError};
 use super::log::{self, Hidden};
+use super::notify::Desktop;
 use super::open_file::CodeFiles;
 use super::server::Server;
 use super::socket::Socket;
@@ -156,6 +157,9 @@ async fn serve(
     let mut socket = Socket::open(paths, lock).map_err(file_error(&paths.runtime_dir))?;
     if !demo {
         engine.set_host(WorkHost::of_computer(&engine, paths, hidden));
+        let desktop = Desktop::of_system(|name| std::env::var_os(name));
+        let notifying = engine.clone();
+        tokio::spawn(async move { notifying.tell_desktop(&desktop).await });
         let engine = engine.clone();
         // It ends with the works when the server closes.
         tokio::spawn(async move { engine.run_works().await });
