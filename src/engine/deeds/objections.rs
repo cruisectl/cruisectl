@@ -11,7 +11,7 @@ pub fn objection(deed: &Deed, s: &Snapshot, now: Timestamp) -> Option<String> {
     if needs_write(deed) && lacks_write(repo_of(deed), s) {
         let repo = repo_of(deed);
         return Some(format!(
-            "You may not do this in {repo}. It needs write access."
+            "You may not do this in {repo}. It needs write access. Ask an admin of the repo."
         ));
     }
     if let Some(id) = pr_id(deed).filter(|_| pr.is_none() && needs_open(deed)) {
@@ -44,10 +44,12 @@ fn about_branch(deed: &Deed, s: &Snapshot, is_alone: bool) -> Option<String> {
         ));
     };
     if is_alone && !pr.is_merged() {
-        return Some(format!("{id} isn't merged, so its branch stays."));
+        return Some(format!(
+            "{id} isn't merged, so its branch stays. If nobody needs it, delete it on GitHub."
+        ));
     }
     if *branch != pr.branch {
-        return Some(format!("This isn't the branch of {id}."));
+        return Some(format!("This isn't the branch of {id}. Look at it again."));
     }
     let known = s.repos.iter().find(|repo| repo.id == id.repo);
     match known.and_then(|repo| repo.default_branch.as_ref()) {

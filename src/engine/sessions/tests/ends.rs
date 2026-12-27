@@ -233,7 +233,10 @@ async fn an_ended_session_still_shows_its_last_view() {
     assert_eq!(looker.send(input).await, Err("This session has ended."));
     let unknown = Looker::new(&world, Uuid::nil());
     let opened = world.terminals.open(Uuid::nil(), unknown.client, SIZE);
-    assert_eq!(opened, Err("This session is not there any more."));
+    assert_eq!(
+        opened,
+        Err("This session is not there any more. Look at :agents.")
+    );
 }
 
 #[tokio::test]
