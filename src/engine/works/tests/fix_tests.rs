@@ -82,6 +82,7 @@ pub fn remark(id: &str, text: &str) -> Remark {
         edited_by: None,
         kind: RemarkKind::Thread,
         at: fixtures::at(1),
+        sent: None,
         edited: None,
         text: text.into(),
         is_cut: false,

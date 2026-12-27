@@ -87,12 +87,12 @@ impl<'a> Below<'a> {
         let mut last: HashMap<Option<&ThreadId>, Timestamp> = HashMap::new();
         let thread = |head: &'a RemarkHead| head.thread.as_ref().map(|thread| &thread.id);
         for head in answers.iter().filter(|head| self.is_mine(head)) {
-            // The newest one comes last.
+            // The newest one comes last. While they wrote it, they only knew what was sent.
             last.insert(thread(head), head.at);
         }
         let is_new = |head: &'a RemarkHead| {
             let last = last.get(&thread(head));
-            last.is_none_or(|last| newest(head) >= *last)
+            last.is_none_or(|last| shown(head) >= *last)
         };
         answers.retain(|head| !self.is_mine(head) && is_new(head));
         answers.retain(|head| !heard.contains(&as_seen(head)));
@@ -157,6 +157,12 @@ pub(super) struct Heard {
 /// When it got the text that it has now.
 pub(super) fn newest(head: &RemarkHead) -> Timestamp {
     head.edited.map_or(head.at, |edited| edited.max(head.at))
+}
+
+/// When others could read that text. The comments of a review stay hidden until it is sent, so
+/// that can be long after they were written.
+pub(super) fn shown(head: &RemarkHead) -> Timestamp {
+    newest(head).max(head.shown_at())
 }
 
 pub(super) fn as_seen(head: &RemarkHead) -> SeenRemark {

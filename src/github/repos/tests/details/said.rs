@@ -161,6 +161,24 @@ async fn a_comment_of_a_review_knows_when_it_was_sent() {
     assert!(queries.all(|query| query.contains("publishedAt")));
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_comment_that_was_sent_after_the_answer_still_waits() {
+    let mut ask = comment("1", &jonas(), EARLY);
+    ask["publishedAt"] = json!("2026-12-23T20:00:00Z");
+    let answer = comment("2", &lena(), LATE);
+    let threads = [thread(false, &[ask, answer])];
+    let world = world(with(&json!({"threads": threads}))).await;
+
+    let pr = only(world.fetch(&whole()).await);
+
+    assert_eq!(open(&pr), [("1", true), ("2", false)]);
+    let talk = world.talk().await;
+    let sent = talk.heads().into_iter().map(|head| head.sent);
+    let expected = pr.remarks.expect("they were read").into_iter();
+    let expected: Vec<_> = expected.map(|head| head.sent).collect();
+    assert_eq!(sent.collect::<Vec<_>>(), expected);
+}
+
 /// Whoever approves has seen what became of their words.
 #[tokio::test(start_paused = true)]
 async fn an_approval_settles_what_its_author_said_before() {

@@ -497,6 +497,45 @@ async fn an_answer_that_was_changed_after_that_of_the_user_is_asked_about() {
     until_asked(&stage, id).await;
 }
 
+/// The comments of a review stay hidden until it is sent, and the user can have written
+/// something in the meantime.
+#[tokio::test(start_paused = true)]
+async fn the_user_decides_about_an_answer_that_was_sent_after_theirs() {
+    let mine = |second| Remark {
+        at: fixtures::at(second),
+        ..by(ME, "Use up.")
+    };
+    let sent_late = |second| Remark {
+        at: fixtures::at(2),
+        sent: Some(fixtures::at(second)),
+        ..by("lena", LEAVE)
+    };
+    let changed_first = Remark {
+        edited: Some(fixtures::at(3)),
+        ..sent_late(7)
+    };
+    // The user hadn't seen it either if their own answer waited in a review.
+    let mine_waited = Remark {
+        sent: Some(fixtures::at(9)),
+        ..mine(5)
+    };
+    for (theirs, mine) in [
+        (sent_late(7), mine(5)),
+        (changed_first, mine(5)),
+        (sent_late(7), mine_waited),
+    ] {
+        let (stage, id) = office_in(answered([theirs, mine]), [finds_nothing()]).await;
+        until_asked(&stage, id).await;
+        assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+        let shown = answers(&question(&stage, id).await);
+        assert_eq!(shown[0], answer("lena", Answerer::Writer, LEAVE));
+    }
+
+    let (stage, id) = office_in(answered([sent_late(4), mine(5)]), fixed()).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(told(&stage)["replies"], json!([LEAVE, "Use up."]));
+}
+
 #[tokio::test(start_paused = true)]
 async fn what_stood_there_before_the_comment_is_no_answer_to_it() {
     let mut plan = answered([]);

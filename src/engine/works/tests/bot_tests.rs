@@ -313,6 +313,15 @@ async fn the_word_of_the_user_below_the_comment_is_enough() {
 }
 
 /// The page would still say that the settings don't name the bot.
+/// The user can't have read it when they wrote that.
+#[tokio::test(start_paused = true)]
+async fn the_word_of_the_user_is_not_about_a_comment_that_was_sent_later() {
+    let mut plan = of_bot();
+    thread(&mut plan)[0].sent = Some(fixtures::at(6));
+    thread(&mut plan).push(at(4, by(ME, "Use up.")));
+    is_asked(plan, echo(Some(BOT), None)).await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_question_is_read_again_once_its_reason_is_gone() {
     let (stage, id) = office_in(of_bot(), [finds_nothing()]).await;
