@@ -32,7 +32,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `S` | Open a shell |
 | `s` | Start an agent |
 | `a` | Approve or accept |
-| `x` | Stop an agent or run |
+| `x` | Stop or reject |
 | `p` | Send to the team |
 | `r` | Run again or go on |
 | `u` | Undo the last change |
@@ -40,7 +40,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `:` | Type a command |
 | `?` | Show all keys |
 
-`Space` opens a menu of everything you can do. Type a word, such as `estimate` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
+`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
 

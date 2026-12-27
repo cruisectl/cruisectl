@@ -381,7 +381,7 @@ impl App {
     }
 
     /// One click is too little for a command that ends the work of others.
-    fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
+    pub(super) fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
         match command::parse(text) {
             Ok(Cmd::Shutdown) => {}
             Ok(Cmd::Improve) => return self.run(Cmd::Improve),

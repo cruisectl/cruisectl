@@ -1,16 +1,17 @@
 //! What the user can do right now, and why the rest isn't possible.
 
 use super::hints::Hint;
-use super::{App, Engine};
-use crate::domain::PrId;
+use super::{App, Engine, undoing};
+use crate::domain::{PrId, Snapshot};
 use crate::ui::command::{PaneCmd, ReadyCmd, SprintCmd};
 use crate::ui::forms::Wanted;
 use crate::ui::forms::review::Wish;
+use crate::ui::forms::text::Step;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::Tab;
+use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
-const NO_ENGINE: &str = "the engine isn't running";
 const NO_DATA: &str = "the data isn't here yet";
 const NOT_THIS: &str = "not for what is chosen";
 const ON_BOARD: &str = "only on the board";
@@ -21,12 +22,15 @@ const NO_STORY: &str = "go to a story first";
 const NO_PR: &str = "go to a pull request first";
 const OPEN_IT: &str = "open it first";
 const NO_TERMINAL: &str = "open a terminal first";
+const IN_TERMINAL: &str = "close the terminal first";
 
 /// What the screen offers now, the most useful first.
 pub(super) struct Offers {
     cmds: Vec<Cmd>,
     /// How the hints and the list of a right click call them there.
     names: Vec<(Cmd, String)>,
+    /// What they do with what is chosen, where that isn't what they do elsewhere.
+    names_here: Vec<(Cmd, String)>,
 }
 
 impl Offers {
@@ -38,16 +42,30 @@ impl Offers {
         let names = self.names.iter().filter(move |(named, _)| *named == cmd);
         names.map(|(_, name)| name.as_str())
     }
+
+    pub fn name_here(&self, cmd: Cmd) -> Option<&str> {
+        let mut names = self.names_here.iter();
+        let (_, name) = names.find(|(named, _)| *named == cmd)?;
+        Some(name)
+    }
 }
 
-/// Whether it is about no item and no place.
+/// Whether it is about no item, so that it stands below what is.
 pub(super) fn is_general(cmd: Cmd) -> bool {
+    let is_wide = matches!(
+        cmd,
+        Cmd::Back | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
+    );
+    is_wide || is_for_no_item(cmd)
+}
+
+/// Whether it means the same whatever is chosen, and so whatever has changed there.
+pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
     matches!(
         cmd,
         Cmd::Show(_)
             | Cmd::Help
             | Cmd::Quit
-            | Cmd::Back
             | Cmd::CommandPrompt
             | Cmd::Filter
             | Cmd::Redraw
@@ -59,7 +77,6 @@ pub(super) fn is_general(cmd: Cmd) -> bool {
             | Cmd::Shutdown
             | Cmd::Sprints
             | Cmd::Sprint(_)
-            | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
     )
 }
 
@@ -90,6 +107,13 @@ fn needs_engine(cmd: Cmd) -> bool {
     !only_looks
 }
 
+fn no_sprint(cmd: SprintCmd) -> &'static str {
+    match cmd {
+        SprintCmd::Close => "no sprint is active",
+        SprintCmd::Create | SprintCmd::Start => "there is no sprint to start",
+    }
+}
+
 fn cmd_of(target: &Target) -> Option<Cmd> {
     match target {
         Target::Cmd(cmd) | Target::Change(cmd, _) => Some(*cmd),
@@ -102,6 +126,7 @@ impl App {
     pub(super) fn offers(&self) -> Offers {
         let mut cmds = self.available_here();
         let mut names = Vec::new();
+        let mut names_here = self.names_of_place();
         let hints: Vec<Hint> = match self.panes.open() {
             Some(pane) => self.pane_hints(pane),
             None => self.key_hints(&cmds),
@@ -122,25 +147,102 @@ impl App {
             // Behind it stands its key.
             let name = label.rsplit_once(" (").map_or(&*label, |(name, _)| name);
             names.push((cmd, name.to_string()));
+            names_here.push((cmd, name.to_string()));
             cmds.push(cmd);
         }
+        let of = |cmd: &Cmd| Some((*cmd, self.name_here(*cmd)?.to_string()));
+        names_here.extend(cmds.iter().filter_map(of));
         if self.panes.is_shown {
             cmds.extend(self.pane_commands().into_iter().flat_map(|(cmds, _)| cmds));
         }
-        cmds.extend(self.shown_undo().map(|_| Cmd::Undo));
-        Offers { cmds, names }
+        cmds.extend(self.name_of_undo().map(|_| Cmd::Undo));
+        Offers {
+            cmds,
+            names,
+            names_here,
+        }
+    }
+
+    /// For what the hints call too shortly, or not at all.
+    fn names_of_place(&self) -> Vec<(Cmd, String)> {
+        let restart = match self.engine {
+            Engine::Late => Some("Try again to start the engine"),
+            _ if self.can_restart() => Some("Restart the engine"),
+            _ => None,
+        };
+        let session = self.current_session();
+        let stop = session.map(|id| match self.agent(id) {
+            Some(_) => "Stop the agent",
+            None => "Stop the shell",
+        });
+        let in_terminal: &[_] = match self.panes.open() {
+            Some(_) => &[
+                (Cmd::Open, "Type in the terminal"),
+                (Cmd::Rerun, "Go on"),
+                (Cmd::Select, "Select text"),
+                (Cmd::Browser, "Open the link"),
+                (Cmd::Reload, "Reset the terminal"),
+            ],
+            None => &[],
+        };
+        let own = restart.map(|name| (Cmd::Rerun, name)).into_iter();
+        let own = own.chain(stop.map(|name| (Cmd::Stop, name)));
+        let own = own.chain(in_terminal.iter().copied());
+        let own = own.map(|(cmd, name)| (cmd, name.to_string()));
+        let undo = self.name_of_undo().map(|name| (Cmd::Undo, name));
+        let comment = self.name_of_comment().map(|name| (Cmd::Comment, name));
+        own.chain(undo).chain(comment).collect()
+    }
+
+    /// For the pull request, where the hint has only room for "Comment", as for a story.
+    fn name_of_comment(&self) -> Option<String> {
+        let name = self.name_in_talk(Cmd::Comment)?;
+        if name != Step::Comment.name() {
+            return None;
+        }
+        let (_, _, pr) = self.detail.as_ref()?.place();
+        Some(format!("Comment on #{}", pr?.number))
+    }
+
+    /// What the key would take back.
+    fn name_of_undo(&self) -> Option<String> {
+        if self.panes.open().is_some() {
+            return None;
+        }
+        let made = self.last_made();
+        let made = made.map(|key| format!("Take back {}", clean(&key.0)));
+        made.or_else(|| self.undo_behind().map(undoing::name_of))
+    }
+
+    /// Why nothing can be sent.
+    fn no_engine(&self) -> Option<&'static str> {
+        match self.engine {
+            Engine::Connected => None,
+            Engine::Stopped => Some("the engine isn't running"),
+            Engine::Starting => Some("the engine is starting"),
+            Engine::Late => Some("the engine isn't ready yet"),
+            Engine::OtherVersion => Some("restart the engine first"),
+        }
     }
 
     /// `None` if it is possible, or else what is missing. It is only a word for the user:
     /// whether something may be done is decided once they do it.
     pub(super) fn why_not(&self, cmd: Cmd, offers: &Offers) -> Option<&'static str> {
         match cmd {
-            Cmd::Shutdown => {
-                let is_there = matches!(self.engine, Engine::Connected | Engine::OtherVersion);
-                return (!is_there).then_some(NO_ENGINE);
-            }
+            Cmd::Shutdown if self.engine == Engine::OtherVersion => return None,
+            Cmd::Shutdown => return self.no_engine(),
             Cmd::Rerun if self.can_restart() => return None,
-            _ if needs_engine(cmd) && self.engine != Engine::Connected => return Some(NO_ENGINE),
+            _ if needs_engine(cmd) && self.engine != Engine::Connected => {
+                return self.no_engine();
+            }
+            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Improve | Cmd::Ready(_)
+                if self.panes.open().is_some() =>
+            {
+                return Some(IN_TERMINAL);
+            }
+            Cmd::Rerun if let Some(id) = self.current_session() => {
+                return self.why_not_go_on(id).map(|(_, why)| why);
+            }
             Cmd::Show(_)
             | Cmd::Help
             | Cmd::Quit
@@ -150,8 +252,7 @@ impl App {
             | Cmd::Sync
             | Cmd::NewStory
             | Cmd::AskAi
-            | Cmd::Shell
-            | Cmd::Ready(ReadyCmd::Stop) => return None,
+            | Cmd::Shell => return None,
             _ => {}
         }
         if self.snapshot.is_none() {
@@ -178,6 +279,7 @@ impl App {
         let is_in_pane = self.panes.open().is_some();
         match cmd {
             Cmd::Unsent
+            | Cmd::Ready(ReadyCmd::Stop)
             | Cmd::MoveDown
             | Cmd::MoveUp
             | Cmd::Top
@@ -202,12 +304,13 @@ impl App {
             | Cmd::PreviousMatch => in_detail(cmd),
             Cmd::Open if is_in_pane => is_offered(Cmd::Type),
             Cmd::Open => self.unsent_at_cursor().is_some(),
+            Cmd::Type => !is_in_pane && self.current_session().is_some(),
             Cmd::Pane(PaneCmd::PreviousTab) => is_offered(Cmd::Pane(PaneCmd::NextTab)),
+            // The last one shows the list again.
+            Cmd::Pane(PaneCmd::Close) => self.panes.is_shown && !self.is_list(self.panes.focused()),
             Cmd::Edit => self.code_at_cursor().is_none() && self.has_story_here(),
             Cmd::Reload => self.detail.as_ref().is_some_and(|x| x.reading().is_some()),
-            Cmd::Sprints | Cmd::Sprint(SprintCmd::Create) => {
-                snapshot.is_some_and(crate::domain::Snapshot::can_change_sprints)
-            }
+            Cmd::Sprints | Cmd::Sprint(SprintCmd::Create) => self.can_change_sprints(),
             Cmd::Sprint(SprintCmd::Start) => self.has_sprint(false),
             Cmd::Sprint(SprintCmd::Close) => self.has_sprint(true),
             Cmd::Ready(ReadyCmd::Sprint) => self.sprint_here().is_some(),
@@ -246,6 +349,7 @@ impl App {
             Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew if !self.is_in_changes() => {
                 "only in the Changes tab"
             }
+            Cmd::Open | Cmd::Type if is_in_pane => "this program has ended",
             Cmd::Open => "there is nothing to open",
             Cmd::Back => "there is nothing to close",
             Cmd::Comment
@@ -263,11 +367,11 @@ impl App {
             {
                 ONLY_ONE
             }
+            Cmd::Comment if self.is_in_code() => "go to a line of code first",
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",
-            Cmd::Sprint(SprintCmd::Start) => "there is no sprint to start",
-            Cmd::Sprint(SprintCmd::Close) => "no sprint is active",
+            Cmd::Sprint(cmd) if self.can_change_sprints() => no_sprint(cmd),
             Cmd::Sprints | Cmd::Sprint(_) => "Jira doesn't allow it here",
             Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
             Cmd::Answer | Cmd::EditComment if self.is_on_work() => NOT_THIS,
@@ -282,29 +386,32 @@ impl App {
                 "go to an agent or run first"
             }
             Cmd::WithoutCopilot if !self.is_on_work() => "only for the work of agents",
-            Cmd::Type if is_in_pane => "this program has ended",
             Cmd::Copy | Cmd::SelectLines if !is_open => NO_TERMINAL,
             Cmd::Story if self.is_on(ScreenId::Agents) => "it belongs to no story",
             Cmd::Story => ON_AGENTS,
-            Cmd::Undo if is_in_pane => "close the terminal first",
+            Cmd::Undo if is_in_pane => IN_TERMINAL,
             Cmd::Undo => "there is nothing to undo",
+            Cmd::Type => NO_TERMINAL,
+            Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight | Cmd::Pane(_) => {
+                self.no_pane(cmd)
+            }
+            _ => NOT_THIS,
+        }
+    }
+
+    /// Why a command for panes isn't possible.
+    fn no_pane(&self, cmd: Cmd) -> &'static str {
+        match cmd {
             Cmd::PaneLeft | Cmd::PaneRight if self.is_on(ScreenId::Pipelines) => {
                 "there is no pane there"
             }
-            Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight | Cmd::Pane(_)
-                if !self.panes.is_shown =>
-            {
-                ON_AGENTS
-            }
-            Cmd::Type | Cmd::Pane(PaneCmd::Choose) => NO_TERMINAL,
+            _ if !self.panes.is_shown => ON_AGENTS,
+            Cmd::Pane(PaneCmd::Choose) => NO_TERMINAL,
             Cmd::Pane(PaneCmd::NextTab | PaneCmd::PreviousTab) => "there is no other tab",
             Cmd::Pane(PaneCmd::Close) => "it is the last pane",
             Cmd::Pane(PaneCmd::TypeTogether) => "choose two panes first",
             Cmd::Pane(_) if self.is_one_at_a_time() => "the window is too small",
-            Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight | Cmd::Pane(_) => {
-                "there is no other pane"
-            }
-            _ => NOT_THIS,
+            _ => "there is no other pane",
         }
     }
 
@@ -338,6 +445,12 @@ impl App {
 
     fn is_on_work(&self) -> bool {
         self.is_for_work(Cmd::Stop)
+    }
+
+    fn can_change_sprints(&self) -> bool {
+        self.snapshot
+            .as_ref()
+            .is_some_and(Snapshot::can_change_sprints)
     }
 
     fn has_sprint(&self, is_active: bool) -> bool {

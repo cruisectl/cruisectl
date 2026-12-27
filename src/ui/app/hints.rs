@@ -238,10 +238,26 @@ impl App {
         detail.name_in_code(cmd, snapshot)
     }
 
-    fn name_in_talk(&self, cmd: Cmd) -> Option<&'static str> {
+    pub(super) fn name_in_talk(&self, cmd: Cmd) -> Option<&'static str> {
         self.detail
             .as_ref()?
             .name_in_talk(cmd, self.snapshot.as_ref()?)
+    }
+
+    /// What the command does with what is chosen, if that isn't what it does elsewhere.
+    pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
+        let name = self.name_on_work(cmd);
+        let name = name.or_else(|| self.name_in_talk(cmd));
+        name.or_else(|| self.name_in_code(cmd))
+            .or_else(|| match cmd {
+                Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
+                Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
+                Cmd::Approve if self.doubt().is_some() => Some("Settled"),
+                Cmd::OnlyNew => self.name_of_new(),
+                Cmd::Edit if self.code_at_cursor().is_some() => Some("Open in editor"),
+                Cmd::Open => self.name_of_open(),
+                _ => None,
+            })
     }
 
     /// Commands without a key are left out.
@@ -249,28 +265,22 @@ impl App {
         let hint = |cmd: &Cmd| {
             let mut bindings = self.keymap.bindings().iter();
             let binding = bindings.find(|binding| binding.action.cmd == *cmd)?;
-            let on_work = self.name_on_work(*cmd);
-            let on_pr = self.name_in_talk(*cmd).or_else(|| self.name_in_code(*cmd));
+            let here = self.name_here(*cmd);
             let what = match cmd {
-                _ if on_work.is_some() => on_work.unwrap_or_default(),
-                _ if on_pr.is_some() => on_pr.unwrap_or_default(),
+                _ if here.is_some() => here.unwrap_or_default(),
                 Cmd::Filter if self.detail.is_some() => "Search",
                 Cmd::Filter => "Filter",
                 Cmd::Browser => "Browser",
                 Cmd::Answer => "Answer",
-                Cmd::StartAgent if self.can_give_comment() => "Give to agent",
                 Cmd::EditComment => "Edit comment",
                 Cmd::Reload => "Reload",
                 Cmd::Shell => "New shell",
                 Cmd::Sprints => "Sprints",
                 Cmd::Stop => "Stop",
-                Cmd::Rerun if self.has_list_of_sessions() => "Go on",
-                Cmd::Approve if self.doubt().is_some() => "Settled",
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
-                Cmd::OnlyNew => self.name_of_new().unwrap_or("Only what is new"),
-                Cmd::Edit if self.code_at_cursor().is_some() => "Open in editor",
-                Cmd::Open => self.name_of_open().unwrap_or("Open"),
+                Cmd::OnlyNew => "Only what is new",
+                Cmd::Open => "Open",
                 // In the help and in the menu, these say what they are for.
                 Cmd::Back => "Back",
                 Cmd::Edit => "Edit",

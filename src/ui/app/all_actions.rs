@@ -11,11 +11,10 @@ use ratatui::text::{Line, Span};
 
 use super::dialogs::Dialog;
 use super::hints::{Hint, place};
-use super::menu::Picked;
-use super::possible::{Offers, is_general, is_move};
+use super::possible::{Offers, is_for_no_item, is_general, is_move};
 use super::shown::Shown;
 use super::subject::Subject;
-use super::{App, Effect};
+use super::{App, Effect, Engine};
 use crate::ui::Cmd;
 use crate::ui::below;
 use crate::ui::entries::{Entry, entries};
@@ -41,7 +40,10 @@ const LONGEST_KEY: usize = 14;
 
 #[derive(Debug)]
 struct Row {
-    text: &'static str,
+    cmd: Cmd,
+    text: String,
+    /// What it does here, if that isn't what it does elsewhere.
+    name_here: Option<String>,
     /// In which other words it can be found.
     words: Vec<String>,
     commands: &'static [&'static str],
@@ -55,10 +57,15 @@ impl Row {
     fn findable(&self) -> Findable<'_> {
         let words = self.words.iter().map(String::as_str);
         Findable {
-            texts: std::iter::once(self.text).chain(words).collect(),
+            texts: std::iter::once(&*self.text).chain(words).collect(),
             commands: self.commands,
             keys: &self.keys,
         }
+    }
+
+    /// For the mouse. Its place can be another one by the time of a click.
+    fn id(&self) -> String {
+        format!("{:?}", self.cmd)
     }
 
     /// What starts it without the menu.
@@ -69,6 +76,21 @@ impl Row {
     }
 }
 
+/// What a key did to it.
+pub(super) enum Step {
+    Nothing,
+    Closed,
+    Chosen(Box<Chosen>),
+}
+
+/// What the user wants, as they have seen it.
+pub(super) struct Chosen {
+    cmd: Cmd,
+    name_here: Option<String>,
+    target: Target,
+    subject: Subject,
+}
+
 #[derive(Debug)]
 pub(super) struct AllActions {
     title: String,
@@ -76,6 +98,8 @@ pub(super) struct AllActions {
     rows: Vec<Row>,
     /// What the rows are for.
     subject: Subject,
+    /// The connection that the rows are for, and whether there was any data.
+    made_with: (Engine, bool),
     search: Input,
     /// The places of the rows that fit, in their order on the screen.
     found: Vec<usize>,
@@ -96,12 +120,15 @@ enum Listed {
 }
 
 impl AllActions {
-    fn new(title: String, rows: Vec<Row>, subject: Subject) -> Self {
+    fn new(app: &App) -> Self {
+        let subject = app.subject();
+        let rows = app.rows();
         Self {
-            title,
+            title: title(&subject),
             found: (0..rows.len()).collect(),
             rows,
             subject,
+            made_with: app.is_made_with(),
             search: Input::default(),
             cursor: None,
             is_reading: false,
@@ -116,10 +143,10 @@ impl AllActions {
 
     /// Letters count at once, because who knows the menu types on. Only what runs
     /// something has to wait for the first moment to pass.
-    pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> Picked {
+    pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> Step {
         self.is_reading = is_arrow(event);
         match event.code {
-            KeyCode::Esc => return Picked::Closed,
+            KeyCode::Esc => return Step::Closed,
             KeyCode::Enter => return self.pick(now),
             KeyCode::Down => self.move_to(self.cursor.map_or(0, |at| at + 1)),
             KeyCode::Up => self.move_to(self.cursor.map_or(0, |at| at.saturating_sub(1))),
@@ -127,7 +154,7 @@ impl AllActions {
             KeyCode::Char(' ') if self.search.text().is_empty() => {}
             _ => self.edit(|search| search.on_key(event)),
         }
-        Picked::Nothing
+        Step::Nothing
     }
 
     pub fn on_paste(&mut self, text: &str) {
@@ -142,19 +169,39 @@ impl AllActions {
 
     /// Chooses the row with this ID. `false` if it isn't there any more.
     pub fn select(&mut self, id: &str) -> bool {
-        let row = id.parse::<usize>().ok();
-        let at = self.found.iter().position(|found| Some(*found) == row);
+        let mut found = self.found.iter();
+        let at = found.position(|row| self.rows[*row].id() == id);
         self.cursor = at.or(self.cursor);
         at.is_some()
     }
 
-    fn pick(&self, now: Timestamp) -> Picked {
-        let row = self.cursor.and_then(|at| self.found.get(at));
-        let row = row.and_then(|row| self.rows.get(*row));
-        match row.filter(|_| self.takes_answers(now)) {
-            Some(row) => Picked::Target(row.target.clone(), Box::new(self.subject.clone())),
-            None => Picked::Nothing,
+    fn chosen(&self) -> Option<&Row> {
+        let row = self.cursor.and_then(|at| self.found.get(at))?;
+        self.rows.get(*row)
+    }
+
+    fn pick(&self, now: Timestamp) -> Step {
+        match self.chosen().filter(|_| self.takes_answers(now)) {
+            Some(row) => Step::Chosen(Box::new(Chosen {
+                cmd: row.cmd,
+                name_here: row.name_here.clone(),
+                target: row.target.clone(),
+                subject: self.subject.clone(),
+            })),
+            None => Step::Nothing,
         }
+    }
+
+    /// Takes these rows, with the same search and the same choice. The user has a moment to
+    /// see them before something runs.
+    fn renew(&mut self, new: Self) {
+        let chosen = self.chosen().map(|row| row.cmd);
+        let old = std::mem::replace(self, new);
+        self.search = old.search;
+        self.is_reading = old.is_reading;
+        self.look_for_it();
+        let mut found = self.found.iter();
+        self.cursor = chosen.and_then(|cmd| found.position(|row| self.rows[*row].cmd == cmd));
     }
 
     fn move_to(&mut self, at: usize) {
@@ -276,7 +323,7 @@ impl AllActions {
             let row = &self.rows[self.found[at]];
             let has_cursor = self.cursor == Some(at);
             frame.render_widget(line_of(row, has_cursor, keys, area.width, theme), area);
-            hits.add(area, Target::Choice(self.found[at].to_string()));
+            hits.add(area, Target::Choice(row.id()));
             if has_cursor && self.is_reading {
                 hits.choose(area);
             }
@@ -304,10 +351,10 @@ fn line_of(row: &Row, has_cursor: bool, keys: usize, columns: u16, theme: Theme)
     let key = " ".repeat(keys.saturating_sub(width(&key))) + &key;
     let room = usize::from(columns).saturating_sub(width(INDENT) + GAP + keys);
     let text = match row.why {
-        None => pad(&fit(row.text, room), room),
+        None => pad(&fit(&row.text, room), room),
         Some(_) => {
             let room = room.saturating_sub(GAP + REASON);
-            pad(&fit(row.text, room), room)
+            pad(&fit(&row.text, room), room)
         }
     };
     let mark = if has_cursor {
@@ -335,6 +382,14 @@ fn line_of(row: &Row, has_cursor: bool, keys: usize, columns: u16, theme: Theme)
     Line::from(spans)
 }
 
+/// For what a short text can't name.
+fn other_words(cmd: Cmd) -> &'static [&'static str] {
+    match cmd {
+        Cmd::Stop => &["Stop an agent", "Cancel a run", "Drop a work"],
+        _ => &[],
+    }
+}
+
 /// Where a row belongs. Smaller is further up.
 fn order(cmd: Cmd, why: Option<&str>, offers: &Offers) -> (bool, u8, usize) {
     let group = match cmd {
@@ -346,19 +401,45 @@ fn order(cmd: Cmd, why: Option<&str>, offers: &Offers) -> (bool, u8, usize) {
     (why.is_some(), group, place.unwrap_or(usize::MAX))
 }
 
+fn title(subject: &Subject) -> String {
+    match subject.name() {
+        Some(name) => match name.strip_prefix("This ") {
+            Some(rest) => format!("Menu for this {rest}"),
+            None => format!("Menu for {name}"),
+        },
+        None => "Menu".into(),
+    }
+}
+
 impl App {
     /// For the key and for `:menu`.
     pub(super) fn open_all_actions(&mut self) {
         // The help is about nothing that something could be done with.
         self.help = None;
-        let subject = self.subject();
-        let title = match subject.name() {
-            Some(name) => match name.strip_prefix("This ") {
-                Some(rest) => format!("Menu for this {rest}"),
-                None => format!("Menu for {name}"),
-            },
-            None => "Menu".into(),
+        let menu = AllActions::new(self);
+        self.dialogs.push_front(Dialog::All(Box::new(menu)));
+    }
+
+    /// Call this after a change of the connection and after new data. Other data leaves the
+    /// rows as they are, because they would move while the user reads them.
+    pub(super) fn follow_all_actions(&mut self) {
+        let is_it = |dialog: &Dialog| matches!(dialog, Dialog::All(_));
+        let Some(at) = self.dialogs.iter().position(is_it) else {
+            return;
         };
+        let new = AllActions::new(self);
+        if let Some(Dialog::All(all)) = self.dialogs.get_mut(at)
+            && all.made_with != new.made_with
+        {
+            all.renew(new);
+        }
+    }
+
+    fn is_made_with(&self) -> (Engine, bool) {
+        (self.engine, self.snapshot.is_some())
+    }
+
+    fn rows(&self) -> Vec<Row> {
         let offers = self.offers();
         let entries = entries(self.board()).into_iter();
         let entries = entries.filter(|entry| !entry.cmd.is_later() && entry.cmd != Cmd::Menu);
@@ -369,9 +450,7 @@ impl App {
             })
             .collect();
         rows.sort_by_key(|(order, _)| *order);
-        let rows = rows.into_iter().map(|(_, row)| row).collect();
-        let menu = AllActions::new(title, rows, subject);
-        self.dialogs.push_front(Dialog::All(Box::new(menu)));
+        rows.into_iter().map(|(_, row)| row).collect()
     }
 
     fn row(&self, entry: &Entry, offers: &Offers) -> Option<Row> {
@@ -379,15 +458,20 @@ impl App {
         let binding = bindings.find(|binding| binding.action.cmd == entry.cmd);
         // That of the command says more, because it never had to fit beside a key.
         let text = entry.command_text().or(entry.key_text())?;
-        let words = entry.key_text().into_iter().map(str::to_string);
-        let words = words.chain(offers.names(entry.cmd).map(str::to_string));
+        let name_here = offers.name_here(entry.cmd).map(str::to_string);
+        let words = [text].into_iter().chain(entry.key_text());
+        let words = words.chain(offers.names(entry.cmd));
+        let words = words.chain(other_words(entry.cmd).iter().copied());
         Some(Row {
-            text,
-            words: words.collect(),
+            cmd: entry.cmd,
+            text: name_here.clone().unwrap_or_else(|| text.into()),
+            name_here,
+            words: words.map(str::to_string).collect(),
             commands: entry.command.map_or(&[], |command| command.names),
             keys: binding.map_or(Vec::new(), |binding| binding.keys.clone()),
             why: self.why_not(entry.cmd, offers),
             target: match entry.cmd {
+                Cmd::Undo if let Some(offer) = self.undo_behind() => Target::Undo(offer.clone()),
                 // They come with what the user types behind them, or have to be confirmed.
                 Cmd::AskAi => Target::Typed(":ai"),
                 Cmd::Shutdown => Target::Typed(":shutdown"),
@@ -397,11 +481,25 @@ impl App {
     }
 
     /// Runs what was chosen in the menu, unless that would be for something else by now.
-    pub(super) fn on_action(&mut self, target: Target, subject: &Subject) -> Vec<Effect> {
-        if matches!(target, Target::Cmd(cmd) if !self.is_still_meant(cmd)) {
+    pub(super) fn on_action(&mut self, chosen: Chosen) -> Vec<Effect> {
+        let Chosen {
+            cmd,
+            name_here,
+            target,
+            subject,
+        } = chosen;
+        if is_for_no_item(cmd) {
+            return match target {
+                Target::Typed(text) => self.run_or_fill_in(text),
+                _ => self.run(cmd),
+            };
+        }
+        // Such as an AI that has ended by itself: to stop it would start it again.
+        let is_other = self.offers().name_here(cmd) != name_here.as_deref();
+        if is_other || matches!(target, Target::Cmd(cmd) if !self.is_still_meant(cmd)) {
             self.say_changed();
             return Vec::new();
         }
-        self.on_chosen(target, subject)
+        self.on_chosen(target, &subject)
     }
 }

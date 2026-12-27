@@ -486,6 +486,11 @@ impl App {
         !self.ai.made.is_empty()
     }
 
+    /// The one that `u` takes back.
+    pub(in crate::ui::app) fn last_made(&self) -> Option<&StoryKey> {
+        self.ai.made.last().map(|story| &story.key)
+    }
+
     /// Something else was done since, so `u` is about that.
     pub(in crate::ui::app) fn forget_made(&mut self) {
         self.ai.made.clear();

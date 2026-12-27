@@ -99,7 +99,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Sprints, "sprints", "Start or end a sprint", "Actions", &["B"]),
     action(Cmd::StartAgent, "start_agent", "Start an agent", "Actions", &["s"]),
     action(Cmd::Approve, "approve", "Approve or accept", "Actions", &["a"]),
-    action(Cmd::Stop, "stop", "Stop an agent or run", "Actions", &["x"]),
+    action(Cmd::Stop, "stop", "Stop or reject", "Actions", &["x"]),
     action(Cmd::Comment, "comment", "Comment on the story", "Actions", &["c"]),
     action(Cmd::Answer, "answer", "Answer a comment", "Actions", &["C"]),
     action(Cmd::EditComment, "edit_comment", "Edit your comment", "Actions", &["E"]),

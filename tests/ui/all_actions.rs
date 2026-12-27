@@ -4,19 +4,24 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
-use cruisectl::domain::{Actor, Denied, PostStage, Right, Snapshot, StoryRequest};
-use cruisectl::protocol::{ToEngine, ToUi};
+use cruisectl::domain::{
+    Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, PostStage, Right,
+    SessionState, Snapshot, StoryAnswer, StoryKey, StoryRequest,
+};
+use cruisectl::protocol::{PROTOCOL, ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
 use cruisectl::ui::text::width;
 use ratatui::Terminal;
 use ratatui::backend::{Backend, TestBackend};
 use ratatui::layout::Position;
+use uuid::Uuid;
 
 use super::accounts;
 use super::clicks::{offers, split};
 use super::detail_support::{detail, pr, show, story, tab, two_prs, with};
 use super::lists::{cursor_row, go_to, log_entry, open, with_log};
+use super::new_story_support::{answer, asked};
 use super::posts_support::{at as click_on, story_with, talk, unsent};
 use super::split_kept::with_pane_of;
 use super::split_support::Split;
@@ -91,7 +96,8 @@ fn entries(ui: &Ui) -> Vec<Entry> {
 
 /// The menu on this screen, with all that it lists.
 fn listed(mut ui: Ui) -> Vec<Entry> {
-    ui.size = HIGH;
+    // Beside each other, panes need their columns.
+    ui.size.1 = HIGH.1;
     ui.key(SPACE);
     entries(&ui)
 }
@@ -205,7 +211,16 @@ fn searched() -> Ui {
 
 fn settled() -> Ui {
     let mut data = with_log(data());
-    data.log[0] = log_entry(3, Actor::Me, "Move to Done", "PAY-133", "Nobody knows");
+    let entry = log_entry(3, Actor::Me, "Move to Done", "PAY-133", "Nobody knows");
+    data.doubts = vec![Doubt {
+        id: DeedId("1".into()),
+        since: entry.at,
+        is_taken: false,
+        at: entry.at,
+        what: entry.what.clone(),
+        target: "PAY-133".into(),
+    }];
+    data.log[0] = entry;
     at(":log", data)
 }
 
@@ -227,6 +242,60 @@ fn a_story_that_can_not_be_undone() -> Ui {
     let mut ui = at(":board", data());
     ui.app.on_message(can_undo(0, "PAY-1 to Done"));
     ui
+}
+
+/// An AI has just made PAY-201, which `u` takes back.
+fn with_a_made_story() -> Ui {
+    let mut ui = at(":board", data());
+    let (ask, _) = asked(&ui.command(":ai pay by invoice"));
+    answer(&mut ui, ask, made("PAY-201\u{202e}"));
+    // The message would go with the next key.
+    ui.key(ESC);
+    ui
+}
+
+fn made(name: &str) -> StoryAnswer {
+    StoryAnswer::AiEnded(AiResult {
+        made: vec![AiStory {
+            id: Uuid::from_u128(1),
+            key: StoryKey(name.into()),
+        }],
+        text: format!("Created {name}, written by Claude Code."),
+        is_ok: true,
+        unsaved: Vec::new(),
+    })
+}
+
+fn with_another_version() -> Ui {
+    let mut ui = at(":board", data());
+    ui.app.on_message(welcome(PROTOCOL + 1, "0.0.9", 0));
+    ui.key(ESC);
+    ui
+}
+
+fn starting() -> Ui {
+    let mut ui = without_engine();
+    assert_eq!(ui.keys("r"), [Effect::RestartEngine]);
+    ui
+}
+
+fn with_a_late_engine() -> Ui {
+    let mut ui = starting();
+    ui.app.on_late_engine();
+    ui
+}
+
+/// The first agent of the list, in this state.
+fn on_agent(state: SessionState, can_resume: bool) -> Ui {
+    let mut data = data();
+    data.sessions.truncate(1);
+    data.sessions[0].state = state;
+    data.sessions[0].can_resume = can_resume;
+    at(":agents", data)
+}
+
+fn on_running_agent() -> Ui {
+    on_agent(SessionState::Running { quiet_since: None }, false)
 }
 
 const PLACES: &[Place] = &[
@@ -274,6 +343,11 @@ const PLACES: &[Place] = &[
         let data = super::lists::without_data(data());
         at(":board", data)
     }),
+    ("a story that an AI made", with_a_made_story),
+    ("another version", with_another_version),
+    ("an engine that starts", starting),
+    ("a late engine", with_a_late_engine),
+    ("an agent in the list", on_running_agent),
 ];
 
 /// The hidden parts of the window don't matter for what is possible.
@@ -336,10 +410,14 @@ fn it_says_what_it_is_for() {
 fn it_lists_the_same_everywhere() {
     let sorted = |ui: Ui| {
         let all = listed(ui);
-        let mut all: Vec<_> = all.into_iter().map(|entry| entry.text).collect();
+        let mut all: Vec<_> = all.into_iter().map(|entry| entry.keys).collect();
         all.sort_unstable();
         all
     };
+    let texts = listed(open(":board", real_snapshot())).into_iter();
+    let mut texts: Vec<_> = texts.map(|entry| entry.text).collect();
+    texts.sort_unstable();
+    assert!(texts.is_sorted_by(|a, b| a < b), "{texts:?}");
     let first = sorted(open(":board", real_snapshot()));
     let mut once = first.clone();
     once.dedup();
@@ -428,10 +506,26 @@ fn is_harmless(effect: &Effect) -> bool {
     }
 }
 
+/// A message can be long, and then it covers a few more rows.
+fn above_the_message(ui: &Ui) -> Vec<String> {
+    let mut lines = ui.lines();
+    lines.truncate(lines.len() - 6);
+    lines
+}
+
+/// Nobody can ask themselves for changes, but the form is there for a comment. Without an
+/// engine, a form can be looked at, but not sent.
+fn only_asks(entry: &Entry) -> bool {
+    let why = entry.why.as_deref().unwrap_or_default();
+    why == "it's your own pull request" || why.contains("the engine")
+}
+
 /// At most, the key says why. What is called possible has a use: "Use this in :board." and
 /// the like say that there is none.
 fn check_what_is_possible(places: &[Place]) {
-    const REFUSES: [&str; 6] = [
+    const REFUSES: [&str; 8] = [
+        "Go to a",
+        "Close this",
         "Use this",
         "There is no such tab",
         "There is nothing",
@@ -446,10 +540,13 @@ fn check_what_is_possible(places: &[Place]) {
                 continue;
             }
             let mut ui = make();
+            let before = above_the_message(&ui);
             let effects = press(&mut ui, &entry.keys);
             if entry.why.is_some() {
                 let is_harmless = effects.iter().all(is_harmless);
                 assert!(is_harmless, "{name}: {entry:?} {effects:?}");
+                let is_same = above_the_message(&ui) == before || only_asks(&entry);
+                assert!(is_same, "{name}: {entry:?}\n{}", ui.text());
                 continue;
             }
             let bottom = ui.bottom();
@@ -461,12 +558,27 @@ fn check_what_is_possible(places: &[Place]) {
 
 #[test]
 fn nothing_called_impossible_changes_anything_in_lists() {
-    check_what_is_possible(&PLACES[..12]);
+    check_what_is_possible(&PLACES[..6]);
 }
 
 #[test]
-fn nothing_called_impossible_changes_anything_elsewhere() {
-    check_what_is_possible(&PLACES[12..]);
+fn nothing_called_impossible_changes_anything_in_more_lists() {
+    check_what_is_possible(&PLACES[6..12]);
+}
+
+#[test]
+fn nothing_called_impossible_changes_anything_in_a_story() {
+    check_what_is_possible(&PLACES[12..19]);
+}
+
+#[test]
+fn nothing_called_impossible_changes_anything_in_terminals() {
+    check_what_is_possible(&PLACES[19..25]);
+}
+
+#[test]
+fn nothing_called_impossible_changes_anything_without_an_engine() {
+    check_what_is_possible(&PLACES[25..]);
 }
 
 #[test]
@@ -550,6 +662,7 @@ fn each_impossible_entry_says_why_in_lists() {
             (":merge", Some("go to a pull request first")),
             ("o", Some("open it first")),
             ("i", Some("open a terminal first")),
+            ("Ctrl+w q", Some(ON_AGENTS)),
             ("1", Some("open a story first")),
             ("r", Some("go to an agent or run first")),
             ("d", Some("open a pull request first")),
@@ -615,10 +728,67 @@ fn each_impossible_entry_says_why_in_lists() {
             ("gs", Some("it belongs to no story")),
             ("Ctrl+w q", Some("it is the last pane")),
             ("Ctrl+w b", Some("choose two panes first")),
+            ("i", None),
+            ("r", Some("it still runs")),
         ],
     );
-    let all = [board, works, last_work, selection, undo, pipelines, shells];
+    let made: Reasons = ("a story that an AI made", with_a_made_story, &[("u", None)]);
+    let all = [
+        board, works, last_work, selection, undo, pipelines, shells, made,
+    ];
     check_reasons(&all);
+}
+
+#[test]
+fn each_impossible_entry_says_why_on_an_agent() {
+    let running: Reasons = (
+        "an agent that works",
+        on_running_agent,
+        &[("r", Some("it still runs")), ("i", None), ("x", None)],
+    );
+    let ended: Reasons = (
+        "an agent that has ended",
+        || on_agent(SessionState::Ended(How::EngineStopped), true),
+        &[("r", None)],
+    );
+    let gone: Reasons = (
+        "an agent that can't go on",
+        || on_agent(SessionState::Ended(How::EngineStopped), false),
+        &[("r", Some("it can't go on"))],
+    );
+    let shell: Reasons = (
+        "a shell that has ended",
+        || {
+            let mut data = with_shell();
+            data.sessions.clear();
+            data.shells[0].state = SessionState::Ended(How::EngineStopped);
+            at(":agents", data)
+        },
+        &[("r", Some("a shell can't go on"))],
+    );
+    let asked: Reasons = (
+        "an agent that is about to go on",
+        || {
+            let mut ui = on_agent(SessionState::Ended(How::EngineStopped), true);
+            assert_eq!(ui.keys("r").len(), 1);
+            ui
+        },
+        &[("r", Some("it goes on already"))],
+    );
+    let none: Reasons = (
+        "no agent",
+        || {
+            let mut data = data();
+            data.sessions.clear();
+            data.shells.clear();
+            at(":agents", data)
+        },
+        &[
+            ("r", Some("go to an agent or run first")),
+            ("i", Some("open a terminal first")),
+        ],
+    );
+    check_reasons(&[running, ended, gone, shell, asked, none]);
 }
 
 #[test]
@@ -692,7 +862,10 @@ fn each_impossible_entry_says_why_at_a_place_in_the_text() {
             ui.keys("gg");
             ui
         },
-        &[("e", Some(NOT_THIS))],
+        &[
+            ("e", Some(NOT_THIS)),
+            ("c", Some("go to a line of code first")),
+        ],
     );
     check_reasons(&[comment, own_comment, not_sent, no_line]);
 }
@@ -725,6 +898,10 @@ fn each_impossible_entry_says_why_in_panes() {
             ("c", Some(NO_STORY)),
             ("u", Some("close the terminal first")),
             ("n", Some("search for something first")),
+            ("r", Some("it still runs")),
+            ("Ctrl+w q", None),
+            (":ready sprint", Some("close the terminal first")),
+            (":ready stop", Some("close the terminal first")),
         ],
     );
     let panes: Reasons = (
@@ -745,10 +922,36 @@ fn each_impossible_entry_says_why_in_panes() {
         },
         &[
             ("i", Some("this program has ended")),
-            ("Enter", Some("there is nothing to open")),
+            ("Enter", Some("this program has ended")),
         ],
     );
-    check_reasons(&[awaited, shell, panes, ended]);
+    let made: Reasons = (
+        "a shell, after an AI made a story",
+        || {
+            let mut ui = Running::open("$ ls", (80, 24)).ui;
+            ui.command(":board");
+            let (ask, _) = asked(&ui.command(":ai pay by invoice"));
+            answer(&mut ui, ask, made("PAY-201"));
+            ui.command(":agents");
+            if ui.shows("Running  ") {
+                ui.keys("/shell");
+                ui.key(ENTER);
+                ui.key(ENTER);
+            }
+            ui
+        },
+        &[("u", Some("close the terminal first")), ("R", None)],
+    );
+    let left: Reasons = (
+        "the board, after a shell",
+        || {
+            let mut ui = Running::open("$ ls", (80, 24)).ui;
+            ui.command(":board");
+            ui
+        },
+        &[("Ctrl+w q", Some(ON_AGENTS))],
+    );
+    check_reasons(&[made, left, awaited, shell, panes, ended]);
 }
 
 #[test]
@@ -768,7 +971,30 @@ fn each_impossible_entry_says_why_without_a_connection() {
             ("j", None),
         ],
     );
-    check_reasons(&[fresh, stopped]);
+    let starting: Reasons = (
+        "an engine that starts",
+        starting,
+        &[
+            ("c", Some("the engine is starting")),
+            ("r", Some("the engine is starting")),
+            (":shutdown", Some("the engine is starting")),
+        ],
+    );
+    let late: Reasons = (
+        "a late engine",
+        with_a_late_engine,
+        &[("c", Some("the engine isn't ready yet")), ("r", None)],
+    );
+    let other: Reasons = (
+        "another version",
+        with_another_version,
+        &[
+            ("c", Some("restart the engine first")),
+            ("r", None),
+            (":shutdown", None),
+        ],
+    );
+    check_reasons(&[fresh, stopped, starting, late, other]);
 }
 
 #[test]
@@ -803,8 +1029,7 @@ fn sprints_are_only_offered_where_they_can_be_changed() {
         }];
     });
     let not_allowed = "Jira doesn't allow it here";
-    let expected = [not_allowed, not_allowed, no_close, no_start];
-    assert_eq!(reasons(denied), expected);
+    assert_eq!(reasons(denied), [not_allowed; 4]);
 }
 
 /// Also with the longest key beside it.
@@ -843,10 +1068,12 @@ fn it_finds_an_entry_by_other_words() {
         ("write comment", "Comment on the story"),
         ("comment on story", "Comment on the story"),
         ("edit ticket", "Edit a story or code"),
-        ("stop agent", "Stop an agent or run"),
-        ("cancel run", "Stop an agent or run"),
+        ("stop agent", "Stop or reject"),
+        ("cancel run", "Stop or reject"),
         ("refresh story", "Reload the story"),
         ("tiket", "Edit a story or code"),
+        ("reject", "Stop or reject"),
+        ("drop work", "Stop or reject"),
     ] {
         let mut ui = detail(real_snapshot(), story(142));
         ui.size = HIGH;
@@ -1014,6 +1241,70 @@ fn the_whole_chosen_card_stays_in_view() {
     ui.key(SPACE);
     let above = ui.lines()[4..top(&ui)].join("\n");
     assert!(above.contains(title.trim()), "{title}\n{}", ui.text());
+}
+
+/// With all of its rows, also those about its pull request and its agents.
+#[test]
+fn a_long_card_is_whole_above_it() {
+    let mut data = long();
+    let of = |data: &Snapshot, key: &str| {
+        let place = data.stories.iter().position(|story| story.key.0 == key);
+        place.expect("a story")
+    };
+    let other = data.stories[of(&data, "PAY-139")].clone();
+    data.stories
+        .extend((1..=9).map(|n| cruisectl::domain::Story {
+            key: StoryKey(format!("PAY-8{n:02}")),
+            ..other.clone()
+        }));
+    let last = of(&data, "PAY-133");
+    data.stories[last].rank = 9999;
+    let mut ui = open(":board", data);
+    ui.size = (160, 45);
+    ui.keys("llG");
+    ui.buffer();
+    let place = ui.app.chosen_place().expect("a card");
+    let column = usize::from(place.x);
+    let of_column = |line: &String| line.chars().skip(column).take(24).collect::<String>();
+    let lines = ui.lines();
+    let below = lines.iter().skip(usize::from(place.y)).map(of_column);
+    let card: Vec<_> = below
+        .take_while(|line| line.trim_start().starts_with('┃'))
+        .collect();
+    assert_eq!(card.len(), 5, "{card:?}\n{}", ui.text());
+    ui.key(SPACE);
+    let above: Vec<_> = ui.lines()[4..top(&ui)].iter().map(of_column).collect();
+    let end = &above[above.len() - card.len()..];
+    assert_eq!(end, card, "{}", ui.text());
+}
+
+/// The older lines that the user reads there.
+#[test]
+fn a_line_of_a_terminal_stays_in_view_above_it() {
+    let lines: Vec<_> = (1..=60).map(|n| format!("line {n}")).collect();
+    let mut open = Running::open(&lines.join("\n"), (80, 24));
+    open.ui.keys("k");
+    open.load();
+    let place = open.ui.buffer();
+    drop(place);
+    let place = open.ui.app.chosen_place().expect("a line");
+    let line = open.ui.lines().swap_remove(usize::from(place.y));
+    assert!(usize::from(place.y) > 12, "{}", open.ui.text());
+    open.ui.key(SPACE);
+    let above = open.ui.lines()[3..top(&open.ui)].join("\n");
+    assert!(above.contains(line.trim()), "{line}\n{}", open.ui.text());
+}
+
+/// It came first, so it has the keys, and the menu waits behind it for nobody.
+#[test]
+fn it_opens_in_front_of_a_question() {
+    let mut ui = open(":board", real_snapshot());
+    ui.keys(":menu");
+    ui.app.on_message(welcome(PROTOCOL, "0.0.9", 2));
+    ui.key(ENTER);
+    assert!(is_open(&ui), "{}", ui.text());
+    ui.key(ESC);
+    assert!(!is_open(&ui) && ui.shows("Restart"), "{}", ui.text());
 }
 
 /// There, a sign marks the row.
@@ -1370,4 +1661,350 @@ fn how_it_looks() {
     ui.key(SPACE);
     ui.key(KeyCode::Down);
     insta::assert_snapshot!("all_actions_large", ui.text());
+}
+
+/// Where, and what the entries with these keys are called there.
+type Names = (
+    &'static str,
+    fn() -> Ui,
+    &'static [(&'static str, &'static str)],
+);
+
+fn check_names(all: &[Names]) {
+    for (name, make, expected) in all {
+        let all = listed(make());
+        for (keys, text) in *expected {
+            let entry = all.iter().find(|entry| entry.keys == *keys);
+            let entry = entry.unwrap_or_else(|| panic!("no {keys} in {all:?}"));
+            assert_eq!(entry.text, *text, "{name}: {keys}");
+            assert_eq!(entry.why, None, "{name}: {keys}");
+        }
+    }
+}
+
+/// Like the hint and the list of a right click at the same place.
+#[test]
+fn an_entry_says_what_it_does_here() {
+    check_names(&[
+        (
+            "the changes of somebody else",
+            || of_lena("4"),
+            &[("x", "Request changes"), ("a", "Approve the code")],
+        ),
+        (
+            "the first line of its code",
+            || {
+                let mut ui = of_lena("4");
+                ui.keys("jjjj");
+                ui
+            },
+            &[("c", "Write a note on these lines")],
+        ),
+        ("a review", || of_lena("5"), &[("c", "Comment on #91")]),
+        (
+            "a remark at a line of code",
+            || {
+                let mut ui = tab(data(), pr(85), "5");
+                let is_there = |ui: &Ui| offers(ui).iter().any(|offer| offer.trim() == "c Answer");
+                for _ in 0..40 {
+                    if !is_there(&ui) {
+                        ui.keys("j");
+                    }
+                }
+                ui
+            },
+            &[("c", "Answer")],
+        ),
+        (
+            "a shell",
+            || Running::open("$ ls", (80, 24)).ui,
+            &[
+                ("R", "Reset the terminal"),
+                ("v", "Select text"),
+                ("o", "Open the link"),
+                ("x", "Stop the shell"),
+                ("Enter", "Type in the terminal"),
+            ],
+        ),
+        (
+            "the queue",
+            || at(":queue", queue()),
+            &[("x", "Drop"), ("a", "Go on")],
+        ),
+        (
+            "a work that is over",
+            || {
+                let mut ui = at(":queue", queue());
+                ui.keys("G");
+                ui
+            },
+            &[("x", "Forget")],
+        ),
+    ]);
+}
+
+#[test]
+fn an_entry_says_what_it_does_now() {
+    check_names(&[
+        (
+            "a story that an AI rewrites",
+            || {
+                let mut ui = at(":backlog", data());
+                asked(&ui.command(":improve"));
+                ui
+            },
+            &[(":improve", "Stop improving it")],
+        ),
+        (
+            "a story that is checked",
+            || {
+                let mut ui = at(":backlog", data());
+                asked(&ui.command(":ready"));
+                ui
+            },
+            &[(":ready", "Stop checking it")],
+        ),
+        (
+            "a story",
+            || detail(data(), story(142)),
+            &[("c", "Comment on the story"), ("R", "Reload the story")],
+        ),
+        (
+            "an agent in the list",
+            on_running_agent,
+            &[("x", "Stop the agent")],
+        ),
+        (
+            "an agent that has ended",
+            || on_agent(SessionState::Ended(How::EngineStopped), true),
+            &[("r", "Go on")],
+        ),
+        ("the log", settled, &[("a", "Settled")]),
+        ("no engine", without_engine, &[("r", "Restart the engine")]),
+        (
+            "a story that an AI made",
+            with_a_made_story,
+            &[("u", "Take back PAY-201")],
+        ),
+    ]);
+}
+
+/// The hints have little room, so theirs can be shorter.
+#[test]
+fn no_entry_says_something_else_than_the_hint() {
+    everywhere(|name, make| {
+        let mut ui = make();
+        ui.size = (200, 40);
+        let offers = offers(&ui);
+        let all = listed(make());
+        for offer in &offers {
+            let (keys, what) = split(offer);
+            let is_meant = ["c", "x", "a", "R", "v", "o", "r"].contains(&keys.trim());
+            let entry = all.iter().find(|entry| entry.keys == keys.trim());
+            let Some(entry) = entry.filter(|_| is_meant) else {
+                continue;
+            };
+            let text = entry.text.to_lowercase();
+            let first = what.split_whitespace().next().expect("a word");
+            // On an own pull request, the form is only for a comment.
+            let is_own = (what, &*text) == ("Review", "comment on the code");
+            let is_same = text.contains(&first.to_lowercase()) || is_own;
+            assert!(is_same, "{name}: {offer} {entry:?}");
+        }
+    });
+}
+
+/// Else one `Enter` would start what the user wanted to stop.
+#[test]
+fn what_was_to_be_stopped_is_not_started_again() {
+    let mut ui = at(":backlog", data());
+    let (ask, _) = asked(&ui.command(":improve"));
+    ui.key(SPACE);
+    ui.keys("stop improving");
+    assert_eq!(chosen(&ui).as_deref(), Some("Stop improving it"));
+    let ended = AiResult {
+        made: Vec::new(),
+        text: "The AI has no better words.".into(),
+        is_ok: true,
+        unsaved: Vec::new(),
+    };
+    answer(&mut ui, ask, StoryAnswer::AiEnded(ended));
+    assert!(is_open(&ui), "{}", ui.text());
+    assert_eq!(ui.key(ENTER), []);
+    assert!(ui.shows(CHANGED), "{}", ui.text());
+    assert!(!ui.shows(":improve"), "{}", ui.text());
+}
+
+#[test]
+fn undo_names_its_change_and_never_undoes_another_one() {
+    let undone = |now: Option<ToUi>| {
+        let mut ui = a_story_that_can_not_be_undone();
+        ui.key(SPACE);
+        ui.keys("undo");
+        assert_eq!(chosen(&ui).as_deref(), Some("Undo: PAY-1 to Done"));
+        if let Some(now) = now {
+            ui.app.on_message(now);
+        }
+        let effects = ui.key(ENTER);
+        (effects, ui.bottom())
+    };
+    let undo_it = |effects: &[Effect]| {
+        let actions = effects.iter().filter_map(|effect| match effect {
+            Effect::Send(ToEngine::Act { action, .. }) => Some(action.clone()),
+            _ => None,
+        });
+        actions.collect::<Vec<_>>()
+    };
+    let (effects, _) = undone(None);
+    assert_eq!(undo_it(&effects), [undo()]);
+
+    let (effects, bottom) = undone(Some(can_undo(0, "PAY-2 to a sprint")));
+    assert_eq!(effects, []);
+    assert!(bottom.contains(CHANGED), "{bottom}");
+
+    // The engine refuses to undo the first one then, because it isn't the last any more.
+    let other = ToUi::CanUndo(Some(cruisectl::protocol::UndoOffer {
+        change: CHANGE + 1,
+        request: 0,
+        what: "PAY-1 to Done".into(),
+    }));
+    let (effects, _) = undone(Some(other));
+    assert_eq!(undo_it(&effects), [undo()]);
+}
+
+#[test]
+fn a_story_that_an_ai_made_is_taken_back_by_name() {
+    let mut ui = with_a_made_story();
+    ui.key(SPACE);
+    ui.keys("undo");
+    assert_eq!(chosen(&ui).as_deref(), Some("Take back PAY-201"));
+    let (_, request) = asked(&ui.key(ENTER));
+    let id = Uuid::from_u128(1);
+    let confirmed = false;
+    assert_eq!(
+        request,
+        StoryRequest::Ai(AiRequest::TakeBack { id, confirmed })
+    );
+}
+
+/// They are about no item, so nothing about them has changed.
+#[test]
+fn what_is_for_no_item_works_whatever_changes() {
+    let gone = || {
+        let mut data = data();
+        data.stories.retain(|story| story.key.0 != "PAY-151");
+        data
+    };
+    for (typed, is_done) in [
+        (
+            "open the log",
+            (|ui: &Ui| ui.shows("Log")) as fn(&Ui) -> bool,
+        ),
+        ("show all keys", |ui| ui.shows("Commands")),
+        ("write a new story", |ui| ui.shows("┌ New story")),
+        (":ai", |ui| ui.shows(":ai")),
+    ] {
+        for has_data in [true, false] {
+            let mut ui = if has_data {
+                let mut ui = at(":backlog", data());
+                go_to(&mut ui, "PAY-151");
+                ui
+            } else {
+                {
+                    let mut ui = Ui::fresh();
+                    ui.app.on_message(same_version());
+                    ui
+                }
+            };
+            ui.key(SPACE);
+            ui.keys(typed);
+            assert!(chosen(&ui).is_some(), "{typed}\n{}", ui.text());
+            show(&mut ui, gone());
+            ui.key(ENTER);
+            assert!(!is_open(&ui), "{typed}\n{}", ui.text());
+            assert!(!ui.shows(CHANGED), "{typed}\n{}", ui.text());
+            assert!(is_done(&ui), "{typed}\n{}", ui.text());
+        }
+    }
+}
+
+#[test]
+fn it_is_up_to_date_once_the_first_data_comes() {
+    let mut ui = Ui::fresh();
+    ui.app.on_message(same_version());
+    ui.key(SPACE);
+    ui.keys("comment on the story");
+    assert_eq!(chosen(&ui).as_deref(), Some("Comment on the story"));
+    show(&mut ui, data());
+
+    let mut later = at(":work", data());
+    later.key(SPACE);
+    later.keys("comment on the story");
+    assert_eq!(ui.text(), later.text());
+
+    // The user has to have a moment to see for what it is now.
+    assert_eq!(ui.key_after(100, ENTER), []);
+    assert!(is_open(&ui), "{}", ui.text());
+    ui.key(ENTER);
+    assert!(!is_open(&ui) && !ui.shows(CHANGED), "{}", ui.text());
+}
+
+#[test]
+fn what_is_chosen_stays_chosen_when_the_data_comes() {
+    let mut ui = Ui::fresh();
+    ui.app.on_message(same_version());
+    ui.key(SPACE);
+    ui.keys("story");
+    for _ in 0..5 {
+        ui.key(KeyCode::Down);
+    }
+    let before = chosen(&ui);
+    assert!(before.is_some(), "{}", ui.text());
+    assert_eq!(cursors(&ui).0, None, "the hidden one is in the row");
+    show(&mut ui, data());
+    assert_eq!(chosen(&ui), before, "{}", ui.text());
+    assert_eq!(cursors(&ui).0, None);
+
+    let mut ui = Ui::fresh();
+    ui.app.on_message(same_version());
+    ui.key(SPACE);
+    show(&mut ui, data());
+    assert_eq!(chosen(&ui), None);
+}
+
+/// Without a connection, no menu stays open. It can be opened again before the engine is there.
+#[test]
+fn it_notices_that_the_engine_is_there() {
+    let mut ui = starting();
+    ui.size = HIGH;
+    ui.key(SPACE);
+    let reason = |ui: &Ui| {
+        let all = entries(ui);
+        let entry = all.iter().find(|entry| entry.keys == "c");
+        entry.expect("an entry").why.clone()
+    };
+    assert_eq!(reason(&ui).as_deref(), Some("the engine is starting"));
+    let title = ui.lines().swap_remove(top(&ui));
+    ui.app.on_message(same_version());
+    assert_eq!(reason(&ui), None);
+    assert_eq!(ui.lines()[top(&ui)], title);
+}
+
+/// The words in the docs that stand for what to type there.
+#[test]
+fn the_examples_of_the_docs_find_something() {
+    let docs = include_str!("../../docs/reference.md");
+    let rest = docs
+        .split_once("Type a word, such as ")
+        .expect("examples")
+        .1;
+    let examples = rest.split_once(", and `Enter`").expect("their end").0;
+    let examples: Vec<_> = examples.split('`').skip(1).step_by(2).collect();
+    assert!(examples.len() > 1, "{examples:?}");
+    for example in examples {
+        let mut ui = at(":board", data());
+        ui.key(SPACE);
+        ui.keys(example);
+        assert!(chosen(&ui).is_some(), "{example}\n{}", ui.text());
+    }
 }

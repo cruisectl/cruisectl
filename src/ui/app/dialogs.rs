@@ -7,7 +7,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::address::Address;
-use super::all_actions::AllActions;
+use super::all_actions::{AllActions, Step};
 use super::choices::{Choices, Reaction};
 use super::deeds::OpenForm;
 use super::ideas::Ideas;
@@ -302,14 +302,14 @@ impl App {
                 }
             },
             Some(Dialog::All(all)) => match all.on_key(event, now) {
-                Picked::Nothing => Vec::new(),
-                Picked::Closed => {
+                Step::Nothing => Vec::new(),
+                Step::Closed => {
                     self.dialogs.pop_front();
                     Vec::new()
                 }
-                Picked::Target(target, subject) => {
+                Step::Chosen(chosen) => {
                     self.dialogs.pop_front();
-                    self.on_action(target, &subject)
+                    self.on_action(*chosen)
                 }
             },
             Some(Dialog::Story(_)) => self.on_story_key(event),
