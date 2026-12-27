@@ -70,6 +70,8 @@ struct Row<'a> {
     repo: String,
     /// The user's ID on GitHub.
     me: Option<&'a String>,
+    /// The group in one word, for the filter.
+    status: &'static str,
 }
 
 impl Entry for Row<'_> {
@@ -274,13 +276,16 @@ fn draw_details(frame: &mut Frame, area: Rect, view: &View, row: &Row) {
 /// a newer run has replaced.
 fn groups(s: &Snapshot, midnight: Timestamp) -> Vec<Group<Row<'_>>> {
     let repos: BTreeSet<&str> = s.runs.iter().map(|run| run.repo.as_str()).collect();
-    let group = |name: &str, empty, belongs: &dyn Fn(&Run) -> bool| {
+    let group = |name: &str, status, empty, belongs: &dyn Fn(&Run) -> bool| {
         let mut runs: Vec<&Run> = s.runs.iter().filter(|run| belongs(run)).collect();
         runs.sort_by_key(|run| std::cmp::Reverse((run.at, run.id)));
         Group {
             name: name.into(),
             note: runs.len().to_string(),
-            entries: runs.into_iter().map(|run| row(s, run, &repos)).collect(),
+            entries: runs
+                .into_iter()
+                .map(|run| row(s, run, status, &repos))
+                .collect(),
             empty: freshness::or_unread(s, empty),
         }
     };
@@ -289,15 +294,20 @@ fn groups(s: &Snapshot, midnight: Timestamp) -> Vec<Group<Row<'_>>> {
     let goes_on = [RunState::Running, RunState::Queued, RunState::Other];
     let is_running = |run: &Run| goes_on.contains(&run.state);
     let mut groups = vec![
-        group("Failed", "Nothing failed.", &|run| {
+        group("Failed", "failed", "Nothing failed.", &|run| {
             run.state.has_failed() && !index.is_superseded(run)
         }),
-        group("Waiting for approval", "Nothing is waiting.", &|run| {
-            let waits = [RunState::WaitingForApproval, RunState::ActionRequired];
-            waits.contains(&run.state)
-        }),
-        group("Running", "Nothing is running.", &is_running),
-        group("Passed today", "Nothing passed yet.", &|run| {
+        group(
+            "Waiting for approval",
+            "waiting",
+            "Nothing is waiting.",
+            &|run| {
+                let waits = [RunState::WaitingForApproval, RunState::ActionRequired];
+                waits.contains(&run.state)
+            },
+        ),
+        group("Running", "running", "Nothing is running.", &is_running),
+        group("Passed today", "passed", "Nothing passed yet.", &|run| {
             run.state == RunState::Passed && run.at >= midnight
         }),
     ];
@@ -326,7 +336,7 @@ fn name_events(groups: &mut [Group<Row>]) {
     }
 }
 
-fn row<'a>(s: &'a Snapshot, run: &'a Run, repos: &BTreeSet<&str>) -> Row<'a> {
+fn row<'a>(s: &'a Snapshot, run: &'a Run, status: &'static str, repos: &BTreeSet<&str>) -> Row<'a> {
     let pr = run.pr.as_ref();
     let known = s.prs.iter().find(|known| Some(&known.id) == pr);
     let story = known.and_then(|pr| Some((pr, pr.story.as_ref()?)));
@@ -342,6 +352,7 @@ fn row<'a>(s: &'a Snapshot, run: &'a Run, repos: &BTreeSet<&str>) -> Row<'a> {
         event: None,
         repo: short_repo(&run.repo, repos),
         me: s.github_me.as_ref().map(|me| &me.id),
+        status,
     }
 }
 

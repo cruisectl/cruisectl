@@ -30,16 +30,16 @@ pub fn hint(keys: &str, what: &'static str, code: KeyCode) -> Hint {
 }
 
 impl Page<'_> {
-    /// Returns the part between the texts and the keys.
-    pub fn draw(&self, frame: &mut Frame, area: Rect, view: &View) -> Rect {
-        view.hits.add(area, Target::Pane(Pane::Dialog));
-        let columns = usize::from(area.width);
-        let about = self.about.iter().flat_map(|text| cut(text, columns));
-        let about: Vec<Line> = about
-            .map(|row| Line::styled(row, view.theme.dim()))
-            .collect();
+    fn about(&self, columns: u16) -> Vec<String> {
+        let rows = self.about.iter();
+        rows.flat_map(|text| cut(text, usize::from(columns)))
+            .collect()
+    }
+
+    /// The title, the texts, a gap, the part for the step itself, the problem and the keys.
+    fn parts(&self, area: Rect) -> [Rect; 6] {
         let row = Constraint::Length(1);
-        let about_rows = u16::try_from(about.len()).unwrap_or(u16::MAX);
+        let about_rows = u16::try_from(self.about(area.width).len()).unwrap_or(u16::MAX);
         let rows = [
             row,
             Constraint::Length(about_rows),
@@ -48,7 +48,23 @@ impl Page<'_> {
             row,
             row,
         ];
-        let [title, text, _, inside, problem, keys] = Layout::vertical(rows).areas(area);
+        Layout::vertical(rows).areas(area)
+    }
+
+    /// The part between the texts and the keys, for whoever needs it before the keys.
+    pub fn inside(&self, area: Rect) -> Rect {
+        self.parts(area)[3]
+    }
+
+    /// Returns the part between the texts and the keys.
+    pub fn draw(&self, frame: &mut Frame, area: Rect, view: &View) -> Rect {
+        view.hits.add(area, Target::Pane(Pane::Dialog));
+        let columns = usize::from(area.width);
+        let [title, text, _, inside, problem, keys] = self.parts(area);
+        let about = self.about(area.width).into_iter();
+        let about: Vec<Line> = about
+            .map(|row| Line::styled(row, view.theme.dim()))
+            .collect();
         frame.render_widget(
             Line::styled(fit(self.title, columns), view.theme.title()),
             title,

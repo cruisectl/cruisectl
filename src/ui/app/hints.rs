@@ -144,6 +144,10 @@ impl App {
                 Hint::new("@me", "Mine", Target::Text("@me")),
             ]);
         }
+        if page.is_some_and(|page| page.id == ScreenId::Pipelines) {
+            // The names of the states stand above the runs. More doesn't fit into 80 columns.
+            hints.push(Hint::new("is:", "State", Target::Text("is:")));
+        }
         hints
     }
 

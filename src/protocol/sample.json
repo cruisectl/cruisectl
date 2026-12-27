@@ -6805,6 +6805,7 @@
             "series": "1",
             "state": "Failed",
             "url": "https://github.com/shop/pay/actions/runs/7",
+            "waits_for": null,
             "workflow": "deploy"
           },
           {
@@ -6823,6 +6824,28 @@
             "series": "1",
             "state": "Failed",
             "url": "https://github.com/shop/pay/actions/runs/7",
+            "waits_for": null,
+            "workflow": "deploy"
+          },
+          {
+            "at": "1970-01-01T00:00:04Z",
+            "attempt": 2,
+            "branch": "main",
+            "event": "push",
+            "head": "a1b2c3",
+            "id": 10,
+            "jobs": [],
+            "pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            },
+            "repo": "shop/pay",
+            "series": "1",
+            "state": "WaitingForApproval",
+            "url": "https://github.com/shop/pay/actions/runs/7",
+            "waits_for": [
+              "production"
+            ],
             "workflow": "deploy"
           }
         ],
@@ -10789,7 +10812,6 @@
           "answer": {
             "Ok": {
               "Failure": {
-                "is_running": true,
                 "is_workflow_broken": true,
                 "jobs": [
                   {
@@ -10998,7 +11020,36 @@
                     }
                   }
                 ],
-                "missing": "Failed"
+                "missing": "Failed",
+                "rest": [
+                  {
+                    "id": 9,
+                    "name": "lint",
+                    "seconds": 31,
+                    "state": "Passed",
+                    "steps": []
+                  }
+                ],
+                "state": "Running",
+                "tests": {
+                  "compared": 3,
+                  "in_part": 1,
+                  "more": 2,
+                  "shown": [
+                    {
+                      "elsewhere": [
+                        {
+                          "at": "1970-01-01T00:00:04Z",
+                          "attempt": 1,
+                          "branch": "main",
+                          "run": 4
+                        }
+                      ],
+                      "more": 1,
+                      "name": "cart::adds"
+                    }
+                  ]
+                }
               }
             }
           },
@@ -11198,6 +11249,181 @@
                     "environment": 5,
                     "may_approve": true,
                     "name": "production",
+                    "new_there": {
+                      "Since": {
+                        "ahead": 3,
+                        "at": "1970-01-01T00:00:05Z",
+                        "behind": 1,
+                        "commits": [
+                          {
+                            "author": "lena",
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          },
+                          {
+                            "author": null,
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          }
+                        ],
+                        "doubt": null,
+                        "from": "a1b2c3"
+                      }
+                    },
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": {
+                      "Since": {
+                        "ahead": 3,
+                        "at": "1970-01-01T00:00:05Z",
+                        "behind": 1,
+                        "commits": [
+                          {
+                            "author": "lena",
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          },
+                          {
+                            "author": null,
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          }
+                        ],
+                        "doubt": "Running",
+                        "from": "a1b2c3"
+                      }
+                    },
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": {
+                      "Since": {
+                        "ahead": 3,
+                        "at": "1970-01-01T00:00:05Z",
+                        "behind": 1,
+                        "commits": [
+                          {
+                            "author": "lena",
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          },
+                          {
+                            "author": null,
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          }
+                        ],
+                        "doubt": "Failed",
+                        "from": "a1b2c3"
+                      }
+                    },
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": {
+                      "Since": {
+                        "ahead": 3,
+                        "at": "1970-01-01T00:00:05Z",
+                        "behind": 1,
+                        "commits": [
+                          {
+                            "author": "lena",
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          },
+                          {
+                            "author": null,
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          }
+                        ],
+                        "doubt": "Ended",
+                        "from": "a1b2c3"
+                      }
+                    },
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": {
+                      "Since": {
+                        "ahead": 3,
+                        "at": "1970-01-01T00:00:05Z",
+                        "behind": 1,
+                        "commits": [
+                          {
+                            "author": "lena",
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          },
+                          {
+                            "author": null,
+                            "sha": "a1b2c3",
+                            "title": "Add card form"
+                          }
+                        ],
+                        "doubt": {
+                          "Unread": 100
+                        },
+                        "from": "a1b2c3"
+                      }
+                    },
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": "First",
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": {
+                      "Unknown": "You're offline."
+                    },
+                    "reviewers": [
+                      "Alex"
+                    ],
+                    "wait_minutes": 10
+                  },
+                  {
+                    "environment": 5,
+                    "may_approve": true,
+                    "name": "production",
+                    "new_there": null,
                     "reviewers": [
                       "Alex"
                     ],

@@ -6,8 +6,8 @@ use ratatui::text::Span;
 
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
-    Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey, Verdict,
-    Wants,
+    Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey,
+    Verdict, Wants,
 };
 use crate::ports::no_connection;
 use crate::ui::Cmd;
@@ -173,6 +173,12 @@ pub fn run_word(state: RunState) -> &'static str {
         RunState::Stale => "never ended",
         RunState::Other => "unknown",
     }
+}
+
+/// What a running job does right now, if that is known.
+pub fn step_text(job: &Job) -> Option<String> {
+    let step = job.current_step()?;
+    Some(format!("{}: {}", run_word(step.state), clean(&step.name)))
 }
 
 /// Whether it goes on only with the user.

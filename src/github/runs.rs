@@ -10,12 +10,13 @@ use serde::de::DeserializeOwned;
 
 use self::memory::Memory;
 use self::raw::{RawJob, RawRun, RawWorkflow};
+use super::deployments;
 use super::error::Failed;
 use super::found::Found;
 use super::pages::Page;
 use super::reader::Reader;
 use crate::clean::clean;
-use crate::domain::{Job, Run};
+use crate::domain::{Job, Run, RunState};
 use crate::ports::RunId;
 
 /// How many of the newest runs to read.
@@ -129,6 +130,9 @@ impl Runs {
             let is_due = |run: &&mut Run| (run.id, run.attempt) == key;
             if let Some(run) = runs.iter_mut().find(is_due) {
                 self.read_jobs(&mut asking, run).await;
+                if run.state == RunState::WaitingForApproval && !asking.is_over() {
+                    run.waits_for = asking.environments(run).await;
+                }
             }
         }
         Ok(ReadRuns {
@@ -281,6 +285,15 @@ impl<'a> Asking<'a> {
         let below = ["runs", &id, "jobs"];
         let jobs = self.all(&below, &[("filter", "latest")], job).await?;
         Ok(jobs.map_or(Jobs::TooMany, |jobs| jobs_of(run, jobs)))
+    }
+
+    /// What the run waits for, or `None` if that stays unknown. Some tokens may not
+    /// read it, and the run waits all the same.
+    async fn environments(&mut self, run: &Run) -> Option<Vec<String>> {
+        match deployments::environments(self.on, self.round.repo, run.id).await {
+            Err(Failed::NotFound | Failed::MissingRight { .. }) => None,
+            read => self.or_trouble(read),
+        }
     }
 
     /// The items of a whole list, or `None` if there are too many. The first page is

@@ -24,7 +24,8 @@ use super::submodules::{hide, index};
 use super::walk::{Place, Unseen};
 use super::work_folder::{WorkFolder, WorkFolders};
 
-const READ_BY_GIT: [&str; 3] = [".gitattributes", ".gitignore", ".gitmodules"];
+/// Git reads these files itself in any folder.
+pub(super) const READ_BY_GIT: [&str; 3] = [".gitattributes", ".gitignore", ".gitmodules"];
 const BEGIN: &[u8] = b"# cruisectl: other repos in this folder. This part is written anew.\n";
 const END: &[u8] = b"# cruisectl: end\n";
 
