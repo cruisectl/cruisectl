@@ -33,7 +33,7 @@ fn judges(objections: &[Option<&str>]) -> Turn {
     Turn::answers(json!({ "checks": checks }))
 }
 
-fn replies(checks: Value) -> Turn {
+fn replies(checks: &Value) -> Turn {
     Turn::answers(json!({ "checks": checks }))
 }
 
@@ -58,7 +58,7 @@ async fn office_with(
 
 /// The user is asked about the second criterion, and the first one is settled.
 async fn disputed(turns: impl IntoIterator<Item = Turn>) -> (Stage, Arc<Team>, WorkId) {
-    let first = [plans(), replies(json!([keeps(2, "It is long.")]))];
+    let first = [plans(), replies(&json!([keeps(2, "It is long.")]))];
     let turns = first.into_iter().chain(turns);
     let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
     let hold = stage.until_held(id).await;
@@ -129,7 +129,7 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
 /// The text of a story comes from others, and so do the words of agents.
 #[tokio::test(start_paused = true)]
 async fn nothing_from_outside_is_an_instruction() {
-    let answers = replies(json!([changes(2, "The receipt")]));
+    let answers = replies(&json!([changes(2, "The receipt")]));
     let turns = [plans(), answers, Turn::builds("+form")];
     let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
     until_built(&stage, id).await;
@@ -152,7 +152,7 @@ async fn nothing_from_outside_is_an_instruction() {
 
 #[tokio::test(start_paused = true)]
 async fn the_agent_that_plans_answers_an_objection_in_its_own_conversation() {
-    let answers = replies(json!([changes(2, "The receipt")]));
+    let answers = replies(&json!([changes(2, "The receipt")]));
     let turns = [plans(), answers, Turn::builds("+form")];
     let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
     until_built(&stage, id).await;
@@ -251,7 +251,7 @@ async fn a_reader_without_a_good_answer_is_asked_once_more_and_then_the_user() {
 
 #[tokio::test(start_paused = true)]
 async fn a_writer_without_a_good_answer_is_asked_once_more_and_then_the_user() {
-    let bad = || replies(json!([{ "number": 2, "check": null, "reason": null }]));
+    let bad = || replies(&json!([{ "number": 2, "check": null, "reason": null }]));
     let judge = judges(&[None, Some("Too short.")]);
     let (stage, team, id) = office_with([judge], [plans(), bad(), bad()]).await;
     stage.until_held(id).await;
@@ -452,7 +452,7 @@ async fn a_failure_of_the_reader_names_its_program() {
 /// The reader isn't the one who has to follow the new story.
 #[tokio::test(start_paused = true)]
 async fn the_writer_hears_of_a_change_once_whoever_read_it_first() {
-    let answers = replies(json!([changes(2, "The receipt")]));
+    let answers = replies(&json!([changes(2, "The receipt")]));
     let turns = [plans(), answers, Turn::builds("+form")];
     let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
     stage.until_step(id, Step::Agree).await;
@@ -497,7 +497,7 @@ async fn a_title_that_only_the_reader_saw_is_known() {
 /// The writer answers for what the user wants, and only it knows that.
 #[tokio::test(start_paused = true)]
 async fn only_the_writer_gets_the_words_of_the_user() {
-    let answers = replies(json!([changes(2, "The receipt")]));
+    let answers = replies(&json!([changes(2, "The receipt")]));
     let team = Team::new([plans(), answers, Turn::builds("+form")]);
     team.change_story(|story| story.criteria = texts(&[VISA, AMEX]));
     let judge = judges(&[None, Some("Too short.")]);
@@ -549,7 +549,7 @@ async fn only_the_open_step_changes_the_list() {
 #[tokio::test(start_paused = true)]
 async fn after_a_crash_the_checks_are_read_again() {
     for step in [Step::Agree, Step::Reply] {
-        let answers = || replies(json!([changes(2, "The receipt")]));
+        let answers = || replies(&json!([changes(2, "The receipt")]));
         let turns = [plans(), answers(), answers(), Turn::builds("+form")];
         let judge = || judges(&[None, Some("Too short.")]);
         let (mut stage, team, id) = office_with([judge(), judge()], turns).await;

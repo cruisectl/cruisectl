@@ -254,16 +254,9 @@ impl Driver {
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
-        // The user can have decided something since the agent was asked. Only here, nothing else
-        // can come in between.
-        let checks = match (event, outcome) {
-            (Some(event), Some(outcome)) => {
-                let (book, about) = (&*self.hub.outside.book, outcome.about_checks.as_ref());
-                settled(book, &before.work, event, about).await?
-            }
-            _ => None,
-        };
-        let (settled, list) = checks.unzip();
+        let (settled, list) = about_checks(&self.hub, &before.work, outcome)
+            .await?
+            .unzip();
         let event = settled.as_ref().or(event);
         let Next { work, order } = match event {
             Some(event) => next(&before.work, event, &rules, now),
@@ -299,10 +292,6 @@ impl Driver {
                 price = prepare(&self.hub, &mut beside, record, work.spent).await;
             }
         }
-        let list = match list.flatten() {
-            None => answered(&*self.hub.outside.book, &before.work, event, &work).await?,
-            list => list,
-        };
         let mut notes = match news {
             News::Outcome(outcome) => outcome.notes.clone(),
             News::Mail(mail) => match &mail.said {
@@ -317,7 +306,9 @@ impl Driver {
             },
             News::Restart => Vec::new(),
         };
-        notes.extend(list.map(|list| (NoteKind::Proof, list)));
+        let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
+        let lists = list.flatten().into_iter().chain(answered);
+        notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };
         let lines = lines(&before.work, event, &saved.work, now);
         let has_changed = saved != *before || !lines.is_empty() || !notes.is_empty();
@@ -490,6 +481,24 @@ impl Drop for Watch {
             self.0.set_busy(self.1, false);
             self.0.set_trouble(self.1, Some(MISTAKE.into()));
         }
+    }
+}
+
+/// The end of a step that is about the checks for the criteria, and their list. The user can
+/// have decided something since the agent was asked, so call it only when the end is saved:
+/// nothing else can come in between then.
+async fn about_checks(
+    hub: &Hub,
+    work: &Work,
+    outcome: Option<&Outcome>,
+) -> Result<Option<(Event, Option<Note>)>, StoreError> {
+    match outcome {
+        Some(Outcome {
+            event,
+            about_checks,
+            ..
+        }) => settled(&*hub.outside.book, work, event, about_checks.as_ref()).await,
+        None => Ok(None),
     }
 }
 

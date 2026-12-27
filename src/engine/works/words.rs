@@ -26,7 +26,9 @@ use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::Effort;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord};
+use crate::domain::work::{
+    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord,
+};
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
@@ -426,35 +428,16 @@ pub(super) fn in_dollars(micro_dollars: u64) -> f64 {
     f64::from(u32::try_from(micro_dollars).unwrap_or(u32::MAX)) / 1e6
 }
 
-#[async_trait]
-impl Script for Words {
-    fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String {
-        let writer = saved.beside.agent.as_deref().unwrap_or_default();
-        match step {
-            step if step.is_by_reviewer() => settings.reviewer_of(&saved.work.repo, writer).into(),
-            _ => writer.into(),
-        }
-    }
-
-    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
+impl Words {
+    /// The one that writes plans, builds or repairs.
+    async fn writer_job(
+        &self,
+        saved: &SavedWork,
+        record: &StepRecord,
+        conversation: Conversation,
+    ) -> Result<Assignment, NoJob> {
         let step = record.step;
-        let Before {
-            conversation: Some(conversation),
-            told: open,
-            ..
-        } = &record.before
-        else {
-            return Ok(not_yet()?);
-        };
-        match step {
-            Step::Review => return self.review_job(saved, record, *conversation).await,
-            Step::Agree => return self.judge_job(saved, record, *conversation).await,
-            Step::Reply => return self.reply_job(saved, record, *conversation).await,
-            _ => {}
-        }
-        if !matches!(step, Step::Plan | Step::Build | Step::Fix) {
-            return Ok(not_yet()?);
-        }
+        let open = &record.before.told;
         let wanted = Wanted::of(open, saved.beside.weakened.as_deref(), step)?;
         // Without a yes of the settings, nothing else is even read.
         let means = self.sources.means(saved, step).await?;
@@ -533,7 +516,7 @@ impl Script for Words {
         Ok(Assignment {
             job: StepJob {
                 choice: means.choice,
-                conversation: *conversation,
+                conversation,
                 rights: if step == Step::Plan {
                     Rights::Read
                 } else {
@@ -549,6 +532,32 @@ impl Script for Words {
                 .map(|fix| Given::Fix(fix.given))
                 .or(to_check.map(Given::Checks)),
         })
+    }
+}
+
+#[async_trait]
+impl Script for Words {
+    fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String {
+        let writer = saved.beside.agent.as_deref().unwrap_or_default();
+        match step {
+            step if step.is_by_reviewer() => settings.reviewer_of(&saved.work.repo, writer).into(),
+            _ => writer.into(),
+        }
+    }
+
+    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
+        let Some(conversation) = record.before.conversation else {
+            return Ok(not_yet()?);
+        };
+        match record.step {
+            Step::Review => self.review_job(saved, record, conversation).await,
+            Step::Agree => self.judge_job(saved, record, conversation).await,
+            Step::Reply => self.reply_job(saved, record, conversation).await,
+            Step::Plan | Step::Build | Step::Fix => {
+                self.writer_job(saved, record, conversation).await
+            }
+            _ => Ok(not_yet()?),
+        }
     }
 
     async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob> {
