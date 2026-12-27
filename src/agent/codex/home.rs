@@ -58,7 +58,7 @@ impl StepHome {
 pub(super) fn open(
     data_dir: &Path,
     folder: &str,
-    company: PathBuf,
+    company: &Path,
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::Codex)?;
     let all = folders.lock()?;
@@ -75,7 +75,7 @@ pub(super) fn open(
         folder: own,
         _lock: lock.clone(),
     };
-    match fill(&step.folder, &key, &settings(folder), &company) {
+    match fill(&step.folder, &key, &settings(folder), company) {
         Ok(home) => {
             let home = AgentHome {
                 lock: Some(lock),
