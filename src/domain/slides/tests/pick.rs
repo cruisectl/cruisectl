@@ -1,19 +1,19 @@
 use super::*;
 
-fn picked(material: &Material) -> Vec<(String, Reason)> {
+fn picked(material: &DemoMaterial) -> Vec<(String, SlideReason)> {
     let picks = suggest(material).picks.into_iter();
     picks.map(|pick| (pick.key.0, pick.reason)).collect()
 }
 
-fn with_goal(goal: &str, stories: Vec<Candidate>) -> Material {
-    Material {
+fn with_goal(goal: &str, stories: Vec<DemoStory>) -> DemoMaterial {
+    DemoMaterial {
         goal: Some(goal.into()),
         ..material(stories)
     }
 }
 
 /// The reason of the first story, which has two others beside it.
-fn reason_of(goal: &str, story: Candidate) -> Option<Reason> {
+fn reason_of(goal: &str, story: DemoStory) -> Option<SlideReason> {
     let key = story.story.key.clone();
     let others = [done("X-8", "Alpha"), done("X-9", "Beta")];
     let stories = [story].into_iter().chain(others).collect();
@@ -22,15 +22,15 @@ fn reason_of(goal: &str, story: Candidate) -> Option<Reason> {
     pick.map(|pick| pick.reason)
 }
 
-fn of_kind(kind: &str, candidate: Candidate) -> Candidate {
-    Candidate {
+fn of_kind(kind: &str, candidate: DemoStory) -> DemoStory {
+    DemoStory {
         kind: kind.into(),
         ..candidate
     }
 }
 
-fn sized(key: &str, points: f32) -> Candidate {
-    Candidate {
+fn sized(key: &str, points: f32) -> DemoStory {
+    DemoStory {
         points: Some(points),
         ..done(key, key)
     }
@@ -40,7 +40,7 @@ fn large(points: &[f32]) -> usize {
     let stories = points.iter().enumerate();
     let stories = stories.map(|(at, points)| sized(&format!("X-{at}"), *points));
     let picked = picked(&material(stories.collect()));
-    let is_large = |(_, reason): &&(String, Reason)| *reason == Reason::Large;
+    let is_large = |(_, reason): &&(String, SlideReason)| *reason == SlideReason::Large;
     picked.iter().filter(is_large).count()
 }
 
@@ -75,11 +75,11 @@ fn the_reasons_have_an_order_and_then_the_rank_decides() {
         of_kind("Story", done("PAY-4", "Print a bill")),
         done("PAY-5", "Pay by credit card"),
         open("PAY-6", "Later"),
-        Candidate {
+        DemoStory {
             points: Some(1.0),
             ..open("PAY-7", "Later too")
         },
-        Candidate {
+        DemoStory {
             points: Some(1.0),
             ..open("PAY-8", "Much later")
         },
@@ -87,10 +87,10 @@ fn the_reasons_have_an_order_and_then_the_rank_decides() {
     let picked = picked(&with_goal("Customers pay by card", stories));
     let picked: Vec<_> = picked.iter().map(|(key, why)| (&key[..], *why)).collect();
     let expected = [
-        ("PAY-5", Reason::ServesGoal),
-        ("PAY-3", Reason::UsersNotice),
-        ("PAY-4", Reason::UsersNotice),
-        ("PAY-2", Reason::Large),
+        ("PAY-5", SlideReason::ServesGoal),
+        ("PAY-3", SlideReason::UsersNotice),
+        ("PAY-4", SlideReason::UsersNotice),
+        ("PAY-2", SlideReason::Large),
     ];
     assert_eq!(picked, expected);
 }
@@ -108,7 +108,8 @@ fn at_most_five_are_picked() {
 fn without_a_goal_there_are_still_three_picks_with_a_reason() {
     let story = |at| done(&format!("PAY-{at}"), "Something");
     let picked = picked(&material((1..=9).map(story).collect()));
-    let expected = ["PAY-1", "PAY-2", "PAY-3"].map(|key| (key.to_string(), Reason::LittleElse));
+    let expected =
+        ["PAY-1", "PAY-2", "PAY-3"].map(|key| (key.to_string(), SlideReason::LittleElse));
     assert_eq!(picked, expected);
 }
 
@@ -165,76 +166,163 @@ fn stories_that_could_not_be_read_are_not_taken_for_none() {
 fn a_story_serves_the_goal_if_it_shares_two_words_with_it() {
     let goal = "Customers can pay with their credit card";
     let of = |title: &str| reason_of(goal, done("PAY-1", title));
-    assert_eq!(of("Card payments for customers"), Some(Reason::ServesGoal));
-    assert_eq!(of("Card with a photo"), Some(Reason::LittleElse));
+    assert_eq!(
+        of("Card payments for customers"),
+        Some(SlideReason::ServesGoal)
+    );
+    assert_eq!(of("Card with a photo"), Some(SlideReason::LittleElse));
     // Small words and those of every goal don't count, nor does one word twice.
     assert_eq!(
         of("Users can log in with their phone"),
-        Some(Reason::LittleElse)
+        Some(SlideReason::LittleElse)
     );
-    assert_eq!(of("Card to card"), Some(Reason::LittleElse));
+    assert_eq!(of("Card to card"), Some(SlideReason::LittleElse));
     let story = done("PAY-1", "Switch from red to blue");
     let reason = reason_of("Move from paper to cards", story);
-    assert_eq!(reason, Some(Reason::LittleElse));
+    assert_eq!(reason, Some(SlideReason::LittleElse));
 }
 
 #[test]
 fn the_same_word_twice_in_the_goal_counts_once() {
     let story = done("PAY-1", "Card for card holders");
     let reason = reason_of("Card, card and more cards for the shop", story);
-    assert_eq!(reason, Some(Reason::LittleElse));
+    assert_eq!(reason, Some(SlideReason::LittleElse));
 }
 
 #[test]
 fn a_goal_of_one_word_needs_only_that_word() {
     let of = |title: &str| reason_of("The checkout", done("PAY-1", title));
-    assert_eq!(of("Faster checkout"), Some(Reason::ServesGoal));
-    assert_eq!(of("Faster start"), Some(Reason::LittleElse));
+    assert_eq!(of("Faster checkout"), Some(SlideReason::ServesGoal));
+    assert_eq!(of("Faster start"), Some(SlideReason::LittleElse));
 }
 
 #[test]
 fn a_goal_without_a_telling_word_fits_nothing() {
     for goal in ["", "  ", "We can do more", "!?"] {
         let reason = reason_of(goal, done("PAY-1", "We can do more"));
-        assert_eq!(reason, Some(Reason::LittleElse), "{goal}");
+        assert_eq!(reason, Some(SlideReason::LittleElse), "{goal}");
     }
 }
 
 #[test]
 fn the_epic_and_each_criterion_can_serve_the_goal_too() {
     let goal = "Customers pay by card";
-    let epic = Candidate {
+    let epic = DemoStory {
         epic: Some("Card payments".into()),
         ..done("PAY-1", "Tidy up")
     };
-    assert_eq!(reason_of(goal, epic), Some(Reason::ServesGoal));
-    let criteria = |criteria: &[&str]| Candidate {
+    assert_eq!(reason_of(goal, epic), Some(SlideReason::ServesGoal));
+    let criteria = |criteria: &[&str]| DemoStory {
         criteria: criteria.iter().map(|&text| text.into()).collect(),
         ..done("PAY-1", "Tidy up")
     };
     let one = criteria(&["It is fast", "A customer sees the card"]);
-    assert_eq!(reason_of(goal, one), Some(Reason::ServesGoal));
+    assert_eq!(reason_of(goal, one), Some(SlideReason::ServesGoal));
     let apart = criteria(&["A customer waits", "The card is blue"]);
-    assert_eq!(reason_of(goal, apart), Some(Reason::LittleElse));
+    assert_eq!(reason_of(goal, apart), Some(SlideReason::LittleElse));
 }
 
 #[test]
 fn a_goal_can_name_the_story() {
     let of = |goal: &str| reason_of(goal, done("PAY-1", "Tidy up"));
-    assert_eq!(of("Finish PAY-1, then rest"), Some(Reason::ServesGoal));
-    assert_eq!(of("finish pay-1"), Some(Reason::ServesGoal));
-    assert_eq!(of("Finish PAY-12"), Some(Reason::LittleElse));
-    assert_eq!(of("Finish XPAY-1"), Some(Reason::LittleElse));
+    assert_eq!(of("Finish PAY-1, then rest"), Some(SlideReason::ServesGoal));
+    assert_eq!(of("finish pay-1"), Some(SlideReason::ServesGoal));
+    assert_eq!(of("Finish PAY-12"), Some(SlideReason::LittleElse));
+    for other in ["XPAY-1", "MY_PAY-1", "MY-PAY-1", "PAY-1b", "PAY-"] {
+        let reason = of(&format!("Finish {other}"));
+        assert_eq!(reason, Some(SlideReason::LittleElse), "{other}");
+    }
+}
+
+/// On a board of GitHub issues, keys have another form.
+#[test]
+fn a_goal_can_name_an_issue() {
+    let of = |goal: &str| reason_of(goal, done("shop/pay#12", "Tidy up"));
+    assert_eq!(of("Finish Shop/Pay#12."), Some(SlideReason::ServesGoal));
+    assert_eq!(of("Finish shop/pay#120"), Some(SlideReason::LittleElse));
+    assert_eq!(of("Finish my-shop/pay#12"), Some(SlideReason::LittleElse));
+}
+
+#[test]
+fn keys_of_any_form_are_fine() {
+    let stories = ["x.pay-1", "pay-1", "12", "", "pay"].map(|key| done(key, "Tidy up"));
+    let goal = "Finish x.pay-2, 12, pay and ü-1";
+    let picks = suggest(&with_goal(goal, stories.into())).picks;
+    assert_eq!(picks.len(), 3);
+    // Without a number it is a word.
+    let stories = vec![done("card", "Tidy up"), done("PAY-1", "Send a card")];
+    let picked = picked(&with_goal("The card", stories));
+    let expected = [
+        ("PAY-1".to_string(), SlideReason::ServesGoal),
+        ("card".to_string(), SlideReason::LittleElse),
+    ];
+    assert_eq!(picked, expected);
+}
+
+#[test]
+fn filler_words_do_not_serve_the_goal() {
+    let cases = [
+        (
+            "Customers see what they owe and when it is due",
+            "It says what went wrong when a job fails",
+        ),
+        (
+            "Customers pay by card or by phone if they like",
+            "It stops if the disk or the network fails",
+        ),
+        (
+            "Kunden können auch per Karte bezahlen oder überweisen",
+            "Auch leer oder kaputt",
+        ),
+        (
+            "Customers don't wait and it's safe",
+            "It doesn't end, and that's it",
+        ),
+    ];
+    for (goal, criterion) in cases {
+        let story = DemoStory {
+            criteria: vec![criterion.into()],
+            ..done("PAY-1", "Tidy up")
+        };
+        let reason = reason_of(goal, story);
+        assert_eq!(reason, Some(SlideReason::LittleElse), "{goal}");
+    }
+}
+
+#[test]
+fn a_key_is_no_word_of_the_goal() {
+    let of = |goal: &str, key: &str, criterion: &str| {
+        let story = DemoStory {
+            criteria: vec![criterion.into()],
+            ..done(key, "Tidy up")
+        };
+        reason_of(goal, story)
+    };
+    for (goal, key, criterion) in [
+        ("Finish PAY-12", "PAY-1", "It pays for 12 months"),
+        ("Finish pay-12/PAY-13", "PAY-1", "It pays for 12 months"),
+        ("Finish shop/pay#12", "shop/pay#1", "The shop pays 12 times"),
+        ("Finish #12", "shop/pay#1", "It lasts 12 months"),
+        ("Finish PAY-12 and #13", "PAY-1", "It pays for 12 months"),
+        // Nor of a story.
+        ("The shop pays 12 people", "PAY-1", "It is like PAY-12"),
+    ] {
+        let reason = of(goal, key, criterion);
+        assert_eq!(reason, Some(SlideReason::LittleElse), "{goal}");
+    }
+    // The other words still count.
+    let reason = of("Finish PAY-12 and the dark mode", "PAY-1", "A dark mode");
+    assert_eq!(reason, Some(SlideReason::ServesGoal));
 }
 
 #[test]
 fn users_notice_a_story_but_no_bug_and_no_task() {
     let of = |kind: &str| reason_of("", of_kind(kind, done("PAY-1", "Tidy up")));
     for kind in ["Story", "story", " User Story ", "Feature", "New Feature"] {
-        assert_eq!(of(kind), Some(Reason::UsersNotice), "{kind}");
+        assert_eq!(of(kind), Some(SlideReason::UsersNotice), "{kind}");
     }
     for kind in ["Bug", "Task", "Sub-task", "Technical story", ""] {
-        assert_eq!(of(kind), Some(Reason::LittleElse), "{kind}");
+        assert_eq!(of(kind), Some(SlideReason::LittleElse), "{kind}");
     }
 }
 
@@ -259,23 +347,23 @@ fn an_estimate_that_is_no_size_does_not_count() {
 
 #[test]
 fn open_stories_count_for_what_is_large() {
-    let small = |key| Candidate {
-        state: State::Open,
+    let small = |key| DemoStory {
+        state: StoryState::Open,
         ..sized(key, 2.0)
     };
     let stories = vec![sized("X-1", 5.0), small("X-2"), small("X-3")];
-    assert_eq!(picked(&material(stories))[0].1, Reason::Large);
+    assert_eq!(picked(&material(stories))[0].1, SlideReason::Large);
 }
 
 #[test]
 fn every_reason_has_a_text() {
     let texts = [
-        Reason::ServesGoal,
-        Reason::UsersNotice,
-        Reason::Large,
-        Reason::LittleElse,
+        SlideReason::ServesGoal,
+        SlideReason::UsersNotice,
+        SlideReason::Large,
+        SlideReason::LittleElse,
     ]
-    .map(Reason::text);
+    .map(SlideReason::text);
     let expected = [
         "Fits the goal of the sprint",
         "A story that users may notice",

@@ -1,8 +1,11 @@
 //! Which finished stories are worth a slide.
 
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
-use super::{Candidate, Material, State};
+use super::fillers::is_filler;
+use super::{DemoMaterial, DemoStory, StoryState};
 use crate::domain::StoryKey;
 use crate::domain::likeness::{is_same_topic, topics};
 
@@ -12,33 +15,25 @@ const MOST: usize = 5;
 const LEAST: usize = 3;
 /// One shared word is in many stories.
 const SHARED_WORDS: usize = 2;
-/// Words in small letters that are in the goal of any sprint, in English and German.
-const COMMON: [&str; 46] = [
-    "able", "can", "could", "do", "done", "finish", "first", "get", "goal", "have", "it", "its",
-    "make", "more", "must", "new", "no", "not", "should", "so", "sprint", "story", "stories",
-    "that", "this", "user", "users", "want", "we", "will", "work", "you", "your", "benutzer",
-    "ist", "kann", "können", "neu", "neue", "nicht", "nutzer", "sie", "sind", "soll", "wir",
-    "ziel",
-];
 /// How Jira calls what is there for users, in small letters.
 const FOR_USERS: [&str; 4] = ["story", "user story", "feature", "new feature"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pick {
     pub key: StoryKey,
-    pub reason: Reason,
+    pub reason: SlideReason,
 }
 
 /// Why a story is worth a slide. If several are true, the first one here is taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum Reason {
+pub enum SlideReason {
     ServesGoal,
     UsersNotice,
     Large,
     LittleElse,
 }
 
-impl Reason {
+impl SlideReason {
     pub fn text(self) -> &'static str {
         match self {
             Self::ServesGoal => "Fits the goal of the sprint",
@@ -58,10 +53,10 @@ pub struct Suggestion {
 }
 
 /// Three to five finished stories, or all if there are fewer.
-pub fn suggest(material: &Material) -> Suggestion {
-    let goal = Goal::of(material.goal.as_deref().unwrap_or_default());
-    let is_done = |candidate: &&Candidate| candidate.state == State::Done;
-    let done: Vec<&Candidate> = material.stories.iter().filter(is_done).collect();
+pub fn suggest(material: &DemoMaterial) -> Suggestion {
+    let goal = SprintGoal::of(material);
+    let is_done = |candidate: &&DemoStory| candidate.state == StoryState::Done;
+    let done: Vec<&DemoStory> = material.stories.iter().filter(is_done).collect();
     let mut picks: Vec<Pick> = done
         .iter()
         .map(|candidate| Pick {
@@ -73,7 +68,7 @@ pub fn suggest(material: &Material) -> Suggestion {
     picks.sort_by_key(|pick| pick.reason);
     let telling = picks
         .iter()
-        .filter(|pick| pick.reason != Reason::LittleElse);
+        .filter(|pick| pick.reason != SlideReason::LittleElse);
     let wanted = telling.count().clamp(LEAST, MOST);
     picks.truncate(wanted);
     Suggestion {
@@ -82,21 +77,21 @@ pub fn suggest(material: &Material) -> Suggestion {
     }
 }
 
-fn reason(candidate: &Candidate, goal: &Goal, all: &[Candidate]) -> Reason {
+fn reason(candidate: &DemoStory, goal: &SprintGoal, all: &[DemoStory]) -> SlideReason {
     let kind = candidate.kind.trim().to_lowercase();
     if goal.is_served_by(candidate) {
-        Reason::ServesGoal
+        SlideReason::ServesGoal
     } else if FOR_USERS.contains(&kind.as_str()) {
-        Reason::UsersNotice
+        SlideReason::UsersNotice
     } else if is_large(candidate, all) {
-        Reason::Large
+        SlideReason::Large
     } else {
-        Reason::LittleElse
+        SlideReason::LittleElse
     }
 }
 
 /// Whether at most a third of the estimated stories are as large as this one.
-fn is_large(candidate: &Candidate, all: &[Candidate]) -> bool {
+fn is_large(candidate: &DemoStory, all: &[DemoStory]) -> bool {
     let Some(size) = size(candidate) else {
         return false;
     };
@@ -105,42 +100,55 @@ fn is_large(candidate: &Candidate, all: &[Candidate]) -> bool {
     as_large * 3 <= sizes.len()
 }
 
-fn size(candidate: &Candidate) -> Option<f32> {
+fn size(candidate: &DemoStory) -> Option<f32> {
     let points = candidate.points;
     points.filter(|points| points.is_finite() && *points > 0.0)
 }
 
-struct Goal {
-    /// In capitals, as keys are.
-    names: Vec<String>,
+struct SprintGoal {
+    /// What the keys of the sprint's stories begin with, in small letters: `pay-` or
+    /// `shop/pay#`.
+    projects: Vec<String>,
+    keys: Vec<String>,
     topics: Vec<String>,
 }
 
-impl Goal {
-    fn of(text: &str) -> Self {
-        let is_name = |c: char| c.is_alphanumeric() || "-_".contains(c);
-        let names = text.split(|c| !is_name(c)).map(str::to_uppercase);
-        let mut own: Vec<String> = Vec::new();
-        for topic in telling(text) {
-            if !own.iter().any(|known| is_same_topic(known, &topic)) {
-                own.push(topic);
+impl SprintGoal {
+    fn of(material: &DemoMaterial) -> Self {
+        // The number of an issue can stand alone.
+        let mut projects = vec!["#".to_string()];
+        for candidate in &material.stories {
+            let key = candidate.story.key.0.to_lowercase();
+            let project = key.trim_end_matches(|c: char| c.is_ascii_digit());
+            if !projects.iter().any(|known| known == project) {
+                projects.push(project.into());
+            }
+        }
+        let text = material.goal.as_deref().unwrap_or_default();
+        let (keys, words) = without_keys(text, &projects);
+        let mut topics: Vec<String> = Vec::new();
+        for topic in telling(&words) {
+            if !topics.iter().any(|known| is_same_topic(known, &topic)) {
+                topics.push(topic);
             }
         }
         Self {
-            names: names.collect(),
-            topics: own,
+            projects,
+            keys,
+            topics,
         }
     }
 
-    fn is_served_by(&self, candidate: &Candidate) -> bool {
-        let key = candidate.story.key.0.to_uppercase();
+    fn is_served_by(&self, candidate: &DemoStory) -> bool {
+        let key = candidate.story.key.0.to_lowercase();
         let texts = [candidate.story.title.as_ref(), candidate.epic.as_ref()];
         let mut texts = texts.into_iter().flatten().chain(&candidate.criteria);
-        self.names.contains(&key) || texts.any(|text| self.fits(text))
+        self.keys.contains(&key) || texts.any(|text| self.fits(text))
     }
 
     fn fits(&self, text: &str) -> bool {
-        let words: Vec<String> = telling(text).collect();
+        let (_, text) = without_keys(text, &self.projects);
+        let words: Vec<String> = telling(&text).collect();
         let is_in = |topic: &&String| words.iter().any(|word| is_same_topic(topic, word));
         let shared = self.topics.iter().filter(is_in).count();
         // The goal can be a single word.
@@ -150,12 +158,42 @@ impl Goal {
 
 fn telling(text: &str) -> impl Iterator<Item = String> {
     let topics = topics(text).into_iter();
-    topics.filter(|topic| !COMMON.contains(&topic.as_str()))
+    topics.filter(|topic| !is_filler(topic))
 }
 
-fn note(material: &Material, done: usize) -> Option<String> {
+/// The keys in a text and the text without them, both in small letters. The parts of a key,
+/// such as `pay` and `12`, aren't words.
+fn without_keys(text: &str, projects: &[String]) -> (Vec<String>, String) {
+    let text = text.to_lowercase();
+    let is_part = |c: char| c.is_alphanumeric() || c == '_';
+    let mut found: Vec<Range<usize>> = Vec::new();
+    for project in projects {
+        for (start, _) in text.match_indices(project.as_str()) {
+            let rest = &text[start + project.len()..];
+            let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+            let has_number = after.len() < rest.len();
+            let is_whole = !text[..start].ends_with(|c| is_part(c) || c == '-');
+            if has_number && is_whole && !after.starts_with(is_part) {
+                found.push(start..text.len() - after.len());
+            }
+        }
+    }
+    found.sort_by_key(|key| key.start);
+    let mut others = String::with_capacity(text.len());
+    let mut from = 0;
+    for key in &found {
+        // Strange keys can lie in each other.
+        others.push_str(text.get(from..key.start).unwrap_or_default());
+        from = key.end;
+    }
+    others.push_str(&text[from..]);
+    let keys = found.into_iter().map(|key| text[key].to_string());
+    (keys.collect(), others)
+}
+
+fn note(material: &DemoMaterial, done: usize) -> Option<String> {
     let stories = material.stories.iter();
-    let unknown = stories.filter(|candidate| candidate.state == State::Unknown);
+    let unknown = stories.filter(|candidate| candidate.state == StoryState::Unknown);
     let unknown = unknown.count();
     let is_cut = material.lacks_stories();
     let is_sure = unknown == 0 && !is_cut;

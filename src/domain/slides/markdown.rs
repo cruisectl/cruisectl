@@ -6,35 +6,39 @@
 use std::fmt::Write as _;
 
 use super::{Deck, PrLine, Slide, lacks_stories};
-use crate::clean::clean_lines;
 use crate::domain::pr_text::is_harmless;
-use crate::domain::report::{StoryLine, one_line};
+use crate::domain::report::{Detail, Missing, StoryLine, Unread, one_line};
 
 /// How many stories of a list fit on the last slide. Its notes have all of them.
 const MOST_IN_LIST: usize = 6;
 
 /// Whether the slides say which stories agents worked on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Agents {
+pub enum AgentsOnSlides {
     Named,
     LeftOut,
 }
 
 impl Deck {
     /// Stories in [`Deck::dropped`] are not named: the user has to know of them before.
-    pub fn markdown(&self, agents: Agents) -> String {
+    pub fn markdown(&self, agents: AgentsOnSlides) -> String {
         let title = Some(one_line(&self.title)).filter(|title| !title.is_empty());
         let mut blocks = vec![heading(title.as_deref().unwrap_or("Demo"))];
         blocks.extend(self.goal.as_deref().and_then(paragraph));
         for slide in &self.slides {
             blocks.extend(slide.blocks(agents));
         }
-        blocks.extend(self.last_slide());
+        blocks.extend(self.last_slide(agents));
         blocks.join("\n\n") + "\n"
     }
 
-    fn last_slide(&self) -> Vec<String> {
-        let has_gaps = !self.unknown.is_empty() || !self.unread.is_empty();
+    fn last_slide(&self, agents: AgentsOnSlides) -> Vec<String> {
+        let mut gaps: Vec<String> = Vec::new();
+        for unread in &self.unread {
+            // Two places can lack the same.
+            gaps.extend(gap(unread, agents).filter(|gap| !gaps.contains(gap)));
+        }
+        let has_gaps = !self.unknown.is_empty() || !gaps.is_empty();
         let title = match (self.slides.is_empty(), self.also.len(), self.next.len()) {
             (true, 0, 0) => "What was done",
             (_, 0, 0) if !has_gaps => return Vec::new(),
@@ -63,7 +67,7 @@ impl Deck {
         for (name, stories) in lists.into_iter().chain([(unknown, &self.unknown)]) {
             notes.extend(titled(name, stories.iter().map(with_link)));
         }
-        let gaps = self.unread.iter().map(|unread| escaped(&unread.text()));
+        let gaps = gaps.iter().map(|gap| escaped(gap));
         notes.extend(titled("Not everything could be read:", gaps));
         blocks.extend(for_speaker(notes));
         blocks
@@ -71,7 +75,7 @@ impl Deck {
 }
 
 impl Slide {
-    fn blocks(&self, agents: Agents) -> Vec<String> {
+    fn blocks(&self, agents: AgentsOnSlides) -> Vec<String> {
         let mut better = lines(&self.better);
         let title = if better.is_empty() {
             one_line(&self.story.key.0)
@@ -90,7 +94,7 @@ impl Slide {
         }
         let details = self.details.iter().filter_map(|text| paragraph(text));
         blocks.extend(list(details));
-        if self.by_agent && agents == Agents::Named {
+        if self.by_agent && agents == AgentsOnSlides::Named {
             blocks.push("Built with a coding agent".into());
         }
         blocks.extend([":::::".into(), "::::: column".into()]);
@@ -117,6 +121,25 @@ impl Slide {
     }
 }
 
+/// `None` if no slide shows what is missing. Where and why can name an agent.
+fn gap(unread: &Unread, agents: AgentsOnSlides) -> Option<String> {
+    let is_shown = match unread.what {
+        Missing::Stories | Missing::PullRequests | Missing::Something | Missing::WhoDidIt => true,
+        Missing::Moves
+        | Missing::Commits
+        | Missing::Reviews
+        | Missing::Answers
+        | Missing::Deployments
+        | Missing::Hours
+        | Missing::RunningTime => false,
+    };
+    let detail = match agents {
+        AgentsOnSlides::Named => Detail::All,
+        AgentsOnSlides::LeftOut => Detail::ForClient,
+    };
+    unread.text(detail).filter(|_| is_shown)
+}
+
 fn heading(text: &str) -> String {
     format!("# {}", escaped(text))
 }
@@ -127,7 +150,6 @@ fn paragraph(text: &str) -> Option<String> {
 }
 
 fn lines(text: &str) -> Vec<String> {
-    let text = clean_lines(text);
     let lines = text.lines().map(one_line);
     lines.filter(|line| !line.is_empty()).collect()
 }
@@ -238,7 +260,7 @@ fn escaped(line: &str) -> String {
 }
 
 /// Where the sign is that makes the start of the line the number of an entry. pandoc also
-/// counts with letters, in Roman numbers and in brackets.
+/// counts with letters, in Roman numbers and in brackets, there also with `#`.
 fn end_of_number(line: &str) -> Option<usize> {
     let first = line.split(' ').next()?;
     let rest = first.strip_suffix(['.', ')'])?;
@@ -246,5 +268,5 @@ fn end_of_number(line: &str) -> Option<usize> {
     let is = |fits: fn(char) -> bool| number.chars().all(fits);
     let is_letter = number.len() == 1 && is(|c| c.is_ascii_alphabetic());
     let is_number = is(|c| c.is_ascii_digit()) || is(|c| "ivxlcdmIVXLCDM".contains(c));
-    (is_letter || is_number).then_some(rest.len())
+    (is_letter || is_number || rest == "(#").then_some(rest.len())
 }

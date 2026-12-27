@@ -9,27 +9,28 @@ use super::PrId;
 use super::report::{Missing, StoryLine, Unread};
 
 mod deck;
+mod fillers;
 mod markdown;
 mod pick;
 #[cfg(test)]
 mod tests;
 
 pub use deck::{Deck, Slide, deck};
-pub use markdown::Agents;
-pub use pick::{Pick, Reason, Suggestion, suggest};
+pub use markdown::AgentsOnSlides;
+pub use pick::{Pick, SlideReason, Suggestion, suggest};
 
 /// What the slides can be about.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Material {
+pub struct DemoMaterial {
     /// The name of the sprint or of the time.
     pub title: String,
     pub goal: Option<String>,
     /// By rank.
-    pub stories: Vec<Candidate>,
+    pub stories: Vec<DemoStory>,
     pub unread: Vec<Unread>,
 }
 
-impl Material {
+impl DemoMaterial {
     fn lacks_stories(&self) -> bool {
         lacks_stories(&self.unread)
     }
@@ -41,7 +42,7 @@ fn lacks_stories(unread: &[Unread]) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Candidate {
+pub struct DemoStory {
     pub story: StoryLine,
     /// The name of its type in Jira.
     pub kind: String,
@@ -52,11 +53,11 @@ pub struct Candidate {
     pub prs: Vec<PrLine>,
     /// Whether an agent worked on it.
     pub by_agent: bool,
-    pub state: State,
+    pub state: StoryState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum State {
+pub enum StoryState {
     Done,
     Open,
     /// Nobody could read it. Such a story is never shown as done.

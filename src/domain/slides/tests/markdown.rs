@@ -33,7 +33,7 @@ fn full() -> Deck {
 }
 
 fn written(deck: &Deck) -> String {
-    deck.markdown(Agents::LeftOut)
+    deck.markdown(AgentsOnSlides::LeftOut)
 }
 
 fn with(change: impl FnOnce(&mut Slide)) -> String {
@@ -138,13 +138,138 @@ Next:
 fn agents_are_named_only_if_wanted() {
     let mut deck = full();
     assert!(!written(&deck).to_lowercase().contains("agent"));
-    let named = deck.markdown(Agents::Named);
+    let named = deck.markdown(AgentsOnSlides::Named);
     assert!(
         named.contains("\n\nBuilt with a coding agent\n\n"),
         "{named}"
     );
     deck.slides[0].by_agent = false;
-    assert_eq!(deck.markdown(Agents::Named), written(&deck));
+    assert_eq!(deck.markdown(AgentsOnSlides::Named), written(&deck));
+}
+
+fn gap(what: Missing) -> Unread {
+    Unread {
+        what,
+        place: Some("Claude's log".into()),
+        why: "The log says: start claude.".into(),
+    }
+}
+
+/// These notes go along with the slides.
+#[test]
+fn a_gap_does_not_name_agents_either() {
+    let about_agents = vec![gap(Missing::WhoDidIt), gap(Missing::RunningTime)];
+    let mut deck = full();
+    deck.unread = about_agents.clone();
+    assert_eq!(written(&deck), written(&full()));
+
+    let mut others = about_agents;
+    others.extend([gap(Missing::Something), gap(Missing::Stories)]);
+    // Two places can lack the same.
+    others.push(gap(Missing::Stories));
+    deck.unread = others;
+    let markdown = written(&deck);
+    let expected = "Not everything could be read:\n\n- Some of the work\n- Stories\n\n:::\n";
+    assert!(markdown.ends_with(expected), "{markdown}");
+
+    let named = deck.markdown(AgentsOnSlides::Named);
+    let expected = "\
+Not everything could be read:
+
+- What was done by agents and what by you in Claude's log: The log says: start claude.
+- Some of the work in Claude's log: The log says: start claude.
+- Stories in Claude's log: The log says: start claude.
+
+:::
+";
+    assert!(named.ends_with(expected), "{named}");
+}
+
+/// Such as the logged time, which no slide shows.
+#[test]
+fn only_gaps_in_what_the_slides_show_are_named() {
+    let mut deck = full();
+    deck.also.clear();
+    deck.next.clear();
+    let without = written(&deck);
+    for what in [
+        Missing::Moves,
+        Missing::Commits,
+        Missing::Reviews,
+        Missing::Answers,
+        Missing::Deployments,
+        Missing::Hours,
+        Missing::RunningTime,
+    ] {
+        deck.unread = vec![gap(what)];
+        assert_eq!(written(&deck), without, "{what:?}");
+        let named = deck.markdown(AgentsOnSlides::Named);
+        assert!(!named.contains("could be read"), "{named}");
+    }
+    for what in [Missing::Stories, Missing::PullRequests, Missing::Something] {
+        deck.unread = vec![gap(what)];
+        assert!(written(&deck).contains("\n\nNot everything could be read.\n"));
+    }
+    deck.unread = vec![gap(Missing::WhoDidIt)];
+    assert_eq!(written(&deck), without);
+    let named = deck.markdown(AgentsOnSlides::Named);
+    assert!(named.contains("\n\nNot everything could be read.\n"));
+}
+
+/// pandoc puts pictures into the file, wherever they are.
+#[test]
+fn no_text_from_outside_is_more_than_text() {
+    let bad = "![x](/some/file)\n\n[y](https://b.example)\n# z";
+    let clean = "![x](/some/file) [y](https://b.example) # z";
+    let story = |title: Option<&str>| StoryLine {
+        key: StoryKey(bad.into()),
+        title: title.map(Into::into),
+        link: None,
+    };
+    let mut slide = slide();
+    slide.story = story(Some(bad));
+    slide.better = String::new();
+    slide.for_whom = bad.into();
+    slide.details = vec![bad.into()];
+    slide.show = "Pay".into();
+    slide.prs[0].pr.repo = bad.into();
+    slide.prs[0].link = None;
+    let deck = Deck {
+        title: bad.into(),
+        goal: Some(bad.into()),
+        slides: vec![slide],
+        also: vec![story(Some(bad))],
+        next: vec![story(None)],
+        unknown: vec![story(Some(bad))],
+        dropped: Vec::new(),
+        unread: vec![Unread {
+            what: Missing::Stories,
+            place: Some(bad.into()),
+            why: bad.into(),
+        }],
+    };
+    let markdown = deck.markdown(AgentsOnSlides::Named);
+    for event in Parser::new_ext(&markdown, Options::all()) {
+        let is_more = matches!(event, Event::Start(Tag::Image { .. } | Tag::Link { .. }));
+        assert!(!is_more, "{event:?}\n{markdown}");
+    }
+    let (headings, texts) = read(&markdown);
+    let last = "What else was done, and what comes next";
+    assert_eq!(headings, [clean, clean, last], "{markdown}");
+    let expected = [
+        clean.to_string(),
+        format!("For {clean}"),
+        clean.to_string(),
+        format!("Story: {clean}"),
+        format!("Pull request: {clean}#7"),
+        format!("{clean} ({clean})"),
+        format!("{clean}: {clean}"),
+        format!("Stories in {clean}: {clean}"),
+    ];
+    for text in expected {
+        let is_there = texts.iter().any(|other| other.starts_with(&text));
+        assert!(is_there, "{text}\n{markdown}");
+    }
 }
 
 #[test]
@@ -242,6 +367,7 @@ fn signs_that_only_pandoc_knows_are_escaped() {
         ("i. x", r"i\. x"),
         ("(12) x", r"(12\) x"),
         ("#. x", r"\#. x"),
+        ("(#) x", r"(#\) x"),
         // One long dash instead of two short ones.
         ("--demo", r"\-\-demo"),
         ("Use --demo", r"Use \-\-demo"),
@@ -436,7 +562,7 @@ fn what_is_not_known_is_in_the_notes() {
         place: Some("shop/pay".into()),
         ..unread_stories()
     }];
-    let markdown = written(&deck);
+    let markdown = deck.markdown(AgentsOnSlides::Named);
     let expected = "\
 Whether these are finished could not be read:
 
@@ -481,7 +607,7 @@ fn a_gap_alone_gets_a_last_slide_too() {
     let markdown = written(&deck);
     let slide = "# What else was done, and what comes next\n\nNot everything could be read.\n";
     assert!(markdown.contains(slide), "{markdown}");
-    assert!(markdown.contains("- Stories: Jira didn't answer.\n"));
+    assert!(markdown.contains("\n\n- Stories\n"));
 }
 
 #[test]

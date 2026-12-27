@@ -85,12 +85,8 @@ pub fn running_time(time: &AgentTime) -> String {
 pub fn gaps(page: &Page, detail: Detail) -> Vec<String> {
     let mut gaps: Vec<String> = Vec::new();
     for unread in &page.unread {
-        let gap = match detail {
-            Detail::All => Some(gap(unread)),
-            Detail::ForClient => for_client(unread.what).map(Into::into),
-        };
         // Several repos can lack the same.
-        gaps.extend(gap.filter(|gap| !gaps.contains(gap)));
+        gaps.extend(unread.text(detail).filter(|gap| !gaps.contains(gap)));
     }
     gaps
 }
@@ -107,9 +103,13 @@ fn gap(unread: &Unread) -> String {
 }
 
 impl Unread {
-    /// What is missing, where and why, in one line. It isn't for a client.
-    pub fn text(&self) -> String {
-        gap(self)
+    /// What is missing, in one line, and only for the user also where and why. `None` if it
+    /// is nothing for a client.
+    pub fn text(&self, detail: Detail) -> Option<String> {
+        match detail {
+            Detail::All => Some(gap(self)),
+            Detail::ForClient => for_client(self.what).map(Into::into),
+        }
     }
 }
 

@@ -15,8 +15,8 @@ fn line(key: &str, title: &str) -> StoryLine {
 }
 
 /// A finished task without anything that stands out.
-fn done(key: &str, title: &str) -> Candidate {
-    Candidate {
+fn done(key: &str, title: &str) -> DemoStory {
+    DemoStory {
         story: line(key, title),
         kind: "Task".into(),
         points: None,
@@ -24,26 +24,26 @@ fn done(key: &str, title: &str) -> Candidate {
         epic: None,
         prs: Vec::new(),
         by_agent: false,
-        state: State::Done,
+        state: StoryState::Done,
     }
 }
 
-fn open(key: &str, title: &str) -> Candidate {
-    Candidate {
-        state: State::Open,
+fn open(key: &str, title: &str) -> DemoStory {
+    DemoStory {
+        state: StoryState::Open,
         ..done(key, title)
     }
 }
 
-fn unknown(key: &str, title: &str) -> Candidate {
-    Candidate {
-        state: State::Unknown,
+fn unknown(key: &str, title: &str) -> DemoStory {
+    DemoStory {
+        state: StoryState::Unknown,
         ..done(key, title)
     }
 }
 
-fn material(stories: Vec<Candidate>) -> Material {
-    Material {
+fn material(stories: Vec<DemoStory>) -> DemoMaterial {
+    DemoMaterial {
         title: "Sprint 12".into(),
         goal: None,
         stories,

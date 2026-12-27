@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Candidate, Material, PrLine, State};
+use super::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::report::{StoryLine, Unread, one_line};
 
 /// How many criteria fit on a slide. The notes have all of them.
@@ -43,7 +43,7 @@ pub struct Slide {
 
 impl Slide {
     /// What is known without anybody writing: the title and the criteria.
-    pub fn of(candidate: &Candidate) -> Self {
+    pub fn of(candidate: &DemoStory) -> Self {
         let title = candidate.story.title.as_deref().map(one_line);
         let title = title.filter(|title| !title.is_empty());
         let title = title.unwrap_or_else(|| one_line(&candidate.story.key.0));
@@ -68,22 +68,27 @@ impl Slide {
 }
 
 /// The slides that the user has chosen, in their order. The material can be newer: a story
-/// that isn't surely done now gets no slide.
-pub fn deck(material: &Material, chosen: Vec<Slide>) -> Deck {
+/// that isn't surely done now gets no slide, and the facts about the others are taken from it.
+pub fn deck(material: &DemoMaterial, chosen: Vec<Slide>) -> Deck {
     let mut slides: Vec<Slide> = Vec::new();
     let mut dropped: Vec<StoryLine> = Vec::new();
-    for slide in chosen {
+    for mut slide in chosen {
         let is_same = |line: &StoryLine| line.key == slide.story.key;
         let mut stories = material.stories.iter();
         let now = stories.find(|candidate| is_same(&candidate.story));
         let is_twice = slides.iter().any(|slide| is_same(&slide.story));
-        if now.is_none_or(|now| now.state != State::Done) {
+        let Some(now) = now.filter(|now| now.state == StoryState::Done) else {
             dropped.push(slide.story);
-        } else if !is_twice {
+            continue;
+        };
+        if !is_twice {
+            slide.story = now.story.clone();
+            slide.prs.clone_from(&now.prs);
+            slide.by_agent = now.by_agent;
             slides.push(slide);
         }
     }
-    let of = |state: State| {
+    let of = |state: StoryState| {
         let stories = material.stories.iter();
         let stories = stories.filter(move |candidate| candidate.state == state);
         stories.map(|candidate| candidate.story.clone())
@@ -92,9 +97,11 @@ pub fn deck(material: &Material, chosen: Vec<Slide>) -> Deck {
     Deck {
         title: material.title.clone(),
         goal: material.goal.clone(),
-        also: of(State::Done).filter(|line| !has_slide(line)).collect(),
-        next: of(State::Open).collect(),
-        unknown: of(State::Unknown).collect(),
+        also: of(StoryState::Done)
+            .filter(|line| !has_slide(line))
+            .collect(),
+        next: of(StoryState::Open).collect(),
+        unknown: of(StoryState::Unknown).collect(),
         unread: material.unread.clone(),
         slides,
         dropped,

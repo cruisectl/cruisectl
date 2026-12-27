@@ -1,6 +1,6 @@
 use super::*;
 
-fn slides(material: &Material, keys: &[&str]) -> Vec<Slide> {
+fn slides(material: &DemoMaterial, keys: &[&str]) -> Vec<Slide> {
     let of = |key: &&str| {
         let mut stories = material.stories.iter();
         let found = stories.find(|candidate| candidate.story.key.0 == **key);
@@ -14,7 +14,7 @@ fn slide_keys(deck: &Deck) -> Vec<&str> {
     slides.map(|slide| slide.story.key.0.as_str()).collect()
 }
 
-fn sprint() -> Material {
+fn sprint() -> DemoMaterial {
     material(vec![
         done("PAY-1", "Pay by card"),
         done("PAY-2", "Print a bill"),
@@ -64,6 +64,33 @@ fn the_order_and_the_texts_of_the_user_stay() {
     assert_eq!(deck.slides[0].better, "Less to look for");
 }
 
+/// The slides may have been chosen some time ago.
+#[test]
+fn a_slide_has_the_newest_facts_about_its_story() {
+    let mut sprint = sprint();
+    let mut chosen = slides(&sprint, &["PAY-1"]);
+    chosen[0].better = "Pay without cash".into();
+    chosen[0].for_whom = "customers".into();
+    chosen[0].details = vec!["In all shops".into()];
+    chosen[0].picture = Some("card.png".into());
+    chosen[0].show = "Pay".into();
+    let pr = PrId {
+        repo: "shop/pay".into(),
+        number: 7,
+    };
+    let now = &mut sprint.stories[0];
+    now.story.link = Some("https://new.example/browse/PAY-1".into());
+    now.by_agent = true;
+    now.prs = vec![PrLine { pr, link: None }];
+    let expected = Slide {
+        story: now.story.clone(),
+        prs: now.prs.clone(),
+        by_agent: true,
+        ..chosen[0].clone()
+    };
+    assert_eq!(deck(&sprint, chosen).slides, [expected]);
+}
+
 #[test]
 fn a_story_gets_only_one_slide() {
     let sprint = sprint();
@@ -94,7 +121,7 @@ fn without_an_agent_a_slide_has_the_title_and_the_criteria() {
         },
         link: None,
     };
-    let candidate = Candidate {
+    let candidate = DemoStory {
         criteria: vec!["It is safe".into(), "It is fast".into()],
         prs: vec![pr.clone()],
         by_agent: true,
@@ -133,7 +160,7 @@ fn a_story_without_a_title_has_its_key() {
 #[test]
 fn many_criteria_are_all_in_the_notes_but_not_on_the_slide() {
     let criteria: Vec<String> = (1..=8).map(|at| format!("Point {at}")).collect();
-    let candidate = Candidate {
+    let candidate = DemoStory {
         criteria: criteria.clone(),
         ..done("PAY-1", "Pay by card")
     };
@@ -144,7 +171,7 @@ fn many_criteria_are_all_in_the_notes_but_not_on_the_slide() {
 
 #[test]
 fn texts_from_outside_are_clean_when_the_user_gets_them() {
-    let candidate = Candidate {
+    let candidate = DemoStory {
         criteria: vec!["one\ntwo\u{1b}[31m".into(), " \n ".into()],
         ..done("PAY-1", "Pay\nby \u{202e}card")
     };
