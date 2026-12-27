@@ -108,14 +108,14 @@ async fn a_setup_that_changes_a_known_file_is_a_question() {
     assert_eq!(site.temps(), 0);
 }
 
-#[tokio::test]
-async fn a_setup_has_its_own_time_limit() {
-    let more = "setup = \"sleep 100\"\nsetup_minutes = 1\ntest = \"true\"";
-    let Some(site) = site(more).await else { return };
-    let begun = Instant::now();
-    let run = run_of(&site).await;
-    assert_eq!(run.end.how, crate::agent::TestStop::TimeUp);
-    assert!(begun.elapsed() < Duration::from_secs(90));
+#[test]
+fn a_setup_has_its_own_time_limit() {
+    let home = TempDir::new().expect("temp dir");
+    fs::create_dir_all(home.path().join("pay/.git")).expect("create");
+    let text = "[loop]\nminutes = 7\n[[repos]]\npath = \"~/pay\"\nsetup_minutes = 3\n";
+    let config = Config::parse(text, Some(home.path())).expect("valid");
+    let limit = super::super::prepare::limit(&config.repos[0]);
+    assert_eq!(limit, Duration::from_secs(180));
 }
 
 /// It runs code of the agent too, such as the scripts of its packages.

@@ -110,14 +110,21 @@ impl GitFolders {
         let Some(command) = &repo.prepare.setup else {
             return Ok(Cut::Done(None));
         };
-        let limit = Duration::from_secs(u64::from(repo.prepare.minutes) * 60);
-        let end = self.runner.run_test(place, command, limit, stop).await;
+        let end = self
+            .runner
+            .run_test(place, command, limit(repo), stop)
+            .await;
         let end = end.map_err(|why| Failure {
             why: without_stop(&why),
             again: true,
         })?;
         Ok(ended(command, end, "the setup was")?.map(Some))
     }
+}
+
+/// Its own one: to install everything can take longer than the tests may.
+pub(super) fn limit(repo: &RepoConfig) -> Duration {
+    Duration::from_secs(u64::from(repo.prepare.minutes) * 60)
 }
 
 /// Where the command runs, and the tests.
