@@ -271,6 +271,9 @@ impl NoticedFile {
 /// or say nearly the same. One that says it about another file doesn't bring along what else is
 /// said about that file, and no later one is compared with it. Else they would pull, one after
 /// the other, what has nothing in common into a single group.
+///
+/// Hundreds take some milliseconds, but an agent could make up texts for which they take seconds.
+/// So don't call it where the engine or the screen has to wait for it.
 pub fn groups(all: &[Noticed]) -> Vec<Vec<&Noticed>> {
     let mut all: Vec<&Noticed> = all.iter().collect();
     all.sort_by_key(|it| (it.from.at, it.from.step, it.nth));

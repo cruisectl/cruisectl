@@ -1,5 +1,7 @@
 //! What [`Likeness`](super::Likeness) says, but fast enough to compare hundreds of texts with each
-//! other. Of long ones it only knows the words, and not the letters.
+//! other. Of long ones it only knows the words, and not the letters. Short ones are similar here
+//! if they are there, but the score can be lower: letters count only if they are enough to make
+//! two similar.
 
 use strsim::normalized_damerau_levenshtein;
 
@@ -105,7 +107,7 @@ mod tests {
     use super::super::{Likeness, tidy};
     use super::*;
 
-    const SHORT: [&str; 14] = [
+    const SHORT: [&str; 16] = [
         "Flickers",
         "Flickrs",
         "The menu flickers",
@@ -115,6 +117,8 @@ mod tests {
         "Re-fund but-ton ignores th-emes",
         "Refund button ignores themes",
         "Ignored themes: refund button",
+        "Rechnung wird gerundet",
+        "Rechnugn wrid gerudnet",
         "Support for C++",
         "Support for C#",
         "Pay by invoice",
@@ -185,6 +189,7 @@ mod tests {
         assert_eq!(likeness("of", "by"), None);
         assert_eq!(likeness("Pay", "Pan"), None);
         assert_eq!(likeness("Typo", "Typos"), None);
+        assert_eq!(likeness("Typos", "Typo"), None);
     }
 
     #[test]
