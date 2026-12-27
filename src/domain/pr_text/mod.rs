@@ -37,6 +37,7 @@ mod title;
 pub use accepted::accepted;
 pub use code::fits_as_reason;
 pub use naming::{Naming, name};
+pub(in crate::domain) use ours::is_harmless;
 pub use ours::{PartFacts, our_part};
 pub use part::{PartMissing, add_part, own_part, part_hash, replace_part};
 pub use parts::has_parts;
