@@ -294,6 +294,7 @@ pub fn prs() -> Vec<Pr> {
                 thread: Some(ThreadHead {
                     id: ThreadId("PRRT_1".into()),
                     is_resolved: true,
+                    unread: 0,
                 }),
                 ..remark()
             }]),

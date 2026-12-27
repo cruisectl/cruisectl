@@ -73,6 +73,9 @@ fn may_pass(error: &GitError) -> bool {
     if let GitError::Refused(Refused::Unfinished(why)) = error {
         return may_pass(why);
     }
+    if let GitError::NoNotes { why, .. } = error {
+        return may_pass(why);
+    }
     matches!(
         error,
         GitError::TimedOut

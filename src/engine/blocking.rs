@@ -20,7 +20,8 @@ pub fn within<T: Send + 'static>(
     begin(call)?.recv_timeout(limit).map_err(|_| NoAnswer)
 }
 
-fn begin<T: Send + 'static>(
+/// The same without waiting. The answer comes once it is there.
+pub fn begin<T: Send + 'static>(
     call: impl FnOnce() -> T + Send + 'static,
 ) -> Result<Receiver<T>, NoAnswer> {
     let (sender, result) = channel();
@@ -113,7 +114,7 @@ impl<T: Send + 'static> Repeated<T> {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use std::fs::{self, File};
     use std::io::Write;
     use std::panic::resume_unwind;
@@ -125,7 +126,7 @@ pub(super) mod tests {
 
     /// Whoever reads this file from now on hangs, as with a disk that is gone. So that a
     /// test fails instead of hanging too, each read ends after a while.
-    pub(in crate::engine) fn hang(file: &Path) {
+    pub(crate) fn hang(file: &Path) {
         let _ = fs::remove_file(file);
         mkfifoat(CWD, file, Mode::RUSR | Mode::WUSR).expect("should make a pipe");
         let file = file.to_path_buf();

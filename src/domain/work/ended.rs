@@ -37,6 +37,7 @@ impl Turn<'_> {
             return self.left(work, &record, end);
         }
         let step = record.step;
+        let is_unpriced = step.needs_agent() && spent.micro_dollars.is_none();
         let work = match end {
             StepEnd::Unreachable | StepEnd::Stopped => work,
             // GitHub has answered, so the next outage is another one.
@@ -55,7 +56,17 @@ impl Turn<'_> {
             }
             StepEnd::Failed { why, again } => {
                 let why = why.clone();
-                self.failed(work, &record, Need::StepFailed { step, why }, *again)
+                if *again && is_unpriced {
+                    self.ask_for_price(work, step, why, false)
+                } else {
+                    self.failed(work, &record, Need::StepFailed { step, why }, *again)
+                }
+            }
+            StepEnd::Stalled if is_unpriced => {
+                self.ask_for_price(work, step, "the agent stalled".into(), false)
+            }
+            StepEnd::UsageLimit { .. } if is_unpriced => {
+                self.ask_for_price(work, step, "the agent reached its usage limit".into(), true)
             }
             StepEnd::Stalled => self.failed(work, &record, Need::Stalled(step), true),
             StepEnd::Limit(kind) => {
@@ -182,6 +193,21 @@ impl Turn<'_> {
             open: conflict.into_iter().chain(work.open.clone()).collect(),
             ..work
         })
+    }
+
+    /// The limit can't count such a run, so each new one could spend all that is left.
+    fn ask_for_price(self, work: Work, step: Step, why: String, is_limited: bool) -> Next {
+        let work = Work {
+            step: None,
+            wait: None,
+            ..work
+        };
+        let need = Need::PriceUnknown {
+            step,
+            why,
+            is_limited,
+        };
+        self.ask(work, without_check(step, need))
     }
 
     fn failed(self, work: Work, record: &StepRecord, need: Need, again: bool) -> Next {

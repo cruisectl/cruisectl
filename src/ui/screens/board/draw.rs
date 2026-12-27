@@ -350,6 +350,9 @@ impl Painter<'_> {
             let height = cells(lines.len());
             let place = Rect { y, height, ..area }.intersection(room);
             self.view.hits.add(place, on_card(&column.cards[index].key));
+            if row == Some(index) {
+                self.view.hits.choose(place);
+            }
             self.card(frame, place, lines, row == Some(index));
             y += height + cells(CARD_GAP);
         }

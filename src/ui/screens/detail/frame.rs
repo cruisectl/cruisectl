@@ -87,6 +87,7 @@ impl Detail {
         let text = with_margin(text);
         let (top, bottom) = pager.draw(frame, text, doc, (true, &matches));
         hits.add(text, Target::Pane(Pane::Text));
+        hits.choose(pager.cursor_in(text));
         Pager::place(hits, text, doc, (top, bottom), Target::Row);
         let selected = |row: usize| selection.as_ref().is_some_and(|rows| rows.contains(&row));
         for (index, row) in (top..bottom).zip(text.rows()) {

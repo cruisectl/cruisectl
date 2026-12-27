@@ -230,6 +230,8 @@ async fn by_itself_an_agent_does_not_go_on_on_a_branch_that_can_tell_the_title()
     let outcome = stage.hand_over("feat/older-title").await;
     assert_eq!(outcome, ActionOutcome::Failed(why));
     assert_eq!(stage.snapshot().works, Some(Vec::new()));
+    // That is what the reason tells the user to do.
+    started(&stage.begin_with(yes_to(&offer)).await);
 
     // Another branch wouldn't help this one.
     let gemini = of_repo("").replace("claude", "gemini");

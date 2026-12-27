@@ -24,6 +24,11 @@ pub(super) fn without_check(step: Step, need: Need) -> Need {
     }
     match need {
         Need::StepFailed { why, .. } | Need::GaveUp(why) => Need::NotChecked(why),
+        Need::PriceUnknown {
+            why,
+            is_limited: false,
+            ..
+        } => Need::NotChecked(format!("{why}, and nobody knows what that cost")),
         Need::Stalled(_) => Need::NotChecked("the agent kept stalling".into()),
         Need::StepLimit { kind, .. } => {
             Need::NotChecked(format!("the agent reached its {} limit", limit(kind)))

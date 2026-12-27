@@ -124,6 +124,12 @@ impl Home {
             .collect()
     }
 
+    /// Whether a program with these words in its command runs here.
+    pub fn has_running(&self, command: &str) -> bool {
+        let mut running = self.running().into_iter();
+        running.any(|pid| read(pid, "cmdline").contains(command))
+    }
+
     pub fn engines(&self) -> Vec<Pid> {
         let is_engine = |pid: &Pid| read(*pid, "cmdline").contains("\0engine\0");
         self.running().into_iter().filter(is_engine).collect()
