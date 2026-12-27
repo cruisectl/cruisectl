@@ -1,6 +1,8 @@
 //! Finds the local repos that have a remote on GitHub.
 
 use std::fs;
+use std::io;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use crate::domain::is_github_repo;
@@ -18,39 +20,72 @@ pub struct FoundRepo {
 /// Searches `root` and up to `depth` folders below it, without following links.
 pub fn find_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
     let mut found = Vec::new();
-    search(root, depth, &mut found);
-    found.sort_by(|a, b| a.path.cmp(&b.path));
+    let _ = walk(root, depth, &mut |seen| {
+        if let Seen::Repo(repo) = seen {
+            found.push(repo);
+        }
+        ControlFlow::<()>::Continue(())
+    });
     found
 }
 
-fn search(folder: &Path, depth: usize, found: &mut Vec<FoundRepo>) {
+/// What the search comes across.
+pub(super) enum Seen {
+    Folder,
+    Repo(FoundRepo),
+    /// A folder or the settings of a repo that can't be read.
+    Unread,
+}
+
+/// The same, but tells each step, by the names of the folders. `see` can end it.
+pub(super) fn walk<B>(
+    folder: &Path,
+    depth: usize,
+    see: &mut dyn FnMut(Seen) -> ControlFlow<B>,
+) -> ControlFlow<B> {
+    see(Seen::Folder)?;
     // Not a second working folder of a repo, whose first one is found by itself.
     let git = folder.join(".git");
-    let is_repo = git.symlink_metadata().is_ok_and(|git| git.is_dir());
-    if let Some(github) = is_repo.then(|| remote_in(&git, GITHUB)).flatten() {
-        found.push(FoundRepo {
-            path: folder.to_path_buf(),
-            github,
-        });
-    }
-    if depth == 0 {
-        return;
-    }
-    // A folder that cannot be read is left out.
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        // The type of the entry itself: a link to a folder is not a folder here.
-        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        let name = entry.file_name();
-        let skipped = name
-            .to_str()
-            .is_none_or(|name| name.starts_with('.') || SKIPPED.contains(&name));
-        if is_folder && !skipped {
-            search(&entry.path(), depth - 1, found);
+    if git.symlink_metadata().is_ok_and(|git| git.is_dir()) {
+        match fs::read_to_string(git.join("config")) {
+            Ok(config) => {
+                if let Some(github) = remote_of(&config, GITHUB) {
+                    let path = folder.to_path_buf();
+                    see(Seen::Repo(FoundRepo { path, github }))?;
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => see(Seen::Unread)?,
         }
     }
+    if depth == 0 {
+        return ControlFlow::Continue(());
+    }
+    let Ok(entries) = fs::read_dir(folder) else {
+        return see(Seen::Unread);
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let Ok(entry) = entry else {
+            see(Seen::Unread)?;
+            continue;
+        };
+        // The type of the entry itself: a link to a folder is not a folder here.
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        match entry.file_name().into_string() {
+            Ok(name) if name.starts_with('.') || SKIPPED.contains(&&*name) => {}
+            Ok(name) => names.push(name),
+            // The settings couldn't name it.
+            Err(_) => see(Seen::Unread)?,
+        }
+    }
+    names.sort();
+    for name in names {
+        walk(&folder.join(name), depth - 1, see)?;
+    }
+    ControlFlow::Continue(())
 }
 
 /// `owner/name` of the first remote on this host of GitHub. `None` if the folder has
@@ -70,7 +105,10 @@ pub fn github_remote(folder: &Path, host: &str) -> Option<String> {
 }
 
 fn remote_in(git: &Path, host: &str) -> Option<String> {
-    let config = fs::read_to_string(git.join("config")).ok()?;
+    remote_of(&fs::read_to_string(git.join("config")).ok()?, host)
+}
+
+fn remote_of(config: &str, host: &str) -> Option<String> {
     let mut in_remote = false;
     for line in config.lines().map(str::trim) {
         if line.starts_with('[') {
