@@ -153,6 +153,6 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - If a repo has a `.claude/settings.json`, it can allow Claude Code to do things without asking.
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
 - `:ai`, `:improve` and `:ready` have no sandbox. Hooks that your company sets for these programs can still run and see the texts. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
-- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login or a real Ollama yet.
+- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login yet. With a real Ollama, they have only been tried with small models and small changes.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).

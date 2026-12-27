@@ -106,7 +106,8 @@ async fn what_waits_for_a_story_that_moved_goes_on() {
 
     let moved = moved.await.expect("act");
     assert_eq!(moved, done("Moved PAY-160 to In Review."));
-    let text = "PAY-161: the next change wasn't sent, because the one before it wasn't confirmed.";
+    let text = "PAY-161: the next change wasn't sent, because the one before it wasn't confirmed. \
+        Look at the board, then try again.";
     assert_eq!(refused.await.expect("act"), failed(text));
     assert_eq!(t.column("PAY-161"), "To Do");
 }
