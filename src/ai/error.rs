@@ -18,7 +18,7 @@ pub enum AiError {
     )]
     NotInstalled(Program),
     #[error(
-        "{} isn't logged in. Run `{}` in a terminal.{}",
+        "{} isn't logged in. Run \"{}\" in a terminal.{}",
         program.name(),
         program.login_command(),
         note(*program, left_out).map(|text| format!("\n{text}")).unwrap_or_default()
@@ -29,7 +29,7 @@ pub enum AiError {
     },
     #[error(
         "{} has to log in once for cruisectl, because it runs here with settings of its own. Run \
-         `{command}` in a terminal.{}",
+         \"{command}\" in a terminal.{}",
         program.name(),
         note(*program, left_out).map(|text| format!("\n{text}")).unwrap_or_default()
     )]
@@ -122,7 +122,7 @@ pub enum AiError {
     #[error("{} gave no usable answer. Try again.", .0.name())]
     Unusable(Program),
     #[error(
-        "{} stopped with an error{}. To see why, run `{}` in a terminal.",
+        "{} stopped with an error{}. To see why, run \"{}\" in a terminal.",
         program.name(),
         code.map(|code| format!(" (exit code {code})")).unwrap_or_default(),
         program.command()
@@ -213,7 +213,7 @@ mod tests {
         assert!(
             login
                 .to_string()
-                .ends_with("Run `copilot login` in a terminal.")
+                .ends_with("Run \"copilot login\" in a terminal.")
         );
 
         let once = AiError::LogInOnce {
@@ -223,7 +223,7 @@ mod tests {
         };
         let once = once.to_string();
         let first = once.lines().next().expect("a line");
-        let run = "Run `COPILOT_HOME='/home/alex/a b' copilot login` in a terminal.";
+        let run = "Run \"COPILOT_HOME='/home/alex/a b' copilot login\" in a terminal.";
         assert!(first.ends_with(run), "{first}");
 
         let failed = AiError::Failed {
@@ -231,6 +231,9 @@ mod tests {
             code: None,
         };
         let failed = failed.to_string();
-        assert!(failed.ends_with("run `copilot` in a terminal."), "{failed}");
+        assert!(
+            failed.ends_with("run \"copilot\" in a terminal."),
+            "{failed}"
+        );
     }
 }

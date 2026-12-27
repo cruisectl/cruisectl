@@ -182,7 +182,7 @@ async fn the_next_program_is_never_used_without_a_question() {
         let (question, asked) = consent(a.ask(request.clone()).await);
         assert!(
             question.starts_with(
-                "Claude Code isn't logged in. Run `claude auth login` in a terminal.\n\
+                "Claude Code isn't logged in. Run \"claude auth login\" in a terminal.\n\
                  May GitHub Copilot CLI write"
             ),
             "{question}"
@@ -231,7 +231,7 @@ async fn a_command_to_type_is_apart_from_what_follows_it() {
     let result = ended(a.ask(write(NOTE)).await);
     assert_eq!(
         result.text,
-        "Not created. Claude Code stopped with an error (exit code 1). To see why, run `claude` \
+        "Not created. Claude Code stopped with an error (exit code 1). To see why, run \"claude\" \
          in a terminal. It's a draft in :backlog."
     );
 
@@ -246,7 +246,7 @@ async fn a_command_to_type_is_apart_from_what_follows_it() {
     let result = ended(a.ask(write("Something else")).await);
     assert_eq!(
         result.text,
-        "Not created. Claude Code isn't logged in. Run `claude auth login` in a terminal. GitHub \
-         Copilot CLI isn't logged in. Run `copilot login` in a terminal. It's a draft in :backlog."
+        "Not created. Claude Code isn't logged in. Run \"claude auth login\" in a terminal. GitHub \
+         Copilot CLI isn't logged in. Run \"copilot login\" in a terminal. It's a draft in :backlog."
     );
 }
