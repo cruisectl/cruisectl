@@ -132,6 +132,19 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
 }
 
 #[test]
+fn the_page_has_the_words_with_which_the_form_says_that_code_stays_here() {
+    let part = PAGE
+        .split_once("### Only models on your computer")
+        .unwrap()
+        .1;
+    let part = part.split("\n## ").next().unwrap();
+    let form = include_str!("../src/ui/screens/start_agent/local.rs");
+    let words = form.split_once("const NOBODY_ELSE: &str = \"").unwrap().1;
+    let words = words.split_once("\";").unwrap().0;
+    assert!(part.contains(&format!("\"{words}\"")), "{words}");
+}
+
+#[test]
 fn others_link_to_the_page() {
     for (file, link) in [
         ("README.md", "](docs/data-and-access.md)"),
