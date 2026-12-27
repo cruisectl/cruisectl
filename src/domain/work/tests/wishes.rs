@@ -31,6 +31,9 @@ impl Life {
             _ => Open::Finding(FindingId("other".into())),
         };
         let is_wanted = self.random.bool();
+        // They may have looked before the last change.
+        let left = self.work.left_over().filter(|_| self.random.bool());
+        let points = Vec::new();
         if self.random.u8(..60) == 0 {
             return Wish::Drop;
         }
@@ -59,7 +62,7 @@ impl Life {
                 place: None,
                 is_cut: false,
             }),
-            Wish::Sent,
+            Wish::Sent(Told { left, points }),
         ];
         wishes[self.random.usize(..wishes.len())].clone()
     }

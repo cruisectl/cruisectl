@@ -141,7 +141,7 @@ fn stopping_the_engine_is_no_failed_try() {
 #[test]
 fn a_step_that_is_gone_leaves_no_doubt() {
     let running = until(queued(), Step::Describe);
-    let sent = wish(&running, Wish::Sent).work;
+    let sent = wish(&running, Wish::Sent(Told::default())).work;
     let stopped = send(&sent, &ends(&sent, StepEnd::Stopped)).work;
     let work = send(&stopped, &finds(&stopped, Found::NotDone)).work;
     assert_eq!((work.step, work.wait), (None, None));

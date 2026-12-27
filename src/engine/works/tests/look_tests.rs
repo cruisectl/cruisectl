@@ -272,7 +272,7 @@ async fn nothing_begins_while_an_old_program_may_run() {
 async fn a_merged_pr_ends_the_work_by_itself() {
     let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
     stage.until_phase(ids[0], Phase::Clean).await;
-    stage.wish(ids[0], Wish::Sent).await;
+    stage.wish(ids[0], Wish::Sent(Told::default())).await;
     assert_eq!(stage.work(ids[0]).phase, Phase::WithTeam);
 
     stage.world.truth().prs[0].state = State::Merged(fixtures::at(1));

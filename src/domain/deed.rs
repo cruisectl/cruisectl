@@ -12,11 +12,13 @@ use super::{
 
 mod errand;
 mod question;
+mod sending;
 
 pub use errand::{
     Cancelled, DeedId, Doubt, Ended, Errand, KeptText, MadeItem, StartNames, TextRef,
 };
 pub use question::{Ask, question, question_about};
+pub use sending::told_to;
 
 /// One that is about a certain commit names it. If there is a newer one, GitHub
 /// has to refuse, because nobody looked at that.
@@ -310,5 +312,7 @@ pub enum Made {
     Started(Option<u64>),
 }
 
+#[cfg(test)]
+mod sending_tests;
 #[cfg(test)]
 mod tests;

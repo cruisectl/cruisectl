@@ -266,7 +266,7 @@ pub fn until_clean(work: &Work) -> Work {
 #[test]
 fn a_merge_ends_the_work() {
     let work = until_clean(&checking(queued()));
-    let sent = wish(&work, Wish::Sent).work;
+    let sent = wish(&work, Wish::Sent(Told::default())).work;
     assert_eq!(sent.phase, Phase::WithTeam);
     let is = |pr| Facts { pr, ..facts(&work) };
 

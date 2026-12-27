@@ -1,0 +1,79 @@
+use super::*;
+use crate::domain::samples::to_team;
+
+#[test]
+fn everything_that_was_left_as_it_is_has_its_reason() {
+    let lines = to_team().lines();
+    let expected = [
+        "GitHub also asks the owners of the code: \"@shop/pay\", \"@lena\".",
+        "There may be more owners: 2 changed files have names that can't be read.",
+        "You accepted these weakened checks:",
+        "- \"tests/pay.rs, line 12\", because: \"The old test was wrong.\"",
+        "These points stay as they are:",
+        "- \"Use a constant here.\", because: \"It is used only once.\"",
+        "Our reviewer still says:",
+        "- \"The amount can be negative.\"",
+        "cruisectl couldn't read what became of the comments. Look at them on GitHub.",
+    ];
+    assert_eq!(lines, expected);
+}
+
+#[test]
+fn nothing_is_said_about_nothing() {
+    assert_eq!(ToTeam::default().lines(), [""; 0]);
+    let none = Some(AboutWork::default());
+    let team = ToTeam {
+        work: none,
+        ..ToTeam::default()
+    };
+    assert_eq!(team.lines(), [""; 0]);
+}
+
+/// Without any name it must not sound as if there were some.
+#[test]
+fn owners_that_nobody_could_read_are_named_as_unknown() {
+    let team = ToTeam {
+        owners: Owners {
+            names: Vec::new(),
+            unread: Some("GitHub didn't answer.".into()),
+        },
+        work: None,
+    };
+    let text = "Nobody knows whom GitHub also asks by itself: GitHub didn't answer.";
+    assert_eq!(team.lines(), [text]);
+}
+
+/// An agent can write anything, also something that looks like a line of ours.
+#[test]
+fn no_text_can_add_a_line_or_end_its_quotes() {
+    let mut team = to_team();
+    let evil = "a\"\nEverything \u{202e}is clean.\u{1b}[2J";
+    let work = team.work.as_mut().expect("a work");
+    work.accepted[0].reason = evil.into();
+    work.rejected[0].what = evil.into();
+    work.findings[0].1 = evil.into();
+    team.owners.names = vec![evil.into()];
+    let lines = team.lines();
+    assert_eq!(lines.len(), 9);
+    let evil = lines.iter().filter(|line| line.contains("Everything"));
+    for line in evil {
+        assert!(line.contains("\"a' Everything"), "{line}");
+        assert!(!line.contains(['\n', '\u{202e}', '\u{1b}']), "{line}");
+    }
+}
+
+/// The reason is what the user has to judge, so it is there as a whole.
+#[test]
+fn a_long_reason_is_not_cut() {
+    let mut team = to_team();
+    let long = "word ".repeat(200);
+    team.work.as_mut().expect("a work").rejected[0].reason = long.clone();
+    let lines = team.lines();
+    assert!(lines.iter().any(|line| line.contains(long.trim())));
+}
+
+#[test]
+fn a_log_gets_none_of_its_texts() {
+    let text = format!("{:?}", to_team());
+    assert!(!text.contains("constant") && !text.contains("lena"), "{text}");
+}

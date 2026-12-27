@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use super::{Consent, Deed, Errand, RerunWhat, StartNames};
+use super::{Consent, Deed, Errand, RerunWhat, StartNames, sending};
 use crate::clean::{clean, show_hidden};
 use crate::domain::{
     BAR, Cleanliness, MergeMethod, MergeState, Pr, PrId, ReviewKind, Run, Sha, Snapshot, in_quotes,
@@ -64,13 +64,17 @@ pub fn question_about(errand: &Errand, s: &Snapshot) -> Option<Ask> {
     if let Some(story) = &errand.story {
         ask = ask.map(|text| format!("{text}\n{}", story.text(s)));
     }
-    Some(with_doubts(ask, &errand.deed, s))
+    let notes = sending::notes(errand, s);
+    ask = ask.map(|text| [vec![text], notes].concat().join("\n"));
+    let ask = with_doubts(ask, &errand.deed, s);
+    Some(sending::with_word(ask, &errand.deed, s))
 }
 
 /// The question to ask before the deed, or `None` if it stays on this computer.
 /// Everything else can be seen by others and can't be taken back.
 pub fn question(deed: &Deed, s: &Snapshot) -> Option<Ask> {
-    ask_about(deed, None, s).map(|ask| with_doubts(ask, deed, s))
+    let ask = with_doubts(ask_about(deed, None, s)?, deed, s);
+    Some(sending::with_word(ask, deed, s))
 }
 
 /// All that speaks against the deed, since others rely on it and nobody can take it back.
@@ -135,7 +139,7 @@ fn doubts(id: &PrId, head: &Sha, is_merge: bool, s: &Snapshot) -> Vec<String> {
     all
 }
 
-fn point(what: &impl ToString) -> String {
+pub(super) fn point(what: &impl ToString) -> String {
     format!("- {}", one_line(&what.to_string()))
 }
 
@@ -321,7 +325,7 @@ fn merge(id: &PrId, head: &Sha, base: &str, method: Option<MergeMethod>, s: &Sna
     format!("Merge {name} at {at} into {base} {how}?")
 }
 
-fn find<'a>(id: &PrId, s: &'a Snapshot) -> Option<&'a Pr> {
+pub(super) fn find<'a>(id: &PrId, s: &'a Snapshot) -> Option<&'a Pr> {
     s.prs.iter().find(|pr| pr.id == *id)
 }
 

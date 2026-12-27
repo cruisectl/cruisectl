@@ -298,7 +298,7 @@ fn waits_for_review(work: &Work) -> bool {
 }
 
 /// Whether both are the same point, also at another commit.
-fn is_same(a: &Open, b: &Open) -> bool {
+pub(super) fn is_same(a: &Open, b: &Open) -> bool {
     match (a, b) {
         (Open::Check { name: a, .. }, Open::Check { name: b, .. }) => a == b,
         (Open::Conflict(_), Open::Conflict(_)) => true,

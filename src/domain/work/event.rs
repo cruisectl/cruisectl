@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield,
+    FindingId, LeftOver, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why, Work, Yield,
 };
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
@@ -110,6 +110,15 @@ impl FirstError {
     }
 }
 
+/// What the user knew of a work when they sent it to the team. Anything else is news for
+/// them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Told {
+    pub left: Option<LeftOver>,
+    /// What stood in the way of "clean".
+    pub points: Vec<Open>,
+}
+
 /// What the user wants from a work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Wish {
@@ -152,7 +161,7 @@ pub enum Wish {
     /// The agent has to look into this comment. While one is at work, the next one gets it.
     Pick(Picked),
     /// The user has sent the pull request to the team.
-    Sent,
+    Sent(Told),
     Drop,
 }
 

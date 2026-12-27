@@ -4,9 +4,11 @@
 //! Nothing is pushed then without the user's word, and nothing that the user
 //! wanted or made is dropped without a question or a word about it.
 
+use super::next::is_same;
+use super::points::each_once;
 use super::turn::Turn;
 use super::{
-    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, Step, StepRecord, Work,
+    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, Step, StepRecord, Told, Work,
 };
 
 impl Work {
@@ -105,15 +107,35 @@ impl Turn<'_> {
         self.finish(work, Phase::WithTeam)
     }
 
-    /// The user has sent it, maybe without a thought of what is still open.
-    pub(super) fn sent(self, work: Work) -> Next {
-        let is_answer = matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
-        if is_answer || work.phase == Phase::WithTeam || work.left_over().is_none() {
-            self.leave_it(work)
+    /// The user has sent it. What they didn't know is a question before it is left out.
+    pub(super) fn sent(self, work: Work, told: &Told) -> Next {
+        if work.phase == Phase::WithTeam {
+            return Next::rest(heard(work, told));
+        }
+        let left = work.left_over();
+        if left.is_none() || left == told.left {
+            let next = self.leave_it(work);
+            let work = heard(next.work, told);
+            Next { work, ..next }
         } else {
             self.ask_to_finish(work)
         }
     }
+}
+
+/// The team has it already, and the user knows these points.
+fn heard(work: Work, told: &Told) -> Work {
+    let is_told = |point: &&Open| told.points.iter().any(|told| is_same(told, point));
+    let hold = match work.hold {
+        Some(Hold::Needs(Need::NotCleanWithTeam(new))) => {
+            let news = new.iter().filter(|point| !is_told(point));
+            let news: Vec<Open> = news.cloned().collect();
+            (!news.is_empty()).then_some(Hold::Needs(Need::NotCleanWithTeam(news)))
+        }
+        hold => hold,
+    };
+    let open = each_once(work.open.into_iter().chain(told.points.clone()));
+    Work { open, hold, ..work }
 }
 
 /// Whether people can read it, and the user hasn't said yet that the rest has

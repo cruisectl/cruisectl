@@ -3,6 +3,7 @@
 use uuid::Uuid;
 
 use super::{alex, at, key, pr_id, review_draft, sha, status};
+use crate::domain::work::FindingId;
 use crate::domain::*;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -67,6 +68,7 @@ pub fn errand() -> Errand {
         text: Some(Uuid::nil().into()),
         start: None,
         story: None,
+        team: None,
     }
 }
 
@@ -80,7 +82,28 @@ pub fn team_errand() -> Errand {
     let [story, ..] = to_review();
     Errand {
         story: Some(story),
+        team: Some(to_team()),
         ..ready.into()
+    }
+}
+
+/// Every field, and none is empty.
+pub fn to_team() -> ToTeam {
+    let left = |what: &str, reason: &str| Left {
+        what: what.into(),
+        reason: reason.into(),
+    };
+    ToTeam {
+        owners: Owners {
+            names: vec!["@shop/pay".into(), "@lena".into()],
+            unread: Some("2 changed files have names that can't be read.".into()),
+        },
+        work: Some(AboutWork {
+            accepted: vec![left("tests/pay.rs, line 12", "The old test was wrong.")],
+            rejected: vec![left("Use a constant here.", "It is used only once.")],
+            findings: vec![(FindingId("f1".into()), "The amount can be negative.".into())],
+            unread: vec!["what became of the comments".into()],
+        }),
     }
 }
 
