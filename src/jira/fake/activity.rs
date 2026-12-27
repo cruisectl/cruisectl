@@ -151,7 +151,11 @@ impl Data {
         };
         let mut found: Vec<&Issue> = self.issues.iter().filter(is_found).collect();
         found.sort_by_key(|x| std::cmp::Reverse(x.updated));
+        Some(self.page_of(&found, &asked))
+    }
 
+    /// The token is the place of the next story.
+    fn page_of(&self, found: &[&Issue], asked: &Value) -> Reply {
         let most = asked["maxResults"].as_u64().expect("a number");
         let most = usize::try_from(most).expect("a number").min(self.page);
         let start = asked["nextPageToken"].as_str();
@@ -165,7 +169,7 @@ impl Data {
         if end < found.len() {
             page["nextPageToken"] = json!(end.to_string());
         }
-        Some(Reply::json(200, &page))
+        Reply::json(200, &page)
     }
 
     /// The story with the first of its comments and of its logged time.

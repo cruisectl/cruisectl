@@ -56,7 +56,7 @@ pub(super) async fn read(
     };
     let ask = |what: String| search(asking, query(projects, &what), recent);
     let end = asking.end.min(Instant::now() + PATIENCE);
-    let mine = |what: String| pages(asking, titles_of(query(projects, &what), recent), end);
+    let mine = |what: String| pages(asking, titles_of(&query(projects, &what), recent), end);
     let (moved, (worked, mut touched), all) = tokio::join!(
         mine(days.with_moves()),
         // One after the other, because the board needs a request too.
@@ -177,7 +177,7 @@ fn once(stories: Vec<Touched>) -> Vec<Touched> {
 }
 
 /// A search that only wants the titles, so its answer is small.
-fn titles_of(query: String, recent: &[IssueId]) -> Value {
+fn titles_of(query: &str, recent: &[IssueId]) -> Value {
     let recent = recent.iter().take(MOST_NAMED);
     let recent: Vec<u64> = recent.filter_map(|id| id.0.parse().ok()).collect();
     let mut body = json!({"jql": query, "fields": ["summary"], "maxResults": PAGE});
@@ -189,7 +189,7 @@ fn titles_of(query: String, recent: &[IssueId]) -> Value {
 
 /// Also brings the entries of each story, if Jira can do that at once.
 async fn search(asking: &Asking<'_>, query: String, recent: &[IssueId]) -> Found {
-    let titles = titles_of(query, recent);
+    let titles = titles_of(&query, recent);
     let mut body = titles.clone();
     body["fields"] = json!(["summary", "comment", "worklog"]);
     let end = asking.end.min(Instant::now() + PATIENCE);
