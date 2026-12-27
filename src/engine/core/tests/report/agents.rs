@@ -146,12 +146,14 @@ async fn my_commits_beside_a_session_name_its_agent() {
     let commits = [
         commit(at("2026-12-07T08:00:00Z"), REPO, "a1"),
         commit(later(15), REPO, "b2"),
+        commit(later(30), REPO, "c3"),
     ];
+    t.write_log(&[line(later(31), "start claude", STORY)]);
     t.fake.did_on_github(github(REPO, BRANCH, commits));
 
     let facts = t.report().await;
 
-    assert_eq!(who(&facts), [with_claude(), Who::Me]);
+    assert_eq!(who(&facts), [with_claude(), Who::Me, Who::Me]);
 }
 
 /// Jira knows them under their new keys.
@@ -223,7 +225,28 @@ async fn nobody_waits_long_for_a_new_key() {
     assert_eq!(stories(&facts), [Some(key("OLD-1"))]);
 }
 
-/// Not even the commits of a story that is no longer on the board.
+/// Such as one of another board.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_only_jira_knows_has_commits_too() {
+    let t = synced_engine().await;
+    let story = StoryLine {
+        key: key("OPS-5"),
+        title: Some("Renew the certificate".into()),
+        link: None,
+    };
+    t.fake.did_in_jira(Facts {
+        stories: vec![story],
+        ..Facts::default()
+    });
+    t.fake
+        .did_on_github(github(REPO, "fix/ops-5", [commit(later(0), REPO, "c3")]));
+
+    let facts = t.report().await;
+
+    assert_eq!(stories(&facts), [Some(key("OPS-5"))]);
+}
+
+/// Also if it is no longer on the board.
 #[tokio::test(start_paused = true)]
 async fn the_story_of_a_work_is_known_everywhere() {
     let t = synced_engine().await;

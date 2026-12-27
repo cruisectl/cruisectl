@@ -208,7 +208,9 @@ impl Parts {
         } = &mut self.logged;
         let items = items.iter_mut().chain(undone).chain(&mut self.works.items);
         items.filter_map(|item| item.story.as_mut()).for_each(renew);
-        live.iter_mut().for_each(|live| renew(&mut live.story));
+        for live in live {
+            renew(&mut live.story);
+        }
         let times = self.works.agent_time.iter_mut();
         times.for_each(|time| renew(&mut time.story));
         let traces = self.works.traces.iter_mut();
@@ -242,7 +244,9 @@ impl Parts {
         let mut ours = logged.items;
         ours.append(&mut works.items);
         let names = Names::find(&on_github, &ours, &works.traces);
-        ours.iter_mut().for_each(|item| names.renew_item(item));
+        for item in &mut ours {
+            names.renew_item(item);
+        }
         works.traces.iter_mut().for_each(|x| names.renew_trace(x));
         for item in &mut ours {
             name_environments(&mut item.done, &on_github.facts.items);

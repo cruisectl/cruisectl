@@ -18,7 +18,7 @@ use crate::domain::report::{
 };
 use crate::domain::samples::deeds;
 use crate::domain::work::{
-    Merged, Phase, Spent, Step as LoopStep, StepEnd, StepRecord, Tree, Work, WorkId, Yield,
+    Before, Merged, Phase, Spent, Step as LoopStep, StepEnd, StepRecord, Tree, Work, WorkId, Yield,
 };
 use crate::domain::{
     Actor, Deed, JiraAccount, LogEntry, PrId, ReviewKind, Sha, Stage, StoryKey, Verdict,
@@ -159,7 +159,7 @@ pub fn step(began: Timestamp, step: LoopStep, given: Yield, seconds: u64) -> [St
         id,
         step,
         attempt: 1,
-        before: Default::default(),
+        before: Before::default(),
         began,
         is_left: false,
         is_stopped: false,

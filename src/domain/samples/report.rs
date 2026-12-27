@@ -113,19 +113,6 @@ pub fn report() -> Report {
         minutes: 90,
         source,
     };
-    let missing = [
-        Missing::Stories,
-        Missing::Moves,
-        Missing::Commits,
-        Missing::PullRequests,
-        Missing::Reviews,
-        Missing::Answers,
-        Missing::Deployments,
-        Missing::Hours,
-        Missing::Something,
-        Missing::WhoDidIt,
-        Missing::RunningTime,
-    ];
     let facts = Facts {
         stories: vec![StoryLine {
             key: key(),
@@ -144,16 +131,32 @@ pub fn report() -> Report {
             at: at(5),
             seconds: 60,
         }],
-        unread: missing
-            .map(|what| Unread {
-                what,
-                place: Some(REPO.into()),
-                why: "GitHub didn't answer.".into(),
-            })
-            .into(),
+        unread: unread(),
     };
     Report {
         period: days.expect("two days"),
         facts,
     }
+}
+
+fn unread() -> Vec<Unread> {
+    let missing = [
+        Missing::Stories,
+        Missing::Moves,
+        Missing::Commits,
+        Missing::PullRequests,
+        Missing::Reviews,
+        Missing::Answers,
+        Missing::Deployments,
+        Missing::Hours,
+        Missing::Something,
+        Missing::WhoDidIt,
+        Missing::RunningTime,
+    ];
+    let unread = missing.map(|what| Unread {
+        what,
+        place: Some(REPO.into()),
+        why: "GitHub didn't answer.".into(),
+    });
+    unread.into()
 }

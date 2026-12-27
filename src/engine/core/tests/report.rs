@@ -8,8 +8,8 @@ use super::login::{Two, other_site};
 use super::noted::{BREAK, run_sql};
 use super::*;
 use crate::domain::report::{
-    AgentTime, Done as Did, Facts, Item, Missing, Period, Place, Report, ReportOf, Source, Unread,
-    Who,
+    AgentTime, Done as Did, Facts, Item, Missing, Period, Place, Report, ReportOf, Source,
+    StoryLine, Unread, Who,
 };
 use crate::domain::samples::account;
 use crate::domain::work::{Phase, Step as LoopStep, Yield};
@@ -171,15 +171,22 @@ async fn all_sources_down_is_an_error() {
     let t = synced_engine().await;
     t.write_log(&[line(later(0), "move to Done", STORY)]);
     let refused = |text: &str| PortError::Refused(text.into());
-    t.fake.jira_did.lock().expect("lock").1 = Err(refused("Jira is down."));
-    t.fake.github_did.lock().expect("lock").1 = Err(refused("GitHub is down."));
+    let same = "The network is down.";
+    for (jira, github, why) in [
+        (
+            "Jira is down.",
+            "GitHub is down.",
+            "Jira is down. GitHub is down.",
+        ),
+        (same, same, same),
+    ] {
+        t.fake.jira_did.lock().expect("lock").1 = Err(refused(jira));
+        t.fake.github_did.lock().expect("lock").1 = Err(refused(github));
 
-    let report = t.try_report(days()).await;
+        let report = t.try_report(days()).await;
 
-    assert_eq!(
-        report.expect_err("no report"),
-        "Jira is down. GitHub is down."
-    );
+        assert_eq!(report.expect_err("no report"), why);
+    }
 }
 
 #[tokio::test(start_paused = true)]
