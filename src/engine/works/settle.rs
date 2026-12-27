@@ -93,6 +93,7 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         echo: Echo {
             bot: asked.echo.bot.as_deref().map(clean),
             stranger: asked.echo.stranger.as_deref().map(clean),
+            editor: asked.echo.editor.as_deref().map(clean),
         },
         ..asked
     });

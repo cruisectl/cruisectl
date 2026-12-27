@@ -55,6 +55,7 @@ impl World {
             author: lena(),
             from_ai: true,
             is_bot: true,
+            edited_by: None,
             kind: RemarkKind::Thread,
             at: Timestamp::now(),
             place: None,

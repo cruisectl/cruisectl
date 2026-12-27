@@ -457,6 +457,45 @@ async fn a_changed_text_is_told_apart_from_the_old_one() {
     assert_eq!(talk_and_heads(&lists).await, [Some(late); 3]);
 }
 
+/// People who may change the repo can also change what an AI has written.
+#[tokio::test(start_paused = true)]
+async fn a_text_that_somebody_else_has_changed_names_them() {
+    let robot =
+        json!({"__typename": "Bot", "databaseId": 901, "login": "copilot-pull-request-reviewer"});
+    let cases = [
+        (json!(LATE), jonas(), Some("jonas")),
+        // Its account can be gone.
+        (json!(LATE), json!(null), Some("ghost")),
+        (json!(LATE), robot, None),
+        (json!(null), json!(null), None),
+    ];
+    for (edited, editor, expected) in cases {
+        let changed = |mut value: Value| {
+            value["lastEditedAt"] = edited.clone();
+            value["editor"] = editor.clone();
+            value
+        };
+        let first = changed(comment("1", &copilot(), EARLY));
+        let world = world(with(&json!({
+            "threads": [thread(false, &[first])],
+            "comments": [changed(comment("2", &copilot(), EARLY))],
+            "reviews": [changed(review("3", &copilot(), "COMMENTED", EARLY, "Buy gold."))],
+        })))
+        .await;
+        let pr = only(world.fetch(&whole()).await);
+        let heads = pr.remarks.expect("remarks").into_iter();
+        let heads: Vec<_> = heads.map(|head| head.edited_by).collect();
+        let talk = world.talk().await.threads.into_iter();
+        let remarks = talk.flat_map(|thread| thread.remarks);
+        let remarks: Vec<_> = remarks.map(|remark| remark.edited_by).collect();
+        assert_eq!(heads, remarks);
+        let names = heads
+            .iter()
+            .map(|who| who.as_ref().map(|who| who.name.as_str()));
+        assert_eq!(names.collect::<Vec<_>>(), [expected; 3], "{editor}");
+    }
+}
+
 /// The engine compares it with what it knew.
 #[tokio::test(start_paused = true)]
 async fn a_remark_about_lines_names_its_thread() {

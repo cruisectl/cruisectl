@@ -1,9 +1,12 @@
-//! Which comments of AIs can hold the words of a stranger.
+//! Which comments of AIs can hold the words of somebody else.
 //!
 //! In a public repo, everybody can get a bot to answer, and then the bot says what they want.
 //! An agent takes the comment of an AI for something to fix or reject. So the user decides
 //! first, unless it is an AI that they trust and it has answered nobody but colleagues.
 //! That goes for the writer and for the reviewer: what one of them finds goes to the other.
+//!
+//! In every repo, people who may change it can also change the comment of an AI. An agent gets
+//! what a person wants only if the user has picked it, so here too the user decides first.
 
 use std::collections::HashMap;
 
@@ -137,8 +140,13 @@ impl<'a> Below<'a> {
     }
 
     pub fn echo(&self, comment: &RemarkId, people: &People) -> Echo {
+        let editor = self.find(comment).and_then(|head| self.editor_of(head));
+        let editor = editor.map(|editor| editor.name.clone());
         let Readers::Everybody { named } = &people.readers else {
-            return Echo::default();
+            return Echo {
+                editor,
+                ..Echo::default()
+            };
         };
         // The name of a bot says nothing about a person who is called the same.
         let has_say = |head: &RemarkHead| {
@@ -152,10 +160,17 @@ impl<'a> Below<'a> {
         Echo {
             bot: bot.map(name_of),
             stranger: stranger.map(name_of),
+            editor,
         }
     }
 
-    /// Whether the comment can hold the words of a stranger and the user hasn't read it with
+    /// Who else than its author and the user has written the text that it has now.
+    fn editor_of(&self, comment: &'a RemarkHead) -> Option<&'a Person> {
+        let editor = comment.edited_by.as_ref();
+        editor.filter(|editor| !self.is_me(editor))
+    }
+
+    /// Whether the comment can hold the words of somebody else and the user hasn't read it with
     /// the text that it has now.
     fn is_unread_echo(&self, comment: &RemarkId, heard: Option<&Heard>, people: &People) -> bool {
         let Some(head) = self.find(comment) else {
@@ -223,13 +238,12 @@ impl Words {
         heard: &HashMap<RemarkId, Heard>,
     ) -> Result<Vec<RemarkId>, NotKnown> {
         let readers = self.readers(github, repo, below, comments, Readers::NotAsked);
-        let readers = readers.await?;
-        if !matches!(readers, Readers::Everybody { .. }) {
-            return Ok(Vec::new());
-        }
         let mut people = People::default();
-        people.readers = readers;
-        let people = self.people(github, repo, below, comments, people).await?;
+        people.readers = readers.await?;
+        // Otherwise, nobody else's rights matter.
+        if matches!(people.readers, Readers::Everybody { .. }) {
+            people = self.people(github, repo, below, comments, people).await?;
+        }
         Ok(below.unread_echoes(comments, heard, &people))
     }
 }

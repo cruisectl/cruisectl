@@ -79,6 +79,7 @@ pub fn remark(id: &str, text: &str) -> Remark {
         },
         from_ai: true,
         is_bot: true,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at: fixtures::at(1),
         edited: None,
@@ -1189,6 +1190,7 @@ async fn the_user_hears_of_a_change_although_they_have_answered() {
         },
         from_ai: false,
         is_bot: false,
+        edited_by: None,
         ..remark(id, text)
     };
     let (first, last) = (
@@ -1222,6 +1224,7 @@ async fn only_what_was_changed_is_named_if_the_user_has_answered_more() {
         },
         from_ai: false,
         is_bot: false,
+        edited_by: None,
         ..remark("r3", "Leave both.")
     };
     thread.remarks.extend([remark("r2", "Forgets yen."), mine]);

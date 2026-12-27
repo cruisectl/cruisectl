@@ -132,19 +132,21 @@ fn said(text: &str) -> Said {
 /// Why somebody has to look at a comment that nobody has answered.
 #[test]
 fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
-    let shown = |bot: Option<&str>, stranger: Option<&str>| {
+    let shown_with = |bot: Option<&str>, stranger: Option<&str>, editor: Option<&str>| {
         let mut asked = point("comment/r1", "It rounds down");
         asked.point = Open::Remark(RemarkId("r1".into()));
         asked.reason = None;
         asked.echo = Echo {
             bot: bot.map(Into::into),
             stranger: stranger.map(Into::into),
+            editor: editor.map(Into::into),
         };
         all_of(settling(
             asking(disputed(&[asked.point.clone()])),
             page(9, Unsettled::Disputed(dispute(vec![asked]))),
         ))
     };
+    let shown = |bot: Option<&str>, stranger: Option<&str>| shown_with(bot, stranger, None);
     let of_bot = [
         "repeat their words, and “helper[bot]”",
         "to ai_reviewers there, and you",
@@ -169,6 +171,17 @@ fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
         "{person}"
     );
     assert!(!person.contains(of_bot[1]), "{person}");
+
+    let of_editor = "“lena” has changed this comment on GitHub, so these can be their words";
+    let changed = shown_with(None, None, Some("le\u{202e}na"));
+    for part in title.iter().chain([&of_editor]) {
+        assert!(changed.contains(part), "{part}\n{changed}");
+    }
+    assert!(!changed.contains("Disagreement"), "{changed}");
+    let unknown = shown_with(None, None, Some("ghost"));
+    let nobody = "Somebody whom GitHub doesn't name has changed this comment";
+    assert!(unknown.contains(nobody), "{unknown}");
+    assert!(!person.contains("has changed this comment"), "{person}");
 }
 
 /// The user must not take a part of it for all.

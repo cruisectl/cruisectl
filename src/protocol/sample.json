@@ -3590,6 +3590,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -3908,6 +3909,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -4234,6 +4236,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -5110,6 +5113,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -5524,6 +5528,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -6000,6 +6005,7 @@
                   "name": "Alex"
                 },
                 "edited": "1970-01-01T00:00:02Z",
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -6423,6 +6429,7 @@
                   "name": "Alex"
                 },
                 "edited": null,
+                "edited_by": null,
                 "from_ai": true,
                 "id": "IC_1",
                 "is_bot": false,
@@ -10388,6 +10395,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10405,6 +10416,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10427,6 +10442,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10446,6 +10465,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10463,6 +10486,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10534,6 +10561,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10551,6 +10582,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10573,6 +10608,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10592,6 +10631,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10609,6 +10652,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10680,6 +10727,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10697,6 +10748,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10719,6 +10774,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10738,6 +10797,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -10755,6 +10818,10 @@
                         },
                         "by_agent": false,
                         "edited": "1970-01-01T00:00:02Z",
+                        "edited_by": {
+                          "id": "a1",
+                          "name": "Alex"
+                        },
                         "from_ai": true,
                         "id": "IC_1",
                         "is_bot": true,
@@ -11880,6 +11947,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -11914,6 +11982,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -11952,6 +12021,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -11991,6 +12061,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12030,6 +12101,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12071,6 +12143,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12130,6 +12203,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12195,6 +12269,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12229,6 +12304,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12267,6 +12343,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12306,6 +12383,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12345,6 +12423,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12386,6 +12465,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12445,6 +12525,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12510,6 +12591,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12544,6 +12626,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12582,6 +12665,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12621,6 +12705,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12660,6 +12745,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12701,6 +12787,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12760,6 +12847,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -12825,6 +12913,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12859,6 +12948,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12897,6 +12987,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12936,6 +13027,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -12975,6 +13067,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13016,6 +13109,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13075,6 +13169,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,
@@ -13140,6 +13235,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13174,6 +13270,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13212,6 +13309,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13251,6 +13349,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13290,6 +13389,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13331,6 +13431,7 @@
                           "criterion": "Yen are fine",
                           "echo": {
                             "bot": null,
+                            "editor": null,
                             "stranger": null
                           },
                           "finding": {
@@ -13390,6 +13491,7 @@
                           "criterion": null,
                           "echo": {
                             "bot": "helper[bot]",
+                            "editor": "lena",
                             "stranger": "mallory"
                           },
                           "finding": null,

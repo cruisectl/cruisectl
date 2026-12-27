@@ -97,6 +97,7 @@ fn of_ai(number: i64) -> RemarkHead {
     RemarkHead {
         from_ai: true,
         is_bot: true,
+        edited_by: None,
         ..remark(lena(), number)
     }
 }
@@ -159,6 +160,7 @@ fn talk_of(head: &RemarkHead) -> Talk {
         author: head.author.clone(),
         from_ai: head.from_ai,
         is_bot: head.is_bot,
+        edited_by: head.edited_by.clone(),
         kind: head.kind,
         at: head.at,
         edited: head.edited,

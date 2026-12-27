@@ -163,6 +163,7 @@ fn asked_points() -> Vec<AskedPoint> {
         echo: Echo {
             bot: Some("helper[bot]".into()),
             stranger: Some("mallory".into()),
+            editor: Some("lena".into()),
         },
     };
     points.chain([lost]).collect()
