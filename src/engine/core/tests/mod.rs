@@ -14,6 +14,7 @@ mod hanging_disk;
 mod kanban;
 mod kept;
 mod last;
+mod last_looks;
 mod last_save;
 mod links;
 mod log;

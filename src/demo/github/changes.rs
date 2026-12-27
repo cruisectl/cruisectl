@@ -1,8 +1,32 @@
 //! The changed files of the pull requests.
 
 use super::diffs;
-use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Pr, Row, RowKind};
+use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Pr, Row, RowKind, Sha, Since};
 use crate::github::patch;
+
+/// The pull request that the user knows already.
+pub(super) const KNOWN: u32 = 88;
+
+/// The commit of it that they have seen.
+pub(super) fn seen() -> Sha {
+    Sha("4b1d90c7e2a35f6808d1c9b7e3f2a6d5c4b3a291".into())
+}
+
+/// What came after a commit.
+pub(super) fn since(pr: &Pr, from: &Sha) -> Since {
+    if pr.id.number != KNOWN || *from != seen() {
+        return Since::Gone;
+    }
+    let files = [
+        ("src/webhook/retry.rs", diffs::RETRY_SINCE),
+        ("config/shared.toml", diffs::SHARED_CONFIG),
+    ];
+    Since::Added(Changes {
+        head: pr.head.clone(),
+        files: files.map(|(path, text)| file(path, text)).into(),
+        is_cut: false,
+    })
+}
 
 pub(super) fn of(pr: &Pr) -> Option<Changes> {
     let files: &[(&str, &str)] = match pr.id.number {
@@ -29,6 +53,25 @@ pub(super) fn of(pr: &Pr) -> Option<Changes> {
         files,
         is_cut: false,
     })
+}
+
+/// The file with its known lines where they belong. All others are empty.
+pub(super) fn text_of(pr: &Pr, path: &str) -> Option<String> {
+    let files = of(pr)?.files;
+    let file = files.into_iter().find(|file| file.path == path)?;
+    let ChangeBody::Rows(hunks) = file.body else {
+        return None;
+    };
+    let mut lines = vec!["The demo has only the parts of this file that changed.".to_string()];
+    for row in hunks.into_iter().flat_map(|hunk| hunk.lines) {
+        let Some(number) = row.new else {
+            continue;
+        };
+        let at = usize::try_from(number).ok()?.checked_sub(1)?;
+        lines.resize(lines.len().max(at + 1), String::new());
+        lines[at] = row.text;
+    }
+    Some(lines.join("\n") + "\n")
 }
 
 /// What GitHub shows no lines of.

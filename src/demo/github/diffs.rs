@@ -45,6 +45,17 @@ pub const RETRY: &str = "\
      }
 ";
 
+/// Only the last commit of it.
+pub const RETRY_SINCE: &str = "\
+@@ -42,5 +42,6 @@ impl Sender {
+             }
+             sleep(self.backoff(attempt)).await;
+         }
++        self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
+         Err(Error::RetriesExhausted)
+     }
+";
+
 pub const RETRY_TEST: &str = "\
 @@ -38 +38,8 @@ mod support;
  use support::{hook, sender, FlakyServer};

@@ -11,7 +11,7 @@ use std::process::Command;
 
 use serde::Serialize;
 
-use crate::domain::KnownText;
+use crate::domain::{FoundFile, KnownText};
 use crate::paths::Paths;
 use crate::story_draft::{EditedPost, EditedText, EditorFile, EditorFiles};
 
@@ -74,6 +74,8 @@ pub enum What<'a> {
     Post(&'a EditedPost),
     /// Any other text.
     Text(&'a str),
+    /// A file that is only opened. No text comes back.
+    File(&'a FoundFile),
 }
 
 #[derive(Clone, Debug)]
@@ -106,6 +108,7 @@ impl Editor {
             What::Story(about) => self.edit_draft(&self.files, about, about.text_in(&about.input)),
             What::Post(about) => self.edit_draft(&self.posts, about, &about.input.text),
             What::Text(text) => self.edit_text(text),
+            What::File(file) => self.view(file),
         }
     }
 
@@ -162,7 +165,35 @@ impl Editor {
         }
     }
 
+    /// Whatever the user does with the file there is between them and the editor.
+    fn view(&self, file: &FoundFile) -> Edited {
+        let mut knows_line = true;
+        let ended = self.run_with(|program| {
+            let words = at_line(program, file);
+            knows_line = words.is_some();
+            words.unwrap_or_else(|| vec![file.path.clone().into()])
+        });
+        let why = match ended {
+            Ok(()) if knows_line || file.line == 1 => return Edited::default(),
+            Ok(()) => format!(
+                "cruisectl doesn't know how to tell your editor a line. It's line {}.",
+                file.line
+            ),
+            Err(EditorError::Start { program, source }) => {
+                format!("Could not start {program}: {}.", source.kind())
+            }
+            Err(EditorError::Failed { program }) => format!("{program} ended with an error."),
+            Err(other) => other.to_string(),
+        };
+        Edited::failed(why)
+    }
+
     fn run(&self, path: &Path) -> Result<(), EditorError> {
+        self.run_with(|_| vec![path.into()])
+    }
+
+    /// `about` gets the name of the program and says what to open.
+    fn run_with(&self, mut about: impl FnMut(&str) -> Vec<OsString>) -> Result<(), EditorError> {
         for words in &self.commands {
             let [program, arguments @ ..] = &words[..] else {
                 continue;
@@ -170,7 +201,10 @@ impl Editor {
             let name = Path::new(program).file_name().unwrap_or(program);
             let program_name = name.to_string_lossy().into_owned();
             // Never through a shell, which could take a part of it for something else.
-            let ended = Command::new(program).args(arguments).arg(path).status();
+            let ended = Command::new(program)
+                .args(arguments)
+                .args(about(&program_name))
+                .status();
             return match ended {
                 Err(error) if error.kind() == ErrorKind::NotFound => continue,
                 Err(source) => Err(EditorError::Start {
@@ -185,6 +219,23 @@ impl Editor {
         }
         Err(EditorError::None)
     }
+}
+
+/// How this editor opens a file at a line. `None` if nobody knows.
+fn at_line(program: &str, file: &FoundFile) -> Option<Vec<OsString>> {
+    let FoundFile { path, line, .. } = file;
+    let words = match program {
+        "vi" | "vim" | "nvim" | "view" | "gvim" | "mvim" | "nano" | "pico" | "micro" | "emacs"
+        | "emacsclient" | "kak" | "joe" | "jmacs" | "mcedit" | "gedit" => {
+            vec![format!("+{line}"), path.clone()]
+        }
+        "hx" | "helix" | "zed" | "zeditor" | "subl" => vec![format!("{path}:{line}")],
+        "code" | "code-insiders" | "codium" | "vscodium" | "cursor" | "windsurf" => {
+            vec!["--goto".into(), format!("{path}:{line}")]
+        }
+        _ => return None,
+    };
+    Some(words.into_iter().map(Into::into).collect())
 }
 
 /// The words of a setting such as `code --wait`. Quotes and backslashes keep

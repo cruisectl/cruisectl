@@ -33,13 +33,19 @@ impl App {
         let offered = self.make_offer();
         let moved = self.move_for_agent();
         let asked = self.ask_engine(now);
+        let seen = self.tell_seen(now);
         let on_screen = self.tell_on_screen();
         let told = self.tell_panes(now);
         let panes = self.keep_panes();
         let post = self.keep_post(now);
+        let file = self.view_code();
         let all = kept.into_iter().chain(post).chain(asked).chain(on_screen);
         let all = all.chain(form).chain(offered).chain(moved);
-        all.chain(told).chain(panes).collect()
+        all.chain(told)
+            .chain(panes)
+            .chain(seen)
+            .chain(file)
+            .collect()
     }
 
     /// Call this before the program ends.
@@ -58,6 +64,24 @@ impl App {
         if let Some(news) = stories.find_map(Detail::news) {
             self.messages.inform(&news);
         }
+    }
+
+    /// Only what the engine hears of counts as seen.
+    fn tell_seen(&mut self, now: Timestamp) -> Vec<Effect> {
+        if self.engine != Engine::Connected {
+            return Vec::new();
+        }
+        let visible = self.panes.visible();
+        let Some(snapshot) = &self.snapshot else {
+            return Vec::new();
+        };
+        let others = self.panes.stories.iter_mut();
+        let others = others.filter(|(pane, _)| visible.contains(pane));
+        let others = others.map(|(_, shelved)| &mut shelved.detail);
+        let stories = self.detail.iter_mut().chain(others);
+        let seen = stories.filter_map(|detail| detail.sees(snapshot, now));
+        seen.map(|(pr, head)| Effect::Send(ToEngine::Seen { pr, head }))
+            .collect()
     }
 
     fn ask_engine(&mut self, now: Timestamp) -> Vec<Effect> {

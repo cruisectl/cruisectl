@@ -315,9 +315,12 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
-        Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab | Cmd::NextChange | Cmd::PreviousChange => {
-            "Use this in the details of an item."
-        }
+        Cmd::Tab(_)
+        | Cmd::NextTab
+        | Cmd::PreviousTab
+        | Cmd::NextChange
+        | Cmd::PreviousChange
+        | Cmd::OnlyNew => "Use this in the details of an item.",
         Cmd::Type | Cmd::Copy | Cmd::SelectLines => "Use this in an open terminal.",
         Cmd::Stop => "Use this on an agent, a run or a pull request.",
         Cmd::Story => "Use this in :agents.",

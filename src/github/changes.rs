@@ -11,11 +11,13 @@ use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::patch::patch;
 use super::reader::Reader;
-use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Sha};
+use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Sha, Since};
 use crate::http::aside::aside;
 
 /// GitHub lists no more.
 const MOST_FILES: usize = 3000;
+/// Between two commits.
+const MOST_COMPARED: usize = 300;
 /// All lines together have to go through a socket at once, with room for their
 /// numbers and for quotes, and the screen keeps them. Files that would be too
 /// much come without lines.
@@ -53,7 +55,7 @@ struct Commit {
 }
 
 /// A file as GitHub describes it.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Listed {
     filename: String,
     previous_filename: Option<String>,
@@ -62,6 +64,14 @@ struct Listed {
     deletions: u32,
     sha: Option<String>,
     patch: Option<String>,
+}
+
+/// What GitHub finds between two commits.
+#[derive(Clone, Deserialize)]
+struct Compared {
+    status: String,
+    /// On the first page.
+    files: Option<Vec<Listed>>,
 }
 
 /// What was read, for the next look.
@@ -136,6 +146,64 @@ pub(super) async fn read(on: &Reader, pr: &PrId) -> Result<Changes, Failed> {
     Err(Failed::Conflict(
         "New commits came while this was read. cruisectl tries it again soon.".into(),
     ))
+}
+
+/// What came on top of a commit of the pull request that the user has seen.
+pub(super) async fn since(on: &Reader, pr: &PrId, from: &Sha, to: &Sha) -> Result<Since, Failed> {
+    let Some((owner, name)) = pr.repo.split_once('/') else {
+        return Err(Failed::Refused("This repo has no owner.".into()));
+    };
+    if !from.is_id() || !to.is_id() {
+        return Err(Failed::Refused("This is no commit.".into()));
+    }
+    let on = on.until(Instant::now() + WHOLE_READ_OF_USER);
+    let range = format!("{}...{}", from.0, to.0);
+    let at = ["repos", owner, name, "compare", &range];
+    // The pages are about the commits, and nobody needs these.
+    let compared = match on.get::<Compared>(&at, &[("per_page", "1")]).await {
+        Ok(compared) => compared.into_inner(),
+        // Also if the two have no common commit.
+        Err(Failed::NotFound) => {
+            return Ok(
+                match (
+                    has(&on, (owner, name), from).await?,
+                    has(&on, (owner, name), to).await?,
+                ) {
+                    (_, false) => return Err(Failed::NotFound),
+                    (true, true) => Since::Rewritten,
+                    (false, true) => Since::Gone,
+                },
+            );
+        }
+        Err(why) => return Err(why),
+    };
+    let (compared, _) = Arc::unwrap_or_clone(compared).split();
+    match compared.status.as_str() {
+        "ahead" | "identical" => {}
+        // The common part of the two is older than what the user has seen.
+        "diverged" | "behind" => return Ok(Since::Rewritten),
+        _ => return Err(Failed::Unreadable("GitHub's answer can't be read.".into())),
+    }
+    let is_cut = compared
+        .files
+        .as_ref()
+        .is_none_or(|files| files.len() >= MOST_COMPARED);
+    let (files, _) = described(compared.files.unwrap_or_default()).await?;
+    Ok(Since::Added(Changes {
+        head: to.clone(),
+        files,
+        is_cut,
+    }))
+}
+
+/// Whether the repo still has this commit.
+async fn has(on: &Reader, (owner, name): (&str, &str), commit: &Sha) -> Result<bool, Failed> {
+    let at = ["repos", owner, name, "git", "commits", &commit.0];
+    match on.get::<serde::de::IgnoredAny>(&at, &[]).await {
+        Ok(_) => Ok(true),
+        Err(Failed::NotFound) => Ok(false),
+        Err(why) => Err(why),
+    }
 }
 
 async fn read_files(

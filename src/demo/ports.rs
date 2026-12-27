@@ -15,8 +15,8 @@ use super::sprints::Sprints;
 use super::{create, data, github};
 use crate::domain::{
     Changed, Choice, Content, Created, Deed, FieldAsk, IssueId, Landed, Made, NewStory, OpenStory,
-    PostKind, Pr, PrId, Session, Spot, SprintContents, SprintFacts, Status, Story, StoryChange,
-    StoryDetails, StoryForm, StoryKey, Subject, ranked,
+    PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts, Status, Story,
+    StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, Jira,
@@ -320,6 +320,10 @@ impl GitHub for Demo {
     async fn pr_texts(&self, _: &PrId) -> Result<PrTexts, PortError> {
         // Only the works read them, and the demo has none.
         Err(PortError::Refused("The demo doesn't have this.".into()))
+    }
+
+    async fn file_at(&self, pr: &PrId, commit: &Sha, path: &str) -> Result<Vec<u8>, PortError> {
+        github::file_at(&self.github().data, pr, commit, path)
     }
 }
 

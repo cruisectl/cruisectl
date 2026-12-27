@@ -7,6 +7,7 @@ mod account;
 mod address;
 mod before;
 mod choices;
+mod code;
 mod commands;
 mod count;
 mod deeds;
@@ -80,7 +81,7 @@ use super::screens::{self, Page};
 use super::theme::Theme;
 use super::unsaved::among_others;
 use super::{Cmd, ScreenId};
-use crate::domain::{Action, ItemRef, Snapshot};
+use crate::domain::{Action, FoundFile, ItemRef, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
@@ -115,6 +116,8 @@ pub enum Effect {
     /// The same for a text that is nowhere on disk. Tell
     /// [`App::on_edited_text`].
     EditText(String),
+    /// Show the user this file in an editor of their own, and tell [`App::on_viewed`].
+    View(FoundFile),
     /// Put this into the clipboard. The user wants it or has agreed.
     Copy(String),
     /// Keep this arrangement of panes for the next time, see
@@ -241,6 +244,8 @@ pub struct App {
     agents: start_agent::Agents,
     /// What the screens show from GitHub. The detail view has its own.
     looks: Looks,
+    /// The file that the user waits for.
+    opening: Option<code::Opening>,
     ai: new_story::AiStories,
     posts: posts::Posts,
     /// The host name of Jira.
@@ -323,6 +328,7 @@ impl App {
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
             looks: Looks::default(),
+            opening: None,
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,
@@ -466,6 +472,7 @@ impl App {
             ToUi::Details { ask, key, answer } => self.on_details(ask, &key, answer),
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
+            ToUi::File { ask, answer } => self.on_file(ask, answer),
             ToUi::Bye => self.on_disconnect(),
             message => self.on_session(message),
         }

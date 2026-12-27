@@ -70,6 +70,7 @@ pub fn snapshot() -> Snapshot {
         doubts: Vec::new(),
         texts: Vec::new(),
         reviews: Vec::new(),
+        last_looks: Vec::new(),
         cancelled: Vec::new(),
         ended: Vec::new(),
         is_cut: false,

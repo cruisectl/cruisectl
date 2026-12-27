@@ -6,24 +6,34 @@
 use serde::{Deserialize, Serialize};
 
 use super::work::{WorkId, WorkPage};
-use super::{Input, PrId};
+use super::{Input, PrId, Sha};
 
 mod changes;
 mod deployments;
 mod failure;
 mod plan;
+mod since;
+mod skipped;
 mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
 pub use deployments::{Deployment, Deployments};
 pub use failure::{FailedJob, FailedStep, Failure, Log, NoJobs, NoLog};
 pub use plan::{MergeMethod, MergePlan, MergeWay, NewPr};
+pub use since::Since;
+pub use skipped::Skipped;
 pub use talk::{Remark, SeenRemark, Talk, Thread, ThreadId, ThreadKind, ThreadRights};
 
 /// What somebody looks at.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Subject {
     Changes(PrId),
+    /// Only what came after a commit, up to another one.
+    Since {
+        pr: PrId,
+        from: Sha,
+        to: Sha,
+    },
     Talk(PrId),
     MergePlan(PrId),
     NewPr {
@@ -62,6 +72,7 @@ pub enum Subject {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Content {
     Changes(Changes),
+    Since(Since),
     Talk(Talk),
     MergePlan(MergePlan),
     NewPr(NewPr),

@@ -11,6 +11,7 @@ use uuid::Uuid;
 const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body, change| {
     match subject {
         Subject::Changes(_)
+        | Subject::Since { .. }
         | Subject::Talk(_)
         | Subject::MergePlan(_)
         | Subject::NewPr { .. }
@@ -23,6 +24,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
     }
     match content {
         Content::Changes(_)
+        | Content::Since(Since::Added(_) | Since::Rewritten | Since::Gone)
         | Content::Talk(_)
         | Content::MergePlan(_)
         | Content::NewPr(_)
@@ -106,6 +108,11 @@ pub fn subjects() -> Vec<Subject> {
     };
     vec![
         Subject::Changes(pr_id()),
+        Subject::Since {
+            pr: pr_id(),
+            from: Sha("0ld".into()),
+            to: sha(),
+        },
         Subject::Talk(pr_id()),
         Subject::MergePlan(pr_id()),
         Subject::NewPr {
@@ -136,6 +143,9 @@ pub fn subjects() -> Vec<Subject> {
 pub fn contents() -> Vec<Content> {
     vec![
         Content::Changes(changes()),
+        Content::Since(Since::Added(changes())),
+        Content::Since(Since::Rewritten),
+        Content::Since(Since::Gone),
         Content::Talk(talk()),
         Content::MergePlan(merge_plan()),
         Content::NewPr(NewPr {

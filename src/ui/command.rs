@@ -90,6 +90,8 @@ pub enum Cmd {
     Pane(PaneCmd),
     NextChange,
     PreviousChange,
+    /// Shows only what is new since the last look, or everything again.
+    OnlyNew,
     Help,
     ToggleSprint,
     /// Lists the sprints and the backlog to move the story to one of them.
@@ -193,6 +195,7 @@ impl Cmd {
                 | Cmd::PaneRight
                 | Cmd::NextChange
                 | Cmd::PreviousChange
+                | Cmd::OnlyNew
                 | Cmd::Help
                 | Cmd::Reload
                 | Cmd::Browser

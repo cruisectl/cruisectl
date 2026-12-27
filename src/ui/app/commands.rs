@@ -202,7 +202,7 @@ impl App {
             return self.undo_latest();
         }
         if cmd == Cmd::Edit {
-            return self.edit_here();
+            return self.edit_at_cursor();
         }
         let (effects, notice) = match &mut self.detail {
             Some(detail) if cmd == Cmd::Back => {

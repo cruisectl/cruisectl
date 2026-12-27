@@ -28,20 +28,6 @@ fn on_line(text: &str) -> Ui {
     ui
 }
 
-/// Answers the next question of the view as the demo does, after a change.
-fn read_later(ui: &mut Ui, seconds: i64, change: impl Fn(&mut Changes)) {
-    let at = now() + SignedDuration::from_secs(seconds);
-    let (ask, at) = ui.looks_for(at).expect("a question");
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at));
-    let mut content = answer.expect("the demo has it");
-    if let Content::Changes(changes) = &mut content {
-        change(changes);
-    }
-    let answer = Ok(Box::new(content));
-    ui.app.on_message(ToUi::Look { ask, at, answer });
-    ui.app.on_tick(now() + SignedDuration::from_secs(seconds));
-}
-
 /// The rows that are drawn as selected, without the names of the tabs.
 fn selected(ui: &Ui) -> Vec<String> {
     let buffer = ui.buffer();
@@ -527,7 +513,10 @@ fn ten_thousand_lines_scroll() {
         let header = "@@ -0,0 +1,10000 @@".into();
         files[0].body = ChangeBody::Rows(vec![Hunk { header, lines }]);
     });
-    let mut ui = tab_with(snapshot(), story(142), "4", long);
+    let mut ui = tab_with(snapshot(), story(142), "4", |content| {
+        long(content);
+        threads(Vec::clear)(content);
+    });
     ui.size = (80, 24);
     ui.click("▾ src/webhook/retry.rs");
 
